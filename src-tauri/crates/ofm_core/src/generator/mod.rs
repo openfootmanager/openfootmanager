@@ -720,9 +720,24 @@ pub fn generate_world(
 
 /// Build a club (without players) from a definition. Uses the definition's
 /// stable `id` when set (world packages); otherwise one drawn from `rng`.
+#[cfg(test)]
 fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
+    build_team_with_identity(tdef, None, None, rng)
+}
+
+/// [`build_team`] with the identity a package's id-less club is given: a stable
+/// id and its authored (mid-range) reputation, so the world and the validation
+/// projection rank it the same way (#1312).
+fn build_team_with_identity(
+    tdef: &TeamDef,
+    anonymous_id: Option<&str>,
+    anonymous_reputation: Option<u32>,
+    rng: &mut impl rand::Rng,
+) -> domain::team::Team {
     let team_id = if tdef.id.is_empty() {
-        generation::seeded_id(rng)
+        anonymous_id
+            .map(str::to_string)
+            .unwrap_or_else(|| generation::seeded_id(rng))
     } else {
         tdef.id.clone()
     };
@@ -778,7 +793,7 @@ fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
         rep_range[0].max(rep_range[1]),
     );
     team.finance = rng.random_range(fin_lo..=fin_hi);
-    team.reputation = rng.random_range(rep_lo..=rep_hi);
+    team.reputation = anonymous_reputation.unwrap_or_else(|| rng.random_range(rep_lo..=rep_hi));
     team.wage_budget = (team.finance as f64 * 0.06) as i64;
     team.transfer_budget = (team.finance as f64 * 0.15) as i64;
     team.founded_year = tdef.founded_year.unwrap_or(rng.random_range(1880..1960));
@@ -821,7 +836,34 @@ fn build_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let mut team = build_team(tdef, rng);
+    build_club_with_identity(
+        tdef,
+        reputations,
+        country_codes,
+        opening_year,
+        names_def,
+        None,
+        None,
+        rng,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the package identity is two optional fields beside the existing builder arguments; \
+              bundling them would only move the assembly to the one package call site"
+)]
+fn build_club_with_identity(
+    tdef: &TeamDef,
+    reputations: &ReputationScale,
+    country_codes: &[String],
+    opening_year: u32,
+    names_def: &NamesDefinition,
+    anonymous_id: Option<&str>,
+    anonymous_reputation: Option<u32>,
+    rng: &mut impl rand::Rng,
+) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
+    let mut team = build_team_with_identity(tdef, anonymous_id, anonymous_reputation, rng);
     let team_id = team.id.clone();
 
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
@@ -1010,6 +1052,11 @@ fn trim_backfill_players(
 /// squad balance is kept), appending if the position is already full. Generated
 /// players left over are then trimmed back by [`trim_backfill_players`] — the
 /// generated squad is a backfill, not a floor to pad the authored squad on top of.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the package identity is two optional fields beside the existing builder arguments; \
+              bundling them would only move the assembly to the one package call site"
+)]
 fn build_package_club(
     tdef: &TeamDef,
     reputations: &ReputationScale,
@@ -1017,14 +1064,18 @@ fn build_package_club(
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
+    anonymous_id: Option<&str>,
+    anonymous_reputation: Option<u32>,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let (mut team, mut players, staff) = build_club(
+    let (mut team, mut players, staff) = build_club_with_identity(
         tdef,
         reputations,
         country_codes,
         opening_year,
         names_def,
+        anonymous_id,
+        anonymous_reputation,
         rng,
     );
     if authored.is_empty() {
@@ -1148,16 +1199,11 @@ fn regions_from_package<'a>(
 /// and resolved on), and the same regions. Meaningful for a package that declares competitions: with
 /// none, the builder pads and invents clubs that this does not.
 ///
-/// A club with no id is an anonymous entrant: the builder gives it a generated id nothing can name,
-/// so here it carries a placeholder that equals no authored id (it is lengthened until it does not)
-/// and is kept out of the ids a definition may reference.
-///
-/// Known divergence (#1312): the built world ranks such a club by its rolled reputation, which its
-/// generated id keeps out of the authored map, and breaks ties by that random id; here it ranks by
-/// the middle of its range and by the placeholder. A package with such a club already fails
-/// validation (`missingId`), and only a ranked selector can tell the two apart.
+/// A club with no id is an anonymous entrant: the builder gives it the same stable placeholder this
+/// projection does (and its mid-range reputation), so ranked selectors land on the same club in
+/// either path. The connected field marks the placeholder anonymous, so an explicit participant
+/// list still cannot name it; the id is a build decision, not an author's (#1312).
 pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> CompetitionField {
-    let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
     let nations: Vec<String> = package
         .teams
         .iter()
@@ -1172,13 +1218,11 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
                 .reputation_range
                 .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
             let anonymous = team.id.is_empty();
-            let mut id = team.id.clone();
-            if anonymous {
-                id = format!("club-without-id-{index}");
-                while authored_ids.contains(id.as_str()) {
-                    id.push('_');
-                }
-            }
+            let id = if anonymous {
+                anonymous_club_id(&package.teams, index)
+            } else {
+                team.id.clone()
+            };
             competition_def::FieldClub {
                 id,
                 nation: nations[index].clone(),
@@ -1189,6 +1233,17 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
         .collect();
     let regions = regions_from_package(package, nations.iter().map(String::as_str));
     CompetitionField::new(clubs, regions)
+}
+
+/// The stable id a club declared without one is given, by its position in the package. The
+/// builder and the validation projection both use this id, so an id-less club ranks the same in
+/// either (#1312). The suffix keeps it from colliding with an authored id.
+pub(super) fn anonymous_club_id(teams: &[TeamDef], index: usize) -> String {
+    let mut id = format!("club-without-id-{index}");
+    while teams.iter().any(|team| team.id == id) {
+        id.push('_');
+    }
+    id
 }
 
 /// The football nation the builder gives a club declared in `country`: `Team::new` normalises the
@@ -1398,8 +1453,23 @@ pub fn build_world_data_from_package_with_rng(
     let mut teams = Vec::new();
     let mut players = Vec::new();
     let mut staff = Vec::new();
+    let mut anonymous_club_ids = HashSet::new();
     let reputations = reputation_scale_of(&package.teams);
-    for tdef in &package.teams {
+    for (index, tdef) in package.teams.iter().enumerate() {
+        let (anonymous_id, anonymous_reputation) = if tdef.id.is_empty() {
+            let [min, max] = tdef
+                .reputation_range
+                .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
+            (
+                Some(anonymous_club_id(&package.teams, index)),
+                Some(min.midpoint(max)),
+            )
+        } else {
+            (None, None)
+        };
+        if let Some(id) = &anonymous_id {
+            anonymous_club_ids.insert(id.clone());
+        }
         let authored = authored_by_club
             .get(tdef.id.as_str())
             .map(Vec::as_slice)
@@ -1415,6 +1485,8 @@ pub fn build_world_data_from_package_with_rng(
             &country_codes,
             opening_year,
             &names_def,
+            anonymous_id.as_deref(),
+            anonymous_reputation,
             &mut *rng,
         );
         // Replace auto-generated staff with authored versions, consuming each slot
@@ -1495,24 +1567,33 @@ pub fn build_world_data_from_package_with_rng(
 
     let regions = regions_from_package(package, teams.iter().map(team_local_nationality));
 
+    // A generated fallback lists its entrants by id. An id-less club's placeholder is not an
+    // authored id, and the anonymous set keeps it unnameable, so leaving it in would make the
+    // exported definition fail its own embedded validation on reload. Valid packages have ids;
+    // an invalid package's anonymous clubs simply sit outside the fallback (#1312).
+    let fallback_entrants: Vec<String> = teams
+        .iter()
+        .filter(|team| !anonymous_club_ids.contains(&team.id))
+        .map(|team| team.id.clone())
+        .collect();
+
     let competition_definitions = if !package.competitions.is_empty() {
         Some(CompetitionDefinitionFile {
             format_version: SUPPORTED_DEFINITION_FORMAT_VERSION,
             competitions: package.competitions.clone(),
         })
-    } else if teams.len() >= 2 {
+    } else if fallback_entrants.len() >= 2 {
         // Auto-fallback: synthesise a single-division league over all authored teams.
         // A `package_type: "database"` package without any competition defs is
         // probably a work-in-progress; generate a playable default so the game
         // can still start. The notice key is collected on WorldData.build_notices
         // for the frontend to surface; it is not persisted to the save.
         build_notices.push("be.error.notice.fallbackLeagueGenerated".to_string());
-        let explicit: Vec<String> = teams.iter().map(|t| t.id.clone()).collect();
         let cfg = package
             .meta
             .as_ref()
             .and_then(|m| m.fallback_league.as_ref());
-        let fallback = build_fallback_competition(cfg, explicit);
+        let fallback = build_fallback_competition(cfg, fallback_entrants);
         Some(CompetitionDefinitionFile {
             format_version: SUPPORTED_DEFINITION_FORMAT_VERSION,
             competitions: vec![fallback],
@@ -1538,6 +1619,7 @@ pub fn build_world_data_from_package_with_rng(
         default_active_competitions: meta.default_active_competitions.clone(),
         extra_translations: package.extra_translations.clone(),
         build_notices,
+        anonymous_club_ids,
         ..WorldData::default()
     };
     if let Some(base_year) = meta.base_year {
@@ -1918,6 +2000,8 @@ mod tests {
             country_codes,
             opening_year,
             &names_def,
+            None,
+            None,
             &mut rng,
         );
         players
