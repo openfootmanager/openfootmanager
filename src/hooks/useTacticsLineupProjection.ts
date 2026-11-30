@@ -46,8 +46,10 @@ export function tacticsLineupRevision(
     .map((player) => [
       player.id,
       player.injury?.days_remaining ?? 0,
+      // Who is available is a function of these (an injury, a squad role) and of who else is there:
+      // the backend's own flag is not read, so a screen holding the squad as `get_squad` answered it
+      // and one holding the game's players ask for the same revision.
       player.squad_role ?? null,
-      player.match_day_eligible ?? null,
       player.condition,
       // His positions decide where he fits, and so who the match picks and how he stands there.
       player.natural_position,
@@ -59,6 +61,8 @@ export function tacticsLineupRevision(
     team.id,
     clockDate,
     team.formation,
+    // A slot the manager moved within its line changes who stands where, so it is a new revision.
+    team.slot_positions ?? [],
     team.starting_xi_ids ?? [],
     team.player_roles ?? {},
     squad,
@@ -86,4 +90,27 @@ export function useTacticsLineupProjection(revision: string): TacticsLineupAnswe
   // An answer for an earlier revision is not the club as it stands: not loaded until the new one lands.
   const current = answer?.revision === revision ? answer : null;
   return useMemo(() => ({ loaded: current !== null, lineup: current?.lineup ?? null }), [current]);
+}
+
+/** What decides the club's lineup, as a screen holds it: the career, the club, its players, the day. */
+export interface ClubLineupInput {
+  careerToken: number;
+  team: TeamData | null;
+  players: PlayerData[];
+  clockDate: string;
+}
+
+/**
+ * The backend's lineup for the manager's club, for any screen that needs where the club's slots are:
+ * the same revision whichever screen asks (`tacticsLineupRevision` reads only what the game holds),
+ * so the dashboard, the squad, the profile menu and Tactics share one loaded answer and one request
+ * per change, never one each.
+ */
+export function useClubLineup({
+  careerToken,
+  team,
+  players,
+  clockDate,
+}: ClubLineupInput): TacticsLineupAnswer {
+  return useTacticsLineupProjection(tacticsLineupRevision(careerToken, team, players, clockDate));
 }

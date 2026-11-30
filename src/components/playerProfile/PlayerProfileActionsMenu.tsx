@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { usePositionTable } from "../../hooks/usePositionGroups";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { ChevronDown, Repeat, RotateCcw, TimerOff, Trash2, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -83,6 +84,13 @@ export default function PlayerProfileActionsMenu({
     gameState,
   );
   const lineupReady = positionTable.loaded && squadAnswered;
+  // The club's slots as the backend has them: the one lineup every screen shares.
+  const backendLineup = useClubLineup({
+    careerToken: gameState.career_token ?? 0,
+    team: gameState.teams.find((team) => team.id === gameState.manager.team_id) ?? null,
+    players: gameState.players,
+    clockDate: gameState.clock?.current_date ?? "",
+  }).lineup;
   const menuRef = useRef<ContextMenuHandle>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -127,6 +135,8 @@ export default function PlayerProfileActionsMenu({
       managerTeam.starting_xi_ids ?? [],
       formation,
       positionTable,
+      undefined,
+      backendLineup,
     );
     const inXI = startingXiIds.includes(player.id);
     const playersById = new Map(available.map((candidate) => [candidate.id, candidate]));
@@ -157,6 +167,8 @@ export default function PlayerProfileActionsMenu({
                   formation,
                   player.id,
                   positionTable,
+                  undefined,
+                  backendLineup,
                 ),
               ),
           }
@@ -172,6 +184,8 @@ export default function PlayerProfileActionsMenu({
                   formation,
                   player.id,
                   positionTable,
+                  undefined,
+                  backendLineup,
                 ),
               ),
           },

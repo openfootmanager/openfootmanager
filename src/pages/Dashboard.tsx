@@ -1,6 +1,7 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
 import { usePositionTable } from "../hooks/usePositionGroups";
+import { useClubLineup } from "../hooks/useTacticsLineupProjection";
 import { routeForActiveCareer } from "../services/careerService";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyExtraTranslations } from "../lib/extraTranslations";
@@ -117,6 +118,13 @@ export default function Dashboard({
   } = useGameStore();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  // The club's slots as the backend has them, shared with every other screen that asks.
+  const clubLineup = useClubLineup({
+    careerToken: gameState?.career_token ?? 0,
+    team: gameState?.teams?.find((team) => team.id === gameState.manager?.team_id) ?? null,
+    players: gameState?.players ?? [],
+    clockDate: gameState?.clock?.current_date ?? "",
+  }).lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -535,6 +543,7 @@ export default function Dashboard({
     t,
     currentFinanceVerdict,
     squadFitness,
+    clubLineup,
   );
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]

@@ -6,7 +6,7 @@ import { competitionDisplayName } from "../../lib/competitionName";
 import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
 import { getActiveCompetitions } from "../../lib/helpers";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
-import { buildStartingXIIds } from "../squad/SquadTab.helpers";
+import { buildStartingXIIds, type LineupPositions } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
 
 export interface DashboardAlert {
@@ -118,6 +118,7 @@ export function getDashboardAlerts(
   t: DashboardAlertTranslator,
   financeSnapshot?: DashboardFinanceVerdict | null,
   fitness?: SquadFitness | null,
+  lineup?: LineupPositions | null,
 ): DashboardAlert[] {
   const alerts: DashboardAlert[] = [];
   const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
@@ -134,7 +135,14 @@ export function getDashboardAlerts(
   }).length;
   const savedStartingXi = myTeam?.starting_xi_ids ?? [];
   const effectiveStartingXi = myTeam
-    ? buildStartingXIIds(roster, savedStartingXi, myTeam.formation, positionTable)
+    ? buildStartingXIIds(
+        roster,
+        savedStartingXi,
+        myTeam.formation,
+        positionTable,
+        undefined,
+        lineup,
+      )
     : [];
   const xiPlayersOnRoster = effectiveStartingXi.filter((playerId) => {
     return roster.some((player) => player.id === playerId);

@@ -39,6 +39,8 @@ import {
 } from "./SquadTab.helpers";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
+import { useGameStore } from "../../store/gameStore";
 import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
 import { SquadNameAside, squadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
@@ -107,6 +109,10 @@ export default function SquadRosterView({
 
   const positionTable = usePositionTable();
   const familiarity = useFamiliarity();
+  // The club's slots as the backend has them (a moved slot as moved): the one lineup the dashboard,
+  // the profile menu and Tactics share. Until it answers the formation's own positions stand.
+  const careerToken = useGameStore((state) => state.gameState?.career_token ?? 0);
+  const backendLineup = useClubLineup({ careerToken, team, players, clockDate }).lineup;
   // One flag for grading and for changing a lineup: the table, the familiarity and the squad's
   // answer for this revision.
   const canGradeLineup = lineupReady(positionTable, familiarity) && squadAnswered;
@@ -137,15 +143,28 @@ export default function SquadRosterView({
         formation,
         positionTable,
         familiarity,
+        backendLineup,
       ),
-    [drawable, team.starting_xi_ids, formation, positionTable, familiarity],
+    [drawable, team.starting_xi_ids, formation, positionTable, familiarity, backendLineup],
   );
-  const pitchSlotRows = buildPitchSlotRows(buildPitchRows(formation), startingXiIds, playersById);
+  const pitchSlotRows = buildPitchSlotRows(
+    buildPitchRows(formation, backendLineup),
+    startingXiIds,
+    playersById,
+  );
   const xiActivePosition = buildActivePositionMap(pitchSlotRows);
   const xiIds = useMemo(() => new Set(startingXiIds), [startingXiIds]);
   const roleCoverage = useMemo(
-    () => buildRoleCoverageSummary(drawable, startingXiIds, formation, positionTable, familiarity),
-    [drawable, startingXiIds, formation, positionTable, familiarity],
+    () =>
+      buildRoleCoverageSummary(
+        drawable,
+        startingXiIds,
+        formation,
+        positionTable,
+        familiarity,
+        backendLineup,
+      ),
+    [drawable, startingXiIds, formation, positionTable, familiarity, backendLineup],
   );
   const rolesNeedingCover = useMemo(
     () =>
@@ -252,7 +271,9 @@ export default function SquadRosterView({
       case "naturalFit":
         return getTacticalFit(player) === "natural";
       case "needsCover":
-        return rolesNeedingCover.has(getBestRoleForFormation(player, formation, positionTable));
+        return rolesNeedingCover.has(
+          getBestRoleForFormation(player, formation, positionTable, backendLineup),
+        );
       case "outOfPosition":
         return isOutOfPosition(player);
       case "injured":
@@ -344,6 +365,7 @@ export default function SquadRosterView({
             playerId,
             positionTable,
             familiarity,
+            backendLineup,
           )
         : buildDemoteFromStartingXi(
             startingXiIds,
@@ -352,6 +374,7 @@ export default function SquadRosterView({
             playerId,
             positionTable,
             familiarity,
+            backendLineup,
           );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
