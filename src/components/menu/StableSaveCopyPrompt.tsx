@@ -18,7 +18,7 @@ import { Button, Dialog } from "../ui";
  * The nightly's one-time offer to copy the stable build's saves into its own folder (#583). The
  * backend decides whether there is an offer; the dialog only shows it and sends the answer.
  */
-export function StableSaveCopyPrompt() {
+export function StableSaveCopyPrompt(_props: { onCopied?: () => void }) {
   const [offer, setOffer] = useState<SaveCopyPlan | null>(null);
 
   useEffect(() => {

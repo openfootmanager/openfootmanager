@@ -97,6 +97,24 @@ describe("StartupPrompts", () => {
   });
 
   /**
+   * Given another dialog already open when the crash notice arrives,
+   * when the notice comes back from the backend,
+   * then the crash prompt waits, and appears once that dialog closes.
+   */
+  it("holds the crash prompt while another dialog is open", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    const { rerender } = render(<StartupPrompts onReport={vi.fn()} suspended />);
+    await act(async () => {});
+
+    expect(crashNotice).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "crashPrompt.title" })).toBeVisible();
+  });
+
+  /**
    * Given a crash to report and stable saves to offer,
    * when the player chooses to report the crash, so the bug report opens,
    * then the copy offer waits until the bug report is closed, and only then appears.

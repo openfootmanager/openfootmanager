@@ -174,6 +174,49 @@ describe("StableSaveCopyPrompt", () => {
   });
 
   /**
+   * Given the main menu listening for copied careers (an open Load Game list),
+   * when a copy brings careers over,
+   * then it is told once, so it can list them.
+   */
+  it("announces careers that were copied", async () => {
+    answerStableSaveCopyOffer.mockResolvedValue({
+      ...NOTHING_DONE,
+      copied: [save("Treble Season")],
+    });
+    const onCopied = vi.fn();
+    render(<StableSaveCopyPrompt onCopied={onCopied} />);
+    const dialog = await screen.findByRole("dialog", { name: "stableSaveCopy.title" });
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    expect(onCopied).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given the main menu listening for copied careers,
+   * when a copy brings nothing over,
+   * then it is not told: there is nothing new to list.
+   */
+  it("announces nothing when no career came over", async () => {
+    answerStableSaveCopyOffer.mockResolvedValue({
+      ...NOTHING_DONE,
+      failed: [{ save: save("Treble Season"), error: "be.error.saveCopy.copyFailed" }],
+    });
+    const onCopied = vi.fn();
+    render(<StableSaveCopyPrompt onCopied={onCopied} />);
+    const dialog = await screen.findByRole("dialog", { name: "stableSaveCopy.title" });
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    expect(onCopied).not.toHaveBeenCalled();
+  });
+
+  /**
    * Given the player pressed Copy,
    * while the copy runs,
    * then neither button can be pressed again and the dialog says it is busy.

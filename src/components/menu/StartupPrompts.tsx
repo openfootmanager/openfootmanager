@@ -7,6 +7,7 @@ interface StartupPromptsProps {
   onReport: () => void;
   /** Another dialog is open (the bug report), so nothing new may ask for focus. */
   suspended: boolean;
+  onSavesCopied?: () => void;
 }
 
 /**
