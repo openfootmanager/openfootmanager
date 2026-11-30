@@ -13,7 +13,7 @@ use domain::team::{MatchRoles, PlayStyle, Team};
 
 use crate::game::Game;
 use crate::match_day_eligibility::{match_day_eligible_players, validate_starting_xi};
-use crate::player_rating::{formation_slots, parse_formation, positional_fit_for_assignment};
+use crate::player_rating::{parse_formation, positional_fit_for_assignment, team_slots_for};
 
 pub const NAME_REQUIRED_ERROR: &str = "be.error.customTactic.nameRequired";
 pub const INVALID_FORMATION_ERROR: &str = "be.error.customTactic.invalidFormation";
@@ -165,7 +165,10 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         .filter(|player| player.team_id.as_deref() == Some(team_id.as_str()))
         .map(|player| player.id.clone())
         .collect();
-    let positions = formation_slots(&tactic.formation);
+    // The slots the team will field in the tactic's formation: where it is the formation the team
+    // already plays, with the slots the manager moved (a role saved for a moved slot is valid there);
+    // another formation is its own, as `change_formation` below clears the moves.
+    let positions = team_slots_for(Some(team), &tactic.formation);
     // Who can play is the match-day pool, not the whole club: an injured or suspended saved starter
     // gives his slot up as a sold one does. The eleven is only written if the club may field it
     // (the same check every saved lineup passes); otherwise the current one stays (review, #1234).
@@ -190,7 +193,7 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         .find(|team| team.id == team_id)
         .ok_or_else(|| MANAGED_TEAM_NOT_FOUND_ERROR.to_string())?;
 
-    team.formation = tactic.formation.clone();
+    team.change_formation(&tactic.formation);
     team.play_style = play_style;
     let Some(contents) = tactic.contents else {
         return Ok(Vec::new());
@@ -849,6 +852,54 @@ mod whole_tactic_tests {
         assert_eq!(team.starting_xi_ids, before.starting_xi_ids);
         assert_eq!(team.player_roles, before.player_roles);
         assert_eq!(team.match_roles, before.match_roles);
+    }
+
+    /// Given a club that moved a slot of its 4-4-2 to defensive midfield, and a saved tactic of 4-3-3
+    /// When the tactic is applied
+    /// Then the moved slot is gone with the old shape: the club's slots are the new formation's own.
+    #[test]
+    fn applying_a_tactic_of_another_formation_clears_the_slots_the_manager_moved() {
+        let mut game = game();
+        set_up(&mut game);
+        let mut slots = crate::player_rating::formation_slots("4-4-2");
+        slots[6] = domain::player::Position::DefensiveMidfielder;
+        team(&mut game).slot_positions = slots;
+        let mut other = draft("other", "Other");
+        other.formation = "4-3-3".into();
+        game.custom_tactics.push(other);
+
+        apply_custom_tactic(&mut game, "other").unwrap();
+
+        assert!(game.teams[0].slot_positions.is_empty());
+        assert_eq!(
+            crate::player_rating::team_slots(&game.teams[0]),
+            crate::player_rating::formation_slots("4-3-3")
+        );
+    }
+
+    /// Given a club that moved the slot of "s6" in its 4-4-2 to defensive midfield and saved a
+    ///       tactic with an anchor man there, and then lost the role
+    /// When the same tactic (same formation) is applied again
+    /// Then "s6" has his anchor man role back: it is valid for the slot as the club has it moved.
+    #[test]
+    fn reapplying_a_tactic_keeps_a_role_valid_for_a_slot_the_manager_moved() {
+        let mut game = game();
+        set_up(&mut game);
+        let mut slots = crate::player_rating::formation_slots("4-4-2");
+        slots[6] = domain::player::Position::DefensiveMidfielder;
+        team(&mut game).slot_positions = slots;
+        team(&mut game)
+            .player_roles
+            .insert("s6".into(), PlayerRole::AnchorMan);
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        team(&mut game).player_roles.remove("s6");
+
+        apply_custom_tactic(&mut game, "away").unwrap();
+
+        assert_eq!(
+            game.teams[0].player_roles.get("s6"),
+            Some(&PlayerRole::AnchorMan)
+        );
     }
 
     /// Given a saved tactic whose centre-back "s2" (a stopper, the vice-captain) has since left,
