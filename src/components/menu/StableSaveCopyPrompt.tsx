@@ -52,6 +52,7 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
+  const failureId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState<Step>({ kind: "offer" });
 
@@ -75,6 +76,9 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
   };
 
   const copying = step.kind === "copying";
+  // Declining is permanent, so Escape answers nothing while the offer is open. Once the copy has
+  // run there is nothing left to decide, and Escape closes as in any other dialog.
+  const finished = step.kind === "done" || step.kind === "failed";
   const title =
     step.kind === "done"
       ? t("stableSaveCopy.doneTitle")
@@ -85,7 +89,8 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
   return (
     <Dialog
       labelledBy={titleId}
-      describedBy={step.kind === "offer" || copying ? bodyId : undefined}
+      describedBy={step.kind === "failed" ? failureId : step.kind === "done" ? undefined : bodyId}
+      onClose={finished ? onClose : undefined}
       busy={copying}
       className="flex max-h-full w-full max-w-lg flex-col rounded-xl p-6"
     >
@@ -103,18 +108,32 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
         </h2>
       </div>
 
-      <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto">
+      {/* Focusable so a keyboard player can scroll a long list: WebKit gives a scrolling area no
+          Tab stop of its own, and everything inside is text. */}
+      <section
+        aria-labelledby={titleId}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable to be scrolled by keyboard.
+        tabIndex={0}
+        className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+      >
+        {copying && (
+          <p role="status" className="text-body text-fg-muted">
+            {t("stableSaveCopy.copying")}
+          </p>
+        )}
         {step.kind === "done" ? (
           <CopyOutcome report={step.report} />
         ) : step.kind === "failed" ? (
-          <p className="text-body text-fg">{step.message}</p>
+          <p id={failureId} className="text-body text-fg">
+            {step.message}
+          </p>
         ) : (
           <OfferDetails offer={offer} bodyId={bodyId} />
         )}
-      </div>
+      </section>
 
       <div className="mt-6 flex gap-3">
-        {step.kind === "done" || step.kind === "failed" ? (
+        {finished ? (
           <Button className="flex-1" onClick={onClose}>
             {t("stableSaveCopy.done")}
           </Button>
@@ -166,13 +185,11 @@ function SaveList({ heading, saves }: { heading: string; saves: SaveCopyCandidat
   if (saves.length === 0) return null;
   return (
     <section>
-      <h3
-        id={headingId}
-        className="font-heading text-body font-semibold uppercase tracking-label text-fg-muted"
-      >
+      <h3 id={headingId} className="text-body font-semibold text-fg-muted">
         {heading}
       </h3>
-      <ul aria-labelledby={headingId} className="mt-1 divide-y divide-line">
+      {/* biome-ignore lint/a11y/noRedundantRoles: WebKit drops a list's semantics under list-style: none, so the role is restated. */}
+      <ul role="list" aria-labelledby={headingId} className="mt-1 divide-y divide-line">
         {saves.map((save) => (
           <li key={save.db_filename} className="py-1.5">
             <SaveName save={save} />
@@ -188,13 +205,11 @@ function FailureList({ heading, failures }: { heading: string; failures: SaveCop
   if (failures.length === 0) return null;
   return (
     <section>
-      <h3
-        id={headingId}
-        className="font-heading text-body font-semibold uppercase tracking-label text-danger"
-      >
+      <h3 id={headingId} className="text-body font-semibold text-danger">
         {heading}
       </h3>
-      <ul aria-labelledby={headingId} className="mt-1 divide-y divide-line">
+      {/* biome-ignore lint/a11y/noRedundantRoles: WebKit drops a list's semantics under list-style: none, so the role is restated. */}
+      <ul role="list" aria-labelledby={headingId} className="mt-1 divide-y divide-line">
         {failures.map((failure) => (
           <li key={failure.save.db_filename} className="py-1.5">
             <SaveName save={failure.save} />
