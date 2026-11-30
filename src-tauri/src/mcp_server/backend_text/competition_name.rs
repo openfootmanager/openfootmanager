@@ -56,24 +56,36 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     params.insert("division".to_string(), name);
 }
 
-/// A competition's match report names its competition the same way
-/// (`normalizeReportCompetitionName`), which passes it neither a tier nor a phase.
+/// A competition's match report and a season preview name their competition the same way
+/// (`normalizeReportCompetitionName`: the key, country, season and, when the article carries them,
+/// the tier and phase). A preview written before it named its division has none, and says "The
+/// league" rather than show a placeholder (`normalizeSeasonPreviewDivision`).
 pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
-    if body_key != Some(REPORT_COMPETITION_BODY) {
+    let names_a_competition =
+        body_key == Some(REPORT_COMPETITION_BODY) || body_key == Some(SEASON_PREVIEW_BODY);
+    if !names_a_competition {
         return;
     }
-    let Some(name_key) = params.get("competitionKey").filter(|key| !key.is_empty()) else {
-        return;
-    };
-    let name = display_name(&NamedCompetition {
-        stored: params.get("competition").map_or("", String::as_str),
-        name_key,
-        country_id: params.get("competitionCountry").map(String::as_str),
-        season: season_year(params.get("competitionSeason")),
-        tier: None,
-        phase: None,
-    });
-    params.insert("competition".to_string(), name);
+    if let Some(name_key) = params.get("competitionKey").filter(|key| !key.is_empty()) {
+        let name = display_name(&NamedCompetition {
+            stored: params.get("competition").map_or("", String::as_str),
+            name_key,
+            country_id: params.get("competitionCountry").map(String::as_str),
+            season: season_year(params.get("competitionSeason")),
+            tier: division_tier(params.get("competitionTier")),
+            phase: division_phase(params.get("competitionPhase")),
+        });
+        params.insert("competition".to_string(), name);
+    }
+    let unnamed = params.get("competition").is_none_or(String::is_empty);
+    if body_key == Some(SEASON_PREVIEW_BODY) && unnamed {
+        let league = resolve(
+            Some("be.news.seasonPreview.leagueFallback"),
+            "The league",
+            &Params::new(),
+        );
+        params.insert("competition".to_string(), league);
+    }
 }
 
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the
