@@ -202,6 +202,90 @@ describe("StableSaveCopyPrompt", () => {
   });
 
   /**
+   * Given the offer on screen, whose refusal is permanent,
+   * when the player presses Escape,
+   * then nothing is answered and the offer stays: only a button can decline it.
+   */
+  it("does not treat Escape as an answer to the offer", async () => {
+    const dialog = await openOffer();
+    await waitFor(() => expect(within(dialog).getByRole("heading", { level: 2 })).toHaveFocus());
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.getByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
+    expect(answerStableSaveCopyOffer).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given the copy has finished and the dialog shows what happened,
+   * when the player presses Escape,
+   * then it closes, as any dialog with nothing left to decide does.
+   */
+  it("closes the finished copy on Escape", async () => {
+    answerStableSaveCopyOffer.mockResolvedValue({
+      ...NOTHING_DONE,
+      copied: [save("Treble Season")],
+    });
+    const dialog = await openOffer();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    await waitFor(() => expect(within(done).getByRole("heading", { level: 2 })).toHaveFocus());
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  /**
+   * Given the player pressed Copy,
+   * while the copy runs,
+   * then a status line says it is copying, so a screen reader hears more than the question again.
+   */
+  it("says that it is copying", async () => {
+    answerStableSaveCopyOffer.mockReturnValue(new Promise<SaveCopyReport>(() => {}));
+    const dialog = await openOffer();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+
+    expect(within(dialog).getByRole("status")).toHaveTextContent("stableSaveCopy.copying");
+  });
+
+  /**
+   * Given a copy that could not run,
+   * when the failure step opens,
+   * then focus is on its heading and the reason is the dialog's description, read with it.
+   */
+  it("reads out why the copy could not run", async () => {
+    answerStableSaveCopyOffer.mockRejectedValue("be.error.saveManagerUnavailable");
+    const dialog = await openOffer();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const failed = await screen.findByRole("dialog", { name: "stableSaveCopy.failedTitle" });
+
+    await waitFor(() => expect(within(failed).getByRole("heading", { level: 2 })).toHaveFocus());
+    expect(failed).toHaveAccessibleDescription("resolved:be.error.saveManagerUnavailable");
+  });
+
+  /**
+   * Given a list of careers longer than the dialog,
+   * when a keyboard player reaches it,
+   * then the scrolling area can take focus, so it can be scrolled without a mouse.
+   */
+  it("lets the keyboard reach the scrolling list", async () => {
+    const dialog = await openOffer();
+
+    const region = within(dialog).getByRole("region", { name: "stableSaveCopy.title" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toContainElement(
+      within(dialog).getByRole("list", { name: "stableSaveCopy.copyableHeading" }),
+    );
+  });
+
+  /**
    * Given a backend that cannot say whether there is an offer,
    * when the main menu opens,
    * then nothing appears and the failure goes to the log.
