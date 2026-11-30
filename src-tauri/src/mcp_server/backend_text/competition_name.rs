@@ -10,6 +10,7 @@ use super::{english, interpolate, resolve, Params};
 const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
 const REPORT_COMPETITION_BODY: &str = "be.news.matchReport.reportCompetition.body";
+const SEASON_PREVIEW_BODY: &str = "be.news.seasonPreview.body";
 
 /// The names with a tier in them, which a split-season division's phase is appended to.
 const TIER_TEMPLATES: [&str; 4] = [
@@ -55,24 +56,36 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     params.insert("division".to_string(), name);
 }
 
-/// A competition's match report names its competition the same way
-/// (`normalizeReportCompetitionName`), which passes it neither a tier nor a phase.
+/// A competition's match report and a season preview name their competition the same way
+/// (`normalizeReportCompetitionName`: the key, country, season and, when the article carries them,
+/// the tier and phase). A preview written before it named its division has none, and says "The
+/// league" rather than show a placeholder (`normalizeSeasonPreviewDivision`).
 pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
-    if body_key != Some(REPORT_COMPETITION_BODY) {
+    let names_a_competition =
+        body_key == Some(REPORT_COMPETITION_BODY) || body_key == Some(SEASON_PREVIEW_BODY);
+    if !names_a_competition {
         return;
     }
-    let Some(name_key) = params.get("competitionKey").filter(|key| !key.is_empty()) else {
-        return;
-    };
-    let name = display_name(&NamedCompetition {
-        stored: params.get("competition").map_or("", String::as_str),
-        name_key,
-        country_id: params.get("competitionCountry").map(String::as_str),
-        season: season_year(params.get("competitionSeason")),
-        tier: None,
-        phase: None,
-    });
-    params.insert("competition".to_string(), name);
+    if let Some(name_key) = params.get("competitionKey").filter(|key| !key.is_empty()) {
+        let name = display_name(&NamedCompetition {
+            stored: params.get("competition").map_or("", String::as_str),
+            name_key,
+            country_id: params.get("competitionCountry").map(String::as_str),
+            season: season_year(params.get("competitionSeason")),
+            tier: division_tier(params.get("competitionTier")),
+            phase: division_phase(params.get("competitionPhase")),
+        });
+        params.insert("competition".to_string(), name);
+    }
+    let unnamed = params.get("competition").is_none_or(String::is_empty);
+    if body_key == Some(SEASON_PREVIEW_BODY) && unnamed {
+        let league = resolve(
+            Some("be.news.seasonPreview.leagueFallback"),
+            "The league",
+            &Params::new(),
+        );
+        params.insert("competition".to_string(), league);
+    }
 }
 
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the
@@ -189,6 +202,49 @@ mod tests {
         report.extend(params(extra));
         apply_article(Some(REPORT_COMPETITION_BODY), &mut report);
         report["competition"].clone()
+    }
+
+    /// The English text a season preview's division resolves to, for the preview's `extra` params.
+    fn preview_competition(extra: &[(&str, &str)]) -> Params {
+        let mut preview = params(extra);
+        apply_article(Some(SEASON_PREVIEW_BODY), &mut preview);
+        preview
+    }
+
+    /// Given a season preview written before it named its division (no `competition` param)
+    /// When it is resolved
+    /// Then the division is "The league", as the screen says (`normalizeSeasonPreviewDivision`),
+    ///      never the literal placeholder; an empty one reads the same.
+    #[test]
+    fn an_old_season_preview_names_its_division_the_league() {
+        let old = preview_competition(&[("teamCount", "8")]);
+        let empty = preview_competition(&[("competition", "")]);
+
+        assert_eq!(old["competition"], "The league");
+        assert_eq!(empty["competition"], "The league");
+    }
+
+    /// Given a season preview that names its division by key, country, season, tier and phase
+    /// When it is resolved
+    /// Then the division reads as every other screen names it, phase included (a stored name
+    ///      stands when there is no key).
+    #[test]
+    fn a_season_preview_names_its_division_from_its_key_tier_and_phase() {
+        let named = preview_competition(&[
+            ("competition", "Germany Division 2"),
+            ("competitionKey", "tournaments.competitions.tierDivision"),
+            ("competitionCountry", "DE"),
+            ("competitionSeason", "2032"),
+            ("competitionTier", "2"),
+            ("competitionPhase", "opening"),
+        ]);
+        let handmade = preview_competition(&[("competition", "Sunday League")]);
+
+        assert_eq!(
+            named["competition"],
+            "Germany Division 2 Opening tournament"
+        );
+        assert_eq!(handmade["competition"], "Sunday League");
     }
 
     /// Given a generic tier name and the tier the notice carries
