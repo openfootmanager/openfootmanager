@@ -115,20 +115,48 @@ describe("CrashReportPrompt", () => {
   });
 
   /**
-   * Given a clean last session, an answered prompt, or a backend that cannot say,
-   * when the prompt has nothing more to ask,
-   * then it says so, so the main menu can ask its next question.
+   * Given a clean last session,
+   * when the prompt finds nothing to ask,
+   * then it says it has settled, so the main menu can ask its next question.
    */
-  it("says when it has nothing more to ask", async () => {
+  it("settles at once after a clean session", async () => {
     crashNotice.mockResolvedValue(null);
-    const cleanSession = vi.fn();
-    render(<CrashReportPrompt onReport={vi.fn()} onSettled={cleanSession} />);
-    await waitFor(() => expect(cleanSession).toHaveBeenCalledTimes(1));
+    const onSettled = vi.fn();
+    render(<CrashReportPrompt onReport={vi.fn()} onSettled={onSettled} />);
 
+    await waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1));
+  });
+
+  /**
+   * Given a backend that cannot say whether there was a crash,
+   * when the prompt gives up,
+   * then it still says it has settled, so the next question is not held up.
+   */
+  it("settles when the backend cannot answer", async () => {
     crashNotice.mockRejectedValue(new Error("no backend"));
-    const noBackend = vi.fn();
-    render(<CrashReportPrompt onReport={vi.fn()} onSettled={noBackend} />);
-    await waitFor(() => expect(noBackend).toHaveBeenCalledTimes(1));
+    const onSettled = vi.fn();
+    render(<CrashReportPrompt onReport={vi.fn()} onSettled={onSettled} />);
+
+    await waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1));
+  });
+
+  /**
+   * Given the prompt is showing,
+   * when the player chooses to report,
+   * then the report is asked for and the prompt says it has settled.
+   */
+  it("settles when the player chooses to report", async () => {
+    const onReport = vi.fn();
+    const onSettled = vi.fn();
+    render(<CrashReportPrompt onReport={onReport} onSettled={onSettled} />);
+    await screen.findByRole("dialog");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
+    });
+
+    expect(onReport).toHaveBeenCalledTimes(1);
+    expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
   /**

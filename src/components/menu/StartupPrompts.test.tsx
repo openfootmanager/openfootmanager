@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const crashNotice = vi.fn();
@@ -21,6 +22,23 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { StartupPrompts } from "./StartupPrompts";
+
+/** The main menu's part in this: the bug report it opens when the crash prompt asks for one. */
+function MenuWithBugReport() {
+  const [reportingBug, setReportingBug] = useState(false);
+  return (
+    <>
+      <StartupPrompts onReport={() => setReportingBug(true)} suspended={reportingBug} />
+      {reportingBug && (
+        <div role="dialog" aria-label="bug report">
+          <button type="button" onClick={() => setReportingBug(false)}>
+            close bug report
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 
 const CRASH = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
 const OFFER = {
@@ -79,19 +97,27 @@ describe("StartupPrompts", () => {
   });
 
   /**
-   * Given the player chose to report the crash, so the report dialog is open,
-   * when the crash prompt closes,
-   * then the copy offer waits until the report dialog is closed.
+   * Given a crash to report and stable saves to offer,
+   * when the player chooses to report the crash, so the bug report opens,
+   * then the copy offer waits until the bug report is closed, and only then appears.
    */
-  it("holds the copy offer while another dialog is open", async () => {
-    const { rerender } = render(<StartupPrompts onReport={vi.fn()} suspended />);
-    await waitFor(() => expect(crashNotice).toHaveBeenCalled());
+  it("holds the copy offer while the bug report is open", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    render(<MenuWithBugReport />);
+    await screen.findByRole("dialog", { name: "crashPrompt.title" });
 
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
+    });
+    await act(async () => {});
+
+    expect(screen.getByRole("dialog", { name: "bug report" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "stableSaveCopy.title" })).toBeNull();
     expect(stableSaveCopyOffer).not.toHaveBeenCalled();
 
-    rerender(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "close bug report" }));
 
     expect(await screen.findByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 });

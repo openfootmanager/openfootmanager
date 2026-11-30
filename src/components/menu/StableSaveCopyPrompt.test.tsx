@@ -85,6 +85,7 @@ describe("StableSaveCopyPrompt", () => {
     render(<StableSaveCopyPrompt />);
 
     await waitFor(() => expect(stableSaveCopyOffer).toHaveBeenCalled());
+    await act(async () => {});
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -144,6 +145,35 @@ describe("StableSaveCopyPrompt", () => {
   });
 
   /**
+   * Given a copy where one career was already in the nightly from an earlier copy and one was
+   * made by a newer version,
+   * when the copy finishes,
+   * then the one already there is listed with the copied careers and the newer one as left
+   * where it is.
+   */
+  it("lists careers already copied with the copied ones, and newer ones apart", async () => {
+    answerStableSaveCopyOffer.mockResolvedValue({
+      ...NOTHING_DONE,
+      copied: [save("Treble Season")],
+      already_present: [save("Relegation Fight")],
+      newer: [save("From The Future")],
+    });
+    const dialog = await openOffer();
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    const copied = within(done).getByRole("list", { name: "stableSaveCopy.copiedHeading" });
+    expect(copied).toHaveTextContent("Treble Season");
+    expect(copied).toHaveTextContent("Relegation Fight");
+    expect(copied).not.toHaveTextContent("From The Future");
+    const newer = within(done).getByRole("list", { name: "stableSaveCopy.newerHeading" });
+    expect(newer).toHaveTextContent("From The Future");
+  });
+
+  /**
    * Given the player pressed Copy,
    * while the copy runs,
    * then neither button can be pressed again and the dialog says it is busy.
@@ -162,6 +192,8 @@ describe("StableSaveCopyPrompt", () => {
     expect(dialog).toHaveAttribute("aria-busy", "true");
     expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copying" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copying" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" }));
     await act(async () => finish(NOTHING_DONE));
     expect(answerStableSaveCopyOffer).toHaveBeenCalledTimes(1);
   });
