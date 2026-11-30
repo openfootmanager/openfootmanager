@@ -123,15 +123,18 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     if copy && nothing_arrived && !all_too_new {
         return Ok(report);
     }
-    let declined = answer == Answer::Declined;
+    // Nothing to show for the answer but the file: a decline, or a copy that brought nothing
+    // over because every save was too new.
+    let answer_is_all_there_is = answer == Answer::Declined || nothing_arrived;
     if let Err(error) =
         crate::atomic_file::write_json(&folders.answer_file(), &RecordedAnswer { answer })
     {
         log::warn!("[stable_save_copy] could not record the answer: {error}");
-        // A decline is only a decline once it is on disk: report it, so the dialog stays open.
-        // A copy has happened whatever becomes of this file, so its report still goes back, and
-        // the player is not asked again anyway: this build now has saves.
-        if declined {
+        // Such an answer only counts once it is on disk: report it, so the player knows why the
+        // offer may come back. A copy that brought saves over has happened whatever becomes of
+        // this file, so its report still goes back, and the player is not asked again anyway:
+        // this build now has saves.
+        if answer_is_all_there_is {
             return Err(ANSWER_NOT_RECORDED_ERROR.to_string());
         }
     }

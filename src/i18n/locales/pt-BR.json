@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Trazer suas carreiras da versão estável?",
     "body": "Esta versão nightly guarda os saves separados dos da versão estável, então começa sem nenhum. Ela pode copiar estas carreiras da versão estável para você continuar com elas aqui. Os saves da versão estável continuam exatamente onde estão.",
-    "onceOnly": "Se você recusar, ou assim que uma carreira for copiada, esta pergunta não aparece de novo. Se nada puder ser copiado, ela aparece de novo na próxima vez.",
+    "onceOnly": "Se você recusar, ou assim que uma carreira for copiada, esta pergunta não aparece de novo. Até lá, esta oferta pode voltar enquanto a versão estável tiver carreiras que esta versão consiga usar.",
     "copyableHeading": "Carreiras para copiar",
     "newerHeading": "Criadas por uma versão mais nova, continuam onde estão",
     "unreadableHeading": "Não puderam ser lidas, continuam onde estão",

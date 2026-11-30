@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",
     "body": "Toto noční sestavení ukládá pozice odděleně od stabilní verze, a proto začíná bez uložených pozic. Může tyto kariéry ze stabilní verze zkopírovat, takže v nich můžete pokračovat tady. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
-    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Pokud nepůjde nic zkopírovat, zobrazí se znovu při příštím spuštění.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má stabilní verze kariéry, které toto sestavení dokáže převzít.",
     "copyableHeading": "Kariéry ke zkopírování",
     "newerHeading": "Vytvořené novější verzí, zůstávají na místě",
     "unreadableHeading": "Nelze přečíst, zůstávají na místě",

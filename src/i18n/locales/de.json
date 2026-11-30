@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Karrieren aus der stabilen Version übernehmen?",
     "body": "Diese Nightly-Version speichert getrennt von der stabilen Version und startet daher ohne Spielstände. Sie kann diese Karrieren aus der stabilen Version kopieren, damit du sie hier weiterspielen kannst. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
-    "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht noch einmal gefragt. Kann nichts kopiert werden, fragen wir beim nächsten Start erneut.",
+    "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht mehr gefragt. Bis dahin kann dieses Angebot wiederkommen, solange die stabile Version Karrieren hat, die diese Version übernehmen kann.",
     "copyableHeading": "Zu kopierende Karrieren",
     "newerHeading": "Von einer neueren Version erstellt, bleiben, wo sie sind",
     "unreadableHeading": "Nicht lesbar, bleiben, wo sie sind",

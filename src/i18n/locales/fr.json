@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Récupérer vos carrières de la version stable ?",
     "body": "Cette version nightly garde ses sauvegardes à part de celles de la version stable : elle démarre donc sans aucune. Elle peut copier ces carrières depuis la version stable pour que vous les poursuiviez ici. Les sauvegardes de la version stable restent exactement où elles sont.",
-    "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. Si rien ne peut être copié, elle vous sera reposée la prochaine fois.",
+    "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. D'ici là, cette proposition peut revenir tant que la version stable a des carrières que cette version peut reprendre.",
     "copyableHeading": "Carrières à copier",
     "newerHeading": "Créées par une version plus récente, laissées en place",
     "unreadableHeading": "Illisibles, laissées en place",

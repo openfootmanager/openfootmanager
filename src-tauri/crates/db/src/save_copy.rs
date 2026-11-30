@@ -163,7 +163,7 @@ fn copy_one(
         if manager.lists_save_file(&save.db_filename) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
-        return adopt_published(manager, &destination);
+        return adopt_published(manager, &destination, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
@@ -184,22 +184,34 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
-    adopt_published(manager, &destination)
+    adopt_published(manager, &destination, Published::Now)
 }
 
-/// Index a save published into the manager's folder, or remove it when it cannot be listed.
-fn adopt_published(manager: &mut SaveManager, destination: &Path) -> Result<CopyOutcome, String> {
-    match manager.adopt_save_file(destination) {
+/// Who put the file at the destination: this attempt, or an earlier one that stopped before
+/// indexing it. Only a file this attempt created is ever removed; the other may be the only
+/// nightly copy of the save.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Published {
+    Now,
+    Earlier,
+}
+
+/// Index a save published into the manager's folder. When it cannot be listed, remove it if this
+/// attempt created it.
+fn adopt_published(
+    manager: &mut SaveManager,
+    destination: &Path,
+    published: Published,
+) -> Result<CopyOutcome, String> {
+    let outcome = manager.adopt_save_file(destination);
+    // Already listed under another file (keep that one, so it is not listed twice), or refused.
+    if !matches!(outcome, Ok(true)) && published == Published::Now {
+        remove_leftover(destination);
+    }
+    match outcome {
         Ok(true) => Ok(CopyOutcome::Copied),
-        Ok(false) => {
-            // Already listed under another file: keep that one, so it is not listed twice.
-            remove_leftover(destination);
-            Ok(CopyOutcome::AlreadyPresent)
-        }
-        Err(error) => {
-            remove_leftover(destination);
-            Err(error)
-        }
+        Ok(false) => Ok(CopyOutcome::AlreadyPresent),
+        Err(error) => Err(error),
     }
 }
 

@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",
     "body": "Versi nightly ini menyimpan data simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
-    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Jika tidak ada yang bisa disalin, pertanyaan ini muncul lagi lain kali.",
+    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
     "copyableHeading": "Karier yang akan disalin",
     "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
     "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",

@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Trazer as tuas carreiras da versão estável?",
     "body": "Esta versão nightly guarda os jogos guardados à parte dos da versão estável, por isso começa sem nenhum. Pode copiar estas carreiras da versão estável para as continuares aqui. Os jogos guardados da versão estável ficam exatamente onde estão.",
-    "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Se nada puder ser copiado, ela volta a aparecer da próxima vez.",
+    "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Até lá, esta proposta pode voltar enquanto a versão estável tiver carreiras que esta versão consiga usar.",
     "copyableHeading": "Carreiras a copiar",
     "newerHeading": "Criadas por uma versão mais recente, ficam onde estão",
     "unreadableHeading": "Não foi possível lê-las, ficam onde estão",

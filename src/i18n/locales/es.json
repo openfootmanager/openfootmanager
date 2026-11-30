@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "¿Traer tus carreras desde la versión estable?",
     "body": "Esta versión nightly guarda sus partidas aparte de las de la versión estable, así que empieza sin ninguna. Puede copiar estas carreras desde la versión estable para que sigas con ellas aquí. Las partidas de la versión estable se quedan exactamente donde están.",
-    "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Si no se puede copiar nada, se te preguntará la próxima vez.",
+    "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Hasta entonces, esta oferta puede volver mientras la versión estable tenga carreras que esta versión pueda usar.",
     "copyableHeading": "Carreras que se copiarán",
     "newerHeading": "Creadas por una versión más reciente; se quedan donde están",
     "unreadableHeading": "No se pudieron leer; se quedan donde están",

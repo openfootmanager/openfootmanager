@@ -4760,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",
     "body": "Bu nightly sürümü kayıtlarını kararlı sürümünkilerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
-    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. Hiçbir şey kopyalanamazsa bir sonraki açılışta yeniden sorulur.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, kararlı sürümde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
     "copyableHeading": "Kopyalanacak kariyerler",
     "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
     "unreadableHeading": "Okunamadı, yerinde bırakıldı",
