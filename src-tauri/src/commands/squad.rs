@@ -53,15 +53,10 @@ enum RoleJudged {
 
 /// Moves one slot of the user's formation to another position of its line, and drops the role of the
 /// slot's starter if the position he plays does not admit it. `position` is a position's name
-/// ("DefensiveMidfielder").
-fn apply_slot_position(game: &mut Game, slot_index: usize, position: &str) -> Result<(), String> {
-    apply_slot_position_judging(game, slot_index, position, &RoleJudged::AtTheSavedSlot)
-}
-
-/// [`apply_slot_position`] with the place the starter's role is judged: only his role is judged (a
-/// move elsewhere touches no other role), and where a match waits at kick-off it is the slot he
-/// fills there, which a swap may have changed from the saved one.
-fn apply_slot_position_judging(
+/// ("DefensiveMidfielder"). Only his role is judged (a move elsewhere touches no other role), and
+/// where a match waits at kick-off it is the slot he fills there, which a swap may have changed from
+/// the saved one.
+fn apply_slot_position(
     game: &mut Game,
     slot_index: usize,
     position: &str,
@@ -284,7 +279,7 @@ pub fn set_slot_position_internal(
             Some((token, None)) if token == game.career_token => RoleJudged::OnTheBench,
             _ => RoleJudged::AtTheSavedSlot,
         };
-        apply_slot_position_judging(game, slot_index, position, &judged)
+        apply_slot_position(game, slot_index, position, &judged)
     })?;
     // The match takes the moved slot (and with it the roles each slot admits), and the one role this
     // move can have changed: its starter's. Not every saved role: a role changed in the match since
@@ -1631,12 +1626,24 @@ mod tests {
                 .chain(std::iter::once("player-1".to_string()))
                 .collect();
         }
-        super::apply_slot_position(&mut game, 6, "DefensiveMidfielder").expect("the move is valid");
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "DefensiveMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
         game.teams[0]
             .player_roles
             .insert("player-1".to_string(), PlayerRole::AnchorMan);
 
-        super::apply_slot_position(&mut game, 6, "CentralMidfielder").expect("the move is valid");
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "CentralMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
 
         assert!(!game.teams[0].player_roles.contains_key("player-1"));
     }
@@ -1660,7 +1667,13 @@ mod tests {
                 .insert("player-1".to_string(), PlayerRole::Standard);
         }
 
-        super::apply_slot_position(&mut game, 6, "DefensiveMidfielder").expect("the move is valid");
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "DefensiveMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
 
         assert_eq!(
             game.teams[0].player_roles.get("player-1"),
@@ -1681,9 +1694,20 @@ mod tests {
         let mut game = make_game(make_player("1998-01-01"));
         game.teams[0].formation = "4-4-2".to_string();
 
-        let other_line = super::apply_slot_position(&mut game, 6, "Striker");
-        let beyond = super::apply_slot_position(&mut game, 11, "CentralMidfielder");
-        let unknown = super::apply_slot_position(&mut game, 6, "Sweeper-Libero");
+        let other_line =
+            super::apply_slot_position(&mut game, 6, "Striker", &super::RoleJudged::AtTheSavedSlot);
+        let beyond = super::apply_slot_position(
+            &mut game,
+            11,
+            "CentralMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        );
+        let unknown = super::apply_slot_position(
+            &mut game,
+            6,
+            "Sweeper-Libero",
+            &super::RoleJudged::AtTheSavedSlot,
+        );
 
         assert_eq!(
             other_line,

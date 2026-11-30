@@ -853,28 +853,32 @@ mod tests {
         );
     }
 
-    /// Given the user's match waiting at kick-off, and a starter whose role was changed in the match
-    ///       only (it was never saved)
+    /// Given the user's match waiting at kick-off, a starter with a box-to-box role saved, and his role
+    ///       changed in the match since (to a mezzala: the match's own change, not saved)
     /// When the manager moves an unrelated slot (left back to left wing-back)
-    /// Then his role in the match stays: a slot move hands the match only the moved slot's starter,
-    ///      not every saved role (which would put his saved role back).
+    /// Then his role in the match stays a mezzala: a slot move hands the match only the moved
+    ///      slot's starter, not every saved role (which would put his box-to-box back).
     #[test]
     fn moving_a_slot_leaves_a_role_changed_in_the_match_alone() {
         let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid2".to_string(),
+            Some("BoxToBox".to_string()),
+        )
+        .expect("a central midfielder may play box to box");
         state
             .with_live_match(|session| {
                 session.apply_command(engine::MatchCommand::ChangePlayerRole {
                     side: engine::Side::Home,
                     player_id: "t1_mid2".to_string(),
-                    role: engine::PlayerRole::BoxToBox,
+                    role: engine::PlayerRole::Mezzala,
                 })
             })
             .unwrap()
-            .expect("a central midfielder may play box to box");
-        assert_eq!(
-            waiting_role(&state, "t1_mid2"),
-            engine::PlayerRole::BoxToBox
-        );
+            .expect("a central midfielder may play mezzala");
+        assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
 
         crate::commands::squad::set_slot_position_internal(
             &state,
@@ -884,10 +888,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
-            waiting_role(&state, "t1_mid2"),
-            engine::PlayerRole::BoxToBox
-        );
+        assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
     }
 
     /// Given the user's match waiting at kick-off, slots 6 and 7 moved to defensive midfield, an
