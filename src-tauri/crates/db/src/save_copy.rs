@@ -322,6 +322,25 @@ mod tests {
         all_migrations().to_version(&mut conn, migrations).unwrap();
     }
 
+    /// A career written by an older build: the tables of `MIGRATION_COUNT - 1` migrations, a
+    /// `user_version` that says so, and the `game_meta` row a save is listed by.
+    fn older_save(path: &Path, save_id: &str, save_name: &str) {
+        database_at_version(path, MIGRATION_COUNT - 1);
+        let meta: crate::repositories::meta_repo::GameMeta =
+            serde_json::from_value(serde_json::json!({
+                "save_id": save_id,
+                "save_name": save_name,
+                "manager_id": "mgr-user",
+                "start_date": "2026-07-01",
+                "game_date": "2026-08-01",
+                "created_at": "2026-07-01T00:00:00Z",
+                "last_played_at": "2026-08-01T00:00:00Z",
+            }))
+            .unwrap();
+        let conn = Connection::open(path).unwrap();
+        crate::repositories::meta_repo::upsert_meta(&conn, &meta).unwrap();
+    }
+
     fn names(saves: &[SaveCopyCandidate]) -> Vec<&str> {
         saves.iter().map(|save| save.name.as_str()).collect()
     }
@@ -484,15 +503,18 @@ mod tests {
         let mut manager = SaveManager::init(nightly.path()).unwrap();
         let first = copy_saves_into(&mut manager, stable.path());
         assert_eq!(names(&first.copied), vec!["Only Career"]);
+        let nightly_before = snapshot(nightly.path());
 
         let second = copy_saves_into(&mut manager, stable.path());
 
         assert!(second.copied.is_empty());
         assert_eq!(names(&second.already_present), vec!["Only Career"]);
+        assert_eq!(snapshot(nightly.path()), nightly_before);
         assert_eq!(manager.load_saves().unwrap().len(), 1);
     }
 
-    /// Given a stable folder with saves (one too new to copy, one not a save) and no index file,
+    /// Given a stable folder with saves (one from an older build, which the nightly migrates, one
+    /// too new to copy, one not a save) and no index file,
     /// when the copy is planned and run,
     /// then every file in the stable folder has the same bytes and modification time as before,
     /// the folder itself is unchanged, and no index, journal or staging file appears in it.
@@ -503,6 +525,7 @@ mod tests {
         let files = stable_saves(stable.path(), &["Keep", "Too New"]);
         set_user_version(&stable.path().join(&files[1]), MIGRATION_COUNT as i64 + 1);
         fs::write(stable.path().join("junk.db"), b"junk").unwrap();
+        older_save(&stable.path().join("older.db"), "older", "Older Build");
         fs::remove_file(stable.path().join("save_index.json")).unwrap();
         let before = snapshot(stable.path());
         let mut manager = SaveManager::init(nightly.path()).unwrap();
@@ -510,9 +533,84 @@ mod tests {
         plan_save_copy(stable.path());
         let report = copy_saves_into(&mut manager, stable.path());
 
-        assert_eq!(report.copied.len(), 1);
+        assert_eq!(report.copied.len(), 2, "{:?}", report.failed);
         assert_eq!(snapshot(stable.path()), before);
         assert!(!stable.path().join("save_index.json").exists());
+    }
+
+    /// Given a career written by an older build,
+    /// when it is copied,
+    /// then the copy is migrated to this build's schema and listed by a nightly started afresh,
+    /// while the stable file still says the older version.
+    #[test]
+    fn an_older_save_is_copied_migrated_and_listed() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        older_save(&stable.path().join("older.db"), "older", "Older Build");
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            filenames(&report.copied),
+            vec!["older.db"],
+            "{:?}",
+            report.failed
+        );
+        assert_eq!(
+            schema_version_of(&stable.path().join("older.db")),
+            Some(MIGRATION_COUNT as i64 - 1)
+        );
+        assert_eq!(
+            schema_version_of(&nightly.path().join("older.db")),
+            Some(MIGRATION_COUNT as i64)
+        );
+        let listed: Vec<String> = SaveManager::init(nightly.path())
+            .unwrap()
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(listed, vec!["Older Build"]);
+    }
+
+    /// Given a save that cannot be written into the nightly's folder (here something already
+    /// occupies its staging name),
+    /// when the saves are copied,
+    /// then that save is reported as not copied, for that reason, and no `.db` of it appears.
+    #[test]
+    fn copy_reports_a_save_it_could_not_write() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Blocked"]);
+        fs::create_dir(nightly.path().join(format!("{}.copying", files[0]))).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(!nightly.path().join(&files[0]).exists());
+    }
+
+    /// Given a stable save with a write-ahead log beside it (a write not yet checkpointed),
+    /// when the saves are copied,
+    /// then it is reported as mid-write and not copied, as with a rollback journal.
+    #[test]
+    fn copy_leaves_a_save_with_a_write_ahead_log() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Logged"]);
+        fs::write(stable.path().join(format!("{}-wal", files[0])), b"").unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed[0].error, SOURCE_IN_USE_ERROR);
+        assert!(!nightly.path().join(&files[0]).exists());
     }
 
     /// Given a save the nightly already lists under another file name,
@@ -597,33 +695,41 @@ mod tests {
     fn copy_reports_each_failure_and_carries_on() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
-        let files = stable_saves(stable.path(), &["Good", "Mid Write"]);
-        fs::write(stable.path().join(format!("{}-journal", files[1])), b"").unwrap();
-        database_at_version(&stable.path().join("empty.db"), MIGRATION_COUNT);
-        fs::write(stable.path().join("junk.db"), b"junk").unwrap();
+        // The failing files are named to sort before the good save's `<uuid>.db` ('-' sorts
+        // before every hex digit), so a copy that stopped at the first failure would never
+        // reach the good one.
+        let good = stable_saves(stable.path(), &["Good", "Mid Write"]);
+        fs::rename(
+            stable.path().join(&good[1]),
+            stable.path().join("00-mid-write.db"),
+        )
+        .unwrap();
+        fs::write(stable.path().join("00-mid-write.db-journal"), b"").unwrap();
+        database_at_version(&stable.path().join("00-empty.db"), MIGRATION_COUNT);
+        fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, stable.path());
 
-        assert_eq!(names(&report.copied), vec!["Good"]);
+        assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
         let reasons: BTreeMap<&str, &str> = report
             .failed
             .iter()
             .map(|failure| (failure.save.db_filename.as_str(), failure.error.as_str()))
             .collect();
-        assert_eq!(reasons.get(files[1].as_str()), Some(&SOURCE_IN_USE_ERROR));
-        assert_eq!(reasons.get("junk.db"), Some(&UNREADABLE_ERROR));
-        let empty_reason = reasons.get("empty.db").copied().unwrap_or_default();
-        assert!(empty_reason.starts_with("be.error."), "{empty_reason}");
-        assert_eq!(reasons.len(), 3);
-        for left_out in [files[1].as_str(), "empty.db", "junk.db"] {
-            assert!(!nightly.path().join(left_out).exists(), "{left_out}");
-        }
-        let leftovers: Vec<PathBuf> = fs::read_dir(nightly.path())
+        assert_eq!(
+            reasons,
+            BTreeMap::from([
+                ("00-empty.db", "be.error.gamePersistence.gameMetaMissing"),
+                ("00-junk.db", UNREADABLE_ERROR),
+                ("00-mid-write.db", SOURCE_IN_USE_ERROR),
+            ])
+        );
+        let left_in_nightly: Vec<String> = fs::read_dir(nightly.path())
             .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.to_string_lossy().ends_with(".copying"))
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("00-"))
             .collect();
-        assert!(leftovers.is_empty(), "{leftovers:?}");
+        assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
     }
 }
