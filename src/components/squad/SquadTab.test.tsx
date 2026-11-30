@@ -232,7 +232,11 @@ describe("SquadTab", () => {
     // Prime the initial get_squad fetch so that mockResolvedValue overrides set
     // up by mutation tests don't accidentally serve non-PlayerData[] to the squad
     // loader on mount.
-    mockedInvoke.mockResolvedValueOnce(gameState.players.filter((p) => p.team_id === "team1"));
+    // By command: the club's lineup is asked for as well, and which of the two asks first is not the
+    // test's business.
+    mockedInvoke.mockImplementation(async (command: string) =>
+      command === "get_squad" ? gameState.players.filter((p) => p.team_id === "team1") : undefined,
+    );
 
     render(
       <SquadTab

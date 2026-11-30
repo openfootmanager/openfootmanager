@@ -52,6 +52,7 @@ export default function SquadTab({
 
   return (
     <SquadRosterView
+      gameState={gameState}
       players={players}
       squadAnswered={squadAnswered}
       team={team}

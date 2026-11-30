@@ -1,4 +1,5 @@
 import { act, render, waitFor } from "@testing-library/react";
+import type { InvokeArgs } from "@tauri-apps/api/core";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18nReady } from "../../i18n";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
@@ -60,9 +61,13 @@ describe("TacticsTab and the lineup requests", { timeout: TACTICS_TAB_CASE_TIMEO
     const held = new Promise<void>((resolve) => {
       releaseSquad = resolve;
     });
-    mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "get_squad" && squadHeld) await held;
-      return answerLike?.(command, args);
+    mockedInvoke.mockImplementation(async (command: string, args?: InvokeArgs) => {
+      const answer = await answerLike?.(command, args);
+      if (command !== "get_squad") return answer;
+      if (squadHeld) await held;
+      // The squad as the backend answers it, a little more tired than the game's copy: a key that
+      // reads the squad copy would change when it arrives.
+      return (answer as PlayerData[]).map((player) => ({ ...player, condition: player.condition - 5 }));
     });
     const today = currentGame();
     const tomorrow: GameStateData = {

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import PlayerProfileActionsMenu from "./PlayerProfileActionsMenu";
 import {
   getSquad,
@@ -280,9 +281,9 @@ describe("PlayerProfileActionsMenu", () => {
     team.slot_positions = positions.map((position, i) =>
       i === 8 ? "DefensiveMidfielder" : position,
     );
-    let answerLineup: (lineup: unknown) => void = () => {};
+    let answerLineup: (lineup: TacticsLineup) => void = () => {};
     vi.mocked(getTacticsLineup).mockReturnValue(
-      new Promise((resolve) => (answerLineup = resolve)) as ReturnType<typeof getTacticsLineup>,
+      new Promise<TacticsLineup>((resolve) => (answerLineup = resolve)),
     );
     vi.mocked(setStartingXi).mockResolvedValue(game);
 

@@ -40,7 +40,6 @@ import {
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
-import { useGameStore } from "../../store/gameStore";
 import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
 import { SquadNameAside, squadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
@@ -60,6 +59,8 @@ import SquadCardsView from "./SquadCardsView";
 import { sortSquadRoster } from "./SquadRosterView.sort";
 
 interface SquadRosterViewProps {
+  /** The game the club's lineup is asked for: the one every screen derives its revision from. */
+  gameState: GameStateData | null | undefined;
   players: PlayerData[];
   /** The squad's eligibility is the backend's for the current revision, not the previous one's. */
   squadAnswered: boolean;
@@ -73,6 +74,7 @@ interface SquadRosterViewProps {
 }
 
 export default function SquadRosterView({
+  gameState,
   players,
   squadAnswered,
   team,
@@ -111,7 +113,7 @@ export default function SquadRosterView({
   const familiarity = useFamiliarity();
   // The club's slots as the backend has them (a moved slot as moved): the one lineup the dashboard,
   // the profile menu and Tactics share. Until it answers the formation's own positions stand.
-  const lineupAnswer = useClubLineup(useGameStore((state) => state.gameState));
+  const lineupAnswer = useClubLineup(gameState);
   const backendLineup = lineupAnswer.lineup;
   // One flag for grading and for changing a lineup: the table, the familiarity and the squad's
   // answer for this revision.
