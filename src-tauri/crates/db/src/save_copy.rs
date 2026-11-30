@@ -653,6 +653,99 @@ mod tests {
         assert_eq!(listed, vec!["First Window", "Second Window"]);
     }
 
+    /// Given a copy published into the nightly's folder by an earlier run that stopped before
+    /// indexing it (the index on disk is written and does not list it),
+    /// when the saves are copied again,
+    /// then that file is indexed now and reported copied: a file only counts as already there
+    /// when the index lists it, and it is never replaced.
+    #[test]
+    fn an_unindexed_copy_left_by_a_stopped_run_is_adopted() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Interrupted"]);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+        assert!(manager.load_saves().unwrap().is_empty());
+        assert!(nightly.path().join("save_index.json").exists());
+        fs::copy(
+            stable.path().join(&files[0]),
+            nightly.path().join(&files[0]),
+        )
+        .unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(names(&report.copied), vec!["Interrupted"], "{report:?}");
+        assert!(report.already_present.is_empty());
+        let listed = SaveManager::init(nightly.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+    }
+
+    /// Given a stable save whose career cannot be read back (its manager row is gone), though
+    /// its schema, format and metadata are fine,
+    /// when it is copied,
+    /// then it is refused with the reason load_game would give, and not kept or listed.
+    #[test]
+    fn copy_refuses_a_save_whose_career_cannot_be_read() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["No Manager"]);
+        let conn = Connection::open(stable.path().join(&files[0])).unwrap();
+        conn.execute("DELETE FROM managers", []).unwrap();
+        drop(conn);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].error, "be.error.saveLoad.missingData");
+        assert!(!nightly.path().join(&files[0]).exists());
+        assert!(manager.load_saves().unwrap().is_empty());
+    }
+
+    /// Given a symlink in the stable folder pointing at a save in it,
+    /// when the copy is planned,
+    /// then only the real file is listed: an alias would be offered twice and its journal
+    /// would be looked for beside the link, not beside the save.
+    #[cfg(unix)]
+    #[test]
+    fn plan_ignores_symlinks_to_saves() {
+        let stable = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Real"]);
+        std::os::unix::fs::symlink(
+            stable.path().join(&files[0]),
+            stable.path().join("alias.db"),
+        )
+        .unwrap();
+
+        let plan = plan_save_copy(stable.path());
+
+        assert_eq!(filenames(&plan.copyable), vec![files[0].as_str()]);
+        assert!(plan.unreadable.is_empty());
+    }
+
+    /// Given a save file whose name is not valid UTF-8,
+    /// when the copy is planned,
+    /// then it is left out: the index records file names as text, and a lossy name could
+    /// collide with another file's.
+    #[cfg(unix)]
+    #[test]
+    fn plan_leaves_out_a_file_whose_name_is_not_text() {
+        use std::os::unix::ffi::OsStrExt;
+        let stable = tempfile::tempdir().unwrap();
+        let odd = stable
+            .path()
+            .join(std::ffi::OsStr::from_bytes(b"caf\xe9.db"));
+        database_at_version(&odd, MIGRATION_COUNT);
+
+        let plan = plan_save_copy(stable.path());
+
+        assert_eq!(plan, SaveCopyPlan::default());
+    }
+
     /// Given a career written by an older build,
     /// when it is copied,
     /// then the copy is migrated to this build's schema and listed by a nightly started afresh,

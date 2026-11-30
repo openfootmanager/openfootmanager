@@ -131,22 +131,46 @@ mod tests {
 
     const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";
 
+    /// The `args` input of every tauri-action step in a workflow, as tauri-action receives it.
+    fn tauri_action_args(workflow_yaml: &str) -> Vec<String> {
+        workflow_yaml
+            .lines()
+            .map(str::trim)
+            .filter_map(|line| line.strip_prefix("args: ${{ matrix.args }}"))
+            .map(|rest| format!("${{{{ matrix.args }}}}{rest}"))
+            .collect()
+    }
+
     /// Given the workflow that publishes nightlies,
     /// when tauri-action builds them,
     /// then it passes the overlay, or the nightly would share the stable build's identifier
     /// and data folder.
     #[test]
     fn the_nightly_workflow_builds_with_the_overlay() {
-        let nightly = workflow("nightly-tauri-action.yml");
+        let args = tauri_action_args(&workflow("nightly-tauri-action.yml"));
 
-        let args: Vec<&str> = nightly
-            .lines()
-            .map(str::trim)
-            .filter(|line| line.starts_with("args: ${{ matrix.args }}"))
-            .collect();
-        // The step's own `args:` line, not the matrix rows that feed it.
         assert_eq!(args.len(), 1, "{args:?}");
         assert!(args[0].contains(NIGHTLY_OVERLAY_ARG), "{}", args[0]);
+    }
+
+    /// Given a tauri-action step whose `--config` is only in a YAML comment,
+    /// when its `args` are read,
+    /// then the overlay is not among them: a commented-out flag never reaches tauri-action.
+    #[test]
+    fn a_commented_out_overlay_is_not_passed() {
+        let workflow_yaml = r#"
+jobs:
+  publish:
+    steps:
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f
+        with:
+          args: ${{ matrix.args }} # --config src-tauri/tauri.nightly.conf.json
+"#;
+
+        let args = tauri_action_args(workflow_yaml);
+
+        assert_eq!(args.len(), 1, "{args:?}");
+        assert!(!args[0].contains(NIGHTLY_OVERLAY_ARG), "{}", args[0]);
     }
 
     /// Given the workflow that publishes stable releases,

@@ -23,6 +23,8 @@ const ANSWER_FILE: &str = "stable-save-copy.json";
 const LOCK_FILE: &str = "stable-save-copy.lock";
 /// Another nightly window is answering the offer right now.
 const BUSY_ERROR: &str = "be.error.saveCopy.busy";
+/// The player's answer could not be written to the answer file.
+const ANSWER_NOT_RECORDED_ERROR: &str = "be.error.saveCopy.answerNotRecorded";
 
 /// Where this build keeps its data, where the stable build keeps its, and which build this is.
 pub(crate) struct DataFolders {
@@ -244,6 +246,19 @@ mod tests {
         file.seek(SeekFrom::Start(60)).unwrap();
         let newer = i32::try_from(db::migrations::MIGRATION_COUNT).unwrap() + 1;
         file.write_all(&newer.to_be_bytes()).unwrap();
+    }
+
+    /// Stamp a save with a save format one newer than this build reads, its schema unchanged.
+    fn mark_future_format(saves_dir: &Path, save_id: &str) {
+        let save = db::game_database::GameDatabase::open(&saves_dir.join(format!("{save_id}.db")))
+            .unwrap();
+        let future = i64::from(db::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION) + 1;
+        save.conn()
+            .execute(
+                "UPDATE game_meta SET save_format_version = ?1 WHERE id = 'singleton'",
+                [future],
+            )
+            .unwrap();
     }
 
     fn recorded_answer(folders: &DataFolders) -> Option<Answer> {
@@ -504,6 +519,53 @@ mod tests {
             stable_save_copy_offer_internal(&machine.folders, &mut restarted)
                 .unwrap()
                 .is_some()
+        );
+    }
+
+    /// Given a nightly whose folder will not take the answer file (its scratch name is taken),
+    /// when the player declines,
+    /// then the decline fails with a reason the dialog can show, instead of looking recorded
+    /// while the next launch asks again.
+    #[test]
+    fn a_decline_that_cannot_be_written_is_an_error() {
+        let machine = machine(ReleaseChannel::Nightly);
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        std::fs::create_dir_all(machine.folders.own.join("stable-save-copy.json.part")).unwrap();
+        let mut own = own_saves(&machine.folders);
+
+        let answer = answer_stable_save_copy_offer_internal(&machine.folders, &mut own, false);
+
+        assert_eq!(answer.unwrap_err(), ANSWER_NOT_RECORDED_ERROR);
+        assert_eq!(recorded_answer(&machine.folders), None);
+    }
+
+    /// Given a stable folder whose only save was written in a newer save format (its schema
+    /// matches, so it is offered),
+    /// when the player accepts and the copy is refused as made by a newer version,
+    /// then the answer is recorded, so the offer does not come back on every launch for a
+    /// save this build can never take.
+    #[test]
+    fn an_offer_whose_saves_are_all_too_new_is_closed_after_the_copy() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.stable_saves_dir();
+        let id = save_career(&stable_saves, "Future Format");
+        mark_future_format(&stable_saves, &id);
+        let mut own = own_saves(&machine.folders);
+        assert!(stable_save_copy_offer_internal(&machine.folders, &mut own)
+            .unwrap()
+            .is_some());
+
+        let report =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(recorded_answer(&machine.folders), Some(Answer::Copied));
+        let mut restarted = own_saves(&machine.folders);
+        assert!(
+            stable_save_copy_offer_internal(&machine.folders, &mut restarted)
+                .unwrap()
+                .is_none()
         );
     }
 
