@@ -915,20 +915,17 @@ fn ai_profile_of(game: &Game, team_id: &str) -> AiProfile {
     }
 }
 
-/// Takes the slots `team_id`'s side fields at kick-off (the club's own, a moved slot as the manager
+/// Takes the slots `team`'s side fields at kick-off (the club's own, a moved slot as the manager
 /// moved it) and installs the roles those slots admit on the side. The slots are held with the
-/// formation they were taken for (`SideSlots`).
+/// formation they were taken for (`SideSlots`). `team` is the club's record, or none for a side with
+/// no club on file: the formation's own slots then.
 fn capture_side_slots(
-    game: &Game,
+    team: Option<&domain::team::Team>,
     match_state: &mut LiveMatchState,
     side: Side,
-    team_id: &str,
 ) -> SideSlots {
     let formation = match_state.team(side).formation.clone();
-    let slots = team_slots_for(
-        game.teams.iter().find(|team| team.id == team_id),
-        &formation,
-    );
+    let slots = team_slots_for(team, &formation);
     let lines: Vec<_> = match_state
         .team(side)
         .players
@@ -991,8 +988,9 @@ fn create_live_match_with(
         away_bench,
         allows_extra_time,
     );
-    let home_slots = capture_side_slots(game, &mut match_state, Side::Home, &home_team_id);
-    let away_slots = capture_side_slots(game, &mut match_state, Side::Away, &away_team_id);
+    let club_record = |team_id: &str| game.teams.iter().find(|team| team.id == team_id);
+    let home_slots = capture_side_slots(club_record(&home_team_id), &mut match_state, Side::Home);
+    let away_slots = capture_side_slots(club_record(&away_team_id), &mut match_state, Side::Away);
     apply_saved_match_roles(
         &mut match_state,
         Side::Home,
