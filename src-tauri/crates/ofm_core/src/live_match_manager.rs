@@ -690,6 +690,23 @@ impl LiveMatchSession {
         Some((self.career_token, position))
     }
 
+    /// Where the user's `player_id` plays in the match waiting at kick-off, with that match's career:
+    /// the index of the slot he fills in the eleven (a swap before kick-off may have moved him from
+    /// the slot the saved team has him in), or none while he is on the bench.
+    pub fn user_slot_index_before_kick_off(&self, player_id: &str) -> Option<(u64, Option<usize>)> {
+        if self.match_state.phase() != MatchPhase::PreKickOff {
+            return None;
+        }
+        let side = self.user_side?;
+        let index = self
+            .match_state
+            .team(side)
+            .players
+            .iter()
+            .position(|player| player.id == player_id);
+        Some((self.career_token, index))
+    }
+
     /// The user's side and saved team, while this career's match still waits at kick-off.
     fn user_team_before_kick_off<'g>(
         &self,

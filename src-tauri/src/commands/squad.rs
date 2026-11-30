@@ -41,24 +41,51 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Where a slot move judges the role of the slot's saved starter.
+enum RoleJudged {
+    /// At the saved slot he stands in (no match is waiting at kick-off).
+    AtTheSavedSlot,
+    /// At the slot he fills in the match waiting at kick-off (a swap before it may have moved him).
+    AtMatchSlot(usize),
+    /// Not at all: he is on the waiting match's bench, and his role is not a slot's to judge.
+    OnTheBench,
+}
+
 /// Moves one slot of the user's formation to another position of its line, and drops the role of the
-/// slot's starter if the new position does not admit it. `position` is a position's name
-/// ("DefensiveMidfielder"). Only that starter's role is judged: the rest of the saved team's roles are
-/// not touched by a move elsewhere (a role may stand for the deployment of a match waiting at
-/// kick-off, where a substitute of the saved team has been swapped in).
+/// slot's starter if the position he plays does not admit it. `position` is a position's name
+/// ("DefensiveMidfielder").
 fn apply_slot_position(game: &mut Game, slot_index: usize, position: &str) -> Result<(), String> {
+    apply_slot_position_judging(game, slot_index, position, &RoleJudged::AtTheSavedSlot)
+}
+
+/// [`apply_slot_position`] with the place the starter's role is judged: only his role is judged (a
+/// move elsewhere touches no other role), and where a match waits at kick-off it is the slot he
+/// fills there, which a swap may have changed from the saved one.
+fn apply_slot_position_judging(
+    game: &mut Game,
+    slot_index: usize,
+    position: &str,
+    judged: &RoleJudged,
+) -> Result<(), String> {
     let position: domain::player::Position =
         serde_json::from_value(serde_json::Value::String(position.to_string()))
             .map_err(|_| SLOT_POSITION_UNKNOWN_ERROR.to_string())?;
     let team = user_team_mut(game)?;
-    ofm_core::player_rating::set_slot_position(team, slot_index, position.clone())?;
+    ofm_core::player_rating::set_slot_position(team, slot_index, position)?;
 
-    let invalidated_starter = team.starting_xi_ids.get(slot_index).filter(|starter| {
-        team.player_roles
-            .get(starter.as_str())
-            .is_some_and(|role| !role_valid_for_position(role, &position))
+    let judged_slot = match judged {
+        RoleJudged::AtTheSavedSlot => Some(slot_index),
+        RoleJudged::AtMatchSlot(index) => Some(*index),
+        RoleJudged::OnTheBench => None,
+    };
+    let slots = ofm_core::player_rating::team_slots(team);
+    let invalidated_starter = judged_slot.and_then(|index| {
+        let slot = slots.get(index)?;
+        let starter = team.starting_xi_ids.get(slot_index)?;
+        let role = team.player_roles.get(starter.as_str())?;
+        (!role_valid_for_position(role, slot)).then(|| starter.clone())
     });
-    if let Some(starter) = invalidated_starter.cloned() {
+    if let Some(starter) = invalidated_starter {
         team.player_roles.remove(&starter);
     }
 
@@ -235,13 +262,41 @@ pub fn set_slot_position_internal(
 ) -> Result<Game, String> {
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
+    // The saved starter of the slot, and where he plays in a match waiting at kick-off (a swap may
+    // have moved him): read before the game is locked.
+    let starter = state
+        .get_game(|game| {
+            let team = game
+                .teams
+                .iter()
+                .find(|team| game.manager.team_id.as_deref() == Some(team.id.as_str()))?;
+            team.starting_xi_ids.get(slot_index).cloned()
+        })
+        .flatten();
+    let deployment = starter
+        .as_deref()
+        .and_then(|id| crate::application::live_match::user_slot_index_before_kick_off(state, id));
     let game = mutate_active_game_for(state, career, |game| {
-        apply_slot_position(game, slot_index, position)
+        let judged = match deployment {
+            Some((token, Some(index))) if token == game.career_token => {
+                RoleJudged::AtMatchSlot(index)
+            }
+            Some((token, None)) if token == game.career_token => RoleJudged::OnTheBench,
+            _ => RoleJudged::AtTheSavedSlot,
+        };
+        apply_slot_position_judging(game, slot_index, position, &judged)
     })?;
-    // The slots first, then the roles: the match remembers the role it was asked for (so either
-    // order lands the same), and the roles are judged against the slots it holds.
+    // The match takes the moved slot (and with it the roles each slot admits), and the one role this
+    // move can have changed: its starter's. Not every saved role: a role changed in the match since
+    // is not this move's to put back.
     follow_saved_slots_into_the_waiting_match(state, &game);
-    follow_saved_roles_into_the_waiting_match(state, &game);
+    if let Some(starter) = &starter {
+        if let Err(error) =
+            crate::application::live_match::follow_saved_role_before_kick_off(state, &game, starter)
+        {
+            log::warn!("[cmd] the waiting match did not take the starter's role: {error}");
+        }
+    }
     Ok(game)
 }
 

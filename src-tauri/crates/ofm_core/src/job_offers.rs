@@ -108,6 +108,9 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     game.manager.hire(team_id.to_string());
     if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
         team.manager_id = Some(manager_id.clone());
+        // The moved slots belong to a tenure: a manager taking the club over (again, after the AI
+        // ran it) starts from the formation's own slots.
+        team.slot_positions.clear();
     }
 
     game.manager.career_history.push(ManagerCareerEntry::open(
