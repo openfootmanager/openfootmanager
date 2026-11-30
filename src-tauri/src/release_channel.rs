@@ -22,8 +22,14 @@ pub(crate) enum ReleaseChannel {
 }
 
 impl ReleaseChannel {
-    pub(crate) fn from_identifier(_identifier: &str) -> Self {
-        Self::Stable
+    /// Only the exact nightly identifier is the nightly. Anything else, including a fork's own
+    /// identifier, is treated as stable, so nightly-only behaviour never runs by accident.
+    pub(crate) fn from_identifier(identifier: &str) -> Self {
+        if identifier == NIGHTLY_IDENTIFIER {
+            Self::Nightly
+        } else {
+            Self::Stable
+        }
     }
 }
 
