@@ -2046,6 +2046,46 @@ mod tests {
         );
     }
 
+    /// Given a generated club whose first forward wears a particular shirt
+    /// When a package authors a striker who replaces that forward
+    /// Then the replacement inherits that exact number, not merely a free one.
+    #[test]
+    fn an_authored_replacement_inherits_the_generated_slot_shirt() {
+        let tdef = test_team_def();
+        let names_def = default_names_definition();
+        let country_codes = generation::nationality_distribution();
+        let reputations = reputation_scale_of(std::slice::from_ref(&tdef));
+        let mut generated_rng = StdRng::seed_from_u64(42);
+        let (_team, generated, _staff) = build_club(
+            &tdef,
+            &reputations,
+            country_codes,
+            TEST_OPENING_YEAR,
+            &names_def,
+            &mut generated_rng,
+        );
+        let generated_slot = generated
+            .iter()
+            .find(|player| player.position.to_group_position() == Position::Forward)
+            .expect("the generated squad has a forward");
+        let expected = generated_slot
+            .jersey_number
+            .expect("the generated forward has a shirt");
+
+        let authored = vec![authored_player_born(0, Position::Forward, 2000)];
+        let players = build_test_package_club(&authored);
+        let replacement = players
+            .iter()
+            .find(|player| player.match_name == "Authored0")
+            .expect("the authored striker is in the squad");
+
+        assert_eq!(
+            replacement.jersey_number,
+            Some(expected),
+            "the replacement inherits the generated slot's shirt"
+        );
+    }
+
     #[test]
     fn authored_overall_round_trips_to_the_same_position_weighted_rating() {
         // A package author who writes `overall: 86` must get a player the game
