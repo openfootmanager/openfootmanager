@@ -184,16 +184,17 @@ impl SaveManager {
     /// lists the same save under another file, which the caller should keep instead.
     pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
-        // The same format gate `load_game` applies, so a save that cannot be loaded here is
-        // never listed: its schema can match this build's while its format is newer.
+        // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
+        // row, a schema that does not validate) are the ones reported.
+        let entry = crate::save_index::validate_db_file(db_path)?;
+        // Then what load_game asks: the same format gate, since a save's schema can match this
+        // build's while its format is newer; and a career that reads back, which an index rebuild
+        // does not need but a copy that promises a playable save does.
         let copied = GameDatabase::open(db_path)?;
         readable_save_format(meta_repo::load_meta(copied.conn())?.as_ref())?;
-        // And the career must read back as load_game reads it: an index rebuild lists a save
-        // whose career fails to read, but a copy would then promise a save that cannot open.
         GamePersistenceReader::read_game(&copied)
             .map_err(|_| SaveLoadError::MissingData.i18n_key())?;
         drop(copied);
-        let entry = crate::save_index::validate_db_file(db_path)?;
         if let Some(listed) = self.save_index.find(&entry.id) {
             return Ok(listed.db_filename == entry.db_filename);
         }
