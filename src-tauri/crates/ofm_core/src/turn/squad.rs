@@ -112,7 +112,14 @@ pub(crate) fn match_day_selection<'a>(
 ) -> MatchDaySelection<'a> {
     let team = game.teams.iter().find(|t| t.id == team_id);
     let formation = team.map_or("4-4-2", |t| t.formation.as_str());
-    let slots = team_slots_for(team, formation);
+    // The manager's moves are the managed club's: an AI-run club (its manager has left, or it never
+    // had the user) fields its formation's own slots, in the pick and in the deployment alike.
+    let is_user_team = game.manager.team_id.as_deref() == Some(team_id);
+    let slots = if is_user_team {
+        team_slots_for(team, formation)
+    } else {
+        formation_slots(formation)
+    };
     let saved_xi_ids = team.map_or(&[] as &[String], |t| t.starting_xi_ids.as_slice());
     let eligible = crate::match_day_eligibility::eligible_among(club);
     let available_players: Vec<_> = eligible
@@ -125,7 +132,6 @@ pub(crate) fn match_day_selection<'a>(
     // by a reputation-driven policy that picks a first-choice XI and rotates for
     // load management. Gate on the user team explicitly, NOT on "saved XI empty",
     // so the human's early-career auto-built XI stays reputation-independent.
-    let is_user_team = game.manager.team_id.as_deref() == Some(team_id);
     let mut eleven = if is_user_team {
         select_starting_xi(saved_xi_ids, &available_players, &slots)
     } else {

@@ -300,7 +300,8 @@ pub fn tactic_differences(game: &Game, id: &str) -> Result<TacticDifferences, St
         return Ok(differences);
     };
     // A moved slot is part of the shape.
-    differences.formation |= held.slot_positions != current.slot_positions;
+    differences.formation |= normalized_slot_positions(&saved.formation, &held.slot_positions)
+        != normalized_slot_positions(&now.formation, &current.slot_positions);
     differences.instructions = held.instructions != current.instructions;
     differences.eleven = held
         .slots

@@ -41,16 +41,27 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Moves one slot of the user's formation to another position of its line, and drops the roles
-/// the moved slot no longer admits. `position` is a position's name ("DefensiveMidfielder").
+/// Moves one slot of the user's formation to another position of its line, and drops the role of the
+/// slot's starter if the new position does not admit it. `position` is a position's name
+/// ("DefensiveMidfielder"). Only that starter's role is judged: the rest of the saved team's roles are
+/// not touched by a move elsewhere (a role may stand for the deployment of a match waiting at
+/// kick-off, where a substitute of the saved team has been swapped in).
 fn apply_slot_position(game: &mut Game, slot_index: usize, position: &str) -> Result<(), String> {
     let position: domain::player::Position =
         serde_json::from_value(serde_json::Value::String(position.to_string()))
             .map_err(|_| SLOT_POSITION_UNKNOWN_ERROR.to_string())?;
-    let team_id = user_team_id(game)?;
-    ofm_core::player_rating::set_slot_position(user_team_mut(game)?, slot_index, position)?;
+    let team = user_team_mut(game)?;
+    ofm_core::player_rating::set_slot_position(team, slot_index, position.clone())?;
 
-    reconcile_player_roles(game, &team_id);
+    if let Some(starter) = team.starting_xi_ids.get(slot_index)
+        && team
+            .player_roles
+            .get(starter)
+            .is_some_and(|role| !role_valid_for_position(role, &position))
+    {
+        let starter = starter.clone();
+        team.player_roles.remove(&starter);
+    }
 
     Ok(())
 }

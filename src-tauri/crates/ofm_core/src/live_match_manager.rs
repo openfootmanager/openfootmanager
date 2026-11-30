@@ -1028,7 +1028,12 @@ fn create_live_match_with(
         away_bench,
         allows_extra_time,
     );
-    let club_record = |team_id: &str| game.teams.iter().find(|team| team.id == team_id);
+    // Only the managed club's moved slots are played: an AI-run club has the formation's own.
+    let club_record = |team_id: &str| {
+        game.teams
+            .iter()
+            .find(|team| team.id == team_id && game.manager.team_id.as_deref() == Some(team_id))
+    };
     let home_slots = capture_side_slots(club_record(&home_team_id), &mut match_state, Side::Home);
     let away_slots = capture_side_slots(club_record(&away_team_id), &mut match_state, Side::Away);
     apply_saved_match_roles(

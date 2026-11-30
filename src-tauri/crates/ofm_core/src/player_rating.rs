@@ -73,14 +73,14 @@ pub fn set_slot_position(
 
 /// The slots of `formation` with the moves in `moves` (a saved tactic's list): the formation's own
 /// where the list is not one per slot, and a stray slot keeps its own, as for a team's.
-pub fn slots_with_moves(formation: &str, moves: &[Position]) -> Vec<Position> {
+pub(crate) fn slots_with_moves(formation: &str, moves: &[Position]) -> Vec<Position> {
     slots_with_overrides(formation_slots(formation), moves)
 }
 
 /// What a team stores for `formation` played with `moves`: the slots it fields when any is moved,
 /// else an empty list (no slot is moved). A list that is not one per slot, or whose every entry is
 /// the formation's own, is none.
-pub fn normalized_slot_positions(formation: &str, moves: &[Position]) -> Vec<Position> {
+pub(crate) fn normalized_slot_positions(formation: &str, moves: &[Position]) -> Vec<Position> {
     moved_slots_of(formation, slots_with_moves(formation, moves))
 }
 
