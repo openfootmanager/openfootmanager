@@ -601,6 +601,31 @@ fn a_bench_player_swapped_into_a_slot_the_manager_moved_plays_at_that_positions_
     );
 }
 
+/// Given alpha's 4-4-2 at kick-off with the manager having moved a central-midfield slot to
+/// defensive midfield, and a natural defensive midfielder on the bench,
+/// When the manager changes the shape to a 4-3-3 and back to the 4-4-2 before kick-off, and then
+///      swaps the midfielder in that slot for the defensive midfielder,
+/// Then the moved slot is gone: a change of shape clears the moves (as the club's own
+///      `change_formation` does), so he plays the formation's own central-midfield slot at the
+///      "can play" factor and not the moved slot at 1.0.
+#[test]
+fn a_change_of_shape_before_kick_off_drops_the_slots_the_manager_moved() {
+    let mut alpha = natural_side("alpha");
+    alpha.push(player("alpha", "dm", Position::DefensiveMidfielder));
+    let mut session = at_kick_off_with_the_slot_moved(alpha, true);
+
+    change_shape(&mut session, "4-3-3").expect("the shape is valid");
+    change_shape(&mut session, "4-4-2").expect("the shape is valid");
+    let at_slot_six = session.snapshot().home_team.players[6].id.clone();
+    swap(&mut session, &at_slot_six, "alpha_dm").expect("the swap is valid");
+
+    let midfield = familiarity_of(&session, "alpha_dm")[MID];
+    assert!(
+        (midfield - CAN_PLAY).abs() < 1e-12,
+        "back in a 4-4-2 the slot is central midfield again, and he plays it at {midfield}"
+    );
+}
+
 /// The same swap with no slot moved: the slot is the formation's central midfield, a position a
 /// defensive midfielder can play (1 - 0.10 / 3), so the moved slot above is what made the
 /// difference.
