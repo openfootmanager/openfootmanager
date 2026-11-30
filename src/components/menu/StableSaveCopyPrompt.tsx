@@ -18,7 +18,8 @@ import { Button, Dialog } from "../ui";
  * The nightly's one-time offer to copy the stable build's saves into its own folder (#583). The
  * backend decides whether there is an offer; the dialog only shows it and sends the answer.
  */
-export function StableSaveCopyPrompt(_props: { onCopied?: () => void }) {
+/** `onCopied`: told once when a copy brought careers over, so a list already on screen can show them. */
+export function StableSaveCopyPrompt({ onCopied }: { onCopied?: () => void }) {
   const [offer, setOffer] = useState<SaveCopyPlan | null>(null);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export function StableSaveCopyPrompt(_props: { onCopied?: () => void }) {
   const close = useCallback(() => setOffer(null), []);
 
   if (offer === null) return null;
-  return <StableSaveCopyDialog offer={offer} onClose={close} />;
+  return <StableSaveCopyDialog offer={offer} onClose={close} onCopied={onCopied} />;
 }
 
 type Step =
@@ -50,7 +51,15 @@ type Step =
   | { kind: "done"; report: SaveCopyReport }
   | { kind: "failed"; message: string };
 
-function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose: () => void }) {
+function StableSaveCopyDialog({
+  offer,
+  onClose,
+  onCopied,
+}: {
+  offer: SaveCopyPlan;
+  onClose: () => void;
+  onCopied?: () => void;
+}) {
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
@@ -66,7 +75,10 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
   const copy = () => {
     setStep({ kind: "copying" });
     answerStableSaveCopyOffer(true)
-      .then((report) => setStep({ kind: "done", report }))
+      .then((report) => {
+        setStep({ kind: "done", report });
+        if (report.copied.length > 0 || report.already_present.length > 0) onCopied?.();
+      })
       .catch((error: unknown) => setStep({ kind: "failed", message: resolveBackendError(error) }));
   };
 

@@ -11,6 +11,7 @@ interface CrashReportPromptProps {
   onReport: () => void;
   /** Called once the prompt has nothing more to ask, so the main menu can ask its next question. */
   onSettled?: () => void;
+  /** Another dialog is open: keep a pending notice and show it once that dialog closes. */
   suspended?: boolean;
 }
 
@@ -18,7 +19,11 @@ interface CrashReportPromptProps {
  * The crash record only survives until this session ends, so the main menu asks once. Either answer
  * is final for this launch: the backend clears the crash file at startup.
  */
-export function CrashReportPrompt({ onReport, onSettled }: CrashReportPromptProps) {
+export function CrashReportPrompt({
+  onReport,
+  onSettled,
+  suspended = false,
+}: CrashReportPromptProps) {
   const [notice, setNotice] = useState<CrashNotice | null>(null);
 
   useEffect(() => {
@@ -51,7 +56,7 @@ export function CrashReportPrompt({ onReport, onSettled }: CrashReportPromptProp
     [onReport, onSettled],
   );
 
-  if (notice === null) return null;
+  if (notice === null || suspended) return null;
   return <CrashPromptDialog notice={notice} onAnswer={answer} />;
 }
 

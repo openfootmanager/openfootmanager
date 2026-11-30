@@ -469,6 +469,11 @@ export default function MainMenu() {
     }
   };
 
+  // Careers copied from the stable build while the Load Game list is open belong in it now.
+  const handleSavesCopied = () => {
+    if (menuState === "load") void handleOpenLoadMenu();
+  };
+
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
@@ -834,7 +839,11 @@ export default function MainMenu() {
         {formatAppVersion()}
       </div>
 
-      <StartupPrompts onReport={() => setReportingBug(true)} suspended={reportingBug} />
+      <StartupPrompts
+        onReport={() => setReportingBug(true)}
+        suspended={reportingBug}
+        onSavesCopied={handleSavesCopied}
+      />
       {reportingBug && <ReportBugModal onClose={() => setReportingBug(false)} />}
     </div>
   );
