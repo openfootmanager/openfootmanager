@@ -6,6 +6,9 @@
 
 use tauri::{App, Manager};
 
+/// The label of the one window the game opens (`tauri.conf.json` names none, so Tauri's default).
+pub(crate) const MAIN_WINDOW: &str = "main";
+
 /// A `--no-gui` run is headless; everything else shows the window.
 fn should_show(headless: bool) -> bool {
     !headless
@@ -30,7 +33,7 @@ pub fn show_unless_headless(app: &App) -> tauri::Result<()> {
         log::info!("[window] --no-gui: the main window stays hidden");
         return Ok(());
     }
-    match app.get_webview_window("main") {
+    match app.get_webview_window(MAIN_WINDOW) {
         Some(window) => window.show(),
         None => Ok(()),
     }

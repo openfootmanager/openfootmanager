@@ -1,0 +1,277 @@
+//! One game window at a time (#1486).
+//!
+//! Two copies of one build share a data folder and both write the saves index, the save files and
+//! the settings, without knowing of each other. Tauri's single-instance plugin removes the whole
+//! class of problem: a second launch exits at once and the running window is brought forward.
+
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+
+use crate::main_window::MAIN_WINDOW;
+
+/// The steps that bring a window in front of the player. A trait so that a test can record them: a
+/// real window cannot be asked afterwards what was done to it.
+pub(crate) trait RunningWindow {
+    fn unminimize(&self) -> tauri::Result<()>;
+    fn show(&self) -> tauri::Result<()>;
+    fn set_focus(&self) -> tauri::Result<()>;
+}
+
+impl<R: Runtime> RunningWindow for WebviewWindow<R> {
+    fn unminimize(&self) -> tauri::Result<()> {
+        WebviewWindow::unminimize(self)
+    }
+
+    fn show(&self) -> tauri::Result<()> {
+        WebviewWindow::show(self)
+    }
+
+    fn set_focus(&self) -> tauri::Result<()> {
+        WebviewWindow::set_focus(self)
+    }
+}
+
+/// Brings `window` in front of the player: restored if it was minimized, shown if it was hidden,
+/// and focused.
+pub(crate) fn bring_to_front(_window: &impl RunningWindow) {}
+
+/// What a second launch does in the running app: the main window comes forward. Whether there was
+/// a main window to bring.
+pub(crate) fn focus_main_window<R: Runtime>(_app: &AppHandle<R>) -> bool {
+    false
+}
+
+/// Whether this launch is guarded. A launch that asks for the MCP server is not: agent instances
+/// run side by side on purpose (`docs/MCP_SERVER.md`, "Multi-Instance Competition Setup").
+pub(crate) fn guards_launch(_mcp_launch: bool) -> bool {
+    true
+}
+
+/// Whether the plugin can start on Linux, with the session address zbus will build for it. Its setup
+/// builds that address with an `unwrap`, so an address zbus cannot parse would stop the game from
+/// starting. zbus (5.19, the version in the lock) builds it from `DBUS_SESSION_BUS_ADDRESS` when
+/// that is set at all (an empty value, or one that is not `<transport>:<options>`, is an error), and
+/// otherwise from `XDG_RUNTIME_DIR` (a directory with a comma in it makes an invalid address). A bus
+/// that is not running is no panic: the plugin swallows it and the game runs unguarded. It asks
+/// zbus itself, the call the plugin makes first, which does not connect.
+#[cfg(target_os = "linux")]
+fn session_address_usable() -> bool {
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use tauri::test::mock_app;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    use super::*;
+
+    /// A window that records what it was asked to do, and fails the steps it is told to.
+    #[derive(Default)]
+    struct RecordingWindow {
+        steps: RefCell<Vec<&'static str>>,
+        failing: Vec<&'static str>,
+    }
+
+    impl RecordingWindow {
+        fn step(&self, name: &'static str) -> tauri::Result<()> {
+            self.steps.borrow_mut().push(name);
+            if self.failing.contains(&name) {
+                return Err(tauri::Error::WindowNotFound);
+            }
+            Ok(())
+        }
+    }
+
+    impl RunningWindow for RecordingWindow {
+        fn unminimize(&self) -> tauri::Result<()> {
+            self.step("unminimize")
+        }
+
+        fn show(&self) -> tauri::Result<()> {
+            self.step("show")
+        }
+
+        fn set_focus(&self) -> tauri::Result<()> {
+            self.step("set_focus")
+        }
+    }
+
+    /// Given the running window
+    /// When a second launch brings it forward
+    /// Then it is unminimized, shown and focused, in that order.
+    #[test]
+    fn a_second_launch_restores_shows_and_focuses_the_running_window() {
+        let window = RecordingWindow::default();
+
+        bring_to_front(&window);
+
+        assert_eq!(
+            *window.steps.borrow(),
+            vec!["unminimize", "show", "set_focus"]
+        );
+    }
+
+    /// Given a window that refuses one step (it is not minimized, so it cannot be restored)
+    /// When a second launch brings it forward
+    /// Then the other steps still happen.
+    #[test]
+    fn a_step_that_fails_does_not_stop_the_steps_after_it() {
+        let window = RecordingWindow {
+            failing: vec!["unminimize"],
+            ..RecordingWindow::default()
+        };
+
+        bring_to_front(&window);
+
+        assert_eq!(
+            *window.steps.borrow(),
+            vec!["unminimize", "show", "set_focus"]
+        );
+    }
+
+    /// Given an app whose window is labelled main, and one with no such window
+    /// When a second launch is handled
+    /// Then the first finds its window and the second says there was none.
+    #[test]
+    fn a_second_launch_looks_for_the_main_window() {
+        let with_window = mock_app();
+        WebviewWindowBuilder::new(
+            &with_window,
+            MAIN_WINDOW,
+            WebviewUrl::App("index.html".into()),
+        )
+        .build()
+        .expect("a mock window");
+        let without_window = mock_app();
+
+        assert!(focus_main_window(with_window.handle()));
+        assert!(!focus_main_window(without_window.handle()));
+    }
+
+    /// Given a normal launch and a launch that asks for the MCP server
+    /// When the guard is decided
+    /// Then only the normal launch is guarded.
+    #[test]
+    fn only_a_launch_that_asks_for_the_mcp_server_is_left_unguarded() {
+        assert!(guards_launch(false));
+        assert!(!guards_launch(true));
+    }
+
+    /// Runs `check` with the two variables the session address comes from set as given (`None`
+    /// removes one) and puts both back after, even if `check` panics. The tests that read them take
+    /// the lock, so none sees another's values.
+    #[cfg(target_os = "linux")]
+    fn with_session_env<T>(
+        dbus_session_address: Option<&str>,
+        xdg_runtime_dir: Option<&str>,
+        check: impl FnOnce() -> T,
+    ) -> T {
+        use std::ffi::OsString;
+        use std::sync::Mutex;
+
+        static SESSION_ENV: Mutex<()> = Mutex::new(());
+        struct Restore(Vec<(&'static str, Option<OsString>)>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                for (name, value) in self.0.drain(..) {
+                    match value {
+                        Some(value) => std::env::set_var(name, value),
+                        None => std::env::remove_var(name),
+                    }
+                }
+            }
+        }
+
+        let _lock = SESSION_ENV
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let names = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"];
+        let _restore = Restore(
+            names
+                .iter()
+                .map(|name| (*name, std::env::var_os(name)))
+                .collect(),
+        );
+        for (name, value) in names.iter().zip([dbus_session_address, xdg_runtime_dir]) {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
+        check()
+    }
+
+    /// Given DBUS_SESSION_BUS_ADDRESS unset, set to a bus address, set but empty, and set to text
+    ///       that is no address
+    /// When Linux decides whether the plugin can start
+    /// Then it can with the first two, and with the others its setup would panic, so the guard is
+    ///      left out. (Whether a bus is running does not matter: that is not a panic.)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_guard_starts_unless_the_session_address_is_set_to_something_unusable() {
+        let runtime = Some("/run/user/1000");
+
+        assert!(with_session_env(None, runtime, session_address_usable));
+        assert!(with_session_env(
+            Some("unix:path=/run/user/1000/bus"),
+            runtime,
+            session_address_usable
+        ));
+        assert!(!with_session_env(Some(""), runtime, session_address_usable));
+        assert!(!with_session_env(
+            Some("garbage"),
+            runtime,
+            session_address_usable
+        ));
+    }
+
+    /// Given DBUS_SESSION_BUS_ADDRESS unset, so that the address is built from XDG_RUNTIME_DIR, and
+    ///       a runtime directory with a comma in its name
+    /// When Linux decides whether the plugin can start
+    /// Then the address that makes is invalid, so the guard is left out; with an ordinary directory
+    ///      it starts.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_guard_checks_the_address_made_from_the_runtime_directory_too() {
+        assert!(with_session_env(
+            None,
+            Some("/run/user/1000"),
+            session_address_usable
+        ));
+        assert!(!with_session_env(
+            None,
+            Some("/tmp/ofm,runtime"),
+            session_address_usable
+        ));
+    }
+
+    /// Given the builder in `lib.rs`
+    /// When the text before its first plugin is read
+    /// Then the single-instance guard wraps the bare builder, so it is the first plugin registered
+    ///      (the plugin must be: it has to see the second launch before anything else starts).
+    #[test]
+    fn the_single_instance_guard_is_registered_before_every_other_plugin() {
+        let source = include_str!("lib.rs");
+        let builder = source
+            .split("let result = ")
+            .nth(1)
+            .expect("the builder statement in run()");
+        let before_first_plugin: String = builder
+            .split(".plugin(")
+            .next()
+            .expect("text before the first plugin")
+            .split_whitespace()
+            .collect();
+
+        assert!(
+            before_first_plugin.starts_with("single_instance::guard(tauri::Builder::default())"),
+            "the builder starts with: {before_first_plugin}"
+        );
+        assert!(
+            builder.contains(".plugin("),
+            "the other plugins are registered after the guard"
+        );
+    }
+}

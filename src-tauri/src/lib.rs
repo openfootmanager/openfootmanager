@@ -6,6 +6,7 @@ mod crash;
 mod main_window;
 mod platform;
 mod report;
+mod single_instance;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
