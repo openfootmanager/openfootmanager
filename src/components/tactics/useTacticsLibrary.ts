@@ -70,8 +70,10 @@ export function useTacticsLibrary({
     isActiveTacticDirty,
     isPresetDirty,
     isCommandBarDirty,
+    isDeletePending,
     draftTacticName,
     setActiveTacticId,
+    beginPendingDelete,
     setDraftTacticName,
     presetAnchorId,
     setPresetAnchorId,
@@ -84,7 +86,7 @@ export function useTacticsLibrary({
     userTeam,
     blueprintModified,
   });
-  const applyTacticSelection = useApplyTactic({
+  const { applyTacticSelection, runAfterApplies, isApplying } = useApplyTactic({
     onApplyPreset,
     onKeepInstructions,
     onGameUpdate,
@@ -134,8 +136,13 @@ export function useTacticsLibrary({
     if (!canDeleteTactic) return;
 
     const { id } = activeTactic;
+    const endPendingDelete = beginPendingDelete(activeTactic);
     setCustomTactics((current) => current.filter((entry) => entry.id !== id));
-    changeSave(() => deleteCustomTactic(id.trim(), careerToken), undefined, { id });
+    // The save's own ownership of the delete (`{ id }`, #1444) is kept; what the screen adds is the
+    // end of the pending delete once the save has answered.
+    void changeSave(() => deleteCustomTactic(id.trim(), careerToken), undefined, { id }).then(
+      endPendingDelete,
+    );
   }
 
   // Renames the saved tactic `id` (the one the dialog was opened for, which may no longer be the
@@ -221,6 +228,10 @@ export function useTacticsLibrary({
     canResetTactic,
     handleResetTactic,
     applyTacticSelection,
+    runAfterApplies,
+    // A tactic write is out (an apply, or a delete the save has not answered): the bar offers no second
+    // change of the tactic until it has landed.
+    isTacticWriteOut: isApplying || isDeletePending,
     handleCreateCustomTactic,
     handleDuplicateTactic,
     handleSaveTactic,

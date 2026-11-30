@@ -7,7 +7,7 @@ import { setPlayerRole } from "../../services/squadService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 
 import TacticsLineupSection from "./TacticsLineupSection";
-import { effectivePlayerRoles } from "./TacticsTab.helpers";
+import { effectivePlayerRoles, setupKey } from "./TacticsTab.helpers";
 import TacticsSetPieces from "./TacticsSetPieces";
 import TacticsWorkbench from "./TacticsWorkbench";
 import TacticsCommandBar from "./TacticsCommandBar";
@@ -87,6 +87,8 @@ export default function TacticsTab({
     canResetTactic,
     handleResetTactic,
     applyTacticSelection,
+    runAfterApplies,
+    isTacticWriteOut,
     handleCreateCustomTactic,
     handleDuplicateTactic,
     handleSaveTactic,
@@ -109,8 +111,10 @@ export default function TacticsTab({
 
   const presetChoice = usePresetChoice(
     (tactic, keepInstructions) => applyTacticSelection(tactic, { keepInstructions }),
-    `${formation}|${activePlayStyle}`,
+    setupKey(formation, activePlayStyle),
+    runAfterApplies,
   );
+  const isBusy = isTacticWriteOut || presetChoice.lookingUp;
 
   if (!team) {
     return <p className="text-gray-500 dark:text-gray-400">{t("common.noTeam")}</p>;
@@ -134,6 +138,7 @@ export default function TacticsTab({
         formation={formation}
         isDirty={isCommandBarDirty}
         libraryLoaded={libraryLoaded}
+        busy={isBusy}
         canReset={canResetTactic}
         onReset={() => {
           presetChoice.invalidate();
@@ -148,11 +153,11 @@ export default function TacticsTab({
         onFormationChange={(nextFormation) => {
           // At the edit, not when its write lands: the setupKey check cannot see it until the reply.
           presetChoice.invalidate();
-          void handleFormationChange(nextFormation);
+          void runAfterApplies(() => handleFormationChange(nextFormation));
         }}
         onPlayStyleChange={(playStyle) => {
           presetChoice.invalidate();
-          void handlePlayStyleChange(playStyle);
+          void runAfterApplies(() => handlePlayStyleChange(playStyle));
         }}
         onSave={handleSaveTactic}
         onSelectTactic={(id) => {
