@@ -119,12 +119,7 @@ export default function Dashboard({
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   // The club's slots as the backend has them, shared with every other screen that asks.
-  const clubLineup = useClubLineup({
-    careerToken: gameState?.career_token ?? 0,
-    team: gameState?.teams?.find((team) => team.id === gameState.manager?.team_id) ?? null,
-    players: gameState?.players ?? [],
-    clockDate: gameState?.clock?.current_date ?? "",
-  }).lineup;
+  const clubLineup = useClubLineup(gameState).lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);

@@ -49,12 +49,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     sessionState ?? gameState,
   );
   const initialTeam = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
-  const backendLineup = useClubLineup({
-    careerToken: gameState?.career_token ?? 0,
-    team: initialTeam,
-    players: fetchedSquad ?? gameState?.players ?? [],
-    clockDate,
-  });
+  const backendLineup = useClubLineup(gameState);
   // The position table, the familiarity, the squad's answer and the backend's side for this
   // revision: a lineup can be graded and changed. A change worked out from an older eleven must not
   // be saved. The writers, the notice and the count all read this one flag.

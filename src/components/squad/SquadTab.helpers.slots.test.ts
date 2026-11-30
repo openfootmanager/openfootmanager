@@ -72,6 +72,31 @@ describe("the club's slots, from the backend's lineup", () => {
   });
 
   /**
+   * Given a short eleven (nine players: the backend's lineup lists only the slots it has a player
+   *       for) in a 4-4-2, moved or not
+   * When the slots are read
+   * Then they are still the formation's eleven, the vacant ones keeping the formation's own
+   *      positions (so the role coverage and the pitch agree), and a moved slot is still moved.
+   */
+  it("keeps the formation's length when the eleven is short", () => {
+    const short: LineupPositions = {
+      formation: "4-4-2",
+      eleven: FOUR_FOUR_TWO.slice(0, 9).map((position, slot) => ({
+        position: slot === 6 ? "DefensiveMidfielder" : position,
+      })),
+    };
+    const unmoved: LineupPositions = {
+      formation: "4-4-2",
+      eleven: FOUR_FOUR_TWO.slice(0, 9).map((position) => ({ position })),
+    };
+
+    expect(slotPositionsOf("4-4-2", unmoved)).toEqual(FOUR_FOUR_TWO);
+    expect(slotPositionsOf("4-4-2", short)).toHaveLength(11);
+    expect(slotPositionsOf("4-4-2", short)[6]).toBe("DefensiveMidfielder");
+    expect(slotPositionsOf("4-4-2", short).slice(9)).toEqual(["Striker", "Striker"]);
+  });
+
+  /**
    * Given a 4-4-2 lineup with a centre-midfield slot moved to defensive midfield
    * When the pitch's rows are built
    * Then the lines are the formation's (labels and heights unchanged), and the moved slot is named

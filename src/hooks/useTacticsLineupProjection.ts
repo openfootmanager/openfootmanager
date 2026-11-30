@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { getTacticsLineup } from "../services/squadService";
-import type { PlayerData, TeamData } from "../store/gameStore";
+import type { GameStateData, PlayerData, TeamData } from "../store/gameStore";
 import type { TacticsLineup } from "../store/generated/TacticsLineup";
 import { createSharedLoader } from "./sharedLoader";
 
@@ -92,25 +92,21 @@ export function useTacticsLineupProjection(revision: string): TacticsLineupAnswe
   return useMemo(() => ({ loaded: current !== null, lineup: current?.lineup ?? null }), [current]);
 }
 
-/** What decides the club's lineup, as a screen holds it: the career, the club, its players, the day. */
-export interface ClubLineupInput {
-  careerToken: number;
-  team: TeamData | null;
-  players: PlayerData[];
-  clockDate: string;
-}
-
 /**
- * The backend's lineup for the manager's club, for any screen that needs where the club's slots are:
- * the same revision whichever screen asks (`tacticsLineupRevision` reads only what the game holds),
- * so the dashboard, the squad, the profile menu and Tactics share one loaded answer and one request
- * per change, never one each.
+ * The backend's lineup for the manager's club, for any screen that needs where the club's slots are.
+ * The revision is worked out from the one game every screen holds (never from a screen's own copy of
+ * the squad, which a deferred `get_squad` leaves a day behind), so the dashboard, the squad, the
+ * profile menu and Tactics share one loaded answer and one request per change, never one each.
  */
-export function useClubLineup({
-  careerToken,
-  team,
-  players,
-  clockDate,
-}: ClubLineupInput): TacticsLineupAnswer {
-  return useTacticsLineupProjection(tacticsLineupRevision(careerToken, team, players, clockDate));
+export function useClubLineup(gameState: GameStateData | null | undefined): TacticsLineupAnswer {
+  const teamId = gameState?.manager?.team_id ?? null;
+  const team = gameState?.teams?.find((candidate) => candidate.id === teamId) ?? null;
+  return useTacticsLineupProjection(
+    tacticsLineupRevision(
+      gameState?.career_token ?? 0,
+      team,
+      gameState?.players ?? [],
+      gameState?.clock?.current_date ?? "",
+    ),
+  );
 }

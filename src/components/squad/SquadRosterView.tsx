@@ -111,11 +111,15 @@ export default function SquadRosterView({
   const familiarity = useFamiliarity();
   // The club's slots as the backend has them (a moved slot as moved): the one lineup the dashboard,
   // the profile menu and Tactics share. Until it answers the formation's own positions stand.
-  const careerToken = useGameStore((state) => state.gameState?.career_token ?? 0);
-  const backendLineup = useClubLineup({ careerToken, team, players, clockDate }).lineup;
+  const lineupAnswer = useClubLineup(useGameStore((state) => state.gameState));
+  const backendLineup = lineupAnswer.lineup;
   // One flag for grading and for changing a lineup: the table, the familiarity and the squad's
   // answer for this revision.
   const canGradeLineup = lineupReady(positionTable, familiarity) && squadAnswered;
+  // A change to the lineup is worked out from the club's slots, so it also waits for the backend's
+  // lineup (grading and display may use the formation's own positions meanwhile): a moved slot would
+  // otherwise be filled as if it were unmoved.
+  const canChangeLineup = canGradeLineup && lineupAnswer.loaded;
   const roster = players
     .filter((player) => isFirstTeamSquadPlayer(player))
     .sort(
@@ -328,7 +332,7 @@ export default function SquadRosterView({
     // Nothing is saved from a lineup worked out before the table and the familiarity have loaded
     // or from a squad the backend has not answered for this revision (its eligibility is the
     // last one's).
-    if (!canGradeLineup) return;
+    if (!canChangeLineup) return;
     const updated = await setStartingXi(playerIds);
     completeMutation(updated);
   };
@@ -424,7 +428,7 @@ export default function SquadRosterView({
     contractActionPending: contractActionPlayerId === player.id,
     onSelectPlayer,
     onMutationComplete: completeMutation,
-    lineupReady: canGradeLineup,
+    lineupReady: canChangeLineup,
     updateSquadPlanning,
     updateContractExitIntent,
     onActionError: (error: unknown) => setContractActionError(resolveBackendError(error)),

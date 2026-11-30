@@ -83,14 +83,12 @@ export default function PlayerProfileActionsMenu({
     gameState.clock?.current_date ?? "",
     gameState,
   );
-  const lineupReady = positionTable.loaded && squadAnswered;
   // The club's slots as the backend has them: the one lineup every screen shares.
-  const backendLineup = useClubLineup({
-    careerToken: gameState.career_token ?? 0,
-    team: gameState.teams.find((team) => team.id === gameState.manager.team_id) ?? null,
-    players: gameState.players,
-    clockDate: gameState.clock?.current_date ?? "",
-  }).lineup;
+  const lineupAnswer = useClubLineup(gameState);
+  const backendLineup = lineupAnswer.lineup;
+  // A lineup change is worked out from the club's slots, so it waits for the backend's lineup too:
+  // the formation's own positions would put a player into an unmoved slot.
+  const lineupReady = positionTable.loaded && squadAnswered && lineupAnswer.loaded;
   const menuRef = useRef<ContextMenuHandle>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

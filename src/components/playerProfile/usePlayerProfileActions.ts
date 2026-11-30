@@ -65,12 +65,7 @@ export function usePlayerProfileActions({
   const playerTeam = gameState.teams.find((team) => team.id === player.team_id);
   // The club's slots as the backend has them (a manager may have moved one within its line): the
   // slot he fills decides the roles offered. The same lineup every screen shares.
-  const backendLineup = useClubLineup({
-    careerToken: gameState.career_token ?? 0,
-    team: gameState.teams.find((team) => team.id === gameState.manager.team_id) ?? null,
-    players: gameState.players,
-    clockDate: gameState.clock?.current_date ?? "",
-  }).lineup;
+  const backendLineup = useClubLineup(gameState).lineup;
   const currentTacticalRole: PlayerRole = playerTeam?.player_roles?.[player.id] ?? "Standard";
   // Offer roles for the deployed slot when the player is in the starting XI —
   // the backend validates set_player_role against it, so natural-position

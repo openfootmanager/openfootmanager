@@ -158,10 +158,13 @@ export type LineupPositions = {
  * stand, as the screens showed them before the lineup loaded.
  */
 export function slotPositionsOf(formation: string, lineup?: LineupPositions | null): string[] {
-  if (lineup && lineup.formation === formation && lineup.eleven.length > 0) {
-    return lineup.eleven.map((slot) => slot.position);
+  const own = formationPitchRows(formation).flatMap((row) => row.positions);
+  if (lineup && lineup.formation === formation) {
+    // The projection lists the slots it has a player for: a short eleven leaves the last slots
+    // vacant, which keep the formation's own position, so the length stays the formation's.
+    return own.map((position, index) => lineup.eleven[index]?.position ?? position);
   }
-  return formationPitchRows(formation).flatMap((row) => row.positions);
+  return own;
 }
 
 /** The pitch's rows of slots: the formation's lines, each slot named by the club's own position. */

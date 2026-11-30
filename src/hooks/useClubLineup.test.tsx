@@ -2,7 +2,7 @@ import { act, render, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PlayerData, TeamData } from "../store/gameStore";
+import type { GameStateData, PlayerData, TeamData } from "../store/gameStore";
 import type { TacticsLineup } from "../store/generated/TacticsLineup";
 import {
   type TacticsLineupAnswer,
@@ -14,28 +14,33 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const mockedInvoke = vi.mocked(invoke);
 
-const lineup: TacticsLineup = {
+const FOUR_FOUR_TWO = [
+  "Goalkeeper",
+  "LeftBack",
+  "CenterBack",
+  "CenterBack",
+  "RightBack",
+  "LeftMidfielder",
+  "CentralMidfielder",
+  "CentralMidfielder",
+  "RightMidfielder",
+  "Striker",
+  "Striker",
+] as const;
+
+/** The backend's lineup for the 4-4-2, with slot `moved` (if any) taken to defensive midfield. */
+const lineupOf = (moved?: number): TacticsLineup => ({
   formation: "4-4-2",
-  eleven: [
-    {
-      position: "Goalkeeper",
-      player_id: "gk",
-      role: "Standard",
-      familiarity: "natural",
-      can_become: ["Goalkeeper"],
-    },
-  ],
+  eleven: FOUR_FOUR_TWO.map((position, slot) => ({
+    position: slot === moved ? "DefensiveMidfielder" : position,
+    player_id: `p${slot}`,
+    role: "Standard",
+    familiarity: "natural",
+    can_become: [position],
+  })),
   substitutes: [],
   reserves: [],
-};
-
-const team = {
-  id: "club",
-  formation: "4-4-2",
-  slot_positions: [],
-  starting_xi_ids: ["gk"],
-  player_roles: {},
-} as unknown as TeamData;
+});
 
 const player = (id: string, overrides: Partial<PlayerData> = {}) =>
   ({
@@ -47,46 +52,55 @@ const player = (id: string, overrides: Partial<PlayerData> = {}) =>
     ...overrides,
   }) as unknown as PlayerData;
 
+/** The game every screen holds: the club, its players and the day. */
+const gameWith = (
+  slotPositions: string[] = [],
+  clockDate = "2031-08-01",
+  players = [player("p0")],
+): GameStateData =>
+  ({
+    career_token: 3,
+    manager: { team_id: "club" },
+    clock: { current_date: clockDate },
+    teams: [
+      {
+        id: "club",
+        formation: "4-4-2",
+        slot_positions: slotPositions,
+        starting_xi_ids: ["p0"],
+        player_roles: {},
+      } as unknown as TeamData,
+    ],
+    players,
+  }) as unknown as GameStateData;
+
 /** One screen asking for the club's lineup, recording what it is given. */
 function Screen({
   name,
   answers,
-  team: heldTeam,
-  players,
+  game,
 }: {
   name: string;
   answers: Record<string, TacticsLineupAnswer>;
-  team: TeamData;
-  players: PlayerData[];
+  game: GameStateData;
 }) {
-  answers[name] = useClubLineup({
-    careerToken: 3,
-    team: heldTeam,
-    players,
-    clockDate: "2031-08-01",
-  });
+  answers[name] = useClubLineup(game);
   return null;
 }
 
-/**
- * The dashboard holds the game's players; the squad holds them as `get_squad` answered (with the
- * backend's own eligibility flag); the profile menu holds the game's again. Each is a screen of its
- * own, mounted separately.
- */
+/** The dashboard, the squad and the profile menu, each a screen of its own, all holding the game. */
 function Screens({
-  heldTeam,
+  game,
   answers,
 }: {
-  heldTeam: TeamData;
+  game: GameStateData;
   answers: Record<string, TacticsLineupAnswer>;
 }) {
-  const gamePlayers = [player("gk")];
-  const squadPlayers = [player("gk", { match_day_eligible: true })];
   return (
     <>
-      <Screen name="dashboard" answers={answers} team={heldTeam} players={gamePlayers} />
-      <Screen name="squad" answers={answers} team={heldTeam} players={squadPlayers} />
-      <Screen name="profile" answers={answers} team={heldTeam} players={gamePlayers} />
+      <Screen name="dashboard" answers={answers} game={game} />
+      <Screen name="squad" answers={answers} game={game} />
+      <Screen name="profile" answers={answers} game={game} />
     </>
   );
 }
@@ -98,16 +112,15 @@ describe("useClubLineup", () => {
   });
 
   /**
-   * Given the dashboard, the squad and the profile menu mounted together, each holding the club in
-   *       its own way (the squad's players carry the backend's eligibility flag, the others do not)
+   * Given the dashboard, the squad and the profile menu mounted together on the same game
    * When they ask for the club's lineup
    * Then the backend is asked once and all three are given the answer.
    */
   it("shares one request across every screen that asks", async () => {
-    mockedInvoke.mockResolvedValue(lineup);
+    mockedInvoke.mockResolvedValue(lineupOf());
     const answers: Record<string, TacticsLineupAnswer> = {};
 
-    render(<Screens heldTeam={team} answers={answers} />);
+    render(<Screens game={gameWith()} answers={answers} />);
 
     await waitFor(() => {
       for (const name of ["dashboard", "squad", "profile"]) {
@@ -115,39 +128,52 @@ describe("useClubLineup", () => {
       }
     });
     expect(mockedInvoke).toHaveBeenCalledTimes(1);
-    expect(answers.squad.lineup).toEqual(lineup);
+    expect(answers.squad.lineup).toEqual(lineupOf());
   });
 
   /**
-   * Given the three screens holding the club's lineup
-   * When the manager moves a slot (the team's `slot_positions` changes)
-   * Then the backend is asked once more, for all three, and each is given the new answer.
+   * Given the three screens holding the club's lineup, a centre-midfield slot unmoved
+   * When the manager moves slot 6 to defensive midfield (the team's `slot_positions` changes)
+   * Then the backend is asked once more, and every screen is given the answer with slot 6 moved.
    */
-  it("asks once more when a slot is moved, for every screen", async () => {
-    const moved = {
-      ...lineup,
-      eleven: [{ ...lineup.eleven[0], position: "Goalkeeper" as const }],
-    };
-    mockedInvoke.mockResolvedValueOnce(lineup).mockResolvedValueOnce(moved);
+  it("asks once more when a slot is moved, and every screen sees the moved slot", async () => {
+    mockedInvoke.mockResolvedValueOnce(lineupOf()).mockResolvedValueOnce(lineupOf(6));
     const answers: Record<string, TacticsLineupAnswer> = {};
-    const { rerender } = render(<Screens heldTeam={team} answers={answers} />);
+    const { rerender } = render(<Screens game={gameWith()} answers={answers} />);
+    await waitFor(() => expect(answers.dashboard?.loaded).toBe(true));
+    expect(answers.dashboard.lineup?.eleven[6].position).toBe("CentralMidfielder");
+
+    const moved = [...FOUR_FOUR_TWO] as string[];
+    moved[6] = "DefensiveMidfielder";
+    act(() => {
+      rerender(<Screens game={gameWith(moved)} answers={answers} />);
+    });
+
+    await waitFor(() => {
+      for (const name of ["dashboard", "squad", "profile"]) {
+        expect(answers[name]?.lineup?.eleven[6].position).toBe("DefensiveMidfielder");
+      }
+    });
+    expect(mockedInvoke).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * Given the three screens holding the club's lineup, and a day advance
+   * When the game they hold moves to the next day (with the squad's refresh still out elsewhere)
+   * Then the backend is asked exactly once more, not once per screen.
+   */
+  it("asks once more for a new day, however many screens hold the game", async () => {
+    mockedInvoke.mockResolvedValue(lineupOf());
+    const answers: Record<string, TacticsLineupAnswer> = {};
+    const { rerender } = render(<Screens game={gameWith()} answers={answers} />);
     await waitFor(() => expect(answers.dashboard?.loaded).toBe(true));
 
     act(() => {
-      rerender(
-        <Screens
-          heldTeam={{ ...team, slot_positions: ["Goalkeeper"] } as unknown as TeamData}
-          answers={answers}
-        />,
-      );
+      rerender(<Screens game={gameWith([], "2031-08-02")} answers={answers} />);
     });
 
     await waitFor(() => expect(mockedInvoke).toHaveBeenCalledTimes(2));
-    await waitFor(() => {
-      for (const name of ["dashboard", "squad", "profile"]) {
-        expect(answers[name]?.lineup).toEqual(moved);
-      }
-    });
+    await act(async () => {});
     expect(mockedInvoke).toHaveBeenCalledTimes(2);
   });
 });
