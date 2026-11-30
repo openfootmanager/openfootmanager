@@ -331,6 +331,11 @@ export function buildStartingXIIds(
   familiarity?: FamiliarityTable,
   lineup?: LineupPositions | null,
 ): string[] {
+  // Who starts is the backend's (its lineup is the eleven the match fields): once it has answered
+  // for this formation it is shown as it is, not picked a second time here.
+  if (lineup?.formation === formation && lineup.eleven && lineup.eleven.length > 0) {
+    return lineup.eleven.map((slot) => slot.player_id);
+  }
   const slotPositions = slotPositionsOf(formation, lineup);
   const byId = new Map(available.map((player) => [player.id, player]));
   const validSavedIds: string[] = [];

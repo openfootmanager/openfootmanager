@@ -43,7 +43,7 @@ pub fn team_slots(team: &domain::team::Team) -> Vec<Position> {
 
 /// The positions of `slot`'s line, in the game's own order: what a manager may move that slot to (a
 /// slot never leaves its line). The one definition of the line rule for a screen to be offered.
-pub fn positions_of_line(slot: &Position) -> Vec<Position> {
+pub(crate) fn positions_of_line(slot: &Position) -> Vec<Position> {
     Position::ALL
         .iter()
         .filter(|position| position.to_group_position() == slot.to_group_position())
