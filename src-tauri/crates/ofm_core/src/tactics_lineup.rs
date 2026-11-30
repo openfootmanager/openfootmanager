@@ -29,6 +29,9 @@ pub struct LineupSlot {
     pub role: PlayerRole,
     /// How he stands at the slot: natural, can play, or out of position.
     pub familiarity: Familiarity,
+    /// The positions the slot may take: those of its own line, the slot's current one included. The
+    /// one list a screen offers a manager moving the slot, so no screen holds the line rule itself.
+    pub can_become: Vec<Position>,
 }
 
 /// The manager's club's side for its next match.
@@ -64,6 +67,7 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
             player_id: player.id.clone(),
             role: effective_role(Some(&team.player_roles), player, position),
             familiarity: familiarity(player, position),
+            can_become: Vec::new(),
         })
         .collect();
     let substitutes: Vec<String> = selection.bench.iter().map(|p| p.id.clone()).collect();
@@ -241,6 +245,36 @@ mod tests {
                 .collect::<Vec<_>>(),
             expected
         );
+    }
+
+    /// Given 4-4-2, and the same club with a centre-midfield slot moved to defensive midfield
+    /// When the lineup is read
+    /// Then each slot lists the positions of its own line (a goalkeeper's only the goalkeeper; a
+    ///      midfield slot every midfield position, defensive midfield included), the list the same
+    ///      whether the slot is moved or not, and no slot offers another line's position.
+    #[test]
+    fn each_slot_lists_the_positions_of_its_own_line() {
+        let midfield: Vec<Position> = Position::ALL
+            .iter()
+            .filter(|position| {
+                position.to_group_position() == Position::CentralMidfielder.to_group_position()
+            })
+            .cloned()
+            .collect();
+        let mut moved_game = game();
+        let mut moved = formation_slots("4-4-2");
+        moved[6] = Position::DefensiveMidfielder;
+        moved_game.teams[0].slot_positions = moved;
+
+        for game in [game(), moved_game] {
+            let lineup = tactics_lineup(&game).unwrap();
+
+            assert_eq!(lineup.eleven[0].can_become, vec![Position::Goalkeeper]);
+            assert_eq!(lineup.eleven[6].can_become, midfield);
+            assert!(midfield.contains(&Position::DefensiveMidfielder));
+            assert!(!lineup.eleven[1].can_become.contains(&Position::Striker));
+            assert!(lineup.eleven[1].can_become.contains(&Position::LeftBack));
+        }
     }
 
     /// Given a club with no saved eleven (a new career, or the page harness's world)

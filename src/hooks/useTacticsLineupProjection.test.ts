@@ -17,7 +17,13 @@ const mockedInvoke = vi.mocked(invoke);
 const lineup: TacticsLineup = {
   formation: "4-4-2",
   eleven: [
-    { position: "Goalkeeper", player_id: "gk", role: "SweeperKeeper", familiarity: "natural" },
+    {
+      position: "Goalkeeper",
+      player_id: "gk",
+      role: "SweeperKeeper",
+      familiarity: "natural",
+      can_become: ["Goalkeeper"],
+    },
   ],
   substitutes: ["sub"],
   reserves: ["hurt"],
