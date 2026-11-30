@@ -8,11 +8,13 @@
 //! `backendI18n.ts` is the reference. `src/utils/backendTextGolden.json` is the list of cases both
 //! resolvers are held to, so a change to one that the other does not follow fails CI. A news
 //! article's structured params (roundups, standings, scorers, press quotes, deals) are expanded
-//! into the lines of its body in [`news_params`]; the names it works out first (a country's name,
-//! a division's or competition's display name, the club of a season award) are in [`names`]. What is
-//! deliberately not ported: another language's country names (see [`names`]).
+//! into the lines of its body in [`news_params`] (which also reads a season award's club); a
+//! division's or competition's display name is in [`competition_name`] and a country's name in
+//! [`country_name`]. What is deliberately not ported: another language's country names (see
+//! [`country_name`]).
 
-mod names;
+mod competition_name;
+mod country_name;
 mod news_params;
 
 use std::collections::{BTreeMap, HashMap};
@@ -72,7 +74,10 @@ pub fn resolve_error(key: &str, params: &HashMap<String, String>) -> Option<Stri
 }
 
 pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
-    let named = names::division_change_params(message.subject_key.as_deref(), &message.i18n_params);
+    // A promotion or relegation names its division first, then every param value is resolved, as
+    // the screen does.
+    let mut named = message.i18n_params.clone();
+    competition_name::apply_message(message.subject_key.as_deref(), &mut named);
     let params = resolve_params(&named);
     let details = structured_details(&message.i18n_params);
     ResolvedMessage {
@@ -99,8 +104,11 @@ pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
 }
 
 pub fn resolve_article(article: &NewsArticle) -> ResolvedArticle {
-    // The screen expands the structured params first, then resolves every param value.
-    let params = resolve_params(&news_params::expanded_params(article));
+    // The screen expands the structured params first (and a competition report names its
+    // competition), then resolves every param value.
+    let mut expanded = news_params::expanded_params(article);
+    competition_name::apply_article(article.body_key.as_deref(), &mut expanded);
+    let params = resolve_params(&expanded);
     let details = structured_details(&article.i18n_params);
     ResolvedArticle {
         headline: resolve(article.headline_key.as_deref(), &article.headline, &params),
@@ -307,7 +315,7 @@ fn resolve_params(params: &Params) -> Params {
         } else {
             date_param(
                 &key,
-                &names::country_param(&key, &money_param(&key, &value)),
+                &country_name::country_param(&key, &money_param(&key, &value)),
             )
         };
         resolved.insert(key, text);
