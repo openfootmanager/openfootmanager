@@ -537,6 +537,36 @@ mod tests {
         assert!(!stable.path().join("save_index.json").exists());
     }
 
+    /// Given a nightly folder holding a copy of a stable save under another file name, and no
+    /// index yet (the nightly has never listed its saves),
+    /// when the stable saves are copied,
+    /// then the save is still reported as already present and listed once: the index is read
+    /// before the incoming file lands, so a rebuild cannot list both files.
+    #[test]
+    fn copy_skips_a_save_already_there_even_before_the_index_exists() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Renamed"]);
+        fs::copy(
+            stable.path().join(&files[0]),
+            nightly.path().join("renamed.db"),
+        )
+        .unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty(), "{:?}", report.copied);
+        assert_eq!(names(&report.already_present), vec!["Renamed"]);
+        assert!(!nightly.path().join(&files[0]).exists());
+        let listed = SaveManager::init(nightly.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "renamed.db");
+    }
+
     /// Given a career written by an older build,
     /// when it is copied,
     /// then the copy is migrated to this build's schema and listed by a nightly started afresh,

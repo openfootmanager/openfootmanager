@@ -380,6 +380,22 @@ mod tests {
         assert!(offer.is_some());
     }
 
+    /// Given an offer made, and the stable saves gone by the time the player answers (the
+    /// stable build deleted them, or the folder was moved),
+    /// when the player accepts and nothing comes over and nothing fails,
+    /// then the answer is not recorded, so a later launch can still offer what it finds.
+    #[test]
+    fn a_copy_that_found_nothing_is_not_an_answer() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let mut own = own_saves(&machine.folders);
+
+        let report =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert_eq!(report, SaveCopyReport::default());
+        assert_eq!(recorded_answer(&machine.folders), None);
+    }
+
     /// Given two stable careers, one of them mid-write in a running stable build,
     /// when the player accepts,
     /// then the other is copied and the answer is recorded: the nightly now has a career, and the

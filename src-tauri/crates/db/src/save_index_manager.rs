@@ -89,6 +89,24 @@ mod tests {
         }
     }
 
+    /// Given an index that cannot be written (its folder's place is taken by a file),
+    /// when a new save is recorded,
+    /// then the write error comes back and the save is not listed in memory either, so a later
+    /// successful write cannot persist an entry whose file the caller has already removed.
+    #[test]
+    fn a_new_save_whose_index_write_fails_is_not_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
+        std::fs::write(&saves_dir, b"a file where the folder should be").unwrap();
+
+        let result = manager.record_new_save(sample_entry());
+
+        assert_eq!(result.unwrap_err(), SAVE_INDEX_WRITE_ERROR);
+        assert!(manager.list_saves().is_empty());
+        assert!(manager.find("save-1").is_none());
+    }
+
     #[test]
     fn update_save_returns_backend_key_when_entry_is_missing() {
         let dir = tempfile::tempdir().unwrap();
