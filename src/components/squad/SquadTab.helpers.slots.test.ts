@@ -133,11 +133,11 @@ describe("the club's slots, from the backend's lineup", () => {
   });
 
   /**
-   * Given a natural defensive midfielder in the eleven, and slot 5 (left midfield) moved to
+   * Given a natural defensive midfielder in the eleven, and slot 8 (right midfield) moved to
    *       defensive midfield
    * When he is sent to the slot that fits him best
-   * Then he goes to the moved slot (his own position); without the lineup that slot is left
-   *      midfield and he is not sent there.
+   * Then he goes to the moved slot (his own position, the only exact fit); without the lineup every
+   *      midfield slot is only a position he can play, and the first of them (slot 5) is taken.
    */
   it("sends a player to the moved slot that suits him", () => {
     const positions = [...FOUR_FOUR_TWO];
@@ -154,10 +154,10 @@ describe("the club's slots, from the backend's lineup", () => {
       "p10",
       cannedPositionTable(),
       undefined,
-      lineupWithSlotMoved(5, "DefensiveMidfielder"),
+      lineupWithSlotMoved(8, "DefensiveMidfielder"),
     );
 
-    expect(withMove?.[5]).toBe("p10");
-    expect(without?.[5]).not.toBe("p10");
+    expect(without?.[5]).toBe("p10");
+    expect(withMove?.[8]).toBe("p10");
   });
 });
