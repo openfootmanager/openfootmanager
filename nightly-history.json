@@ -1,7 +1,557 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-12T14:16:14.645Z",
+  "updatedAt": "2026-11-30T12:56:06.272Z",
   "builds": [
+    {
+      "schemaVersion": 1,
+      "product": "Openfoot Manager",
+      "repository": "openfootmanager/openfootmanager",
+      "tag": "nightly-20261130-7ee0f03",
+      "version": "0.3.0-nightly.20261130+7ee0f03",
+      "commit": "7ee0f033354ccc1ec621b222ceeb94ec0afcf917",
+      "prerelease": true,
+      "publishedAt": "2026-11-30T12:55:30Z",
+      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261130+7ee0f03",
+      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261130-7ee0f03",
+      "assets": [
+        {
+          "id": 812640417,
+          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
+          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
+          "size": 89864712,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_aarch64.AppImage",
+          "sha256": "babc7a469389270d6f23ffde57396ba8f8ebf055405e7cc6e4eba30b90b993d4",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 812640238,
+          "name": "Openfoot.Manager_0.3.0_arm64.deb",
+          "label": "Openfoot Manager_0.3.0_arm64.deb",
+          "size": 14392796,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_arm64.deb",
+          "sha256": "5994881991f5b0993d2e6d2236ea0d2623c0ec7e15eca95b0354969a15e6e4a3",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 812640312,
+          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
+          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
+          "size": 14393795,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager-0.3.0-1.aarch64.rpm",
+          "sha256": "813bc5258ac195c11de294a4d5a377d8d600370734af636a66351df58820e1a8",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 812640546,
+          "name": "Openfoot.Manager_0.3.0_amd64.AppImage",
+          "label": "Openfoot Manager_0.3.0_amd64.AppImage",
+          "size": 92424696,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_amd64.AppImage",
+          "sha256": "d5924ac12bd6b2b42b083ca43927481b276395cd065abe2ce9cadb5fe55dc362",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 812640440,
+          "name": "Openfoot.Manager_0.3.0_amd64.deb",
+          "label": "Openfoot Manager_0.3.0_amd64.deb",
+          "size": 15016398,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_amd64.deb",
+          "sha256": "2862bcf5f15a913109439dfb78679bd86b8239b121903acc9d31be8a9c26e125",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 812640502,
+          "name": "Openfoot.Manager-0.3.0-1.x86_64.rpm",
+          "label": "Openfoot Manager-0.3.0-1.x86_64.rpm",
+          "size": 15016481,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager-0.3.0-1.x86_64.rpm",
+          "sha256": "e79f871022831f2995bb68a64c0236aa45ed18f3c770ccc56868ab5fd9b869ad",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 812681146,
+          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
+          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
+          "size": 13224679,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_aarch64.dmg",
+          "sha256": "e7c839b2ae723bf61cdc53e41ff732717dec99d10988d9afbf0a9d6ffac94934",
+          "platform": "macos",
+          "arch": "arm64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 812683726,
+          "name": "Openfoot.Manager_0.3.0_x64.dmg",
+          "label": "Openfoot Manager_0.3.0_x64.dmg",
+          "size": 14470655,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_x64.dmg",
+          "sha256": "a5b7c8acc60b87843411f5334d77448df1310f563b1002f76627426a87b031dc",
+          "platform": "macos",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 812659785,
+          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
+          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
+          "size": 14090240,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_x64_en-US.msi",
+          "sha256": "a89da6ee99565ff2494a30748da8765f377969a2ad45629d524f10506bc3b5bf",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".msi"
+        },
+        {
+          "id": 812659847,
+          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
+          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
+          "size": 10612805,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/Openfoot.Manager_0.3.0_x64-setup.exe",
+          "sha256": "c6030b0e968405543c444d1b9fdb9b55269600eb0a3e2e84d5ee4a1ba158e7db",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".exe"
+        }
+      ],
+      "previousTag": "nightly-20261112-7523090",
+      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261112-7523090...nightly-20261130-7ee0f03",
+      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-7ee0f03/nightly-checksums.txt",
+      "commitCount": 112,
+      "commits": [
+        {
+          "sha": "e3d0e1d88",
+          "subject": "test(tactics): the career test takes the second tactic before the career changes, since the library reloads for the new one (#1447)"
+        },
+        {
+          "sha": "04b9512ab",
+          "subject": "fix(tactics): the write queue is per career, so a new career's apply does not wait for the old one's reply (#1447)"
+        },
+        {
+          "sha": "6e0667cc2",
+          "subject": "test(tactics): a new career's apply is sent without waiting for the old career's held reply (red, #1447)"
+        },
+        {
+          "sha": "b6ba56bfe",
+          "subject": "test(tactics): the held-write test looks for the lookup that names a style, not the screen's own blueprint question (#1447)"
+        },
+        {
+          "sha": "6acb524ef",
+          "subject": "fix(tactics): the busy state is scoped to the career that began each operation, and a preset's lookup waits for a formation write (#1447)"
+        },
+        {
+          "sha": "415c98ed8",
+          "subject": "test(tactics): a late apply reply keeps a later edit, a preset waits for a formation write, a career change reopens the bar (red, #1447)"
+        },
+        {
+          "sha": "5de891b40",
+          "subject": "test(tactics): the instruction edit made while a lookup is out is awaited at the backend, the bar showing its loading cue and not the badge (#1447)"
+        },
+        {
+          "sha": "fe4d617dd",
+          "subject": "test(tactics): Save is asserted off while busy, and the slow instruction-edit test waits for the bar to settle (#1447)"
+        },
+        {
+          "sha": "541c5e0e8",
+          "subject": "fix(mcp): a quote keeps the article's own params unless every param is a string"
+        },
+        {
+          "sha": "fae945643",
+          "subject": "chore(golden): regenerate backendTextGolden.json for the array-param cases of #1427"
+        },
+        {
+          "sha": "d7ac4ac28",
+          "subject": "test(golden): a quote whose params are a list holding a number keeps the quote the backend wrote"
+        },
+        {
+          "sha": "dd265784a",
+          "subject": "fix(tactics): the bar turns its controls off while a tactic write is out (#1447)"
+        },
+        {
+          "sha": "c51ff1981",
+          "subject": "test(tactics): the controls are off while a tactic write is out, and on again after it (red, #1447)"
+        },
+        {
+          "sha": "c64deb33e",
+          "subject": "fix(tactics): the manager's edits go behind queued applies, a null pending delete is none, a saved apply records what it delivered, a pending delete keeps its tactic active (#1447)"
+        },
+        {
+          "sha": "98d1743b3",
+          "subject": "test(tactics): a manual edit goes behind queued applies, a null pending delete is none, a saved apply's delivered setup is the team's, a pending delete keeps its tactic active (red, #1447)"
+        },
+        {
+          "sha": "483c0dfe8",
+          "subject": "test(golden): a quote whose money param is an array keeps the quote the backend wrote"
+        },
+        {
+          "sha": "a48a0b447",
+          "subject": "test(tactics): a preset chosen after an outside setup change is still asked about (pins the baseline reset, #1447)"
+        },
+        {
+          "sha": "7733d4f88",
+          "subject": "fix(mcp): a record the screen throws on keeps the article's own params, for every access that throws"
+        },
+        {
+          "sha": "daf3a304f",
+          "subject": "chore(golden): regenerate backendTextGolden.json for the throwing-access cases of #1427"
+        },
+        {
+          "sha": "fa89eb943",
+          "subject": "fix(tactics): a preset choice waiting behind applies is dropped when the setup changes from outside the tab (#1447)"
+        },
+        {
+          "sha": "befe1036a",
+          "subject": "test(tactics): a preset choice waiting behind applies is dropped when the setup changes from outside the tab (red, #1447)"
+        },
+        {
+          "sha": "5620aeffd",
+          "subject": "test(golden): what else throws on the screen when a list's entries are not what the backend writes"
+        },
+        {
+          "sha": "bff53a37b",
+          "subject": "fix(tactics): a preset's instructions question waits for the saved tactics queued before it (#1447)"
+        },
+        {
+          "sha": "44682ed0a",
+          "subject": "fix(finances): withhold envelope previews during refresh"
+        },
+        {
+          "sha": "01caf73cb",
+          "subject": "fix(finances): saturate envelope preview negation"
+        },
+        {
+          "sha": "06dbc49b9",
+          "subject": "fix(dashboard): a career installed over the held one moves the career epoch (#1438)"
+        },
+        {
+          "sha": "8960a4614",
+          "subject": "test(store): a career installed over the held one counts as a new career, and a previous career's late list is dropped (red, #1438)"
+        },
+        {
+          "sha": "e64cbdc0d",
+          "subject": "test(tactics): a preset chosen behind queued saved tactics is judged after they land (red, #1447)"
+        },
+        {
+          "sha": "ea68bfd76",
+          "subject": "refactor(tactics): the pending-change projection is a pure helper with direct tests (#1444)"
+        },
+        {
+          "sha": "56e26c8c7",
+          "subject": "fix(tactics): presets and saved tactics are applied through one queue (#1447)"
+        },
+        {
+          "sha": "b82824717",
+          "subject": "test(tactics): a preset chosen after a queued saved tactic goes last, and the stale-success test sends its request first (red, #1447)"
+        },
+        {
+          "sha": "496ed5217",
+          "subject": "refactor(tactics): the token's hover and the pitch's list share one summary formatter (#1291)"
+        },
+        {
+          "sha": "3f55fd31f",
+          "subject": "feat(finances): backend envelope previews"
+        },
+        {
+          "sha": "cef220b2e",
+          "subject": "fix(finances): price unpaid staff on load"
+        },
+        {
+          "sha": "7739d65b1",
+          "subject": "fix(staff): show hire wage-policy error"
+        },
+        {
+          "sha": "8b31f7622",
+          "subject": "test(tactics): a refused delete puts the tactic back, whether or not the list can be read (#1444)"
+        },
+        {
+          "sha": "3a43a6b24",
+          "subject": "fix(tactics): a deleted tactic stays out of the picker, and an older save of a tactic does not undo a newer one (#1444)"
+        },
+        {
+          "sha": "854756268",
+          "subject": "test(tactics): a deleted tactic stays out of the picker, and an older save of a tactic does not undo a newer one (red, #1444)"
+        },
+        {
+          "sha": "0ee6b4c4d",
+          "subject": "test(tactics): the blueprint retries at exact times, and a stale retry changes nothing (#1446)"
+        },
+        {
+          "sha": "14c28871a",
+          "subject": "fix(tactics): a refused delete keeps the tactic active, a stale apply reports nothing, applies go one at a time (#1438)"
+        },
+        {
+          "sha": "7a7e88bd1",
+          "subject": "test(tactics): a refused delete, a stale apply error and overlapping applies, each as a held reply (red, #1438 B)"
+        },
+        {
+          "sha": "b7ce5a64e",
+          "subject": "fix(time): bound the number of skip steps"
+        },
+        {
+          "sha": "70f0e7933",
+          "subject": "test(time): verify exact match-day skip counts"
+        },
+        {
+          "sha": "b8c59ff83",
+          "subject": "fix(tactics): a blueprint check the backend could not answer reads as modified and is asked again (#1438)"
+        },
+        {
+          "sha": "d0252029a",
+          "subject": "test(tactics): a failed blueprint check reads as modified and is asked again (red, #1438 C)"
+        },
+        {
+          "sha": "496d3cbd3",
+          "subject": "test(dashboard): the render test's settle wait ends when the count stops moving (#1441)"
+        },
+        {
+          "sha": "d19bbda50",
+          "subject": "fix(time): stop on blockers added between skipped days"
+        },
+        {
+          "sha": "193e05ba6",
+          "subject": "test(dashboard): the header search is under the design-system gate, its team pick clears the box, and its render test waits for the tab (#1441)"
+        },
+        {
+          "sha": "100100b43",
+          "subject": "perf(dashboard): the header search keeps its own query, so a keystroke renders the search and nothing under it"
+        },
+        {
+          "sha": "b1099a081",
+          "subject": "fix(ui): clear stale renewal budget projections"
+        },
+        {
+          "sha": "eda707d86",
+          "subject": "test(tactics): the timing test compares the ids, not an order the picker does not promise (#1438 A)"
+        },
+        {
+          "sha": "2a5db0eef",
+          "subject": "test(dashboard): a keystroke in the header search does not render the Tactics tab again (red)"
+        },
+        {
+          "sha": "7611ac35b",
+          "subject": "fix(tactics): the library's store keeps what the manager just made, what it read, and only this career's tactics (#1438)"
+        },
+        {
+          "sha": "3976dd00c",
+          "subject": "test(tactics): the library's timing bugs, each as a held reply (red, #1438 A)"
+        },
+        {
+          "sha": "88d882ec8",
+          "subject": "test(tactics): a render loop fails the search tests fast instead of hanging them"
+        },
+        {
+          "sha": "99f28e614",
+          "subject": "test(tactics): typing in a search on the Tactics screen leaves the screen standing"
+        },
+        {
+          "sha": "6629027c6",
+          "subject": "test(tactics): the tab's tests are split by what they exercise, each file under 1,000 lines (#1291)"
+        },
+        {
+          "sha": "50b6a429f",
+          "subject": "test(tactics): the slot sentence's position is asserted exactly (#1291)"
+        },
+        {
+          "sha": "5efc100bb",
+          "subject": "test(tactics): the pitch tests look past aria-hidden, read the sentence's values, and live in their own file (#1291)"
+        },
+        {
+          "sha": "0f80c24bd",
+          "subject": "fix(tactics): the extracted store takes the career's identity, and the new tests read what they claim (#1437)"
+        },
+        {
+          "sha": "faf6e4d34",
+          "subject": "refactor(tactics): one map of the match roles' label keys, and the pitch drawing in its own file (#1291)"
+        },
+        {
+          "sha": "b6866fff5",
+          "subject": "fix(mcp): a list with a null entry is no list, as on the screen"
+        },
+        {
+          "sha": "6e68b1a4b",
+          "subject": "chore(golden): regenerate backendTextGolden.json for the null-entry cases of #1427"
+        },
+        {
+          "sha": "6fd2fa7ce",
+          "subject": "feat(tactics): the compare dialog says why Confirm swap is off (#1291)"
+        },
+        {
+          "sha": "f2ac1533c",
+          "subject": "test(tactics): the fake save refuses a delete of a tactic it does not hold"
+        },
+        {
+          "sha": "648d8ae17",
+          "subject": "test(golden): a list with a null entry keeps the params the backend wrote, in each article that lays one out"
+        },
+        {
+          "sha": "32b8a051a",
+          "subject": "refactor(tactics): useTacticsLibrary is split by responsibility (#1412)"
+        },
+        {
+          "sha": "731cb3eb8",
+          "subject": "test(tactics): the Reset-from-an-anchor test uses the stateful save"
+        },
+        {
+          "sha": "84e8875c8",
+          "subject": "test(tactics): the Reset-from-an-anchor test pins its own preconditions"
+        },
+        {
+          "sha": "63fe10002",
+          "subject": "test(tactics): the characterization tests fake a save that keeps what it is given"
+        },
+        {
+          "sha": "a273a2e69",
+          "subject": "fix(mcp): a news article's unfilled slot stays as written, as on the screen"
+        },
+        {
+          "sha": "d91a18c1c",
+          "subject": "perf(competitions): index user defeats once per day"
+        },
+        {
+          "sha": "f51bd5c44",
+          "subject": "chore(golden): regenerate backendTextGolden.json for the malformed-results case of #1427"
+        },
+        {
+          "sha": "84b8ec540",
+          "subject": "test(tactics): characterize useTacticsLibrary's selection, saving and loading before it is split (#1412)"
+        },
+        {
+          "sha": "298cef70a",
+          "subject": "chore(deps): Bump i18next from 26.0.3 to 26.7.2"
+        },
+        {
+          "sha": "fc9a6a44a",
+          "subject": "fix(competitions): keep the empty-slot copy the user's"
+        },
+        {
+          "sha": "05ffedc92",
+          "subject": "fix(competitions): ignore a cup in the empty slot"
+        },
+        {
+          "sha": "d5d342c0a",
+          "subject": "fix(competitions): read the user's league, not the matchday slot"
+        },
+        {
+          "sha": "79652b2fe",
+          "subject": "fix(i18n): clarify Russian envelope reallocation copy"
+        },
+        {
+          "sha": "f33f88c3b",
+          "subject": "fix(finances): hire-specific wage policy error"
+        },
+        {
+          "sha": "ea2120f81",
+          "subject": "fix(finances): lift wage cap only for priced clubs"
+        },
+        {
+          "sha": "9acaa7f74",
+          "subject": "fix(finances): hire cap and envelope review notes"
+        },
+        {
+          "sha": "9c4df1f7a",
+          "subject": "feat(finances): staff wages and board envelopes"
+        },
+        {
+          "sha": "aef0449d8",
+          "subject": "ci: Bump the github-actions group across 1 directory with 2 updates"
+        },
+        {
+          "sha": "8873734c9",
+          "subject": "fix(competition-name): preserve split-season phases"
+        },
+        {
+          "sha": "9b4276c6d",
+          "subject": "test: allow resolved competition key fallbacks"
+        },
+        {
+          "sha": "e71c4e72e",
+          "subject": "fix: localize split-season competition phases"
+        },
+        {
+          "sha": "ea2eed652",
+          "subject": "test(tactics): the backdrop case presses the backdrop the way the dialog needs"
+        },
+        {
+          "sha": "72b91f71b",
+          "subject": "test(tactics): the rename hook tests use one `t` per render, so a stale draft name is not repaired"
+        },
+        {
+          "sha": "ddffbddf3",
+          "subject": "test(tactics): the late-reply and Reset-versus-rename tests are faithful and bite"
+        },
+        {
+          "sha": "3fa2f4849",
+          "subject": "test(tactics): the role test reads the table; the pitch has no control to disagree"
+        },
+        {
+          "sha": "04970758e",
+          "subject": "test(tactics): the rename hook tests are their own file, keeping the other under 1,000 lines"
+        },
+        {
+          "sha": "b5790fb75",
+          "subject": "fix(tactics): rename goes through the one library queue; the dialog cannot be closed under its save"
+        },
+        {
+          "sha": "d0a7b050c",
+          "subject": "test(golden): each case is a test of its own, and a roundup whose results data cannot be read is a case"
+        },
+        {
+          "sha": "00eccbc84",
+          "subject": "fix(mcp): the match-report body key is a prefix and a word, not a key en.json lacks"
+        },
+        {
+          "sha": "5fc2302e7",
+          "subject": "refactor(tactics): the tab's modals are TacticsDialogs; TacticsTab is under 200 lines again"
+        },
+        {
+          "sha": "46dfbcbe6",
+          "subject": "docs(tactics): say why the edit handlers invalidate a pending preset choice"
+        },
+        {
+          "sha": "2fe11f161",
+          "subject": "chore(golden): regenerate backendTextGolden.json for the review cases of #1427"
+        },
+        {
+          "sha": "1a1c9908b",
+          "subject": "fix(tactics): the rename dialog renames the tactic it was opened for"
+        },
+        {
+          "sha": "f7cd8d8aa",
+          "subject": "test(golden): quotes with response keys in Portuguese, and a scoreless friendly; the comments say what is laid out"
+        }
+      ]
+    },
     {
       "schemaVersion": 1,
       "product": "Openfoot Manager",
@@ -7132,132 +7682,6 @@
         {
           "sha": "9a8bdfe0",
           "subject": "test(match): the slot a role is judged by is the pre-match slot, of this career, in a match not yet kicked off"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "product": "Openfoot Manager",
-      "repository": "openfootmanager/openfootmanager",
-      "tag": "nightly-20261109-7b004c3",
-      "version": "0.3.0-nightly.20261109+7b004c3",
-      "commit": "7b004c366402251a254488ec3f961016322dda42",
-      "prerelease": true,
-      "publishedAt": "2026-11-09T12:07:08Z",
-      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261109+7b004c3",
-      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261109-7b004c3",
-      "assets": [
-        {
-          "id": 727315846,
-          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
-          "size": 89602568,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "sha256": "9490366766b8e8af4f402c5c191c1a2811b4c1777f1445dac14e60b8bb59060b",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 727315766,
-          "name": "Openfoot.Manager_0.3.0_arm64.deb",
-          "label": "Openfoot Manager_0.3.0_arm64.deb",
-          "size": 14101652,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/Openfoot.Manager_0.3.0_arm64.deb",
-          "sha256": "94449f48b5330fab00aeef7864ce34da9fedea431f347b08156141a2bda430d3",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 727315803,
-          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
-          "size": 14103121,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "sha256": "d4c81a1d0408a2faf73cd36645a5fd0c21953da69840661c13fa9c7f1d67bff9",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 727345418,
-          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
-          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
-          "size": 12923870,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/Openfoot.Manager_0.3.0_aarch64.dmg",
-          "sha256": "23da789d126fe8d223050430c16a14316cf6a4d77db29f293cf2663acd508736",
-          "platform": "macos",
-          "arch": "arm64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 727315117,
-          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
-          "size": 13774848,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "sha256": "91e389e54201f422ec95020b3e4e9990d736c9fdb3385ee66d6ea3ff2671d901",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".msi"
-        },
-        {
-          "id": 727315173,
-          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
-          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
-          "size": 10363499,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/Openfoot.Manager_0.3.0_x64-setup.exe",
-          "sha256": "ebcf1bb7b58914e4c8b16f3636ba64c529eea230ca7ae83e3f8e587e22be1bf9",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".exe"
-        }
-      ],
-      "previousTag": "nightly-20261109-f3d9c24",
-      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261109-f3d9c24...nightly-20261109-7b004c3",
-      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-7b004c3/nightly-checksums.txt",
-      "commitCount": 7,
-      "commits": [
-        {
-          "sha": "2810e6cf",
-          "subject": "fix(tactics): a substitute plays the role his slot admits, as Standard otherwise"
-        },
-        {
-          "sha": "e9efd721",
-          "subject": "fix(tactics): a role the slot does not admit has no match effect"
-        },
-        {
-          "sha": "2923889b",
-          "subject": "test(tactics): a Poacher's penalty makes him count at centre-back; a goalkeeper has no role effect"
-        },
-        {
-          "sha": "31cc9a38",
-          "subject": "test(tactics): the AI-preference tests import what they call"
-        },
-        {
-          "sha": "507f601e",
-          "subject": "fix(tactics): a role only the AI reads counts as a match effect; one slot factor, one line mapping"
-        },
-        {
-          "sha": "24aa30c2",
-          "subject": "feat(tactics): the share of his rating a player plays at in a slot"
-        },
-        {
-          "sha": "119d6a05",
-          "subject": "feat(tactics): one answer to whether a tactics control changes the match"
         }
       ]
     }
