@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use db::save_copy::{SaveCopyPlan, SaveCopyReport};
+use db::save_copy::{copy_saves_into, plan_save_copy, SaveCopyPlan, SaveCopyReport};
 use db::save_manager::SaveManager;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -67,20 +67,47 @@ struct RecordedAnswer {
 /// The saves to offer, or `None` when there is no offer to make: this is not the nightly, the
 /// player already answered, this build already has saves, or no stable save can be opened here.
 pub(crate) fn stable_save_copy_offer_internal(
-    _folders: &DataFolders,
-    _own_saves: &mut SaveManager,
+    folders: &DataFolders,
+    own_saves: &mut SaveManager,
 ) -> Result<Option<SaveCopyPlan>, String> {
-    Ok(None)
+    if !offer_still_open(folders) || !own_saves.load_saves()?.is_empty() {
+        return Ok(None);
+    }
+    let plan = plan_save_copy(&folders.stable_saves());
+    Ok((!plan.copyable.is_empty()).then_some(plan))
 }
 
 /// Record the player's answer, copying first if they said yes. Once answered, later calls do
 /// nothing, and so does a call on any build but the nightly.
 pub(crate) fn answer_stable_save_copy_offer_internal(
-    _folders: &DataFolders,
-    _own_saves: &mut SaveManager,
-    _copy: bool,
+    folders: &DataFolders,
+    own_saves: &mut SaveManager,
+    copy: bool,
 ) -> Result<SaveCopyReport, String> {
-    Ok(SaveCopyReport::default())
+    if !offer_still_open(folders) {
+        return Ok(SaveCopyReport::default());
+    }
+    let (report, answer) = if copy {
+        (
+            copy_saves_into(own_saves, &folders.stable_saves()),
+            Answer::Copied,
+        )
+    } else {
+        (SaveCopyReport::default(), Answer::Declined)
+    };
+    // The copy has happened whatever becomes of this file, so its report still goes back. If it
+    // cannot be written, a player who copied is not asked again anyway (this build now has
+    // saves); one who declined may be asked once more.
+    if let Err(error) =
+        crate::atomic_file::write_json(&folders.answer_file(), &RecordedAnswer { answer })
+    {
+        log::warn!("[stable_save_copy] could not record the answer: {error}");
+    }
+    Ok(report)
+}
+
+fn offer_still_open(folders: &DataFolders) -> bool {
+    folders.channel == ReleaseChannel::Nightly && !folders.answer_file().exists()
 }
 
 #[tauri::command]
