@@ -1690,6 +1690,7 @@
     },
     "noGoals": "No goals scored yet.",
     "worldCupChampion": "World Cup Champion",
+    "competitionLogoAlt": "{{competition}} badge",
     "competitions": {
       "title": "All Competitions",
       "statusNotStarted": "Not Started",

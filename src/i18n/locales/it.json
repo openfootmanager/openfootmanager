@@ -1709,6 +1709,7 @@
     },
     "noGoals": "Ancora nessun gol segnato.",
     "worldCupChampion": "Campione del mondo",
+    "competitionLogoAlt": "Stemma di {{competition}}",
     "competitions": {
       "title": "Tutte le competizioni",
       "statusNotStarted": "Non iniziato",

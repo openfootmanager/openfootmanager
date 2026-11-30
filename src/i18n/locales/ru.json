@@ -1690,6 +1690,7 @@
     },
     "noGoals": "Голов пока нет.",
     "worldCupChampion": "Чемпион мира",
+    "competitionLogoAlt": "Эмблема турнира «{{competition}}»",
     "competitions": {
       "title": "Все соревнования",
       "statusNotStarted": "Не начато",

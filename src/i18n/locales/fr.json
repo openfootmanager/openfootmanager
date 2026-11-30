@@ -1690,6 +1690,7 @@
     },
     "noGoals": "Aucun but marqué.",
     "worldCupChampion": "Champion du monde",
+    "competitionLogoAlt": "Écusson de {{competition}}",
     "competitions": {
       "title": "Toutes les compétitions",
       "statusNotStarted": "Pas commencé",

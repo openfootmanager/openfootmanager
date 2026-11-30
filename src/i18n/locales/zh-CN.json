@@ -1690,6 +1690,7 @@
     },
     "noGoals": "暂无进球。",
     "worldCupChampion": "世界杯冠军",
+    "competitionLogoAlt": "{{competition}}徽标",
     "competitions": {
       "title": "所有赛事",
       "statusNotStarted": "未开始",
