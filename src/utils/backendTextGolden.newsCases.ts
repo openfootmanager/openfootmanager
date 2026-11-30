@@ -574,4 +574,42 @@ export const NEWS_CASES: GoldenCase[] = [
       },
     },
   },
+  {
+    name: "a season preview written before it named its division says the league",
+    kind: "article",
+    input: {
+      id: "season_preview_old",
+      headline_key: "be.news.seasonPreview.headline1",
+      body_key: "be.news.seasonPreview.body",
+      source_key: "be.source.footballHerald",
+      i18n_params: {
+        teamCount: "8",
+        favourite: "Alpha FC",
+        darkHorse: "Beta FC",
+        teamList: "Alpha FC, Beta FC",
+      },
+    },
+  },
+  {
+    name: "a season preview of a generated division names it from its key, tier and phase",
+    kind: "article",
+    input: {
+      id: "season_preview_new",
+      headline_key: "be.news.seasonPreview.headline1",
+      body_key: "be.news.seasonPreview.body",
+      source_key: "be.source.footballHerald",
+      i18n_params: {
+        teamCount: "8",
+        favourite: "Alpha FC",
+        darkHorse: "Beta FC",
+        teamList: "Alpha FC, Beta FC",
+        competition: "Germany Division 2",
+        competitionKey: "tournaments.competitions.tierDivision",
+        competitionCountry: "DE",
+        competitionSeason: "2032",
+        competitionTier: "2",
+        competitionPhase: "opening",
+      },
+    },
+  },
 ];
