@@ -46,7 +46,8 @@ pub struct Team {
     /// A slot's own position where the manager moved it within its line (a centre midfielder asked to
     /// play as a defensive midfielder): one per slot of `formation`, in the order the formation lists
     /// its slots. Empty means every slot is the formation's own, as in a save from before this field.
-    /// A change of formation clears it.
+    /// A change of formation clears it. Only the managed club's moves are played: an AI-run club fields
+    /// its formation's own slots whatever it holds.
     #[serde(default)]
     pub slot_positions: Vec<Position>,
 

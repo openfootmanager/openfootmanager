@@ -51,6 +51,57 @@ pub fn positions_of_line(slot: &Position) -> Vec<Position> {
         .collect()
 }
 
+/// The error for a slot index the team's formation has no slot for.
+pub const SLOT_OUT_OF_RANGE_ERROR: &str = "be.error.slotOutOfRange";
+/// The error for a position in another line than the slot's own.
+pub const SLOT_POSITION_OTHER_LINE_ERROR: &str = "be.error.slotPositionOtherLine";
+
+/// Moves slot `slot_index` of `team`'s formation to `position`, within its line: the one rule for a
+/// manager moving a slot (a centre midfielder asked to play as a defensive midfielder), whoever asks.
+///
+/// The slot must exist in the formation and `position` must be one of its own line, else nothing is
+/// stored and the error is a translation key. The list stored is the whole one, one position per slot;
+/// it is empty again when no slot differs from the formation's own. The roles a moved slot no longer
+/// admits are the caller's to reconcile.
+pub fn set_slot_position(
+    team: &mut domain::team::Team,
+    slot_index: usize,
+    position: Position,
+) -> Result<(), String> {
+    let own = formation_slots(&team.formation);
+    let Some(own_slot) = own.get(slot_index) else {
+        return Err(SLOT_OUT_OF_RANGE_ERROR.to_string());
+    };
+    if own_slot.to_group_position() != position.to_group_position() {
+        return Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string());
+    }
+    let mut slots = team_slots(team);
+    slots[slot_index] = position;
+    team.slot_positions = moved_slots_of(&team.formation, slots);
+    Ok(())
+}
+
+/// The slots of `formation` with the moves in `moves` (a saved tactic's list): the formation's own
+/// where the list is not one per slot, and a stray slot keeps its own, as for a team's.
+pub(crate) fn slots_with_moves(formation: &str, moves: &[Position]) -> Vec<Position> {
+    slots_with_overrides(formation_slots(formation), moves)
+}
+
+/// What a team stores for `formation` played with `moves`: the slots it fields when any is moved,
+/// else an empty list (no slot is moved). A list that is not one per slot, or whose every entry is
+/// the formation's own, is none.
+pub(crate) fn normalized_slot_positions(formation: &str, moves: &[Position]) -> Vec<Position> {
+    moved_slots_of(formation, slots_with_moves(formation, moves))
+}
+
+fn moved_slots_of(formation: &str, slots: Vec<Position>) -> Vec<Position> {
+    if slots == formation_slots(formation) {
+        Vec::new()
+    } else {
+        slots
+    }
+}
+
 /// The slots of `formation` as `team` fields them when it plays that formation, else as the
 /// formation lists them (a club with no overrides, or one playing another shape than its own).
 pub fn team_slots_for(team: Option<&domain::team::Team>, formation: &str) -> Vec<Position> {
@@ -1584,6 +1635,53 @@ mod tests {
         assert_eq!(slots[7], Position::DefensiveMidfielder);
         team.slot_positions = vec![Position::Goalkeeper; 3];
         assert_eq!(team_slots(&team), formation_slots("4-4-2"));
+    }
+
+    /// Given a 4-4-2 team
+    /// When a central-midfield slot (6) is moved to defensive midfield, and another slot (1) to a
+    ///      left wing-back
+    /// Then both show in its slots, the others are the formation's own, and the stored list is one
+    ///      per slot.
+    #[test]
+    fn a_slot_is_moved_within_its_line_and_a_second_move_keeps_the_first() {
+        let mut team = slots_team();
+
+        set_slot_position(&mut team, 6, Position::DefensiveMidfielder).unwrap();
+        set_slot_position(&mut team, 1, Position::LeftWingBack).unwrap();
+
+        let mut expected = formation_slots("4-4-2");
+        expected[6] = Position::DefensiveMidfielder;
+        expected[1] = Position::LeftWingBack;
+        assert_eq!(team_slots(&team), expected);
+        assert_eq!(team.slot_positions, expected);
+    }
+
+    /// Given a team that moved a slot
+    /// When it moves it back to the formation's own position
+    /// Then the stored list is empty again (no slot is moved), not a list equal to the formation's.
+    #[test]
+    fn moving_the_only_moved_slot_back_clears_the_list() {
+        let mut team = slots_team();
+        set_slot_position(&mut team, 6, Position::DefensiveMidfielder).unwrap();
+
+        set_slot_position(&mut team, 6, Position::CentralMidfielder).unwrap();
+
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take a position of another line, and a slot the formation has not
+    /// Then both are refused with their own error, and nothing is stored.
+    #[test]
+    fn a_slot_cannot_leave_its_line_or_the_formation() {
+        let mut team = slots_team();
+
+        let other_line = set_slot_position(&mut team, 6, Position::Striker);
+        let beyond = set_slot_position(&mut team, 11, Position::CentralMidfielder);
+
+        assert_eq!(other_line, Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string()));
+        assert_eq!(beyond, Err(SLOT_OUT_OF_RANGE_ERROR.to_string()));
+        assert!(team.slot_positions.is_empty());
     }
 
     /// Given a team that has moved a slot, asked for in its own formation and in another one
