@@ -150,6 +150,8 @@ export function getPreferredPositions(player: PlayerData): string[] {
 export type LineupPositions = {
   formation: string;
   slot_positions: ReadonlyArray<string>;
+  /** The eleven the match fields, slot by slot: who stands where is the backend's, not a pick of ours. */
+  eleven?: ReadonlyArray<{ player_id: string }>;
 };
 
 /**
