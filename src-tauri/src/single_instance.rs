@@ -4,6 +4,7 @@
 //! the settings, without knowing of each other. Tauri's single-instance plugin removes the whole
 //! class of problem: a second launch exits at once and the running window is brought forward.
 
+use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use crate::main_window::MAIN_WINDOW;
@@ -114,17 +115,32 @@ fn mcp_launch_requested() -> bool {
 /// the running window comes forward; its arguments and working directory are not logged, because
 /// they are paths on the player's machine.
 pub(crate) fn guard<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    if !guards_launch(mcp_launch_requested()) || !guard_can_start() {
-        return builder;
+    let guarded = guards_launch(mcp_launch_requested()) && guard_can_start();
+    guard_with(builder, guarded, || {
+        tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            focus_main_window(app);
+        })
+    })
+}
+
+/// [`guard`] with the decision and the plugin given, so that a test can see what it registers and in
+/// what order without starting the real plugin. The plugin is only built for a guarded launch.
+fn guard_with<R: Runtime>(
+    builder: tauri::Builder<R>,
+    guarded: bool,
+    plugin: impl FnOnce() -> TauriPlugin<R>,
+) -> tauri::Builder<R> {
+    if guarded {
+        builder.plugin(plugin())
+    } else {
+        builder
     }
-    builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        focus_main_window(app);
-    }))
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
 
     use tauri::test::mock_app;
     use tauri::{WebviewUrl, WebviewWindowBuilder};
@@ -309,6 +325,52 @@ mod tests {
             Some("/tmp/ofm,runtime"),
             session_address_usable
         ));
+    }
+
+    /// A plugin that notes, in `log`, that its setup ran. Setups run in the order the plugins were
+    /// registered, so the log is that order.
+    fn recording_plugin<R: Runtime>(
+        name: &'static str,
+        log: &Arc<Mutex<Vec<&'static str>>>,
+    ) -> TauriPlugin<R> {
+        let log = Arc::clone(log);
+        tauri::plugin::Builder::new(name)
+            .setup(move |_app, _api| {
+                log.lock().expect("the log").push(name);
+                Ok(())
+            })
+            .build()
+    }
+
+    /// The order the setups ran in when `guard_with` is called on a bare mock builder, and another
+    /// plugin is registered after it.
+    fn setup_order(guarded: bool) -> Vec<&'static str> {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        guard_with(tauri::test::mock_builder(), guarded, || {
+            recording_plugin("single-instance", &log)
+        })
+        .plugin(recording_plugin("opener", &log))
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .expect("a mock app");
+        let order = log.lock().expect("the log").clone();
+        order
+    }
+
+    /// Given a guarded launch, and another plugin registered after the guard
+    /// When the app is built
+    /// Then the guard's plugin is set up first (the plugin has to see a second launch before
+    ///      anything else starts), and it is there at all.
+    #[test]
+    fn a_guarded_launch_sets_the_single_instance_plugin_up_first() {
+        assert_eq!(setup_order(true), vec!["single-instance", "opener"]);
+    }
+
+    /// Given a launch that is not guarded
+    /// When the app is built
+    /// Then the guard's plugin is never built or registered.
+    #[test]
+    fn an_unguarded_launch_registers_no_single_instance_plugin() {
+        assert_eq!(setup_order(false), vec!["opener"]);
     }
 
     /// Given the builder in `lib.rs`
