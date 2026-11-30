@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+
+import type { PlayerData } from "../../store/gameStore";
+import { cannedPositionTable } from "../../test-utils/positionTable";
+import {
+  buildAssignBestFitSlot,
+  buildPitchRows,
+  buildRoleCoverageSummary,
+  getDeployedPosition,
+  type LineupPositions,
+  slotPositionsOf,
+} from "./SquadTab.helpers";
+
+/** A player whose natural position is `position`; only what the helpers read is filled. */
+const natural = (id: string, position: string): PlayerData =>
+  ({
+    id,
+    match_name: id,
+    position,
+    natural_position: position,
+    alternate_positions: [],
+    condition: 100,
+    injury: null,
+    match_day_eligible: true,
+    attributes: {},
+  }) as unknown as PlayerData;
+
+const FOUR_FOUR_TWO = [
+  "Goalkeeper",
+  "LeftBack",
+  "CenterBack",
+  "CenterBack",
+  "RightBack",
+  "LeftMidfielder",
+  "CentralMidfielder",
+  "CentralMidfielder",
+  "RightMidfielder",
+  "Striker",
+  "Striker",
+];
+
+/** The backend's lineup for a 4-4-2 whose slot `index` the manager moved to `position`. */
+const lineupWithSlotMoved = (
+  index: number,
+  position: string,
+  formation = "4-4-2",
+): LineupPositions => ({
+  formation,
+  eleven: FOUR_FOUR_TWO.map((own, slot) => ({ position: slot === index ? position : own })),
+});
+
+describe("the club's slots, from the backend's lineup", () => {
+  /**
+   * Given no lineup yet, a lineup for another formation (the manager just changed shape), and a
+   *       lineup for this one with a slot moved
+   * When the slots are read
+   * Then the first two are the formation's own, as the screens showed them before the lineup
+   *      loaded, and the last is the club's, the moved slot included.
+   */
+  it("falls back to the formation's own until the lineup for this formation has answered", () => {
+    const moved = lineupWithSlotMoved(6, "DefensiveMidfielder");
+
+    expect(slotPositionsOf("4-4-2", null)).toEqual(FOUR_FOUR_TWO);
+    expect(slotPositionsOf("4-4-2", undefined)).toEqual(FOUR_FOUR_TWO);
+    expect(slotPositionsOf("4-4-2", lineupWithSlotMoved(6, "DefensiveMidfielder", "4-3-3"))).toEqual(
+      FOUR_FOUR_TWO,
+    );
+    expect(slotPositionsOf("4-4-2", moved)[6]).toBe("DefensiveMidfielder");
+    expect(slotPositionsOf("4-4-2", moved)).toHaveLength(11);
+  });
+
+  /**
+   * Given a 4-4-2 lineup with a centre-midfield slot moved to defensive midfield
+   * When the pitch's rows are built
+   * Then the lines are the formation's (labels and heights unchanged), and the moved slot is named
+   *      by its new position.
+   */
+  it("names a moved slot on the pitch and keeps the lines", () => {
+    const plain = buildPitchRows("4-4-2");
+    const moved = buildPitchRows("4-4-2", lineupWithSlotMoved(6, "DefensiveMidfielder"));
+
+    expect(moved.map((row) => [row.label, row.y])).toEqual(plain.map((row) => [row.label, row.y]));
+    expect(moved.flatMap((row) => row.positions)[6]).toBe("DefensiveMidfielder");
+    expect(plain.flatMap((row) => row.positions)[6]).toBe("CentralMidfielder");
+  });
+
+  /**
+   * Given a starter in the moved slot
+   * When the position he is deployed in is read for the profile's role picker
+   * Then it is the moved slot's position with the lineup, and the formation's without one.
+   */
+  it("reads the deployed position from the moved slot", () => {
+    const team = { formation: "4-4-2", starting_xi_ids: FOUR_FOUR_TWO.map((_, i) => `p${i}`) };
+
+    expect(getDeployedPosition(team, "p6")).toBe("CentralMidfielder");
+    expect(getDeployedPosition(team, "p6", lineupWithSlotMoved(6, "DefensiveMidfielder"))).toBe(
+      "DefensiveMidfielder",
+    );
+    expect(getDeployedPosition(team, "bench")).toBeNull();
+  });
+
+  /**
+   * Given a squad that needs cover by role, and a lineup with both centre-midfield slots moved to
+   *       defensive midfield
+   * When the role coverage is summed
+   * Then the club needs two defensive midfielders and no centre midfielders.
+   */
+  it("counts the roles the club's slots need", () => {
+    const players = FOUR_FOUR_TWO.map((position, index) => natural(`p${index}`, position));
+    const ids = players.map((player) => player.id);
+    const moved: LineupPositions = {
+      formation: "4-4-2",
+      eleven: FOUR_FOUR_TWO.map((own, slot) => ({
+        position: slot === 6 || slot === 7 ? "DefensiveMidfielder" : own,
+      })),
+    };
+
+    const required = (lineup?: LineupPositions) =>
+      Object.fromEntries(
+        buildRoleCoverageSummary(
+          players,
+          ids,
+          "4-4-2",
+          cannedPositionTable(),
+          undefined,
+          lineup,
+        ).map((coverage) => [coverage.role, coverage.requiredSlots]),
+      );
+
+    expect(required().CentralMidfielder).toBe(2);
+    expect(required(moved).DefensiveMidfielder).toBe(2);
+    expect(required(moved).CentralMidfielder).toBeUndefined();
+  });
+
+  /**
+   * Given a natural defensive midfielder in the eleven, and slot 5 (left midfield) moved to
+   *       defensive midfield
+   * When he is sent to the slot that fits him best
+   * Then he goes to the moved slot (his own position), where without the lineup it would be a
+   *      centre-midfield slot (a position he can play).
+   */
+  it("sends a player to the moved slot that suits him", () => {
+    const positions = [...FOUR_FOUR_TWO];
+    positions[10] = "DefensiveMidfielder";
+    const players = positions.map((position, index) => natural(`p${index}`, position));
+    const byId = new Map(players.map((player) => [player.id, player]));
+    const ids = players.map((player) => player.id);
+
+    const without = buildAssignBestFitSlot(ids, byId, "4-4-2", "p10", cannedPositionTable());
+    const withMove = buildAssignBestFitSlot(
+      ids,
+      byId,
+      "4-4-2",
+      "p10",
+      cannedPositionTable(),
+      undefined,
+      lineupWithSlotMoved(5, "DefensiveMidfielder"),
+    );
+
+    expect(without?.[6]).toBe("p10");
+    expect(withMove?.[5]).toBe("p10");
+  });
+});
