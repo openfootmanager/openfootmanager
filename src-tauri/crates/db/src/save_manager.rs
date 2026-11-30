@@ -174,6 +174,11 @@ impl SaveManager {
     /// lists the same save under another file, which the caller should keep instead.
     pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
+        // The same format gate `load_game` applies, so a save that cannot be loaded here is
+        // never listed: its schema can match this build's while its format is newer.
+        let copied = GameDatabase::open(db_path)?;
+        readable_save_format(meta_repo::load_meta(copied.conn())?.as_ref())?;
+        drop(copied);
         let entry = crate::save_index::validate_db_file(db_path)?;
         if let Some(listed) = self.save_index.find(&entry.id) {
             return Ok(listed.db_filename == entry.db_filename);
@@ -512,17 +517,7 @@ impl SaveManager {
         // build can't understand, and flag older saves so the migrations below
         // are restamped at the current format on resave.
         let meta = meta_repo::load_meta(db.conn())?;
-        let save_format_version = meta
-            .as_ref()
-            .map(|meta| meta.save_format_version)
-            .unwrap_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION);
-        if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
-            return Err(SaveLoadError::IncompatibleVersion {
-                save_version: save_format_version as i64,
-                supported: meta_repo::CURRENT_SAVE_FORMAT_VERSION as i64,
-            }
-            .i18n_key());
-        }
+        let save_format_version = readable_save_format(meta.as_ref())?;
         if save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION {
             info!(
                 "[save_manager] upgrading save {} from format {} to {}",
@@ -941,6 +936,22 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
             | (Position::LeftMidfielder, Position::RightMidfielder)
             | (Position::LeftWinger, Position::RightWinger)
     )
+}
+
+/// The save's format version, or the "made by a newer version" error when this build cannot
+/// read that format. A save without a `game_meta` row counts as the current format.
+fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, String> {
+    let save_format_version = meta.map_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION, |meta| {
+        meta.save_format_version
+    });
+    if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
+        return Err(SaveLoadError::IncompatibleVersion {
+            save_version: i64::from(save_format_version),
+            supported: i64::from(meta_repo::CURRENT_SAVE_FORMAT_VERSION),
+        }
+        .i18n_key());
+    }
+    Ok(save_format_version)
 }
 
 #[cfg(test)]

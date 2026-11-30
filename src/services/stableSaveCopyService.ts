@@ -11,7 +11,11 @@ export function stableSaveCopyOffer(): Promise<SaveCopyPlan | null> {
   return invoke<SaveCopyPlan | null>("stable_save_copy_offer");
 }
 
-/** Answer the offer, copying first when `copy` is true. Either way it is not made again. */
+/**
+ * Answer the offer, copying first when `copy` is true. A decline, or a copy that brought at least
+ * one save over, closes the offer for good; a copy that brought nothing over leaves it open, so
+ * the next launch offers again.
+ */
 export function answerStableSaveCopyOffer(copy: boolean): Promise<SaveCopyReport> {
   return invoke<SaveCopyReport>("answer_stable_save_copy_offer", { copy });
 }

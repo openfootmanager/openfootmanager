@@ -181,22 +181,40 @@ fn copy_one(
 }
 
 /// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
-/// cut short leaves a `.copying` file, never a `.db` that looks like a save.
+/// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique
+/// and the file is created exclusively, because nothing stops two nightly windows copying the
+/// same save at once: the save manager's lock is per process.
 fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
-    let staging = dir.join(format!("{db_filename}.copying"));
-    let staged = fs::create_dir_all(dir).and_then(|()| fs::copy(source, &staging));
-    if let Err(error) = staged {
+    fs::create_dir_all(dir)?;
+    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    let mut target = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)?;
+    let copied = fs::File::open(source)
+        .and_then(|mut from| std::io::copy(&mut from, &mut target))
+        .and_then(|_| target.sync_all());
+    drop(target);
+    if let Err(error) = copied {
         remove_leftover(&staging);
         return Err(error);
     }
     Ok(staging)
 }
 
-/// Put `staging` at `destination`. `Ok(false)` when the destination was already taken.
+/// Put `staging` at `destination` unless something is already there, then drop the staging
+/// name. `Ok(false)` when the destination was taken, which another window's copy (since played
+/// and saved) can do after this copy checked it. `rename` would replace that file; a hard link
+/// is created atomically and never replaces one, on every file system the game's data folder
+/// lives on (ext4, btrfs, APFS, NTFS).
 fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
-    let renamed = fs::rename(staging, destination);
+    let linked = fs::hard_link(staging, destination);
     remove_leftover(staging);
-    renamed.map(|()| true)
+    match linked {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// The source's length and modification time, taken before a copy.
