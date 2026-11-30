@@ -281,6 +281,7 @@ pub fn run() {
             get_contract_warning_stages,
             terminate_contract_now,
             set_formation,
+            set_slot_position,
             list_custom_tactics,
             get_custom_tactic_differences,
             save_custom_tactic,

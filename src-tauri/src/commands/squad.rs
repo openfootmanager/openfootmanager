@@ -9,6 +9,9 @@ use ofm_core::training::SquadFitness;
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
 
+/// The error for a word that names no position.
+const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
+
 fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
     match squad_role {
         "Senior" => Some(domain::player::SquadRole::Senior),
@@ -36,6 +39,60 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     reconcile_player_roles(game, &team_id);
 
     Ok(())
+}
+
+/// Where a slot move judges the role of the slot's saved starter.
+enum RoleJudged {
+    /// At the saved slot he stands in: no match is waiting at kick-off, or he is on its bench (the
+    /// saved team then still has him in that slot, so its roles must stay valid for it).
+    AtTheSavedSlot,
+    /// At the slot he fills in the match waiting at kick-off (a swap before it may have moved him).
+    AtMatchSlot(usize),
+}
+
+/// Moves one slot of the user's formation to another position of its line, and drops the role of the
+/// slot's starter if the position he plays does not admit it. `position` is a position's name
+/// ("DefensiveMidfielder"). Only his role is judged (a move elsewhere touches no other role), and
+/// where a match waits at kick-off it is the slot he fills there, which a swap may have changed from
+/// the saved one. Says whether his saved role was removed.
+fn apply_slot_position(
+    game: &mut Game,
+    slot_index: usize,
+    position: &str,
+    judged: &RoleJudged,
+) -> Result<bool, String> {
+    let position: domain::player::Position =
+        serde_json::from_value(serde_json::Value::String(position.to_string()))
+            .map_err(|_| SLOT_POSITION_UNKNOWN_ERROR.to_string())?;
+    let team = user_team_mut(game)?;
+    ofm_core::player_rating::set_slot_position(team, slot_index, position)?;
+
+    let judged_slot = match judged {
+        RoleJudged::AtTheSavedSlot => slot_index,
+        RoleJudged::AtMatchSlot(index) => *index,
+    };
+    let invalidated_starter = starter_whose_role_the_slot_refuses(team, slot_index, judged_slot);
+    let removed = invalidated_starter.is_some();
+    if let Some(starter) = invalidated_starter {
+        team.player_roles.remove(&starter);
+    }
+
+    Ok(removed)
+}
+
+/// The saved starter of `slot_index`, when the position of `judged_slot` (the slot he plays) does
+/// not admit the role he was given.
+fn starter_whose_role_the_slot_refuses(
+    team: &domain::team::Team,
+    slot_index: usize,
+    judged_slot: usize,
+) -> Option<String> {
+    let slot = ofm_core::player_rating::team_slots(team)
+        .get(judged_slot)?
+        .clone();
+    let starter = team.starting_xi_ids.get(slot_index)?;
+    let role = team.player_roles.get(starter.as_str())?;
+    (!role_valid_for_position(role, &slot)).then(|| starter.clone())
 }
 
 fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
@@ -195,6 +252,82 @@ pub fn set_starting_xi_internal(
     })?;
     follow_saved_roles_into_the_waiting_match(state, &game);
     Ok(game)
+}
+
+/// Moves one slot of the user's formation to another position of its line (a centre midfielder
+/// asked to play as a defensive midfielder). The manager's own saved team: a match waiting at
+/// kick-off follows, with its roles and each starter's familiarity.
+pub fn set_slot_position_internal(
+    state: &StateManager,
+    career: Career,
+    slot_index: usize,
+    position: &str,
+) -> Result<Game, String> {
+    // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
+    let _operation = crate::application::live_session::operation();
+    // The saved starter of the slot, the team's shape, and where he plays in a match waiting at
+    // kick-off (a swap may have moved him; none when it has another shape): read before the game
+    // is locked.
+    let (starter, formation) = state
+        .get_game(|game| {
+            let team = game
+                .teams
+                .iter()
+                .find(|team| game.manager.team_id.as_deref() == Some(team.id.as_str()))?;
+            Some((
+                team.starting_xi_ids.get(slot_index).cloned(),
+                team.formation.clone(),
+            ))
+        })
+        .flatten()
+        .unwrap_or_default();
+    let deployment = starter.as_deref().and_then(|id| {
+        crate::application::live_match::user_slot_index_before_kick_off(state, id, &formation)
+    });
+    let mut role_removed = false;
+    let game = mutate_active_game_for(state, career, |game| {
+        let judged = match deployment {
+            Some((token, Some(index))) if token == game.career_token => {
+                RoleJudged::AtMatchSlot(index)
+            }
+            _ => RoleJudged::AtTheSavedSlot,
+        };
+        role_removed = apply_slot_position(game, slot_index, position, &judged)?;
+        Ok(())
+    })?;
+    // The match takes the moved slot (and with it the roles each slot admits). The starter's role is
+    // handed over only when this move removed it: a role changed in the match since is not this
+    // move's to put back, his own included.
+    follow_saved_slots_into_the_waiting_match(state, &game);
+    if let Some(starter) = starter.filter(|_| role_removed) {
+        if let Err(error) = crate::application::live_match::follow_saved_role_before_kick_off(
+            state, &game, &starter,
+        ) {
+            log::warn!("[cmd] the waiting match did not take the starter's role: {error}");
+        }
+    }
+    Ok(game)
+}
+
+/// A moved slot also reaches the match waiting at kick-off. A hand-off the match cannot take is
+/// logged, not reported: the save is done (as for the roles).
+pub(crate) fn follow_saved_slots_into_the_waiting_match(state: &StateManager, game: &Game) {
+    if let Err(error) =
+        crate::application::live_match::follow_saved_slots_before_kick_off(state, game)
+    {
+        log::warn!("[cmd] the waiting match did not take the moved slot: {error}");
+    }
+}
+
+#[tauri::command]
+pub fn set_slot_position(
+    state: State<'_, Arc<StateManager>>,
+    slot_index: usize,
+    position: String,
+    career_token: u64,
+) -> Result<Game, String> {
+    info!("[cmd] set_slot_position: {slot_index} {position}");
+    set_slot_position_internal(&state, Career::Token(career_token), slot_index, &position)
 }
 
 #[tauri::command]
@@ -1488,6 +1621,115 @@ mod tests {
             game.teams[0].player_roles.get("player-1"),
             Some(&PlayerRole::Standard)
         );
+    }
+
+    /// Given a starter in a slot moved from central to defensive midfield, with an anchor man role
+    /// When the slot is moved back to central midfield
+    /// Then the role goes (an anchor man is not a central midfielder's role), as it does for any
+    ///      change of what a slot is.
+    #[test]
+    fn moving_a_slot_back_drops_a_role_the_slot_no_longer_admits() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+        }
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "DefensiveMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
+        game.teams[0]
+            .player_roles
+            .insert("player-1".to_string(), PlayerRole::AnchorMan);
+
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "CentralMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
+
+        assert!(!game.teams[0].player_roles.contains_key("player-1"));
+    }
+
+    /// Given a starter with a role the new position still admits
+    /// When his slot is moved within the line
+    /// Then the role stays.
+    #[test]
+    fn moving_a_slot_keeps_a_role_the_new_position_admits() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+            team.player_roles
+                .insert("player-1".to_string(), PlayerRole::Standard);
+        }
+
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "DefensiveMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
+
+        assert_eq!(
+            game.teams[0].player_roles.get("player-1"),
+            Some(&PlayerRole::Standard)
+        );
+        assert_eq!(
+            ofm_core::player_rating::team_slots(&game.teams[0])[6],
+            Position::DefensiveMidfielder
+        );
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take another line's position, a slot the shape lacks, and a word
+    ///      that is no position
+    /// Then each is refused with its own translation key and nothing is moved.
+    #[test]
+    fn a_slot_move_that_cannot_be_made_is_refused_with_its_key() {
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].formation = "4-4-2".to_string();
+
+        let other_line =
+            super::apply_slot_position(&mut game, 6, "Striker", &super::RoleJudged::AtTheSavedSlot);
+        let beyond = super::apply_slot_position(
+            &mut game,
+            11,
+            "CentralMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        );
+        let unknown = super::apply_slot_position(
+            &mut game,
+            6,
+            "Sweeper-Libero",
+            &super::RoleJudged::AtTheSavedSlot,
+        );
+
+        assert_eq!(
+            other_line,
+            Err("be.error.slotPositionOtherLine".to_string())
+        );
+        assert_eq!(beyond, Err("be.error.slotOutOfRange".to_string()));
+        assert_eq!(unknown, Err("be.error.slotPositionUnknown".to_string()));
+        assert!(game.teams[0].slot_positions.is_empty());
     }
 
     /// Given a defensive-midfield role (an anchor man) assigned to the starter of a slot the manager

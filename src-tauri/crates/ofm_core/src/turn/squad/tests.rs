@@ -320,7 +320,7 @@ fn select_starting_xi_falls_back_when_fewer_players_than_slots() {
     let refs: Vec<&Player> = squad.iter().collect();
     let saved: Vec<String> = (0..9).map(|i| format!("p{i}")).collect();
 
-    let xi = select_starting_xi(&saved, &refs, "4-4-2");
+    let xi = select_starting_xi(&saved, &refs, &formation_slots("4-4-2"));
 
     // Every available player fielded once, with no slot-misaligning gaps.
     assert_eq!(xi.len(), 9);
@@ -478,6 +478,60 @@ fn a_starter_in_a_slot_the_manager_moved_kicks_off_at_that_slots_familiarity() {
         "at his own slot he starts at {}",
         unmoved_starter.line_familiarity[MID]
     );
+}
+
+/// Given a user club with no saved eleven, a natural centre midfielder in the first central-midfield
+///       slot's place and a natural defensive midfielder on hand, and that slot moved by the manager
+///       to defensive midfield (and the same club with nothing moved)
+/// When the side kick-off would field is picked
+/// Then the moved slot goes to the defensive midfielder, and the unmoved one to the centre
+///      midfielder: the pick reads the club's own slots, not the formation's.
+#[test]
+fn the_pick_of_an_unsaved_eleven_reads_the_slots_the_manager_moved() {
+    let pick = |slot_positions: Vec<DomainPos>| -> String {
+        let mut game = kick_off_game_with(slot_positions);
+        game.teams[0].starting_xi_ids.clear();
+        let mut dm = mk_pos("dm", DomainPos::DefensiveMidfielder, 70, 100);
+        dm.team_id = Some("user".to_string());
+        game.players.push(dm);
+        let club = crate::match_day_eligibility::club_players(&game.players, "user");
+        let selection = match_day_selection(&game, "user", &club, None);
+        selection.eleven[6].id.clone()
+    };
+    let mut moved = crate::player_rating::formation_slots("4-4-2");
+    moved[6] = DomainPos::DefensiveMidfielder;
+
+    assert_eq!(pick(moved), "dm");
+    assert!(["p6", "p7"].contains(&pick(Vec::new()).as_str()));
+}
+
+/// Given a club whose manager has left (an AI-run club) and that still holds slots its last manager
+///       moved
+/// When the side kick-off would field is picked and built
+/// Then it lines up in the formation's own slots, in the pick and in the deployment alike: the
+///      moves are the managed club's, so a player picked for a central-midfield slot is not
+///      deployed to a defensive-midfield one.
+#[test]
+fn an_ai_run_club_fields_its_formations_own_slots_whatever_it_stored() {
+    let mut moved = crate::player_rating::formation_slots("4-4-2");
+    moved[6] = DomainPos::DefensiveMidfielder;
+    let mut game = kick_off_game_with(moved);
+    game.manager.team_id = None;
+    let club = crate::match_day_eligibility::club_players(&game.players, "user");
+
+    let selection = match_day_selection(&game, "user", &club, None);
+    let (side, _) = build_team_with_bench(&game, "user");
+
+    assert_eq!(
+        selection.slots,
+        crate::player_rating::formation_slots("4-4-2")
+    );
+    let at_slot_six = side
+        .players
+        .iter()
+        .find(|p| p.id == selection.eleven[6].id)
+        .unwrap();
+    assert!((at_slot_six.line_familiarity[2] - 1.0).abs() < 1e-12);
 }
 
 // ---------------------------------------------------------------------------

@@ -469,6 +469,14 @@ pub fn follow_saved_roles_before_kick_off(state: &StateManager, game: &Game) -> 
         .unwrap_or(Ok(()))
 }
 
+/// A slot the manager moved also reaches the match waiting to be played: its starters take the
+/// moved slot's position, its roles and its familiarity.
+pub fn follow_saved_slots_before_kick_off(state: &StateManager, game: &Game) -> Result<(), String> {
+    state
+        .with_live_match(|session| session.follow_saved_slots_before_kick_off(game))
+        .unwrap_or(Ok(()))
+}
+
 /// The slot the user's player fills in the match waiting at kick-off, with that match's career.
 /// Read before the game lock is taken, never inside it.
 pub fn user_slot_before_kick_off(
@@ -477,6 +485,20 @@ pub fn user_slot_before_kick_off(
 ) -> Option<(u64, domain::player::Position)> {
     state
         .with_live_match(|session| session.user_slot_before_kick_off(player_id))
+        .flatten()
+}
+
+/// The slot index the user's player fills in the match waiting at kick-off (none on its bench), with
+/// that match's career. Read before the game lock is taken, never inside it.
+pub fn user_slot_index_before_kick_off(
+    state: &StateManager,
+    player_id: &str,
+    team_formation: &str,
+) -> Option<(u64, Option<usize>)> {
+    state
+        .with_live_match(|session| {
+            session.user_slot_index_before_kick_off(player_id, team_formation)
+        })
         .flatten()
 }
 
