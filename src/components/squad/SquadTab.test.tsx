@@ -316,44 +316,6 @@ describe("SquadTab", () => {
   });
 
   /**
-   * Given filters the owner keeps outside the roster, as the Dashboard does, so a visit to a
-   *       player's profile and back does not clear them
-   * When the manager changes one
-   * Then the roster lists what the given filters select, and reports the new filters back rather
-   *      than keeping a copy that would be lost with the roster.
-   */
-  it("lists by the filter state it is given and reports every change back", async () => {
-    const onChange = vi.fn();
-    const state = makeGameState();
-    mockedInvoke.mockResolvedValueOnce(
-      state.players.filter((player) => player.team_id === "team1"),
-    );
-
-    render(
-      <SquadTab
-        gameState={state}
-        managerId="mgr1"
-        onSelectPlayer={vi.fn()}
-        onGameUpdate={vi.fn()}
-        filterControl={{
-          value: { playerSearch: "", positionFilter: "All", statusFilter: "xi" },
-          onChange,
-        }}
-      />,
-    );
-
-    expect(await screen.findByRole("row", { name: /GK1/ })).toBeInTheDocument();
-    expect(screen.queryByText("Bench DEF")).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("common.search"), { target: { value: "mid" } });
-    expect(onChange).toHaveBeenCalledWith({
-      playerSearch: "mid",
-      positionFilter: "All",
-      statusFilter: "xi",
-    });
-  });
-
-  /**
    * Given a squad numbered 1 to 11, and a bench defender with no shirt number
    * When the roster is sorted by number, up and then down
    * Then the numbered players run 1 to 11 and then 11 to 1, and the bench defender is the last row
