@@ -283,7 +283,12 @@ mod tests {
     /// Then the params are left as they were
     #[test]
     fn a_notice_that_names_no_division_is_left_alone() {
-        let mut other = params(&[("division", "Stored Name"), ("divisionKey", "x.y")]);
+        // A real key and country, so that naming it would change the stored name.
+        let mut other = params(&[
+            ("division", "Stored Name"),
+            ("divisionKey", "tournaments.competitions.secondDivision"),
+            ("divisionCountry", "ES"),
+        ]);
         apply_message(Some("be.msg.intlCallup.subject"), &mut other);
         let mut keyless = params(&[("division", "Stored Name")]);
         apply_message(PROMOTION, &mut keyless);
