@@ -94,7 +94,7 @@ git config core.autocrlf false
 git rm -r --cached . && git reset --hard
 ```
 
-The test binaries delay-load comctl32 from `src-tauri/build.rs`, so `cargo test --lib` starts
+On MSVC targets, the test binaries delay-load comctl32 from `src-tauri/build.rs`, so `cargo test --lib` starts
 without a manual `mt.exe` step. The Unix-only `mcp-e2e` suite compiles to an empty crate on Windows,
 so `cargo test --workspace` runs the rest of the workspace.
 
