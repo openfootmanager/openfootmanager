@@ -137,12 +137,16 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         return Ok((index, validations));
     }
 
-    let entries = fs::read_dir(saves_dir).map_err(|_| save_index_load_error())?;
+    // In file-name order, so that when two files hold the same save (an interrupted import's
+    // leftover beside the save it duplicates) the one listed is always the same: the first.
+    let mut paths = fs::read_dir(saves_dir)
+        .map_err(|_| save_index_load_error())?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| save_index_load_error())?;
+    paths.sort();
 
-    for entry in entries {
-        let entry = entry.map_err(|_| save_index_load_error())?;
-        let path = entry.path();
-
+    for path in paths {
         if !path.is_file() {
             continue;
         }
@@ -152,6 +156,12 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         };
 
         match validate_db_file(&path) {
+            Ok(save_entry) if index.find(&save_entry.id).is_some() => {
+                log::warn!(
+                    "[save_index] {filename} holds save {}, already listed from another file",
+                    save_entry.id
+                );
+            }
             Ok(save_entry) => {
                 index.add(save_entry.clone());
                 validations.push(DbValidation::Valid(save_entry));
@@ -191,8 +201,6 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
     let meta = meta_repo::load_meta(db.conn())?
         .ok_or_else(|| "be.error.gamePersistence.gameMetaMissing".to_string())?;
 
-    let checksum = compute_checksum(path)?;
-
     let filename = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -202,6 +210,9 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
     let (manager_name, team_name) = GamePersistenceReader::read_game(&db)
         .map(|game| save_entry_metadata_from_game(&game))
         .unwrap_or_default();
+    // After the read: reading can move a cell it cannot parse into unreadable_records, and the
+    // checksum is meant to describe the bytes on disk.
+    let checksum = compute_checksum(path)?;
 
     Ok(SaveEntry {
         id: meta.save_id.clone(),
