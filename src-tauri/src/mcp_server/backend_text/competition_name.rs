@@ -299,18 +299,38 @@ mod tests {
 
     /// Given a competition report with a key, a country and a season
     /// When the competition is named
-    /// Then it is the key's name, and only the competition report is touched
+    /// Then it is the key's name, not the stored one
     #[test]
     fn a_report_names_its_competition_from_the_key() {
         let name = competition_named(
             "tournaments.competitions.nationalCup",
             &[("competitionCountry", "DE"), ("competitionSeason", "2026")],
         );
-        let mut other = params(&[("competition", "Stored Cup"), ("competitionKey", "x.y")]);
-        apply_article(Some("be.news.roundup.body"), &mut other);
 
         assert_eq!(name, "Germany Cup");
-        assert_eq!(other["competition"], "Stored Cup");
+    }
+
+    /// Given an article that is no competition report, or has no body key, carrying the same
+    ///       competition params, with a key and a country that WOULD name it
+    /// When the competition is named
+    /// Then the stored name is left alone: only a competition report is read
+    #[test]
+    fn an_article_that_is_no_competition_report_is_left_alone() {
+        let carrying = || {
+            params(&[
+                ("competition", "Stored Cup"),
+                ("competitionKey", "tournaments.competitions.nationalCup"),
+                ("competitionCountry", "DE"),
+                ("competitionSeason", "2026"),
+            ])
+        };
+        let mut roundup = carrying();
+        apply_article(Some("be.news.roundup.body"), &mut roundup);
+        let mut keyless = carrying();
+        apply_article(None, &mut keyless);
+
+        assert_eq!(roundup["competition"], "Stored Cup");
+        assert_eq!(keyless["competition"], "Stored Cup");
     }
 
     /// Given a competition report with no name key
