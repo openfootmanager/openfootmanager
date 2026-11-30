@@ -25,6 +25,7 @@ import { sendMatchCommand } from "./matchCommands";
 import { applySubstitutions } from "./applySubstitutions";
 import { type MatchPace, MatchSpeedControl } from "./MatchSpeedControl";
 import { useMatchPace } from "./useMatchPace";
+import { useCommentaryFollowing } from "./useCommentaryFollowing";
 import {
   Clock,
   Users,
@@ -84,11 +85,12 @@ export default function MatchLive({
   );
   const [showSubPanel, setShowSubPanel] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const matchPanelRef = useRef<HTMLElement>(null);
-  const isFollowingCommentaryRef = useRef(true);
-  // Mirrors the ref for rendering: the "Back to live" action shows while the reader is away from
-  // the latest play.
-  const [isFollowingCommentary, setIsFollowingCommentary] = useState(true);
+  const {
+    panelRef: matchPanelRef,
+    isFollowing: isFollowingCommentary,
+    backToLive,
+    onScroll: onMatchPanelScroll,
+  } = useCommentaryFollowing(activePanel, importantEvents.length);
   // Track phases we've already signaled to avoid double-firing
   const signaledRef = useRef<Set<string>>(new Set());
   // Set when a step reaches half time, extra-time half time, the shootout or the end: the screen
@@ -222,51 +224,6 @@ export default function MatchLive({
     isFinished,
     showSubPanel,
   ]);
-
-  useEffect(() => {
-    isFollowingCommentaryRef.current = activePanel === "events";
-    setIsFollowingCommentary(activePanel === "events");
-    if (activePanel !== "events" && matchPanelRef.current) {
-      matchPanelRef.current.scrollTop = 0;
-    }
-  }, [activePanel]);
-
-  // Return to the latest play and resume following it.
-  const backToLive = useCallback(() => {
-    isFollowingCommentaryRef.current = true;
-    setIsFollowingCommentary(true);
-    const panel = matchPanelRef.current;
-    if (panel) panel.scrollTop = panel.scrollHeight;
-  }, []);
-
-  // A panel that grows until the whole history fits is showing the latest play even though no
-  // scroll event fired: recheck the bottom whenever its box changes.
-  useEffect(() => {
-    if (activePanel !== "events") return;
-    const panel = matchPanelRef.current;
-    if (!panel || typeof ResizeObserver === "undefined") return;
-    const recheckBottom = () => {
-      // Content growth can run this before the auto-follow effect, and the old scroll position
-      // would then look like the reader left the bottom. Only notice a panel that now shows the
-      // whole history; leaving the bottom stays the scroll handler's job.
-      const fits = panel.scrollHeight - panel.clientHeight <= 1;
-      if (fits && !isFollowingCommentaryRef.current) {
-        isFollowingCommentaryRef.current = true;
-        setIsFollowingCommentary(true);
-      }
-    };
-    const observer = new ResizeObserver(recheckBottom);
-    observer.observe(panel);
-    if (panel.firstElementChild) observer.observe(panel.firstElementChild);
-    return () => observer.disconnect();
-  }, [activePanel]);
-
-  // Only follow new plays while the reader is at the bottom of the history.
-  useEffect(() => {
-    if (matchPanelRef.current && isFollowingCommentaryRef.current) {
-      matchPanelRef.current.scrollTop = matchPanelRef.current.scrollHeight;
-    }
-  }, [importantEvents.length, activePanel]);
 
   // Apply the queued substitutions; the screen closes only when every one went through.
   const handleSubstitutions = async (swaps: SubstitutionSwap[]): Promise<SubstitutionOutcome> => {
@@ -462,16 +419,7 @@ export default function MatchLive({
 
           <section
             ref={matchPanelRef}
-            onScroll={(event) => {
-              if (activePanel !== "events") return;
-              const panel = event.currentTarget;
-              // scrollTop can be fractional while the height measurements are rounded.
-              const bottomTolerancePx = 1;
-              const following =
-                panel.scrollHeight - panel.clientHeight - panel.scrollTop <= bottomTolerancePx;
-              isFollowingCommentaryRef.current = following;
-              setIsFollowingCommentary(following);
-            }}
+            onScroll={onMatchPanelScroll}
             aria-label={t(`match.${activePanel}`)}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable history needs a tab stop for keyboard scrolling in WebKit
             tabIndex={0}

@@ -283,9 +283,11 @@ describe("MatchLive", () => {
     fireEvent.scroll(panel);
 
     const back = screen.getByRole("button", { name: "match.backToLive" });
+    back.focus();
     fireEvent.click(back);
 
     expect(panel.scrollTop).toBe(360);
+    expect(panel).toHaveFocus();
     expect(screen.queryByRole("button", { name: "match.backToLive" })).toBeNull();
 
     Object.defineProperty(panel, "scrollHeight", { value: 720 });
@@ -318,11 +320,14 @@ describe("MatchLive", () => {
   it("keeps following when the feed grows at the bottom", () => {
     const original = window.ResizeObserver;
     let notify: (() => void) | null = null;
+    const observed: Element[] = [];
     class Observer {
       constructor(callback: ResizeObserverCallback) {
         notify = () => callback([], this as unknown as ResizeObserver);
       }
-      observe() {}
+      observe(target: Element) {
+        observed.push(target);
+      }
       unobserve() {}
       disconnect() {}
     }
@@ -333,6 +338,7 @@ describe("MatchLive", () => {
       const panel = screen.getByRole("region", { name: "match.events" });
       mockScrollGeometry(panel, { contentHeight: 600, viewportHeight: 240, scrollTop: 360 });
       fireEvent.scroll(panel);
+      expect(observed).toContain(panel);
 
       Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 720 });
       act(() => notify?.());
@@ -349,6 +355,40 @@ describe("MatchLive", () => {
       ]);
 
       expect(panel.scrollTop).toBe(480);
+    } finally {
+      window.ResizeObserver = original;
+    }
+  });
+
+  /**
+   * Given the reader paused following by scrolling up
+   * When the viewport grows and the unchanged scrollTop reaches the bottom
+   * Then following resumes and the Back to live action goes away.
+   */
+  it("resumes following when the viewport grows to the bottom", () => {
+    const original = window.ResizeObserver;
+    let notify: (() => void) | null = null;
+    class Observer {
+      constructor(callback: ResizeObserverCallback) {
+        notify = () => callback([], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+
+    try {
+      renderLive();
+      const panel = screen.getByRole("region", { name: "match.events" });
+      mockScrollGeometry(panel, { contentHeight: 600, viewportHeight: 240, scrollTop: 120 });
+      fireEvent.scroll(panel);
+      expect(screen.getByRole("button", { name: "match.backToLive" })).toBeInTheDocument();
+
+      Object.defineProperty(panel, "clientHeight", { configurable: true, value: 480 });
+      act(() => notify?.());
+
+      expect(screen.queryByRole("button", { name: "match.backToLive" })).toBeNull();
     } finally {
       window.ResizeObserver = original;
     }
