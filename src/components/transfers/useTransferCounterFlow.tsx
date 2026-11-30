@@ -63,7 +63,7 @@ export function useTransferCounterFlow({ onGameUpdate, t }: Input) {
         setCounterAmount(formatTransferFeeInput(response.suggested_fee));
       }
     } catch (err: unknown) {
-      setCounterError(mapTransferNegotiationError(t, String(err) || "error"));
+      setCounterError(mapTransferNegotiationError(t, err) || "error");
     } finally {
       setCounterLoading(false);
     }

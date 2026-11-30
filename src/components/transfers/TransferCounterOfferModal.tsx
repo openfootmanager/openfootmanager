@@ -9,6 +9,7 @@ import NegotiationFeedbackPanel, {
 } from "../NegotiationFeedbackPanel";
 import { naturalPositionOf } from "../../lib/positions";
 import TransferNegotiationHistory from "./TransferNegotiationHistory";
+import { resolveBackendError } from "../../utils/backendI18n";
 import { parseTransferFeeInput } from "./TransfersTab.helpers";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { Dialog } from "../ui";
@@ -55,6 +56,10 @@ export default function TransferCounterOfferModal({
 }: TransferCounterOfferModalProps) {
   const { t } = useTranslation();
   const parsedCounterAmount = parseTransferFeeInput(counterAmount);
+  // The backend refuses a counter that is not above the club's current offer; the dialog says so
+  // before the manager presses Submit (the default amount, with no suggested counter, is the offer).
+  const currentOfferFee = activeCounterOffer?.fee ?? counterTarget.fee;
+  const feeNotAboveOffer = parsedCounterAmount !== null && parsedCounterAmount <= currentOfferFee;
 
   return (
     <Dialog
@@ -114,11 +119,18 @@ export default function TransferCounterOfferModal({
           pattern="[0-9]*"
           value={counterAmount}
           onChange={(event) => onCounterAmountChange(event.target.value)}
+          aria-invalid={feeNotAboveOffer || undefined}
+          aria-describedby={feeNotAboveOffer ? "counter-offer-fee-hint" : undefined}
           className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
         />
         {parsedCounterAmount !== null ? (
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
             {formatExactMoney(parsedCounterAmount)}
+          </p>
+        ) : null}
+        {feeNotAboveOffer ? (
+          <p id="counter-offer-fee-hint" className="text-xs text-red-500 mb-3">
+            {resolveBackendError("be.error.transfers.counterOfferMustExceedCurrentOffer")}
           </p>
         ) : null}
         <NegotiationFeedbackPanel
@@ -150,7 +162,9 @@ export default function TransferCounterOfferModal({
           <button
             type="button"
             onClick={onSubmit}
-            disabled={submitDisabled || counterLoading || counterResult === "accepted"}
+            disabled={
+              submitDisabled || feeNotAboveOffer || counterLoading || counterResult === "accepted"
+            }
             className="flex-1 py-2 bg-primary-700 hover:bg-primary-800 text-white rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-colors disabled:opacity-50"
           >
             {counterLoading ? t("transfers.submitting") : t("transfers.submitCounter")}
