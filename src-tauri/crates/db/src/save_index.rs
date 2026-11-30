@@ -181,7 +181,7 @@ pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
 }
 
 /// Validate a single `.db` file: check schema and extract metadata.
-fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
+pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
     let db = GameDatabase::open(path)?;
 
     if !db.validate_schema()? {

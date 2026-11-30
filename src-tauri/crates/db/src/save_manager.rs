@@ -155,6 +155,23 @@ impl SaveManager {
             .map(|entry| self.saves_dir.join(&entry.db_filename))
     }
 
+    /// The folder this manager keeps its save files in.
+    pub(crate) fn saves_dir(&self) -> &Path {
+        &self.saves_dir
+    }
+
+    /// Index a save file that was put into this manager's folder from elsewhere: a copy from
+    /// another build's folder (#583). The file is read the way an index rebuild reads it, which
+    /// migrates it to this build's schema. A file the index already lists is left as it is.
+    pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<(), String> {
+        self.ensure_save_index_ready()?;
+        let entry = crate::save_index::validate_db_file(db_path)?;
+        if self.save_index.find(&entry.id).is_some() {
+            return Ok(());
+        }
+        self.save_index.record_new_save(entry)
+    }
+
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
         self.ensure_save_index_ready()?;
         let mut saves = self.save_index.list_saves().to_vec();

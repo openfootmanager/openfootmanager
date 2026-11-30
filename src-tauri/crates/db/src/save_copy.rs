@@ -77,14 +77,168 @@ pub struct SaveCopyReport {
 
 /// Sort the saves in `source_saves_dir` by whether this build can open them. Reads only.
 /// A folder that does not exist, or cannot be listed, has nothing to copy.
-pub fn plan_save_copy(_source_saves_dir: &Path) -> SaveCopyPlan {
-    SaveCopyPlan::default()
+pub fn plan_save_copy(source_saves_dir: &Path) -> SaveCopyPlan {
+    // A missing or unreadable index only costs the display names: each save is still found.
+    let index = load_index(&source_saves_dir.join("save_index.json"))
+        .ok()
+        .flatten();
+    let mut plan = SaveCopyPlan::default();
+    for path in save_files_in(source_saves_dir) {
+        let candidate = describe(&path, index.as_ref());
+        match schema_version_of(&path) {
+            Some(version) if (0..=MIGRATION_COUNT as i64).contains(&version) => {
+                plan.copyable.push(candidate);
+            }
+            Some(version) if version > MIGRATION_COUNT as i64 => plan.newer.push(candidate),
+            _ => plan.unreadable.push(candidate),
+        }
+    }
+    plan
 }
 
 /// Copy every save this build can open from `source_saves_dir` into `manager`'s folder, and
 /// index each copy. Never writes to the source folder.
-pub fn copy_saves_into(_manager: &mut SaveManager, _source_saves_dir: &Path) -> SaveCopyReport {
-    SaveCopyReport::default()
+pub fn copy_saves_into(manager: &mut SaveManager, source_saves_dir: &Path) -> SaveCopyReport {
+    let plan = plan_save_copy(source_saves_dir);
+    let mut report = SaveCopyReport {
+        newer: plan.newer,
+        failed: plan
+            .unreadable
+            .into_iter()
+            .map(|save| SaveCopyFailure {
+                save,
+                error: UNREADABLE_ERROR.to_string(),
+            })
+            .collect(),
+        ..SaveCopyReport::default()
+    };
+    for save in plan.copyable {
+        match copy_one(manager, source_saves_dir, &save) {
+            Ok(CopyOutcome::Copied) => report.copied.push(save),
+            Ok(CopyOutcome::AlreadyPresent) => report.already_present.push(save),
+            Err(error) => report.failed.push(SaveCopyFailure { save, error }),
+        }
+    }
+    report
+}
+
+enum CopyOutcome {
+    Copied,
+    AlreadyPresent,
+}
+
+fn copy_one(
+    manager: &mut SaveManager,
+    source_saves_dir: &Path,
+    save: &SaveCopyCandidate,
+) -> Result<CopyOutcome, String> {
+    // A stable save's file name is its save id, so the same name here is the same save.
+    let destination = manager.saves_dir().join(&save.db_filename);
+    if destination.exists() {
+        return Ok(CopyOutcome::AlreadyPresent);
+    }
+    let source = source_saves_dir.join(&save.db_filename);
+    if has_write_in_progress(&source) {
+        return Err(SOURCE_IN_USE_ERROR.to_string());
+    }
+
+    // Copied under a name no index rebuild picks up, then renamed: a copy cut short leaves a
+    // `.copying` file, never a `.db` that looks like a save.
+    let staging = manager
+        .saves_dir()
+        .join(format!("{}.copying", save.db_filename));
+    let copied = fs::create_dir_all(manager.saves_dir())
+        .and_then(|()| fs::copy(&source, &staging))
+        .and_then(|_| fs::rename(&staging, &destination));
+    if copied.is_err() {
+        remove_leftover(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
+    }
+
+    match manager.adopt_save_file(&destination) {
+        Ok(()) => Ok(CopyOutcome::Copied),
+        Err(error) => {
+            remove_leftover(&destination);
+            Err(error)
+        }
+    }
+}
+
+fn remove_leftover(path: &Path) {
+    if path.exists()
+        && let Err(error) = fs::remove_file(path)
+    {
+        log::warn!("[save_copy] could not remove {}: {}", path.display(), error);
+    }
+}
+
+/// The `.db` files directly in `dir`, by file name. Snapshots (`.db.snap-*`) and journals are
+/// not saves.
+fn save_files_in(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "db"))
+        .collect();
+    files.sort();
+    files
+}
+
+fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
+    let db_filename = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match index.and_then(|index| {
+        index
+            .saves
+            .iter()
+            .find(|entry| entry.db_filename == db_filename)
+    }) {
+        Some(entry) => SaveCopyCandidate {
+            db_filename,
+            name: entry.name.clone(),
+            manager_name: entry.manager_name.clone(),
+            team_name: entry.team_name.clone(),
+            last_played_at: entry.last_played_at.clone(),
+        },
+        None => SaveCopyCandidate {
+            name: path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            db_filename,
+            manager_name: String::new(),
+            team_name: String::new(),
+            last_played_at: String::new(),
+        },
+    }
+}
+
+/// The save's `user_version`, read from the file's header without opening it as a database.
+/// `None` when the file is not an SQLite database.
+fn schema_version_of(path: &Path) -> Option<i64> {
+    let mut header = [0u8; SQLITE_HEADER_LEN];
+    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
+    if &header[..SQLITE_MAGIC.len()] != SQLITE_MAGIC {
+        return None;
+    }
+    let bytes: [u8; 4] = header[USER_VERSION_OFFSET..USER_VERSION_OFFSET + 4]
+        .try_into()
+        .ok()?;
+    Some(i64::from(i32::from_be_bytes(bytes)))
+}
+
+/// A rollback journal or WAL beside a database means a write was in progress or was cut short.
+fn has_write_in_progress(db_path: &Path) -> bool {
+    ["-journal", "-wal"].iter().any(|suffix| {
+        let mut sidecar = db_path.as_os_str().to_owned();
+        sidecar.push(suffix);
+        Path::new(&sidecar).exists()
+    })
 }
 
 #[cfg(test)]
