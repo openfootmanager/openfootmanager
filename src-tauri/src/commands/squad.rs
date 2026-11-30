@@ -53,13 +53,12 @@ fn apply_slot_position(game: &mut Game, slot_index: usize, position: &str) -> Re
     let team = user_team_mut(game)?;
     ofm_core::player_rating::set_slot_position(team, slot_index, position.clone())?;
 
-    if let Some(starter) = team.starting_xi_ids.get(slot_index)
-        && team
-            .player_roles
-            .get(starter)
+    let invalidated_starter = team.starting_xi_ids.get(slot_index).filter(|starter| {
+        team.player_roles
+            .get(starter.as_str())
             .is_some_and(|role| !role_valid_for_position(role, &position))
-    {
-        let starter = starter.clone();
+    });
+    if let Some(starter) = invalidated_starter.cloned() {
         team.player_roles.remove(&starter);
     }
 
