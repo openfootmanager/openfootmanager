@@ -9,6 +9,7 @@ import type {
 } from "../../store/gameStore";
 import { createPlayer } from "../../test-utils/factories";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import SquadTab from "./SquadTab";
 import { i18nReady } from "../../i18n";
 import { createSeasonContext } from "../../test-utils/factories";
@@ -220,6 +221,9 @@ describe("SquadTab", () => {
   beforeEach(() => {
     riskLevels.current = {};
     mockedInvoke.mockReset();
+    // The club's lineup is one shared answer per revision: an earlier case's unanswered request
+    // would stand for this one's.
+    resetTacticsLineupCache();
   });
 
   function renderSquadTab(
