@@ -2,7 +2,6 @@ import { lazy, Suspense, useState } from "react";
 import EndOfSeasonScreen, { type SeasonTransition } from "../EndOfSeasonScreen";
 import HomeTab from "../home/HomeTab";
 import type { DashboardTabContentModel } from "./dashboardTabContentModel";
-import type { SquadRosterFilterControl } from "../squad/SquadRosterView.state";
 
 const SquadTab = lazy(() => import("../squad/SquadTab"));
 const TacticsTab = lazy(() => import("../tactics/TacticsTab"));
@@ -25,7 +24,6 @@ const NewsTab = lazy(() => import("../news/NewsTab"));
 
 interface DashboardTabContentProps {
   viewModel: DashboardTabContentModel;
-  squadFilterControl?: SquadRosterFilterControl;
 }
 
 function DashboardTabFallback() {
@@ -36,10 +34,7 @@ function DashboardTabFallback() {
   );
 }
 
-export default function DashboardTabContent({
-  viewModel,
-  squadFilterControl,
-}: DashboardTabContentProps) {
+export default function DashboardTabContent({ viewModel }: DashboardTabContentProps) {
   const {
     activeTab,
     gameState,
@@ -47,8 +42,16 @@ export default function DashboardTabContent({
     managerId,
     seasonComplete,
     squadListSortState,
+    squadListFilters,
     visitedOnboardingTabs,
-    handlers: { onGameUpdate, onNavigate, onSelectPlayer, onSelectTeam, onSquadListSortChange },
+    handlers: {
+      onGameUpdate,
+      onNavigate,
+      onSelectPlayer,
+      onSelectTeam,
+      onSquadListSortChange,
+      onSquadListFiltersChange,
+    },
   } = viewModel;
 
   // Held here, which stays mounted across tabs: the season's end screen must outlast the game
@@ -92,7 +95,11 @@ export default function DashboardTabContent({
         onGameUpdate={onGameUpdate}
         sortState={squadListSortState}
         onSortStateChange={onSquadListSortChange}
-        filterControl={squadFilterControl}
+        filterControl={
+          onSquadListFiltersChange
+            ? { value: squadListFilters, onChange: onSquadListFiltersChange }
+            : undefined
+        }
       />
     );
   } else if (activeTab === "Tactics") {
