@@ -982,6 +982,18 @@ mod tests {
             })
             .unwrap()
             .expect("the match may change shape before kick-off");
+        let shape = state
+            .with_live_match(|session| session.snapshot().home_team.formation.clone())
+            .unwrap();
+        assert_eq!(shape, "3-5-2", "the match plays the new shape");
+        let before = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(
+            before,
+            Some(domain::team::PlayerRole::BoxToBox),
+            "the role is saved before the move"
+        );
 
         crate::commands::squad::set_slot_position_internal(
             &state,
