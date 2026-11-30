@@ -141,22 +141,36 @@ fn copy_one(
     if has_write_in_progress(&source) {
         return Err(SOURCE_IN_USE_ERROR.to_string());
     }
+    let before = fingerprint(&source);
 
     // Copied under a name no index rebuild picks up, then renamed: a copy cut short leaves a
     // `.copying` file, never a `.db` that looks like a save.
     let staging = manager
         .saves_dir()
         .join(format!("{}.copying", save.db_filename));
-    let copied = fs::create_dir_all(manager.saves_dir())
-        .and_then(|()| fs::copy(&source, &staging))
-        .and_then(|_| fs::rename(&staging, &destination));
-    if copied.is_err() {
+    let staged = fs::create_dir_all(manager.saves_dir()).and_then(|()| fs::copy(&source, &staging));
+    if staged.is_err() {
+        remove_leftover(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
+    }
+    // The stable build may be running. A write that began during the copy leaves pages from
+    // before and after it in the copy, which can still read as a save and only fail on load.
+    if !copied_cleanly(before, &source) {
+        remove_leftover(&staging);
+        return Err(SOURCE_IN_USE_ERROR.to_string());
+    }
+    if fs::rename(&staging, &destination).is_err() {
         remove_leftover(&staging);
         return Err(COPY_FAILED_ERROR.to_string());
     }
 
     match manager.adopt_save_file(&destination) {
-        Ok(()) => Ok(CopyOutcome::Copied),
+        Ok(true) => Ok(CopyOutcome::Copied),
+        Ok(false) => {
+            // Already listed under another file: keep that one, so it is not listed twice.
+            remove_leftover(&destination);
+            Ok(CopyOutcome::AlreadyPresent)
+        }
         Err(error) => {
             remove_leftover(&destination);
             Err(error)
@@ -174,8 +188,8 @@ fn fingerprint(path: &Path) -> Fingerprint {
 
 /// Whether the source stayed still while it was copied: no write began, and its length and
 /// modification time are what they were before.
-fn copied_cleanly(_before: Fingerprint, _source: &Path) -> bool {
-    true
+fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
+    before.is_some() && !has_write_in_progress(source) && fingerprint(source) == before
 }
 
 fn remove_leftover(path: &Path) {

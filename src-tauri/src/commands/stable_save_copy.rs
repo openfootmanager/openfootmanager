@@ -78,7 +78,8 @@ pub(crate) fn stable_save_copy_offer_internal(
 }
 
 /// Record the player's answer, copying first if they said yes. Once answered, later calls do
-/// nothing, and so does a call on any build but the nightly.
+/// nothing, and so does a call on any build but the nightly. A copy that brought nothing over
+/// because every save failed is not an answer: the offer stays open.
 pub(crate) fn answer_stable_save_copy_offer_internal(
     folders: &DataFolders,
     own_saves: &mut SaveManager,
@@ -95,6 +96,12 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     } else {
         (SaveCopyReport::default(), Answer::Declined)
     };
+    // Nothing reached this build (a full disk, or every save mid-write in a running stable
+    // build): leave the offer open so the next launch can try again.
+    let nothing_arrived = report.copied.is_empty() && report.already_present.is_empty();
+    if copy && nothing_arrived && !report.failed.is_empty() {
+        return Ok(report);
+    }
     // The copy has happened whatever becomes of this file, so its report still goes back. If it
     // cannot be written, a player who copied is not asked again anyway (this build now has
     // saves); one who declined may be asked once more.
