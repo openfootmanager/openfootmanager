@@ -62,9 +62,9 @@ describe("the club's slots, from the backend's lineup", () => {
 
     expect(slotPositionsOf("4-4-2", null)).toEqual(FOUR_FOUR_TWO);
     expect(slotPositionsOf("4-4-2", undefined)).toEqual(FOUR_FOUR_TWO);
-    expect(slotPositionsOf("4-4-2", lineupWithSlotMoved(6, "DefensiveMidfielder", "4-3-3"))).toEqual(
-      FOUR_FOUR_TWO,
-    );
+    expect(
+      slotPositionsOf("4-4-2", lineupWithSlotMoved(6, "DefensiveMidfielder", "4-3-3")),
+    ).toEqual(FOUR_FOUR_TWO);
     expect(slotPositionsOf("4-4-2", moved)[6]).toBe("DefensiveMidfielder");
     expect(slotPositionsOf("4-4-2", moved)).toHaveLength(11);
   });

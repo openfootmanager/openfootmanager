@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayerData, TeamData } from "../store/gameStore";
 import type { TacticsLineup } from "../store/generated/TacticsLineup";
-import { type TacticsLineupAnswer, resetTacticsLineupCache, useClubLineup } from "./useTacticsLineupProjection";
+import {
+  type TacticsLineupAnswer,
+  resetTacticsLineupCache,
+  useClubLineup,
+} from "./useTacticsLineupProjection";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -69,7 +73,13 @@ function Screen({
  * backend's own eligibility flag); the profile menu holds the game's again. Each is a screen of its
  * own, mounted separately.
  */
-function Screens({ heldTeam, answers }: { heldTeam: TeamData; answers: Record<string, TacticsLineupAnswer> }) {
+function Screens({
+  heldTeam,
+  answers,
+}: {
+  heldTeam: TeamData;
+  answers: Record<string, TacticsLineupAnswer>;
+}) {
   const gamePlayers = [player("gk")];
   const squadPlayers = [player("gk", { match_day_eligible: true })];
   return (
