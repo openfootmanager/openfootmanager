@@ -333,10 +333,11 @@ export function getTransferOfferBadgeVariant(
   }
 }
 
-export function mapTransferNegotiationError(t: Translate, error: string): string {
-  if (error.includes("Offer not found or not pending")) {
+export function mapTransferNegotiationError(t: Translate, error: unknown): string {
+  const text = String(error);
+  if (text.includes("Offer not found or not pending")) {
     return t("transfers.negotiationExpiredError");
   }
 
-  return error;
+  return text;
 }
