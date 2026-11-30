@@ -121,6 +121,44 @@ mod tests {
         }
     }
 
+    fn workflow(name: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../.github/workflows")
+            .join(name);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{} must exist: {error}", path.display()))
+    }
+
+    const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";
+
+    /// Given the workflow that publishes nightlies,
+    /// when tauri-action builds them,
+    /// then it passes the overlay, or the nightly would share the stable build's identifier
+    /// and data folder.
+    #[test]
+    fn the_nightly_workflow_builds_with_the_overlay() {
+        let nightly = workflow("nightly-tauri-action.yml");
+
+        let args: Vec<&str> = nightly
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with("args: ${{ matrix.args }}"))
+            .collect();
+        // The step's own `args:` line, not the matrix rows that feed it.
+        assert_eq!(args.len(), 1, "{args:?}");
+        assert!(args[0].contains(NIGHTLY_OVERLAY_ARG), "{}", args[0]);
+    }
+
+    /// Given the workflow that publishes stable releases,
+    /// when tauri-action builds them,
+    /// then it never passes the nightly overlay.
+    #[test]
+    fn the_stable_workflow_builds_without_the_overlay() {
+        let stable = workflow("tauri-action.yml");
+
+        assert!(!stable.contains("tauri.nightly.conf.json"));
+    }
+
     /// Given the nightly build's identifier,
     /// when the backend asks which channel it is,
     /// then it is the nightly.

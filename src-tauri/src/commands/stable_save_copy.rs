@@ -148,8 +148,16 @@ mod tests {
     use std::path::Path;
 
     struct Machine {
-        _root: tempfile::TempDir,
+        root: tempfile::TempDir,
         folders: DataFolders,
+    }
+
+    impl Machine {
+        /// Where the stable build keeps its saves, spelled out the way `lib.rs` lays out a data
+        /// folder rather than asked of the code under test.
+        fn stable_saves_dir(&self) -> std::path::PathBuf {
+            self.root.path().join(STABLE_IDENTIFIER).join("saves")
+        }
     }
 
     /// A machine with both builds' data folders under one temporary root, as Tauri lays them out.
@@ -160,10 +168,7 @@ mod tests {
             own: root.path().join(crate::release_channel::NIGHTLY_IDENTIFIER),
             stable: root.path().join(STABLE_IDENTIFIER),
         };
-        Machine {
-            _root: root,
-            folders,
-        }
+        Machine { root, folders }
     }
 
     fn own_saves(folders: &DataFolders) -> SaveManager {
@@ -220,7 +225,7 @@ mod tests {
     #[test]
     fn a_fresh_nightly_offers_the_stable_saves() {
         let machine = machine(ReleaseChannel::Nightly);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
 
         let offer = stable_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
@@ -234,13 +239,14 @@ mod tests {
         assert_eq!(names, vec!["Stable Career"]);
     }
 
-    /// Given the stable build itself, with saves in its folder,
+    /// Given a build that is not the nightly, with an empty folder of its own and saves in the
+    /// stable folder,
     /// when the main menu asks for the offer,
     /// then there is none: only the nightly offers to copy.
     #[test]
     fn the_stable_build_makes_no_offer() {
         let machine = machine(ReleaseChannel::Stable);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
 
         let offer = stable_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
@@ -254,7 +260,7 @@ mod tests {
     #[test]
     fn a_nightly_with_saves_makes_no_offer() {
         let machine = machine(ReleaseChannel::Nightly);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         save_career(&machine.folders.own.join("saves"), "Nightly Career");
         let mut own = own_saves(&machine.folders);
 
@@ -275,7 +281,7 @@ mod tests {
             .unwrap()
             .is_none());
 
-        let stable_saves = machine.folders.stable_saves();
+        let stable_saves = machine.stable_saves_dir();
         let id = save_career(&stable_saves, "From The Future");
         mark_newer(&stable_saves, &id);
 
@@ -291,7 +297,7 @@ mod tests {
     #[test]
     fn accepting_copies_the_saves_and_records_the_answer() {
         let machine = machine(ReleaseChannel::Nightly);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
 
         let report =
@@ -316,7 +322,7 @@ mod tests {
     #[test]
     fn declining_copies_nothing_and_the_offer_never_returns() {
         let machine = machine(ReleaseChannel::Nightly);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
 
         let report =
@@ -339,7 +345,7 @@ mod tests {
     #[test]
     fn a_second_answer_changes_nothing() {
         let machine = machine(ReleaseChannel::Nightly);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
         answer_stable_save_copy_offer_internal(&machine.folders, &mut own, false).unwrap();
 
@@ -357,7 +363,7 @@ mod tests {
     #[test]
     fn a_copy_that_copied_nothing_is_offered_again() {
         let machine = machine(ReleaseChannel::Nightly);
-        let stable_saves = machine.folders.stable_saves();
+        let stable_saves = machine.stable_saves_dir();
         let id = save_career(&stable_saves, "Mid Write");
         std::fs::write(stable_saves.join(format!("{id}.db-journal")), b"").unwrap();
         let mut own = own_saves(&machine.folders);
@@ -374,13 +380,40 @@ mod tests {
         assert!(offer.is_some());
     }
 
+    /// Given two stable careers, one of them mid-write in a running stable build,
+    /// when the player accepts,
+    /// then the other is copied and the answer is recorded: the nightly now has a career, and the
+    /// offer is not made again. (Decision to confirm with the maintainer, #583.)
+    #[test]
+    fn a_copy_that_brought_something_over_closes_the_offer() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.stable_saves_dir();
+        save_career(&stable_saves, "Copied");
+        let busy = save_career(&stable_saves, "Mid Write");
+        std::fs::write(stable_saves.join(format!("{busy}.db-journal")), b"").unwrap();
+        let mut own = own_saves(&machine.folders);
+
+        let report =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert_eq!(report.copied.len(), 1);
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(recorded_answer(&machine.folders), Some(Answer::Copied));
+        let mut restarted = own_saves(&machine.folders);
+        assert!(
+            stable_save_copy_offer_internal(&machine.folders, &mut restarted)
+                .unwrap()
+                .is_none()
+        );
+    }
+
     /// Given the stable build,
     /// when an answer arrives anyway,
     /// then it copies nothing and records nothing.
     #[test]
     fn the_stable_build_ignores_an_answer() {
         let machine = machine(ReleaseChannel::Stable);
-        save_career(&machine.folders.stable_saves(), "Stable Career");
+        save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
 
         let report =
