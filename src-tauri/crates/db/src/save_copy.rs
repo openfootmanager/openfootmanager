@@ -1,0 +1,374 @@
+//! Copying saves from another build's folder into this build's (#583).
+//!
+//! The nightly build has its own data folder, and offers once to copy the stable build's saves
+//! into it. The maintainer's rule (25 Nov 2026): saves move only toward a build that can open
+//! them. A save's SQLite `user_version` is the number of migrations it has had; one above this
+//! build's `MIGRATION_COUNT` was written by a newer build and stays where it is.
+//!
+//! The source folder belongs to another build, which may be running, and is never written. No
+//! SQLite connection is opened on a source file: opening one can leave a journal behind, and
+//! `GameDatabase::open` migrates. Its index is read as plain JSON, and a save's version is read
+//! from the SQLite header bytes. Only the copy is ever opened, once it sits in this build's
+//! folder, where it is validated and indexed exactly as an index rebuild would read it.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::migrations::MIGRATION_COUNT;
+use crate::save_index::{SaveIndex, load_index};
+use crate::save_manager::SaveManager;
+
+/// The source save has a rollback journal or WAL beside it: a write was in progress, or the
+/// build that owns it crashed mid-write. Copying the file alone would copy half a write.
+const SOURCE_IN_USE_ERROR: &str = "be.error.saveCopy.sourceInUse";
+/// The file could not be copied into this build's folder (disk full, permissions).
+const COPY_FAILED_ERROR: &str = "be.error.saveCopy.copyFailed";
+/// The file is not an SQLite database, or is too short to have a header.
+const UNREADABLE_ERROR: &str = "be.error.saveCopy.unreadable";
+
+/// Every SQLite 3 database starts with these 16 bytes.
+const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+/// `user_version` is the big-endian 32-bit integer at this offset of the 100-byte header.
+const USER_VERSION_OFFSET: usize = 60;
+const SQLITE_HEADER_LEN: usize = 100;
+
+/// One save in the source folder, described from the source's index (or its file name).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct SaveCopyCandidate {
+    pub db_filename: String,
+    pub name: String,
+    pub manager_name: String,
+    pub team_name: String,
+    pub last_played_at: String,
+}
+
+/// What a copy would do, read without writing anything.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+pub struct SaveCopyPlan {
+    /// Written by this build or an older one, so this build can open them.
+    pub copyable: Vec<SaveCopyCandidate>,
+    /// Written by a newer build. Left where they are.
+    pub newer: Vec<SaveCopyCandidate>,
+    /// Not a save any build can read. Left where they are.
+    pub unreadable: Vec<SaveCopyCandidate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct SaveCopyFailure {
+    pub save: SaveCopyCandidate,
+    /// A `be.error.*` key.
+    pub error: String,
+}
+
+/// What a copy did, save by save. One save failing never stops the others.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+pub struct SaveCopyReport {
+    pub copied: Vec<SaveCopyCandidate>,
+    /// Already in this build's folder from an earlier copy, so not copied again.
+    pub already_present: Vec<SaveCopyCandidate>,
+    /// Written by a newer build. Left where they are.
+    pub newer: Vec<SaveCopyCandidate>,
+    pub failed: Vec<SaveCopyFailure>,
+}
+
+/// Sort the saves in `source_saves_dir` by whether this build can open them. Reads only.
+/// A folder that does not exist, or cannot be listed, has nothing to copy.
+pub fn plan_save_copy(_source_saves_dir: &Path) -> SaveCopyPlan {
+    SaveCopyPlan::default()
+}
+
+/// Copy every save this build can open from `source_saves_dir` into `manager`'s folder, and
+/// index each copy. Never writes to the source folder.
+pub fn copy_saves_into(_manager: &mut SaveManager, _source_saves_dir: &Path) -> SaveCopyReport {
+    SaveCopyReport::default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migrations::all_migrations;
+    use chrono::{TimeZone, Utc};
+    use ofm_core::clock::GameClock;
+    use ofm_core::game::Game;
+    use rusqlite::Connection;
+    use std::collections::BTreeMap;
+    use std::time::SystemTime;
+
+    fn career() -> Game {
+        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let manager = domain::manager::Manager::new(
+            "mgr-user".to_string(),
+            "Ada".to_string(),
+            "Lovelace".to_string(),
+            "1990-01-15".to_string(),
+            "GB".to_string(),
+        );
+        Game::new(
+            GameClock::new(start),
+            manager,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        )
+    }
+
+    /// A stable folder the way the stable build leaves it: real saves and their index.
+    fn stable_saves(dir: &Path, names: &[&str]) -> Vec<String> {
+        let mut stable = SaveManager::init(dir).unwrap();
+        names
+            .iter()
+            .map(|name| {
+                let id = stable.create_save(&career(), name).unwrap();
+                format!("{id}.db")
+            })
+            .collect()
+    }
+
+    fn set_user_version(path: &Path, version: i64) {
+        let conn = Connection::open(path).unwrap();
+        conn.pragma_update(None, "user_version", version).unwrap();
+    }
+
+    /// An SQLite file that has had `migrations` migrations and holds no career.
+    fn database_at_version(path: &Path, migrations: usize) {
+        let mut conn = Connection::open(path).unwrap();
+        all_migrations().to_version(&mut conn, migrations).unwrap();
+    }
+
+    fn names(saves: &[SaveCopyCandidate]) -> Vec<&str> {
+        saves.iter().map(|save| save.name.as_str()).collect()
+    }
+
+    fn filenames(saves: &[SaveCopyCandidate]) -> Vec<&str> {
+        saves.iter().map(|save| save.db_filename.as_str()).collect()
+    }
+
+    /// Every file in a folder with its bytes and modification time, plus the folder's own mtime.
+    fn snapshot(dir: &Path) -> (BTreeMap<String, (Vec<u8>, SystemTime)>, SystemTime) {
+        let files = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                let modified = fs::metadata(&path).unwrap().modified().unwrap();
+                (name, (fs::read(&path).unwrap(), modified))
+            })
+            .collect();
+        (files, fs::metadata(dir).unwrap().modified().unwrap())
+    }
+
+    /// Given saves with 66, 67 and 68 migrations' worth of `user_version` and a build at 67,
+    /// when the copy is planned,
+    /// then the older save and the one at this build's version can be copied, and the newer one
+    /// is listed as left behind.
+    #[test]
+    fn plan_sorts_saves_by_whether_this_build_can_open_them() {
+        let source = tempfile::tempdir().unwrap();
+        database_at_version(&source.path().join("older.db"), MIGRATION_COUNT - 1);
+        database_at_version(&source.path().join("same.db"), MIGRATION_COUNT);
+        database_at_version(&source.path().join("newer.db"), MIGRATION_COUNT);
+        set_user_version(&source.path().join("newer.db"), MIGRATION_COUNT as i64 + 1);
+
+        let plan = plan_save_copy(source.path());
+
+        assert_eq!(filenames(&plan.copyable), vec!["older.db", "same.db"]);
+        assert_eq!(filenames(&plan.newer), vec!["newer.db"]);
+        assert!(plan.unreadable.is_empty());
+    }
+
+    /// Given a `.db` file that is not an SQLite database, and one cut short inside the header,
+    /// when the copy is planned,
+    /// then both are listed as unreadable and neither as copyable.
+    #[test]
+    fn plan_lists_files_that_are_not_sqlite_as_unreadable() {
+        let source = tempfile::tempdir().unwrap();
+        fs::write(source.path().join("notes.db"), b"not a database at all").unwrap();
+        fs::write(source.path().join("short.db"), &SQLITE_MAGIC[..]).unwrap();
+
+        let plan = plan_save_copy(source.path());
+
+        assert!(plan.copyable.is_empty());
+        assert_eq!(filenames(&plan.unreadable), vec!["notes.db", "short.db"]);
+    }
+
+    /// Given a stable folder with an index, and a save file the index does not list,
+    /// when the copy is planned,
+    /// then indexed saves carry the name the player gave them and the other its file name.
+    #[test]
+    fn plan_names_saves_from_the_source_index_or_the_file_name() {
+        let source = tempfile::tempdir().unwrap();
+        let indexed = stable_saves(source.path(), &["Treble Season"]);
+        database_at_version(&source.path().join("stray.db"), MIGRATION_COUNT);
+
+        let plan = plan_save_copy(source.path());
+
+        let by_file: BTreeMap<&str, &str> = plan
+            .copyable
+            .iter()
+            .map(|save| (save.db_filename.as_str(), save.name.as_str()))
+            .collect();
+        assert_eq!(by_file.get(indexed[0].as_str()), Some(&"Treble Season"));
+        assert_eq!(by_file.get("stray.db"), Some(&"stray"));
+        let treble = plan
+            .copyable
+            .iter()
+            .find(|save| save.name == "Treble Season")
+            .unwrap();
+        assert_eq!(treble.manager_name, "Ada Lovelace");
+    }
+
+    /// Given no stable folder at all (the stable build was never installed),
+    /// when the copy is planned,
+    /// then there is nothing to copy, and no folder is created.
+    #[test]
+    fn plan_of_a_missing_folder_is_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let missing = root.path().join("saves");
+
+        let plan = plan_save_copy(&missing);
+
+        assert_eq!(plan, SaveCopyPlan::default());
+        assert!(!missing.exists());
+    }
+
+    /// Given two stable saves this build can open,
+    /// when they are copied into the nightly's empty folder,
+    /// then both are copied, both are listed by the nightly, and a nightly started afresh over
+    /// the same folder lists them too.
+    #[test]
+    fn copy_brings_readable_saves_into_this_builds_folder_and_index() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        stable_saves(stable.path(), &["First", "Second"]);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        let mut copied = names(&report.copied);
+        copied.sort_unstable();
+        assert_eq!(copied, vec!["First", "Second"]);
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        assert_eq!(manager.load_saves().unwrap().len(), 2);
+        let mut fresh = SaveManager::init(nightly.path()).unwrap();
+        let mut reloaded: Vec<String> = fresh
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        reloaded.sort_unstable();
+        assert_eq!(reloaded, vec!["First", "Second"]);
+    }
+
+    /// Given a stable folder holding a save written by a newer build,
+    /// when the saves are copied,
+    /// then that save is reported as left behind and nothing of it reaches the nightly's folder.
+    #[test]
+    fn copy_leaves_saves_from_a_newer_build_where_they_are() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Readable", "From The Future"]);
+        set_user_version(&stable.path().join(&files[1]), MIGRATION_COUNT as i64 + 1);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(names(&report.copied), vec!["Readable"]);
+        assert_eq!(names(&report.newer), vec!["From The Future"]);
+        assert!(!nightly.path().join(&files[1]).exists());
+        let listed: Vec<String> = manager
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(listed, vec!["Readable"]);
+    }
+
+    /// Given saves already copied once,
+    /// when the copy runs again,
+    /// then nothing is copied twice: each save is reported as already present, and the
+    /// nightly still lists each save once.
+    #[test]
+    fn copy_is_idempotent() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        stable_saves(stable.path(), &["Only Career"]);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+        let first = copy_saves_into(&mut manager, stable.path());
+        assert_eq!(names(&first.copied), vec!["Only Career"]);
+
+        let second = copy_saves_into(&mut manager, stable.path());
+
+        assert!(second.copied.is_empty());
+        assert_eq!(names(&second.already_present), vec!["Only Career"]);
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+    }
+
+    /// Given a stable folder with saves (one too new to copy, one not a save) and no index file,
+    /// when the copy is planned and run,
+    /// then every file in the stable folder has the same bytes and modification time as before,
+    /// the folder itself is unchanged, and no index, journal or staging file appears in it.
+    #[test]
+    fn copy_never_touches_the_source_folder() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Keep", "Too New"]);
+        set_user_version(&stable.path().join(&files[1]), MIGRATION_COUNT as i64 + 1);
+        fs::write(stable.path().join("junk.db"), b"junk").unwrap();
+        fs::remove_file(stable.path().join("save_index.json")).unwrap();
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        plan_save_copy(stable.path());
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(report.copied.len(), 1);
+        assert_eq!(snapshot(stable.path()), before);
+        assert!(!stable.path().join("save_index.json").exists());
+    }
+
+    /// Given a stable folder with a good save, a database that holds no career, a save with a
+    /// journal beside it (a write in progress), and a file that is not a database,
+    /// when the saves are copied,
+    /// then the good save is copied and each of the others is reported with its own reason,
+    /// and none of them is left half-copied in the nightly's folder.
+    #[test]
+    fn copy_reports_each_failure_and_carries_on() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Good", "Mid Write"]);
+        fs::write(stable.path().join(format!("{}-journal", files[1])), b"").unwrap();
+        database_at_version(&stable.path().join("empty.db"), MIGRATION_COUNT);
+        fs::write(stable.path().join("junk.db"), b"junk").unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(names(&report.copied), vec!["Good"]);
+        let reasons: BTreeMap<&str, &str> = report
+            .failed
+            .iter()
+            .map(|failure| (failure.save.db_filename.as_str(), failure.error.as_str()))
+            .collect();
+        assert_eq!(reasons.get(files[1].as_str()), Some(&SOURCE_IN_USE_ERROR));
+        assert_eq!(reasons.get("junk.db"), Some(&UNREADABLE_ERROR));
+        let empty_reason = reasons.get("empty.db").copied().unwrap_or_default();
+        assert!(empty_reason.starts_with("be.error."), "{empty_reason}");
+        assert_eq!(reasons.len(), 3);
+        for left_out in [files[1].as_str(), "empty.db", "junk.db"] {
+            assert!(!nightly.path().join(left_out).exists(), "{left_out}");
+        }
+        let leftovers: Vec<PathBuf> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_string_lossy().ends_with(".copying"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+}
