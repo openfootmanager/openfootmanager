@@ -3158,7 +3158,7 @@
         "writeFailed": "Impossibile aggiornare l'indice dei salvataggi."
       },
       "saveCopy": {
-        "sourceInUse": "La versione stabile stava salvando questa carriera proprio in quel momento, quindi è stata lasciata dov'è.",
+        "sourceInUse": "La versione stabile stava salvando questa carriera proprio in quel momento, quindi la carriera è stata lasciata dov'è.",
         "copyFailed": "Non è stato possibile copiare questa carriera nella cartella della versione nightly.",
         "unreadable": "Questo file non è un salvataggio che il gioco possa leggere."
       },

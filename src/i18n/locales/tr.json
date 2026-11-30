@@ -3201,8 +3201,8 @@
         "writeFailed": "Kayıt dizini güncellenemedi."
       },
       "saveCopy": {
-        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden yerinde bırakıldı.",
-        "copyFailed": "Bu kariyer gece sürümünün klasörüne kopyalanamadı.",
+        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
+        "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil."
       },
       "finance": {
@@ -4757,13 +4757,13 @@
   },
   "stableSaveCopy": {
     "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",
-    "body": "Bu gece sürümü kayıtlarını kararlı sürümünkülerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "body": "Bu nightly sürümü kayıtlarını kararlı sürümünkilerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
     "onceOnly": "Bu sana yalnızca bir kez sorulacak.",
     "copyableHeading": "Kopyalanacak kariyerler",
     "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
     "unreadableHeading": "Okunamadı, yerinde bırakıldı",
     "copy": "Kariyerleri kopyala",
-    "decline": "Kopyalama",
+    "decline": "Hayır, kopyalama",
     "copying": "Kopyalanıyor…",
     "doneTitle": "Kopyalama tamamlandı",
     "copiedHeading": "Kopyalandı",

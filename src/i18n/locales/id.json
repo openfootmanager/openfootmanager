@@ -4757,7 +4757,7 @@
   },
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",
-    "body": "Versi nightly ini menyimpan simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
+    "body": "Versi nightly ini menyimpan data simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
     "onceOnly": "Pertanyaan ini hanya muncul sekali.",
     "copyableHeading": "Karier yang akan disalin",
     "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",

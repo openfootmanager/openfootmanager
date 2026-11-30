@@ -3201,7 +3201,7 @@
         "writeFailed": "Failed to update the save index."
       },
       "saveCopy": {
-        "sourceInUse": "The stable version was in the middle of saving this career, so it was left where it is.",
+        "sourceInUse": "The stable version was saving this career at the time, so the career was left where it is.",
         "copyFailed": "This career could not be copied into the nightly build's folder.",
         "unreadable": "This file is not a save the game can read."
       },

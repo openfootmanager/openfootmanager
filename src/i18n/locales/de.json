@@ -3158,7 +3158,7 @@
         "writeFailed": "Der Speicherstandsindex konnte nicht aktualisiert werden."
       },
       "saveCopy": {
-        "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt sie, wo sie ist.",
+        "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
         "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann."
       },

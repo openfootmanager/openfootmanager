@@ -3201,7 +3201,7 @@
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
       },
       "saveCopy": {
-        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto zůstala na místě.",
+        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
         "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst."
       },
@@ -4757,7 +4757,7 @@
   },
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",
-    "body": "Toto noční sestavení ukládá hry odděleně od stabilní verze, a proto začíná bez uložených her. Může tyto kariéry ze stabilní verze zkopírovat, abyste v nich mohli pokračovat tady. Uložené hry stabilní verze zůstanou přesně tam, kde jsou.",
+    "body": "Toto noční sestavení ukládá pozice odděleně od stabilní verze, a proto začíná bez uložených pozic. Může tyto kariéry ze stabilní verze zkopírovat, takže v nich můžete pokračovat tady. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
     "onceOnly": "Tato otázka se zobrazí jen jednou.",
     "copyableHeading": "Kariéry ke zkopírování",
     "newerHeading": "Vytvořené novější verzí, zůstávají na místě",

@@ -3158,7 +3158,7 @@
         "writeFailed": "Impossible de mettre à jour l'index des sauvegardes."
       },
       "saveCopy": {
-        "sourceInUse": "La version stable était en train d'enregistrer cette carrière : elle a été laissée en place.",
+        "sourceInUse": "La version stable était en train d'enregistrer cette carrière : cette carrière a donc été laissée en place.",
         "copyFailed": "Cette carrière n'a pas pu être copiée dans le dossier de la version nightly.",
         "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire."
       },
