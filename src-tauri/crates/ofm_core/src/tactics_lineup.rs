@@ -13,7 +13,7 @@ use ts_rs::TS;
 
 use crate::game::Game;
 use crate::match_day_eligibility::club_players;
-use crate::player_rating::{Familiarity, familiarity, team_slots_for};
+use crate::player_rating::{Familiarity, familiarity, formation_slots, positions_of_line};
 use crate::turn::squad::{effective_role, match_day_selection};
 
 const NO_TEAM_ERROR: &str = "be.error.noTeamAssigned";
@@ -57,17 +57,20 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
         .ok_or(MANAGED_TEAM_NOT_FOUND_ERROR)?;
     let club = club_players(&game.players, team_id);
     let selection = match_day_selection(game, team_id, &club, None);
-    let positions = team_slots_for(Some(team), &selection.formation);
+    // The club's slots (a moved one as the manager moved it), and what each may become: its own
+    // line's positions, taken from the formation's own slot so a move does not change the list.
+    let own = formation_slots(&selection.formation);
     let eleven: Vec<LineupSlot> = selection
         .eleven
         .iter()
-        .zip(&positions)
-        .map(|(player, position)| LineupSlot {
+        .zip(&selection.slots)
+        .zip(&own)
+        .map(|((player, position), own_slot)| LineupSlot {
             position: position.clone(),
             player_id: player.id.clone(),
             role: effective_role(Some(&team.player_roles), player, position),
             familiarity: familiarity(player, position),
-            can_become: Vec::new(),
+            can_become: positions_of_line(own_slot),
         })
         .collect();
     let substitutes: Vec<String> = selection.bench.iter().map(|p| p.id.clone()).collect();

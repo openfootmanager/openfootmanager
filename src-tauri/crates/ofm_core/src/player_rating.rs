@@ -41,6 +41,16 @@ pub fn team_slots(team: &domain::team::Team) -> Vec<Position> {
     slots_with_overrides(formation_slots(&team.formation), &team.slot_positions)
 }
 
+/// The positions of `slot`'s line, in the game's own order: what a manager may move that slot to (a
+/// slot never leaves its line). The one definition of the line rule for a screen to be offered.
+pub fn positions_of_line(slot: &Position) -> Vec<Position> {
+    Position::ALL
+        .iter()
+        .filter(|position| position.to_group_position() == slot.to_group_position())
+        .cloned()
+        .collect()
+}
+
 /// The slots of `formation` as `team` fields them when it plays that formation, else as the
 /// formation lists them (a club with no overrides, or one playing another shape than its own).
 pub fn team_slots_for(team: Option<&domain::team::Team>, formation: &str) -> Vec<Position> {
