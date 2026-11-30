@@ -305,7 +305,22 @@ impl LiveMatchSession {
             if parse_formation(formation).is_none() {
                 return Err(INVALID_FORMATION_ERROR.to_string());
             }
+            let new_formation = formation.clone();
+            let changes_shape = self.match_state.team(side).formation != new_formation;
             self.match_state.apply_command(cmd)?;
+            if changes_shape {
+                // A change of shape clears the slots the manager moved, as the club's own
+                // `change_formation` does: changing back to the captured shape must not bring them
+                // back. The same shape again keeps them.
+                let held = match side {
+                    Side::Home => &mut self.home_slots,
+                    Side::Away => &mut self.away_slots,
+                };
+                *held = SideSlots {
+                    slots: formation_slots(&new_formation),
+                    formation: new_formation,
+                };
+            }
             self.sync_slot_roles(side);
             self.normalize_formation_roles(side);
             self.refit_formation_change(side);
