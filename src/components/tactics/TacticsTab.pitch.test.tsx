@@ -424,6 +424,7 @@ describe("TacticsTab pitch", () => {
             role: "Standard",
             familiarity: "natural",
           })),
+          slot_positions: eleven.map(() => "Striker"),
           substitutes: ["f2"],
           reserves: [],
         };
@@ -458,6 +459,7 @@ describe("TacticsTab pitch", () => {
         role: "Standard",
         familiarity: "natural",
       })),
+      slot_positions: saved.map(() => "Striker"),
       substitutes: ["d5"],
       reserves: [],
     };

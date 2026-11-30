@@ -30,6 +30,7 @@ const lineup: TacticsLineup = {
       can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
     },
   ],
+  slot_positions: ["Goalkeeper", "LeftBack"],
   // The match ranks sub2 above sub1.
   substitutes: ["sub2", "sub1"],
   reserves: ["hurt"],

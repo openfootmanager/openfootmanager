@@ -25,6 +25,7 @@ const lineup: TacticsLineup = {
       can_become: ["Goalkeeper"],
     },
   ],
+  slot_positions: ["Goalkeeper"],
   substitutes: ["sub"],
   reserves: ["hurt"],
 };

@@ -38,6 +38,9 @@ const lineupOf = (moved?: number): TacticsLineup => ({
     familiarity: "natural",
     can_become: [position],
   })),
+  slot_positions: FOUR_FOUR_TWO.map((position, slot) =>
+    slot === moved ? "DefensiveMidfielder" : position,
+  ),
   substitutes: [],
   reserves: [],
 });

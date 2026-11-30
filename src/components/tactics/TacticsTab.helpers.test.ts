@@ -152,6 +152,7 @@ describe("effectivePlayerRoles", () => {
         can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
       },
     ],
+    slot_positions: ["Goalkeeper", "LeftBack"],
     substitutes: [],
     reserves: [],
   };

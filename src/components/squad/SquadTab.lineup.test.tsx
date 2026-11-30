@@ -205,6 +205,9 @@ describe("SquadTab lineup changes and the club's slots", () => {
           familiarity: "natural",
           can_become: [position],
         })),
+        slot_positions: NATURALS.map(([, position], slot) =>
+          slot === 8 ? "DefensiveMidfielder" : position,
+        ),
         substitutes: ["dm"],
         reserves: [],
       }),

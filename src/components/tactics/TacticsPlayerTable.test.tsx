@@ -74,6 +74,7 @@ const lineup: TacticsLineup = {
     },
   ],
   // The match ranks sub2 above sub1.
+  slot_positions: ["Goalkeeper", "LeftBack"],
   substitutes: ["sub2", "sub1"],
   reserves: ["hurt"],
 };

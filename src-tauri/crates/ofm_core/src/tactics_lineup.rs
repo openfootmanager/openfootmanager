@@ -95,7 +95,7 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
     Ok(TacticsLineup {
         formation: selection.formation.clone(),
         eleven,
-        slot_positions: Vec::new(),
+        slot_positions: positions,
         substitutes,
         reserves,
     })

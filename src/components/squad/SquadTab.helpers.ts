@@ -144,11 +144,12 @@ export function getPreferredPositions(player: PlayerData): string[] {
 
 /**
  * What a helper reads of the backend's lineup (`get_tactics_lineup`) to know the club's slots: the
- * formation it is for and each slot's position, a moved slot as the manager moved it.
+ * formation it is for and every slot's position, a moved slot as the manager moved it and a vacant
+ * one included.
  */
 export type LineupPositions = {
   formation: string;
-  eleven: ReadonlyArray<{ position: string }>;
+  slot_positions: ReadonlyArray<string>;
 };
 
 /**
@@ -160,9 +161,9 @@ export type LineupPositions = {
 export function slotPositionsOf(formation: string, lineup?: LineupPositions | null): string[] {
   const own = formationPitchRows(formation).flatMap((row) => row.positions);
   if (lineup && lineup.formation === formation) {
-    // The projection lists the slots it has a player for: a short eleven leaves the last slots
-    // vacant, which keep the formation's own position, so the length stays the formation's.
-    return own.map((position, index) => lineup.eleven[index]?.position ?? position);
+    // The projection lists every slot, a vacant one too (a club with fewer than eleven players):
+    // a position it lacks is the formation's own, so the length stays the formation's.
+    return own.map((position, index) => lineup.slot_positions[index] ?? position);
   }
   return own;
 }

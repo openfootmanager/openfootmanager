@@ -307,6 +307,7 @@ describe("PlayerProfileActionsMenu", () => {
           familiarity: "natural",
           can_become: [position],
         })),
+        slot_positions: positions.map((position, i) => (i === 8 ? "DefensiveMidfielder" : position)),
         substitutes: ["bench"],
         reserves: [],
       }),

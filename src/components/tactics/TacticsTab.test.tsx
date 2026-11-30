@@ -683,6 +683,9 @@ describe("TacticsTab", () => {
             role: "Standard",
             familiarity: player_id === "m4" ? "out_of_position" : "natural",
           })),
+          slot_positions: eleven.map((player_id) =>
+            player_id === "m4" ? "RightMidfielder" : "CentralMidfielder",
+          ),
           substitutes: [],
           reserves: [],
         };

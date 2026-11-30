@@ -76,6 +76,9 @@ const movedLineup = {
     familiarity: "natural",
     can_become: [position],
   })),
+  slot_positions: FOUR_FOUR_TWO.map((position, slot) =>
+    slot === 6 ? "DefensiveMidfielder" : position,
+  ),
   substitutes: [],
   reserves: [],
 };

@@ -48,7 +48,7 @@ const lineupWithSlotMoved = (
   formation = "4-4-2",
 ): LineupPositions => ({
   formation,
-  eleven: FOUR_FOUR_TWO.map((own, slot) => ({ position: slot === index ? position : own })),
+  slot_positions: FOUR_FOUR_TWO.map((own, slot) => (slot === index ? position : own)),
 });
 
 describe("the club's slots, from the backend's lineup", () => {
@@ -72,28 +72,36 @@ describe("the club's slots, from the backend's lineup", () => {
   });
 
   /**
-   * Given a short eleven (nine players: the backend's lineup lists only the slots it has a player
-   *       for) in a 4-4-2, moved or not
+   * Given a club of nine players in a 4-4-2 (the backend's lineup lists all eleven slots' positions,
+   *       the vacant ones included), the vacant tenth slot moved to left winger and, in another case,
+   *       the filled seventh moved to defensive midfield
    * When the slots are read
-   * Then they are still the formation's eleven, the vacant ones keeping the formation's own
-   *      positions (so the role coverage and the pitch agree), and a moved slot is still moved.
+   * Then they are the club's eleven, the vacant slot at left winger (not the formation's striker)
+   *      and the moved one at defensive midfield.
    */
-  it("keeps the formation's length when the eleven is short", () => {
-    const short: LineupPositions = {
+  it("shows where a vacant slot was moved, and keeps the formation's length", () => {
+    const vacantMoved: LineupPositions = {
       formation: "4-4-2",
-      eleven: FOUR_FOUR_TWO.slice(0, 9).map((position, slot) => ({
-        position: slot === 6 ? "DefensiveMidfielder" : position,
-      })),
+      slot_positions: FOUR_FOUR_TWO.map((own, slot) => (slot === 9 ? "LeftWinger" : own)),
     };
-    const unmoved: LineupPositions = {
-      formation: "4-4-2",
-      eleven: FOUR_FOUR_TWO.slice(0, 9).map((position) => ({ position })),
-    };
+    const filledMoved = lineupWithSlotMoved(6, "DefensiveMidfielder");
 
-    expect(slotPositionsOf("4-4-2", unmoved)).toEqual(FOUR_FOUR_TWO);
-    expect(slotPositionsOf("4-4-2", short)).toHaveLength(11);
-    expect(slotPositionsOf("4-4-2", short)[6]).toBe("DefensiveMidfielder");
-    expect(slotPositionsOf("4-4-2", short).slice(9)).toEqual(["Striker", "Striker"]);
+    expect(slotPositionsOf("4-4-2", vacantMoved)).toHaveLength(11);
+    expect(slotPositionsOf("4-4-2", vacantMoved)[9]).toBe("LeftWinger");
+    expect(slotPositionsOf("4-4-2", vacantMoved)[10]).toBe("Striker");
+    expect(slotPositionsOf("4-4-2", filledMoved)[6]).toBe("DefensiveMidfielder");
+  });
+
+  /**
+   * Given a lineup that lists fewer slot positions than the formation has (a stale or partial
+   *       answer)
+   * When the slots are read
+   * Then the formation's own fill the rest, so the length stays the formation's.
+   */
+  it("fills a missing slot position from the formation", () => {
+    const partial: LineupPositions = { formation: "4-4-2", slot_positions: ["Goalkeeper"] };
+
+    expect(slotPositionsOf("4-4-2", partial)).toEqual(FOUR_FOUR_TWO);
   });
 
   /**
@@ -137,9 +145,9 @@ describe("the club's slots, from the backend's lineup", () => {
     const ids = players.map((player) => player.id);
     const moved: LineupPositions = {
       formation: "4-4-2",
-      eleven: FOUR_FOUR_TWO.map((own, slot) => ({
-        position: slot === 6 || slot === 7 ? "DefensiveMidfielder" : own,
-      })),
+      slot_positions: FOUR_FOUR_TWO.map((own, slot) =>
+        slot === 6 || slot === 7 ? "DefensiveMidfielder" : own,
+      ),
     };
 
     const required = (lineup?: LineupPositions) =>
