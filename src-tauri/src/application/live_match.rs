@@ -493,9 +493,12 @@ pub fn user_slot_before_kick_off(
 pub fn user_slot_index_before_kick_off(
     state: &StateManager,
     player_id: &str,
+    team_formation: &str,
 ) -> Option<(u64, Option<usize>)> {
     state
-        .with_live_match(|session| session.user_slot_index_before_kick_off(player_id))
+        .with_live_match(|session| {
+            session.user_slot_index_before_kick_off(player_id, team_formation)
+        })
         .flatten()
 }
 

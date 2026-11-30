@@ -54,13 +54,13 @@ enum RoleJudged {
 /// slot's starter if the position he plays does not admit it. `position` is a position's name
 /// ("DefensiveMidfielder"). Only his role is judged (a move elsewhere touches no other role), and
 /// where a match waits at kick-off it is the slot he fills there, which a swap may have changed from
-/// the saved one.
+/// the saved one. Says whether his saved role was removed.
 fn apply_slot_position(
     game: &mut Game,
     slot_index: usize,
     position: &str,
     judged: &RoleJudged,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let position: domain::player::Position =
         serde_json::from_value(serde_json::Value::String(position.to_string()))
             .map_err(|_| SLOT_POSITION_UNKNOWN_ERROR.to_string())?;
@@ -72,11 +72,12 @@ fn apply_slot_position(
         RoleJudged::AtMatchSlot(index) => *index,
     };
     let invalidated_starter = starter_whose_role_the_slot_refuses(team, slot_index, judged_slot);
+    let removed = invalidated_starter.is_some();
     if let Some(starter) = invalidated_starter {
         team.player_roles.remove(&starter);
     }
 
-    Ok(())
+    Ok(removed)
 }
 
 /// The saved starter of `slot_index`, when the position of `judged_slot` (the slot he plays) does
@@ -264,20 +265,26 @@ pub fn set_slot_position_internal(
 ) -> Result<Game, String> {
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
-    // The saved starter of the slot, and where he plays in a match waiting at kick-off (a swap may
-    // have moved him): read before the game is locked.
-    let starter = state
+    // The saved starter of the slot, the team's shape, and where he plays in a match waiting at
+    // kick-off (a swap may have moved him; none when it has another shape): read before the game
+    // is locked.
+    let (starter, formation) = state
         .get_game(|game| {
             let team = game
                 .teams
                 .iter()
                 .find(|team| game.manager.team_id.as_deref() == Some(team.id.as_str()))?;
-            team.starting_xi_ids.get(slot_index).cloned()
+            Some((
+                team.starting_xi_ids.get(slot_index).cloned(),
+                team.formation.clone(),
+            ))
         })
-        .flatten();
-    let deployment = starter
-        .as_deref()
-        .and_then(|id| crate::application::live_match::user_slot_index_before_kick_off(state, id));
+        .flatten()
+        .unwrap_or_default();
+    let deployment = starter.as_deref().and_then(|id| {
+        crate::application::live_match::user_slot_index_before_kick_off(state, id, &formation)
+    });
+    let mut role_removed = false;
     let game = mutate_active_game_for(state, career, |game| {
         let judged = match deployment {
             Some((token, Some(index))) if token == game.career_token => {
@@ -285,16 +292,17 @@ pub fn set_slot_position_internal(
             }
             _ => RoleJudged::AtTheSavedSlot,
         };
-        apply_slot_position(game, slot_index, position, &judged)
+        role_removed = apply_slot_position(game, slot_index, position, &judged)?;
+        Ok(())
     })?;
-    // The match takes the moved slot (and with it the roles each slot admits), and the one role this
-    // move can have changed: its starter's. Not every saved role: a role changed in the match since
-    // is not this move's to put back.
+    // The match takes the moved slot (and with it the roles each slot admits). The starter's role is
+    // handed over only when this move removed it: a role changed in the match since is not this
+    // move's to put back, his own included.
     follow_saved_slots_into_the_waiting_match(state, &game);
-    if let Some(starter) = &starter {
-        if let Err(error) =
-            crate::application::live_match::follow_saved_role_before_kick_off(state, &game, starter)
-        {
+    if let Some(starter) = starter.filter(|_| role_removed) {
+        if let Err(error) = crate::application::live_match::follow_saved_role_before_kick_off(
+            state, &game, &starter,
+        ) {
             log::warn!("[cmd] the waiting match did not take the starter's role: {error}");
         }
     }

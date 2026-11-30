@@ -692,15 +692,23 @@ impl LiveMatchSession {
 
     /// Where the user's `player_id` plays in the match waiting at kick-off, with that match's career:
     /// the index of the slot he fills in the eleven (a swap before kick-off may have moved him from
-    /// the slot the saved team has him in), or none while he is on the bench.
-    pub fn user_slot_index_before_kick_off(&self, player_id: &str) -> Option<(u64, Option<usize>)> {
+    /// the slot the saved team has him in). None for the index while he is on the bench, and while the
+    /// match plays another shape than `team_formation` (a change of shape is the match's own: its
+    /// slot indices no longer line up with the saved team's).
+    pub fn user_slot_index_before_kick_off(
+        &self,
+        player_id: &str,
+        team_formation: &str,
+    ) -> Option<(u64, Option<usize>)> {
         if self.match_state.phase() != MatchPhase::PreKickOff {
             return None;
         }
         let side = self.user_side?;
-        let index = self
-            .match_state
-            .team(side)
+        let team = self.match_state.team(side);
+        if team.formation != team_formation {
+            return Some((self.career_token, None));
+        }
+        let index = team
             .players
             .iter()
             .position(|player| player.id == player_id);
