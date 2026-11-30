@@ -580,6 +580,26 @@ mod tests {
         );
     }
 
+    /// Given a stable folder whose only save is too new, and a nightly folder that will not take
+    /// the answer file,
+    /// when the player accepts and the copy is refused as made by a newer version,
+    /// then the answer is reported as not recorded: nothing came over, so a lost answer would
+    /// bring the offer back with no word of why.
+    #[test]
+    fn an_unrecorded_answer_after_an_all_too_new_copy_is_an_error() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.stable_saves_dir();
+        let id = save_career(&stable_saves, "Future Format");
+        mark_future_format(&stable_saves, &id);
+        std::fs::create_dir_all(machine.folders.own.join("stable-save-copy.json.part")).unwrap();
+        let mut own = own_saves(&machine.folders);
+
+        let answer = answer_stable_save_copy_offer_internal(&machine.folders, &mut own, true);
+
+        assert_eq!(answer.unwrap_err(), ANSWER_NOT_RECORDED_ERROR);
+        assert_eq!(recorded_answer(&machine.folders), None);
+    }
+
     /// Given the stable build,
     /// when an answer arrives anyway,
     /// then it copies nothing and records nothing.

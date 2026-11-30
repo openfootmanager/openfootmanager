@@ -713,6 +713,31 @@ mod tests {
         assert_eq!(listed.len(), 1);
     }
 
+    /// Given the only nightly copy of a save, left unindexed by an interrupted import, whose
+    /// career cannot be read back,
+    /// when the saves are copied again and adopting that file fails,
+    /// then the failure is reported and the file is kept: this attempt did not create it, so it
+    /// does not delete it.
+    #[test]
+    fn a_failed_adoption_keeps_a_file_this_attempt_did_not_create() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Interrupted"]);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+        assert!(manager.load_saves().unwrap().is_empty());
+        let orphan = nightly.path().join(&files[0]);
+        fs::copy(stable.path().join(&files[0]), &orphan).unwrap();
+        let conn = Connection::open(&orphan).unwrap();
+        conn.execute("DELETE FROM managers", []).unwrap();
+        drop(conn);
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert!(orphan.exists());
+    }
+
     /// Given a stable save whose career cannot be read back (its manager row is gone), though
     /// its schema, format and metadata are fine,
     /// when it is copied,
