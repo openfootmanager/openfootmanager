@@ -851,7 +851,7 @@ fn build_club(
 #[expect(
     clippy::too_many_arguments,
     reason = "the package identity is two optional fields beside the existing builder arguments; \
-              bundling them would only move the assembly to the one package call site"
+              bundling them would only move the assembly to the one package call site; owner=#1477"
 )]
 fn build_club_with_identity(
     tdef: &TeamDef,
@@ -1055,7 +1055,7 @@ fn trim_backfill_players(
 #[expect(
     clippy::too_many_arguments,
     reason = "the package identity is two optional fields beside the existing builder arguments; \
-              bundling them would only move the assembly to the one package call site"
+              bundling them would only move the assembly to the one package call site; owner=#1477"
 )]
 fn build_package_club(
     tdef: &TeamDef,
@@ -1204,6 +1204,7 @@ fn regions_from_package<'a>(
 /// either path. The connected field marks the placeholder anonymous, so an explicit participant
 /// list still cannot name it; the id is a build decision, not an author's (#1312).
 pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> CompetitionField {
+    let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
     let nations: Vec<String> = package
         .teams
         .iter()
@@ -1219,7 +1220,7 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
                 .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
             let anonymous = team.id.is_empty();
             let id = if anonymous {
-                anonymous_club_id(&package.teams, index)
+                anonymous_club_id(&authored_ids, index)
             } else {
                 team.id.clone()
             };
@@ -1238,9 +1239,9 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
 /// The stable id a club declared without one is given, by its position in the package. The
 /// builder and the validation projection both use this id, so an id-less club ranks the same in
 /// either (#1312). The suffix keeps it from colliding with an authored id.
-pub(super) fn anonymous_club_id(teams: &[TeamDef], index: usize) -> String {
+pub(super) fn anonymous_club_id(authored_ids: &HashSet<&str>, index: usize) -> String {
     let mut id = format!("club-without-id-{index}");
-    while teams.iter().any(|team| team.id == id) {
+    while authored_ids.contains(id.as_str()) {
         id.push('_');
     }
     id
@@ -1454,6 +1455,7 @@ pub fn build_world_data_from_package_with_rng(
     let mut players = Vec::new();
     let mut staff = Vec::new();
     let mut anonymous_club_ids = HashSet::new();
+    let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
     let reputations = reputation_scale_of(&package.teams);
     for (index, tdef) in package.teams.iter().enumerate() {
         let (anonymous_id, anonymous_reputation) = if tdef.id.is_empty() {
@@ -1461,7 +1463,7 @@ pub fn build_world_data_from_package_with_rng(
                 .reputation_range
                 .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
             (
-                Some(anonymous_club_id(&package.teams, index)),
+                Some(anonymous_club_id(&authored_ids, index)),
                 Some(min.midpoint(max)),
             )
         } else {

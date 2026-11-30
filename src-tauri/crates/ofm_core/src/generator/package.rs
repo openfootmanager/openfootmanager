@@ -1439,6 +1439,8 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
 /// reputation inside that range for each club, and ranking by the sample would change who
 /// qualifies from one career to the next.
 pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap<String, u32> {
+    let authored_ids: std::collections::HashSet<&str> =
+        package.teams.iter().map(|team| team.id.as_str()).collect();
     package
         .teams
         .iter()
@@ -1448,7 +1450,7 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
                 .reputation_range
                 .unwrap_or(super::DEFAULT_TEAM_REPUTATION_RANGE);
             let id = if team.id.is_empty() {
-                super::anonymous_club_id(&package.teams, index)
+                super::anonymous_club_id(&authored_ids, index)
             } else {
                 team.id.clone()
             };
@@ -6002,6 +6004,41 @@ colors:
         let loaded = crate::generator::load_world_from_json(&json).expect("the export loads");
         assert_eq!(loaded.anonymous_club_ids, world.anonymous_club_ids);
         assert_eq!(loaded.teams.len(), world.teams.len());
+    }
+
+    /// Given a package with two named clubs and one club without an id, and no competitions
+    /// When the fallback league is generated and the world is exported to JSON
+    /// Then the fallback names only the authored ids, and the export reloads (#1312).
+    #[test]
+    fn a_fallback_league_names_only_authored_ids() {
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("a", "ENG", [500, 500]),
+                fixture_club("b", "ENG", [500, 500]),
+            ],
+            ..Default::default()
+        };
+        let world =
+            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let definitions = world
+            .competition_definitions
+            .as_ref()
+            .expect("a fallback league is generated");
+        let fallback = definitions
+            .competitions
+            .iter()
+            .find(|competition| competition.id == "ofm-fallback-league")
+            .expect("the fallback is the generated competition");
+        assert_eq!(
+            fallback.participants.explicit,
+            Some(vec!["a".to_string(), "b".to_string()]),
+            "the anonymous club is not named"
+        );
+        assert!(world.anonymous_club_ids.contains("club-without-id-0"));
+
+        let json = crate::generator::export_world_to_json(&world).expect("the world exports");
+        crate::generator::load_world_from_json(&json).expect("the exported world reloads");
     }
 
     /// Given a package that replaces the generated coach and appends a second authored coach
