@@ -274,6 +274,15 @@ formatted by `formatAppVersion()` in
 The channel is set by CI via the `OFM_CHANNEL` environment variable; locally it defaults to
 `dev`. It is deliberately not translated — it is part of a semver identifier, not prose.
 
+That label is all `OFM_CHANNEL` does. The nightly is also a separate install: the nightly workflow
+passes `src-tauri/tauri.nightly.conf.json` to `tauri build --config`, which gives it its own
+identifier (`com.sturdyrobot.openfootmanager.nightly`), product name and binary name, so it can be
+installed beside a stable build and keeps its own data folder. The backend tells the two apart by
+that identifier (`src-tauri/src/release_channel.rs`), never by `OFM_CHANNEL`. A local
+`npm run tauri dev` uses `tauri.conf.json`, so it is the stable identifier and shares the stable
+data folder. See `docs/SAVE_SYSTEM_DESIGN.md` for the folders and the nightly's one-time offer to
+copy stable saves.
+
 Version numbers do not carry a maturity tag. There is no `0.4.0-beta`, because the odd/even number
 already says whether a build is stable. Older roadmap entries used `-alpha`/`-beta` suffixes. Those are
 historical.
