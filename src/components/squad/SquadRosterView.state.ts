@@ -70,3 +70,38 @@ export const DEFAULT_SQUAD_LIST_SORT_STATE: SquadListSortState = {
   sortKey: "pos",
   sortDir: "asc",
 };
+
+interface HeldSquadList {
+  careerToken: number;
+  sort: SquadListSortState;
+  filters: SquadRosterFilters;
+}
+
+const freshSquadList = (careerToken: number): HeldSquadList => ({
+  careerToken,
+  sort: DEFAULT_SQUAD_LIST_SORT_STATE,
+  filters: DEFAULT_SQUAD_ROSTER_FILTERS,
+});
+
+/**
+ * The roster's sort and filters, kept by the one owner (the dashboard) so that a visit to a
+ * player's profile, which replaces the roster, does not lose them. They belong to the career they
+ * were chosen in: once a different career is installed (a new `careerToken`) both are the defaults
+ * again. The held state is compared with the token as it is read, not reset in an effect, so a
+ * render never shows another career's sort or filters.
+ */
+export function useSquadListState(careerToken: number) {
+  const [held, setHeld] = useState(() => freshSquadList(careerToken));
+  const current = held.careerToken === careerToken ? held : freshSquadList(careerToken);
+  const update = (change: Partial<Pick<HeldSquadList, "sort" | "filters">>) =>
+    setHeld((previous) => ({
+      ...(previous.careerToken === careerToken ? previous : freshSquadList(careerToken)),
+      ...change,
+    }));
+  return {
+    sort: current.sort,
+    filters: current.filters,
+    setSort: (sort: SquadListSortState) => update({ sort }),
+    setFilters: (filters: SquadRosterFilters) => update({ filters }),
+  };
+}
