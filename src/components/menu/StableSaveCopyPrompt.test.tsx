@@ -215,6 +215,44 @@ describe("StableSaveCopyPrompt", () => {
   });
 
   /**
+   * Given another nightly window importing the saves right now,
+   * when the player declines and the backend answers that the copy is busy,
+   * then the dialog stays open and says why in words, and both answers can still be given:
+   * the refusal was not recorded, so it is not silently lost.
+   */
+  it("keeps the offer open and explains when a decline cannot be recorded", async () => {
+    answerStableSaveCopyOffer.mockRejectedValue("be.error.saveCopy.busy");
+    const dialog = await openOffer();
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" }));
+    });
+
+    const stillOpen = screen.getByRole("dialog", { name: "stableSaveCopy.title" });
+    expect(within(stillOpen).getByRole("alert")).toHaveTextContent(
+      "resolved:be.error.saveCopy.busy",
+    );
+    expect(within(stillOpen).getByRole("button", { name: "stableSaveCopy.decline" })).toBeEnabled();
+    expect(within(stillOpen).getByRole("button", { name: "stableSaveCopy.copy" })).toBeEnabled();
+  });
+
+  /**
+   * Given the player declined,
+   * while the backend records the answer,
+   * then neither button can be pressed again.
+   */
+  it("cannot be answered twice while a decline is recorded", async () => {
+    answerStableSaveCopyOffer.mockReturnValue(new Promise<SaveCopyReport>(() => {}));
+    const dialog = await openOffer();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" }));
+
+    expect(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" })).toBeDisabled();
+    expect(answerStableSaveCopyOffer).toHaveBeenCalledTimes(1);
+  });
+
+  /**
    * Given the copy command itself fails,
    * when the player copies,
    * then the dialog says so in words and can be closed.
