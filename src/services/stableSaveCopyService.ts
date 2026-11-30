@@ -1,10 +1,17 @@
+import { invoke } from "@tauri-apps/api/core";
+
 import type { SaveCopyPlan } from "../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../store/generated/SaveCopyReport";
 
+/**
+ * The stable build's saves a fresh nightly can copy, or `null` when there is no offer to make:
+ * not the nightly, already answered, the nightly has saves, or nothing it could open (#583).
+ */
 export function stableSaveCopyOffer(): Promise<SaveCopyPlan | null> {
-  return Promise.reject(new Error("not wired yet"));
+  return invoke<SaveCopyPlan | null>("stable_save_copy_offer");
 }
 
-export function answerStableSaveCopyOffer(_copy: boolean): Promise<SaveCopyReport> {
-  return Promise.reject(new Error("not wired yet"));
+/** Answer the offer, copying first when `copy` is true. Either way it is not made again. */
+export function answerStableSaveCopyOffer(copy: boolean): Promise<SaveCopyReport> {
+  return invoke<SaveCopyReport>("answer_stable_save_copy_offer", { copy });
 }

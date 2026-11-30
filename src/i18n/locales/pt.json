@@ -3157,6 +3157,11 @@
         "loadFailed": "Não foi possível carregar o índice de gravações.",
         "writeFailed": "Não foi possível atualizar o índice de gravações."
       },
+      "saveCopy": {
+        "sourceInUse": "A versão estável estava a meio de guardar esta carreira, por isso ficou onde está.",
+        "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
+        "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler."
+      },
       "saveManagerUnavailable": "Os dados de gravação estão temporariamente indisponíveis.",
       "report": {
         "bundleFailed": "Não foi possível escrever o ficheiro do relatório. Verifica se tens permissão para escrever na pasta escolhida.",
@@ -4749,5 +4754,21 @@
     "body": "A tua última sessão terminou com uma falha. Reportá-la ajuda-nos a corrigi-la — vais ver tudo o que seria enviado antes de algo sair do teu computador.",
     "report": "Reportar",
     "notNow": "Agora não"
+  },
+  "stableSaveCopy": {
+    "title": "Trazer as tuas carreiras da versão estável?",
+    "body": "Esta versão nightly guarda os jogos à parte dos da versão estável, por isso começa sem nenhum. Pode copiar estas carreiras da versão estável para as continuares aqui. Os jogos guardados da versão estável ficam exatamente onde estão.",
+    "onceOnly": "Só vais ver esta pergunta uma vez.",
+    "copyableHeading": "Carreiras a copiar",
+    "newerHeading": "Criadas por uma versão mais recente, ficam onde estão",
+    "unreadableHeading": "Não foi possível lê-las, ficam onde estão",
+    "copy": "Copiar carreiras",
+    "decline": "Não copiar",
+    "copying": "A copiar…",
+    "doneTitle": "Cópia concluída",
+    "copiedHeading": "Copiadas",
+    "failedHeading": "Não copiadas",
+    "failedTitle": "Não foi possível copiar as carreiras",
+    "done": "Concluído"
   }
 }

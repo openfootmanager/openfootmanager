@@ -1,3 +1,218 @@
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { FolderInput } from "lucide-react";
+
+import { logError } from "../../lib/logger";
+import {
+  answerStableSaveCopyOffer,
+  stableSaveCopyOffer,
+} from "../../services/stableSaveCopyService";
+import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate";
+import type { SaveCopyFailure } from "../../store/generated/SaveCopyFailure";
+import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
+import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
+import { resolveBackendError } from "../../utils/backendI18n";
+import { Button, Dialog } from "../ui";
+
+/**
+ * The nightly's one-time offer to copy the stable build's saves into its own folder (#583). The
+ * backend decides whether there is an offer; the dialog only shows it and sends the answer.
+ */
 export function StableSaveCopyPrompt() {
-  return null;
+  const [offer, setOffer] = useState<SaveCopyPlan | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void stableSaveCopyOffer()
+      .then((pending) => {
+        if (!cancelled) setOffer(pending ?? null);
+      })
+      .catch((error: unknown) => {
+        // An offer is a courtesy. Failing to make one must not get in front of the menu.
+        logError(`[saves] could not read the stable save copy offer: ${String(error)}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const close = useCallback(() => setOffer(null), []);
+
+  if (offer === null) return null;
+  return <StableSaveCopyDialog offer={offer} onClose={close} />;
+}
+
+type Step =
+  | { kind: "offer" }
+  | { kind: "copying" }
+  | { kind: "done"; report: SaveCopyReport }
+  | { kind: "failed"; message: string };
+
+function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose: () => void }) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const bodyId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [step, setStep] = useState<Step>({ kind: "offer" });
+
+  // The heading changes with each step; focus follows it so a screen reader hears the new one.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [step.kind]);
+
+  const copy = () => {
+    setStep({ kind: "copying" });
+    answerStableSaveCopyOffer(true)
+      .then((report) => setStep({ kind: "done", report }))
+      .catch((error: unknown) => setStep({ kind: "failed", message: resolveBackendError(error) }));
+  };
+
+  const decline = () => {
+    onClose();
+    void answerStableSaveCopyOffer(false).catch((error: unknown) => {
+      logError(`[saves] could not record the declined save copy: ${String(error)}`);
+    });
+  };
+
+  const copying = step.kind === "copying";
+  const title =
+    step.kind === "done"
+      ? t("stableSaveCopy.doneTitle")
+      : step.kind === "failed"
+        ? t("stableSaveCopy.failedTitle")
+        : t("stableSaveCopy.title");
+
+  return (
+    <Dialog
+      labelledBy={titleId}
+      describedBy={step.kind === "offer" || copying ? bodyId : undefined}
+      busy={copying}
+      className="flex max-h-full w-full max-w-lg flex-col rounded-xl p-6"
+    >
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 shrink-0 text-info">
+          <FolderInput className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <h2
+          id={titleId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-none"
+        >
+          {title}
+        </h2>
+      </div>
+
+      <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto">
+        {step.kind === "done" ? (
+          <CopyOutcome report={step.report} />
+        ) : step.kind === "failed" ? (
+          <p className="text-body text-fg">{step.message}</p>
+        ) : (
+          <OfferDetails offer={offer} bodyId={bodyId} />
+        )}
+      </div>
+
+      <div className="mt-6 flex gap-3">
+        {step.kind === "done" || step.kind === "failed" ? (
+          <Button className="flex-1" onClick={onClose}>
+            {t("stableSaveCopy.done")}
+          </Button>
+        ) : (
+          <>
+            <Button className="flex-1" onClick={copy} disabled={copying}>
+              {copying ? t("stableSaveCopy.copying") : t("stableSaveCopy.copy")}
+            </Button>
+            <Button variant="outline" onClick={decline} disabled={copying}>
+              {t("stableSaveCopy.decline")}
+            </Button>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function OfferDetails({ offer, bodyId }: { offer: SaveCopyPlan; bodyId: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div id={bodyId} className="space-y-2 text-body text-fg">
+        <p>{t("stableSaveCopy.body")}</p>
+        <p className="text-fg-muted">{t("stableSaveCopy.onceOnly")}</p>
+      </div>
+      <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
+      <SaveList heading={t("stableSaveCopy.newerHeading")} saves={offer.newer} />
+      <SaveList heading={t("stableSaveCopy.unreadableHeading")} saves={offer.unreadable} />
+    </>
+  );
+}
+
+function CopyOutcome({ report }: { report: SaveCopyReport }) {
+  const { t } = useTranslation();
+  // A save already copied by an earlier answer is in the nightly's folder all the same.
+  const copied = [...report.copied, ...report.already_present];
+  return (
+    <>
+      <SaveList heading={t("stableSaveCopy.copiedHeading")} saves={copied} />
+      <SaveList heading={t("stableSaveCopy.newerHeading")} saves={report.newer} />
+      <FailureList heading={t("stableSaveCopy.failedHeading")} failures={report.failed} />
+    </>
+  );
+}
+
+function SaveList({ heading, saves }: { heading: string; saves: SaveCopyCandidate[] }) {
+  const headingId = useId();
+  if (saves.length === 0) return null;
+  return (
+    <section>
+      <h3
+        id={headingId}
+        className="font-heading text-body font-semibold uppercase tracking-label text-fg-muted"
+      >
+        {heading}
+      </h3>
+      <ul aria-labelledby={headingId} className="mt-1 divide-y divide-line">
+        {saves.map((save) => (
+          <li key={save.db_filename} className="py-1.5">
+            <SaveName save={save} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FailureList({ heading, failures }: { heading: string; failures: SaveCopyFailure[] }) {
+  const headingId = useId();
+  if (failures.length === 0) return null;
+  return (
+    <section>
+      <h3
+        id={headingId}
+        className="font-heading text-body font-semibold uppercase tracking-label text-danger"
+      >
+        {heading}
+      </h3>
+      <ul aria-labelledby={headingId} className="mt-1 divide-y divide-line">
+        {failures.map((failure) => (
+          <li key={failure.save.db_filename} className="py-1.5">
+            <SaveName save={failure.save} />
+            <p className="text-caption text-danger">{resolveBackendError(failure.error)}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A career's name, then its manager and club when the stable index recorded them. */
+function SaveName({ save }: { save: SaveCopyCandidate }) {
+  const detail = [save.manager_name, save.team_name].filter((part) => part !== "").join(" · ");
+  return (
+    <>
+      <p className="text-body font-medium text-fg">{save.name}</p>
+      {detail !== "" && <p className="text-caption text-fg-muted">{detail}</p>}
+    </>
+  );
 }

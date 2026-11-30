@@ -27,7 +27,7 @@ import { StableSaveCopyPrompt } from "./StableSaveCopyPrompt";
 
 function save(name: string, overrides: Partial<SaveCopyPlan["copyable"][number]> = {}) {
   return {
-    db_filename: `${name.toLowerCase().replaceAll(" ", "-")}.db`,
+    db_filename: `${name.toLowerCase().replace(/ /g, "-")}.db`,
     name,
     manager_name: "Ada Lovelace",
     team_name: "London FC",

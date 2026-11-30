@@ -3157,6 +3157,11 @@
         "loadFailed": "No se pudo cargar el índice de partidas guardadas.",
         "writeFailed": "No se pudo actualizar el índice de partidas guardadas."
       },
+      "saveCopy": {
+        "sourceInUse": "La versión estable estaba guardando esta carrera en ese momento, así que se ha quedado donde está.",
+        "copyFailed": "No se pudo copiar esta carrera a la carpeta de la versión nightly.",
+        "unreadable": "Este archivo no es una partida que el juego pueda leer."
+      },
       "saveManagerUnavailable": "Los datos guardados no están disponibles temporalmente.",
       "report": {
         "bundleFailed": "No se ha podido escribir el archivo del informe. Comprueba que puedes escribir en la carpeta que has elegido.",
@@ -4749,5 +4754,21 @@
     "body": "Tu última sesión terminó con un fallo. Informar de ello nos ayuda a arreglarlo: verás todo lo que se enviaría antes de que nada salga de tu ordenador.",
     "report": "Informar",
     "notNow": "Ahora no"
+  },
+  "stableSaveCopy": {
+    "title": "¿Traer tus carreras desde la versión estable?",
+    "body": "Esta versión nightly guarda sus partidas aparte de las de la versión estable, así que empieza sin ninguna. Puede copiar estas carreras desde la versión estable para que sigas con ellas aquí. Las partidas de la versión estable se quedan exactamente donde están.",
+    "onceOnly": "Solo se te preguntará esta vez.",
+    "copyableHeading": "Carreras que se copiarán",
+    "newerHeading": "Creadas por una versión más reciente; se quedan donde están",
+    "unreadableHeading": "No se pudieron leer; se quedan donde están",
+    "copy": "Copiar carreras",
+    "decline": "No copiar",
+    "copying": "Copiando…",
+    "doneTitle": "Copia terminada",
+    "copiedHeading": "Copiadas",
+    "failedHeading": "Sin copiar",
+    "failedTitle": "No se pudieron copiar las carreras",
+    "done": "Hecho"
   }
 }

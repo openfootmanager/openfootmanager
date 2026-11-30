@@ -3200,6 +3200,11 @@
         "loadFailed": "Failed to load the save index.",
         "writeFailed": "Failed to update the save index."
       },
+      "saveCopy": {
+        "sourceInUse": "The stable version was in the middle of saving this career, so it was left where it is.",
+        "copyFailed": "This career could not be copied into the nightly build's folder.",
+        "unreadable": "This file is not a save the game can read."
+      },
       "finance": {
         "boardSupportUnavailable": "Emergency board support is only available when cash reserves are under pressure.",
         "boardSupportAlreadyUsed": "The board has already approved emergency support this season.",
@@ -4749,5 +4754,21 @@
     "body": "Your last session ended in a crash. Reporting it helps us fix it — you will see everything that would be sent before anything leaves your computer.",
     "report": "Report it",
     "notNow": "Not now"
+  },
+  "stableSaveCopy": {
+    "title": "Bring your careers over from the stable version?",
+    "body": "This nightly build keeps its saves apart from the stable version's, so it starts with none. It can copy these careers from the stable version so you can carry on with them here. The stable version's own saves stay exactly where they are.",
+    "onceOnly": "You will only be asked this once.",
+    "copyableHeading": "Careers to copy",
+    "newerHeading": "Made by a newer version, left where they are",
+    "unreadableHeading": "Could not be read, left where they are",
+    "copy": "Copy careers",
+    "decline": "Don't copy",
+    "copying": "Copying…",
+    "doneTitle": "Copy finished",
+    "copiedHeading": "Copied",
+    "failedHeading": "Not copied",
+    "failedTitle": "The careers could not be copied",
+    "done": "Done"
   }
 }

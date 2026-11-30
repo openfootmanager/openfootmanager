@@ -34,8 +34,6 @@ describe("stableSaveCopyService", () => {
   it("passes on the backend's error key when the answer fails", async () => {
     mockedInvoke.mockRejectedValueOnce("be.error.saveManagerUnavailable");
 
-    await expect(answerStableSaveCopyOffer(false)).rejects.toBe(
-      "be.error.saveManagerUnavailable",
-    );
+    await expect(answerStableSaveCopyOffer(false)).rejects.toBe("be.error.saveManagerUnavailable");
   });
 });

@@ -3157,6 +3157,11 @@
         "loadFailed": "Der Speicherstandsindex konnte nicht geladen werden.",
         "writeFailed": "Der Speicherstandsindex konnte nicht aktualisiert werden."
       },
+      "saveCopy": {
+        "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt sie, wo sie ist.",
+        "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
+        "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann."
+      },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
       "report": {
         "bundleFailed": "Die Berichtsdatei konnte nicht geschrieben werden. Prüfe, ob du in den gewählten Ordner schreiben darfst.",
@@ -4749,5 +4754,21 @@
     "body": "Deine letzte Sitzung endete mit einem Absturz. Ihn zu melden hilft uns, ihn zu beheben — du siehst alles, was gesendet würde, bevor irgendetwas deinen Rechner verlässt.",
     "report": "Melden",
     "notNow": "Nicht jetzt"
+  },
+  "stableSaveCopy": {
+    "title": "Karrieren aus der stabilen Version übernehmen?",
+    "body": "Diese Nightly-Version speichert getrennt von der stabilen Version und startet daher ohne Spielstände. Sie kann diese Karrieren aus der stabilen Version kopieren, damit du sie hier weiterspielen kannst. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
+    "onceOnly": "Du wirst nur dieses eine Mal gefragt.",
+    "copyableHeading": "Zu kopierende Karrieren",
+    "newerHeading": "Von einer neueren Version erstellt, bleiben, wo sie sind",
+    "unreadableHeading": "Nicht lesbar, bleiben, wo sie sind",
+    "copy": "Karrieren kopieren",
+    "decline": "Nicht kopieren",
+    "copying": "Wird kopiert…",
+    "doneTitle": "Kopieren abgeschlossen",
+    "copiedHeading": "Kopiert",
+    "failedHeading": "Nicht kopiert",
+    "failedTitle": "Die Karrieren konnten nicht kopiert werden",
+    "done": "Fertig"
   }
 }

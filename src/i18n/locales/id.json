@@ -3200,6 +3200,11 @@
         "loadFailed": "Gagal memuat indeks penyimpanan.",
         "writeFailed": "Gagal memperbarui indeks penyimpanan."
       },
+      "saveCopy": {
+        "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
+        "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
+        "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game."
+      },
       "finance": {
         "boardSupportUnavailable": "Dukungan darurat manajemen hanya tersedia ketika cadangan kas sedang tertekan.",
         "boardSupportAlreadyUsed": "Manajemen telah menyetujui dukungan darurat musim ini.",
@@ -4749,5 +4754,21 @@
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
     "notNow": "Nanti saja"
+  },
+  "stableSaveCopy": {
+    "title": "Bawa kariermu dari versi stabil?",
+    "body": "Versi nightly ini menyimpan simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
+    "onceOnly": "Pertanyaan ini hanya muncul sekali.",
+    "copyableHeading": "Karier yang akan disalin",
+    "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
+    "copy": "Salin karier",
+    "decline": "Jangan salin",
+    "copying": "Menyalin…",
+    "doneTitle": "Penyalinan selesai",
+    "copiedHeading": "Tersalin",
+    "failedHeading": "Tidak tersalin",
+    "failedTitle": "Karier tidak dapat disalin",
+    "done": "Selesai"
   }
 }
