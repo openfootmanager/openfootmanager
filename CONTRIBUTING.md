@@ -80,9 +80,8 @@ npm install
 #### Windows
 
 Git for Windows defaults to `core.autocrlf=true`, which checks the tree out with CRLF line endings.
-The repository stores LF, and Biome's formatter and the SQL migration test compare against it, so a
-CRLF checkout fails `npm run format:check` and `cargo test`. Clone with the setting already off, so
-it applies before the first checkout:
+The repository stores LF, and Biome's formatter requires it, so a CRLF checkout fails
+`npm run format:check`. Clone with the setting already off, so it applies before the first checkout:
 
 ```bash
 git clone --config core.autocrlf=false https://github.com/openfootmanager/openfootmanager.git
