@@ -3203,7 +3203,8 @@
       "saveCopy": {
         "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
         "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
-        "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil."
+        "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
+        "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle."
       },
       "finance": {
         "boardSupportUnavailable": "Acil yönetim desteği yalnızca nakit rezervleri baskı altındayken kullanılabilir.",

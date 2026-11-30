@@ -3160,7 +3160,8 @@
       "saveCopy": {
         "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
         "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
-        "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann."
+        "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
+        "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
       "report": {

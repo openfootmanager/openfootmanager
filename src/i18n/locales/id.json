@@ -3203,7 +3203,8 @@
       "saveCopy": {
         "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
         "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
-        "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game."
+        "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
+        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana."
       },
       "finance": {
         "boardSupportUnavailable": "Dukungan darurat manajemen hanya tersedia ketika cadangan kas sedang tertekan.",

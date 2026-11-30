@@ -3203,7 +3203,8 @@
       "saveCopy": {
         "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
         "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
-        "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst."
+        "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
+        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit."
       },
       "finance": {
         "boardSupportUnavailable": "Mimořádná podpora představenstva je k dispozici pouze v případě, že jsou peněžní rezervy pod tlakem.",

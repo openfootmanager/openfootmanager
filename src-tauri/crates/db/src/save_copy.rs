@@ -112,7 +112,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source_saves_dir: &Path) -> Sa
             .collect(),
         ..SaveCopyReport::default()
     };
-    if let Err(error) = manager.load_index_before_adopting() {
+    if let Err(error) = manager.reread_index_before_adopting() {
         report
             .failed
             .extend(plan.copyable.into_iter().map(|save| SaveCopyFailure {

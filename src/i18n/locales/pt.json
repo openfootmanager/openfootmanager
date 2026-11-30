@@ -3160,7 +3160,8 @@
       "saveCopy": {
         "sourceInUse": "A versão estável estava a meio de guardar esta carreira, por isso a carreira ficou onde está.",
         "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
-        "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler."
+        "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler.",
+        "busy": "Outra janela da versão nightly já está a copiar estas carreiras. Deixa-a terminar."
       },
       "saveManagerUnavailable": "Os dados de gravação estão temporariamente indisponíveis.",
       "report": {

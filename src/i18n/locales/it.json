@@ -3160,7 +3160,8 @@
       "saveCopy": {
         "sourceInUse": "La versione stabile stava salvando questa carriera proprio in quel momento, quindi la carriera è stata lasciata dov'è.",
         "copyFailed": "Non è stato possibile copiare questa carriera nella cartella della versione nightly.",
-        "unreadable": "Questo file non è un salvataggio che il gioco possa leggere."
+        "unreadable": "Questo file non è un salvataggio che il gioco possa leggere.",
+        "busy": "Un'altra finestra della versione nightly sta già copiando queste carriere. Lascia che finisca lì."
       },
       "saveManagerUnavailable": "I dati di salvataggio non sono temporaneamente disponibili.",
       "report": {

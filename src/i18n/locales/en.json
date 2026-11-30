@@ -3203,7 +3203,8 @@
       "saveCopy": {
         "sourceInUse": "The stable version was saving this career at the time, so the career was left where it is.",
         "copyFailed": "This career could not be copied into the nightly build's folder.",
-        "unreadable": "This file is not a save the game can read."
+        "unreadable": "This file is not a save the game can read.",
+        "busy": "Another window of the nightly build is already copying these careers. Let it finish there."
       },
       "finance": {
         "boardSupportUnavailable": "Emergency board support is only available when cash reserves are under pressure.",

@@ -89,6 +89,13 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     own_saves: &mut SaveManager,
     copy: bool,
 ) -> Result<SaveCopyReport, String> {
+    if folders.channel != ReleaseChannel::Nightly {
+        return Ok(SaveCopyReport::default());
+    }
+    // Held to the end of this function: plan, copy, publish, index and the recorded answer all
+    // happen with no other nightly window importing. Checked for an answer only once held, so a
+    // window that waited its turn sees the first one's answer.
+    let _import_lock = lock_import(folders)?;
     if !offer_still_open(folders) {
         return Ok(SaveCopyReport::default());
     }
@@ -118,17 +125,26 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     Ok(report)
 }
 
-/// Open the import lock file; the lock is released when the returned file is dropped.
+/// Take the import lock, an OS file lock on `stable-save-copy.lock` in this build's folder. The
+/// save manager's mutex is per process and nothing stops two nightly windows running, so this is
+/// what keeps two imports from interleaving. Released when the returned file is dropped, or by
+/// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
 fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
-    std::fs::create_dir_all(&folders.own)
-        .and_then(|()| {
-            std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .write(true)
-                .open(folders.own.join(LOCK_FILE))
-        })
-        .map_err(|_| BUSY_ERROR.to_string())
+    let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
+    std::fs::create_dir_all(&folders.own).map_err(unavailable)?;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(folders.own.join(LOCK_FILE))
+        .map_err(unavailable)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(lock),
+        Err(std::fs::TryLockError::WouldBlock) => Err(BUSY_ERROR.to_string()),
+        Err(std::fs::TryLockError::Error(_)) => {
+            Err(crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())
+        }
+    }
 }
 
 fn offer_still_open(folders: &DataFolders) -> bool {

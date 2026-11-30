@@ -40,6 +40,18 @@ impl SaveIndexManager {
         Ok(())
     }
 
+    /// Forget what is in memory and read the index again from disk (or rebuild it): another
+    /// process may have written it since this one loaded it.
+    pub fn reload(&mut self) -> Result<(), String> {
+        let (index, index_needs_rebuild) = match load_index(&self.index_path)? {
+            Some(index) => (index, false),
+            None => (SaveIndex::new(), true),
+        };
+        self.index = index;
+        self.index_needs_rebuild = index_needs_rebuild;
+        self.ensure_loaded()
+    }
+
     pub fn list_saves(&self) -> &[SaveEntry] {
         &self.index.saves
     }

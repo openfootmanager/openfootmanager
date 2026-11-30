@@ -60,7 +60,14 @@ open them:
 
 It is a copy. The stable folder is never written: its index is read as plain JSON, each save's
 version comes from the SQLite header bytes, and no SQLite connection is opened on a stable file.
-Only saves are copied, never settings, logs or reports. The player's answer, copied or declined,
+Only saves are copied, never settings, logs or reports.
+
+Two nightly windows can be open at once, and the save manager's lock is per process. So an
+answer to the offer holds an OS file lock, `stable-save-copy.lock` in the nightly's folder, from
+plan to recorded answer. A second window that answers meanwhile is told the copy is busy
+(`be.error.saveCopy.busy`) and does nothing. Under the lock the nightly's index is re-read from
+disk before any copy lands, each copy stages under a unique name created exclusively, and it is
+hard-linked into place, which never replaces a file already there. The player's answer, copied or declined,
 is kept in the nightly's `stable-save-copy.json`, so the offer does not return.
 
 ### 2. Database Schema (per save `.db` file)
