@@ -115,6 +115,41 @@ describe("CrashReportPrompt", () => {
   });
 
   /**
+   * Given a clean last session, an answered prompt, or a backend that cannot say,
+   * when the prompt has nothing more to ask,
+   * then it says so, so the main menu can ask its next question.
+   */
+  it("says when it has nothing more to ask", async () => {
+    crashNotice.mockResolvedValue(null);
+    const cleanSession = vi.fn();
+    render(<CrashReportPrompt onReport={vi.fn()} onSettled={cleanSession} />);
+    await waitFor(() => expect(cleanSession).toHaveBeenCalledTimes(1));
+
+    crashNotice.mockRejectedValue(new Error("no backend"));
+    const noBackend = vi.fn();
+    render(<CrashReportPrompt onReport={vi.fn()} onSettled={noBackend} />);
+    await waitFor(() => expect(noBackend).toHaveBeenCalledTimes(1));
+  });
+
+  /**
+   * Given the prompt is showing,
+   * when the player answers it,
+   * then it says it has nothing more to ask only then, not while it waits for the answer.
+   */
+  it("settles once the player answers", async () => {
+    const onSettled = vi.fn();
+    render(<CrashReportPrompt onReport={vi.fn()} onSettled={onSettled} />);
+    await screen.findByRole("dialog");
+    expect(onSettled).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.notNow" }));
+    });
+
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  /**
    * Given a backend that cannot say whether there was a crash,
    * when the game opens,
    * then no prompt appears and the failure goes to the log.

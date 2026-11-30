@@ -1,0 +1,216 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
+import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
+
+const stableSaveCopyOffer = vi.fn();
+const answerStableSaveCopyOffer = vi.fn();
+const logError = vi.fn();
+
+vi.mock("../../services/stableSaveCopyService", () => ({
+  stableSaveCopyOffer: () => stableSaveCopyOffer(),
+  answerStableSaveCopyOffer: (copy: boolean) => answerStableSaveCopyOffer(copy),
+}));
+vi.mock("../../lib/logger", () => ({
+  logError: (message: string) => logError(message),
+}));
+vi.mock("../../utils/backendI18n", () => ({
+  resolveBackendError: (error: unknown) => `resolved:${String(error)}`,
+}));
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+}));
+
+import { StableSaveCopyPrompt } from "./StableSaveCopyPrompt";
+
+function save(name: string, overrides: Partial<SaveCopyPlan["copyable"][number]> = {}) {
+  return {
+    db_filename: `${name.toLowerCase().replaceAll(" ", "-")}.db`,
+    name,
+    manager_name: "Ada Lovelace",
+    team_name: "London FC",
+    last_played_at: "2026-11-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+const OFFER: SaveCopyPlan = {
+  copyable: [save("Treble Season"), save("Relegation Fight")],
+  newer: [],
+  unreadable: [],
+};
+
+const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
+
+async function openOffer() {
+  render(<StableSaveCopyPrompt />);
+  return screen.findByRole("dialog", { name: "stableSaveCopy.title" });
+}
+
+describe("StableSaveCopyPrompt", () => {
+  beforeEach(() => {
+    stableSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
+    answerStableSaveCopyOffer.mockReset().mockResolvedValue(NOTHING_DONE);
+    logError.mockReset();
+  });
+
+  /**
+   * Given a nightly with no saves and a stable build with two careers it can open,
+   * when the main menu opens,
+   * then a dialog offers to copy them, naming each career with its manager and club.
+   */
+  it("offers to copy the stable build's careers", async () => {
+    const dialog = await openOffer();
+
+    expect(dialog).toHaveTextContent("stableSaveCopy.body");
+    const careers = within(dialog).getByRole("list", { name: "stableSaveCopy.copyableHeading" });
+    const items = within(careers).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Treble Season"),
+      expect.stringContaining("Relegation Fight"),
+    ]);
+    expect(items[0]).toHaveTextContent("Ada Lovelace");
+    expect(items[0]).toHaveTextContent("London FC");
+  });
+
+  /**
+   * Given no offer to make (the stable build, an answered offer, or a nightly with saves),
+   * when the main menu opens,
+   * then no dialog appears.
+   */
+  it("shows nothing when there is no offer", async () => {
+    stableSaveCopyOffer.mockResolvedValue(null);
+    render(<StableSaveCopyPrompt />);
+
+    await waitFor(() => expect(stableSaveCopyOffer).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  /**
+   * Given a stable folder that also holds a career from a newer version and a file that is not
+   * a save,
+   * when the offer opens,
+   * then those two are listed apart, as left where they are.
+   */
+  it("lists saves it will leave behind apart from the ones it will copy", async () => {
+    stableSaveCopyOffer.mockResolvedValue({
+      ...OFFER,
+      newer: [save("From The Future")],
+      unreadable: [save("broken", { manager_name: "", team_name: "" })],
+    });
+
+    const dialog = await openOffer();
+
+    const copyable = within(dialog).getByRole("list", { name: "stableSaveCopy.copyableHeading" });
+    expect(copyable).not.toHaveTextContent("From The Future");
+    const newer = within(dialog).getByRole("list", { name: "stableSaveCopy.newerHeading" });
+    expect(newer).toHaveTextContent("From The Future");
+    const unreadable = within(dialog).getByRole("list", {
+      name: "stableSaveCopy.unreadableHeading",
+    });
+    expect(unreadable).toHaveTextContent("broken");
+  });
+
+  /**
+   * Given the offer on screen,
+   * when the player copies,
+   * then the backend is told yes, and the dialog then lists what was copied and what was not,
+   * with the reason for each failure in words.
+   */
+  it("copies on request and reports each save's outcome", async () => {
+    answerStableSaveCopyOffer.mockResolvedValue({
+      ...NOTHING_DONE,
+      copied: [save("Treble Season")],
+      failed: [{ save: save("Relegation Fight"), error: "be.error.saveCopy.sourceInUse" }],
+    });
+    const dialog = await openOffer();
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    expect(answerStableSaveCopyOffer).toHaveBeenCalledWith(true);
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    const copied = within(done).getByRole("list", { name: "stableSaveCopy.copiedHeading" });
+    expect(copied).toHaveTextContent("Treble Season");
+    const failed = within(done).getByRole("list", { name: "stableSaveCopy.failedHeading" });
+    expect(failed).toHaveTextContent("Relegation Fight");
+    expect(failed).toHaveTextContent("resolved:be.error.saveCopy.sourceInUse");
+
+    fireEvent.click(within(done).getByRole("button", { name: "stableSaveCopy.done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  /**
+   * Given the player pressed Copy,
+   * while the copy runs,
+   * then neither button can be pressed again and the dialog says it is busy.
+   */
+  it("cannot be answered twice while copying", async () => {
+    let finish: (report: SaveCopyReport) => void = () => {};
+    answerStableSaveCopyOffer.mockReturnValue(
+      new Promise<SaveCopyReport>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const dialog = await openOffer();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+
+    expect(dialog).toHaveAttribute("aria-busy", "true");
+    expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copying" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" })).toBeDisabled();
+    await act(async () => finish(NOTHING_DONE));
+    expect(answerStableSaveCopyOffer).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given the offer on screen,
+   * when the player declines,
+   * then the dialog closes and the backend is told no, so it is not asked again.
+   */
+  it("closes and records a refusal", async () => {
+    const dialog = await openOffer();
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" }));
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(answerStableSaveCopyOffer).toHaveBeenCalledWith(false);
+  });
+
+  /**
+   * Given the copy command itself fails,
+   * when the player copies,
+   * then the dialog says so in words and can be closed.
+   */
+  it("explains a copy that could not run", async () => {
+    answerStableSaveCopyOffer.mockRejectedValue("be.error.saveManagerUnavailable");
+    const dialog = await openOffer();
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const failed = await screen.findByRole("dialog", { name: "stableSaveCopy.failedTitle" });
+    expect(failed).toHaveTextContent("resolved:be.error.saveManagerUnavailable");
+    fireEvent.click(within(failed).getByRole("button", { name: "stableSaveCopy.done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  /**
+   * Given a backend that cannot say whether there is an offer,
+   * when the main menu opens,
+   * then nothing appears and the failure goes to the log.
+   */
+  it("stays out of the way when the backend cannot answer", async () => {
+    stableSaveCopyOffer.mockRejectedValue(new Error("no backend"));
+    render(<StableSaveCopyPrompt />);
+
+    await waitFor(() => expect(logError).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

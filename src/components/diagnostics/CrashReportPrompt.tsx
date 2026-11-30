@@ -9,6 +9,8 @@ import { Button, Dialog } from "../ui";
 
 interface CrashReportPromptProps {
   onReport: () => void;
+  /** Called once the prompt has nothing more to ask, so the main menu can ask its next question. */
+  onSettled?: () => void;
 }
 
 /**
