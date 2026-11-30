@@ -228,14 +228,15 @@ pub fn set_slot_position_internal(
     let game = mutate_active_game_for(state, career, |game| {
         apply_slot_position(game, slot_index, position)
     })?;
-    follow_saved_roles_into_the_waiting_match(state, &game);
+    // The slots first: the roles the match takes are judged against the slots it holds.
     follow_saved_slots_into_the_waiting_match(state, &game);
+    follow_saved_roles_into_the_waiting_match(state, &game);
     Ok(game)
 }
 
 /// A moved slot also reaches the match waiting at kick-off. A hand-off the match cannot take is
 /// logged, not reported: the save is done (as for the roles).
-fn follow_saved_slots_into_the_waiting_match(state: &StateManager, game: &Game) {
+pub(crate) fn follow_saved_slots_into_the_waiting_match(state: &StateManager, game: &Game) {
     if let Err(error) =
         crate::application::live_match::follow_saved_slots_before_kick_off(state, game)
     {
