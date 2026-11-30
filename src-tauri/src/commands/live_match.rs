@@ -953,22 +953,30 @@ mod tests {
         assert_eq!(waiting_role(&state, "t1_mid1"), engine::PlayerRole::Mezzala);
     }
 
-    /// Given the user's match waiting at kick-off, its shape changed to 3-5-2 (the saved team still
-    ///       plays 4-4-2), the saved starter of slot 6 with a box-to-box role saved and swapped into
-    ///       match slot 4 (a midfield slot of a 3-5-2, a right-back slot of the saved 4-4-2)
-    /// When the manager moves saved slot 6 to defensive midfield
+    /// Given the user's match waiting at kick-off, saved slot 6 at defensive midfield with an anchor
+    ///       man saved for its starter, who is swapped into match slot 4, and the match's shape
+    ///       changed to 3-5-2 (slot 4 is a midfield slot of a 3-5-2, a right-back slot of the saved
+    ///       4-4-2; the saved team still plays 4-4-2)
+    /// When the manager chooses defensive midfield for saved slot 6 again
     /// Then his saved role stays: the move does not reach a match of another shape, so it is judged
     ///      at the saved slot (which admits it), not at match slot 4 of the saved team's slots.
     #[test]
     fn moving_a_slot_judges_at_the_saved_slot_when_the_waiting_match_has_another_shape() {
         let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
         crate::commands::squad::set_player_role_internal(
             &state,
             ofm_core::state::Career::Active,
             "t1_mid1".to_string(),
-            Some("BoxToBox".to_string()),
+            Some("AnchorMan".to_string()),
         )
-        .expect("a central midfielder may play box to box");
+        .expect("a defensive-midfield slot admits an anchor man");
         swap_in_the_waiting_match(
             &state,
             &[("t1_mid1", "t1_bench_cm"), ("t1_def3", "t1_mid1")],
@@ -991,7 +999,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             before,
-            Some(domain::team::PlayerRole::BoxToBox),
+            Some(domain::team::PlayerRole::AnchorMan),
             "the role is saved before the move"
         );
 
@@ -1006,7 +1014,7 @@ mod tests {
         let saved = state
             .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
             .unwrap();
-        assert_eq!(saved, Some(domain::team::PlayerRole::BoxToBox));
+        assert_eq!(saved, Some(domain::team::PlayerRole::AnchorMan));
     }
 
     /// Given the user's match waiting at kick-off, slots 6 and 7 moved to defensive midfield, an
