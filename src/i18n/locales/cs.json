@@ -3204,7 +3204,8 @@
         "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
         "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
-        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit."
+        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
+        "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
       "finance": {
         "boardSupportUnavailable": "Mimořádná podpora představenstva je k dispozici pouze v případě, že jsou peněžní rezervy pod tlakem.",
@@ -4759,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",
     "body": "Toto noční sestavení ukládá pozice odděleně od stabilní verze, a proto začíná bez uložených pozic. Může tyto kariéry ze stabilní verze zkopírovat, takže v nich můžete pokračovat tady. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
-    "onceOnly": "Tato otázka se zobrazí jen jednou.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Pokud nepůjde nic zkopírovat, zobrazí se znovu při příštím spuštění.",
     "copyableHeading": "Kariéry ke zkopírování",
     "newerHeading": "Vytvořené novější verzí, zůstávají na místě",
     "unreadableHeading": "Nelze přečíst, zůstávají na místě",

@@ -131,13 +131,23 @@ mod tests {
 
     const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";
 
-    /// The `args` input of every tauri-action step in a workflow, as tauri-action receives it.
+    /// The `args` input of every tauri-action step in a workflow, as tauri-action receives it:
+    /// read as YAML, so a comment on the line is not part of it.
     fn tauri_action_args(workflow_yaml: &str) -> Vec<String> {
-        workflow_yaml
-            .lines()
-            .map(str::trim)
-            .filter_map(|line| line.strip_prefix("args: ${{ matrix.args }}"))
-            .map(|rest| format!("${{{{ matrix.args }}}}{rest}"))
+        let workflow: serde_yaml::Value =
+            serde_yaml::from_str(workflow_yaml).expect("the workflow is YAML");
+        let Some(jobs) = workflow.get("jobs").and_then(serde_yaml::Value::as_mapping) else {
+            return Vec::new();
+        };
+        jobs.values()
+            .filter_map(|job| job.get("steps")?.as_sequence())
+            .flatten()
+            .filter(|step| {
+                step.get("uses")
+                    .and_then(serde_yaml::Value::as_str)
+                    .is_some_and(|uses| uses.starts_with("tauri-apps/tauri-action@"))
+            })
+            .filter_map(|step| step.get("with")?.get("args")?.as_str().map(str::to_owned))
             .collect()
     }
 

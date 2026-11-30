@@ -3204,7 +3204,8 @@
         "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
         "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
         "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
-        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana."
+        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana.",
+        "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
       },
       "finance": {
         "boardSupportUnavailable": "Dukungan darurat manajemen hanya tersedia ketika cadangan kas sedang tertekan.",
@@ -4759,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",
     "body": "Versi nightly ini menyimpan data simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
-    "onceOnly": "Pertanyaan ini hanya muncul sekali.",
+    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Jika tidak ada yang bisa disalin, pertanyaan ini muncul lagi lain kali.",
     "copyableHeading": "Karier yang akan disalin",
     "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
     "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",

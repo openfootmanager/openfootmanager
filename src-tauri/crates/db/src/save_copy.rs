@@ -64,6 +64,20 @@ pub struct SaveCopyFailure {
     pub error: String,
 }
 
+impl SaveCopyFailure {
+    /// Refused because a newer build wrote it, which this build will never read: the same
+    /// "newer version" error `load_game` gives, whatever the version numbers in it.
+    pub fn made_by_a_newer_version(&self) -> bool {
+        let newer = crate::save_load_error::SaveLoadError::IncompatibleVersion {
+            save_version: 0,
+            supported: 0,
+        }
+        .i18n_key();
+        let key_of = |key: &str| key.split('?').next().map(str::to_owned);
+        key_of(&self.error) == key_of(&newer)
+    }
+}
+
 /// What a copy did, save by save. One save failing never stops the others.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 pub struct SaveCopyReport {
@@ -141,10 +155,15 @@ fn copy_one(
     source_saves_dir: &Path,
     save: &SaveCopyCandidate,
 ) -> Result<CopyOutcome, String> {
-    // A stable save's file name is its save id, so the same name here is the same save.
+    // A stable save's file name is its save id, so the same name here is the same save. It only
+    // counts as already there once the index lists it: a run that stopped between publishing and
+    // indexing leaves the file unlisted, and that file is indexed now rather than replaced.
     let destination = manager.saves_dir().join(&save.db_filename);
     if destination.exists() {
-        return Ok(CopyOutcome::AlreadyPresent);
+        if manager.lists_save_file(&save.db_filename) {
+            return Ok(CopyOutcome::AlreadyPresent);
+        }
+        return adopt_published(manager, &destination);
     }
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
@@ -165,16 +184,20 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
+    adopt_published(manager, &destination)
+}
 
-    match manager.adopt_save_file(&destination) {
+/// Index a save published into the manager's folder, or remove it when it cannot be listed.
+fn adopt_published(manager: &mut SaveManager, destination: &Path) -> Result<CopyOutcome, String> {
+    match manager.adopt_save_file(destination) {
         Ok(true) => Ok(CopyOutcome::Copied),
         Ok(false) => {
             // Already listed under another file: keep that one, so it is not listed twice.
-            remove_leftover(&destination);
+            remove_leftover(destination);
             Ok(CopyOutcome::AlreadyPresent)
         }
         Err(error) => {
-            remove_leftover(&destination);
+            remove_leftover(destination);
             Err(error)
         }
     }
@@ -245,10 +268,17 @@ fn save_files_in(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
+    // Regular files only: a symlink alias would be offered twice, and its journal looked for
+    // beside the link rather than the save. Text names only: the index records a file name as
+    // text, and a lossy rendering of one name can collide with another file's.
     let mut files: Vec<PathBuf> = entries
         .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         .map(|entry| entry.path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "db"))
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "db")
+                && path.file_name().and_then(|name| name.to_str()).is_some()
+        })
         .collect();
     files.sort();
     files

@@ -46,8 +46,8 @@ Everything under the folder is separate: saves, `settings.json`, logs, reports a
 packages. The separation exists because a save opened in a nightly gains that build's migrations,
 and an older stable build then refuses it (`IncompatibleVersion`).
 
-So that a nightly does not start empty-handed, its main menu offers **once** to copy the stable
-build's saves (`stable_save_copy_offer` / `answer_stable_save_copy_offer`, logic in
+So that a nightly does not start empty-handed, its main menu offers to copy the stable build's
+saves (`stable_save_copy_offer` / `answer_stable_save_copy_offer`, logic in
 `db::save_copy`). The offer is made only when the nightly has no saves of its own and the stable
 folder holds at least one it can open. The rule is that saves move only toward a build that can
 open them:
@@ -57,6 +57,9 @@ open them:
   is.
 - A file that is not an SQLite database is listed as unreadable.
 - A save with a `-journal` or `-wal` file beside it is mid-write, and is reported as not copied.
+- Only regular files with text names are considered: no symlinks, no non-UTF-8 names.
+- Each copy must pass `load_game`'s own checks before it is listed: its save format
+  (`readable_save_format`) and a career that reads back. A copy that fails is removed and reported.
 
 It is a copy. The stable folder is never written: its index is read as plain JSON, each save's
 version comes from the SQLite header bytes, and no SQLite connection is opened on a stable file.
@@ -67,8 +70,15 @@ answer to the offer holds an OS file lock, `stable-save-copy.lock` in the nightl
 plan to recorded answer. A second window that answers meanwhile is told the copy is busy
 (`be.error.saveCopy.busy`) and does nothing. Under the lock the nightly's index is re-read from
 disk before any copy lands, each copy stages under a unique name created exclusively, and it is
-hard-linked into place, which never replaces a file already there. The player's answer, copied or declined,
-is kept in the nightly's `stable-save-copy.json`, so the offer does not return.
+hard-linked into place, which never replaces a file already there. A copy that a stopped run
+published but never indexed is indexed on the next try: a file only counts as already there when
+the index lists it.
+
+The player's answer, copied or declined, is kept in the nightly's `stable-save-copy.json`, and the
+offer does not return once it is there. A decline that cannot be written is reported
+(`be.error.saveCopy.answerNotRecorded`) and the dialog stays open. A copy that brought nothing
+over leaves the offer open for the next launch, unless every save was refused as made by a newer
+version: that could never end differently, so it counts as answered.
 
 ### 2. Database Schema (per save `.db` file)
 

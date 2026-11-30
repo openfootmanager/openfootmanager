@@ -168,6 +168,14 @@ impl SaveManager {
         self.save_index.reload()
     }
 
+    /// Whether the index lists a save stored in this file.
+    pub(crate) fn lists_save_file(&self, db_filename: &str) -> bool {
+        self.save_index
+            .list_saves()
+            .iter()
+            .any(|entry| entry.db_filename == db_filename)
+    }
+
     /// Index a save file that was put into this manager's folder from elsewhere: a copy from
     /// another build's folder (#583). The file is read the way an index rebuild reads it, which
     /// migrates it to this build's schema.
@@ -180,6 +188,10 @@ impl SaveManager {
         // never listed: its schema can match this build's while its format is newer.
         let copied = GameDatabase::open(db_path)?;
         readable_save_format(meta_repo::load_meta(copied.conn())?.as_ref())?;
+        // And the career must read back as load_game reads it: an index rebuild lists a save
+        // whose career fails to read, but a copy would then promise a save that cannot open.
+        GamePersistenceReader::read_game(&copied)
+            .map_err(|_| SaveLoadError::MissingData.i18n_key())?;
         drop(copied);
         let entry = crate::save_index::validate_db_file(db_path)?;
         if let Some(listed) = self.save_index.find(&entry.id) {

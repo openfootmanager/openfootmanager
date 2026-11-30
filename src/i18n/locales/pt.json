@@ -3161,7 +3161,8 @@
         "sourceInUse": "A versão estável estava a meio de guardar esta carreira, por isso a carreira ficou onde está.",
         "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
         "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler.",
-        "busy": "Outra janela da versão nightly já está a copiar estas carreiras. Deixa-a terminar."
+        "busy": "Outra janela da versão nightly já está a copiar estas carreiras. Deixa-a terminar.",
+        "answerNotRecorded": "Não foi possível guardar a tua resposta. Tenta novamente."
       },
       "saveManagerUnavailable": "Os dados de gravação estão temporariamente indisponíveis.",
       "report": {
@@ -4759,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Trazer as tuas carreiras da versão estável?",
     "body": "Esta versão nightly guarda os jogos guardados à parte dos da versão estável, por isso começa sem nenhum. Pode copiar estas carreiras da versão estável para as continuares aqui. Os jogos guardados da versão estável ficam exatamente onde estão.",
-    "onceOnly": "Só vais ver esta pergunta uma vez.",
+    "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Se nada puder ser copiado, ela volta a aparecer da próxima vez.",
     "copyableHeading": "Carreiras a copiar",
     "newerHeading": "Criadas por uma versão mais recente, ficam onde estão",
     "unreadableHeading": "Não foi possível lê-las, ficam onde estão",

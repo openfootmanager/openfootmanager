@@ -3161,7 +3161,8 @@
         "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
         "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
-        "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden."
+        "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
+        "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
       "report": {
@@ -4759,7 +4760,7 @@
   "stableSaveCopy": {
     "title": "Karrieren aus der stabilen Version übernehmen?",
     "body": "Diese Nightly-Version speichert getrennt von der stabilen Version und startet daher ohne Spielstände. Sie kann diese Karrieren aus der stabilen Version kopieren, damit du sie hier weiterspielen kannst. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
-    "onceOnly": "Du wirst nur dieses eine Mal gefragt.",
+    "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht noch einmal gefragt. Kann nichts kopiert werden, fragen wir beim nächsten Start erneut.",
     "copyableHeading": "Zu kopierende Karrieren",
     "newerHeading": "Von einer neueren Version erstellt, bleiben, wo sie sind",
     "unreadableHeading": "Nicht lesbar, bleiben, wo sie sind",
