@@ -164,6 +164,20 @@ fn copy_one(
     }
 }
 
+/// The source's length and modification time, taken before a copy.
+type Fingerprint = Option<(u64, std::time::SystemTime)>;
+
+fn fingerprint(path: &Path) -> Fingerprint {
+    let metadata = fs::metadata(path).ok()?;
+    Some((metadata.len(), metadata.modified().ok()?))
+}
+
+/// Whether the source stayed still while it was copied: no write began, and its length and
+/// modification time are what they were before.
+fn copied_cleanly(_before: Fingerprint, _source: &Path) -> bool {
+    true
+}
+
 fn remove_leftover(path: &Path) {
     if path.exists()
         && let Err(error) = fs::remove_file(path)
@@ -485,6 +499,79 @@ mod tests {
         assert_eq!(report.copied.len(), 1);
         assert_eq!(snapshot(stable.path()), before);
         assert!(!stable.path().join("save_index.json").exists());
+    }
+
+    /// Given a save the nightly already lists under another file name,
+    /// when the stable saves are copied,
+    /// then it is reported as already present, not copied, and no second file of it is left in
+    /// the nightly's folder for a later index rebuild to list twice.
+    #[test]
+    fn copy_skips_a_save_already_listed_under_another_file_name() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Renamed"]);
+        fs::copy(
+            stable.path().join(&files[0]),
+            nightly.path().join("renamed.db"),
+        )
+        .unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty(), "{:?}", report.copied);
+        assert_eq!(names(&report.already_present), vec!["Renamed"]);
+        assert!(!nightly.path().join(&files[0]).exists());
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+    }
+
+    /// Given a source save copied while nothing touched it,
+    /// when the copy is checked against the source,
+    /// then it counts as a clean copy.
+    #[test]
+    fn a_source_left_alone_is_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let before = fingerprint(&path);
+
+        assert!(copied_cleanly(before, &path));
+    }
+
+    /// Given the stable build writing to a save while it is copied (its length changes),
+    /// when the copy is checked against the source,
+    /// then it is not a clean copy, so it is not kept.
+    #[test]
+    fn a_source_written_during_the_copy_is_not_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let before = fingerprint(&path);
+
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE written_meanwhile (x); INSERT INTO written_meanwhile VALUES (1);",
+        )
+        .unwrap();
+        drop(conn);
+
+        assert!(!copied_cleanly(before, &path));
+    }
+
+    /// Given the stable build starting a write while a save is copied (its journal appears),
+    /// when the copy is checked against the source,
+    /// then it is not a clean copy.
+    #[test]
+    fn a_source_whose_write_began_during_the_copy_is_not_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let before = fingerprint(&path);
+
+        fs::write(source.path().join("career.db-journal"), b"").unwrap();
+
+        assert!(!copied_cleanly(before, &path));
     }
 
     /// Given a stable folder with a good save, a database that holds no career, a save with a

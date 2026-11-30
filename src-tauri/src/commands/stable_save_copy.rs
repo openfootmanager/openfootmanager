@@ -344,6 +344,29 @@ mod tests {
         assert!(own.load_saves().unwrap().is_empty());
     }
 
+    /// Given the offer on screen and a stable build in the middle of writing the only career,
+    /// when the player accepts and nothing can be copied,
+    /// then the answer is not recorded, so the next launch offers the career again.
+    #[test]
+    fn a_copy_that_copied_nothing_is_offered_again() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.folders.stable_saves();
+        let id = save_career(&stable_saves, "Mid Write");
+        std::fs::write(stable_saves.join(format!("{id}.db-journal")), b"").unwrap();
+        let mut own = own_saves(&machine.folders);
+
+        let report =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(recorded_answer(&machine.folders), None);
+        std::fs::remove_file(stable_saves.join(format!("{id}.db-journal"))).unwrap();
+        let mut restarted = own_saves(&machine.folders);
+        let offer = stable_save_copy_offer_internal(&machine.folders, &mut restarted).unwrap();
+        assert!(offer.is_some());
+    }
+
     /// Given the stable build,
     /// when an answer arrives anyway,
     /// then it copies nothing and records nothing.
