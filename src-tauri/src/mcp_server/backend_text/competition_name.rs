@@ -325,7 +325,7 @@ mod tests {
     /// Then the year is the season, 0 for a blank one (as `Number("")`), and nothing for none
     #[test]
     fn a_name_that_reads_the_year_takes_it_from_the_season() {
-        let key = "hallOfFameWorld.worldCupEdition";
+        let key = "tournaments.competitions.worldCup";
 
         assert_eq!(
             competition_named(key, &[("competitionSeason", "2026")]),

@@ -53,7 +53,8 @@ export const NAMES_CASES: GoldenCase[] = [
       subject_key: "be.msg.promotion.subject",
       body_key: "be.msg.promotion.body",
       i18n_params: {
-        division: "Germany Second Division",
+        // Deliberately stale: the name comes out of the key, never the stored text.
+        division: "Stale Stored Division",
         season: "2027",
         divisionKey: "tournaments.competitions.secondDivision",
         divisionSeason: "2027",
@@ -168,7 +169,8 @@ export const NAMES_CASES: GoldenCase[] = [
         away: "South",
         homeGoals: "3",
         awayGoals: "2",
-        competition: "Germany Cup",
+        // Deliberately stale: the name comes out of the key, never the stored text.
+        competition: "Stale Stored Cup",
         competitionKey: "tournaments.competitions.nationalCup",
         competitionCountry: "DE",
         competitionSeason: "2026",
@@ -198,9 +200,8 @@ export const NAMES_CASES: GoldenCase[] = [
       },
     },
   },
-  // No competition name in the locale file reads the season yet, so these use the one template that
-  // has a year in it (`hallOfFameWorld.worldCupEdition`) as the name key: what the season text
-  // makes of a number, of nothing written, and of no season at all.
+  // `tournaments.competitions.worldCup` ("{{year}} World Cup") reads the season, so these are what
+  // the season text makes of a number, of nothing written, and of no season at all.
   ...[
     ["a season", "2026"],
     ["a blank season", ""],
@@ -219,7 +220,7 @@ export const NAMES_CASES: GoldenCase[] = [
         homeGoals: "0",
         awayGoals: "0",
         competition: "Stored Cup",
-        competitionKey: "hallOfFameWorld.worldCupEdition",
+        competitionKey: "tournaments.competitions.worldCup",
         ...(season === undefined ? {} : { competitionSeason: season }),
         scorers: "",
         scorersSection: "",
