@@ -8,8 +8,8 @@ import SquadTab from "./SquadTab";
 /**
  * The filters a roster is given by its owner (the dashboard keeps them, so that a visit to a
  * player's profile and back does not clear them). Its own file, so that `SquadTab.test.tsx`, which is
- * already over the size ceiling, does not grow; the setup here is the small part of that file's the
- * test needs.
+ * already over the size ceiling, does not grow; the setup here is the small part of that file's
+ * setup which the test needs.
  */
 
 // The backend's answers, stood in for by the shared canned hooks, as in SquadTab.test.tsx.
