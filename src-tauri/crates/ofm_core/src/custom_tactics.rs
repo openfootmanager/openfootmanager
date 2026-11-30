@@ -968,6 +968,32 @@ mod whole_tactic_tests {
         assert!(tactic_differences(&game, "away").unwrap().formation);
     }
 
+    /// Given a tactic saved with slot 6 moved to defensive midfield and an anchor man there, and the
+    ///       team since put back to a central midfielder with the role gone
+    /// When the tactic is applied
+    /// Then the moved slot and the anchor man both come back: the role is judged against the
+    ///      tactic's own slot, which the team's current slots (central midfield) would refuse.
+    #[test]
+    fn applying_a_tactic_restores_a_moved_slot_and_the_role_only_it_admits() {
+        let mut game = game();
+        set_up(&mut game);
+        team(&mut game).slot_positions = moved_slot_six();
+        team(&mut game)
+            .player_roles
+            .insert("s6".into(), PlayerRole::AnchorMan);
+        save_current_tactic(&mut game, &draft("holding", "Holding")).unwrap();
+        team(&mut game).slot_positions.clear();
+        team(&mut game).player_roles.remove("s6");
+
+        apply_custom_tactic(&mut game, "holding").unwrap();
+
+        assert_eq!(game.teams[0].slot_positions, moved_slot_six());
+        assert_eq!(
+            game.teams[0].player_roles.get("s6"),
+            Some(&PlayerRole::AnchorMan)
+        );
+    }
+
     /// Given a club that moved the slot of "s6" in its 4-4-2 to defensive midfield and saved a
     ///       tactic with an anchor man there, and then lost the role
     /// When the same tactic (same formation) is applied again

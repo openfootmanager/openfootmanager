@@ -688,6 +688,230 @@ mod tests {
         game
     }
 
+    /// The user's 4-4-2 for the waiting-match tests: team1's squad made natural players of the
+    /// formation's own positions, saved in slot order (slot 6 is "t1_mid1", a centre midfielder),
+    /// its match waiting at kick-off in the state, as the screen holds it.
+    fn waiting_match_of_a_natural_442() -> StateManager {
+        let mut game = make_game_with_round();
+        let naturals = [
+            ("t1_gk", Position::Goalkeeper),
+            ("t1_def0", Position::LeftBack),
+            ("t1_def1", Position::CenterBack),
+            ("t1_def2", Position::CenterBack),
+            ("t1_def3", Position::RightBack),
+            ("t1_mid0", Position::LeftMidfielder),
+            ("t1_mid1", Position::CentralMidfielder),
+            ("t1_mid2", Position::CentralMidfielder),
+            ("t1_mid3", Position::RightMidfielder),
+            ("t1_fwd0", Position::Striker),
+            ("t1_fwd1", Position::Striker),
+        ];
+        for (id, natural) in &naturals {
+            let player = game.players.iter_mut().find(|p| p.id == *id).unwrap();
+            player.position = natural.to_group_position();
+            player.natural_position = natural.clone();
+        }
+        let team = game.teams.iter_mut().find(|t| t.id == "team1").unwrap();
+        team.formation = "4-4-2".to_string();
+        team.starting_xi_ids = naturals.iter().map(|(id, _)| id.to_string()).collect();
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, false).unwrap();
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        state
+    }
+
+    /// The midfield familiarity the waiting match carries for `player_id`.
+    fn waiting_midfield_familiarity(state: &StateManager, player_id: &str) -> f64 {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .map(|player| player.line_familiarity[2])
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    /// The role the waiting match plays `player_id` at.
+    fn waiting_role(state: &StateManager, player_id: &str) -> engine::PlayerRole {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .map(|player| player.role)
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    /// A centre midfielder playing defensive midfield "can play" it.
+    const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+
+    /// Given the user's match waiting at kick-off
+    /// When the manager moves the slot of a centre midfielder to defensive midfield through the
+    ///      command, and then gives him an anchor man's role
+    /// Then the saved team has the moved slot, the waiting match carries his "can play" familiarity
+    ///      there, and it takes the anchor man role only the moved slot admits.
+    #[test]
+    fn moving_a_slot_reaches_the_waiting_match_through_the_command() {
+        let state = waiting_match_of_a_natural_442();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .expect("the slot moves");
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("the moved slot admits the role");
+
+        let saved = state
+            .get_game(|game| ofm_core::player_rating::team_slots(&game.teams[0])[6].clone())
+            .unwrap();
+        assert_eq!(saved, Position::DefensiveMidfielder);
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, a tactic saved with slot 6 unmoved, and the slot
+    ///       since moved to defensive midfield
+    /// When the saved tactic is applied
+    /// Then the move is gone from the team and from the waiting match: it is back at "natural".
+    #[test]
+    fn applying_a_tactic_that_clears_a_move_reaches_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        let draft = domain::custom_tactic::CustomTactic {
+            id: "plain".to_string(),
+            name: "Plain".to_string(),
+            description: String::new(),
+            formation: "4-4-2".to_string(),
+            play_style: "Balanced".to_string(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &draft,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "plain",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+
+        let moved = state
+            .get_game(|game| game.teams[0].slot_positions.clone())
+            .unwrap();
+        assert!(moved.is_empty());
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+    }
+
+    /// Given the user's match waiting at kick-off, a tactic saved with slot 6 moved to defensive
+    ///       midfield and an anchor man there, and the slot since moved back
+    /// When the saved tactic is applied
+    /// Then the move and the anchor man come back, in the team and in the waiting match: the match
+    ///      takes the slot first, so the role only that slot admits is taken.
+    #[test]
+    fn applying_a_tactic_that_restores_a_move_reaches_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .unwrap();
+        let draft = domain::custom_tactic::CustomTactic {
+            id: "holding".to_string(),
+            name: "Holding".to_string(),
+            description: String::new(),
+            formation: "4-4-2".to_string(),
+            play_style: "Balanced".to_string(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &draft,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "CentralMidfielder",
+        )
+        .unwrap();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::Standard
+        );
+
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "holding",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+
+        let (slot, role) = state
+            .get_game(|game| {
+                (
+                    ofm_core::player_rating::team_slots(&game.teams[0])[6].clone(),
+                    game.teams[0].player_roles.get("t1_mid1").cloned(),
+                )
+            })
+            .unwrap();
+        assert_eq!(slot, Position::DefensiveMidfielder);
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
     fn delta_for(results: &[serde_json::Value], player_id: &str) -> i64 {
         results
             .iter()
