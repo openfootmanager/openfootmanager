@@ -46,13 +46,50 @@ pub const SLOT_OUT_OF_RANGE_ERROR: &str = "be.error.slotOutOfRange";
 /// The error for a position in another line than the slot's own.
 pub const SLOT_POSITION_OTHER_LINE_ERROR: &str = "be.error.slotPositionOtherLine";
 
-/// Moves slot `slot_index` of `team`'s formation to `position`, within its line.
+/// Moves slot `slot_index` of `team`'s formation to `position`, within its line: the one rule for a
+/// manager moving a slot (a centre midfielder asked to play as a defensive midfielder), whoever asks.
+///
+/// The slot must exist in the formation and `position` must be one of its own line, else nothing is
+/// stored and the error is a translation key. The list stored is the whole one, one position per slot;
+/// it is empty again when no slot differs from the formation's own. The roles a moved slot no longer
+/// admits are the caller's to reconcile.
 pub fn set_slot_position(
-    _team: &mut domain::team::Team,
-    _slot_index: usize,
-    _position: Position,
+    team: &mut domain::team::Team,
+    slot_index: usize,
+    position: Position,
 ) -> Result<(), String> {
+    let own = formation_slots(&team.formation);
+    let Some(own_slot) = own.get(slot_index) else {
+        return Err(SLOT_OUT_OF_RANGE_ERROR.to_string());
+    };
+    if own_slot.to_group_position() != position.to_group_position() {
+        return Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string());
+    }
+    let mut slots = team_slots(team);
+    slots[slot_index] = position;
+    team.slot_positions = moved_slots_of(&team.formation, slots);
     Ok(())
+}
+
+/// The slots of `formation` with the moves in `moves` (a saved tactic's list): the formation's own
+/// where the list is not one per slot, and a stray slot keeps its own, as for a team's.
+pub fn slots_with_moves(formation: &str, moves: &[Position]) -> Vec<Position> {
+    slots_with_overrides(formation_slots(formation), moves)
+}
+
+/// What a team stores for `formation` played with `moves`: the slots it fields when any is moved,
+/// else an empty list (no slot is moved). A list that is not one per slot, or whose every entry is
+/// the formation's own, is none.
+pub fn normalized_slot_positions(formation: &str, moves: &[Position]) -> Vec<Position> {
+    moved_slots_of(formation, slots_with_moves(formation, moves))
+}
+
+fn moved_slots_of(formation: &str, slots: Vec<Position>) -> Vec<Position> {
+    if slots == formation_slots(formation) {
+        Vec::new()
+    } else {
+        slots
+    }
 }
 
 /// The slots of `formation` as `team` fields them when it plays that formation, else as the

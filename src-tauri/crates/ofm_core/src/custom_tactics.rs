@@ -13,7 +13,10 @@ use domain::team::{MatchRoles, PlayStyle, Team};
 
 use crate::game::Game;
 use crate::match_day_eligibility::{match_day_eligible_players, validate_starting_xi};
-use crate::player_rating::{parse_formation, positional_fit_for_assignment, team_slots_for};
+use crate::player_rating::{
+    normalized_slot_positions, parse_formation, positional_fit_for_assignment, slots_with_moves,
+    team_slots_for,
+};
 
 pub const NAME_REQUIRED_ERROR: &str = "be.error.customTactic.nameRequired";
 pub const INVALID_FORMATION_ERROR: &str = "be.error.customTactic.invalidFormation";
@@ -123,7 +126,7 @@ fn current_tactic(game: &Game, draft: &CustomTactic) -> Result<CustomTactic, Str
             instructions: team.tactics_phase.clone(),
             slots,
             match_roles: team.match_roles.clone(),
-            slot_positions: Vec::new(),
+            slot_positions: team.slot_positions.clone(),
         }),
         ..draft.clone()
     })
@@ -166,10 +169,13 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         .filter(|player| player.team_id.as_deref() == Some(team_id.as_str()))
         .map(|player| player.id.clone())
         .collect();
-    // The slots the team will field in the tactic's formation: where it is the formation the team
-    // already plays, with the slots the manager moved (a role saved for a moved slot is valid there);
-    // another formation is its own, as `change_formation` below clears the moves.
-    let positions = team_slots_for(Some(team), &tactic.formation);
+    // The slots the team will field in the tactic's formation: a tactic that holds its contents
+    // brings its own moved slots (a role saved for a moved slot is valid there), one that does not
+    // leaves the team's, which `change_formation` below clears for another shape.
+    let positions = match &tactic.contents {
+        Some(contents) => slots_with_moves(&tactic.formation, &contents.slot_positions),
+        None => team_slots_for(Some(team), &tactic.formation),
+    };
     // Who can play is the match-day pool, not the whole club: an injured or suspended saved starter
     // gives his slot up as a sold one does. The eleven is only written if the club may field it
     // (the same check every saved lineup passes); otherwise the current one stays (review, #1234).
@@ -200,6 +206,7 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         return Ok(Vec::new());
     };
     team.tactics_phase = contents.instructions;
+    team.slot_positions = normalized_slot_positions(&tactic.formation, &contents.slot_positions);
     let restored_roles = if let Some(lineup) = lineup {
         restore_eleven_and_roles(team, &contents.slots, lineup, &positions)
     } else {
@@ -292,6 +299,8 @@ pub fn tactic_differences(game: &Game, id: &str) -> Result<TacticDifferences, St
     let (Some(held), Some(current)) = (&saved.contents, &now.contents) else {
         return Ok(differences);
     };
+    // A moved slot is part of the shape.
+    differences.formation |= held.slot_positions != current.slot_positions;
     differences.instructions = held.instructions != current.instructions;
     differences.eleven = held
         .slots

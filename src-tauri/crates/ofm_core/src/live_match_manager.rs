@@ -538,8 +538,27 @@ impl LiveMatchSession {
     }
 
     /// The slots the user's team has saved, handed to the match waiting at kick-off: a slot the
-    /// manager moved after the match was built.
-    pub fn follow_saved_slots_before_kick_off(&mut self, _game: &Game) -> Result<(), String> {
+    /// manager moved after the match was built. Taken only while the match still plays the formation
+    /// the team has (a shape changed in the match is the match's own); the roles the moved slots
+    /// admit and the familiarity each starter carries in his slot follow, as for a change of shape.
+    pub fn follow_saved_slots_before_kick_off(&mut self, game: &Game) -> Result<(), String> {
+        let Some((side, team)) = self.user_team_before_kick_off(game) else {
+            return Ok(());
+        };
+        if self.match_state.team(side).formation != team.formation {
+            return Ok(());
+        }
+        let held = SideSlots {
+            slots: team_slots_for(Some(team), &team.formation),
+            formation: team.formation.clone(),
+        };
+        match side {
+            Side::Home => self.home_slots = held,
+            Side::Away => self.away_slots = held,
+        }
+        self.sync_slot_roles(side);
+        self.normalize_formation_roles(side);
+        self.refit_formation_change(side);
         Ok(())
     }
 

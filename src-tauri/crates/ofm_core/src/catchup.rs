@@ -9,7 +9,7 @@ use crate::game::Game;
 use crate::turn::matchday_lookups::MatchdayLookups;
 use chrono::{DateTime, NaiveDate, Utc};
 use domain::league::{CompetitionType, FixtureStatus, League, MatchResult};
-use domain::player::Player;
+use domain::player::{Player, Position};
 use rand::Rng;
 use std::collections::{HashMap, HashSet};
 
@@ -73,7 +73,7 @@ fn squad_strength(
     lookups: Option<&MatchdayLookups>,
 ) -> f64 {
     let selection = crate::turn::squad::match_day_selection(game, club_id, squad, lookups);
-    eleven_strength(&selection.formation, &selection.eleven)
+    eleven_strength(&selection.slots, &selection.eleven)
 }
 
 /// `club_id`'s strength in `strengths` (as [`club_strengths`] finds them); neutral for a club
@@ -82,12 +82,12 @@ pub(crate) fn strength_in(strengths: &HashMap<String, f64>, club_id: &str) -> f6
     strengths.get(club_id).copied().unwrap_or(NEUTRAL_STRENGTH)
 }
 
-/// The mean rating of `eleven`, entry `i` in slot `i` of `formation`; neutral for an empty one.
-fn eleven_strength(formation: &str, eleven: &[&Player]) -> f64 {
+/// The mean rating of `eleven`, entry `i` in slot `i` of `slots` (the club's own, a moved slot as
+/// the manager moved it); neutral for an empty one.
+fn eleven_strength(slots: &[Position], eleven: &[&Player]) -> f64 {
     if eleven.is_empty() {
         return NEUTRAL_STRENGTH;
     }
-    let slots = crate::player_rating::formation_slots(formation);
     let total: f64 = eleven
         .iter()
         .enumerate()
@@ -1440,7 +1440,7 @@ mod club_strength_tests {
         let selection = crate::turn::squad::match_day_selection(game, club_id, &players, None);
         (
             selection.eleven.len(),
-            eleven_strength(&selection.formation, &selection.eleven),
+            eleven_strength(&selection.slots, &selection.eleven),
         )
     }
 

@@ -320,7 +320,7 @@ fn select_starting_xi_falls_back_when_fewer_players_than_slots() {
     let refs: Vec<&Player> = squad.iter().collect();
     let saved: Vec<String> = (0..9).map(|i| format!("p{i}")).collect();
 
-    let xi = select_starting_xi(&saved, &refs, "4-4-2");
+    let xi = select_starting_xi(&saved, &refs, &formation_slots("4-4-2"));
 
     // Every available player fielded once, with no slot-misaligning gaps.
     assert_eq!(xi.len(), 9);

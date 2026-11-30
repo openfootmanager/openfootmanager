@@ -9,6 +9,9 @@ use ofm_core::training::SquadFitness;
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
 
+/// The error for a word that names no position.
+const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
+
 fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
     match squad_role {
         "Senior" => Some(domain::player::SquadRole::Senior),
@@ -38,12 +41,17 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Moves one slot of the user's formation to another position of its line.
-fn apply_slot_position(
-    _game: &mut Game,
-    _slot_index: usize,
-    _position: &str,
-) -> Result<(), String> {
+/// Moves one slot of the user's formation to another position of its line, and drops the roles
+/// the moved slot no longer admits. `position` is a position's name ("DefensiveMidfielder").
+fn apply_slot_position(game: &mut Game, slot_index: usize, position: &str) -> Result<(), String> {
+    let position: domain::player::Position =
+        serde_json::from_value(serde_json::Value::String(position.to_string()))
+            .map_err(|_| SLOT_POSITION_UNKNOWN_ERROR.to_string())?;
+    let team_id = user_team_id(game)?;
+    ofm_core::player_rating::set_slot_position(user_team_mut(game)?, slot_index, position)?;
+
+    reconcile_player_roles(game, &team_id);
+
     Ok(())
 }
 
@@ -204,6 +212,46 @@ pub fn set_starting_xi_internal(
     })?;
     follow_saved_roles_into_the_waiting_match(state, &game);
     Ok(game)
+}
+
+/// Moves one slot of the user's formation to another position of its line (a centre midfielder
+/// asked to play as a defensive midfielder). The manager's own saved team: a match waiting at
+/// kick-off follows, with its roles and each starter's familiarity.
+pub fn set_slot_position_internal(
+    state: &StateManager,
+    career: Career,
+    slot_index: usize,
+    position: &str,
+) -> Result<Game, String> {
+    // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
+    let _operation = crate::application::live_session::operation();
+    let game = mutate_active_game_for(state, career, |game| {
+        apply_slot_position(game, slot_index, position)
+    })?;
+    follow_saved_roles_into_the_waiting_match(state, &game);
+    follow_saved_slots_into_the_waiting_match(state, &game);
+    Ok(game)
+}
+
+/// A moved slot also reaches the match waiting at kick-off. A hand-off the match cannot take is
+/// logged, not reported: the save is done (as for the roles).
+fn follow_saved_slots_into_the_waiting_match(state: &StateManager, game: &Game) {
+    if let Err(error) =
+        crate::application::live_match::follow_saved_slots_before_kick_off(state, game)
+    {
+        log::warn!("[cmd] the waiting match did not take the moved slot: {error}");
+    }
+}
+
+#[tauri::command]
+pub fn set_slot_position(
+    state: State<'_, Arc<StateManager>>,
+    slot_index: usize,
+    position: String,
+    career_token: u64,
+) -> Result<Game, String> {
+    info!("[cmd] set_slot_position: {slot_index} {position}");
+    set_slot_position_internal(&state, Career::Token(career_token), slot_index, &position)
 }
 
 #[tauri::command]

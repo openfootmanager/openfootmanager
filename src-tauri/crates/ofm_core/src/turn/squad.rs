@@ -63,7 +63,7 @@ pub(crate) fn build_team_with_bench_from(
 
     let selection = match_day_selection(game, team_id, club, lookups);
     let formation = selection.formation;
-    let slots = team_slots_for(team, &formation);
+    let slots = selection.slots;
     let starting_xi = selection
         .eleven
         .into_iter()
@@ -95,6 +95,10 @@ pub(crate) struct MatchDaySelection<'a> {
     /// The formation the eleven lines up in: the club's own, or 4-4-2 for a club with none. The one
     /// default every reader of the selection shares.
     pub(crate) formation: String,
+    /// The slots the eleven lines up in, entry `i` for slot `i`: the formation's own, each moved
+    /// where the club's manager moved it (`team_slots_for`). The one list the pick, the strength
+    /// and the kick-off read.
+    pub(crate) slots: Vec<DomainPosition>,
     pub(crate) eleven: Vec<&'a domain::player::Player>,
     pub(crate) bench: Vec<&'a domain::player::Player>,
 }
@@ -108,6 +112,7 @@ pub(crate) fn match_day_selection<'a>(
 ) -> MatchDaySelection<'a> {
     let team = game.teams.iter().find(|t| t.id == team_id);
     let formation = team.map_or("4-4-2", |t| t.formation.as_str());
+    let slots = team_slots_for(team, formation);
     let saved_xi_ids = team.map_or(&[] as &[String], |t| t.starting_xi_ids.as_slice());
     let eligible = crate::match_day_eligibility::eligible_among(club);
     let available_players: Vec<_> = eligible
@@ -122,7 +127,7 @@ pub(crate) fn match_day_selection<'a>(
     // so the human's early-career auto-built XI stays reputation-independent.
     let is_user_team = game.manager.team_id.as_deref() == Some(team_id);
     let mut eleven = if is_user_team {
-        select_starting_xi(saved_xi_ids, &available_players, formation)
+        select_starting_xi(saved_xi_ids, &available_players, &slots)
     } else {
         let quality = team_management_quality(game, team);
         // The same club must name the same side however often this is called for
@@ -137,7 +142,7 @@ pub(crate) fn match_day_selection<'a>(
     };
     // Both select_starting_xi and ai_select_starting_xi return a slot-aligned XI
     // (entry i plays formation slot i), so the list index is the deployed slot.
-    fill_from_the_treatment_room(&eligible, &formation_slots(formation), &mut eleven);
+    fill_from_the_treatment_room(&eligible, &slots, &mut eleven);
     let used_ids: HashSet<&str> = eleven.iter().map(|player| player.id.as_str()).collect();
     let mut bench: Vec<&domain::player::Player> = available_players
         .into_iter()
@@ -150,6 +155,7 @@ pub(crate) fn match_day_selection<'a>(
     });
     MatchDaySelection {
         formation: formation.to_string(),
+        slots,
         eleven,
         bench,
     }
@@ -317,7 +323,7 @@ fn reseat_by_position(
 fn select_starting_xi<'a>(
     saved_xi_ids: &[String],
     available_players: &[&'a domain::player::Player],
-    formation: &str,
+    slots: &[DomainPosition],
 ) -> Vec<&'a domain::player::Player> {
     let players_by_id: HashMap<&str, &domain::player::Player> = available_players
         .iter()
@@ -333,10 +339,9 @@ fn select_starting_xi<'a>(
 
     // Too few of the saved XI remain valid — rebuild a fresh, slot-aligned XI.
     if valid_saved < 8 {
-        return auto_select_starting_xi(available_players, formation);
+        return auto_select_starting_xi(available_players, slots);
     }
 
-    let slots = formation_slots(formation);
     let slot_count = slots.len().min(11);
     let mut chosen: Vec<Option<&domain::player::Player>> = vec![None; slot_count];
     let mut used_ids: HashSet<String> = HashSet::new();
@@ -383,7 +388,7 @@ fn select_starting_xi<'a>(
     // gap would shift later starters into earlier slots and break the caller's
     // index->slot mapping.
     if chosen.iter().any(Option::is_none) {
-        return auto_select_starting_xi(available_players, formation);
+        return auto_select_starting_xi(available_players, slots);
     }
 
     chosen.into_iter().map(Option::unwrap).collect()
@@ -404,9 +409,8 @@ fn compare_goalkeeper_fit(
 
 fn auto_select_starting_xi<'a>(
     available_players: &[&'a domain::player::Player],
-    formation: &str,
+    slots: &[DomainPosition],
 ) -> Vec<&'a domain::player::Player> {
-    let slots = formation_slots(formation);
     let mut used_ids = HashSet::new();
     let mut starting_xi = Vec::with_capacity(11);
 
