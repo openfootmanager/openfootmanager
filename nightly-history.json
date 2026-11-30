@@ -1,7 +1,341 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T12:56:06.272Z",
+  "updatedAt": "2026-11-30T17:47:43.131Z",
   "builds": [
+    {
+      "schemaVersion": 1,
+      "product": "Openfoot Manager",
+      "repository": "openfootmanager/openfootmanager",
+      "tag": "nightly-20261130-60de8da",
+      "version": "0.3.0-nightly.20261130+60de8da",
+      "commit": "60de8da26e2ff6e61b994e5e815fd1eae80f9517",
+      "prerelease": true,
+      "publishedAt": "2026-11-30T17:47:13Z",
+      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261130+60de8da",
+      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261130-60de8da",
+      "assets": [
+        {
+          "id": 813703509,
+          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
+          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
+          "size": 89889288,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_aarch64.AppImage",
+          "sha256": "0747ab5260cdc4afc7b83c115a4179fac8b4cb473fe953b9b385fd3776ce2c0f",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 813703385,
+          "name": "Openfoot.Manager_0.3.0_arm64.deb",
+          "label": "Openfoot Manager_0.3.0_arm64.deb",
+          "size": 14401094,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_arm64.deb",
+          "sha256": "fe86346a09e095cea619b54eaee9c3360dd6164b8e336abe401c31cb24890a9c",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 813703455,
+          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
+          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
+          "size": 14399952,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager-0.3.0-1.aarch64.rpm",
+          "sha256": "7cd5c3c1abb9195e4adc4c51cdded616e14c5ddac4efff9199c736dcba189ca1",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 813693013,
+          "name": "Openfoot.Manager_0.3.0_amd64.AppImage",
+          "label": "Openfoot Manager_0.3.0_amd64.AppImage",
+          "size": 92441080,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_amd64.AppImage",
+          "sha256": "fa75e1e475a05c597f3f82af95cd6efe8148394de66d12902acf3daf11ac9b67",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 813692875,
+          "name": "Openfoot.Manager_0.3.0_amd64.deb",
+          "label": "Openfoot Manager_0.3.0_amd64.deb",
+          "size": 15029028,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_amd64.deb",
+          "sha256": "10982f1eb23de4be7e514840bb18e81e9391e71b5fb9b20d584d65f9f3ef937b",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 813692967,
+          "name": "Openfoot.Manager-0.3.0-1.x86_64.rpm",
+          "label": "Openfoot Manager-0.3.0-1.x86_64.rpm",
+          "size": 15028957,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager-0.3.0-1.x86_64.rpm",
+          "sha256": "b493011bfe0ff5690db4921c0b2b0ee56cdcd471a4999bb98eebb4d77c43afca",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 813713643,
+          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
+          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
+          "size": 13231310,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_aarch64.dmg",
+          "sha256": "e2da2d3ef8ab22948e2ac94627877734893fe408a4f0e086cf2448de37aebccb",
+          "platform": "macos",
+          "arch": "arm64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 813766348,
+          "name": "Openfoot.Manager_0.3.0_x64.dmg",
+          "label": "Openfoot Manager_0.3.0_x64.dmg",
+          "size": 14471896,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_x64.dmg",
+          "sha256": "4a5f404bed0ff639f34ee7092acbc0cb78f752e79169b398ec857fd8f90ea4ed",
+          "platform": "macos",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 813725899,
+          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
+          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
+          "size": 14098432,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_x64_en-US.msi",
+          "sha256": "9c900a5aeea71ba696eb9597150f8be2449b9a42656b7a9ada2c6b354af4baf7",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".msi"
+        },
+        {
+          "id": 813726014,
+          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
+          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
+          "size": 10619851,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/Openfoot.Manager_0.3.0_x64-setup.exe",
+          "sha256": "d2c4f5a73d62f8df5ec971eae32bfdb3bfa026e114c76fb62331b03d98977a53",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".exe"
+        }
+      ],
+      "previousTag": "nightly-20261130-7ee0f03",
+      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261130-7ee0f03...nightly-20261130-60de8da",
+      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261130-60de8da/nightly-checksums.txt",
+      "commitCount": 46,
+      "commits": [
+        {
+          "sha": "61b58aa36",
+          "subject": "test(squad): the controlled-contract test runs through an owner that feeds the filters back, and the harness queries buttons by name"
+        },
+        {
+          "sha": "fd9cfe232",
+          "subject": "fix(match): a change of shape before kick-off drops the slots the manager moved for good (#1461)"
+        },
+        {
+          "sha": "8fbe30a05",
+          "subject": "test(match): changing the shape and back before kick-off drops the slots the manager moved (red, #1461)"
+        },
+        {
+          "sha": "5e11ef35b",
+          "subject": "test(squad): fix a comment's wording"
+        },
+        {
+          "sha": "4e7b32d2f",
+          "subject": "test(squad): the carried-over controlled-contract test lives in its own file"
+        },
+        {
+          "sha": "7c7e4dd16",
+          "subject": "refactor(squad): the roster's sort and filters have one owner"
+        },
+        {
+          "sha": "65e1afd73",
+          "subject": "test(squad): a roster lists by the filters it is given and reports every change back"
+        },
+        {
+          "sha": "b6fac3ac6",
+          "subject": "test(squad): the roster's sort is the career's, like its filters"
+        },
+        {
+          "sha": "171777cbf",
+          "subject": "test(mcp): the report-only guard has its own test, with a key and country that would name the competition"
+        },
+        {
+          "sha": "1f3f15598",
+          "subject": "chore(golden): the stale-name and real-year-key cases, written by the frontend"
+        },
+        {
+          "sha": "302572524",
+          "subject": "test(mcp): a notice that is no division change is left alone, with a key that would name it"
+        },
+        {
+          "sha": "1d6f14dfc",
+          "subject": "docs: scope the comctl32 delay-load note to MSVC"
+        },
+        {
+          "sha": "38aba6c28",
+          "subject": "docs: justify the LF checkout by Biome only"
+        },
+        {
+          "sha": "8dfca2472",
+          "subject": "test(golden): a stale stored name in the promotion and report cases, and a real key that reads the year"
+        },
+        {
+          "sha": "750585428",
+          "subject": "refactor(mcp): split the names module by responsibility and hook the names in where the screen does"
+        },
+        {
+          "sha": "31a4e7ccc",
+          "subject": "fix(tactics): reapplying a tactic keeps a role valid for a moved slot, and the slot capture takes the team (#1461)"
+        },
+        {
+          "sha": "fa9d0c980",
+          "subject": "chore(golden): the English-name and country-param cases, written by the frontend"
+        },
+        {
+          "sha": "e29ebdee0",
+          "subject": "refactor(tactics): split useTacticsLineup below the function ceiling"
+        },
+        {
+          "sha": "3618b8f4b",
+          "subject": "test(season): require exactly the two clubs in the fresh table"
+        },
+        {
+          "sha": "283326078",
+          "subject": "test(season): build the mid-table fixture from real wins"
+        },
+        {
+          "sha": "d6df6fdd9",
+          "subject": "test(season): strengthen three assertions the split exposed"
+        },
+        {
+          "sha": "c1191cee6",
+          "subject": "refactor(season): split the end-of-season tests by scenario group"
+        },
+        {
+          "sha": "d946117c9",
+          "subject": "refactor(season): name a division phase through one projection"
+        },
+        {
+          "sha": "344c1b6e5",
+          "subject": "test(i18n): cover a relegation name and name the schedule selector"
+        },
+        {
+          "sha": "5a5097646",
+          "subject": "docs: set core.autocrlf before the first checkout"
+        },
+        {
+          "sha": "f582229f8",
+          "subject": "build: make the Rust test suite runnable on Windows"
+        },
+        {
+          "sha": "6ea17ce69",
+          "subject": "fix(saves): a reused news id keeps the latest article's content"
+        },
+        {
+          "sha": "c6e2994bb",
+          "subject": "test(golden): an English country name that is not the official one, in lower case, and the country param"
+        },
+        {
+          "sha": "da1945ba3",
+          "subject": "refactor(golden): the naming and structured-news cases move to their own modules"
+        },
+        {
+          "sha": "9d3ae3110",
+          "subject": "fix(tactics): the slots a manager moved follow the roles and the formation, and the kick-off capture is its own function (#1461)"
+        },
+        {
+          "sha": "1b67a00a0",
+          "subject": "test(tactics): a moved slot keeps its role, kicks off at its familiarity, and goes with a formation change (red, #1461)"
+        },
+        {
+          "sha": "a2a34ef66",
+          "subject": "fix(squad): show retained fit filters on reload"
+        },
+        {
+          "sha": "b49e65e22",
+          "subject": "feat(tactics): a team can move a slot's position within its line (B3, backend)"
+        },
+        {
+          "sha": "b64145ad4",
+          "subject": "test(squad): require an accessible search label"
+        },
+        {
+          "sha": "a6a90d11b",
+          "subject": "fix(squad): keep filters after profile visits"
+        },
+        {
+          "sha": "e37849989",
+          "subject": "feat(mcp): a division's tier and phase name it as the screen does"
+        },
+        {
+          "sha": "4ecb8f09d",
+          "subject": "chore(golden): the tier, phase and empty-list cases, written by the frontend"
+        },
+        {
+          "sha": "8e3af10f3",
+          "subject": "test(golden): a friendly whose scorers data is an empty list clears the section the backend wrote"
+        },
+        {
+          "sha": "c9df18748",
+          "subject": "test(golden): a division's tier and phase, and an empty list that lays out no results"
+        },
+        {
+          "sha": "ac31fe548",
+          "subject": "fix(mcp): a name that reads the year, with no season, drops it as the screen does"
+        },
+        {
+          "sha": "5e06958ac",
+          "subject": "chore(golden): the year cases of the names, written by the frontend"
+        },
+        {
+          "sha": "2e56e4b48",
+          "subject": "test(golden): a competition name that reads the year, with a season, a blank one and none"
+        },
+        {
+          "sha": "538ca5fcb",
+          "subject": "feat(mcp): country names, division and competition names and a season award's club are worked out as the screen does"
+        },
+        {
+          "sha": "660819db3",
+          "subject": "chore(golden): the names cases and the English country table, written by the frontend"
+        },
+        {
+          "sha": "96273ada1",
+          "subject": "test(golden): the Irish football identity is IE; the screen reads argentine and swiss in lower case through another language's names"
+        },
+        {
+          "sha": "ff881db23",
+          "subject": "test(golden): names cases (countries, divisions, competitions, awards labels), and the English country table with its equality test (inputs; files to be written by the frontend)"
+        }
+      ]
+    },
     {
       "schemaVersion": 1,
       "product": "Openfoot Manager",
@@ -7132,556 +7466,6 @@
         {
           "sha": "de70c8fe1",
           "subject": "test(e2e): the real-UI suite's scaffold and flow 1, a new game to the pre-match lineup"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "product": "Openfoot Manager",
-      "repository": "openfootmanager/openfootmanager",
-      "tag": "nightly-20261109-2c3e964",
-      "version": "0.3.0-nightly.20261109+2c3e964",
-      "commit": "2c3e964e8038dcc1a7301bb82d3552022271bb4e",
-      "prerelease": true,
-      "publishedAt": "2026-11-09T15:11:00Z",
-      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261109+2c3e964",
-      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261109-2c3e964",
-      "assets": [
-        {
-          "id": 727890143,
-          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
-          "size": 89627144,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "sha256": "6af1275f5c6035b4d8a87817959b5555c831c5f142e6f2d1f3df96e200479860",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 727889988,
-          "name": "Openfoot.Manager_0.3.0_arm64.deb",
-          "label": "Openfoot Manager_0.3.0_arm64.deb",
-          "size": 14128856,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_arm64.deb",
-          "sha256": "04938af882a9edd3472be61b90133867a49934f626f292f6e9ee272d1fe9e8bc",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 727890055,
-          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
-          "size": 14130855,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "sha256": "808b5e7c1f186a3b44fa7d75ba4d92afa68848f5e6afe960828228da8db52ee0",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 727883036,
-          "name": "Openfoot.Manager_0.3.0_amd64.AppImage",
-          "label": "Openfoot Manager_0.3.0_amd64.AppImage",
-          "size": 92162552,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_amd64.AppImage",
-          "sha256": "13768dfcb15aa53044cbdecbbc60c30b0675eab01aacfafc2ed4a3d18bd7db30",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 727882885,
-          "name": "Openfoot.Manager_0.3.0_amd64.deb",
-          "label": "Openfoot Manager_0.3.0_amd64.deb",
-          "size": 14712952,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_amd64.deb",
-          "sha256": "e6065c88a2339287016c080885312a5933f27a213856aa23bd6edcfa01267cbf",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 727882970,
-          "name": "Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.x86_64.rpm",
-          "size": 14713533,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "sha256": "5582b6426f1fc7bfbe46058b498097c2b92df99115b97c9067f3df3732b51b5b",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 727914319,
-          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
-          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
-          "size": 12948953,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_aarch64.dmg",
-          "sha256": "9cf949c4f9bc7ae03536611d025606d178fa9dda15c99d1491a3a7ca366c9667",
-          "platform": "macos",
-          "arch": "arm64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 727891908,
-          "name": "Openfoot.Manager_0.3.0_x64.dmg",
-          "label": "Openfoot Manager_0.3.0_x64.dmg",
-          "size": 14143849,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_x64.dmg",
-          "sha256": "7edb751ca1a74bba381c928d3c36b4176557f4f538dfae0eb64114f9fac60be7",
-          "platform": "macos",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 727897929,
-          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
-          "size": 13807616,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "sha256": "dc571d46d31a48692bee80bf4fb38e045a387c0b48316d6d3b08de6b931baadc",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".msi"
-        },
-        {
-          "id": 727898041,
-          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
-          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
-          "size": 10392016,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/Openfoot.Manager_0.3.0_x64-setup.exe",
-          "sha256": "c76cacc908be7c6e1c9ae4a244c4a3299b9a24fb684701db2c5210d46001ab45",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".exe"
-        }
-      ],
-      "previousTag": "nightly-20261109-7b004c3",
-      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261109-7b004c3...nightly-20261109-2c3e964",
-      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261109-2c3e964/nightly-checksums.txt",
-      "commitCount": 140,
-      "commits": [
-        {
-          "sha": "7ddc79b7",
-          "subject": "test(season): populate league stats for followed division awards"
-        },
-        {
-          "sha": "00674c3c",
-          "subject": "fix(continue): ignore resolved attention messages"
-        },
-        {
-          "sha": "300ea73b",
-          "subject": "test(calendar): verify two-season blackout legality"
-        },
-        {
-          "sha": "2550f8d7",
-          "subject": "fix(season): wait for review division before advancing"
-        },
-        {
-          "sha": "1f251a30",
-          "subject": "test(continue): cover resolved job offer"
-        },
-        {
-          "sha": "186c2d34",
-          "subject": "test(season): cover rollover during division reads"
-        },
-        {
-          "sha": "048b36d7",
-          "subject": "fix(continue): pause for reopened transfer offers"
-        },
-        {
-          "sha": "e34a0651",
-          "subject": "test(season): await the completed division read"
-        },
-        {
-          "sha": "fa2c9c55",
-          "subject": "test(db): replace repaired-calendar bug pin with invariants"
-        },
-        {
-          "sha": "e2bfffcd",
-          "subject": "test(season): include career-scoped reads in contract"
-        },
-        {
-          "sha": "cd8558d3",
-          "subject": "refactor(season): extract the review club summary"
-        },
-        {
-          "sha": "f7fcfa32",
-          "subject": "fix(season): show the followed division in review"
-        },
-        {
-          "sha": "6219a121",
-          "subject": "test(continue): cover reopened transfer digest"
-        },
-        {
-          "sha": "164b1f1b",
-          "subject": "test(season): expose review screen division mismatch"
-        },
-        {
-          "sha": "646b97ac",
-          "subject": "fix(tactics): restore last confirmed library"
-        },
-        {
-          "sha": "cf9dd727",
-          "subject": "docs(i18n): clarify scanner analysis limits"
-        },
-        {
-          "sha": "d011c038",
-          "subject": "test(i18n): detect additional backend key sinks"
-        },
-        {
-          "sha": "fc99bb38",
-          "subject": "fix(tactics): a Pressing Forward pays for the role only while his line admits it"
-        },
-        {
-          "sha": "33893b7d",
-          "subject": "fix(profile): a refresh for the same player keeps his recent matches, a failed one too"
-        },
-        {
-          "sha": "5195ce36",
-          "subject": "test(stats): every noncompetitive variant, friendly passes and minutes, and the recent matches the profile shows"
-        },
-        {
-          "sha": "ed97db78",
-          "subject": "fix(time): stop for new priority mail after archiving"
-        },
-        {
-          "sha": "8978d1bd",
-          "subject": "test(time): reproduce missed mail after archive"
-        },
-        {
-          "sha": "4f0f0454",
-          "subject": "test(engine): the press and the fatigue of a pressing forward are pinned factor by factor"
-        },
-        {
-          "sha": "5894b3f8",
-          "subject": "test(youth): a clipped world absorbs exactly the variance its capped shifts add"
-        },
-        {
-          "sha": "b134930e",
-          "subject": "test(db): the stranded-fixture pin names #1321"
-        },
-        {
-          "sha": "62d73650",
-          "subject": "test(db): a missing key is not a null one; dropped fixtures are counted apart from moved ones (#396)"
-        },
-        {
-          "sha": "dba24a02",
-          "subject": "fix(season): handle rollover without a followed league"
-        },
-        {
-          "sha": "ee019d8a",
-          "subject": "test(calendar): cover postponed World Cup knockout ties"
-        },
-        {
-          "sha": "ecfc2a62",
-          "subject": "fix(schedule): skip empty knockout fields"
-        },
-        {
-          "sha": "c287f90e",
-          "subject": "test(calendar): verify renewed cup postponements at rollover"
-        },
-        {
-          "sha": "363efcdf",
-          "subject": "test(schedule): expose empty knockout field panic"
-        },
-        {
-          "sha": "768afc69",
-          "subject": "test(db): restore the reversed-table mutant test that the last edit cut"
-        },
-        {
-          "sha": "3534d3a5",
-          "subject": "test(engine): cover formation slot and swap history"
-        },
-        {
-          "sha": "1685c1d5",
-          "subject": "fix(match): a step checks the phase and steps in one look at the session; the eleven and custom-tactic gate tests change real state"
-        },
-        {
-          "sha": "cee02a52",
-          "subject": "test(stats): the clean-sheet threshold is pinned with literal 59 and 60 minutes, through assign_ratings"
-        },
-        {
-          "sha": "e8c58357",
-          "subject": "style(tests): format ordinal lookup"
-        },
-        {
-          "sha": "3ee2ea82",
-          "subject": "fix(tactics): restore library when recovery reload fails"
-        },
-        {
-          "sha": "438cf154",
-          "subject": "test(season): cover rollover without a followed division"
-        },
-        {
-          "sha": "262176df",
-          "subject": "test(i18n): catch string indexed backend keys"
-        },
-        {
-          "sha": "5189586b",
-          "subject": "fix(match): a step with no match yet takes the gate too; the bulk gate tests watch the state they write"
-        },
-        {
-          "sha": "af23c313",
-          "subject": "fix(youth): academy shifts are centred on the capped scores and absorb the variance the clubs add"
-        },
-        {
-          "sha": "931c3fe8",
-          "subject": "test(youth): capped academy shifts average to nothing, equal clubs absorb no variance, scouts scale by reputation"
-        },
-        {
-          "sha": "2a820320",
-          "subject": "test(db): #1261 and #1262 are fixed, so their pins go; a load's stranded-fixture repair is settled and pinned"
-        },
-        {
-          "sha": "a89427aa",
-          "subject": "test(i18n): preserve indexed backend key provenance"
-        },
-        {
-          "sha": "ec3465e3",
-          "subject": "test(match): a step in play is checked while the gate is held, not after"
-        },
-        {
-          "sha": "c5863cc1",
-          "subject": "fix(tests): avoid unsupported array at method"
-        },
-        {
-          "sha": "20349441",
-          "subject": "fix(calendar): keep World Cup in summer after early rollover"
-        },
-        {
-          "sha": "7855dbd8",
-          "subject": "test(calendar): expose World Cup starting before summer"
-        },
-        {
-          "sha": "1098990b",
-          "subject": "test(calendar): protect fixtures across settlement"
-        },
-        {
-          "sha": "b1f433d5",
-          "subject": "test(calendar): check finals prediction after bracket draw"
-        },
-        {
-          "sha": "69d3ed2b",
-          "subject": "fix(calendar): reserve World Cup finals period"
-        },
-        {
-          "sha": "c4c54800",
-          "subject": "fix(calendar): preserve snapshot postponement notices"
-        },
-        {
-          "sha": "f69d0163",
-          "subject": "fix(engine): retain regrouping when selecting the same shape"
-        },
-        {
-          "sha": "78858b70",
-          "subject": "test(calendar): expose lost snapshot postponements"
-        },
-        {
-          "sha": "a28c3e74",
-          "subject": "test(stats): an outfielder in goal who concedes has no clean sheet; the in-goal threshold is pinned"
-        },
-        {
-          "sha": "69af5a50",
-          "subject": "test(calendar): expose World Cup blackout gap"
-        },
-        {
-          "sha": "32f32a9d",
-          "subject": "test(i18n): retain array and shadowed helper detection"
-        },
-        {
-          "sha": "09aa5183",
-          "subject": "test(i18n): track returned backend keys precisely"
-        },
-        {
-          "sha": "6fe5b266",
-          "subject": "test(i18n): cover French finishing place rendering"
-        },
-        {
-          "sha": "d8912369",
-          "subject": "test(i18n): cover competition name wiring"
-        },
-        {
-          "sha": "b6bc51b8",
-          "subject": "fix(engine): restore lineup slots when returning to a formation"
-        },
-        {
-          "sha": "37cb199e",
-          "subject": "fix(match): the kick-off and a pre-match formation change take the lifecycle gate; create_live_match_with is under 100 lines"
-        },
-        {
-          "sha": "14af01f6",
-          "subject": "test(engine): reproduce formation round trip lineup rotation"
-        },
-        {
-          "sha": "4c55ecf8",
-          "subject": "test(match): the kick-off and a pre-match formation change wait for the lifecycle gate; a step in play does not"
-        },
-        {
-          "sha": "ee4eebe9",
-          "subject": "test(match): the bulk role writers wait for the lifecycle gate"
-        },
-        {
-          "sha": "a58f072f",
-          "subject": "test(stats): the clean-sheet bonus follows the minutes in goal, and the emergency keeper is covered on the away side"
-        },
-        {
-          "sha": "525ecaa3",
-          "subject": "test(stats): each side's keeper flag follows the goals against that side"
-        },
-        {
-          "sha": "25bbac8c",
-          "subject": "test(stats): the scorer fixture names minutes_in_goal"
-        },
-        {
-          "sha": "630e88aa",
-          "subject": "fix(db): the expected migration count is 65 with v065 registered"
-        },
-        {
-          "sha": "151210bb",
-          "subject": "fix(profile): the recent matches no longer depend on competitive appearances"
-        },
-        {
-          "sha": "0d7d0ecb",
-          "subject": "test(profile): the recent matches are fetched for a player with only friendlies, and again when the date moves"
-        },
-        {
-          "sha": "69939671",
-          "subject": "fix(stats): the profile's advanced totals leave a friendly out, by the one competitive rule"
-        },
-        {
-          "sha": "4a2dfa90",
-          "subject": "test(stats): a friendly is not part of the profile's advanced totals"
-        },
-        {
-          "sha": "84a2d035",
-          "subject": "fix(stats): the clean sheet goes to whoever stood in goal, by the minutes the match tracked"
-        },
-        {
-          "sha": "ec84d778",
-          "subject": "test(stats): the clean sheet goes to whoever stood in goal; the keeper fixtures say who earned it"
-        },
-        {
-          "sha": "da8caebd",
-          "subject": "chore(wire): regenerate Player and SquadPlayer for league_stats"
-        },
-        {
-          "sha": "be71cf71",
-          "subject": "test(match): the stale-role tests take the spare forward the match benches"
-        },
-        {
-          "sha": "4dd1b9ba",
-          "subject": "fix(match): the bulk role writers hold the lifecycle gate too; the gate tests and the swap helper use a real bench defender"
-        },
-        {
-          "sha": "3aac6e3d",
-          "subject": "test(match): the gate tests name Arc in full"
-        },
-        {
-          "sha": "07367968",
-          "subject": "test(calendar): cover World Cup rollover windows"
-        },
-        {
-          "sha": "9433d57a",
-          "subject": "fix(match): a save that drops a role tells the waiting match; a role save and a swap pass through the lifecycle gate"
-        },
-        {
-          "sha": "8c5da760",
-          "subject": "test(match): a role the team drops is not restored by a swap, and a role save and a swap wait for the lifecycle gate"
-        },
-        {
-          "sha": "aba442e7",
-          "subject": "fix(calendar): keep scheduled matches in place on reload"
-        },
-        {
-          "sha": "9a9bbdcf",
-          "subject": "test(i18n): complete player and scouting resolver mocks"
-        },
-        {
-          "sha": "160c1638",
-          "subject": "test(calendar): cover database reload and rest windows"
-        },
-        {
-          "sha": "4141f864",
-          "subject": "test(i18n): complete resolver caller mocks"
-        },
-        {
-          "sha": "12eb81cf",
-          "subject": "test(calendar): expose rescheduling on reload"
-        },
-        {
-          "sha": "1d42b71c",
-          "subject": "test(i18n): detect indirect backend key translation"
-        },
-        {
-          "sha": "fb927953",
-          "subject": "fix(news): retain fallback competition identity"
-        },
-        {
-          "sha": "665e529f",
-          "subject": "fix(i18n): agree finishing ordinals with place"
-        },
-        {
-          "sha": "b4562d04",
-          "subject": "fix(i18n): identify competitions when displaying names"
-        },
-        {
-          "sha": "1d96505f",
-          "subject": "fix(i18n): the place alias is scoped to the five place keys; common.place is retired (unused after formatOrdinal)"
-        },
-        {
-          "sha": "b2006a19",
-          "subject": "fix(i18n): the end-of-season hero and the Home card write the place through formatOrdinal; the French payout reads place n°N"
-        },
-        {
-          "sha": "00d5e24d",
-          "subject": "test(i18n): a backend *_key field reaches the player through resolveBackendText, never t(...) or a default value"
-        },
-        {
-          "sha": "299b80d2",
-          "subject": "fix(i18n): the scout, negotiation, training and condition words go through resolveBackendText, not t() of a backend key"
-        },
-        {
-          "sha": "c7337ad2",
-          "subject": "fix(i18n): the awards subtitle and the round digest heading name the league through its name key"
-        },
-        {
-          "sha": "43db4ab2",
-          "subject": "test(i18n): the parity test pins that a place may be written bare or as an ordinal"
-        },
-        {
-          "sha": "6c2abf21",
-          "subject": "fix(i18n): the English prize-money message says 1st-place, not 1-place"
-        },
-        {
-          "sha": "849286de",
-          "subject": "fix(i18n): a finishing place is a bare number the frontend writes as the language's own ordinal"
-        },
-        {
-          "sha": "9a8bdfe0",
-          "subject": "test(match): the slot a role is judged by is the pre-match slot, of this career, in a match not yet kicked off"
         }
       ]
     }
