@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext } from "../../test-utils/factories";
 import SquadTab from "./SquadTab";
+import { DEFAULT_SQUAD_ROSTER_FILTERS, type SquadRosterFilters } from "./SquadRosterView.state";
 
 /**
  * The filters a roster is given by its owner (the dashboard keeps them, so that a visit to a
@@ -148,6 +150,42 @@ const makeGameState = (): GameStateData => ({
   board_objectives: [],
 });
 
+/**
+ * The owner of the filters, as the Dashboard is: it keeps them, hands them to the roster, takes
+ * every change the roster reports back, and can change them on its own (the button).
+ */
+function FilterOwner({
+  state,
+  initial,
+  onReported,
+}: {
+  state: GameStateData;
+  initial: SquadRosterFilters;
+  onReported: (filters: SquadRosterFilters) => void;
+}) {
+  const [filters, setFilters] = useState(initial);
+  return (
+    <>
+      <button type="button" onClick={() => setFilters(DEFAULT_SQUAD_ROSTER_FILTERS)}>
+        Owner clears the filters
+      </button>
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+        filterControl={{
+          value: filters,
+          onChange: (next) => {
+            onReported(next);
+            setFilters(next);
+          },
+        }}
+      />
+    </>
+  );
+}
+
 describe("SquadTab filters given by an owner", () => {
   const mockedInvoke = vi.mocked(invoke);
 
@@ -156,40 +194,67 @@ describe("SquadTab filters given by an owner", () => {
   });
 
   /**
-   * Given filters the owner keeps outside the roster, as the Dashboard does, so a visit to a
-   *       player's profile and back does not clear them
+   * Given an owner that keeps the filters outside the roster, as the Dashboard does, so a visit to
+   *       a player's profile and back does not clear them
    * When the manager changes one
-   * Then the roster lists what the given filters select, and reports the new filters back rather
-   *      than keeping a copy that would be lost with the roster.
+   * Then the roster reports the new filters back, and lists what the owner then gives it, not a
+   *      copy of its own.
    */
   it("lists by the filter state it is given and reports every change back", async () => {
-    const onChange = vi.fn();
+    const onReported = vi.fn();
     const state = makeGameState();
     mockedInvoke.mockResolvedValueOnce(
       state.players.filter((player) => player.team_id === "team1"),
     );
 
     render(
-      <SquadTab
-        gameState={state}
-        managerId="mgr1"
-        onSelectPlayer={vi.fn()}
-        onGameUpdate={vi.fn()}
-        filterControl={{
-          value: { playerSearch: "", positionFilter: "All", statusFilter: "xi" },
-          onChange,
-        }}
+      <FilterOwner
+        state={state}
+        initial={{ playerSearch: "", positionFilter: "All", statusFilter: "xi" }}
+        onReported={onReported}
       />,
     );
 
     expect(await screen.findByRole("row", { name: /GK1/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /M1/ })).toBeInTheDocument();
     expect(screen.queryByText("Bench DEF")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("common.search"), { target: { value: "mid" } });
-    expect(onChange).toHaveBeenCalledWith({
-      playerSearch: "mid",
+    fireEvent.change(screen.getByLabelText("common.search"), { target: { value: "gk" } });
+
+    expect(onReported).toHaveBeenCalledWith({
+      playerSearch: "gk",
       positionFilter: "All",
       statusFilter: "xi",
     });
+    expect(screen.getByRole("row", { name: /GK1/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /M1/ })).toBeNull();
+  });
+
+  /**
+   * Given a roster narrowed by an owner's filters (the starting XI, searched for "gk")
+   * When the owner changes them on its own: back to all players and an empty search
+   * Then the roster follows, and lists the bench defender again: it does not keep the filters it
+   *      was first given.
+   */
+  it("follows the owner when the owner changes the filters on its own", async () => {
+    const state = makeGameState();
+    mockedInvoke.mockResolvedValueOnce(
+      state.players.filter((player) => player.team_id === "team1"),
+    );
+
+    render(
+      <FilterOwner
+        state={state}
+        initial={{ playerSearch: "gk", positionFilter: "All", statusFilter: "xi" }}
+        onReported={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("row", { name: /GK1/ })).toBeInTheDocument();
+    expect(screen.queryByText("Bench DEF")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Owner clears the filters" }));
+
+    expect(await screen.findByText("Bench DEF")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /M1/ })).toBeInTheDocument();
   });
 });

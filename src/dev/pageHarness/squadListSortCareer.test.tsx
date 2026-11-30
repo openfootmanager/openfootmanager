@@ -44,9 +44,21 @@ async function openSquad() {
   return { view, header };
 }
 
+/**
+ * The first listed player's button that opens the profile, found by its accessible name: the
+ * name is the one its row's own "Player actions for ..." button carries.
+ */
+function firstPlayerButton(view: ReturnType<typeof within>) {
+  const [, firstRow] = within(view.getByRole("table")).getAllByRole("row");
+  const actions = within(firstRow).getByRole("button", { name: /^Player actions for / });
+  const name = actions.getAttribute("aria-label")?.replace(/^Player actions for /, "");
+  if (!name) throw new Error("Expected the first row to name its player");
+  return within(firstRow).getByRole("button", { name });
+}
+
 /** Sorts the open roster by OVR (its first click sorts high to low). */
 async function sortByOvr(squad: Awaited<ReturnType<typeof openSquad>>) {
-  fireEvent.click(within(squad.header("OVR")).getByRole("button"));
+  fireEvent.click(within(squad.header("OVR")).getByRole("button", { name: "OVR" }));
   await waitFor(() => expect(squad.header("OVR")).toHaveAttribute("aria-sort", "descending"));
 }
 
@@ -60,8 +72,7 @@ describe("Squad sort across profiles and careers", () => {
     const squad = await openSquad();
     await sortByOvr(squad);
 
-    const rows = within(squad.view.getByRole("table")).getAllByRole("row");
-    fireEvent.click(within(rows[1]).getAllByRole("button")[0]);
+    fireEvent.click(firstPlayerButton(squad.view));
     await squad.view.findByRole("tab", { name: "Overview" });
     fireEvent.click(squad.view.getByRole("button", { name: /^Back$/ }));
 
