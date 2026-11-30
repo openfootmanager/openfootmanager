@@ -45,7 +45,9 @@ pub fn run() {
 
     let state_manager = Arc::new(StateManager::new());
 
-    let result = tauri::Builder::default()
+    // The single-instance guard goes first, as the plugin requires: a second launch has to be
+    // seen, and handed to the running window, before anything else starts. See `single_instance`.
+    let result = single_instance::guard(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(

@@ -343,6 +343,8 @@ Each instance gets its own port (3001–3008) and its own game state. Agents div
 
 **Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers.
 
+**Note on single instance**: a normal GUI launch is single-instance (a second launch exits and focuses the running window, #1486), but a launch that passes `--mcp-port` is not guarded, so the instances above run side by side. For the same reason an MCP instance without its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME` is not protected from a GUI instance writing the same saves.
+
 ---
 
 ## Transport Protocol

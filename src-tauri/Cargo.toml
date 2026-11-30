@@ -56,6 +56,11 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
+# One game window at a time (#1486). Pinned exactly: on Linux its setup builds the D-Bus session
+# address with an `unwrap` (`single_instance::session_address_usable` keeps that from being reached
+# with an address zbus cannot parse), so a new release is read before it is taken, not picked up by
+# a `cargo update`.
+tauri-plugin-single-instance = "=2.4.5"
 log = "0.4"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
@@ -96,6 +101,11 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # WebKitGTK exposes child-process termination; reuse the version Tauri already links.
 webkit2gtk = { version = "2.0", features = ["v2_20"] }
+# `single_instance` asks it for the session address the single-instance plugin will build, the
+# same call, to leave the plugin out where that would panic. Already in the lock (the plugin and
+# tauri-plugin-opener use it), at the version the plugin resolves; its features (the runtime) come
+# from the plugin, hence none here.
+zbus = { version = "=5.19.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gtk = "0.18"

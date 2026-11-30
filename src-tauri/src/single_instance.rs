@@ -32,18 +32,39 @@ impl<R: Runtime> RunningWindow for WebviewWindow<R> {
 
 /// Brings `window` in front of the player: restored if it was minimized, shown if it was hidden,
 /// and focused.
-pub(crate) fn bring_to_front(_window: &impl RunningWindow) {}
+pub(crate) fn bring_to_front(window: &impl RunningWindow) {
+    // Every step runs whatever the one before it did: a window that is not minimized cannot be
+    // restored, and should still be shown and focused.
+    for (step, result) in [
+        ("unminimize", window.unminimize()),
+        ("show", window.show()),
+        ("set_focus", window.set_focus()),
+    ] {
+        if let Err(error) = result {
+            log::warn!("[single-instance] {step} failed: {error}");
+        }
+    }
+}
 
 /// What a second launch does in the running app: the main window comes forward. Whether there was
 /// a main window to bring.
-pub(crate) fn focus_main_window<R: Runtime>(_app: &AppHandle<R>) -> bool {
-    false
+pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) -> bool {
+    match app.get_webview_window(MAIN_WINDOW) {
+        Some(window) => {
+            bring_to_front(&window);
+            true
+        }
+        None => {
+            log::warn!("[single-instance] a second launch, and no main window to bring forward");
+            false
+        }
+    }
 }
 
 /// Whether this launch is guarded. A launch that asks for the MCP server is not: agent instances
 /// run side by side on purpose (`docs/MCP_SERVER.md`, "Multi-Instance Competition Setup").
-pub(crate) fn guards_launch(_mcp_launch: bool) -> bool {
-    true
+pub(crate) fn guards_launch(mcp_launch: bool) -> bool {
+    !mcp_launch
 }
 
 /// Whether the plugin can start on Linux, with the session address zbus will build for it. Its setup
@@ -55,7 +76,50 @@ pub(crate) fn guards_launch(_mcp_launch: bool) -> bool {
 /// zbus itself, the call the plugin makes first, which does not connect.
 #[cfg(target_os = "linux")]
 fn session_address_usable() -> bool {
-    true
+    zbus::Address::session().is_ok()
+}
+
+/// Whether this machine can take the guard. Only Linux has anything to look at; Windows and macOS
+/// use a mutex and a socket, which the plugin takes without a lookup that can panic.
+fn guard_can_start() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        session_address_usable()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
+    }
+}
+
+/// Whether this launch asks for the MCP server, which is how an agent instance is started. An
+/// argument set the MCP parser refuses counts too: the launch asked for it, and the error that
+/// follows is the parser's to report.
+#[cfg(feature = "mcp")]
+fn mcp_launch_requested() -> bool {
+    !matches!(
+        crate::mcp_server::config::parse_mcp_config_from_args(),
+        Ok(None)
+    )
+}
+
+/// A build without the `mcp` feature has no agent instances.
+#[cfg(not(feature = "mcp"))]
+fn mcp_launch_requested() -> bool {
+    false
+}
+
+/// The builder with the single-instance guard registered, when this launch is guarded. Call it on
+/// the bare builder: the plugin must be the first one registered. A second launch exits at once and
+/// the running window comes forward; its arguments and working directory are not logged, because
+/// they are paths on the player's machine.
+pub(crate) fn guard<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    if !guards_launch(mcp_launch_requested()) || !guard_can_start() {
+        return builder;
+    }
+    builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        focus_main_window(app);
+    }))
 }
 
 #[cfg(test)]

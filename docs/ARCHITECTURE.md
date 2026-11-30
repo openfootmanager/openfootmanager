@@ -466,6 +466,36 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 - No URL changes for tab navigation (clean URLs)
 - Profile views (player/team) overlay on top of the current tab with a back-navigation stack
 
+### 8. One Game Window Per App Identifier
+
+A second launch of the same build exits at once, and the running window is restored, shown and
+focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
+#1486). Two copies of a build share one data folder and both write the saves index, the save files
+and the settings, with nothing to tell either of the other.
+
+What it guarantees, and what it does not:
+
+- **It is keyed on the app identifier**: a D-Bus name on Linux, a named mutex on Windows, a unix
+  socket on macOS. Builds with different identifiers do not see each other, so a stable build and a
+  nightly build that has its own identifier (#1481) can run side by side, each with its own data
+  folder. It does not cover a nightly reading the stable folder: #1481's cross-process lock does.
+- **A launch that asks for the MCP server is not guarded** (`--mcp-port`). Agent instances run side
+  by side on purpose (`docs/MCP_SERVER.md`, "Multi-Instance Competition Setup"). An MCP launch that
+  does not have its own data folder shares it with a GUI instance and nothing stops that; the
+  competition setup gives each instance its own.
+- **It is left out on Linux when the session address zbus builds is invalid** (`DBUS_SESSION_BUS_ADDRESS`
+  set to something that is not a bus address, an empty value say, or no such variable and an
+  `XDG_RUNTIME_DIR` that makes an invalid one): the plugin builds the session address with an
+  `unwrap` while the app starts, so registering it there would stop the game from starting. A bus that is merely not
+  running is not that: the plugin swallows it and the game starts unguarded, as it does in a
+  sandboxed package (Flatpak, Snap) that is not allowed to own the name
+  `<identifier>.SingleInstance` on the session bus.
+- **On Windows a second launch in the first instant of the first can slip through**: the plugin
+  creates its mutex a moment before the window it notifies, and a second launch that finds the mutex
+  but no window carries on. #1481's cross-process lock is what stays between the two writers then.
+- A deep link or a file association, if one is added, would arrive through the same second-launch
+  callback.
+
 ---
 
 ## Modding System
