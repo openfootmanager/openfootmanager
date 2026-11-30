@@ -887,6 +887,14 @@ mod tests {
             waiting_role(&state, "t1_mid1"),
             engine::PlayerRole::Standard
         );
+        // A match built now, with no history of the role the manager once gave him: only the order
+        // of the hand-off (the slots, then the roles) can put the anchor man back.
+        let rebuilt = state
+            .get_game(|game| {
+                live_match_manager::create_live_match(game, 0, MatchMode::Live, false).unwrap()
+            })
+            .unwrap();
+        state.set_live_match(rebuilt);
 
         crate::commands::custom_tactics::apply_custom_tactic_internal(
             &state,
