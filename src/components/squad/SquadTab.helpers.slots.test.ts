@@ -18,6 +18,7 @@ import {
 const natural = (id: string, position: string): PlayerData =>
   ({
     id,
+    full_name: id,
     match_name: id,
     position,
     natural_position: position,
