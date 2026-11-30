@@ -67,7 +67,10 @@ describe("TacticsTab and the lineup requests", { timeout: TACTICS_TAB_CASE_TIMEO
       if (squadHeld) await held;
       // The squad as the backend answers it, a little more tired than the game's copy: a key that
       // reads the squad copy would change when it arrives.
-      return (answer as PlayerData[]).map((player) => ({ ...player, condition: player.condition - 5 }));
+      return (answer as PlayerData[]).map((player) => ({
+        ...player,
+        condition: player.condition - 5,
+      }));
     });
     const today = currentGame();
     const tomorrow: GameStateData = {

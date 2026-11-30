@@ -227,6 +227,8 @@ describe("SquadTab", () => {
     opts: {
       onGameUpdate?: (g: GameStateData) => void;
       onSelectPlayer?: (id: string, options?: PlayerSelectionOptions) => void;
+      /** The backend's answer to the club's lineup; unanswered (a change of lineup waits) when absent. */
+      lineup?: unknown;
     } = {},
   ) {
     // Prime the initial get_squad fetch so that mockResolvedValue overrides set
@@ -234,9 +236,10 @@ describe("SquadTab", () => {
     // loader on mount.
     // By command: the club's lineup is asked for as well, and which of the two asks first is not the
     // test's business.
-    mockedInvoke.mockImplementation(async (command: string) =>
-      command === "get_squad" ? gameState.players.filter((p) => p.team_id === "team1") : undefined,
-    );
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
+      return command === "get_tactics_lineup" ? opts.lineup : undefined;
+    });
 
     render(
       <SquadTab
@@ -1076,8 +1079,33 @@ describe("SquadTab", () => {
       })),
     };
     const onGameUpdate = vi.fn();
-    renderSquadTab(gameState, { onGameUpdate });
-    await act(async () => {}); // the squad has answered for this revision
+    // The club's 4-4-2 as the backend's lineup has it: every slot as the formation's own.
+    const lineup = {
+      formation: "4-4-2",
+      eleven: gameState.teams[0].starting_xi_ids.map((id, slot) => ({
+        position: [
+          "Goalkeeper",
+          "LeftBack",
+          "CenterBack",
+          "CenterBack",
+          "RightBack",
+          "LeftMidfielder",
+          "CentralMidfielder",
+          "CentralMidfielder",
+          "RightMidfielder",
+          "Striker",
+          "Striker",
+        ][slot],
+        player_id: id,
+        role: "Standard",
+        familiarity: "natural",
+        can_become: [],
+      })),
+      substitutes: [],
+      reserves: [],
+    };
+    renderSquadTab(gameState, { onGameUpdate, lineup });
+    await act(async () => {}); // the squad and the lineup have answered for this revision
     mockedInvoke.mockResolvedValue(updatedGameState);
 
     const benchRow = screen.getByText("Bench DEF").closest("tr");

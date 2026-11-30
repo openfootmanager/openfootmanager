@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { Position } from "../../store/generated/Position";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import PlayerProfileActionsMenu from "./PlayerProfileActionsMenu";
 import {
@@ -248,7 +249,7 @@ describe("PlayerProfileActionsMenu", () => {
    *      saved into the moved slot.
    */
   it("saves a promote into the moved slot only once the backend's lineup has answered", async () => {
-    const positions = [
+    const positions: Position[] = [
       "Goalkeeper",
       "LeftBack",
       "CenterBack",
