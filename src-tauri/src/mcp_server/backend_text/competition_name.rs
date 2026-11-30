@@ -10,6 +10,7 @@ use super::{english, interpolate, resolve, Params};
 const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
 const REPORT_COMPETITION_BODY: &str = "be.news.matchReport.reportCompetition.body";
+const SEASON_PREVIEW_BODY: &str = "be.news.seasonPreview.body";
 
 /// The names with a tier in them, which a split-season division's phase is appended to.
 const TIER_TEMPLATES: [&str; 4] = [
@@ -189,6 +190,49 @@ mod tests {
         report.extend(params(extra));
         apply_article(Some(REPORT_COMPETITION_BODY), &mut report);
         report["competition"].clone()
+    }
+
+    /// The English text a season preview's division resolves to, for the preview's `extra` params.
+    fn preview_competition(extra: &[(&str, &str)]) -> Params {
+        let mut preview = params(extra);
+        apply_article(Some(SEASON_PREVIEW_BODY), &mut preview);
+        preview
+    }
+
+    /// Given a season preview written before it named its division (no `competition` param)
+    /// When it is resolved
+    /// Then the division is "The league", as the screen says (`normalizeSeasonPreviewDivision`),
+    ///      never the literal placeholder; an empty one reads the same.
+    #[test]
+    fn an_old_season_preview_names_its_division_the_league() {
+        let old = preview_competition(&[("teamCount", "8")]);
+        let empty = preview_competition(&[("competition", "")]);
+
+        assert_eq!(old["competition"], "The league");
+        assert_eq!(empty["competition"], "The league");
+    }
+
+    /// Given a season preview that names its division by key, country, season, tier and phase
+    /// When it is resolved
+    /// Then the division reads as every other screen names it, phase included (a stored name
+    ///      stands when there is no key).
+    #[test]
+    fn a_season_preview_names_its_division_from_its_key_tier_and_phase() {
+        let named = preview_competition(&[
+            ("competition", "Germany Division 2"),
+            ("competitionKey", "tournaments.competitions.tierDivision"),
+            ("competitionCountry", "DE"),
+            ("competitionSeason", "2032"),
+            ("competitionTier", "2"),
+            ("competitionPhase", "opening"),
+        ]);
+        let handmade = preview_competition(&[("competition", "Sunday League")]);
+
+        assert_eq!(
+            named["competition"],
+            "Germany Division 2 Opening tournament"
+        );
+        assert_eq!(handmade["competition"], "Sunday League");
     }
 
     /// Given a generic tier name and the tier the notice carries
