@@ -375,6 +375,31 @@ mod tests {
     }
 
     /// Given the builder in `lib.rs`
+    /// When the plugins after the guard are read in order
+    /// Then the first one records the graphics startup attempt, so a launch the guard stops (a
+    ///      second launch) has recorded nothing, and every launch the guard lets through has
+    ///      recorded before any other plugin, and before the webview exists.
+    #[test]
+    fn the_startup_attempt_is_recorded_by_the_plugin_right_after_the_guard() {
+        let source = include_str!("lib.rs");
+        let builder = source
+            .split("let result = ")
+            .nth(1)
+            .expect("the builder statement in run()");
+        let first_plugin: String = builder
+            .split(".plugin(")
+            .nth(1)
+            .expect("the first plugin")
+            .split_whitespace()
+            .collect();
+
+        assert!(
+            first_plugin.starts_with("platform::startup_attempt_plugin()"),
+            "the first plugin after the guard is: {first_plugin:.60}"
+        );
+    }
+
+    /// Given the builder in `lib.rs`
     /// When the text before its first plugin is read
     /// Then the single-instance guard wraps the bare builder, so it is the first plugin registered
     ///      (the plugin must be: it has to see the second launch before anything else starts).

@@ -331,6 +331,9 @@ pub fn configure_graphics(headless: bool) {
     }
 }
 
+/// Write this launch's startup record. Not written yet: see [`configure_graphics`].
+pub fn record_startup_attempt() {}
+
 /// Report the rendering decision and clear the startup marker once the app has clearly survived.
 ///
 /// Call from Tauri's `setup` hook — by then there is a logger, and reaching this point at all is
@@ -367,6 +370,46 @@ pub fn watch_startup() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Serialises the tests that point `XDG_CACHE_HOME` at a folder of their own.
+    static CACHE_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Given a first launch whose cache folder belongs to the test
+    /// When the graphics are configured, and only afterwards the attempt is recorded (a duplicate
+    ///      launch is stopped by the single-instance check in between, and never gets that far)
+    /// Then configuring writes nothing, and recording writes this launch's record: one failure.
+    #[test]
+    fn a_launch_is_recorded_only_once_it_is_accepted() {
+        let _guard = CACHE_ENV
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cache = std::env::temp_dir().join(format!("ofm-graphics-{}", std::process::id()));
+        let previous = std::env::var_os("XDG_CACHE_HOME");
+        let previous_profile = std::env::var_os("OFM_GPU_PROFILE");
+        std::env::set_var("XDG_CACHE_HOME", &cache);
+        std::env::remove_var("OFM_GPU_PROFILE");
+        let record = cache.join("openfootmanager").join("startup-failures");
+
+        configure_graphics(false);
+        let written_by_configuring = record.exists();
+        record_startup_attempt();
+        let written_by_recording = std::fs::read_to_string(&record).ok();
+
+        match previous {
+            Some(value) => std::env::set_var("XDG_CACHE_HOME", value),
+            None => std::env::remove_var("XDG_CACHE_HOME"),
+        }
+        if let Some(value) = previous_profile {
+            std::env::set_var("OFM_GPU_PROFILE", value);
+        }
+        let _ = std::fs::remove_dir_all(&cache);
+
+        assert!(
+            !written_by_configuring,
+            "configuring the graphics must not record an attempt"
+        );
+        assert_eq!(written_by_recording, Some(format_state(1)));
+    }
 
     /// Given a headless run on a machine whose policy would otherwise track the launch
     /// When the launch decides whether to record and clear a startup attempt

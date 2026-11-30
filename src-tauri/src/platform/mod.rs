@@ -12,7 +12,7 @@ mod linux_graphics;
 mod web_process;
 
 #[cfg(target_os = "linux")]
-pub use linux_graphics::{configure_graphics, watch_startup};
+pub use linux_graphics::{configure_graphics, record_startup_attempt, watch_startup};
 
 #[cfg(target_os = "linux")]
 pub use web_process::watch_web_processes;
@@ -25,6 +25,10 @@ pub fn configure_graphics(_headless: bool) {}
 
 /// See [`configure_graphics`] — no rendering policy is chosen off Linux, so there is no
 /// startup attempt to record and nothing to clear.
+#[cfg(not(target_os = "linux"))]
+pub fn record_startup_attempt() {}
+
+/// See [`record_startup_attempt`].
 #[cfg(not(target_os = "linux"))]
 pub fn watch_startup() {}
 
