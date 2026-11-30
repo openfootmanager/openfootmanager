@@ -96,10 +96,11 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     } else {
         (SaveCopyReport::default(), Answer::Declined)
     };
-    // Nothing reached this build (a full disk, or every save mid-write in a running stable
-    // build): leave the offer open so the next launch can try again.
+    // Nothing reached this build (a full disk, every save mid-write in a running stable build,
+    // or the stable saves gone since the offer): leave the offer open so the next launch can
+    // try again.
     let nothing_arrived = report.copied.is_empty() && report.already_present.is_empty();
-    if copy && nothing_arrived && !report.failed.is_empty() {
+    if copy && nothing_arrived {
         return Ok(report);
     }
     // The copy has happened whatever becomes of this file, so its report still goes back. If it

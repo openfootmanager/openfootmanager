@@ -160,6 +160,12 @@ impl SaveManager {
         &self.saves_dir
     }
 
+    /// Read (or rebuild) the index now, before files are added to the folder from elsewhere: a
+    /// rebuild that ran after they landed would list them as well as the entries they duplicate.
+    pub(crate) fn load_index_before_adopting(&mut self) -> Result<(), String> {
+        self.ensure_save_index_ready()
+    }
+
     /// Index a save file that was put into this manager's folder from elsewhere: a copy from
     /// another build's folder (#583). The file is read the way an index rebuild reads it, which
     /// migrates it to this build's schema.

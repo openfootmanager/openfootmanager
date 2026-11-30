@@ -49,8 +49,13 @@ impl SaveIndexManager {
     }
 
     pub fn record_new_save(&mut self, entry: SaveEntry) -> Result<(), String> {
+        let id = entry.id.clone();
         self.index.add(entry);
-        self.persist()
+        // Callers remove the save's file when this fails, so the entry must not outlive the
+        // failed write in memory, where the next successful write would persist it.
+        self.persist().inspect_err(|_| {
+            self.index.remove(&id);
+        })
     }
 
     pub fn update_save(&mut self, entry: SaveEntry) -> Result<(), String> {
