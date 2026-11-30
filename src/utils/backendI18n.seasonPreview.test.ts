@@ -147,4 +147,26 @@ describe("the season preview names its division (#1226)", () => {
     );
     expect(annual.headline).toBe("Deutschland Erste Division: Die Saison steht bevor");
   });
+
+  // Given a season preview of a generated second-tier division that plays a split season (an opening
+  // phase), when it is resolved in German, then the name carries the tier AND the phase together,
+  // and never the fixed "Premier" wording (the tier template and the phase suffix both apply to it).
+  it("names a second-tier split-season division by its tier and its phase together", async () => {
+    await i18n.changeLanguage("de");
+
+    const result = previewOf({
+      competition: "Germany Division 2",
+      competitionKey: "tournaments.competitions.tierDivision",
+      competitionCountry: "DE",
+      competitionSeason: "2032",
+      competitionTier: "2",
+      competitionPhase: "opening",
+    });
+
+    expect(result.headline).toContain("Deutschland 2. Liga");
+    expect(result.headline).toContain("Eröffnungsturnier");
+    expect(result.body).toContain("Deutschland 2. Liga");
+    expect(result.body).not.toContain("Premier");
+    expect(result.headline).not.toContain("Premier");
+  });
 });

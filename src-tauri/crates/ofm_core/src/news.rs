@@ -300,19 +300,17 @@ pub struct PreviewClub {
     pub strength: f64,
 }
 
-/// The strongest club is the favourite (the first listed when clubs are level); the dark horse is
-/// drawn from the clubs named differently.
+/// The strongest club is the favourite; clubs level on strength go to the name that sorts first, so
+/// the pick does not depend on the order the clubs arrive in. The dark horse is drawn from the clubs
+/// named differently.
 fn preview_contenders<'a>(clubs: &'a [PreviewClub], rng: &mut impl Rng) -> (&'a str, &'a str) {
-    let Some(first) = clubs.first() else {
+    let Some(favourite) = clubs.iter().max_by(|left, right| {
+        left.strength
+            .total_cmp(&right.strength)
+            .then_with(|| right.name.cmp(&left.name))
+    }) else {
         return ("", "");
     };
-    let favourite = clubs[1..].iter().fold(first, |strongest, club| {
-        if club.strength.total_cmp(&strongest.strength).is_gt() {
-            club
-        } else {
-            strongest
-        }
-    });
 
     // Draw the dark horse from the clubs actually named differently, falling back
     // to the favourite when there are none. The obvious formulation — keep picking

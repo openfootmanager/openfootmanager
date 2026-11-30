@@ -54,10 +54,11 @@ fn a_standings_update_is_worded_the_same_way_each_time() {
 
 #[test]
 fn a_season_preview_names_the_same_contenders_each_time() {
+    // Distinct strengths, so the favourite is the strongest and not a tie broken by name.
     let clubs: Vec<news::PreviewClub> = (0..8)
         .map(|n| news::PreviewClub {
             name: format!("Club {n}"),
-            strength: 50.0,
+            strength: 40.0 + f64::from(n),
         })
         .collect();
     let division = news::PreviewDivision {
