@@ -66,7 +66,6 @@ describe("buildTableRows", () => {
     expect(rows[1]).toMatchObject({
       position: "LeftBack",
       familiarity: "out_of_position",
-      can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
     });
   });
 

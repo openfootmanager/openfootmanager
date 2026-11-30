@@ -13,7 +13,9 @@ use ts_rs::TS;
 
 use crate::game::Game;
 use crate::match_day_eligibility::club_players;
-use crate::player_rating::{Familiarity, familiarity, formation_slots, positions_of_line};
+use crate::player_rating::{
+    Familiarity, familiarity, formation_slots, positions_of_line, team_slots_for,
+};
 use crate::turn::squad::{effective_role, match_day_selection};
 
 const NO_TEAM_ERROR: &str = "be.error.noTeamAssigned";
@@ -60,10 +62,11 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
     // The club's slots (a moved one as the manager moved it), and what each may become: its own
     // line's positions, taken from the formation's own slot so a move does not change the list.
     let own = formation_slots(&selection.formation);
+    let positions = team_slots_for(Some(team), &selection.formation);
     let eleven: Vec<LineupSlot> = selection
         .eleven
         .iter()
-        .zip(&selection.slots)
+        .zip(&positions)
         .zip(&own)
         .map(|((player, position), own_slot)| LineupSlot {
             position: position.clone(),

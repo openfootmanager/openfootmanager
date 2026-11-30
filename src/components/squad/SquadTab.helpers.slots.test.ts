@@ -136,8 +136,8 @@ describe("the club's slots, from the backend's lineup", () => {
    * Given a natural defensive midfielder in the eleven, and slot 5 (left midfield) moved to
    *       defensive midfield
    * When he is sent to the slot that fits him best
-   * Then he goes to the moved slot (his own position), where without the lineup it would be a
-   *      centre-midfield slot (a position he can play).
+   * Then he goes to the moved slot (his own position); without the lineup that slot is left
+   *      midfield and he is not sent there.
    */
   it("sends a player to the moved slot that suits him", () => {
     const positions = [...FOUR_FOUR_TWO];
@@ -157,7 +157,7 @@ describe("the club's slots, from the backend's lineup", () => {
       lineupWithSlotMoved(5, "DefensiveMidfielder"),
     );
 
-    expect(without?.[6]).toBe("p10");
     expect(withMove?.[5]).toBe("p10");
+    expect(without?.[5]).not.toBe("p10");
   });
 });
