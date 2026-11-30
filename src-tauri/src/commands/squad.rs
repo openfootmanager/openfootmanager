@@ -228,7 +228,8 @@ pub fn set_slot_position_internal(
     let game = mutate_active_game_for(state, career, |game| {
         apply_slot_position(game, slot_index, position)
     })?;
-    // The slots first: the roles the match takes are judged against the slots it holds.
+    // The slots first, then the roles: the match remembers the role it was asked for (so either
+    // order lands the same), and the roles are judged against the slots it holds.
     follow_saved_slots_into_the_waiting_match(state, &game);
     follow_saved_roles_into_the_waiting_match(state, &game);
     Ok(game)

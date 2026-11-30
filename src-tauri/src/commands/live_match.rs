@@ -841,8 +841,8 @@ mod tests {
     /// Given the user's match waiting at kick-off, a tactic saved with slot 6 moved to defensive
     ///       midfield and an anchor man there, and the slot since moved back
     /// When the saved tactic is applied
-    /// Then the move and the anchor man come back, in the team and in the waiting match: the match
-    ///      takes the slot first, so the role only that slot admits is taken.
+    /// Then the move and the anchor man come back, in the team and in the waiting match (a match
+    ///      built after the manager moved the slot back, so it never held the role).
     #[test]
     fn applying_a_tactic_that_restores_a_move_reaches_the_waiting_match() {
         let state = waiting_match_of_a_natural_442();
@@ -887,8 +887,8 @@ mod tests {
             waiting_role(&state, "t1_mid1"),
             engine::PlayerRole::Standard
         );
-        // A match built now, with no history of the role the manager once gave him: only the order
-        // of the hand-off (the slots, then the roles) can put the anchor man back.
+        // A match built now, with no history of the role the manager once gave him: the tactic's
+        // role reaches a match that never held it.
         let rebuilt = state
             .get_game(|game| {
                 live_match_manager::create_live_match(game, 0, MatchMode::Live, false).unwrap()

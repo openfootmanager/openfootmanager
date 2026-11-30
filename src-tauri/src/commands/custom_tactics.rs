@@ -86,8 +86,9 @@ pub fn apply_custom_tactic_internal(
         reconcile_player_roles(game, &team_id);
         Ok(())
     })?;
-    // The slots first: a role is taken only where the slot the match holds admits it, and an applied
-    // tactic can move the team's slots or put them back.
+    // The slots first, then the roles: an applied tactic can move the team's slots or put them
+    // back, and a role is taken where the slot the match holds admits it (the match remembers the
+    // role it was asked for, so the order is for readers, not for the result).
     crate::commands::squad::follow_saved_slots_into_the_waiting_match(state, &game);
     crate::commands::squad::follow_saved_roles_into_the_waiting_match(state, &game);
     for player_id in restored_roles {
