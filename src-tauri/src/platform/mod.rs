@@ -32,6 +32,21 @@ pub fn record_startup_attempt() {}
 #[cfg(not(target_os = "linux"))]
 pub fn watch_startup() {}
 
+/// The plugin that records this launch's graphics startup attempt, from its setup.
+///
+/// It is registered right after the single-instance guard, so a second launch (which the guard
+/// ends in its own setup) never records anything, and before the windows are created (Tauri sets
+/// plugins up in `build`, windows in `run`), so the record is still on disk if the web process
+/// dies at once. See [`configure_graphics`] and `single_instance`.
+pub fn startup_attempt_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("startup-attempt")
+        .setup(|_app, _api| {
+            record_startup_attempt();
+            Ok(())
+        })
+        .build()
+}
+
 /// Only Linux uses WebKitGTK's web-process-terminated signal.
 #[cfg(not(target_os = "linux"))]
 pub fn watch_web_processes(_app: &tauri::App) {}
