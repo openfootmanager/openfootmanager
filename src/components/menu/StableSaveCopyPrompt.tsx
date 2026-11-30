@@ -43,8 +43,10 @@ export function StableSaveCopyPrompt() {
 }
 
 type Step =
-  | { kind: "offer" }
+  /** `error`: why the last answer could not be recorded, e.g. another window is importing. */
+  | { kind: "offer"; error?: string }
   | { kind: "copying" }
+  | { kind: "declining" }
   | { kind: "done"; report: SaveCopyReport }
   | { kind: "failed"; message: string };
 
@@ -68,14 +70,17 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
       .catch((error: unknown) => setStep({ kind: "failed", message: resolveBackendError(error) }));
   };
 
+  // The dialog stays until the refusal is recorded: closing first would lose a refusal the
+  // backend turns down (another window importing) without telling the player.
   const decline = () => {
-    onClose();
-    void answerStableSaveCopyOffer(false).catch((error: unknown) => {
-      logError(`[saves] could not record the declined save copy: ${String(error)}`);
-    });
+    setStep({ kind: "declining" });
+    answerStableSaveCopyOffer(false)
+      .then(onClose)
+      .catch((error: unknown) => setStep({ kind: "offer", error: resolveBackendError(error) }));
   };
 
   const copying = step.kind === "copying";
+  const answering = copying || step.kind === "declining";
   // Declining is permanent, so Escape answers nothing while the offer is open. Once the copy has
   // run there is nothing left to decide, and Escape closes as in any other dialog.
   const finished = step.kind === "done" || step.kind === "failed";
@@ -91,7 +96,7 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
       labelledBy={titleId}
       describedBy={step.kind === "failed" ? failureId : step.kind === "done" ? undefined : bodyId}
       onClose={finished ? onClose : undefined}
-      busy={copying}
+      busy={answering}
       className="flex max-h-full w-full max-w-lg flex-col rounded-xl p-6"
     >
       <div className="flex items-start gap-3">
@@ -121,6 +126,11 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
             {t("stableSaveCopy.copying")}
           </p>
         )}
+        {step.kind === "offer" && step.error !== undefined && (
+          <p role="alert" className="text-body text-danger">
+            {step.error}
+          </p>
+        )}
         {step.kind === "done" ? (
           <CopyOutcome report={step.report} />
         ) : step.kind === "failed" ? (
@@ -139,10 +149,10 @@ function StableSaveCopyDialog({ offer, onClose }: { offer: SaveCopyPlan; onClose
           </Button>
         ) : (
           <>
-            <Button className="flex-1" onClick={copy} disabled={copying}>
+            <Button className="flex-1" onClick={copy} disabled={answering}>
               {copying ? t("stableSaveCopy.copying") : t("stableSaveCopy.copy")}
             </Button>
-            <Button variant="outline" onClick={decline} disabled={copying}>
+            <Button variant="outline" onClick={decline} disabled={answering}>
               {t("stableSaveCopy.decline")}
             </Button>
           </>
