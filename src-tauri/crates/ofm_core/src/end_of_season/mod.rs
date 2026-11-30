@@ -796,11 +796,7 @@ fn division_phase(division: &domain::league::League) -> Option<&'static str> {
         .calendar
         .as_ref()
         .and_then(|calendar| calendar.season.division.as_ref())
-        .and_then(|identity| match identity.phase {
-            domain::competition_calendar::SeasonPhase::Annual => None,
-            domain::competition_calendar::SeasonPhase::Opening => Some("opening"),
-            domain::competition_calendar::SeasonPhase::Closing => Some("closing"),
-        })
+        .and_then(|identity| identity.phase.division_phase_name())
 }
 
 /// Send a board message when the user's club starts the new season in a

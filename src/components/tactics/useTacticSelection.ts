@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { TeamData } from "../../store/gameStore";
+import { type TeamData, useGameStore } from "../../store/gameStore";
 import {
   TACTICS_PRESETS,
   findTacticsPresetBySetup,
@@ -43,6 +43,24 @@ export function useTacticSelection({
       : t("tactics.customTactic"),
   );
   const [presetAnchorId, setPresetAnchorId] = useState<string | null>(initialPreset?.id ?? null);
+  // A saved tactic whose delete the save has not answered yet. It is gone from the picker at once, but
+  // it stays the active one until the save has accepted (the command bar keeps showing it, and the
+  // selection does not fall back to a preset for it): a refused delete puts the tactic back. Held with
+  // the career it began in: a delete still out when the career changed is the old career's, and it
+  // neither keeps this career's controls off nor shows its tactic here.
+  const careerEpoch = useGameStore((state) => state.careerEpoch);
+  const [pendingDeleteOp, setPendingDeleteOp] = useState<{
+    entry: TacticsLibraryEntry;
+    epoch: number;
+  } | null>(null);
+  const pendingDelete = pendingDeleteOp?.epoch === careerEpoch ? pendingDeleteOp.entry : null;
+
+  /** Starts a pending delete of `entry`; the function it returns ends it (only that one). */
+  function beginPendingDelete(entry: TacticsLibraryEntry): () => void {
+    const operation = { entry, epoch: useGameStore.getState().careerEpoch };
+    setPendingDeleteOp(operation);
+    return () => setPendingDeleteOp((current) => (current === operation ? null : current));
+  }
 
   const matchedPreset = findTacticsPresetBySetup(formation, activePlayStyle);
   const anchoredPreset = presetAnchorId
@@ -83,6 +101,7 @@ export function useTacticSelection({
   );
   const activeTactic =
     tacticLibrary.find((entry) => entry.id === activeTacticId) ??
+    (pendingDelete && pendingDelete.id === activeTacticId ? pendingDelete : undefined) ??
     translatedPresetLibrary.find((entry) => entry.id === `preset:${matchedPreset?.id}`) ??
     currentSetupFallbackTactic;
   const isActiveCustomTactic = activeTactic?.type === "custom";
@@ -117,11 +136,12 @@ export function useTacticSelection({
     const nextActivePresetId = `preset:${matchedPreset.id}`;
     setActiveTacticId((current) =>
       tacticLibrary.find((entry) => entry.id === current)?.type === "custom" ||
-      current === nextActivePresetId
+      current === nextActivePresetId ||
+      (pendingDelete !== null && current === pendingDelete.id)
         ? current
         : nextActivePresetId,
     );
-  }, [matchedPreset, presetAnchorId, tacticLibrary]);
+  }, [matchedPreset, presetAnchorId, tacticLibrary, pendingDelete]);
 
   useEffect(() => {
     if (!activeTactic) {
@@ -166,6 +186,8 @@ export function useTacticSelection({
     isCommandBarDirty,
     draftTacticName,
     setActiveTacticId,
+    isDeletePending: pendingDelete !== null,
+    beginPendingDelete,
     setDraftTacticName,
     presetAnchorId,
     setPresetAnchorId,

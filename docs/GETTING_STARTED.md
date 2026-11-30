@@ -49,7 +49,7 @@ The Dashboard is your command centre. It's organized into a **sidebar** with nav
 - **Manager** — Your career stats: matches managed, win rate, trophies
 
 **Club:**
-- **Squad** — Your full player roster with attributes, condition, value, and overall rating
+- **Squad** — Your full player roster with attributes, condition, value, and overall rating. Filters stay selected when you return from a player's profile. Use **Clear** to reset them.
 - **Tactics** — Set your formation and play style, view the pitch layout
 - **Training** — Choose training focus, intensity, and weekly schedule
 - **Staff** — Manage your coaching and medical staff (hire and release)
@@ -62,6 +62,9 @@ The Dashboard is your command centre. It's organized into a **sidebar** with nav
 - **Tournaments** — League standings and full fixture results
 - **Schedule** — Your calendar of upcoming and past fixtures
 - **News** — Read match reports, league roundups, and standings updates
+
+To renew a contract, open a player from your squad and choose **Contract → Renew Contract**.
+Changing the offered wage clears the previous budget warning while the new projection loads.
 
 ---
 
