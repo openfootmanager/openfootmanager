@@ -118,13 +118,15 @@ describe("the tactic bar's busy state across careers", () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.library.libraryLoaded).toBe(true));
 
+    // The library reloads for the new career (empty until it has), so B is taken from this one.
+    const b = entry(result, "b");
     act(() => void result.current.library.applyTacticSelection(entry(result, "a")));
     await waitFor(() => expect(callsTo("apply_custom_tactic")).toHaveLength(1));
     expect(result.current.library.isTacticWriteOut).toBe(true);
 
     changeCareer();
     expect(result.current.library.isTacticWriteOut).toBe(false);
-    act(() => void result.current.library.applyTacticSelection(entry(result, "b")));
+    act(() => void result.current.library.applyTacticSelection(b));
     expect(result.current.library.isTacticWriteOut).toBe(true);
     // B's request goes out while A is still held: the new career's writes do not queue behind the
     // old career's, whose reply may never come.
