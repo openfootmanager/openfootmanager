@@ -953,6 +953,24 @@ mod whole_tactic_tests {
         assert_eq!(game.teams[0].slot_positions, moved_slot_six());
     }
 
+    /// Given a saved tactic that holds the formation's whole list of default positions (nothing
+    ///       moved, written out in full) and the same team, which stores no moved slot
+    /// When the tactic's differences are asked
+    /// Then the shape does not differ: both resolve to the same slots.
+    #[test]
+    fn a_full_default_list_does_not_make_the_team_differ_from_the_saved_tactic() {
+        let mut game = game();
+        set_up(&mut game);
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        game.custom_tactics[0]
+            .contents
+            .as_mut()
+            .unwrap()
+            .slot_positions = crate::player_rating::formation_slots("4-4-2");
+
+        assert!(!tactic_differences(&game, "away").unwrap().formation);
+    }
+
     /// Given a saved tactic and the same team with a slot moved since
     /// When the tactic's differences are asked
     /// Then the shape differs (a moved slot is part of it), and not otherwise.

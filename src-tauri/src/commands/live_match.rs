@@ -706,6 +706,14 @@ mod tests {
             ("t1_fwd0", Position::Striker),
             ("t1_fwd1", Position::Striker),
         ];
+        let mut bench_cm = make_player(
+            "t1_bench_cm",
+            "t1 Bench CM",
+            "team1",
+            Position::CentralMidfielder,
+        );
+        bench_cm.natural_position = Position::CentralMidfielder;
+        game.players.push(bench_cm);
         for (id, natural) in &naturals {
             let player = game.players.iter_mut().find(|p| p.id == *id).unwrap();
             player.position = natural.to_group_position();
@@ -789,6 +797,58 @@ mod tests {
         assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
         assert_eq!(
             waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, slot 6 moved to defensive midfield, a natural
+    ///       centre midfielder from the bench swapped into it in the match, and an anchor man role
+    ///       given to him (valid at the slot he plays in the match)
+    /// When the manager moves an unrelated slot (left back to left wing-back)
+    /// Then his role stays, saved and in the match: the move only judges the roles of the slot it
+    ///      moves, not the whole saved team (where he is still a substitute).
+    #[test]
+    fn moving_an_unrelated_slot_keeps_a_role_given_for_the_waiting_matchs_deployment() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::PreMatchSwap {
+                    side: engine::Side::Home,
+                    player_off_id: "t1_mid1".to_string(),
+                    player_on_id: "t1_bench_cm".to_string(),
+                })
+            })
+            .unwrap()
+            .expect("the swap is valid");
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_bench_cm".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("the waiting match's slot admits the role");
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            1,
+            "LeftWingBack",
+        )
+        .unwrap();
+
+        let role = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_bench_cm").cloned())
+            .unwrap();
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert_eq!(
+            waiting_role(&state, "t1_bench_cm"),
             engine::PlayerRole::AnchorMan
         );
     }

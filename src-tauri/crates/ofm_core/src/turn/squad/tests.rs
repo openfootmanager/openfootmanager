@@ -505,6 +505,35 @@ fn the_pick_of_an_unsaved_eleven_reads_the_slots_the_manager_moved() {
     assert!(["p6", "p7"].contains(&pick(Vec::new()).as_str()));
 }
 
+/// Given a club whose manager has left (an AI-run club) and that still holds slots its last manager
+///       moved
+/// When the side kick-off would field is picked and built
+/// Then it lines up in the formation's own slots, in the pick and in the deployment alike: the
+///      moves are the managed club's, so a player picked for a central-midfield slot is not
+///      deployed to a defensive-midfield one.
+#[test]
+fn an_ai_run_club_fields_its_formations_own_slots_whatever_it_stored() {
+    let mut moved = crate::player_rating::formation_slots("4-4-2");
+    moved[6] = DomainPos::DefensiveMidfielder;
+    let mut game = kick_off_game_with(moved);
+    game.manager.team_id = None;
+    let club = crate::match_day_eligibility::club_players(&game.players, "user");
+
+    let selection = match_day_selection(&game, "user", &club, None);
+    let (side, _) = build_team_with_bench(&game, "user");
+
+    assert_eq!(
+        selection.slots,
+        crate::player_rating::formation_slots("4-4-2")
+    );
+    let at_slot_six = side
+        .players
+        .iter()
+        .find(|p| p.id == selection.eleven[6].id)
+        .unwrap();
+    assert!((at_slot_six.line_familiarity[2] - 1.0).abs() < 1e-12);
+}
+
 // ---------------------------------------------------------------------------
 // Load management on a congested run
 // ---------------------------------------------------------------------------

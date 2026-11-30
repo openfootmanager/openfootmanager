@@ -631,6 +631,33 @@ fn a_slot_moved_while_the_match_waits_reaches_the_match() {
     );
 }
 
+/// Given the AI-run club bravo holding slots a previous manager moved (a central-midfield slot to
+///       defensive midfield)
+/// When the match is built
+/// Then bravo lines up in the formation's own slots: its midfielder at slot 6 stands at home, as for
+///      any club the user does not manage.
+#[test]
+fn an_ai_run_clubs_stored_moves_are_not_played_in_the_match() {
+    let mut game = game(1, natural_side("alpha"));
+    let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+    slots[6] = Position::DefensiveMidfielder;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "bravo")
+        .expect("bravo is in the game")
+        .slot_positions = slots;
+
+    let session = live_match_manager::create_live_match(&game, 0, MatchMode::Live, false)
+        .expect("the fixture starts");
+
+    let at_slot_six = &session.snapshot().away_team.players[6];
+    assert!(
+        (at_slot_six.line_familiarity[MID] - 1.0).abs() < 1e-12,
+        "bravo's midfielder at slot 6 plays midfield at {}",
+        at_slot_six.line_familiarity[MID]
+    );
+}
+
 /// Given alpha's 4-4-2 at kick-off with the manager having moved a central-midfield slot to
 /// defensive midfield, and a natural defensive midfielder on the bench,
 /// When the manager changes the shape to a 4-3-3 and back to the 4-4-2 before kick-off, and then
