@@ -1250,7 +1250,7 @@
       }
     },
     {
-      "name": "a nationality param that is an English country name reads as the country's name",
+      "name": "a nationality param that is an English country name that is not the official one reads as the country's name",
       "kind": "message",
       "input": {
         "id": "intl_callup_4",
@@ -1258,7 +1258,27 @@
         "body_key": "be.msg.intlCallup.body",
         "i18n_params": {
           "player": "J. Doe",
-          "nationality": "Germany"
+          "nationality": "Russia"
+        }
+      },
+      "expected": {
+        "subject": "International Call-Up — J. Doe",
+        "body": "J. Doe has been called up to the Russian Federation national team for an upcoming international window.\n\nThis is a great honor for the player and reflects well on the club. They'll be in good spirits when they return, though keep an eye on their fatigue levels.",
+        "sender": "",
+        "sender_role": "",
+        "actions": []
+      }
+    },
+    {
+      "name": "a nationality param that is an English country name in lower case reads as the country's name",
+      "kind": "message",
+      "input": {
+        "id": "intl_callup_5",
+        "subject_key": "be.msg.intlCallup.subject",
+        "body_key": "be.msg.intlCallup.body",
+        "i18n_params": {
+          "player": "J. Doe",
+          "nationality": "germany"
         }
       },
       "expected": {
@@ -1273,7 +1293,7 @@
       "name": "a nationality param that is a demonym written as the old saves wrote it reads as the country's name",
       "kind": "message",
       "input": {
-        "id": "intl_callup_5",
+        "id": "intl_callup_6",
         "subject_key": "be.msg.intlCallup.subject",
         "body_key": "be.msg.intlCallup.body",
         "i18n_params": {
@@ -1293,7 +1313,7 @@
       "name": "a nationality param that is a demonym in a case the screen does not read reads as the country's name",
       "kind": "message",
       "input": {
-        "id": "intl_callup_6",
+        "id": "intl_callup_7",
         "subject_key": "be.msg.intlCallup.subject",
         "body_key": "be.msg.intlCallup.body",
         "i18n_params": {
@@ -1313,7 +1333,7 @@
       "name": "a nationality param that is a value that is no country reads as the country's name",
       "kind": "message",
       "input": {
-        "id": "intl_callup_7",
+        "id": "intl_callup_8",
         "subject_key": "be.msg.intlCallup.subject",
         "body_key": "be.msg.intlCallup.body",
         "i18n_params": {
@@ -1324,6 +1344,24 @@
       "expected": {
         "subject": "International Call-Up — J. Doe",
         "body": "J. Doe has been called up to the Atlantis national team for an upcoming international window.\n\nThis is a great honor for the player and reflects well on the club. They'll be in good spirits when they return, though keep an eye on their fatigue levels.",
+        "sender": "",
+        "sender_role": "",
+        "actions": []
+      }
+    },
+    {
+      "name": "a country param reads as the country's name, as a nationality param does",
+      "kind": "message",
+      "input": {
+        "id": "country_param",
+        "body_key": "be.error.competitionDef.unknownCountry",
+        "i18n_params": {
+          "country": "BR"
+        }
+      },
+      "expected": {
+        "subject": "",
+        "body": "Unknown country \"Brazil\".",
         "sender": "",
         "sender_role": "",
         "actions": []
