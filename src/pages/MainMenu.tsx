@@ -620,6 +620,11 @@ export default function MainMenu() {
         <div className="h-1.5 bg-gradient-to-r from-primary-500 via-accent-400 to-primary-500 rounded-t-2xl" />
 
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
+          {/* Mounted before the load request starts, so the initial list load is announced. */}
+          <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {isLoadingSaves ? t("menu.loadingSaves") : ""}
+          </div>
+
           {/* Logo */}
           <img
             src="/openfootlogo.svg"

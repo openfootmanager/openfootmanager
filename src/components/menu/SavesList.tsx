@@ -64,9 +64,11 @@ export default function SavesList({
       </div>
 
       <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto pr-1">
-        {/* Mounted before loading starts, so the changed text is announced (ARIA22). */}
+        {/* Mounted before loading starts, so the changed text is announced (ARIA22). The list
+            load is announced by MainMenu's persistent region; this one covers a save being
+            loaded from the list. */}
         <div role="status" className="sr-only">
-          {isLoading ? t("menu.loadingSaves") : loadingSaveId ? t("common.loading") : ""}
+          {loadingSaveId ? t("common.loading") : ""}
         </div>
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 py-8 text-gray-500 dark:text-gray-400">

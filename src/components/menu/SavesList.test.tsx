@@ -105,11 +105,16 @@ describe("SavesList", () => {
     expect(close).toHaveClass("focus-visible:ring-focus");
   });
 
-  /** Given the list is fetching saves, when it renders, then it says that saves are loading. */
-  it("announces that the saves are loading", () => {
+  /**
+   * Given the list is fetching saves
+   * When it renders
+   * Then its own status stays empty: MainMenu's persistent region owns the list announcement,
+   *      so the first populated status is not mounted inside the list.
+   */
+  it("leaves the list-loading announcement to the parent", () => {
     renderList([], null, { isLoading: true });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading saves...");
+    expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
   /** Given one save is being loaded, when the list renders, then it says that it is loading. */
@@ -120,25 +125,28 @@ describe("SavesList", () => {
   });
 
   /**
-   * Given the list is already shown and not loading
-   * When it starts loading
+   * Given the list is already shown and no save is loading
+   * When one save starts loading
    * Then the status region that was mounted before says so: its text changed, rather than a new
    *      region appearing, which screen readers can miss.
    */
-  it("announces loading when the list starts loading after it is shown", () => {
+  it("announces a save loading through the region that was already mounted", () => {
     const props = {
       saves: [save()],
+      isLoading: false,
       confirmDeleteId: null,
       onLoad: vi.fn(),
       onDelete: vi.fn(),
       onConfirmDelete: vi.fn(),
       onClose: vi.fn(),
     };
-    const { rerender } = render(<SavesList {...props} isLoading={false} />);
-    expect(screen.getByRole("status")).toHaveTextContent("");
+    const { rerender } = render(<SavesList {...props} loadingSaveId={null} />);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("");
 
-    rerender(<SavesList {...props} isLoading={true} />);
+    rerender(<SavesList {...props} loadingSaveId="save-1" />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading saves...");
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Loading...");
   });
 });
