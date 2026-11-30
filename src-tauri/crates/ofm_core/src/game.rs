@@ -728,6 +728,43 @@ mod tests {
         game.manager.fire("2025-03-01");
     }
 
+    fn rumour_player(id: &str, team_id: &str) -> Player {
+        let mut player = Player::new(
+            id.to_string(),
+            id.to_string(),
+            id.to_string(),
+            "2000-01-01".to_string(),
+            "England".to_string(),
+            Position::Forward,
+            PlayerAttributes {
+                pace: 60,
+                stamina: 60,
+                strength: 60,
+                agility: 60,
+                passing: 60,
+                shooting: 60,
+                tackling: 60,
+                dribbling: 60,
+                defending: 60,
+                positioning: 60,
+                vision: 60,
+                decisions: 60,
+                composure: 60,
+                aggression: 60,
+                teamwork: 60,
+                leadership: 60,
+                handling: 30,
+                reflexes: 30,
+                aerial: 60,
+            },
+        );
+        player.team_id = Some(team_id.to_string());
+        player.market_value = 1_000_000;
+        player.morale = 70;
+        player.stage_contract_end(Some("2028-06-30".to_string()));
+        player
+    }
+
     fn mirrored(game: &Game) -> Option<&str> {
         game.league.as_ref().map(|league| league.id.as_str())
     }
@@ -788,9 +825,9 @@ mod tests {
 
     /// Given a manager sacked from a club that played an opening and a closing table, and the
     ///       stale mirror still holding the opening one
-    /// When the mirror is synced
-    /// Then it follows the later table, the one the followed-club selector prefers: the same
-    ///      competition the rumour writer files against.
+    /// When the mirror is synced and the weekly rumour writer runs
+    /// Then the mirror follows the later table, and the new rumour is filed against that table,
+    ///      never the opening one.
     #[test]
     fn a_sacked_managers_mirror_follows_the_later_split_season_table() {
         let mut game = two_division_world();
@@ -817,14 +854,48 @@ mod tests {
         };
         opening.fixtures = vec![completed("eng-opening", "opening-1", "2025-01-15")];
         closing.fixtures = vec![completed("eng-closing", "closing-1", "2025-05-20")];
+        let opening_mirror = opening.clone();
         game.league = Some(opening.clone());
         game.competitions = vec![opening, closing];
+        game.players.push(rumour_player("rumour-target", "b2"));
         sack_from(&mut game, "b1");
 
         assert_eq!(game.mirror_competition_index(), Some(1));
         game.sync_legacy_league();
 
         assert_eq!(mirrored(&game), Some("eng-closing"));
+
+        // Put the stale opening table back in the legacy mirror: the writer must choose the
+        // closing competition from the selector, not whatever the mirror happens to hold.
+        game.league = Some(opening_mirror);
+        let date = "2025-06-15T12:00:00Z";
+        let articles = crate::turn::generate_weekly_rumours_for_test(&mut game, "test", date);
+        let has_target = |league: &League| {
+            league
+                .transfer_rumours
+                .iter()
+                .any(|rumour| rumour.player_id == "rumour-target")
+        };
+
+        assert!(
+            has_target(&game.competitions[1]),
+            "the rumour is filed against the closing table: {:?}",
+            game.competitions[1].transfer_rumours
+        );
+        assert!(
+            game.league.as_ref().is_some_and(has_target),
+            "the synced mirror carries the same rumour"
+        );
+        assert!(
+            game.competitions[0].transfer_rumours.is_empty(),
+            "the opening table receives no rumour"
+        );
+        assert!(
+            articles
+                .iter()
+                .any(|article| article.id.contains("rumour-target")),
+            "the generated article is returned"
+        );
     }
 
     /// Given a save with no competitions and only the legacy league, and the manager hired there

@@ -331,6 +331,15 @@ fn rumour_league_mut(game: &mut Game) -> Option<&mut League> {
     game.competitions.get_mut(index)
 }
 
+#[cfg(test)]
+pub(crate) fn generate_weekly_rumours_for_test(
+    game: &mut Game,
+    suffix: &str,
+    date: &str,
+) -> Vec<domain::news::NewsArticle> {
+    weekly_rumour_articles(game, suffix, date)
+}
+
 fn weekly_rumour_articles(
     game: &mut Game,
     suffix: &str,
