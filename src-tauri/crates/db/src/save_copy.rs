@@ -414,22 +414,17 @@ mod tests {
     }
 
     /// A career written by an older build: the tables of `MIGRATION_COUNT - 1` migrations, a
-    /// `user_version` that says so, and the `game_meta` row a save is listed by.
+    /// `user_version` that says so, and a whole career the save writer put there, so it reads
+    /// back as `load_game` reads it once this build has migrated the copy.
     fn older_save(path: &Path, save_id: &str, save_name: &str) {
-        database_at_version(path, MIGRATION_COUNT - 1);
-        let meta: crate::repositories::meta_repo::GameMeta =
-            serde_json::from_value(serde_json::json!({
-                "save_id": save_id,
-                "save_name": save_name,
-                "manager_id": "mgr-user",
-                "start_date": "2026-07-01",
-                "game_date": "2026-08-01",
-                "created_at": "2026-07-01T00:00:00Z",
-                "last_played_at": "2026-08-01T00:00:00Z",
-            }))
-            .unwrap();
-        let conn = Connection::open(path).unwrap();
-        crate::repositories::meta_repo::upsert_meta(&conn, &meta).unwrap();
+        let db = crate::game_database::GameDatabase::open_at_version(path, MIGRATION_COUNT - 1);
+        crate::game_persistence::GamePersistenceWriter::write_game(
+            &db,
+            &career(),
+            save_id,
+            save_name,
+        )
+        .unwrap();
     }
 
     fn names(saves: &[SaveCopyCandidate]) -> Vec<&str> {
