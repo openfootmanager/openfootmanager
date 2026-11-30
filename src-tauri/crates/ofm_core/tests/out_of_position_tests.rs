@@ -601,6 +601,36 @@ fn a_bench_player_swapped_into_a_slot_the_manager_moved_plays_at_that_positions_
     );
 }
 
+/// Given the user's match waiting at kick-off, built with no slot moved, and the manager moving a
+///       central-midfield slot to defensive midfield in the saved team afterwards
+/// When the waiting match follows the saved slots
+/// Then the central midfielder in that slot plays it at the "can play" factor: the match reads the
+///      moved slot, as one built after the move does.
+#[test]
+fn a_slot_moved_while_the_match_waits_reaches_the_match() {
+    let mut game = game(1, natural_side("alpha"));
+    let mut session = live_match_manager::create_live_match(&game, 0, MatchMode::Live, false)
+        .expect("the fixture starts");
+    assert!((familiarity_of(&session, "alpha_cm1")[MID] - 1.0).abs() < 1e-12);
+
+    let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+    slots[6] = Position::DefensiveMidfielder;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "alpha")
+        .expect("alpha is in the game")
+        .slot_positions = slots;
+    session
+        .follow_saved_slots_before_kick_off(&game)
+        .expect("the match follows");
+
+    let midfield = familiarity_of(&session, "alpha_cm1")[MID];
+    assert!(
+        (midfield - CAN_PLAY).abs() < 1e-12,
+        "a central midfielder at the moved slot plays midfield at {midfield}"
+    );
+}
+
 /// Given alpha's 4-4-2 at kick-off with the manager having moved a central-midfield slot to
 /// defensive midfield, and a natural defensive midfielder on the bench,
 /// When the manager changes the shape to a 4-3-3 and back to the 4-4-2 before kick-off, and then

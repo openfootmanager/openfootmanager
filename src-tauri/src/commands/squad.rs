@@ -38,6 +38,15 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Moves one slot of the user's formation to another position of its line.
+fn apply_slot_position(
+    _game: &mut Game,
+    _slot_index: usize,
+    _position: &str,
+) -> Result<(), String> {
+    Ok(())
+}
+
 fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
     match play_style {
         "Attacking" => domain::team::PlayStyle::Attacking,
@@ -1488,6 +1497,86 @@ mod tests {
             game.teams[0].player_roles.get("player-1"),
             Some(&PlayerRole::Standard)
         );
+    }
+
+    /// Given a starter in a slot moved from central to defensive midfield, with an anchor man role
+    /// When the slot is moved back to central midfield
+    /// Then the role goes (an anchor man is not a central midfielder's role), as it does for any
+    ///      change of what a slot is.
+    #[test]
+    fn moving_a_slot_back_drops_a_role_the_slot_no_longer_admits() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+        }
+        super::apply_slot_position(&mut game, 6, "DefensiveMidfielder").expect("the move is valid");
+        game.teams[0]
+            .player_roles
+            .insert("player-1".to_string(), PlayerRole::AnchorMan);
+
+        super::apply_slot_position(&mut game, 6, "CentralMidfielder").expect("the move is valid");
+
+        assert!(!game.teams[0].player_roles.contains_key("player-1"));
+    }
+
+    /// Given a starter with a role the new position still admits
+    /// When his slot is moved within the line
+    /// Then the role stays.
+    #[test]
+    fn moving_a_slot_keeps_a_role_the_new_position_admits() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+            team.player_roles
+                .insert("player-1".to_string(), PlayerRole::Standard);
+        }
+
+        super::apply_slot_position(&mut game, 6, "DefensiveMidfielder").expect("the move is valid");
+
+        assert_eq!(
+            game.teams[0].player_roles.get("player-1"),
+            Some(&PlayerRole::Standard)
+        );
+        assert_eq!(
+            ofm_core::player_rating::team_slots(&game.teams[0])[6],
+            Position::DefensiveMidfielder
+        );
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take another line's position, a slot the shape lacks, and a word
+    ///      that is no position
+    /// Then each is refused with its own translation key and nothing is moved.
+    #[test]
+    fn a_slot_move_that_cannot_be_made_is_refused_with_its_key() {
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].formation = "4-4-2".to_string();
+
+        let other_line = super::apply_slot_position(&mut game, 6, "Striker");
+        let beyond = super::apply_slot_position(&mut game, 11, "CentralMidfielder");
+        let unknown = super::apply_slot_position(&mut game, 6, "Sweeper-Libero");
+
+        assert_eq!(
+            other_line,
+            Err("be.error.slotPositionOtherLine".to_string())
+        );
+        assert_eq!(beyond, Err("be.error.slotOutOfRange".to_string()));
+        assert_eq!(unknown, Err("be.error.slotPositionUnknown".to_string()));
+        assert!(game.teams[0].slot_positions.is_empty());
     }
 
     /// Given a defensive-midfield role (an anchor man) assigned to the starter of a slot the manager

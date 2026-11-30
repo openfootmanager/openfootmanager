@@ -537,6 +537,12 @@ impl LiveMatchSession {
         Ok(())
     }
 
+    /// The slots the user's team has saved, handed to the match waiting at kick-off: a slot the
+    /// manager moved after the match was built.
+    pub fn follow_saved_slots_before_kick_off(&mut self, _game: &Game) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Every role the user's team has saved, handed to the match as a whole: for a save that
     /// rewrites them (a formation, a starting eleven or a tactic reconciles them and can drop a
     /// role). A player whose role is gone returns to `Standard`, and the session stops

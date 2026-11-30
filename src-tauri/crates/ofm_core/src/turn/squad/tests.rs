@@ -480,6 +480,31 @@ fn a_starter_in_a_slot_the_manager_moved_kicks_off_at_that_slots_familiarity() {
     );
 }
 
+/// Given a user club with no saved eleven, a natural centre midfielder in the first central-midfield
+///       slot's place and a natural defensive midfielder on hand, and that slot moved by the manager
+///       to defensive midfield (and the same club with nothing moved)
+/// When the side kick-off would field is picked
+/// Then the moved slot goes to the defensive midfielder, and the unmoved one to the centre
+///      midfielder: the pick reads the club's own slots, not the formation's.
+#[test]
+fn the_pick_of_an_unsaved_eleven_reads_the_slots_the_manager_moved() {
+    let pick = |slot_positions: Vec<DomainPos>| -> String {
+        let mut game = kick_off_game_with(slot_positions);
+        game.teams[0].starting_xi_ids.clear();
+        let mut dm = mk_pos("dm", DomainPos::DefensiveMidfielder, 70, 100);
+        dm.team_id = Some("user".to_string());
+        game.players.push(dm);
+        let club = crate::match_day_eligibility::club_players(&game.players, "user");
+        let selection = match_day_selection(&game, "user", &club, None);
+        selection.eleven[6].id.clone()
+    };
+    let mut moved = crate::player_rating::formation_slots("4-4-2");
+    moved[6] = DomainPos::DefensiveMidfielder;
+
+    assert_eq!(pick(moved), "dm");
+    assert!(["p6", "p7"].contains(&pick(Vec::new()).as_str()));
+}
+
 // ---------------------------------------------------------------------------
 // Load management on a congested run
 // ---------------------------------------------------------------------------

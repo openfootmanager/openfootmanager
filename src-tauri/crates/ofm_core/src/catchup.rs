@@ -1467,6 +1467,28 @@ mod club_strength_tests {
         assert!(strength < 70.0, "{strength}: the bench was rated");
     }
 
+    /// Given the user's club with a natural defensive midfielder saved in the first central-midfield
+    ///       slot, and the same club with that slot moved by the manager to defensive midfield
+    /// When its strength is worked out
+    /// Then the moved arm rates him in his own position and is stronger: the strength reads the
+    ///      club's slots, the same ones the match is played in.
+    #[test]
+    fn a_moved_slot_is_what_the_clubs_strength_rates_its_player_in() {
+        let strength = |moved: bool| {
+            let mut starters = eleven("xi", "user", 70);
+            starters[6] = player("xi6", "user", Position::DefensiveMidfielder, 70);
+            let mut team = with_saved_eleven(club("user"), &starters);
+            if moved {
+                let mut slots = formation_slots("4-4-2");
+                slots[6] = Position::DefensiveMidfielder;
+                team.slot_positions = slots;
+            }
+            club_strength(&game(vec![team], starters), "user", None)
+        };
+
+        assert!(strength(true) > strength(false));
+    }
+
     /// Given an AI club with a saved XI of eleven naturals rated 60 and eleven more rated 80
     /// When its strength is worked out
     /// Then it is the side the AI would pick, the 80s, not its saved XI: an AI club picks its own
