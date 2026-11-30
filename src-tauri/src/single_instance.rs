@@ -52,6 +52,7 @@ pub(crate) fn bring_to_front(window: &impl RunningWindow) {
 pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) -> bool {
     match app.get_webview_window(MAIN_WINDOW) {
         Some(window) => {
+            log::info!("[single-instance] a second launch: the main window comes forward");
             bring_to_front(&window);
             true
         }
