@@ -1,6 +1,7 @@
 mod career_history;
 mod club_league;
 mod player_statistics;
+mod season_preview;
 use crate::game::Game;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
@@ -12,6 +13,7 @@ use domain::manager::Manager;
 use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
+use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;
@@ -778,27 +780,6 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
         .or(game.league.as_ref())
 }
 
-/// The tier of a generated division (1 is the top flight), or `None` for a hand-made one, which has
-/// no calendar identity: what lets the frontend name a third tier or lower in the player's language.
-fn division_tier(division: &domain::league::League) -> Option<u32> {
-    division
-        .calendar
-        .as_ref()
-        .and_then(|calendar| calendar.season.division.as_ref())
-        .map(|identity| identity.tier)
-        .filter(|tier| *tier > 0)
-}
-
-/// `"opening"` or `"closing"` for a division that plays a split season (Apertura / Clausura), `None`
-/// for an annual one.
-fn division_phase(division: &domain::league::League) -> Option<&'static str> {
-    division
-        .calendar
-        .as_ref()
-        .and_then(|calendar| calendar.season.division.as_ref())
-        .and_then(|identity| identity.phase.division_phase_name())
-}
-
 /// Send a board message when the user's club starts the new season in a
 /// different division of its pyramid (promoted when the new division ranks
 /// higher, relegated when it ranks lower).
@@ -1189,33 +1170,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     notify_user_division_change(game, user_division_before, &last_fixture_date);
 
     // The preview is of the user's division as the new season has it, after promotion and
-    // relegation; the world's other clubs are not in the race it previews (#1179).
-    let preview_date = game.clock.current_date.to_rfc3339();
-    if shows_a_league && let Some(division) = user_division(game) {
-        let participant_ids = division.participant_ids.clone();
-        let strengths =
-            crate::catchup::club_strengths(game, participant_ids.iter().map(String::as_str));
-        let clubs: Vec<crate::news::PreviewClub> = participant_ids
-            .iter()
-            .filter_map(|club_id| game.teams.iter().find(|team| &team.id == club_id))
-            .map(|team| crate::news::PreviewClub {
-                name: team.name.clone(),
-                strength: crate::catchup::strength_in(&strengths, &team.id),
-            })
-            .collect();
-        let preview = crate::news::season_preview_article(
-            &crate::news::PreviewDivision {
-                name: &division.name,
-                name_key: division.name_key.as_deref(),
-                country_id: division.country_id.as_deref(),
-                season: division.season,
-                tier: division_tier(division),
-                phase: division_phase(division),
-            },
-            &clubs,
-            &preview_date,
-        );
-        game.news.push(preview);
+    // relegation (#1179).
+    if shows_a_league {
+        season_preview::publish(game);
     }
 
     // 8. Send end-of-season messages
