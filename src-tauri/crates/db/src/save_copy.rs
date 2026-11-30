@@ -149,16 +149,9 @@ fn copy_one(
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
 
-    // Copied under a name no index rebuild picks up, then renamed: a copy cut short leaves a
-    // `.copying` file, never a `.db` that looks like a save.
-    let staging = manager
-        .saves_dir()
-        .join(format!("{}.copying", save.db_filename));
-    let staged = fs::create_dir_all(manager.saves_dir()).and_then(|()| fs::copy(&source, &staging));
-    if staged.is_err() {
-        remove_leftover(&staging);
+    let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
         return Err(COPY_FAILED_ERROR.to_string());
-    }
+    };
     // The stable build may be running. A journal or WAL beside the save means a write was under
     // way (or was cut short by a crash), and a write that began during the copy leaves pages from
     // before and after it in the copy, which can still read as a save and only fail on load.
@@ -167,9 +160,10 @@ fn copy_one(
         remove_leftover(&staging);
         return Err(SOURCE_IN_USE_ERROR.to_string());
     }
-    if fs::rename(&staging, &destination).is_err() {
-        remove_leftover(&staging);
-        return Err(COPY_FAILED_ERROR.to_string());
+    match publish_without_replacing(&staging, &destination) {
+        Ok(true) => {}
+        Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
+        Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
 
     match manager.adopt_save_file(&destination) {
@@ -184,6 +178,25 @@ fn copy_one(
             Err(error)
         }
     }
+}
+
+/// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
+/// cut short leaves a `.copying` file, never a `.db` that looks like a save.
+fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
+    let staging = dir.join(format!("{db_filename}.copying"));
+    let staged = fs::create_dir_all(dir).and_then(|()| fs::copy(source, &staging));
+    if let Err(error) = staged {
+        remove_leftover(&staging);
+        return Err(error);
+    }
+    Ok(staging)
+}
+
+/// Put `staging` at `destination`. `Ok(false)` when the destination was already taken.
+fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    let renamed = fs::rename(staging, destination);
+    remove_leftover(staging);
+    renamed.map(|()| true)
 }
 
 /// The source's length and modification time, taken before a copy.
@@ -290,17 +303,27 @@ mod tests {
 
     fn career() -> Game {
         let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let manager = domain::manager::Manager::new(
+        let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
             "Ada".to_string(),
             "Lovelace".to_string(),
             "1990-01-15".to_string(),
             "GB".to_string(),
         );
+        manager.hire("team-001".to_string());
+        let team = domain::team::Team::new(
+            "team-001".to_string(),
+            "London FC".to_string(),
+            "LFC".to_string(),
+            "GB".to_string(),
+            "London".to_string(),
+            "London Stadium".to_string(),
+            50000,
+        );
         Game::new(
             GameClock::new(start),
             manager,
-            vec![],
+            vec![team],
             vec![],
             vec![],
             vec![],
@@ -472,6 +495,9 @@ mod tests {
             .collect();
         reloaded.sort_unstable();
         assert_eq!(reloaded, vec!["First", "Second"]);
+        let first_id = fresh.load_saves().unwrap()[0].id.clone();
+        let loaded = fresh.load_game(&first_id).unwrap();
+        assert_eq!(loaded.manager.first_name, "Ada");
     }
 
     /// Given a stable folder holding a save written by a newer build,
@@ -613,24 +639,122 @@ mod tests {
         assert_eq!(listed, vec!["Older Build"]);
     }
 
-    /// Given a save that cannot be written into the nightly's folder (here something already
-    /// occupies its staging name),
-    /// when the saves are copied,
-    /// then that save is reported as not copied, for that reason, and no `.db` of it appears.
+    /// Given a stable save removed after the copy was planned (the stable build deleted it),
+    /// when its copy is attempted,
+    /// then it is reported as not copied, for that reason, and nothing of it is left in the
+    /// nightly's folder.
     #[test]
-    fn copy_reports_a_save_it_could_not_write() {
+    fn a_save_gone_before_its_copy_is_reported_not_copied() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
-        let files = stable_saves(stable.path(), &["Blocked"]);
+        let files = stable_saves(stable.path(), &["Deleted"]);
+        let planned = plan_save_copy(stable.path()).copyable.remove(0);
+        fs::remove_file(stable.path().join(&files[0])).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let outcome = copy_one(&mut manager, stable.path(), &planned);
+
+        assert_eq!(outcome.err().as_deref(), Some(COPY_FAILED_ERROR));
+        let left: Vec<String> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(files[0].trim_end_matches(".db")))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// Given something left at the name an older copy staged under (a crash mid-copy),
+    /// when the save is copied again,
+    /// then the copy still goes through: each copy stages under a name of its own.
+    #[test]
+    fn a_leftover_from_an_earlier_copy_does_not_block_a_new_one() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Retried"]);
         fs::create_dir(nightly.path().join(format!("{}.copying", files[0]))).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Retried"],
+            "{:?}",
+            report.failed
+        );
+    }
+
+    /// Given two copies of the same save running at once (two nightly windows),
+    /// when both stage it,
+    /// then each writes a staging file of its own, so neither can corrupt the other's.
+    #[test]
+    fn two_copies_of_one_save_stage_to_different_files() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Twice"]);
+        let source = stable.path().join(&files[0]);
+
+        let first = stage_copy(&source, nightly.path(), &files[0]).unwrap();
+        let second = stage_copy(&source, nightly.path(), &files[0]).unwrap();
+
+        assert_ne!(first, second);
+        assert_eq!(fs::read(&first).unwrap(), fs::read(&source).unwrap());
+        assert_eq!(fs::read(&second).unwrap(), fs::read(&source).unwrap());
+    }
+
+    /// Given a save that another copy (a second nightly window) put in place after this copy
+    /// checked the destination, and that the player has since played and saved,
+    /// when this copy publishes its staged file,
+    /// then the save already there is left exactly as it is, and the staged file is gone.
+    #[test]
+    fn publishing_never_replaces_a_save_already_there() {
+        let nightly = tempfile::tempdir().unwrap();
+        let staging = nightly.path().join("career.db.ours.copying");
+        let destination = nightly.path().join("career.db");
+        fs::write(&staging, b"the stable save as it was").unwrap();
+        fs::write(&destination, b"the other window's copy, played since").unwrap();
+
+        let published = publish_without_replacing(&staging, &destination).unwrap();
+
+        assert!(!published);
+        assert_eq!(
+            fs::read(&destination).unwrap(),
+            b"the other window's copy, played since"
+        );
+        assert!(!staging.exists());
+    }
+
+    /// Given a save of the same schema but a newer save format (a build that changed what the
+    /// tables hold without adding a migration),
+    /// when it is copied,
+    /// then it is refused with the loader's own reason, and nothing of it is kept or listed.
+    #[test]
+    fn copy_refuses_a_save_whose_format_is_newer() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Future Format"]);
+        let conn = Connection::open(stable.path().join(&files[0])).unwrap();
+        conn.execute(
+            "UPDATE game_meta SET save_format_version = ?1 WHERE id = 'singleton'",
+            [i64::from(crate::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION) + 1],
+        )
+        .unwrap();
+        drop(conn);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, stable.path());
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
-        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(
+            report.failed[0]
+                .error
+                .starts_with("be.error.saveLoad.incompatibleVersion"),
+            "{}",
+            report.failed[0].error
+        );
         assert!(!nightly.path().join(&files[0]).exists());
+        assert!(manager.load_saves().unwrap().is_empty());
     }
 
     /// Given a stable save with a write-ahead log beside it (a write not yet checkpointed),
