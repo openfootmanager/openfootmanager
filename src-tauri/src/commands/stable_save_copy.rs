@@ -19,6 +19,10 @@ use crate::SaveManagerState;
 
 /// Kept in this build's own data folder once the player answers, so the offer is made once.
 const ANSWER_FILE: &str = "stable-save-copy.json";
+/// Locked for the whole of an answer, so two nightly windows never import at once.
+const LOCK_FILE: &str = "stable-save-copy.lock";
+/// Another nightly window is answering the offer right now.
+const BUSY_ERROR: &str = "be.error.saveCopy.busy";
 
 /// Where this build keeps its data, where the stable build keeps its, and which build this is.
 pub(crate) struct DataFolders {
@@ -112,6 +116,19 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
         log::warn!("[stable_save_copy] could not record the answer: {error}");
     }
     Ok(report)
+}
+
+/// Open the import lock file; the lock is released when the returned file is dropped.
+fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(&folders.own)
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(folders.own.join(LOCK_FILE))
+        })
+        .map_err(|_| BUSY_ERROR.to_string())
 }
 
 fn offer_still_open(folders: &DataFolders) -> bool {
@@ -421,6 +438,56 @@ mod tests {
             stable_save_copy_offer_internal(&machine.folders, &mut restarted)
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    /// Given one nightly window holding the import lock while it copies,
+    /// when a second window accepts the offer,
+    /// then the second is told the copy is busy, and it copies nothing and records nothing.
+    #[test]
+    fn a_second_window_does_not_import_while_the_first_holds_the_lock() {
+        let machine = machine(ReleaseChannel::Nightly);
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        let first_window = lock_import(&machine.folders).unwrap();
+        let mut second_window = own_saves(&machine.folders);
+
+        let answer =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut second_window, true);
+
+        assert_eq!(answer.unwrap_err(), BUSY_ERROR);
+        assert!(second_window.load_saves().unwrap().is_empty());
+        assert_eq!(recorded_answer(&machine.folders), None);
+        drop(first_window);
+    }
+
+    /// Given one window mid-import of a save it will refuse (a newer save format): its copy sits
+    /// in the nightly's folder, not yet validated, while it holds the lock,
+    /// when a second window accepts the offer, and the first then rejects and removes its copy,
+    /// then the second did not count that copy as already there, and the offer is still open:
+    /// no answer closed it over a save that never arrived.
+    #[test]
+    fn a_rejected_copy_in_one_window_does_not_close_the_offer_in_another() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.stable_saves_dir();
+        let id = save_career(&stable_saves, "Future Format");
+        let first_window = lock_import(&machine.folders).unwrap();
+        let unvalidated = machine.folders.own.join("saves").join(format!("{id}.db"));
+        std::fs::create_dir_all(unvalidated.parent().unwrap()).unwrap();
+        std::fs::copy(stable_saves.join(format!("{id}.db")), &unvalidated).unwrap();
+        let mut second_window = own_saves(&machine.folders);
+
+        let answer =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut second_window, true);
+        std::fs::remove_file(&unvalidated).unwrap();
+        drop(first_window);
+
+        assert_eq!(answer.unwrap_err(), BUSY_ERROR);
+        assert_eq!(recorded_answer(&machine.folders), None);
+        let mut restarted = own_saves(&machine.folders);
+        assert!(
+            stable_save_copy_offer_internal(&machine.folders, &mut restarted)
+                .unwrap()
+                .is_some()
         );
     }
 

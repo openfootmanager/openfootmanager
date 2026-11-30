@@ -620,6 +620,39 @@ mod tests {
         assert_eq!(listed[0].db_filename, "renamed.db");
     }
 
+    /// Given two nightly windows that both read the same empty index, each importing a different
+    /// stable save, one after the other,
+    /// when a fresh nightly lists its saves,
+    /// then both are there: the second import re-read the index the first one wrote instead of
+    /// writing back its own stale copy.
+    #[test]
+    fn two_windows_importing_different_saves_keep_both() {
+        let first_stable = tempfile::tempdir().unwrap();
+        let second_stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        stable_saves(first_stable.path(), &["First Window"]);
+        stable_saves(second_stable.path(), &["Second Window"]);
+        let mut first_window = SaveManager::init(nightly.path()).unwrap();
+        let mut second_window = SaveManager::init(nightly.path()).unwrap();
+        assert!(first_window.load_saves().unwrap().is_empty());
+        assert!(second_window.load_saves().unwrap().is_empty());
+
+        let first = copy_saves_into(&mut first_window, first_stable.path());
+        let second = copy_saves_into(&mut second_window, second_stable.path());
+
+        assert_eq!(names(&first.copied), vec!["First Window"]);
+        assert_eq!(names(&second.copied), vec!["Second Window"]);
+        let mut listed: Vec<String> = SaveManager::init(nightly.path())
+            .unwrap()
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        listed.sort_unstable();
+        assert_eq!(listed, vec!["First Window", "Second Window"]);
+    }
+
     /// Given a career written by an older build,
     /// when it is copied,
     /// then the copy is migrated to this build's schema and listed by a nightly started afresh,
