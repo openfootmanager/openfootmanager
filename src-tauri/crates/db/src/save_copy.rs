@@ -745,6 +745,61 @@ mod tests {
         assert!(orphan.exists());
     }
 
+    /// Given a save folder with no index and two files holding the same save (an interrupted
+    /// import's leftover beside the save it duplicates),
+    /// when the index is rebuilt,
+    /// then the save is listed once, from the file whose name sorts first.
+    #[test]
+    fn a_rebuilt_index_lists_a_save_once_however_many_files_hold_it() {
+        let saves = tempfile::tempdir().unwrap();
+        let files = stable_saves(saves.path(), &["Twice On Disk"]);
+        fs::copy(
+            saves.path().join(&files[0]),
+            saves.path().join("00-leftover.db"),
+        )
+        .unwrap();
+        fs::remove_file(saves.path().join("save_index.json")).unwrap();
+
+        let listed = SaveManager::init(saves.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "00-leftover.db");
+    }
+
+    /// Given a stable save with a cell the reader cannot parse, which reading it moves into
+    /// unreadable_records (a write to the file),
+    /// when it is copied and indexed,
+    /// then the index's checksum is the copy's bytes as they are after that read.
+    #[test]
+    fn an_adopted_copy_is_checksummed_after_it_is_read() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Odd Cell"]);
+        let conn = Connection::open(stable.path().join(&files[0])).unwrap();
+        conn.execute(
+            "UPDATE game_meta SET emitted_events_json = '{not json' WHERE id = 'singleton'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(names(&report.copied), vec!["Odd Cell"], "{report:?}");
+        let listed = SaveManager::init(nightly.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(
+            listed[0].checksum,
+            crate::save_index::compute_checksum(&nightly.path().join(&files[0])).unwrap()
+        );
+    }
+
     /// Given a stable save whose career cannot be read back (its manager row is gone), though
     /// its schema, format and metadata are fine,
     /// when it is copied,
