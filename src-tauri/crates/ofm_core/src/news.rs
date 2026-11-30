@@ -1179,23 +1179,28 @@ mod tests {
         }
     }
 
-    /// Given clubs level on strength
+    /// Given clubs level on strength, listed in two different orders
     /// When the preview is written
-    /// Then the favourite is the first listed, the same whichever day it is.
+    /// Then the favourite is the one whose name sorts first in both, so the pick does not depend on
+    ///      the order the division's clubs arrive in (it shifts when clubs are promoted or relegated).
     #[test]
-    fn level_clubs_have_the_first_listed_as_favourite() {
-        let clubs = vec![
-            club("Alpha FC", 50.0),
-            club("Beta FC", 50.0),
-            club("Gamma FC", 50.0),
+    fn level_clubs_have_the_name_that_sorts_first_as_favourite_in_any_order() {
+        let orders = [
+            ["Gamma FC", "Alpha FC", "Beta FC"],
+            ["Beta FC", "Gamma FC", "Alpha FC"],
         ];
 
-        for day in 1..=10 {
-            let article = season_preview_article(&division(), &clubs, &format!("2025-08-{day:02}"));
-            assert_eq!(
-                article.i18n_params.get("favourite"),
-                Some(&"Alpha FC".to_string())
-            );
+        for order in orders {
+            let clubs: Vec<PreviewClub> = order.iter().map(|name| club(name, 50.0)).collect();
+            for day in 1..=10 {
+                let article =
+                    season_preview_article(&division(), &clubs, &format!("2025-08-{day:02}"));
+                assert_eq!(
+                    article.i18n_params.get("favourite"),
+                    Some(&"Alpha FC".to_string()),
+                    "order {order:?}, day {day}"
+                );
+            }
         }
     }
 
