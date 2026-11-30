@@ -1342,6 +1342,52 @@ mod tests {
         assert_eq!(satisfaction_at(&game, "team2"), 28);
     }
 
+    /// Given a club whose only defeat to the user is on the day its manager took charge
+    /// When the board judges him
+    /// Then neither a result nor the rivalry penalty counts: he keeps 50, not 40.
+    #[test]
+    fn a_defeat_on_the_appointment_day_carries_no_rivalry_penalty() {
+        let mut game = make_game();
+        seed_ai_managers(&mut game);
+        let defeat = Fixture {
+            id: "on-his-first-day".to_string(),
+            matchday: 1,
+            date: "2026-06-20".to_string(),
+            home_team_id: "team2".to_string(),
+            away_team_id: "team1".to_string(),
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                home_goals: 0,
+                away_goals: 1,
+                home_scorers: vec![],
+                away_scorers: vec![],
+                report: Some(engine_report()),
+                home_penalties: None,
+                away_penalties: None,
+            }),
+            ..Fixture::default()
+        };
+        let league = League {
+            id: "league-1".to_string(),
+            name: "Test League".to_string(),
+            season: 1,
+            fixtures: vec![defeat],
+            ..Default::default()
+        };
+        game.competitions = vec![league.clone()];
+        game.league = Some(league);
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "team2")
+            .expect("the club exists")
+            .form = vec!["L".to_string()];
+        in_charge_since(&mut game, "team2", "2026-06-20");
+
+        update_ai_manager_satisfaction(&mut game);
+
+        assert_eq!(satisfaction_at(&game, "team2"), 50);
+    }
+
     #[test]
     fn seed_ai_managers_does_not_refill_historic_vacancy() {
         let mut game = make_game();
