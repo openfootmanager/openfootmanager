@@ -43,12 +43,11 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
 
 /// Where a slot move judges the role of the slot's saved starter.
 enum RoleJudged {
-    /// At the saved slot he stands in (no match is waiting at kick-off).
+    /// At the saved slot he stands in: no match is waiting at kick-off, or he is on its bench (the
+    /// saved team then still has him in that slot, so its roles must stay valid for it).
     AtTheSavedSlot,
     /// At the slot he fills in the match waiting at kick-off (a swap before it may have moved him).
     AtMatchSlot(usize),
-    /// Not at all: he is on the waiting match's bench, and his role is not a slot's to judge.
-    OnTheBench,
 }
 
 /// Moves one slot of the user's formation to another position of its line, and drops the role of the
@@ -69,22 +68,30 @@ fn apply_slot_position(
     ofm_core::player_rating::set_slot_position(team, slot_index, position)?;
 
     let judged_slot = match judged {
-        RoleJudged::AtTheSavedSlot => Some(slot_index),
-        RoleJudged::AtMatchSlot(index) => Some(*index),
-        RoleJudged::OnTheBench => None,
+        RoleJudged::AtTheSavedSlot => slot_index,
+        RoleJudged::AtMatchSlot(index) => *index,
     };
-    let slots = ofm_core::player_rating::team_slots(team);
-    let invalidated_starter = judged_slot.and_then(|index| {
-        let slot = slots.get(index)?;
-        let starter = team.starting_xi_ids.get(slot_index)?;
-        let role = team.player_roles.get(starter.as_str())?;
-        (!role_valid_for_position(role, slot)).then(|| starter.clone())
-    });
+    let invalidated_starter = starter_whose_role_the_slot_refuses(team, slot_index, judged_slot);
     if let Some(starter) = invalidated_starter {
         team.player_roles.remove(&starter);
     }
 
     Ok(())
+}
+
+/// The saved starter of `slot_index`, when the position of `judged_slot` (the slot he plays) does
+/// not admit the role he was given.
+fn starter_whose_role_the_slot_refuses(
+    team: &domain::team::Team,
+    slot_index: usize,
+    judged_slot: usize,
+) -> Option<String> {
+    let slot = ofm_core::player_rating::team_slots(team)
+        .get(judged_slot)?
+        .clone();
+    let starter = team.starting_xi_ids.get(slot_index)?;
+    let role = team.player_roles.get(starter.as_str())?;
+    (!role_valid_for_position(role, &slot)).then(|| starter.clone())
 }
 
 fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
@@ -276,7 +283,6 @@ pub fn set_slot_position_internal(
             Some((token, Some(index))) if token == game.career_token => {
                 RoleJudged::AtMatchSlot(index)
             }
-            Some((token, None)) if token == game.career_token => RoleJudged::OnTheBench,
             _ => RoleJudged::AtTheSavedSlot,
         };
         apply_slot_position(game, slot_index, position, &judged)
