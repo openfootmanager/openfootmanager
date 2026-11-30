@@ -138,9 +138,6 @@ fn copy_one(
         return Ok(CopyOutcome::AlreadyPresent);
     }
     let source = source_saves_dir.join(&save.db_filename);
-    if has_write_in_progress(&source) {
-        return Err(SOURCE_IN_USE_ERROR.to_string());
-    }
     let before = fingerprint(&source);
 
     // Copied under a name no index rebuild picks up, then renamed: a copy cut short leaves a
@@ -153,8 +150,10 @@ fn copy_one(
         remove_leftover(&staging);
         return Err(COPY_FAILED_ERROR.to_string());
     }
-    // The stable build may be running. A write that began during the copy leaves pages from
+    // The stable build may be running. A journal or WAL beside the save means a write was under
+    // way (or was cut short by a crash), and a write that began during the copy leaves pages from
     // before and after it in the copy, which can still read as a save and only fail on load.
+    // Checked once, after the copy, so there is one rule for both.
     if !copied_cleanly(before, &source) {
         remove_leftover(&staging);
         return Err(SOURCE_IN_USE_ERROR.to_string());
