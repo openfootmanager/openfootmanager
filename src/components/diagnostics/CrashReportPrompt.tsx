@@ -9,29 +9,40 @@ import { Button, Dialog } from "../ui";
 
 interface CrashReportPromptProps {
   onReport: () => void;
+  /** Called once the prompt has nothing more to ask, so the main menu can ask its next question. */
+  onSettled?: () => void;
+  /** Another dialog is open: keep a pending notice and show it once that dialog closes. */
+  suspended?: boolean;
 }
 
 /**
  * The crash record only survives until this session ends, so the main menu asks once. Either answer
  * is final for this launch: the backend clears the crash file at startup.
  */
-export function CrashReportPrompt({ onReport }: CrashReportPromptProps) {
+export function CrashReportPrompt({
+  onReport,
+  onSettled,
+  suspended = false,
+}: CrashReportPromptProps) {
   const [notice, setNotice] = useState<CrashNotice | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void crashNotice()
       .then((pending) => {
-        if (!cancelled) setNotice(pending ?? null);
+        if (cancelled) return;
+        setNotice(pending ?? null);
+        if (!pending) onSettled?.();
       })
       .catch((error: unknown) => {
         // A prompt is a courtesy. Failing to offer it must not get in front of the menu.
         logError(`[report] could not read the crash notice: ${String(error)}`);
+        if (!cancelled) onSettled?.();
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onSettled]);
 
   const answer = useCallback(
     (report: boolean) => {
@@ -40,11 +51,12 @@ export function CrashReportPrompt({ onReport }: CrashReportPromptProps) {
         logError(`[report] could not record the crash prompt answer: ${String(error)}`);
       });
       if (report) onReport();
+      onSettled?.();
     },
-    [onReport],
+    [onReport, onSettled],
   );
 
-  if (notice === null) return null;
+  if (notice === null || suspended) return null;
   return <CrashPromptDialog notice={notice} onAnswer={answer} />;
 }
 

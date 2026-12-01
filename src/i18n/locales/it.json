@@ -3160,6 +3160,13 @@
         "loadFailed": "Impossibile caricare l'indice dei salvataggi.",
         "writeFailed": "Impossibile aggiornare l'indice dei salvataggi."
       },
+      "saveCopy": {
+        "sourceInUse": "La versione stabile stava salvando questa carriera proprio in quel momento, quindi la carriera è stata lasciata dov'è.",
+        "copyFailed": "Non è stato possibile copiare questa carriera nella cartella della versione nightly.",
+        "unreadable": "Questo file non è un salvataggio che il gioco possa leggere.",
+        "busy": "Un'altra finestra della versione nightly sta già copiando queste carriere. Lascia che finisca lì.",
+        "answerNotRecorded": "Non è stato possibile salvare la tua risposta. Riprova."
+      },
       "saveManagerUnavailable": "I dati di salvataggio non sono temporaneamente disponibili.",
       "report": {
         "bundleFailed": "Non è stato possibile scrivere il file del report. Verifica di poter scrivere nella cartella scelta.",
@@ -4753,5 +4760,21 @@
     "body": "La tua ultima sessione è terminata con un arresto anomalo. Segnalarlo ci aiuta a risolverlo: vedrai tutto ciò che verrebbe inviato prima che qualcosa lasci il tuo computer.",
     "report": "Segnala",
     "notNow": "Non ora"
+  },
+  "stableSaveCopy": {
+    "title": "Portare qui le tue carriere dalla versione stabile?",
+    "body": "Questa versione nightly tiene i salvataggi separati da quelli della versione stabile, quindi parte senza nessuno. Può copiare queste carriere dalla versione stabile, così potrai continuarle qui. I salvataggi della versione stabile restano esattamente dove sono.",
+    "onceOnly": "Se rifiuti, o non appena una carriera è stata copiata, non te lo chiederemo più. Fino ad allora, questa proposta può ripresentarsi finché la versione stabile ha carriere che questa versione può usare.",
+    "copyableHeading": "Carriere da copiare",
+    "newerHeading": "Create da una versione più recente, lasciate dove sono",
+    "unreadableHeading": "Illeggibili, lasciate dove sono",
+    "copy": "Copia carriere",
+    "decline": "Non copiare",
+    "copying": "Copia in corso…",
+    "doneTitle": "Copia completata",
+    "copiedHeading": "Copiate",
+    "failedHeading": "Non copiate",
+    "failedTitle": "Non è stato possibile copiare le carriere",
+    "done": "Fatto"
   }
 }

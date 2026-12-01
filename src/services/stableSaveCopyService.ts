@@ -1,0 +1,21 @@
+import { invoke } from "@tauri-apps/api/core";
+
+import type { SaveCopyPlan } from "../store/generated/SaveCopyPlan";
+import type { SaveCopyReport } from "../store/generated/SaveCopyReport";
+
+/**
+ * The stable build's saves a fresh nightly can copy, or `null` when there is no offer to make:
+ * not the nightly, already answered, the nightly has saves, or nothing it could open (#583).
+ */
+export function stableSaveCopyOffer(): Promise<SaveCopyPlan | null> {
+  return invoke<SaveCopyPlan | null>("stable_save_copy_offer");
+}
+
+/**
+ * Answer the offer, copying first when `copy` is true. A decline, or a copy that brought at least
+ * one save over, closes the offer for good; a copy that brought nothing over leaves it open, so
+ * the next launch offers again.
+ */
+export function answerStableSaveCopyOffer(copy: boolean): Promise<SaveCopyReport> {
+  return invoke<SaveCopyReport>("answer_stable_save_copy_offer", { copy });
+}
