@@ -19,8 +19,12 @@ pub(crate) const ONLINE_OFF_ERROR: &str = "be.error.online.off";
 pub(crate) struct OnlinePermit(());
 
 /// A permit when online features are on, the `be.error.online.off` key when they are off.
-pub(crate) fn ensure_online(_online_features: bool) -> Result<OnlinePermit, String> {
-    Ok(OnlinePermit(()))
+pub(crate) fn ensure_online(online_features: bool) -> Result<OnlinePermit, String> {
+    if online_features {
+        Ok(OnlinePermit(()))
+    } else {
+        Err(ONLINE_OFF_ERROR.to_owned())
+    }
 }
 
 #[cfg(test)]

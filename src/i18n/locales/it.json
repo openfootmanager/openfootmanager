@@ -3299,7 +3299,10 @@
       "anotherClubsSquad": "Quella rosa appartiene a un altro club.",
       "startingXiPlayerNotEligible": "Un giocatore di questa formazione non può essere titolare nel tuo club.",
       "startingXiDuplicatePlayer": "Un giocatore compare due volte in questa formazione.",
-      "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno."
+      "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno.",
+      "online": {
+        "off": "Le funzioni online sono disattivate. Attivale nelle Impostazioni per usare questa funzione."
+      }
     },
     "sender": {
       "boardOfDirectors": "Consiglio di amministrazione",

@@ -3299,7 +3299,10 @@
       "anotherClubsSquad": "Esa plantilla pertenece a otro club.",
       "startingXiPlayerNotEligible": "Un jugador de esta alineación no puede ser titular en tu club.",
       "startingXiDuplicatePlayer": "Un jugador aparece dos veces en esta alineación.",
-      "startingXiWrongSize": "El once inicial debe tener exactamente once jugadores, o todos los jugadores elegibles si el club tiene menos."
+      "startingXiWrongSize": "El once inicial debe tener exactamente once jugadores, o todos los jugadores elegibles si el club tiene menos.",
+      "online": {
+        "off": "Las funciones en línea están desactivadas. Actívalas en Ajustes para usar esto."
+      }
     },
     "sender": {
       "boardOfDirectors": "Junta Directiva",

@@ -193,8 +193,10 @@ pub(crate) fn online_features_enabled<R: tauri::Runtime>(app_handle: &tauri::App
     online_features_from(stored.as_deref())
 }
 
-fn online_features_from(_stored: Option<&str>) -> bool {
-    true
+fn online_features_from(stored: Option<&str>) -> bool {
+    stored
+        .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
+        .is_some_and(|settings| settings.online_features)
 }
 
 fn auto_save_from(stored: Option<&str>) -> bool {

@@ -3299,7 +3299,10 @@
       "anotherClubsSquad": "That squad belongs to another club.",
       "startingXiPlayerNotEligible": "A player in this lineup is not eligible to start for your club.",
       "startingXiDuplicatePlayer": "A player appears twice in this lineup.",
-      "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer."
+      "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
+      "online": {
+        "off": "Online features are off. Turn them on in Settings to use this."
+      }
     },
     "sender": {
       "boardOfDirectors": "Board of Directors",
