@@ -1109,7 +1109,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     //     ensure the unemployed pools meet the season-end floor.
     convert_retired_players_to_candidates(game, season);
     crate::manager_retirement::retire_unemployed_managers(game);
-    crate::generator::replenish_manager_and_scout_market(game);
+    crate::generator::replenish_manager_market(game);
 
     // 6. Credit the user's manager with his division's season. Every other club's manager is
     //    credited from the archived editions at the rollover (step 7).

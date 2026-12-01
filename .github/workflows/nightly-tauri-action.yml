@@ -25,6 +25,7 @@ jobs:
     outputs:
       tag: ${{ steps.release_settings.outputs.tag }}
       display_version: ${{ steps.release_settings.outputs.display_version }}
+      build_date: ${{ steps.release_settings.outputs.build_date }}
       release_name: ${{ steps.release_settings.outputs.release_name }}
       release_body: ${{ steps.release_settings.outputs.release_body }}
     steps:
@@ -70,6 +71,7 @@ jobs:
           {
             echo "tag=$tag"
             echo "display_version=$display_version"
+            echo "build_date=$compact_date"
             echo "release_name=$release_name"
             echo "release_body<<EOF"
             echo "Rolling nightly build from \`develop\` — **unstable**, expect breakage."
@@ -166,6 +168,12 @@ jobs:
           # Bakes the channel into the bundled frontend so the in-app version
           # reads "v0.3.0-nightly · <sha>" instead of looking like a stable build.
           OFM_CHANNEL: nightly
+          # #1487: the binary's build identity (src-tauri/src/build_info.rs), carried by bug
+          # reports and crash records. The date is prepare-nightly's, not this runner's clock:
+          # the matrix jobs can straddle UTC midnight, and the release's version
+          # (`<semver>-nightly.<date>+<sha7>`) is built from prepare-nightly's date too.
+          OFM_BUILD_COMMIT: ${{ github.sha }}
+          OFM_BUILD_DATE: ${{ needs.prepare-nightly.outputs.build_date }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

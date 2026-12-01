@@ -182,7 +182,11 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
     };
     let listed = &index.saves[at];
     let listed_path = saves_dir.join(&listed.db_filename);
-    let (kept, skipped) = if last_saved(entry, path) > last_saved(listed, &listed_path) {
+    // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
+    // left by a newer build must not hide a playable one (#1492). Between two copies alike in
+    // that, the one saved more recently has the player's progress.
+    let preference = |entry: &SaveEntry, path: &Path| (loads_here(path), last_saved(entry, path));
+    let (kept, skipped) = if preference(entry, path) > preference(listed, &listed_path) {
         let skipped = listed.db_filename.clone();
         index.saves[at] = entry.clone();
         (entry.db_filename.clone(), skipped)
@@ -190,9 +194,15 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
         (listed.db_filename.clone(), entry.db_filename.clone())
     };
     log::warn!(
-        "[save_index] save {} is in {kept} and {skipped}; listing {kept}, saved more recently",
+        "[save_index] save {} is in {kept} and {skipped}; listing {kept}, which this build can \
+         load or was saved more recently",
         entry.id
     );
+}
+
+/// Whether `load_game` could open the save in this file (`save_manager::check_loadable`).
+fn loads_here(path: &Path) -> bool {
+    crate::save_manager::check_loadable(path).is_ok()
 }
 
 /// When a copy was last saved: the career's own `last_played_at`, then the file's modification

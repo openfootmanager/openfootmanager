@@ -68,6 +68,10 @@ pub struct DiagnosticsReport {
     /// `unreadable_records` table (`db::json_column`): where each is, never its text, which stays in
     /// the save the player may choose to attach.
     pub unreadable_records: Vec<db::json_column::UnreadableCell>,
+    /// Channel, commit, build date and display version (#1487), at the top level beside
+    /// `app_version`: the hub stores the object as it comes, so a report from a nightly says which.
+    #[serde(flatten)]
+    pub build: crate::build_info::BuildIdentity,
 }
 
 fn log_dir(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
@@ -104,9 +108,30 @@ fn collect(
     save_bytes: Option<u64>,
     unreadable_records: Vec<db::json_column::UnreadableCell>,
 ) -> DiagnosticsReport {
-    let log_files = log_dir(app_handle)
+    diagnostics_for(
+        log_dir(app_handle),
+        redactor,
+        has_active_save,
+        crash_on_previous_run,
+        save_bytes,
+        unreadable_records,
+    )
+}
+
+/// `collect` past the one thing it needs the app for, the log directory, so a test can build the
+/// diagnostics a report really sends.
+fn diagnostics_for(
+    log_dir: Option<PathBuf>,
+    redactor: &Redactor,
+    has_active_save: bool,
+    crash_on_previous_run: bool,
+    save_bytes: Option<u64>,
+    unreadable_records: Vec<db::json_column::UnreadableCell>,
+) -> DiagnosticsReport {
+    let log_files = log_dir
+        .as_deref()
         .map(|dir| {
-            bundle::planned_logs(&dir)
+            bundle::planned_logs(dir)
                 .into_iter()
                 .map(|candidate| LogFileSummary {
                     // The names are rotation stamps, not anything of the player's, but they go
@@ -126,7 +151,7 @@ fn collect(
         webview_version: tauri::webview_version().unwrap_or_else(|_| "unknown".to_owned()),
         // The log directory runs through the player's home directory on every platform, so it is
         // redacted like everything else — this value is shown on the preview screen.
-        log_directory: log_dir(app_handle)
+        log_directory: log_dir
             .map(|dir| redactor.apply(&dir.to_string_lossy()))
             .unwrap_or_default(),
         crash_on_previous_run,
@@ -134,6 +159,7 @@ fn collect(
         log_files,
         save_bytes,
         unreadable_records: redact_cells(redactor, unreadable_records),
+        build: crate::build_info::build_identity(),
     }
 }
 
@@ -463,7 +489,11 @@ fn send_and_record(
     submitted_at: String,
     build_id: &str,
 ) -> Result<UploadReceipt, UploadFailure> {
-    let submitted = hub::submit(transport, endpoint, env!("CARGO_PKG_VERSION"), parts);
+    let game_version = hub::version_header(
+        env!("CARGO_PKG_VERSION"),
+        &crate::build_info::build_identity(),
+    );
+    let submitted = hub::submit(transport, endpoint, &game_version, parts);
     let mut entry = SubmittedReport {
         code: String::new(),
         submitted_at,
@@ -683,6 +713,64 @@ pub fn dismiss_crash_notice(dismissed: State<'_, crash::CrashPromptDismissed>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given the diagnostics a report is built from, through the same path `collect_diagnostics`
+    /// and the upload take
+    /// When they are serialised
+    /// Then they carry this build's identity: its channel, commit, date and display version, not
+    ///      an empty one.
+    #[test]
+    fn the_diagnostics_a_report_sends_carry_this_builds_identity() {
+        let diagnostics = diagnostics_for(
+            None,
+            &Redactor::new(None, None, None),
+            false,
+            false,
+            None,
+            Vec::new(),
+        );
+
+        let build = crate::build_info::build_identity();
+        assert!(!build.channel.is_empty());
+        assert_eq!(diagnostics.build, build);
+        let json = serde_json::to_value(&diagnostics).expect("serialises");
+        assert_eq!(json["channel"], build.channel.as_str());
+        assert_eq!(json["display_version"], build.display_version.as_str());
+    }
+
+    /// Given the diagnostics of a nightly build
+    /// When they are serialised for the report
+    /// Then the channel, commit, build date and display version are fields of the diagnostics
+    ///      object itself, beside the semver, where the hub stores them.
+    #[test]
+    fn the_diagnostics_name_the_build() {
+        let diagnostics = DiagnosticsReport {
+            app_version: "0.3.0".to_owned(),
+            os: "linux".to_owned(),
+            arch: "x86_64".to_owned(),
+            webview_version: "2.44".to_owned(),
+            log_directory: String::new(),
+            crash_on_previous_run: false,
+            has_active_save: false,
+            log_files: Vec::new(),
+            save_bytes: None,
+            unreadable_records: Vec::new(),
+            build: crate::build_info::BuildIdentity {
+                channel: "nightly".to_owned(),
+                commit: Some("abc1234".to_owned()),
+                build_date: Some("20261130".to_owned()),
+                display_version: "0.3.0-nightly.20261130+abc1234".to_owned(),
+            },
+        };
+
+        let json = serde_json::to_value(&diagnostics).expect("serialises");
+
+        assert_eq!(json["app_version"], "0.3.0");
+        assert_eq!(json["channel"], "nightly");
+        assert_eq!(json["commit"], "abc1234");
+        assert_eq!(json["build_date"], "20261130");
+        assert_eq!(json["display_version"], "0.3.0-nightly.20261130+abc1234");
+    }
     use chrono::{TimeZone, Utc};
     use db::save_manager::SaveManager;
     use domain::manager::Manager;

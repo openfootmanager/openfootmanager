@@ -31,6 +31,10 @@ const DIAGNOSTICS: DiagnosticsReport = {
   has_active_save: true,
   log_files: [{ name: "app.log", bytes: 1_468_006 }],
   save_bytes: 12 * 1024 * 1024,
+  channel: "nightly",
+  commit: "abc1234",
+  build_date: "20261130",
+  display_version: "0.3.0-nightly.20261130+abc1234",
 };
 
 const SUMMARY: BundleSummary = {

@@ -266,10 +266,12 @@ mod tests {
     ///      whether the slot is moved or not, and no slot offers another line's position.
     #[test]
     fn each_slot_lists_the_positions_of_its_own_line() {
+        // The line's granular positions: the legacy bucket (`Midfielder`) is not one a slot can take.
         let midfield: Vec<Position> = Position::ALL
             .iter()
             .filter(|position| {
                 position.to_group_position() == Position::CentralMidfielder.to_group_position()
+                    && **position != Position::Midfielder
             })
             .cloned()
             .collect();
