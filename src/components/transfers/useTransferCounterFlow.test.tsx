@@ -43,8 +43,8 @@ function openedFlow() {
   return hook;
 }
 
-/** Submits the counter and lets the backend refuse it the way Tauri does: with the key as a string. */
-async function submitRefusedWith(refusal: string) {
+/** Submits the counter and lets the backend refuse it, with the string Tauri hands over or an Error. */
+async function submitRefusedWith(refusal: string | Error) {
   mockedCounterOffer.mockRejectedValueOnce(refusal);
   const hook = openedFlow();
   await act(async () => {
@@ -89,6 +89,19 @@ describe("useTransferCounterFlow errors", () => {
     expect(error).toBe(
       "The buying club can no longer afford this fee, so the deal cannot go through.",
     );
+  });
+
+  /**
+   * Given the counter dialog
+   * When the refusal arrives as an Error that carries the key (its text is "Error: be.error...")
+   * Then the message is translated all the same.
+   */
+  it("translates a refusal that arrives as an Error", async () => {
+    const error = await submitRefusedWith(
+      new Error("be.error.transfers.counterOfferMustExceedCurrentOffer"),
+    );
+
+    expect(error).toBe("Counter offer must exceed current offer");
   });
 
   /**

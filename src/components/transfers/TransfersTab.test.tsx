@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { InvokeArgs } from "@tauri-apps/api/core";
@@ -52,7 +53,7 @@ import {
   transferTestTranslation,
 } from "./TransfersTab.testFixtures";
 import type { PlayersPage, PlayersPageQuery } from "../../services/playersService";
-import type { PlayerData } from "../../store/gameStore";
+import type { GameStateData, PlayerData, TransferOfferData } from "../../store/gameStore";
 
 describe("TransfersTab", (): void => {
   // What the backend answers `get_players_page` with; each test that shows market rows says which.
@@ -383,6 +384,63 @@ describe("TransfersTab", (): void => {
         "The bid was close enough to keep talking, but their side are signalling a price nearer €1,150,000.",
       ),
     ).toBeInTheDocument();
+  });
+  /**
+   * Given a counter dialog opened on a €900,000 offer, and a club that answers the manager's
+   *       counter by raising its offer to €1,000,000 and suggesting that fee (the game goes back to
+   *       the screen, as it does in the app)
+   * When the dialog shows the suggested amount
+   * Then Submit is disabled: €1,000,000 is the club's offer now, not above it, and the check is
+   *      against that offer, not the €900,000 the dialog opened on.
+   */
+  it("checks the next counter against the offer the club raised, not the one the dialog opened on", async (): Promise<void> => {
+    const offerOf = (fee: number, suggestedCounter: number | null): TransferOfferData => ({
+      id: "offer-1",
+      from_team_id: "team-2",
+      fee,
+      wage_offered: 0,
+      last_manager_fee: null,
+      negotiation_round: 1,
+      suggested_counter_fee: suggestedCounter,
+      status: "Pending",
+      date: "2026-08-01",
+    });
+    const opened = createGameState([createPlayer({ transfer_offers: [offerOf(900000, null)] })]);
+    const raised = createGameState([
+      createPlayer({ transfer_offers: [offerOf(1000000, 1000000)] }),
+    ]);
+    marketAnswer = answerList("with_offers", opened.players);
+    routes.resolveOnce("counter_offer", {
+      decision: "counter_offer",
+      suggested_fee: 1000000,
+      is_terminal: false,
+      feedback: null,
+      game: raised,
+    });
+    // The app puts the game the backend returns back on the screen; so does this screen host.
+    function ScreenHost(): React.JSX.Element {
+      const [game, setGame] = useState<GameStateData>(opened);
+      return (
+        <TransfersTab
+          gameState={game}
+          onSelectPlayer={vi.fn()}
+          onSelectTeam={vi.fn()}
+          onGameUpdate={setGame}
+        />
+      );
+    }
+
+    render(<ScreenHost />);
+
+    fireEvent.click(screen.getByRole("button", { name: /offers/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /counter offer/i }));
+    fireEvent.change(screen.getByLabelText(/counter amount/i), { target: { value: "950000" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit counter/i }));
+
+    await waitFor((): void => {
+      expect(screen.getByDisplayValue("1000000")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /submit counter/i })).toBeDisabled();
   });
   it("resumes an existing outgoing transfer negotiation when reopening the bid modal", async (): Promise<void> => {
     const state = createGameState([
