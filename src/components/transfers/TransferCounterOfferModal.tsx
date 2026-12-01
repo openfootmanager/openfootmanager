@@ -56,10 +56,15 @@ export default function TransferCounterOfferModal({
 }: TransferCounterOfferModalProps) {
   const { t } = useTranslation();
   const parsedCounterAmount = parseTransferFeeInput(counterAmount);
-  // The backend refuses a counter that is not above the club's current offer; the dialog says so
-  // before the manager presses Submit (the default amount, with no suggested counter, is the offer).
+  // The backend refuses a counter that is not above the club's current offer, and it stays the
+  // authority; the dialog says so before the manager presses Submit (the default amount, with no
+  // suggested counter, is the offer). Only for talks that are still going: an accepted counter
+  // leaves the offer at the fee the manager asked for, which is not a mistake.
   const currentOfferFee = activeCounterOffer?.fee ?? counterTarget.fee;
-  const feeNotAboveOffer = parsedCounterAmount !== null && parsedCounterAmount <= currentOfferFee;
+  const feeNotAboveOffer =
+    activeCounterOffer?.status === "Pending" &&
+    parsedCounterAmount !== null &&
+    parsedCounterAmount <= currentOfferFee;
 
   return (
     <Dialog
