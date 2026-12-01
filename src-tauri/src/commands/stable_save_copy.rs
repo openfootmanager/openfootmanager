@@ -144,18 +144,39 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
 /// What Settings can offer to copy from the stable build (#1482): on the nightly, the stable saves
 /// sorted as the first-launch offer sorts them, whatever the player answered then. `None` on any
 /// other build, which shows no entry.
-pub(crate) fn stable_save_copy_plan_internal(_folders: &DataFolders) -> Option<SaveCopyPlan> {
-    None
+pub(crate) fn stable_save_copy_plan_internal(folders: &DataFolders) -> Option<SaveCopyPlan> {
+    (folders.channel == ReleaseChannel::Nightly).then(|| plan_save_copy(&folders.stable_saves()))
 }
 
 /// Copy the stable saves this build can open, from Settings (#1482): the same copy as the
 /// first-launch offer, under the same import lock, but it answers nothing. The recorded answer,
 /// if there is one, stays as it was. Does nothing on any build but the nightly.
 pub(crate) fn copy_stable_saves_internal(
-    _folders: &DataFolders,
-    _own_saves: &mut SaveManager,
+    folders: &DataFolders,
+    own_saves: &mut SaveManager,
 ) -> Result<SaveCopyReport, String> {
-    Ok(SaveCopyReport::default())
+    if folders.channel != ReleaseChannel::Nightly {
+        return Ok(SaveCopyReport::default());
+    }
+    let _import_lock = lock_import(folders)?;
+    Ok(copy_saves_into(own_saves, &folders.stable_saves()))
+}
+
+#[tauri::command]
+pub async fn stable_save_copy_plan(app: tauri::AppHandle) -> Result<Option<SaveCopyPlan>, String> {
+    let folders = DataFolders::of(&app)?;
+    Ok(stable_save_copy_plan_internal(&folders))
+}
+
+#[tauri::command]
+pub async fn copy_stable_saves(
+    app: tauri::AppHandle,
+    sm_state: State<'_, Arc<SaveManagerState>>,
+) -> Result<SaveCopyReport, String> {
+    log::info!("[cmd] copy_stable_saves");
+    let folders = DataFolders::of(&app)?;
+    let mut own_saves = map_save_manager_lock_error(sm_state.0.lock())?;
+    copy_stable_saves_internal(&folders, &mut own_saves)
 }
 
 /// Take the import lock, an OS file lock on `stable-save-copy.lock` in this build's folder. The
