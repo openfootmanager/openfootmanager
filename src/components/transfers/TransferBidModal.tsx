@@ -13,6 +13,7 @@ import NegotiationFeedbackPanel, {
 import { Dialog } from "../ui";
 import { naturalPositionOf } from "../../lib/positions";
 import TransferNegotiationHistory from "./TransferNegotiationHistory";
+import { stepMillionsInput } from "./TransfersTab.helpers";
 import { playerHasPendingRegistration } from "./TransfersTab.model";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
@@ -142,6 +143,12 @@ export function TransferBidForm({
             min="0"
             value={bidAmount}
             onChange={(event) => onBidAmountChange(event.target.value)}
+            onKeyDown={(event) => {
+              // A browser steps a `step="any"` field by 1, which is a million here.
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              onBidAmountChange(stepMillionsInput(bidAmount, event.key === "ArrowUp" ? 1 : -1));
+            }}
             aria-describedby={bidFee !== null && bidFee > 0 ? "bid-amount-exact" : undefined}
             className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-1 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
           />

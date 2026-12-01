@@ -53,9 +53,17 @@ export function parseMillionsInput(text: string): number | null {
   return Number.isFinite(millions) ? Math.round(millions * 1_000_000) : null;
 }
 
-/** One arrow-key press on the bid input. Not stepped yet. */
-export function stepMillionsInput(text: string, _direction: 1 | -1): string {
-  return text;
+/** What one arrow-key press moves the bid by: a tenth of a million. */
+const BID_ARROW_STEP_EUROS = 100_000;
+
+/**
+ * One arrow-key press on the bid input: the exact amount typed moves by a tenth of a million, never
+ * below nothing, and no amount counts as nothing. The input's own step is `any` (it has to accept
+ * 0.03 and 0.794), and a browser then steps by 1 (2 becomes 3, 0.03 becomes 1.03).
+ */
+export function stepMillionsInput(text: string, direction: 1 | -1): string {
+  const euros = parseMillionsInput(text) ?? 0;
+  return formatMillionsInput(Math.max(0, euros + direction * BID_ARROW_STEP_EUROS));
 }
 
 function parseUtcDate(value: string | null | undefined): Date | null {
