@@ -3,6 +3,7 @@ import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { DiagnosticsReport, UploadFailureKind } from "../../services/reportService";
+import { Button } from "../ui";
 import { CheckboxRow } from "./CheckboxRow";
 import { PreviewRow } from "./PreviewRow";
 import { describeBuild, describeMachine, formatBytes } from "./ReportBugModal.helpers";
@@ -16,6 +17,9 @@ interface ReportPreviewStepProps {
   onIncludeSaveChange: (checked: boolean) => void;
   busy: boolean;
   canUpload: boolean;
+  /** Online features are off: the report can be saved or opened on GitHub, not sent from here. */
+  onlineOff?: boolean;
+  onTurnOnlineOn?: () => void;
   consent: boolean;
   canConsent: boolean;
   onConsentChange: (checked: boolean) => void;
@@ -33,6 +37,8 @@ export function ReportPreviewStep({
   onIncludeSaveChange,
   busy,
   canUpload,
+  onlineOff = false,
+  onTurnOnlineOn,
   consent,
   canConsent,
   onConsentChange,
@@ -94,6 +100,15 @@ export function ReportPreviewStep({
         }
         trailing={saveSize}
       />
+
+      {onlineOff && (
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-sunken p-3">
+          <p className="text-caption text-fg-muted">{t("reportBug.onlineOff")}</p>
+          <Button variant="outline" onClick={onTurnOnlineOn} disabled={busy}>
+            {t("reportBug.turnOnline")}
+          </Button>
+        </div>
+      )}
 
       {canUpload && (
         <>

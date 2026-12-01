@@ -2153,7 +2153,9 @@
     "yourReportsDesc": "Referenzcodes der Berichte, die du gesendet hast. Nenne einen, um nach einem Bericht zu fragen oder ihn löschen zu lassen.",
     "noReports": "Du hast noch keine Berichte gesendet.",
     "reportOutcomeUnknown": "Ausgang unbekannt: Der Bericht ist möglicherweise angekommen. Erneutes Senden könnte ihn doppelt zustellen.",
-    "reportIncludedSave": "Mit Spielstand"
+    "reportIncludedSave": "Mit Spielstand",
+    "onlineFeatures": "Online-Funktionen",
+    "onlineFeaturesDesc": "Erlaube dem Spiel, sich mit dem Internet zu verbinden, um Fehlerberichte an den Openfoot Manager Hub zu senden. Solange das aus ist, baut das Spiel überhaupt keine Verbindung auf. Links, die du öffnest, gehen weiterhin an deinen Browser."
   },
   "preMatch": {
     "formationFit": "Formationsanpassung",
@@ -4756,7 +4758,9 @@
     "referenceCodeSaved": "Du findest ihn jederzeit unter Einstellungen → Hilfe → Deine Berichte.",
     "notRecorded": "Dieser Code konnte nicht in deine Berichtsliste aufgenommen werden. Bitte schreib ihn dir auf.",
     "copyCodeFor": "Code {{code}} kopieren",
-    "codeCopied": "Kopiert"
+    "codeCopied": "Kopiert",
+    "onlineOff": "Online-Funktionen sind aus, deshalb kann das Spiel diesen Bericht nicht selbst senden. Speichere ihn als Datei oder öffne ihn auf GitHub – oder schalte die Online-Funktionen ein, um ihn von hier zu senden.",
+    "turnOnline": "Online-Funktionen einschalten, um diesen Bericht zu senden"
   },
   "crashPrompt": {
     "title": "Das Spiel wurde unerwartet beendet",

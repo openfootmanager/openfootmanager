@@ -445,6 +445,18 @@ export default function Settings() {
 
         {/* ─── Help ─── */}
         <Section title={t("settings.help")} icon={<Bug className="w-5 h-5" />}>
+          <SettingRow
+            label={t("settings.onlineFeatures")}
+            description={t("settings.onlineFeaturesDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.online_features}
+                onChange={(online_features) => handleUpdate({ online_features })}
+              />
+            )}
+          </SettingRow>
           <SettingRow label={t("settings.reportBug")} description={t("settings.reportBugDesc")}>
             <button
               type="button"

@@ -2153,7 +2153,9 @@
     "yourReportsDesc": "Les codes de référence des rapports que vous avez envoyés. Indiquez-en un pour poser une question sur un rapport ou le faire supprimer.",
     "noReports": "Vous n'avez encore envoyé aucun rapport.",
     "reportOutcomeUnknown": "Résultat inconnu : il est peut-être arrivé. Le renvoyer pourrait le livrer deux fois.",
-    "reportIncludedSave": "Sauvegarde jointe"
+    "reportIncludedSave": "Sauvegarde jointe",
+    "onlineFeatures": "Fonctionnalités en ligne",
+    "onlineFeaturesDesc": "Autorisez le jeu à se connecter à Internet pour envoyer des rapports de bug au hub d'Openfoot Manager. Tant que c'est désactivé, le jeu n'établit aucune connexion. Les liens que vous ouvrez passent toujours par votre navigateur."
   },
   "preMatch": {
     "formationFit": "Ajustement Formation",
@@ -4756,7 +4758,9 @@
     "referenceCodeSaved": "Vous le retrouverez dans Paramètres → Aide → Vos rapports.",
     "notRecorded": "Ce code n'a pas pu être ajouté à votre liste de rapports. Notez-le, s'il vous plaît.",
     "copyCodeFor": "Copier le code {{code}}",
-    "codeCopied": "Copié"
+    "codeCopied": "Copié",
+    "onlineOff": "Les fonctionnalités en ligne sont désactivées : le jeu ne peut donc pas envoyer ce rapport lui-même. Enregistrez-le dans un fichier ou ouvrez-le sur GitHub, ou activez les fonctionnalités en ligne pour l'envoyer d'ici.",
+    "turnOnline": "Activer les fonctionnalités en ligne pour envoyer ce rapport"
   },
   "crashPrompt": {
     "title": "Le jeu s'est fermé de façon inattendue",

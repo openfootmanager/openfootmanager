@@ -9,6 +9,7 @@ import {
   reportUploadAvailable,
 } from "../../services/reportService";
 import { useGameStore } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import {
   EMPTY_DRAFT,
   type ReportDraft,
@@ -33,12 +34,19 @@ interface ReportBugModalProps {
   onUploaded?: () => void;
 }
 
-/** Whether OFMHub takes reports, and what this machine is; both fail closed. */
-function useReportEnvironment() {
+/**
+ * Whether OFMHub takes reports, and what this machine is; both fail closed. With online features
+ * off the hub is not asked at all (#583): that question is a network call like any other.
+ */
+function useReportEnvironment(onlineFeatures: boolean) {
   const [uploadAvailable, setUploadAvailable] = useState<boolean | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
 
   useEffect(() => {
+    if (!onlineFeatures) {
+      setUploadAvailable(false);
+      return;
+    }
     let cancelled = false;
     void reportUploadAvailable()
       .then((available) => {
@@ -48,6 +56,13 @@ function useReportEnvironment() {
         logError(`[report] could not tell whether uploads are available: ${String(error)}`);
         if (!cancelled) setUploadAvailable(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [onlineFeatures]);
+
+  useEffect(() => {
+    let cancelled = false;
     void collectDiagnostics()
       .then((report) => {
         if (!cancelled) setDiagnostics(report);
@@ -81,7 +96,9 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
   const [includeSave, setIncludeSave] = useState(false);
   const [consent, setConsent] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { uploadAvailable, diagnostics } = useReportEnvironment();
+  const onlineFeatures = useSettingsStore((state) => state.settings.online_features);
+  const updateSettings = useSettingsStore((state) => state.updateSettings);
+  const { uploadAvailable, diagnostics } = useReportEnvironment(onlineFeatures);
 
   // Where the player was when it broke. The backend deliberately does not duplicate this: the
   // career lives here, and a second copy across the IPC boundary can disagree.
@@ -128,7 +145,12 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
   );
   const { working } = submission;
   const busy = working !== null;
-  const canUpload = uploadAvailable === true;
+  const canUpload = onlineFeatures && uploadAvailable === true;
+  // The one-tap opt-in the maintainer allowed (#583): the player turns online features on for good,
+  // from the place where they find out they need them.
+  const turnOnlineOn = useCallback(() => {
+    void updateSettings({ online_features: true });
+  }, [updateSettings]);
   // Consent is to a list of files, so it cannot be given before that list has been read and shown.
   const canConsent = diagnostics !== null && !busy;
 
@@ -211,6 +233,8 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
           onIncludeSaveChange={changeIncludeSave}
           busy={busy}
           canUpload={canUpload}
+          onlineOff={!onlineFeatures}
+          onTurnOnlineOn={turnOnlineOn}
           consent={consent}
           canConsent={canConsent}
           onConsentChange={setConsent}

@@ -591,3 +591,14 @@ for a stable release.
 Bug-report diagnostics and the crash record carry it (#1487); `X-OFM-Version` sends as much of it
 as the hub accepts (`report::hub::version_header`). It is a label: behaviour that differs on a
 nightly reads `release_channel::ReleaseChannel`, from the identifier the app runs with (#1481).
+
+### Online features: one gate to the network
+
+The game connects to the internet only when the player turned on "Online features" in Settings,
+off by default for everyone (#583, slice B). `application::online::ensure_online` hands out an
+`OnlinePermit` only then, and the game's one HTTP client, `report::http::UreqTransport::shared`,
+takes one, so code that skips the gate does not compile. `src-tauri/tests/online_gate.rs` keeps any
+other HTTP client crate out of the shipped manifests and `ureq` out of every module but
+`report/http.rs`; `src/onlineGate.test.ts` keeps `fetch`, XHR, sockets and beacons out of the
+shipped frontend. A new network feature (the updater) goes through the same gate. Links the player
+opens go to their browser and are outside the rule.
