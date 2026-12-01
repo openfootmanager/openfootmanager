@@ -27,6 +27,7 @@ vi.mock("react-i18next", () => ({
       if (key === "staff.noAvailableStaff") return "No available staff";
       if (key === "staff.releaseStaff") return "Release staff";
       if (key === "staff.hireStaff") return "Hire staff";
+      if (key === "staff.outOfReach") return "Out of reach";
       if (key === "staff.openScoutingWorkflow") return "Open scouting workflow";
       if (key === "staff.activeAssignment") return "active assignment";
       if (key === "staff.activeAssignments") return "active assignments";
@@ -159,12 +160,15 @@ function makeStaffSlice(
     youth_scouting_assignments: unknown[];
     ratings: Record<string, number>;
     tiers: Record<string, RatingTier>;
+    /** The translation key the backend gives for a candidate the club's reputation puts out of reach. */
+    refusals: Record<string, string>;
   }> = {},
 ) {
   const row = (member: StaffData) => ({
     ...member,
     rating: overrides.ratings?.[member.id] ?? 50,
     tier: overrides.tiers?.[member.id] ?? "Rest",
+    refusal: overrides.refusals?.[member.id] ?? null,
   });
   return {
     team_staff: staff.filter((s) => s.team_id).map(row),
@@ -994,5 +998,98 @@ describe("StaffTab as a table", () => {
     });
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByTestId("staff-card-coach")).toBeInTheDocument();
+  });
+});
+
+describe("StaffTab and the best tier a club's reputation can sign", () => {
+  beforeAll(async () => {
+    await i18nReady;
+  });
+
+  const star = () =>
+    createStaff({
+      id: "star",
+      display_name: "Sam Star",
+      first_name: "Sam",
+      last_name: "Star",
+      role: "Scout",
+      team_id: null,
+    });
+  const journeyman = () =>
+    createStaff({
+      id: "journeyman",
+      display_name: "Jo Journeyman",
+      first_name: "Jo",
+      last_name: "Journeyman",
+      role: "Scout",
+      team_id: null,
+    });
+
+  function renderMarket() {
+    const candidates = [star(), journeyman()];
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_staff") {
+        return makeStaffSlice(candidates, {
+          refusals: { star: "be.error.staffTierOutOfReachS" },
+        });
+      }
+      return createGameState(candidates);
+    });
+    render(<StaffTab gameState={createGameState(candidates)} onGameUpdate={() => {}} />);
+  }
+
+  /**
+   * Given an S-tier candidate the club's reputation puts out of reach (the backend's row carries
+   *       the reason) and another it can sign, on the hiring market as cards
+   * When the Available list is drawn
+   * Then the first card says why in the player's language and its hire button is disabled and
+   *      never asks the backend; the other card hires as always.
+   */
+  it("disables the hire of a candidate out of reach and says why", async () => {
+    setListView("cards");
+    renderMarket();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Available 2/i }));
+
+    const starCard = screen.getByTestId("staff-card-star");
+    expect(starCard).toHaveTextContent(
+      "Only clubs in the top 10% by reputation can sign an S-tier staff member.",
+    );
+    const starHire = within(starCard).getByTitle("Hire staff");
+    expect(starHire).toBeDisabled();
+    fireEvent.click(starHire);
+    expect(invokeMock).not.toHaveBeenCalledWith("hire_staff", expect.anything());
+    expect(
+      within(screen.getByTestId("staff-card-journeyman")).getByTitle("Hire staff"),
+    ).toBeEnabled();
+  });
+
+  /**
+   * Given the same market as a table
+   * When the Available list is drawn and the out-of-reach row's actions are opened
+   * Then the row is marked out of reach, with the reason in words for a screen reader, and the
+   *      menu's Hire is disabled; the other row's Hire is not.
+   */
+  it("marks an out-of-reach row in the table and disables its Hire", async () => {
+    setListView("table");
+    renderMarket();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Available 2/i }));
+
+    const starRow = screen.getByRole("row", { name: /Sam Star/ });
+    expect(within(starRow).getByText("Out of reach")).toBeInTheDocument();
+    expect(starRow).toHaveTextContent(
+      "Only clubs in the top 10% by reputation can sign an S-tier staff member.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Staff actions for Sam Star" }));
+    expect(
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Hire staff" }),
+    ).toBeDisabled();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Staff actions for Jo Journeyman" }));
+    expect(
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Hire staff" }),
+    ).toBeEnabled();
   });
 });
