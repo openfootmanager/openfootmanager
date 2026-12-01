@@ -59,12 +59,51 @@ pub fn build_identity() -> BuildIdentity {
 }
 
 fn identity_from(
-    _semver: &str,
-    _channel: Option<&str>,
-    _commit: Option<&str>,
-    _build_date: Option<&str>,
+    semver: &str,
+    channel: Option<&str>,
+    commit: Option<&str>,
+    build_date: Option<&str>,
 ) -> BuildIdentity {
-    BuildIdentity::default()
+    let channel = channel
+        .filter(|channel| !channel.is_empty())
+        .unwrap_or("dev")
+        .to_owned();
+    let commit = commit.and_then(short_commit);
+    let build_date = build_date
+        .filter(|date| date.len() == 8 && date.bytes().all(|byte| byte.is_ascii_digit()))
+        .map(str::to_owned);
+    // The nightly workflow's `prepare-nightly` builds the release's version the same way:
+    // `<semver>-nightly.<YYYYMMDD>+<commit7>`. A stable release is its bare semver.
+    let display_version = if channel == "stable" {
+        semver.to_owned()
+    } else {
+        let mut version = format!("{semver}-{channel}");
+        if let Some(date) = &build_date {
+            version.push('.');
+            version.push_str(date);
+        }
+        if let Some(commit) = &commit {
+            version.push('+');
+            version.push_str(commit);
+        }
+        version
+    };
+    BuildIdentity {
+        channel,
+        commit,
+        build_date,
+        display_version,
+    }
+}
+
+/// The first seven characters of a commit, lower case; `None` for anything that is not one. Never
+/// panics: slicing goes through `get`, which refuses a cut inside a character.
+fn short_commit(commit: &str) -> Option<String> {
+    let short = commit.get(..7)?;
+    commit
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit())
+        .then(|| short.to_ascii_lowercase())
 }
 
 /// Whether the process was asked for its build version instead of being started.

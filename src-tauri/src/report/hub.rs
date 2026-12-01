@@ -294,8 +294,13 @@ pub fn is_reference(candidate: &str) -> bool {
 /// display version without the commit, else the bare semver. The server caps the part after the
 /// semver at 17 characters, so a nightly's `-nightly.20261130+abc1234` (24) never fits whole; its
 /// date does. The commit travels in the report's diagnostics instead.
-pub fn version_header(semver: &str, _build: &crate::build_info::BuildIdentity) -> String {
-    semver.to_owned()
+pub fn version_header(semver: &str, build: &crate::build_info::BuildIdentity) -> String {
+    let without_commit = build.display_version.split('+').next().unwrap_or_default();
+    [build.display_version.as_str(), without_commit, semver]
+        .into_iter()
+        .find(|candidate| is_accepted_game_version(candidate))
+        .unwrap_or(semver)
+        .to_owned()
 }
 
 /// Whether the server accepts this as `X-OFM-Version`:

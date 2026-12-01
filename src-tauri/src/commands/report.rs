@@ -70,7 +70,7 @@ pub struct DiagnosticsReport {
     pub unreadable_records: Vec<db::json_column::UnreadableCell>,
     /// Channel, commit, build date and display version (#1487), at the top level beside
     /// `app_version`: the hub stores the object as it comes, so a report from a nightly says which.
-    #[serde(skip)]
+    #[serde(flatten)]
     pub build: crate::build_info::BuildIdentity,
 }
 
@@ -138,7 +138,7 @@ fn collect(
         log_files,
         save_bytes,
         unreadable_records: redact_cells(redactor, unreadable_records),
-        build: crate::build_info::BuildIdentity::default(),
+        build: crate::build_info::build_identity(),
     }
 }
 
@@ -468,7 +468,11 @@ fn send_and_record(
     submitted_at: String,
     build_id: &str,
 ) -> Result<UploadReceipt, UploadFailure> {
-    let submitted = hub::submit(transport, endpoint, env!("CARGO_PKG_VERSION"), parts);
+    let game_version = hub::version_header(
+        env!("CARGO_PKG_VERSION"),
+        &crate::build_info::build_identity(),
+    );
+    let submitted = hub::submit(transport, endpoint, &game_version, parts);
     let mut entry = SubmittedReport {
         code: String::new(),
         submitted_at,

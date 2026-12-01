@@ -37,7 +37,7 @@ pub struct CrashRecord {
     pub backtrace: String,
     /// Channel, commit, build date and display version, at the top level of the file beside
     /// `app_version`. A record written before #1487 has none and reads them as unknown.
-    #[serde(skip)]
+    #[serde(flatten)]
     pub build: crate::build_info::BuildIdentity,
 }
 
@@ -81,7 +81,7 @@ fn build_record(
         location,
         message,
         backtrace,
-        build: crate::build_info::BuildIdentity::default(),
+        build: crate::build_info::build_identity(),
     }
 }
 
