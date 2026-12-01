@@ -129,7 +129,8 @@ Rules the module keeps:
 Because `auto` now keeps the DMABuf renderer on, a machine where `__NV_DISABLE_EXPLICIT_SYNC=1`
 is *not* enough would fail to start. The app therefore records a sentinel before creating the
 window and clears it once the UI is alive; a launch that finds a stale sentinel falls back to
-`safe` on its own.
+`safe` on its own. The sentinel is written once the single-instance check has accepted the launch
+(a second launch exits there and records nothing), and still before the window exists.
 
 That fallback only sees the **app** process dying. If only WebKit's web process dies, the window
 stays up, white, and the launch counts as a success. That is how the AppImage failure below
