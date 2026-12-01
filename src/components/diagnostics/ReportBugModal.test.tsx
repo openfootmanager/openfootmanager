@@ -48,6 +48,10 @@ import { ReportBugModal } from "./ReportBugModal";
 
 const DIAGNOSTICS = {
   app_version: "0.3.0",
+  channel: "nightly",
+  commit: "abc1234",
+  build_date: "20261130",
+  display_version: "0.3.0-nightly.20261130+abc1234",
   has_active_save: true,
   os: "linux",
   arch: "x86_64",

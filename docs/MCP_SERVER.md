@@ -215,7 +215,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `club_request_marketing` | Request a marketing campaign for revenue |
 | `club_request_sponsor_pitch` | Request a new sponsor pitch |
 | `staff_get` | List all staff (your team + available unattached) |
-| `staff_hire` | Hire an unattached staff member (triggers staff market rotation) |
+| `staff_hire` | Hire an unattached staff member (the market refills a role the hire leaves below half its size; its monthly turnover is not moved) |
 | `staff_release` | Release a staff member from your team |
 
 ### Scouting (5 tools)

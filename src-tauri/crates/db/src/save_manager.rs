@@ -190,11 +190,7 @@ impl SaveManager {
         // Then what load_game asks: the same format gate, since a save's schema can match this
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
-        let copied = GameDatabase::open(db_path)?;
-        readable_save_format(meta_repo::load_meta(copied.conn())?.as_ref())?;
-        GamePersistenceReader::read_game(&copied)
-            .map_err(|_| SaveLoadError::MissingData.i18n_key())?;
-        drop(copied);
+        check_loadable(db_path)?;
         if let Some(listed) = self.save_index.find(&entry.id) {
             return Ok(listed.db_filename == entry.db_filename);
         }
@@ -633,6 +629,10 @@ impl SaveManager {
             needs_resave = true;
         }
 
+        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game.teams) {
+            needs_resave = true;
+        }
+
         if ofm_core::finances::backfill_opening_balances(&mut game) {
             needs_resave = true;
         }
@@ -951,6 +951,18 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
             | (Position::LeftMidfielder, Position::RightMidfielder)
             | (Position::LeftWinger, Position::RightWinger)
     )
+}
+
+/// Whether `load_game` can open this save, asked the way `load_game` asks it: opened with
+/// `open_save` (a version this build knows, and tables that match it), a format this build reads,
+/// and a career that reads back. An index rebuild lists a file without asking this, so it is asked
+/// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
+/// copy listed when two files hold one save (#1492).
+pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
+    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
+    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
+    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
+    Ok(())
 }
 
 /// The save's format version, or the "made by a newer version" error when this build cannot
@@ -2631,6 +2643,34 @@ mod tests {
         assert_eq!(loaded.teams[0].football_nation, "ENG");
         assert_eq!(loaded.players[0].football_nation, "GB");
         assert_eq!(loaded.players[0].birth_country, None);
+    }
+
+    /// Given a save whose club holds a legacy bucket for slot 6 next to a real move of slot 7 to
+    ///       defensive midfield (written in the days a bucket could be)
+    /// When it is loaded
+    /// Then the club's moves hold the real move only, and the save is written back so.
+    #[test]
+    fn test_load_game_drops_the_slot_moves_no_slot_can_play() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        game.teams[0].formation = "4-4-2".to_string();
+        let mut stored = ofm_core::player_rating::formation_slots("4-4-2");
+        stored[6] = domain::player::Position::Midfielder;
+        stored[7] = domain::player::Position::DefensiveMidfielder;
+        game.teams[0].slot_positions = stored;
+        let save_id = sm.create_save(&game, "Legacy Slot Moves").unwrap();
+        let mut expected = ofm_core::player_rating::formation_slots("4-4-2");
+        expected[7] = domain::player::Position::DefensiveMidfielder;
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(loaded.teams[0].slot_positions, expected);
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        let db = GameDatabase::open(&db_path).unwrap();
+        let persisted = GamePersistenceReader::read_game(&db).unwrap();
+        assert_eq!(persisted.teams[0].slot_positions, expected);
     }
 
     #[test]

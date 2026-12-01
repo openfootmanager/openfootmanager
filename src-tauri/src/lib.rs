@@ -11,6 +11,8 @@ mod single_instance;
 // Only the Linux tests change the environment (the session bus address, the graphics profile).
 #[cfg(all(test, target_os = "linux"))]
 mod test_env;
+#[cfg(test)]
+mod workflow_yaml;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;

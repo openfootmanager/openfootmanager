@@ -856,6 +856,97 @@ mod tests {
         assert!(saves.path().join("zz-leftover.db").exists());
     }
 
+    /// Stamp a save file with a save format one newer than this build reads, its schema unchanged.
+    fn mark_future_format(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute(
+            "UPDATE game_meta SET save_format_version = ?1 WHERE id = 'singleton'",
+            [i64::from(crate::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION) + 1],
+        )
+        .unwrap();
+    }
+
+    /// Given two files holding one save, where the later-saved copy was written in a newer save
+    /// format (after moving back to an older build) and the older copy is playable here,
+    /// when the index is rebuilt and the save loaded,
+    /// then the playable copy is listed and opens: a copy this build cannot load never hides one
+    /// it can (#1492).
+    #[test]
+    fn a_rebuilt_index_lists_the_copy_this_build_can_load_over_a_newer_format() {
+        let saves = tempfile::tempdir().unwrap();
+        let (id, _) = one_save_in_two_files(saves.path(), "zz-newer-format.db", "00-playable.db");
+        mark_future_format(&saves.path().join("zz-newer-format.db"));
+
+        let mut manager = SaveManager::init(saves.path()).unwrap();
+        let listed = manager.load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "00-playable.db");
+        assert!(manager.load_game(&id).is_ok());
+        assert!(saves.path().join("zz-newer-format.db").exists());
+    }
+
+    /// Given the same two copies with the names the other way round (the newer-format copy sorts
+    /// first),
+    /// when the index is rebuilt and the save loaded,
+    /// then the playable copy is still the one listed and opened.
+    #[test]
+    fn a_rebuilt_index_lists_the_loadable_copy_whichever_name_sorts_first() {
+        let saves = tempfile::tempdir().unwrap();
+        let (id, _) = one_save_in_two_files(saves.path(), "00-newer-format.db", "zz-playable.db");
+        mark_future_format(&saves.path().join("00-newer-format.db"));
+
+        let mut manager = SaveManager::init(saves.path()).unwrap();
+        let listed = manager.load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "zz-playable.db");
+        assert!(manager.load_game(&id).is_ok());
+        assert!(saves.path().join("00-newer-format.db").exists());
+    }
+
+    /// Given two files holding one save, where the later-saved copy's tables do not match its
+    /// version (an extra column), which `load_game` refuses before touching it,
+    /// when the index is rebuilt and the save loaded,
+    /// then the intact copy is listed and opens: loadability is judged the way `load_game` opens a
+    /// save, layout check included.
+    #[test]
+    fn a_rebuilt_index_lists_the_intact_copy_over_one_whose_layout_lies() {
+        let saves = tempfile::tempdir().unwrap();
+        let (id, _) = one_save_in_two_files(saves.path(), "zz-extra-column.db", "00-intact.db");
+        let conn = Connection::open(saves.path().join("zz-extra-column.db")).unwrap();
+        conn.execute("ALTER TABLE game_meta ADD COLUMN surprise TEXT", [])
+            .unwrap();
+        drop(conn);
+
+        let mut manager = SaveManager::init(saves.path()).unwrap();
+        let listed = manager.load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "00-intact.db");
+        assert!(manager.load_game(&id).is_ok());
+    }
+
+    /// Given two copies of one save that this build can load neither of (both a newer format),
+    /// when the index is rebuilt,
+    /// then the most recently saved is listed, as before: refusing both would hide the save from
+    /// a build that can read it.
+    #[test]
+    fn with_no_loadable_copy_the_most_recently_saved_is_listed() {
+        let saves = tempfile::tempdir().unwrap();
+        one_save_in_two_files(saves.path(), "zz-played.db", "00-leftover.db");
+        mark_future_format(&saves.path().join("zz-played.db"));
+        mark_future_format(&saves.path().join("00-leftover.db"));
+
+        let listed = SaveManager::init(saves.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "zz-played.db");
+    }
+
     /// Given a stable save with a cell the reader cannot parse, which reading it moves into
     /// unreadable_records (a write to the file),
     /// when it is copied and indexed,
