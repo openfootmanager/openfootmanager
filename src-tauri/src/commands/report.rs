@@ -11,6 +11,7 @@ use std::sync::Arc;
 use ofm_core::state::StateManager;
 use tauri::{Manager, State};
 
+use crate::application::online::{ensure_online, OnlinePermit};
 use crate::crash;
 use crate::report::bundle::{self, BundleInputs, BundleSummary};
 use crate::report::history::{self, SubmittedReport};
@@ -438,12 +439,14 @@ fn hub_endpoint() -> Option<HubEndpoint> {
 /// Read when the dialog opens, as the contract asks: the config carries the kill switch, which is
 /// flipped without a release. Offline, disabled and unusable all mean "no".
 #[tauri::command]
-pub async fn report_upload_available() -> bool {
-    let Some(endpoint) = hub_endpoint() else {
-        return false;
-    };
+pub async fn report_upload_available(app_handle: tauri::AppHandle) -> bool {
+    let online = ensure_online(crate::commands::settings::online_features_enabled(
+        &app_handle,
+    ));
     tauri::async_runtime::spawn_blocking(move || {
-        hub::fetch_config(UreqTransport::shared(), &endpoint).is_ok()
+        upload_available(online, hub_endpoint(), |permit, endpoint| {
+            hub::fetch_config(UreqTransport::shared(permit), endpoint).is_ok()
+        })
     })
     .await
     .unwrap_or(false)
@@ -458,14 +461,32 @@ pub struct UploadReceipt {
     pub recorded: bool,
 }
 
+/// What an upload needs before anything is built: online features on, the player's consent, and
+/// an endpoint. The permit is what lets the upload reach the network at all.
 fn upload_preconditions(
+    online: Result<OnlinePermit, String>,
     consent: bool,
     endpoint: Option<HubEndpoint>,
-) -> Result<HubEndpoint, UploadFailure> {
+) -> Result<(OnlinePermit, HubEndpoint), UploadFailure> {
+    let permit = online.map_err(|key| UploadFailure::key(&key))?;
     if !consent {
         return Err(UploadFailure::key(hub::UPLOAD_CONSENT_REQUIRED));
     }
-    endpoint.ok_or_else(|| UploadFailure::key(hub::UPLOAD_NOT_CONFIGURED))
+    let endpoint = endpoint.ok_or_else(|| UploadFailure::key(hub::UPLOAD_NOT_CONFIGURED))?;
+    Ok((permit, endpoint))
+}
+
+/// Whether OFMHub takes reports right now. With online features off it is "no" without asking:
+/// the config fetch is a network call like any other.
+fn upload_available(
+    online: Result<OnlinePermit, String>,
+    endpoint: Option<HubEndpoint>,
+    fetch_config: impl FnOnce(&OnlinePermit, &HubEndpoint) -> bool,
+) -> bool {
+    match (online, endpoint) {
+        (Ok(permit), Some(endpoint)) => fetch_config(&permit, &endpoint),
+        _ => false,
+    }
 }
 
 /// The export's errors, reworded for the upload where they would mislead.
@@ -609,6 +630,7 @@ fn build_report(
 
 fn upload_report(
     session: &UploadSession,
+    permit: &OnlinePermit,
     endpoint: &HubEndpoint,
     request: UploadRequest,
 ) -> Result<UploadReceipt, UploadFailure> {
@@ -637,7 +659,7 @@ fn upload_report(
         .ok()
         .map(|dir| history::reports_file_in(&dir));
     let outcome = send_and_record(
-        UreqTransport::shared(),
+        UreqTransport::shared(permit),
         endpoint,
         &parts,
         request.include_save,
@@ -671,7 +693,10 @@ pub async fn upload_report_bundle(
     request: UploadRequest,
 ) -> Result<UploadReceipt, UploadFailure> {
     refuse_webview_paths(&request)?;
-    let endpoint = upload_preconditions(request.consent, hub_endpoint())?;
+    let online = ensure_online(crate::commands::settings::online_features_enabled(
+        &app_handle,
+    ));
+    let (permit, endpoint) = upload_preconditions(online, request.consent, hub_endpoint())?;
     let session = UploadSession {
         app_handle,
         state: state.inner().clone(),
@@ -680,12 +705,14 @@ pub async fn upload_report_bundle(
         crash_on_previous_run: previous_crash.0.is_some(),
         prepared: prepared.inner().clone(),
     };
-    tauri::async_runtime::spawn_blocking(move || upload_report(&session, &endpoint, request))
-        .await
-        .map_err(|error| {
-            log::error!("[report] the upload task did not run: {error}");
-            UploadFailure::key(hub::UPLOAD_PREPARE_FAILED)
-        })?
+    tauri::async_runtime::spawn_blocking(move || {
+        upload_report(&session, &permit, &endpoint, request)
+    })
+    .await
+    .map_err(|error| {
+        log::error!("[report] the upload task did not run: {error}");
+        UploadFailure::key(hub::UPLOAD_PREPARE_FAILED)
+    })?
 }
 
 #[tauri::command]
@@ -850,7 +877,7 @@ mod tests {
     #[test]
     fn an_upload_without_consent_is_refused() {
         assert_eq!(
-            upload_preconditions(false, Some(test_endpoint())),
+            upload_preconditions(ensure_online(true), false, Some(test_endpoint())).map(|_| ()),
             Err(key(hub::UPLOAD_CONSENT_REQUIRED))
         );
     }
@@ -861,13 +888,59 @@ mod tests {
     #[test]
     fn an_upload_with_no_endpoint_is_refused() {
         assert_eq!(
-            upload_preconditions(true, None),
+            upload_preconditions(ensure_online(true), true, None).map(|_| ()),
             Err(key(hub::UPLOAD_NOT_CONFIGURED))
         );
         assert_eq!(
-            upload_preconditions(true, Some(test_endpoint())),
+            upload_preconditions(ensure_online(true), true, Some(test_endpoint()))
+                .map(|(_, endpoint)| endpoint),
             Ok(test_endpoint())
         );
+    }
+
+    /// Given a player who has not turned online features on, who ticked consent and has an
+    /// endpoint
+    /// When an upload is requested
+    /// Then it is refused as offline before anything is built or sent.
+    #[test]
+    fn an_upload_with_online_features_off_is_refused() {
+        assert_eq!(
+            upload_preconditions(ensure_online(false), true, Some(test_endpoint())).map(|_| ()),
+            Err(key(ONLINE_OFF_ERROR))
+        );
+    }
+
+    /// Given online features off
+    /// When the report dialog asks whether OFMHub takes reports
+    /// Then the answer is no, and the hub's config is never fetched.
+    #[test]
+    fn the_report_config_is_not_fetched_while_offline() {
+        let fetched = std::cell::Cell::new(false);
+
+        let available = upload_available(ensure_online(false), Some(test_endpoint()), |_, _| {
+            fetched.set(true);
+            true
+        });
+
+        assert!(!available);
+        assert!(!fetched.get());
+    }
+
+    /// Given online features on
+    /// When the report dialog asks whether OFMHub takes reports
+    /// Then the hub's config is fetched and its answer used.
+    #[test]
+    fn the_report_config_is_fetched_once_online() {
+        assert!(upload_available(
+            ensure_online(true),
+            Some(test_endpoint()),
+            |_, _| true
+        ));
+        assert!(!upload_available(
+            ensure_online(true),
+            Some(test_endpoint()),
+            |_, _| false
+        ));
     }
 
     /// Given a bundle that could not be written for an upload,

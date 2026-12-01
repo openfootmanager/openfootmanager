@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use super::hub::{HubResponse, Transport, TransportFailure};
+use crate::application::online::OnlinePermit;
 
 /// More than any answer the server gives; a larger body is not the server.
 const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
@@ -20,7 +21,9 @@ pub struct UreqTransport {
 }
 
 impl UreqTransport {
-    pub fn shared() -> &'static Self {
+    /// The client, for a caller that holds a permit: the network is reached only with online
+    /// features on (`application::online`).
+    pub fn shared(_permit: &OnlinePermit) -> &'static Self {
         static SHARED: OnceLock<UreqTransport> = OnceLock::new();
         SHARED.get_or_init(|| Self::with_proxy(ureq::Proxy::try_from_env()))
     }
