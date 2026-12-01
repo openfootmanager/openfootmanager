@@ -47,10 +47,16 @@ export function formatMillionsInput(euros: number | null | undefined): string {
   return String(Number((euros / 1_000_000).toFixed(6)));
 }
 
-/** The euros the bid input's text stands for, or null when it is no amount. */
+/** No bid is anywhere near this: a million million euros. Past it a typed amount is no amount. */
+const MOST_EUROS_A_BID_CAN_BE = 1_000_000_000_000;
+
+/**
+ * The euros the bid input's text stands for, or null when it is no amount. The euros are checked,
+ * not the millions: "1e303" is a finite number of millions and Infinity euros.
+ */
 export function parseMillionsInput(text: string): number | null {
-  const millions = Number.parseFloat(text);
-  return Number.isFinite(millions) ? Math.round(millions * 1_000_000) : null;
+  const euros = Math.round(Number.parseFloat(text) * 1_000_000);
+  return Number.isFinite(euros) && Math.abs(euros) <= MOST_EUROS_A_BID_CAN_BE ? euros : null;
 }
 
 /** What one arrow-key press moves the bid by: a tenth of a million. */

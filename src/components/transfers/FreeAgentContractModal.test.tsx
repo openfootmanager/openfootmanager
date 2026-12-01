@@ -309,13 +309,8 @@ describe("FreeAgentContractModal", () => {
     opener.remove();
   });
 
-  /**
-   * Given a free agent the club values at €794,000, and a cash runway of 923 weeks that becomes 40
-   * When the contract panel is open
-   * Then the value is the exact amount, and the long runway reads in years and months (17 yr 9 mo)
-   *      while the short one stays in weeks.
-   */
-  it("names the market value exactly and a long runway in years and months", () => {
+  /** Renders the panel for a free agent valued at €794,000 whose runway of 923 weeks becomes 40. */
+  function renderLongRunway() {
     render(
       <FreeAgentContractModal
         player={createPlayer({ market_value: 794000 })}
@@ -337,8 +332,27 @@ describe("FreeAgentContractModal", () => {
         onClose={vi.fn()}
       />,
     );
+  }
+
+  /**
+   * Given a free agent the club values at €794,000
+   * When the contract panel is open
+   * Then the value is the exact amount, not "€794K".
+   */
+  it("names the market value exactly", () => {
+    renderLongRunway();
 
     expect(screen.getByText(new RegExp(`Value ${formatExactMoney(794000)}`))).toBeInTheDocument();
+  });
+
+  /**
+   * Given a cash runway of 923 weeks that becomes 40
+   * When the contract panel is open
+   * Then the long one reads in years and months (17 yr 9 mo) and the short one stays in weeks.
+   */
+  it("words a long cash runway in years and months", () => {
+    renderLongRunway();
+
     expect(screen.getByText("Cash runway 17 yr 9 mo -> 40 weeks")).toBeInTheDocument();
   });
 });

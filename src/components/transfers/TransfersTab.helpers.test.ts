@@ -339,7 +339,9 @@ describe("TransfersTab.helpers", () => {
     expect(parseMillionsInput(text)).toBeNull();
   });
 
-  it("still reads a large amount it can count to the euro", () => {
+  it("still reads a large amount it can count to the euro, up to a million million", () => {
     expect(parseMillionsInput("5000")).toBe(5_000_000_000);
+    expect(parseMillionsInput("1000000")).toBe(1_000_000_000_000);
+    expect(parseMillionsInput("1000001")).toBeNull();
   });
 });
