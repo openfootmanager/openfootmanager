@@ -190,11 +190,7 @@ impl SaveManager {
         // Then what load_game asks: the same format gate, since a save's schema can match this
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
-        let copied = GameDatabase::open(db_path)?;
-        readable_save_format(meta_repo::load_meta(copied.conn())?.as_ref())?;
-        GamePersistenceReader::read_game(&copied)
-            .map_err(|_| SaveLoadError::MissingData.i18n_key())?;
-        drop(copied);
+        check_loadable(&GameDatabase::open(db_path)?)?;
         if let Some(listed) = self.save_index.find(&entry.id) {
             return Ok(listed.db_filename == entry.db_filename);
         }
@@ -955,6 +951,16 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
 
 /// The save's format version, or the "made by a newer version" error when this build cannot
 /// read that format. A save without a `game_meta` row counts as the current format.
+/// Whether `load_game` can open this save: its format is one this build reads and its career reads
+/// back. An index rebuild lists a file without asking this, so it is asked wherever a save is
+/// chosen to be listed: a copy brought in from another build (#583), and the copy listed when two
+/// files hold one save (#1492).
+pub(crate) fn check_loadable(db: &GameDatabase) -> Result<(), String> {
+    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
+    GamePersistenceReader::read_game(db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
+    Ok(())
+}
+
 fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, String> {
     let save_format_version = meta.map_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION, |meta| {
         meta.save_format_version
