@@ -194,7 +194,7 @@ function tableColumns(
         ) {
           return (
             <Select
-              selectSize="xs"
+              selectSize="2xs"
               value={position}
               title={describe(position).name}
               aria-label={`${t("tactics.slotPositionLabel")}: ${row.player.match_name}`}
