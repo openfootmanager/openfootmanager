@@ -108,7 +108,28 @@ fn collect(
     save_bytes: Option<u64>,
     unreadable_records: Vec<db::json_column::UnreadableCell>,
 ) -> DiagnosticsReport {
-    let log_files = log_dir(app_handle)
+    diagnostics_for(
+        log_dir(app_handle),
+        redactor,
+        has_active_save,
+        crash_on_previous_run,
+        save_bytes,
+        unreadable_records,
+    )
+}
+
+/// `collect` past the one thing it needs the app for, the log directory, so a test can build the
+/// diagnostics a report really sends.
+fn diagnostics_for(
+    log_dir: Option<PathBuf>,
+    redactor: &Redactor,
+    has_active_save: bool,
+    crash_on_previous_run: bool,
+    save_bytes: Option<u64>,
+    unreadable_records: Vec<db::json_column::UnreadableCell>,
+) -> DiagnosticsReport {
+    let log_files = log_dir
+        .as_deref()
         .map(|dir| {
             bundle::planned_logs(&dir)
                 .into_iter()
@@ -130,7 +151,7 @@ fn collect(
         webview_version: tauri::webview_version().unwrap_or_else(|_| "unknown".to_owned()),
         // The log directory runs through the player's home directory on every platform, so it is
         // redacted like everything else — this value is shown on the preview screen.
-        log_directory: log_dir(app_handle)
+        log_directory: log_dir
             .map(|dir| redactor.apply(&dir.to_string_lossy()))
             .unwrap_or_default(),
         crash_on_previous_run,
