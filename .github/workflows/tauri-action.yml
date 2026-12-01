@@ -100,12 +100,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/check-release-state.sh
 
+      # #1487: the build date bug reports and crash records carry. A stable release's version is
+      # its bare semver, so the date only says when this platform was built.
+      - name: Stamp the build date
+        id: build_stamp
+        shell: bash
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Bakes the channel into the bundled frontend; the in-app version then
           # reads "v0.4.0" with no channel suffix.
           OFM_CHANNEL: stable
+          # #1487: the binary's build identity (src-tauri/src/build_info.rs).
+          OFM_BUILD_COMMIT: ${{ github.sha }}
+          OFM_BUILD_DATE: ${{ steps.build_stamp.outputs.date }}
           # Apple code-signing certificate (.p12 as base64) and identity.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
