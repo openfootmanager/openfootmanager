@@ -2284,7 +2284,11 @@ mod tests {
             players.len(),
             expected * (GENERATED_CLUB_PLAYERS + free_agents)
         );
-        assert_eq!(staff.len(), expected * 4 + 12);
+        // Four staff at every club, and the market's size for each role (a quarter of the clubs).
+        assert_eq!(
+            staff.len(),
+            expected * 4 + staff_market::market_size_per_role(expected) * StaffRole::ALL.len()
+        );
     }
 
     #[test]

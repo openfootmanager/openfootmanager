@@ -277,23 +277,25 @@ fn manager_pool_is_topped_up_to_floor_after_season() {
     );
 }
 
+/// Given a completed season
+/// When the season end runs
+/// Then it brings in no scouts of its own (the old two-per-club floor is gone: the scouts are the
+///      standing market's, kept at their size by its daily upkeep); the only unemployed scouts it
+///      leaves are retired players it turned into scouts.
 #[test]
-fn scout_pool_is_topped_up_to_floor_after_season() {
+fn the_season_end_brings_in_no_scouts_of_its_own() {
     let mut game = make_completed_season_game();
-    let team_count = game.teams.len(); // 2 teams → floor = 4
 
     process_end_of_season(&mut game);
 
-    let unemployed_scouts = game
-        .staff
-        .iter()
-        .filter(|s| s.team_id.is_none() && matches!(s.role, domain::staff::StaffRole::Scout))
-        .count();
     assert!(
-        unemployed_scouts >= team_count * 2,
-        "unemployed scout pool ({}) should be >= floor ({})",
-        unemployed_scouts,
-        team_count * 2
+        game.staff
+            .iter()
+            .filter(|s| s.team_id.is_none() && matches!(s.role, domain::staff::StaffRole::Scout))
+            .all(|s| s
+                .id
+                .starts_with(ofm_core::end_of_season::RETIRED_PLAYER_SCOUT_ID_PREFIX)),
+        "a scout the season end did not make from a retired player"
     );
 }
 
