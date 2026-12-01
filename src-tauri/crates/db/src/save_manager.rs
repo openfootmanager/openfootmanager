@@ -155,6 +155,53 @@ impl SaveManager {
             .map(|entry| self.saves_dir.join(&entry.db_filename))
     }
 
+    /// The folder this manager keeps its save files in.
+    pub(crate) fn saves_dir(&self) -> &Path {
+        &self.saves_dir
+    }
+
+    /// Read the index from disk now, before files are added to the folder from elsewhere. Read
+    /// afresh because another nightly window may have imported since this one loaded it, and
+    /// writing back a stale copy would drop that import; read before the files land because a
+    /// rebuild that ran after would list them beside the entries they duplicate.
+    pub(crate) fn reread_index_before_adopting(&mut self) -> Result<(), String> {
+        self.save_index.reload()
+    }
+
+    /// Whether the index lists a save stored in this file.
+    pub(crate) fn lists_save_file(&self, db_filename: &str) -> bool {
+        self.save_index
+            .list_saves()
+            .iter()
+            .any(|entry| entry.db_filename == db_filename)
+    }
+
+    /// Index a save file that was put into this manager's folder from elsewhere: a copy from
+    /// another build's folder (#583). The file is read the way an index rebuild reads it, which
+    /// migrates it to this build's schema.
+    ///
+    /// `Ok(true)` when the index now lists the save under this file. `Ok(false)` when it already
+    /// lists the same save under another file, which the caller should keep instead.
+    pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
+        self.ensure_save_index_ready()?;
+        // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
+        // row, a schema that does not validate) are the ones reported.
+        let entry = crate::save_index::validate_db_file(db_path)?;
+        // Then what load_game asks: the same format gate, since a save's schema can match this
+        // build's while its format is newer; and a career that reads back, which an index rebuild
+        // does not need but a copy that promises a playable save does.
+        let copied = GameDatabase::open(db_path)?;
+        readable_save_format(meta_repo::load_meta(copied.conn())?.as_ref())?;
+        GamePersistenceReader::read_game(&copied)
+            .map_err(|_| SaveLoadError::MissingData.i18n_key())?;
+        drop(copied);
+        if let Some(listed) = self.save_index.find(&entry.id) {
+            return Ok(listed.db_filename == entry.db_filename);
+        }
+        self.save_index.record_new_save(entry)?;
+        Ok(true)
+    }
+
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
         self.ensure_save_index_ready()?;
         let mut saves = self.save_index.list_saves().to_vec();
@@ -485,17 +532,7 @@ impl SaveManager {
         // build can't understand, and flag older saves so the migrations below
         // are restamped at the current format on resave.
         let meta = meta_repo::load_meta(db.conn())?;
-        let save_format_version = meta
-            .as_ref()
-            .map(|meta| meta.save_format_version)
-            .unwrap_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION);
-        if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
-            return Err(SaveLoadError::IncompatibleVersion {
-                save_version: save_format_version as i64,
-                supported: meta_repo::CURRENT_SAVE_FORMAT_VERSION as i64,
-            }
-            .i18n_key());
-        }
+        let save_format_version = readable_save_format(meta.as_ref())?;
         if save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION {
             info!(
                 "[save_manager] upgrading save {} from format {} to {}",
@@ -914,6 +951,22 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
             | (Position::LeftMidfielder, Position::RightMidfielder)
             | (Position::LeftWinger, Position::RightWinger)
     )
+}
+
+/// The save's format version, or the "made by a newer version" error when this build cannot
+/// read that format. A save without a `game_meta` row counts as the current format.
+fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, String> {
+    let save_format_version = meta.map_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION, |meta| {
+        meta.save_format_version
+    });
+    if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
+        return Err(SaveLoadError::IncompatibleVersion {
+            save_version: i64::from(save_format_version),
+            supported: i64::from(meta_repo::CURRENT_SAVE_FORMAT_VERSION),
+        }
+        .i18n_key());
+    }
+    Ok(save_format_version)
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ mod commands;
 mod crash;
 mod main_window;
 mod platform;
+mod release_channel;
 mod report;
 mod single_instance;
 // Only the Linux tests change the environment (the session bus address, the graphics profile).
@@ -402,7 +403,9 @@ pub fn run() {
             commands::report::upload_report_bundle,
             commands::report::list_submitted_reports,
             commands::report::crash_notice,
-            commands::report::dismiss_crash_notice
+            commands::report::dismiss_crash_notice,
+            commands::stable_save_copy::stable_save_copy_offer,
+            commands::stable_save_copy::answer_stable_save_copy_offer
         ])
         .run(tauri::generate_context!());
 
