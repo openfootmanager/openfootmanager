@@ -10,6 +10,7 @@ mod package_stack;
 mod package_warnings;
 pub mod scaffold;
 mod staff_bell;
+mod staff_market;
 mod staff_wages;
 pub mod world_io;
 mod youth;

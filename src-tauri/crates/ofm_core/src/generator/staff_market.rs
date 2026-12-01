@@ -1,0 +1,325 @@
+//! The standing staff market: one pool of unattached staff per role, sized to the world and never
+//! wiped. It replaces the old rotation (every unattached person deleted every 30 days and twelve
+//! dealt in their place), whose pool a world's clubs could not choose from and whose quality ignored
+//! who was hiring (#1490). Entrants are drawn on the clubs' own bell, so a club's replacement is not
+//! a worse person than the member he replaces.
+
+use domain::staff::{Staff, StaffRole};
+use domain::team::Team;
+use rand::RngExt;
+use std::collections::HashSet;
+
+use super::generation::{
+    generate_random_staff_unattached_from_def, pick_nationality_from_def, seeded_id,
+};
+use super::{create_staff_generator_context, team_local_nationality};
+
+/// The fewest candidates a role's pool holds, whatever the world's size: the old standard batch's
+/// twelve people over four roles, so a small world keeps the choice it had.
+pub(super) const MIN_CANDIDATES_PER_ROLE: usize = 3;
+
+/// A pool of this many clubs' worth of candidates per club: one in four.
+const CLUBS_PER_CANDIDATE: usize = 4;
+
+/// The share of each role's pool that leaves at a monthly turnover, in percent.
+const TURNOVER_PERCENT: usize = 10;
+
+/// How many unattached staff the market holds for each role in a world of `club_count` clubs.
+pub(super) fn market_size_per_role(_club_count: usize) -> usize {
+    0
+}
+
+/// Adds unattached staff, role by role, until each pool holds `market_size_per_role(teams.len())`.
+/// Never removes anyone; ids are unique among everyone already in `staff`. Returns how many it added.
+pub(super) fn top_up_market(
+    _staff: &mut Vec<Staff>,
+    _teams: &[Team],
+    _year: u32,
+    _rng: &mut impl rand::Rng,
+) -> usize {
+    0
+}
+
+/// Removes the people who leave at a monthly turnover: about a tenth of each role's pool, and
+/// whatever the pool holds above `target`. A role whose pool is below `target` loses nobody (an
+/// old save, or a pool the clubs have hired down, grows first). Returns how many left.
+pub(super) fn turn_over_market(
+    _staff: &mut Vec<Staff>,
+    _target: usize,
+    _rng: &mut impl rand::Rng,
+) -> usize {
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::staff_rating::staff_rating;
+    use rand::SeedableRng;
+
+    fn clubs(count: usize) -> Vec<Team> {
+        (0..count)
+            .map(|n| {
+                let mut team = Team::new(
+                    format!("team-{n}"),
+                    format!("Club {n}"),
+                    "CLB".to_string(),
+                    "England".to_string(),
+                    "London".to_string(),
+                    format!("Ground {n}"),
+                    25_000,
+                );
+                team.football_nation = "ENG".to_string();
+                team
+            })
+            .collect()
+    }
+
+    fn rng(seed: u64) -> rand::rngs::StdRng {
+        rand::rngs::StdRng::seed_from_u64(seed)
+    }
+
+    fn unattached(staff: &[Staff], role: &StaffRole) -> Vec<String> {
+        staff
+            .iter()
+            .filter(|member| member.team_id.is_none() && &member.role == role)
+            .map(|member| member.id.clone())
+            .collect()
+    }
+
+    fn ids(staff: &[Staff]) -> Vec<String> {
+        staff.iter().map(|member| member.id.clone()).collect()
+    }
+
+    fn an_old_batch_member(id: &str, role: StaffRole) -> Staff {
+        let mut member = Staff::new(
+            id.to_string(),
+            "Pat".to_string(),
+            "Staff".to_string(),
+            "1980-01-01".to_string(),
+            role,
+            domain::staff::StaffAttributes {
+                coaching: 60,
+                judging_ability: 60,
+                judging_potential: 60,
+                physiotherapy: 60,
+            },
+        );
+        member.nationality = "ENG".to_string();
+        member
+    }
+
+    /// Given worlds of 8, 12, 13, 440 and 441 clubs
+    /// When the market's size per role is asked
+    /// Then it is a quarter of the clubs rounded up, and never fewer than three: 3, 3, 4, 110, 111.
+    #[test]
+    fn the_market_holds_a_quarter_of_the_clubs_per_role_and_at_least_three() {
+        let sizes: Vec<usize> = [8, 12, 13, 440, 441]
+            .into_iter()
+            .map(market_size_per_role)
+            .collect();
+
+        assert_eq!(sizes, vec![3, 3, 4, 110, 111]);
+    }
+
+    /// Given an empty market in a world of 40 clubs
+    /// When it is topped up
+    /// Then each of the four roles holds ten unattached people, all of them new.
+    #[test]
+    fn an_empty_market_is_topped_up_to_the_size_for_each_role() {
+        let mut staff = Vec::new();
+
+        let added = top_up_market(&mut staff, &clubs(40), 2026, &mut rng(1));
+
+        assert_eq!(added, 40);
+        for role in StaffRole::ALL {
+            assert_eq!(unattached(&staff, &role).len(), 10, "{role:?}");
+        }
+    }
+
+    /// Given an old save whose market holds the old batch (three coaches, two scouts), in a world
+    ///       of 40 clubs
+    /// When the market is topped up
+    /// Then every one of those people is still there, and each role has grown to ten.
+    #[test]
+    fn an_old_save_grows_to_the_size_without_losing_anyone() {
+        let mut staff = vec![
+            an_old_batch_member("old-coach-1", StaffRole::Coach),
+            an_old_batch_member("old-coach-2", StaffRole::Coach),
+            an_old_batch_member("old-coach-3", StaffRole::Coach),
+            an_old_batch_member("old-scout-1", StaffRole::Scout),
+            an_old_batch_member("old-scout-2", StaffRole::Scout),
+        ];
+
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(2));
+
+        for id in [
+            "old-coach-1",
+            "old-coach-2",
+            "old-coach-3",
+            "old-scout-1",
+            "old-scout-2",
+        ] {
+            assert!(staff.iter().any(|member| member.id == id), "{id} was lost");
+        }
+        for role in StaffRole::ALL {
+            assert_eq!(unattached(&staff, &role).len(), 10, "{role:?}");
+        }
+    }
+
+    /// Given a market at its size
+    /// When it is topped up again
+    /// Then nobody is added: the top-up only fills what is missing.
+    #[test]
+    fn a_market_at_its_size_is_left_alone() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(3));
+        let before = staff.clone();
+
+        let added = top_up_market(&mut staff, &clubs(40), 2026, &mut rng(4));
+
+        assert_eq!(added, 0);
+        assert_eq!(ids(&staff), ids(&before));
+    }
+
+    /// Given a market whose people were hired away, and the same random stream dealt twice
+    /// When it is topped up twice from that same stream
+    /// Then no id is dealt twice: an entrant never takes the id of someone already in the game (the
+    ///      old rotation could reuse ids only because it had deleted the earlier ones).
+    #[test]
+    fn an_entrant_never_takes_an_id_already_in_the_game() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(5));
+        let first_ids: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+        for member in &mut staff {
+            member.team_id = Some("team-0".to_string());
+        }
+
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(5));
+
+        let all: Vec<&String> = staff.iter().map(|member| &member.id).collect();
+        let distinct: HashSet<&String> = all.iter().copied().collect();
+        assert_eq!(all.len(), distinct.len(), "an id was dealt twice");
+        assert_eq!(staff.len(), first_ids.len() * 2);
+    }
+
+    /// Given entrants dealt to a big market, and club staff generated for the same role
+    /// When their ratings are averaged
+    /// Then the entrants are on the clubs' bell: within 1.5 of the clubs' mean, per role (the old
+    ///      free-agent bell sat several points below it).
+    #[test]
+    fn entrants_are_drawn_on_the_clubs_bell() {
+        let teams = clubs(1_200);
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &teams, 2026, &mut rng(6));
+        let (names, countries) = create_staff_generator_context();
+        for role in StaffRole::ALL {
+            let mean = |members: &[Staff]| -> f64 {
+                members
+                    .iter()
+                    .map(|member| f64::from(staff_rating(member)))
+                    .sum::<f64>()
+                    / members.len() as f64
+            };
+            let entrants: Vec<Staff> = staff
+                .iter()
+                .filter(|member| member.role == role)
+                .cloned()
+                .collect();
+            let mut club_rng = rng(7);
+            let clubs_staff: Vec<Staff> = (0..entrants.len())
+                .map(|_| {
+                    super::super::generation::generate_random_staff_from_def(
+                        "team-0",
+                        role.clone(),
+                        &countries[0],
+                        2026,
+                        &names,
+                        &mut club_rng,
+                        500,
+                    )
+                })
+                .collect();
+
+            assert!(
+                (mean(&entrants) - mean(&clubs_staff)).abs() < 1.5,
+                "{role:?}: entrants {:.1} against clubs {:.1}",
+                mean(&entrants),
+                mean(&clubs_staff)
+            );
+        }
+    }
+
+    /// Given a market at its size of ten per role
+    /// When a monthly turnover runs
+    /// Then one person per role leaves (a tenth, rounded up), and the other nine stay.
+    #[test]
+    fn a_monthly_turnover_removes_a_tenth_of_each_roles_pool() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(8));
+        let before: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+
+        let left = turn_over_market(&mut staff, 10, &mut rng(9));
+
+        assert_eq!(left, 4);
+        for role in StaffRole::ALL {
+            assert_eq!(unattached(&staff, &role).len(), 9, "{role:?}");
+        }
+        assert!(staff.iter().all(|member| before.contains(&member.id)));
+    }
+
+    /// Given a role whose pool the clubs have hired down below its size
+    /// When a monthly turnover runs
+    /// Then that role loses nobody: it grows back first.
+    #[test]
+    fn a_pool_below_its_size_loses_nobody_at_the_turnover() {
+        let mut staff = vec![
+            an_old_batch_member("old-coach-1", StaffRole::Coach),
+            an_old_batch_member("old-coach-2", StaffRole::Coach),
+        ];
+
+        let left = turn_over_market(&mut staff, 10, &mut rng(10));
+
+        assert_eq!(left, 0);
+        assert_eq!(staff.len(), 2);
+    }
+
+    /// Given a pool above its size (twelve where ten fit) and staff at clubs
+    /// When a monthly turnover runs
+    /// Then the pool falls to its size less the tenth: the excess leaves first, and nobody at a club
+    ///      is ever touched.
+    #[test]
+    fn a_pool_above_its_size_sheds_the_excess_and_never_touches_a_club() {
+        let mut staff: Vec<Staff> = (0..12)
+            .map(|n| an_old_batch_member(&format!("free-{n}"), StaffRole::Physio))
+            .collect();
+        let mut employed = an_old_batch_member("at-club", StaffRole::Physio);
+        employed.team_id = Some("team-0".to_string());
+        staff.push(employed);
+
+        turn_over_market(&mut staff, 10, &mut rng(11));
+
+        assert!(staff.iter().any(|member| member.id == "at-club"));
+        assert_eq!(unattached(&staff, &StaffRole::Physio).len(), 9);
+    }
+
+    /// Given the same market and the same stream, and another stream
+    /// When a monthly turnover runs
+    /// Then the same people leave from the same stream, and others from another.
+    #[test]
+    fn a_turnover_removes_the_same_people_from_the_same_stream() {
+        let market = || {
+            let mut staff = Vec::new();
+            top_up_market(&mut staff, &clubs(40), 2026, &mut rng(12));
+            staff
+        };
+        let after = |seed: u64| {
+            let mut staff = market();
+            turn_over_market(&mut staff, 10, &mut rng(seed));
+            ids(&staff)
+        };
+
+        assert_eq!(after(13), after(13));
+        assert_ne!(after(13), after(14));
+    }
+}
