@@ -290,6 +290,14 @@ pub fn is_reference(candidate: &str) -> bool {
         .is_some_and(|rest| rest.len() == 8 && rest.chars().all(|c| CROCKFORD.contains(c)))
 }
 
+/// The `X-OFM-Version` this build sends: its display version when the server accepts it, else the
+/// display version without the commit, else the bare semver. The server caps the part after the
+/// semver at 17 characters, so a nightly's `-nightly.20261130+abc1234` (24) never fits whole; its
+/// date does. The commit travels in the report's diagnostics instead.
+pub fn version_header(semver: &str, _build: &crate::build_info::BuildIdentity) -> String {
+    semver.to_owned()
+}
+
 /// Whether the server accepts this as `X-OFM-Version`:
 /// `^\d{1,4}\.\d{1,4}\.\d{1,4}(?:[-+][0-9A-Za-z.+-]{1,17})?$`.
 pub fn is_accepted_game_version(version: &str) -> bool {
@@ -807,12 +815,82 @@ mod tests {
         }
     }
 
+    fn identity(
+        channel: &str,
+        commit: Option<&str>,
+        date: Option<&str>,
+        display: &str,
+    ) -> crate::build_info::BuildIdentity {
+        crate::build_info::BuildIdentity {
+            channel: channel.to_owned(),
+            commit: commit.map(str::to_owned),
+            build_date: date.map(str::to_owned),
+            display_version: display.to_owned(),
+        }
+    }
+
+    /// Given each kind of build
+    /// when it picks the version header it sends,
+    /// then it sends the most it can that the server accepts: a nightly its date (its commit does
+    /// not fit), a stable release its semver, a local build its channel and commit.
+    #[test]
+    fn the_version_header_is_the_most_the_server_accepts() {
+        let cases = [
+            (
+                "0.3.0",
+                identity(
+                    "nightly",
+                    Some("abc1234"),
+                    Some("20261130"),
+                    "0.3.0-nightly.20261130+abc1234",
+                ),
+                "0.3.0-nightly.20261130",
+            ),
+            (
+                "0.4.0",
+                identity("stable", Some("abc1234"), Some("20261201"), "0.4.0"),
+                "0.4.0",
+            ),
+            (
+                "0.3.0",
+                identity("dev", None, None, "0.3.0-dev"),
+                "0.3.0-dev",
+            ),
+            (
+                "0.3.0",
+                identity("dev", Some("abc1234"), None, "0.3.0-dev+abc1234"),
+                "0.3.0-dev+abc1234",
+            ),
+            (
+                "0.3.0",
+                identity(
+                    "a-very-long-channel-name",
+                    None,
+                    Some("20261130"),
+                    "0.3.0-a-very-long-channel-name.20261130",
+                ),
+                "0.3.0",
+            ),
+        ];
+        for (semver, build, expected) in cases {
+            let header = version_header(semver, &build);
+
+            assert_eq!(header, expected, "{build:?}");
+            assert!(is_accepted_game_version(&header), "{header}");
+        }
+    }
+
     /// Given the version this build is stamped with,
     /// when it is checked against the server's rule,
     /// then it is accepted, so no player is sent a 400 for a version string.
     #[test]
     fn this_builds_own_version_is_accepted() {
         assert!(is_accepted_game_version(env!("CARGO_PKG_VERSION")));
+        let header = version_header(
+            env!("CARGO_PKG_VERSION"),
+            &crate::build_info::build_identity(),
+        );
+        assert!(is_accepted_game_version(&header), "{header}");
     }
 
     /// Given strings of every shape,

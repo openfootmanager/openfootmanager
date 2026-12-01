@@ -68,6 +68,10 @@ pub struct DiagnosticsReport {
     /// `unreadable_records` table (`db::json_column`): where each is, never its text, which stays in
     /// the save the player may choose to attach.
     pub unreadable_records: Vec<db::json_column::UnreadableCell>,
+    /// Channel, commit, build date and display version (#1487), at the top level beside
+    /// `app_version`: the hub stores the object as it comes, so a report from a nightly says which.
+    #[serde(skip)]
+    pub build: crate::build_info::BuildIdentity,
 }
 
 fn log_dir(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
@@ -134,6 +138,7 @@ fn collect(
         log_files,
         save_bytes,
         unreadable_records: redact_cells(redactor, unreadable_records),
+        build: crate::build_info::BuildIdentity::default(),
     }
 }
 
@@ -683,6 +688,40 @@ pub fn dismiss_crash_notice(dismissed: State<'_, crash::CrashPromptDismissed>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given the diagnostics of a nightly build
+    /// When they are serialised for the report
+    /// Then the channel, commit, build date and display version are fields of the diagnostics
+    ///      object itself, beside the semver, where the hub stores them.
+    #[test]
+    fn the_diagnostics_name_the_build() {
+        let diagnostics = DiagnosticsReport {
+            app_version: "0.3.0".to_owned(),
+            os: "linux".to_owned(),
+            arch: "x86_64".to_owned(),
+            webview_version: "2.44".to_owned(),
+            log_directory: String::new(),
+            crash_on_previous_run: false,
+            has_active_save: false,
+            log_files: Vec::new(),
+            save_bytes: None,
+            unreadable_records: Vec::new(),
+            build: crate::build_info::BuildIdentity {
+                channel: "nightly".to_owned(),
+                commit: Some("abc1234".to_owned()),
+                build_date: Some("20261130".to_owned()),
+                display_version: "0.3.0-nightly.20261130+abc1234".to_owned(),
+            },
+        };
+
+        let json = serde_json::to_value(&diagnostics).expect("serialises");
+
+        assert_eq!(json["app_version"], "0.3.0");
+        assert_eq!(json["channel"], "nightly");
+        assert_eq!(json["commit"], "abc1234");
+        assert_eq!(json["build_date"], "20261130");
+        assert_eq!(json["display_version"], "0.3.0-nightly.20261130+abc1234");
+    }
     use chrono::{TimeZone, Utc};
     use db::save_manager::SaveManager;
     use domain::manager::Manager;

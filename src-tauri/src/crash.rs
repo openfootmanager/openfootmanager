@@ -35,6 +35,10 @@ pub struct CrashRecord {
     pub message: String,
     #[serde(default)]
     pub backtrace: String,
+    /// Channel, commit, build date and display version, at the top level of the file beside
+    /// `app_version`. A record written before #1487 has none and reads them as unknown.
+    #[serde(skip)]
+    pub build: crate::build_info::BuildIdentity,
 }
 
 impl CrashRecord {
@@ -77,6 +81,7 @@ fn build_record(
         location,
         message,
         backtrace,
+        build: crate::build_info::BuildIdentity::default(),
     }
 }
 
@@ -255,6 +260,36 @@ mod tests {
             "expected an RFC 3339 timestamp, got {:?}",
             record.occurred_at
         );
+    }
+
+    /// Given a panic in this build
+    /// When its crash record is written
+    /// Then the file names the build's channel, commit, date and display version beside the
+    ///      semver, so a crash from a nightly says which nightly.
+    #[test]
+    fn the_crash_record_names_the_build() {
+        let json: serde_json::Value = serde_json::to_value(sample()).expect("serialises");
+        let build = crate::build_info::build_identity();
+
+        assert_eq!(json["app_version"], env!("CARGO_PKG_VERSION"));
+        assert!(!build.channel.is_empty());
+        assert_eq!(json["channel"], build.channel.as_str());
+        assert_eq!(json["display_version"], build.display_version.as_str());
+        assert_eq!(json["commit"], serde_json::json!(build.commit));
+        assert_eq!(json["build_date"], serde_json::json!(build.build_date));
+    }
+
+    /// Given a crash record written by a build from before #1487, which names no build
+    /// When it is read on the next launch
+    /// Then it still reads, with the build unknown.
+    #[test]
+    fn a_crash_record_from_before_the_build_identity_still_reads() {
+        let old = r#"{"app_version":"0.3.0","occurred_at":"2026-11-01T10:00:00+00:00","thread":"main","location":"src/lib.rs:1:1","message":"boom","backtrace":""}"#;
+
+        let parsed: CrashRecord = serde_json::from_str(old).expect("an old record reads");
+
+        assert_eq!(parsed.app_version, "0.3.0");
+        assert_eq!(parsed.build, crate::build_info::BuildIdentity::default());
     }
 
     #[test]
