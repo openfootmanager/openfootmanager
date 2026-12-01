@@ -537,18 +537,14 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
     let mut rng = game.rng_today(&format!("staff-market/{employed_count}"));
     let target = staff_market::market_size_per_role(game.teams.len());
 
-    let turnover_due = match game
+    let last_turnover = game
         .available_staff_market_last_activity_date
         .as_deref()
-        .and_then(|last| NaiveDate::parse_from_str(last, "%Y-%m-%d").ok())
-    {
-        // No date yet (a new game, or a save from before it was kept): the clock starts today.
-        None => false,
-        Some(last) => {
-            (game.clock.current_date.date_naive() - last).num_days()
-                >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
-        }
-    };
+        .and_then(|last| NaiveDate::parse_from_str(last, "%Y-%m-%d").ok());
+    let turnover_due = last_turnover.is_some_and(|last| {
+        (game.clock.current_date.date_naive() - last).num_days()
+            >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
+    });
 
     let mut changed = false;
     if turnover_due {
@@ -566,7 +562,9 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
             &mut rng,
         ) > 0;
     }
-    if turnover_due || game.available_staff_market_last_activity_date.is_none() {
+    // No readable date (a new game, a save from before it was kept, or a corrupted one): the
+    // clock starts today.
+    if turnover_due || last_turnover.is_none() {
         game.available_staff_market_last_activity_date = Some(today);
         changed = true;
     }
@@ -1543,7 +1541,14 @@ fn generate_world_with_rng(
 
     // The staff market a world opens with: its size per role, as every later top-up (the standing
     // market's).
-    staff_market::top_up_market(&mut staff, &teams_out, opening_year, &mut rng);
+    staff_market::top_up_market_with_names(
+        &mut staff,
+        &teams_out,
+        opening_year,
+        &mut rng,
+        &names_def,
+        &country_codes,
+    );
 
     info!(
         "[generator] world generated: {} teams, {} players, {} staff",
@@ -2288,6 +2293,40 @@ mod tests {
         assert_eq!(
             staff.len(),
             expected * 4 + staff_market::market_size_per_role(expected) * StaffRole::ALL.len()
+        );
+    }
+
+    /// Given a name-definition override with a single well-formed pool whose only name is
+    ///       "Sentinel Namesake"
+    /// When a world is generated from it
+    /// Then every person on the opening staff market carries that name: the market is dealt from
+    ///      the world's own definitions, not the embedded ones.
+    #[test]
+    fn the_opening_staff_market_is_dealt_from_the_worlds_own_name_definitions() {
+        let dir = std::env::temp_dir().join(format!("ofm-staff-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("default_names.json"),
+            r##"{"pools":{"ENG":{"first_names":["Sentinel"],"last_names":["Namesake"]}}}"##,
+        )
+        .unwrap();
+
+        let (_, _, staff) = generate_world_with(
+            &WorldGenConfig::compact(),
+            &definitions::DefinitionSources::searching([dir.clone()]),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+
+        let market: Vec<&Staff> = staff
+            .iter()
+            .filter(|member| member.team_id.is_none())
+            .collect();
+        assert!(!market.is_empty());
+        assert!(
+            market
+                .iter()
+                .all(|member| member.first_name == "Sentinel" && member.last_name == "Namesake"),
+            "a market member was drawn from other names"
         );
     }
 
@@ -3294,9 +3333,9 @@ mod tests {
 
     /// Given a market of one coach, twenty-nine days since the last monthly turnover
     /// When the daily upkeep runs
-    /// Then nobody leaves (the coach is still there), the roles with nobody are filled to the size
-    ///      of three (the coach's role, at one, is not below half, so it waits for the month), and
-    ///      the turnover date stays.
+    /// Then nobody leaves (the coach is still there), and every role is filled to the size of
+    ///      three (the coach's role, at one, is below half of three rounded up, two), and the
+    ///      turnover date stays.
     #[test]
     fn process_available_staff_market_does_not_turn_over_before_thirty_days() {
         let initial_staff = vec![make_import_staff("free-1", None, StaffRole::Coach)];
@@ -3305,9 +3344,9 @@ mod tests {
 
         let changed = process_available_staff_market(&mut game);
 
-        assert!(changed, "the empty roles were filled");
+        assert!(changed, "the depleted roles were filled");
         assert!(game.staff.iter().any(|member| member.id == "free-1"));
-        assert_eq!(available_staff_count(&game.staff), 10);
+        assert_eq!(available_staff_count(&game.staff), 12);
         assert_eq!(
             game.available_staff_market_last_activity_date.as_deref(),
             Some("2026-07-03")
@@ -3502,6 +3541,47 @@ mod tests {
                 staff_member.team_id.is_none() && matches!(staff_member.role, StaffRole::Scout)
             })
             .count()
+    }
+
+    /// Given a saved turnover date nobody can read (a corrupted save)
+    /// When the daily upkeep runs, and thirty days later
+    /// Then the clock restarts at the first day, and a turnover runs on the thirtieth: a bad date
+    ///      does not switch the turnover off for good.
+    #[test]
+    fn a_malformed_turnover_date_restarts_the_clock_and_the_turnover_runs() {
+        let mut staff = Vec::new();
+        for role in [
+            StaffRole::AssistantManager,
+            StaffRole::Coach,
+            StaffRole::Scout,
+            StaffRole::Physio,
+        ] {
+            for n in 0..3 {
+                staff.push(make_import_staff(
+                    &format!("{role:?}-{n}"),
+                    None,
+                    role.clone(),
+                ));
+            }
+        }
+        let before: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+        let mut game = make_staff_market_game(staff);
+        game.available_staff_market_last_activity_date = Some("not a date".to_string());
+
+        process_available_staff_market(&mut game);
+
+        assert_eq!(
+            game.available_staff_market_last_activity_date.as_deref(),
+            Some("2026-08-01")
+        );
+        game.clock.advance_days(30);
+        process_available_staff_market(&mut game);
+        let kept = game
+            .staff
+            .iter()
+            .filter(|member| before.contains(&member.id))
+            .count();
+        assert_eq!(kept, 8, "a tenth left at the thirtieth day");
     }
 
     /// Given a market at its size (three per role, in a world of one club), thirty days since its

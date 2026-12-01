@@ -9,6 +9,7 @@ use domain::team::Team;
 use rand::RngExt;
 use std::collections::HashSet;
 
+use super::definitions::NamesDefinition;
 use super::generation::{
     canonicalize_generated_nationality, generate_random_staff_unattached_from_def,
     pick_nationality_from_def, seeded_id,
@@ -33,39 +34,91 @@ pub(super) fn market_size_per_role(club_count: usize) -> usize {
 }
 
 /// Adds unattached staff, role by role, until each pool holds `market_size_per_role(teams.len())`.
-/// Never removes anyone; ids are unique among everyone already in `staff`. Returns how many it added.
+/// Never removes anyone; ids are unique among everyone already in `staff`. Names come from the
+/// embedded definitions. Returns how many it added.
 pub(super) fn top_up_market(
     staff: &mut Vec<Staff>,
     teams: &[Team],
     year: u32,
     rng: &mut impl rand::Rng,
 ) -> usize {
-    fill_roles(staff, teams, year, rng, market_size_per_role(teams.len()))
+    fill_roles(
+        staff,
+        teams,
+        year,
+        rng,
+        market_size_per_role(teams.len()),
+        None,
+    )
+}
+
+/// [`top_up_market`] with the names and countries a world was generated from (a package's own
+/// name definitions), not the embedded ones: the market a world opens with is drawn from them.
+pub(super) fn top_up_market_with_names(
+    staff: &mut Vec<Staff>,
+    teams: &[Team],
+    year: u32,
+    rng: &mut impl rand::Rng,
+    names_def: &NamesDefinition,
+    country_codes: &[String],
+) -> usize {
+    fill_roles(
+        staff,
+        teams,
+        year,
+        rng,
+        market_size_per_role(teams.len()),
+        Some((names_def, country_codes)),
+    )
 }
 
 /// Tops up only the roles the clubs have hired down below half the market's size (an old save's
 /// twelve people, or a role bought out): the others wait for the monthly top-up, so the pool is not
-/// refilled the day after someone is hired from it. Returns how many it added.
+/// refilled the day after someone is hired from it. Half is rounded up, so of an odd size of three,
+/// a role with one left is refilled and one with two is not. Returns how many it added.
 pub(super) fn top_up_depleted_roles(
     staff: &mut Vec<Staff>,
     teams: &[Team],
     year: u32,
     rng: &mut impl rand::Rng,
 ) -> usize {
-    let depleted_below = (market_size_per_role(teams.len()) / 2).max(1);
-    fill_roles(staff, teams, year, rng, depleted_below)
+    let depleted_below = market_size_per_role(teams.len()).div_ceil(2);
+    fill_roles(staff, teams, year, rng, depleted_below, None)
 }
 
-/// Fills each role whose pool holds fewer than `fill_below` up to the market's size.
+/// Fills each role whose pool holds fewer than `fill_below` up to the market's size, and builds
+/// nothing at all when none does (the daily upkeep of a market at its size). `names` is the
+/// world's own name definitions and country codes, the embedded ones when none.
 fn fill_roles(
     staff: &mut Vec<Staff>,
     teams: &[Team],
     year: u32,
     rng: &mut impl rand::Rng,
     fill_below: usize,
+    names: Option<(&NamesDefinition, &[String])>,
 ) -> usize {
     let target = market_size_per_role(teams.len());
-    let (names_def, country_codes) = create_staff_generator_context();
+    let short: Vec<(StaffRole, usize)> = StaffRole::ALL
+        .into_iter()
+        .filter_map(|role| {
+            let have = staff
+                .iter()
+                .filter(|member| member.team_id.is_none() && member.role == role)
+                .count();
+            (have < fill_below).then_some((role, have))
+        })
+        .collect();
+    if short.is_empty() {
+        return 0;
+    }
+    let embedded;
+    let (names_def, country_codes) = match names {
+        Some(context) => context,
+        None => {
+            embedded = create_staff_generator_context();
+            (&embedded.0, embedded.1.as_slice())
+        }
+    };
     let fallback_seed = teams
         .first()
         .map(team_local_nationality)
@@ -74,14 +127,7 @@ fn fill_roles(
     // deal the same ids again to people now on a club's books.
     let mut taken: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
     let mut added = 0;
-    for role in StaffRole::ALL {
-        let have = staff
-            .iter()
-            .filter(|member| member.team_id.is_none() && member.role == role)
-            .count();
-        if have >= fill_below {
-            continue;
-        }
+    for (role, have) in short {
         for _ in have..target {
             let nationality = if country_codes.is_empty() {
                 canonicalize_generated_nationality(fallback_seed)
@@ -90,13 +136,13 @@ fn fill_roles(
                     .get(rng.random_range(0..teams.len().max(1)))
                     .map(team_local_nationality)
                     .unwrap_or(fallback_seed);
-                pick_nationality_from_def(seed_country, &country_codes, &mut *rng)
+                pick_nationality_from_def(seed_country, country_codes, &mut *rng)
             };
             let mut entrant = generate_random_staff_unattached_from_def(
                 role.clone(),
                 &nationality,
                 year,
-                &names_def,
+                names_def,
                 &mut *rng,
             );
             while !taken.insert(entrant.id.clone()) {
@@ -282,6 +328,90 @@ mod tests {
         assert_eq!(added, 6);
         assert_eq!(unattached(&staff, &StaffRole::Coach).len(), 6);
         assert_eq!(unattached(&staff, &StaffRole::Scout).len(), 10);
+    }
+
+    /// Given a world of nine clubs (three per role, an odd size), a role hired down to two, and
+    ///       another to one
+    /// When only the depleted roles are topped up
+    /// Then the role with two (more than half of three) is left, and the one with one (fewer) is
+    ///      refilled to three: half is rounded up, not down.
+    #[test]
+    fn of_an_odd_size_of_three_a_role_with_one_left_is_refilled_and_with_two_is_not() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(9), 2026, &mut rng(19));
+        hire_down(&mut staff, StaffRole::Coach, 2);
+        hire_down(&mut staff, StaffRole::Scout, 1);
+
+        top_up_depleted_roles(&mut staff, &clubs(9), 2026, &mut rng(20));
+
+        assert_eq!(unattached(&staff, &StaffRole::Coach).len(), 2);
+        assert_eq!(unattached(&staff, &StaffRole::Scout).len(), 3);
+    }
+
+    /// Given a world of 41 clubs (eleven per role), a role hired down to six, and another to five
+    /// When only the depleted roles are topped up
+    /// Then the role with six (more than half of eleven, 5.5) is left and the one with five is
+    ///      refilled to eleven.
+    #[test]
+    fn of_an_odd_size_of_eleven_five_left_is_refilled_and_six_is_not() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(41), 2026, &mut rng(21));
+        hire_down(&mut staff, StaffRole::Coach, 6);
+        hire_down(&mut staff, StaffRole::Physio, 5);
+
+        top_up_depleted_roles(&mut staff, &clubs(41), 2026, &mut rng(22));
+
+        assert_eq!(unattached(&staff, &StaffRole::Coach).len(), 6);
+        assert_eq!(unattached(&staff, &StaffRole::Physio).len(), 11);
+    }
+
+    /// Given a world generated from its own name definitions (one name only) and its own country
+    /// When its opening market is dealt from those definitions
+    /// Then every entrant carries a name from them, not one of the embedded definitions' names.
+    #[test]
+    fn the_opening_market_is_dealt_from_the_worlds_own_names() {
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: std::collections::HashMap::from([(
+                "ENG".to_string(),
+                super::super::definitions::NamePool {
+                    first_names: vec!["Sentinel".to_string()],
+                    last_names: vec!["Namesake".to_string()],
+                },
+            )]),
+        };
+        let mut staff = Vec::new();
+
+        top_up_market_with_names(
+            &mut staff,
+            &clubs(40),
+            2026,
+            &mut rng(23),
+            &names,
+            &["ENG".to_string()],
+        );
+
+        assert_eq!(staff.len(), 40);
+        assert!(
+            staff
+                .iter()
+                .all(|member| member.first_name == "Sentinel" && member.last_name == "Namesake")
+        );
+    }
+
+    /// Given a market at its size
+    /// When the daily upkeep of depleted roles runs
+    /// Then it adds nobody and builds nothing (no role is short).
+    #[test]
+    fn a_market_at_its_size_needs_no_upkeep() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(24));
+
+        assert_eq!(
+            top_up_depleted_roles(&mut staff, &clubs(40), 2026, &mut rng(25)),
+            0
+        );
     }
 
     /// Given a market at its size of eleven per role (in a world of 41 to 44 clubs)
