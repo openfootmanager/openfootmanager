@@ -339,6 +339,49 @@ describe("dashboardHelpers", (): void => {
     expect(alertIds).toContain("matchxi");
   });
 
+  /** A 4-4-2's slots, the only positions a lineup can name for one. */
+  const FOUR_FOUR_TWO_SLOTS = [
+    "Goalkeeper",
+    "LeftBack",
+    "CenterBack",
+    "CenterBack",
+    "RightBack",
+    "LeftMidfielder",
+    "CentralMidfielder",
+    "CentralMidfielder",
+    "RightMidfielder",
+    "Striker",
+    "Striker",
+  ];
+
+  /** A loaded lineup naming `ids` as the eleven the match fields. */
+  const lineupOf = (ids: string[]) => ({
+    formation: "4-4-2",
+    slot_positions: FOUR_FOUR_TWO_SLOTS,
+    eleven: ids.map((player_id) => ({ player_id })),
+  });
+
+  /**
+   * A saved eleven that still names an injured starter, twelve fit players besides him, and a
+   * loaded lineup whose eleven has already put a fit player in his place.
+   */
+  const replacedInjuredStarter = () => {
+    const fit = Array.from({ length: 12 }, (_, n) => createPlayer({ id: `f${n}`, condition: 90 }));
+    const hurt = createPlayer({
+      id: "hurt",
+      condition: 90,
+      injury: { name: "Hamstring", days_remaining: 5 },
+    });
+    const saved = ["hurt", ...fit.slice(0, 10).map((player) => player.id)];
+    return {
+      gameState: createGameState({
+        teams: [createTeam({ starting_xi_ids: saved })],
+        players: [hurt, ...fit],
+      }),
+      lineup: lineupOf(fit.slice(0, 11).map((player) => player.id)),
+    };
+  };
+
   /**
    * Given a saved eleven that still names an injured starter, twelve fit players besides him, and a
    *       loaded lineup whose eleven has already put a fit player in his place
@@ -347,35 +390,7 @@ describe("dashboardHelpers", (): void => {
    *      incomplete-eleven warning is not (the side that plays is complete).
    */
   it("keeps the injured-starter warning when the backend's lineup has replaced him", (): void => {
-    const fit = Array.from({ length: 12 }, (_, n) => createPlayer({ id: `f${n}`, condition: 90 }));
-    const hurt = createPlayer({
-      id: "hurt",
-      condition: 90,
-      injury: { name: "Hamstring", days_remaining: 5 },
-    });
-    const saved = ["hurt", ...fit.slice(0, 10).map((player) => player.id)];
-    const gameState = createGameState({
-      teams: [createTeam({ starting_xi_ids: saved })],
-      players: [hurt, ...fit],
-    });
-    const fielded = fit.slice(0, 11).map((player) => player.id);
-    const lineup = {
-      formation: "4-4-2",
-      slot_positions: [
-        "Goalkeeper",
-        "LeftBack",
-        "CenterBack",
-        "CenterBack",
-        "RightBack",
-        "LeftMidfielder",
-        "CentralMidfielder",
-        "CentralMidfielder",
-        "RightMidfielder",
-        "Striker",
-        "Striker",
-      ],
-      eleven: fielded.map((player_id) => ({ player_id })),
-    };
+    const { gameState, lineup } = replacedInjuredStarter();
 
     const alerts = getDashboardAlerts(
       gameState,
@@ -390,6 +405,65 @@ describe("dashboardHelpers", (): void => {
 
     expect(alertIds).toContain("injured_xi");
     expect(alertIds).not.toContain("xi");
+  });
+
+  /**
+   * Given the same replaced injured starter, and a match today
+   * When the dashboard alerts are built
+   * Then there is no match-eleven warning: the side that plays is complete and fit, whoever the
+   *      saved eleven names (counting his injury towards who plays would raise it).
+   */
+  it("does not warn about today's eleven when the lineup has replaced the injured starter", (): void => {
+    const { gameState, lineup } = replacedInjuredStarter();
+
+    const alerts = getDashboardAlerts(
+      gameState,
+      cannedPositionTable(),
+      true,
+      translateDashboardAlert,
+      null,
+      null,
+      lineup,
+    );
+    const alertIds = alerts.map((alert) => alert.id);
+
+    expect(alertIds).toContain("injured_xi");
+    expect(alertIds).not.toContain("matchxi");
+  });
+
+  /**
+   * Given a saved eleven of ten fit players with nobody injured in it, eleven players on the books,
+   *       and a loaded lineup that tops its eleven up with the one injured player (too few fit ones)
+   * When the dashboard alerts are built
+   * Then the incomplete-eleven warning is raised (the side that plays is not fully fit) and the
+   *      injured-starters one is not (the saved eleven names nobody injured).
+   */
+  it("warns that the eleven is incomplete when the side that plays is not fully fit", (): void => {
+    const fit = Array.from({ length: 10 }, (_, n) => createPlayer({ id: `f${n}`, condition: 90 }));
+    const hurt = createPlayer({
+      id: "hurt",
+      condition: 90,
+      injury: { name: "Hamstring", days_remaining: 5 },
+    });
+    const gameState = createGameState({
+      teams: [createTeam({ starting_xi_ids: fit.map((player) => player.id) })],
+      players: [...fit, hurt],
+    });
+    const lineup = lineupOf([...fit.map((player) => player.id), "hurt"]);
+
+    const alerts = getDashboardAlerts(
+      gameState,
+      cannedPositionTable(),
+      false,
+      translateDashboardAlert,
+      null,
+      null,
+      lineup,
+    );
+    const alertIds = alerts.map((alert) => alert.id);
+
+    expect(alertIds).toContain("xi");
+    expect(alertIds).not.toContain("injured_xi");
   });
 
   /**
