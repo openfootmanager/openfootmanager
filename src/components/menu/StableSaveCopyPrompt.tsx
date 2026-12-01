@@ -174,7 +174,7 @@ export function StableSaveCopyDialog({
           </p>
         )}
         {step.kind === "done" ? (
-          <CopyOutcome report={step.report} />
+          <CopyOutcome report={step.report} fromSettings={fromSettings} />
         ) : step.kind === "failed" ? (
           <p id={failureId} className="text-body text-fg">
             {step.message}
@@ -242,13 +242,18 @@ function OfferDetails({
   );
 }
 
-function CopyOutcome({ report }: { report: SaveCopyReport }) {
+function CopyOutcome({ report, fromSettings }: { report: SaveCopyReport; fromSettings: boolean }) {
   const { t } = useTranslation();
-  // A save already copied by an earlier answer is in the nightly's folder all the same.
-  const copied = [...report.copied, ...report.already_present];
+  // At first launch a save already here came from an earlier answer and counts as copied all the
+  // same. From Settings a repeat copy is the point of the entry, so what was already here is told
+  // apart from what this copy brought over.
+  const copied = fromSettings ? report.copied : [...report.copied, ...report.already_present];
   return (
     <>
       <SaveList heading={t("stableSaveCopy.copiedHeading")} saves={copied} />
+      {fromSettings && (
+        <SaveList heading={t("stableSaveCopy.alreadyHereHeading")} saves={report.already_present} />
+      )}
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={report.newer} />
       <FailureList heading={t("stableSaveCopy.failedHeading")} failures={report.failed} />
     </>

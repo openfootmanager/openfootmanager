@@ -4773,6 +4773,7 @@
     "copying": "Copying…",
     "doneTitle": "Copy finished",
     "copiedHeading": "Copied",
+    "alreadyHereHeading": "Already here",
     "failedHeading": "Not copied",
     "failedTitle": "The careers could not be copied",
     "done": "Done",
