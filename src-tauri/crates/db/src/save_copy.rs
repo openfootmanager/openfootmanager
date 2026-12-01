@@ -745,28 +745,62 @@ mod tests {
         assert!(orphan.exists());
     }
 
-    /// Given a save folder with no index and two files holding the same save (an interrupted
-    /// import's leftover beside the save it duplicates),
-    /// when the index is rebuilt,
-    /// then the save is listed once, from the file whose name sorts first.
-    #[test]
-    fn a_rebuilt_index_lists_a_save_once_however_many_files_hold_it() {
-        let saves = tempfile::tempdir().unwrap();
-        let files = stable_saves(saves.path(), &["Twice On Disk"]);
-        fs::copy(
-            saves.path().join(&files[0]),
-            saves.path().join("00-leftover.db"),
-        )
-        .unwrap();
-        fs::remove_file(saves.path().join("save_index.json")).unwrap();
+    /// A save folder with no index and two files holding the same save: one as it was when it
+    /// was created, one after a month more play. `played_file` and `stale_file` name them.
+    /// Returns the save id and the date the played copy reached.
+    fn one_save_in_two_files(
+        dir: &Path,
+        played_file: &str,
+        stale_file: &str,
+    ) -> (String, chrono::DateTime<Utc>) {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(scratch.path()).unwrap();
+        let id = manager.create_save(&career(), "Twice On Disk").unwrap();
+        let original = scratch.path().join(format!("{id}.db"));
+        fs::copy(&original, dir.join(stale_file)).unwrap();
+        let mut game = manager.load_game(&id).unwrap();
+        game.clock.current_date += chrono::Duration::days(30);
+        manager.save_game(&game, &id).unwrap();
+        fs::copy(&original, dir.join(played_file)).unwrap();
+        (id, game.clock.current_date)
+    }
 
-        let listed = SaveManager::init(saves.path())
-            .unwrap()
-            .load_saves()
-            .unwrap();
+    /// Given a save folder with no index and two files holding the same save, where the file
+    /// whose name sorts first is an interrupted import's stale leftover,
+    /// when the index is rebuilt and the save loaded,
+    /// then the copy with more play is the one listed and loaded, once.
+    #[test]
+    fn a_rebuilt_index_lists_the_most_recently_saved_copy_of_a_save() {
+        let saves = tempfile::tempdir().unwrap();
+        let played = "zz-played.db";
+        let (id, reached) = one_save_in_two_files(saves.path(), played, "00-leftover.db");
+
+        let mut manager = SaveManager::init(saves.path()).unwrap();
+        let listed = manager.load_saves().unwrap();
 
         assert_eq!(listed.len(), 1, "{listed:?}");
-        assert_eq!(listed[0].db_filename, "00-leftover.db");
+        assert_eq!(listed[0].db_filename, played);
+        assert_eq!(manager.load_game(&id).unwrap().clock.current_date, reached);
+        assert!(saves.path().join("00-leftover.db").exists());
+    }
+
+    /// Given the same two copies with the names the other way round (the played copy sorts first),
+    /// when the index is rebuilt and the save loaded,
+    /// then the played copy is still the one listed and loaded: the rule is the save's own
+    /// progress, never the file name.
+    #[test]
+    fn a_rebuilt_index_picks_the_played_copy_whichever_name_sorts_first() {
+        let saves = tempfile::tempdir().unwrap();
+        let played = "00-played.db";
+        let (id, reached) = one_save_in_two_files(saves.path(), played, "zz-leftover.db");
+
+        let mut manager = SaveManager::init(saves.path()).unwrap();
+        let listed = manager.load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, played);
+        assert_eq!(manager.load_game(&id).unwrap().clock.current_date, reached);
+        assert!(saves.path().join("zz-leftover.db").exists());
     }
 
     /// Given a stable save with a cell the reader cannot parse, which reading it moves into
