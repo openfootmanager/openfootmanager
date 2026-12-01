@@ -810,6 +810,7 @@
       "CompleteForward": "Универсальный форвард"
     },
     "playerRoleLabel": "Роль",
+    "slotPositionLabel": "Позиция в схеме",
     "teamRoles": "Роли в команде",
     "viceCaptain": "Вице-капитан",
     "setPiecesSection": "Стандарты",

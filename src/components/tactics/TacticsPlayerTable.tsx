@@ -178,14 +178,34 @@ function tableColumns(
     {
       key: "position",
       header: t("common.position"),
-      cell: (row) =>
-        row.position ? (
-          <span className="font-heading font-bold tracking-label">
-            {describe(row.position).label}
-          </span>
-        ) : (
-          <span className="text-fg-subtle">—</span>
-        ),
+      cell: (row) => {
+        if (!row.position) return <span className="text-fg-subtle">—</span>;
+        const { position, slotIndex, canBecome } = row;
+        // A starter's slot can be moved within its line, to what the backend says it may become; a
+        // slot with one position (the keeper's) or one the lineup has not described stays text.
+        if (row.group === "xi" && slotIndex !== null && canBecome && canBecome.length > 1) {
+          return (
+            <Select
+              selectSize="sm"
+              value={position}
+              aria-label={`${t("tactics.slotPositionLabel")}: ${row.player.match_name}`}
+              onChange={(event) => {
+                const next = canBecome.find((option) => option === event.target.value);
+                if (next) props.onSlotPositionChange(slotIndex, next);
+              }}
+            >
+              {canBecome.map((option) => (
+                <option key={option} value={option}>
+                  {describe(option).label}
+                </option>
+              ))}
+            </Select>
+          );
+        }
+        return (
+          <span className="font-heading font-bold tracking-label">{describe(position).label}</span>
+        );
+      },
     },
     {
       key: "player",

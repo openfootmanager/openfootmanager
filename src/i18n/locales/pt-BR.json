@@ -810,6 +810,7 @@
       "CompleteForward": "Atacante Completo"
     },
     "playerRoleLabel": "Função",
+    "slotPositionLabel": "Posição na formação",
     "teamRoles": "Funções do time",
     "viceCaptain": "Vice-capitão",
     "setPiecesSection": "Bolas paradas",

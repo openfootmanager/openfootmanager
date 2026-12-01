@@ -79,7 +79,7 @@ export async function setStartingXi(playerIds: string[]): Promise<GameStateData>
 
 /** Moves one slot of the formation to another position of its line (`set_slot_position`). */
 export async function setSlotPosition(slotIndex: number, position: string): Promise<GameStateData> {
-  throw new Error(`not implemented: ${slotIndex} ${position}`);
+  return invokeForCareer<GameStateData>("set_slot_position", { slotIndex, position });
 }
 
 export async function setFormation(formation: string): Promise<GameStateData> {

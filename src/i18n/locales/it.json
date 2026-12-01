@@ -829,6 +829,7 @@
       "CompleteForward": "Attaccante Completo"
     },
     "playerRoleLabel": "Ruolo",
+    "slotPositionLabel": "Posizione nella formazione",
     "teamRoles": "Ruoli della squadra",
     "viceCaptain": "Vice-capitano",
     "setPiecesSection": "Calci piazzati",

@@ -924,6 +924,7 @@
       "CompleteForward": "Complete Forward"
     },
     "playerRoleLabel": "Role",
+    "slotPositionLabel": "Slot position",
     "teamRoles": "Team Roles",
     "viceCaptain": "Vice-captain",
     "setPiecesSection": "Set Pieces",

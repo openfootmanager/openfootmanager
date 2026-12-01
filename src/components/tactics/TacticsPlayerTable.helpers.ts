@@ -38,7 +38,7 @@ export function buildTableRows(
       position: slot?.position ?? slotPositions[index] ?? null,
       familiarity: slot?.familiarity ?? null,
       role: slot?.role ?? playerRoles?.[player.id] ?? null,
-      canBecome: null,
+      canBecome: slot?.can_become ?? null,
     };
   });
   const reserves = new Set(lineup?.reserves ?? []);

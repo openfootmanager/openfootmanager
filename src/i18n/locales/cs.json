@@ -924,6 +924,7 @@
       "CompleteForward": "Komplexní útočník"
     },
     "playerRoleLabel": "Role",
+    "slotPositionLabel": "Pozice v rozestavení",
     "teamRoles": "Týmové role",
     "viceCaptain": "Zástupce kapitána",
     "setPiecesSection": "Standardní situace",
