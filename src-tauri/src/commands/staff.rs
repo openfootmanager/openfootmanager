@@ -62,8 +62,8 @@ pub fn hire_staff_internal(
             .ok_or("be.error.staffMemberNotFound".to_string())?
             .team_id = Some(team_id);
 
-        game.available_staff_market_last_activity_date =
-            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        // A hire does not move the market's monthly turnover (it used to reset the rotation's clock);
+        // the daily upkeep fills a role the hire has emptied.
         ofm_core::generator::process_available_staff_market(game);
 
         Ok(())

@@ -521,9 +521,10 @@ fn floor_imported_world_opening_cash(world: &mut WorldData) {
     }
 }
 
-/// The daily upkeep of the staff market: a monthly turnover (a tenth of each role's pool leaves),
-/// then every role topped up to the world's size. Never wipes the pool, so a candidate the player
-/// has been looking at is still there tomorrow. Returns whether the market changed.
+/// The daily upkeep of the staff market: every thirty days a turnover (a tenth of each role's pool
+/// leaves) and every role topped up to the world's size; between, only a role hired down below
+/// half its size is filled. Never wipes the pool, so a candidate the player has been looking at is
+/// still there tomorrow. Returns whether the market changed.
 pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
     use chrono::NaiveDate;
 
@@ -551,10 +552,20 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
 
     let mut changed = false;
     if turnover_due {
+        // The month's turnover, and the month's arrivals: every role back to the world's size.
         changed |= staff_market::turn_over_market(&mut game.staff, target, &mut rng) > 0;
+        changed |=
+            staff_market::top_up_market(&mut game.staff, &game.teams, current_year, &mut rng) > 0;
+    } else {
+        // Between turnovers only a role the clubs have hired down below half its size is filled
+        // (an old save's twelve, or a bought-out role), not the day after each hire.
+        changed |= staff_market::top_up_depleted_roles(
+            &mut game.staff,
+            &game.teams,
+            current_year,
+            &mut rng,
+        ) > 0;
     }
-    changed |=
-        staff_market::top_up_market(&mut game.staff, &game.teams, current_year, &mut rng) > 0;
     if turnover_due || game.available_staff_market_last_activity_date.is_none() {
         game.available_staff_market_last_activity_date = Some(today);
         changed = true;
@@ -3279,8 +3290,9 @@ mod tests {
 
     /// Given a market of one coach, twenty-nine days since the last monthly turnover
     /// When the daily upkeep runs
-    /// Then nobody leaves (the coach is still there), the market grows to its size, and the turnover
-    ///      date stays.
+    /// Then nobody leaves (the coach is still there), the roles with nobody are filled to the size
+    ///      of three (the coach's role, at one, is not below half, so it waits for the month), and
+    ///      the turnover date stays.
     #[test]
     fn process_available_staff_market_does_not_turn_over_before_thirty_days() {
         let initial_staff = vec![make_import_staff("free-1", None, StaffRole::Coach)];
@@ -3289,9 +3301,9 @@ mod tests {
 
         let changed = process_available_staff_market(&mut game);
 
-        assert!(changed, "the market grew to its size");
+        assert!(changed, "the empty roles were filled");
         assert!(game.staff.iter().any(|member| member.id == "free-1"));
-        assert_eq!(available_staff_count(&game.staff), 12);
+        assert_eq!(available_staff_count(&game.staff), 10);
         assert_eq!(
             game.available_staff_market_last_activity_date.as_deref(),
             Some("2026-07-03")
@@ -3486,6 +3498,46 @@ mod tests {
                 staff_member.team_id.is_none() && matches!(staff_member.role, StaffRole::Scout)
             })
             .count()
+    }
+
+    /// Given a market at its size (three per role, in a world of one club), thirty days since its
+    ///       last turnover
+    /// When the daily upkeep runs
+    /// Then one person per role has left and one has arrived: eight of the twelve people stay and
+    ///      four are new, and the market is back to twelve.
+    #[test]
+    fn a_months_turnover_replaces_a_tenth_of_each_roles_pool() {
+        let mut staff = Vec::new();
+        for role in [
+            StaffRole::AssistantManager,
+            StaffRole::Coach,
+            StaffRole::Scout,
+            StaffRole::Physio,
+        ] {
+            for n in 0..3 {
+                staff.push(make_import_staff(
+                    &format!("{role:?}-{n}"),
+                    None,
+                    role.clone(),
+                ));
+            }
+        }
+        let before: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+        let mut game = make_staff_market_game(staff);
+        game.available_staff_market_last_activity_date = Some("2026-07-02".to_string());
+
+        assert!(process_available_staff_market(&mut game));
+
+        assert_eq!(available_staff_count(&game.staff), 12);
+        let kept = game
+            .staff
+            .iter()
+            .filter(|member| before.contains(&member.id))
+            .count();
+        assert_eq!(
+            kept, 8,
+            "one per role left and one new person per role came"
+        );
     }
 
     /// Given three clubs (so three scouts is the market's size) and a market with no scouts

@@ -40,6 +40,30 @@ pub(super) fn top_up_market(
     year: u32,
     rng: &mut impl rand::Rng,
 ) -> usize {
+    fill_roles(staff, teams, year, rng, market_size_per_role(teams.len()))
+}
+
+/// Tops up only the roles the clubs have hired down below half the market's size (an old save's
+/// twelve people, or a role bought out): the others wait for the monthly top-up, so the pool is not
+/// refilled the day after someone is hired from it. Returns how many it added.
+pub(super) fn top_up_depleted_roles(
+    staff: &mut Vec<Staff>,
+    teams: &[Team],
+    year: u32,
+    rng: &mut impl rand::Rng,
+) -> usize {
+    let depleted_below = (market_size_per_role(teams.len()) / 2).max(1);
+    fill_roles(staff, teams, year, rng, depleted_below)
+}
+
+/// Fills each role whose pool holds fewer than `fill_below` up to the market's size.
+fn fill_roles(
+    staff: &mut Vec<Staff>,
+    teams: &[Team],
+    year: u32,
+    rng: &mut impl rand::Rng,
+    fill_below: usize,
+) -> usize {
     let target = market_size_per_role(teams.len());
     let (names_def, country_codes) = create_staff_generator_context();
     let fallback_seed = teams
@@ -55,6 +79,9 @@ pub(super) fn top_up_market(
             .iter()
             .filter(|member| member.team_id.is_none() && member.role == role)
             .count();
+        if have >= fill_below {
+            continue;
+        }
         for _ in have..target {
             let nationality = if country_codes.is_empty() {
                 canonicalize_generated_nationality(fallback_seed)
@@ -204,6 +231,78 @@ mod tests {
         for role in StaffRole::ALL {
             assert_eq!(unattached(&staff, &role).len(), 10, "{role:?}");
         }
+        // Each entrant is a person nobody employs, with a name, a nationality and a wage.
+        assert!(staff.iter().all(|member| member.team_id.is_none()));
+        assert!(staff.iter().all(|member| member.wage != 0));
+        assert!(staff.iter().all(|member| !member.nationality.is_empty()));
+    }
+
+    /// Given a world with no clubs at all
+    /// When the market is topped up
+    /// Then it holds the minimum of three per role and nothing panics (no club to draw a country
+    ///      from).
+    #[test]
+    fn a_world_without_clubs_still_gets_the_minimum_market() {
+        let mut staff = Vec::new();
+
+        let added = top_up_market(&mut staff, &[], 2026, &mut rng(15));
+
+        assert_eq!(added, 12);
+    }
+
+    /// Hires members of `role` from the pool, in order, until `left` of them are unattached.
+    fn hire_down(staff: &mut [Staff], role: StaffRole, left: usize) {
+        let mut free = unattached(staff, &role).len();
+        for member in staff
+            .iter_mut()
+            .filter(|member| member.team_id.is_none() && member.role == role)
+        {
+            if free <= left {
+                break;
+            }
+            member.team_id = Some("team-0".to_string());
+            free -= 1;
+        }
+    }
+
+    /// Given a market of 40 clubs (ten per role) in which the clubs hired coaches down to six and
+    ///       scouts down to four
+    /// When only the depleted roles are topped up (the daily upkeep between monthly top-ups)
+    /// Then the coaches, still above half the size, are left at six, and the scouts, below half, are
+    ///      filled back to ten.
+    #[test]
+    fn only_a_role_hired_down_below_half_is_refilled_between_the_monthly_top_ups() {
+        let mut staff = Vec::new();
+        top_up_market(&mut staff, &clubs(40), 2026, &mut rng(16));
+        hire_down(&mut staff, StaffRole::Coach, 6);
+        hire_down(&mut staff, StaffRole::Scout, 4);
+
+        let added = top_up_depleted_roles(&mut staff, &clubs(40), 2026, &mut rng(17));
+
+        assert_eq!(added, 6);
+        assert_eq!(unattached(&staff, &StaffRole::Coach).len(), 6);
+        assert_eq!(unattached(&staff, &StaffRole::Scout).len(), 10);
+    }
+
+    /// Given a market at its size of eleven per role (in a world of 41 to 44 clubs)
+    /// When a monthly turnover runs
+    /// Then two leave from each role: a tenth of eleven rounded up (a pool of ten loses one under
+    ///      any rounding, so this one tells them apart).
+    #[test]
+    fn a_tenth_of_the_pool_is_rounded_up() {
+        let mut staff: Vec<Staff> = StaffRole::ALL
+            .iter()
+            .flat_map(|role| {
+                (0..11).map(move |n| an_old_batch_member(&format!("{role:?}-{n}"), role.clone()))
+            })
+            .collect();
+
+        let left = turn_over_market(&mut staff, 11, &mut rng(18));
+
+        assert_eq!(left, 8);
+        for role in StaffRole::ALL {
+            assert_eq!(unattached(&staff, &role).len(), 9, "{role:?}");
+        }
     }
 
     /// Given an old save whose market holds the old batch (three coaches, two scouts), in a world
@@ -244,6 +343,7 @@ mod tests {
         let mut staff = Vec::new();
         top_up_market(&mut staff, &clubs(40), 2026, &mut rng(3));
         let before = staff.clone();
+        assert_eq!(before.len(), 40, "the market was filled to its size");
 
         let added = top_up_market(&mut staff, &clubs(40), 2026, &mut rng(4));
 
@@ -260,6 +360,7 @@ mod tests {
         let mut staff = Vec::new();
         top_up_market(&mut staff, &clubs(40), 2026, &mut rng(5));
         let first_ids: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+        assert_eq!(first_ids.len(), 40, "the first batch is forty people");
         for member in &mut staff {
             member.team_id = Some("team-0".to_string());
         }
@@ -274,8 +375,10 @@ mod tests {
 
     /// Given entrants dealt to a big market, and club staff generated for the same role
     /// When their ratings are averaged
-    /// Then the entrants are on the clubs' bell: within 1.5 of the clubs' mean, per role (the old
-    ///      free-agent bell sat several points below it).
+    /// Then the entrants are on the clubs' bell: within 3 of the clubs' mean, per role. The old
+    ///      free-agent bell sat 12 to 27 points below it (an assistant's gap, the smallest, is about
+    ///      12.6); the means of 300 entrants and of as many club staff differ by 0.53 at one
+    ///      standard deviation, so 3 is more than five of them.
     #[test]
     fn entrants_are_drawn_on_the_clubs_bell() {
         let teams = clubs(1_200);
@@ -310,8 +413,13 @@ mod tests {
                 })
                 .collect();
 
+            assert_eq!(
+                entrants.len(),
+                300,
+                "{role:?}: the pool is a quarter of 1,200 clubs"
+            );
             assert!(
-                (mean(&entrants) - mean(&clubs_staff)).abs() < 1.5,
+                (mean(&entrants) - mean(&clubs_staff)).abs() < 3.0,
                 "{role:?}: entrants {:.1} against clubs {:.1}",
                 mean(&entrants),
                 mean(&clubs_staff)
