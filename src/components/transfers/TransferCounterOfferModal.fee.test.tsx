@@ -107,6 +107,20 @@ describe("TransferCounterOfferModal fee check", () => {
   });
 
   /**
+   * Given talks that went on: the club's offer is now €6,000,000, the dialog opened on €5,000,000
+   * When the manager reads the line under the player's name
+   * Then it names the club's current offer, the one the check uses.
+   */
+  it("names the club's current offer in the header when it has moved", () => {
+    renderDialog(String(CURRENT_OFFER_FEE + 2_000_000), {
+      ...OFFER,
+      fee: CURRENT_OFFER_FEE + 1_000_000,
+    });
+
+    expect(screen.getByText(/Current offer.*6,000,000/)).toBeInTheDocument();
+  });
+
+  /**
    * Given an amount that is no number yet (the field is empty)
    * When the manager looks at it
    * Then no fee is compared, so no hint is shown.
