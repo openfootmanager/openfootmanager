@@ -633,6 +633,10 @@ impl SaveManager {
             needs_resave = true;
         }
 
+        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game) {
+            needs_resave = true;
+        }
+
         if ofm_core::finances::backfill_opening_balances(&mut game) {
             needs_resave = true;
         }

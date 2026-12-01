@@ -126,7 +126,7 @@ fn current_tactic(game: &Game, draft: &CustomTactic) -> Result<CustomTactic, Str
             instructions: team.tactics_phase.clone(),
             slots,
             match_roles: team.match_roles.clone(),
-            slot_positions: team.slot_positions.clone(),
+            slot_positions: normalized_slot_positions(&team.formation, &team.slot_positions),
         }),
         ..draft.clone()
     })

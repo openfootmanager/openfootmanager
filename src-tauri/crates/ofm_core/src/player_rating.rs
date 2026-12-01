@@ -46,9 +46,22 @@ pub fn team_slots(team: &domain::team::Team) -> Vec<Position> {
 pub(crate) fn positions_of_line(slot: &Position) -> Vec<Position> {
     Position::ALL
         .iter()
-        .filter(|position| position.to_group_position() == slot.to_group_position())
+        .filter(|position| {
+            position.to_group_position() == slot.to_group_position()
+                && !is_legacy_outfield_bucket(position)
+        })
         .cloned()
         .collect()
+}
+
+/// The three outfield buckets an unmigrated player may still hold as his position (defender,
+/// midfielder, forward). Not `Position::is_legacy_bucket`, which includes the goalkeeper on purpose
+/// (a player's position defaults to it): a slot can be the goalkeeper's, never a bucket.
+fn is_legacy_outfield_bucket(position: &Position) -> bool {
+    matches!(
+        position,
+        Position::Defender | Position::Midfielder | Position::Forward
+    )
 }
 
 /// The error for a slot index the team's formation has no slot for.
@@ -61,8 +74,16 @@ pub const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
 
 /// Drops from every club's stored moves the ones no slot can play (a legacy bucket where a granular
 /// position belongs), at load. Returns whether anything changed.
-pub fn drop_unplayable_slot_moves(_game: &mut crate::game::Game) -> bool {
-    false
+pub fn drop_unplayable_slot_moves(game: &mut crate::game::Game) -> bool {
+    let mut changed = false;
+    for team in &mut game.teams {
+        let playable = normalized_slot_positions(&team.formation, &team.slot_positions);
+        if playable != team.slot_positions {
+            team.slot_positions = playable;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// Moves slot `slot_index` of `team`'s formation to `position`, within its line: the one rule for a
@@ -81,6 +102,9 @@ pub fn set_slot_position(
     let Some(own_slot) = own.get(slot_index) else {
         return Err(SLOT_OUT_OF_RANGE_ERROR.to_string());
     };
+    if is_legacy_outfield_bucket(&position) {
+        return Err(SLOT_POSITION_UNKNOWN_ERROR.to_string());
+    }
     if own_slot.to_group_position() != position.to_group_position() {
         return Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string());
     }
@@ -128,7 +152,11 @@ fn slots_with_overrides(slots: Vec<Position>, overrides: &[Position]) -> Vec<Pos
         .into_iter()
         .zip(overrides)
         .map(|(own, moved)| {
-            if own.to_group_position() == moved.to_group_position() {
+            // A move stays within the slot's line and is a granular position: a stored legacy
+            // bucket is not played.
+            if own.to_group_position() == moved.to_group_position()
+                && !is_legacy_outfield_bucket(moved)
+            {
                 moved.clone()
             } else {
                 own

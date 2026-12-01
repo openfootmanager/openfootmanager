@@ -4,13 +4,11 @@ use tauri::State;
 
 use ofm_core::game::Game;
 use ofm_core::match_day_eligibility::validate_starting_xi;
+use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
 use ofm_core::state::{Career, StateManager};
 use ofm_core::training::SquadFitness;
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
-
-/// The error for a word that names no position.
-const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
 
 fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
     match squad_role {
