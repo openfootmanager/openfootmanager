@@ -73,8 +73,14 @@ export function describeMachine(diagnostics: DiagnosticsReport | null): string {
  * crash record carry, so the preview shows what is sent. Until the backend has answered, the
  * frontend's own label.
  */
-export function describeBuild(_diagnostics: DiagnosticsReport | null): string {
-  return formatAppVersion();
+export function describeBuild(diagnostics: DiagnosticsReport | null): string {
+  if (!diagnostics || diagnostics.display_version === "") return formatAppVersion();
+  const version = `v${diagnostics.display_version}`;
+  const { commit } = diagnostics;
+  // A nightly's display version already ends in its commit; a stable release's is the bare semver.
+  return commit && !diagnostics.display_version.includes(commit)
+    ? `${version} · ${commit}`
+    : version;
 }
 
 /** The current screen, for the issue form's `resolution` field. */
