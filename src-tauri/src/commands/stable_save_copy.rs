@@ -695,6 +695,35 @@ mod tests {
         assert_eq!(recorded_answer(&machine.folders), Some(Answer::Declined));
     }
 
+    /// Given a stable career written in a newer save format than this nightly reads (the planner
+    /// cannot see the format without opening the stable file, so it is offered)
+    /// when the player copies it from Settings,
+    /// then it is not copied and not counted as already here: it is reported as not copied, with
+    /// the loader's own translated reason.
+    #[test]
+    fn a_settings_copy_leaves_a_too_new_save_behind_with_its_reason() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.stable_saves_dir();
+        let id = save_career(&stable_saves, "Future Format");
+        mark_future_format(&stable_saves, &id);
+        let mut own = own_saves(&machine.folders);
+
+        let report = copy_stable_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert!(report.copied.is_empty());
+        assert!(report.already_present.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].save.name, "Future Format");
+        assert!(
+            report.failed[0]
+                .error
+                .starts_with("be.error.saveLoad.incompatibleVersion"),
+            "{}",
+            report.failed[0].error
+        );
+        assert!(own.load_saves().unwrap().is_empty());
+    }
+
     /// Given a nightly whose player has not answered the first-launch offer yet,
     /// when they copy from Settings,
     /// then no answer is recorded: the Settings copy is not an answer, and recording one would

@@ -146,4 +146,83 @@ describe("StableSaveCopyDialog from Settings", () => {
     ).toHaveTextContent("Treble Season");
     expect(within(done).queryByRole("list", { name: "stableSaveCopy.copiedHeading" })).toBeNull();
   });
+
+  /**
+   * Given a stable career too new for this nightly (its newer save format only shows once
+   * copied),
+   * when the player copies from Settings,
+   * then it is listed as not copied with the loader's reason in words, never as copied or
+   * already here, and the caller is not told careers came over.
+   */
+  it("lists a too-new career as not copied, with its reason", async () => {
+    const copy = vi.fn().mockResolvedValue({
+      ...NOTHING_DONE,
+      failed: [
+        {
+          save: save("Treble Season"),
+          error: "be.error.saveLoad.incompatibleVersion?saveVersion=10&supported=9",
+        },
+      ],
+    });
+    const onCopied = vi.fn();
+    render(
+      <StableSaveCopyDialog
+        offer={PLAN}
+        mode="settings"
+        copy={copy}
+        onClose={vi.fn()}
+        onCopied={onCopied}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    const notCopied = within(done).getByRole("list", { name: "stableSaveCopy.failedHeading" });
+    expect(notCopied).toHaveTextContent("Treble Season");
+    expect(notCopied).toHaveTextContent(
+      "resolved:be.error.saveLoad.incompatibleVersion?saveVersion=10&supported=9",
+    );
+    expect(within(done).queryByRole("list", { name: "stableSaveCopy.copiedHeading" })).toBeNull();
+    expect(
+      within(done).queryByRole("list", { name: "stableSaveCopy.alreadyHereHeading" }),
+    ).toBeNull();
+    expect(onCopied).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given the copy opened from Settings,
+   * when the copy itself fails (another window importing, say),
+   * then the dialog says why in words, is no longer busy, offers Done, and does not tell the
+   * caller careers came over.
+   */
+  it("explains a Settings copy that could not run", async () => {
+    const copy = vi.fn().mockRejectedValue("be.error.saveCopy.busy");
+    const onClose = vi.fn();
+    const onCopied = vi.fn();
+    render(
+      <StableSaveCopyDialog
+        offer={PLAN}
+        mode="settings"
+        copy={copy}
+        onClose={onClose}
+        onCopied={onCopied}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const failed = await screen.findByRole("dialog", { name: "stableSaveCopy.failedTitle" });
+    expect(failed).toHaveTextContent("resolved:be.error.saveCopy.busy");
+    expect(failed).not.toHaveAttribute("aria-busy", "true");
+    const done = within(failed).getByRole("button", { name: "stableSaveCopy.done" });
+    expect(done).toBeEnabled();
+    expect(onCopied).not.toHaveBeenCalled();
+    fireEvent.click(done);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
