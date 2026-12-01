@@ -695,6 +695,23 @@ mod tests {
         assert_eq!(recorded_answer(&machine.folders), Some(Answer::Declined));
     }
 
+    /// Given a nightly whose player has not answered the first-launch offer yet,
+    /// when they copy from Settings,
+    /// then no answer is recorded: the Settings copy is not an answer, and recording one would
+    /// silence the first-launch offer for good.
+    #[test]
+    fn a_settings_copy_on_an_unanswered_nightly_records_no_answer() {
+        let machine = machine(ReleaseChannel::Nightly);
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        let mut own = own_saves(&machine.folders);
+
+        let report = copy_stable_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(report.copied.len(), 1);
+        assert!(!machine.folders.answer_file().exists());
+        assert_eq!(recorded_answer(&machine.folders), None);
+    }
+
     /// Given a career already copied into the nightly,
     /// when the player copies from Settings again,
     /// then it is reported as already there, not copied twice.

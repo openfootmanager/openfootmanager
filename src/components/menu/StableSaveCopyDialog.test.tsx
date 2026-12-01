@@ -124,4 +124,26 @@ describe("StableSaveCopyDialog from Settings", () => {
     expect(dialog).toHaveTextContent("stableSaveCopy.nothingToCopy");
     expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" })).toBeDisabled();
   });
+
+  /**
+   * Given every stable career already in the nightly from an earlier copy,
+   * when the player copies again from Settings,
+   * then the outcome says they were already here, not that they were copied.
+   */
+  it("lists careers already here apart from the ones copied", async () => {
+    const copy = vi
+      .fn()
+      .mockResolvedValue({ ...NOTHING_DONE, already_present: [save("Treble Season")] });
+    render(<StableSaveCopyDialog offer={PLAN} mode="settings" copy={copy} onClose={vi.fn()} />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    expect(
+      within(done).getByRole("list", { name: "stableSaveCopy.alreadyHereHeading" }),
+    ).toHaveTextContent("Treble Season");
+    expect(within(done).queryByRole("list", { name: "stableSaveCopy.copiedHeading" })).toBeNull();
+  });
 });
