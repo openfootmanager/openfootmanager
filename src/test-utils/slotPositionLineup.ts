@@ -13,16 +13,27 @@ export const FOUR_FOUR_TWO = [
   "Striker",
 ];
 
-/** What a slot of each own position may become (its line), as the backend's lineup lists it. */
+/** The positions of a line, as the backend's lineup lists them for every slot of that line. */
+const DEFENCE = ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"];
+const MIDFIELD = [
+  "DefensiveMidfielder",
+  "CentralMidfielder",
+  "AttackingMidfielder",
+  "RightMidfielder",
+  "LeftMidfielder",
+];
+const ATTACK = ["Striker", "LeftWinger", "RightWinger"];
+
+/** What a slot of each own position may become (its whole line), as the backend's lineup lists it. */
 const LINES: Record<string, string[]> = {
   Goalkeeper: ["Goalkeeper"],
-  LeftBack: ["LeftBack", "CenterBack", "RightBack"],
-  CenterBack: ["LeftBack", "CenterBack", "RightBack"],
-  RightBack: ["LeftBack", "CenterBack", "RightBack"],
-  LeftMidfielder: ["DefensiveMidfielder", "CentralMidfielder", "LeftMidfielder"],
-  CentralMidfielder: ["DefensiveMidfielder", "CentralMidfielder", "RightMidfielder"],
-  RightMidfielder: ["DefensiveMidfielder", "CentralMidfielder", "RightMidfielder"],
-  Striker: ["Striker", "LeftWinger", "RightWinger"],
+  LeftBack: DEFENCE,
+  CenterBack: DEFENCE,
+  RightBack: DEFENCE,
+  LeftMidfielder: MIDFIELD,
+  CentralMidfielder: MIDFIELD,
+  RightMidfielder: MIDFIELD,
+  Striker: ATTACK,
 };
 
 /**
