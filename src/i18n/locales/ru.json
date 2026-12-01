@@ -553,7 +553,7 @@
       "LeftMidfielder": "Левый полузащитник",
       "RightWinger": "Правый вингер",
       "LeftWinger": "Левый вингер",
-      "Striker": "Нападающий"
+      "Striker": "Форвард"
     },
     "positionGroups": {
       "Goalkeeper": "Вратари",
@@ -562,23 +562,23 @@
       "Forward": "Нападающие"
     },
     "posAbbr": {
-      "Goalkeeper": "ГК",
-      "Defender": "ДЕФ",
-      "Midfielder": "СРЕДНИЙ",
-      "Forward": "вперед",
-      "RightBack": "РБ",
-      "CenterBack": "КБ",
-      "LeftBack": "ФУНТ",
-      "RightWingBack": "ПББ",
-      "LeftWingBack": "LWB",
-      "DefensiveMidfielder": "ДМ",
-      "CentralMidfielder": "СМ",
-      "AttackingMidfielder": "ЯВЛЯЮСЬ",
-      "RightMidfielder": "РМ",
-      "LeftMidfielder": "ЛМ",
-      "RightWinger": "RW",
-      "LeftWinger": "ДВ",
-      "Striker": "СТ"
+      "Goalkeeper": "ВР",
+      "Defender": "ЗАЩ",
+      "Midfielder": "ПЗЩ",
+      "Forward": "НАП",
+      "RightBack": "ПЗ",
+      "CenterBack": "ЦЗ",
+      "LeftBack": "ЛЗ",
+      "RightWingBack": "ПФЗ",
+      "LeftWingBack": "ЛФЗ",
+      "DefensiveMidfielder": "ЦОП",
+      "CentralMidfielder": "ЦП",
+      "AttackingMidfielder": "ЦАП",
+      "RightMidfielder": "ПП",
+      "LeftMidfielder": "ЛП",
+      "RightWinger": "ПВ",
+      "LeftWinger": "ЛВ",
+      "Striker": "ФРВ"
     },
     "footedness": {
       "Left": "Левая",
