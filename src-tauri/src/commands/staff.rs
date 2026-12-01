@@ -287,6 +287,89 @@ mod tests {
         );
     }
 
+    /// Two clubs, the user's (reputation `own`) managed by the user and a rival (reputation 900),
+    /// and a free coach of the given coaching.
+    fn game_with_a_free_coach(own_reputation: u32, coaching: u8) -> Game {
+        let mut game = make_game();
+        game.teams[0].reputation = own_reputation;
+        let mut rival = make_team();
+        rival.id = "rival".to_string();
+        rival.name = "Rival FC".to_string();
+        rival.manager_id = None;
+        rival.reputation = 900;
+        game.teams.push(rival);
+        game.staff[0].attributes.coaching = coaching;
+        game.staff[0].wage = 1_000;
+        game
+    }
+
+    /// Given a club of the lower reputation and an S-tier coach (coaching 95) on the market
+    /// When the manager hires him
+    /// Then it is refused with the S-tier key and nothing changes: he is still free, and the club's
+    ///      books are untouched.
+    #[test]
+    fn hire_staff_internal_refuses_a_tier_the_clubs_reputation_cannot_sign() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_free_coach(100, 95));
+
+        let refused = hire_staff_internal(&state, Career::Active, "staff-1").err();
+
+        assert_eq!(
+            refused.as_deref(),
+            Some(ofm_core::staff_signing::S_TIER_OUT_OF_REACH_ERROR)
+        );
+        let (team_id, finance) = state
+            .get_game(|game| (game.staff[0].team_id.clone(), game.teams[0].finance))
+            .unwrap();
+        assert_eq!(team_id, None);
+        assert_eq!(finance, 1_000_000);
+    }
+
+    /// Given the same club and an A-tier coach (coaching 85)
+    /// When the manager hires him
+    /// Then it is refused with the A-tier key.
+    #[test]
+    fn hire_staff_internal_names_the_a_tier_when_that_is_what_is_out_of_reach() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_free_coach(100, 85));
+
+        let refused = hire_staff_internal(&state, Career::Active, "staff-1").err();
+
+        assert_eq!(
+            refused.as_deref(),
+            Some(ofm_core::staff_signing::A_TIER_OUT_OF_REACH_ERROR)
+        );
+    }
+
+    /// Given the same low-reputation club and a B-tier coach (coaching 78)
+    /// When the manager hires him
+    /// Then the hire goes through: a cap on the best tiers leaves every club able to sign someone.
+    #[test]
+    fn hire_staff_internal_signs_a_b_tier_candidate_whatever_the_reputation() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_free_coach(100, 78));
+
+        let hired = hire_staff_internal(&state, Career::Active, "staff-1").expect("a B-tier hire");
+
+        assert_eq!(hired.staff[0].team_id.as_deref(), Some("team-1"));
+    }
+
+    /// Given the top club of two and an S-tier coach
+    /// When the manager hires him
+    /// Then the hire goes through: the cap binds the user's club like every other, and the top
+    ///      club is not capped.
+    #[test]
+    fn hire_staff_internal_signs_an_s_tier_candidate_for_the_top_club() {
+        let state = StateManager::new();
+        let mut game = game_with_a_free_coach(950, 95);
+        game.teams[1].reputation = 100;
+        state.set_game(game);
+
+        let hired = hire_staff_internal(&state, Career::Active, "staff-1").expect("the top club");
+
+        assert_eq!(hired.staff[0].team_id.as_deref(), Some("team-1"));
+    }
+
     /// Given a weekly wage that lands exactly on the board's 110% cap
     /// When the manager hires that staff member
     /// Then the hire goes through and cash is not posted.
