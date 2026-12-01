@@ -2996,6 +2996,9 @@
       "noTeamAssigned": "Nenhuma equipa atribuída",
       "playerNotOnTeam": "O jogador não pertence à tua equipa",
       "roleNotValidForPosition": "Este papel não é válido para a posição do jogador",
+      "slotOutOfRange": "Esse lugar não existe nesta formação.",
+      "slotPositionOtherLine": "Um lugar só pode mudar para outra posição da mesma linha (defesa, meio-campo ou ataque).",
+      "slotPositionUnknown": "Isso não é uma posição.",
       "invalidPlayerRole": "Papel de jogador inválido",
       "playerNotFound": "Jogador não encontrado",
       "invalidSquadRole": "Função de plantel inválida",
@@ -3982,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Antevisão da Época: {{teamCount}} Equipas Lutam pela Glória",
-        "headline1": "Época da Primeira Divisão Prestes a Começar",
+        "headline1": "{{competition}}: Época Prestes a Começar",
         "headline2": "Pode o {{favourite}} Conquistar o Título? Antevisão da Época",
-        "body": "A Primeira Divisão está pronta para arrancar com {{teamCount}} equipas a disputar o título.\n\nAs previsões de pré-época apontam o {{favourite}} como favorito, mas o {{darkHorse}} pode ser a surpresa desta campanha.\n\nCom novos treinadores a assumir o comando em alguns clubes, esta época promete ser uma das mais competitivas da memória recente. Cada ponto vai contar na corrida pelo título.\n\nEquipas: {{teamList}}"
+        "body": "{{competition}} vai arrancar com {{teamCount}} equipas a disputar o título.\n\nAs previsões de pré-época apontam o {{favourite}} como favorito, mas o {{darkHorse}} pode ser a surpresa desta campanha.\n\nCom novos treinadores a assumir o comando em alguns clubes, esta época promete ser uma das mais competitivas da memória recente. Cada ponto vai contar na corrida pelo título.\n\nEquipas: {{teamList}}",
+        "leagueFallback": "A liga"
       },
       "managerialChange": {
         "headline": "{{team}} despede {{manager}}",

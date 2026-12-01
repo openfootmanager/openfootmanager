@@ -186,6 +186,17 @@ export const knobs = {
   libraryListReleases: null as Array<() => void> | null,
   /** Whether the next `list_custom_tactics` (after its gate) fails once. */
   libraryListFailsOnce: false,
+  /** When set, the faked backend applies a saved tactic only once this resolves (the request is out). */
+  applyCustomTacticGate: null as Promise<void> | null,
+  /** When set, the faked save answers `delete_custom_tactic` only once this resolves. */
+  deleteCustomTacticGate: null as Promise<void> | null,
+  /**
+   * When set, the faked backend applies a saved tactic at once (its game stamped with the revision it
+   * made) and delivers the reply only once this resolves: a reply that arrives late.
+   */
+  applyCustomTacticReplyGate: null as Promise<void> | null,
+  /** The same for `set_formation`: the write is done at once, its reply held. */
+  setFormationReplyGate: null as Promise<void> | null,
 };
 
 /** The faked backend's own copy of the game, and the tactics its save holds, in the order made. */
@@ -220,6 +231,10 @@ export function resetHarness() {
   knobs.libraryListGate = null;
   knobs.libraryListReleases = null;
   knobs.libraryListFailsOnce = false;
+  knobs.applyCustomTacticGate = null;
+  knobs.deleteCustomTacticGate = null;
+  knobs.applyCustomTacticReplyGate = null;
+  knobs.setFormationReplyGate = null;
 }
 
 /** Puts tactics in the faked save, as if the player had made them earlier. */
@@ -234,6 +249,15 @@ export function seedSavedTactics(
 ) {
   savedTactics = entries.map((entry) => ({ ...entry, sourcePresetName: null }));
 }
+
+/** The commands that write the game: each makes a new revision of it. */
+const WRITES = new Set([
+  "set_tactics_phase",
+  "apply_tactic_preset",
+  "set_formation",
+  "set_play_style",
+  "apply_custom_tactic",
+]);
 
 export function fakeBackend(failPreset = false) {
   mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
@@ -257,6 +281,11 @@ export function fakeBackend(failPreset = false) {
         knobs.libraryListFailsOnce = false;
         throw new Error("the save did not answer");
       }
+      return structuredClone(savedTactics);
+    }
+    if (command === "delete_custom_tactic") {
+      if (knobs.deleteCustomTacticGate) await knobs.deleteCustomTacticGate;
+      savedTactics = savedTactics.filter((tactic) => tactic.id !== params.id);
       return structuredClone(savedTactics);
     }
     if (command === "rename_custom_tactic") {
@@ -305,12 +334,23 @@ export function fakeBackend(failPreset = false) {
     // As the real command: the saved tactic's formation and style, and nothing else for one saved
     // before tactics held their contents (these seeds hold none), so the dials stay the manager's.
     if (command === "apply_custom_tactic") {
+      if (knobs.applyCustomTacticGate) await knobs.applyCustomTacticGate;
       const saved = savedTactics.find((tactic) => tactic.id === params.id);
       if (!saved) throw new Error("be.error.customTactic.notFound");
       team.formation = saved.formation;
       team.play_style = saved.playStyle;
     }
-    return structuredClone(backend);
+    // Every write the backend makes is a new revision of the game, and its reply carries it, as the
+    // real one does: the store orders the games it is given by it.
+    if (WRITES.has(command)) backend.revision = (backend.revision ?? 0) + 1;
+    const reply = structuredClone(backend);
+    if (command === "apply_custom_tactic" && knobs.applyCustomTacticReplyGate) {
+      await knobs.applyCustomTacticReplyGate;
+    }
+    if (command === "set_formation" && knobs.setFormationReplyGate) {
+      await knobs.setFormationReplyGate;
+    }
+    return reply;
   });
 }
 

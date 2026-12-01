@@ -2,7 +2,7 @@ use log::info;
 
 use ofm_core::contracts::{contract_warning_stage, has_let_expire_intent};
 use ofm_core::game::Game;
-use ofm_core::player_rating::{effective_rating_for_assignment, formation_slots, natural_ovr};
+use ofm_core::player_rating::{effective_rating_for_assignment, natural_ovr, team_slots};
 use ofm_core::squad_safety::{project_user_team_planned_exit_safety, user_team_squad_safety};
 
 fn user_team_context(game: &Game) -> Option<(&domain::team::Team, Vec<&domain::player::Player>)> {
@@ -37,10 +37,13 @@ fn build_blocker(
     })
 }
 
+/// The eleven the contract-risk and incomplete-eleven blockers read: the saved one, or one drawn
+/// slot by slot from the healthy roster, entry `i` for slot `i` of `slots` (the club's own, a moved
+/// slot as the manager moved it).
 fn build_effective_healthy_starting_xi_ids(
     saved_xi_ids: &[String],
     roster: &[&domain::player::Player],
-    formation: &str,
+    slots: &[domain::player::Position],
 ) -> Vec<String> {
     let healthy_roster: Vec<&domain::player::Player> = roster
         .iter()
@@ -70,8 +73,6 @@ fn build_effective_healthy_starting_xi_ids(
             .partial_cmp(&natural_ovr(left))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-
-    let slots = formation_slots(formation);
 
     if valid_saved_ids.len() >= 8 {
         let mut xi_ids = valid_saved_ids;
@@ -348,7 +349,7 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
     let saved_xi_ids = &team.starting_xi_ids;
     let current_date = game.clock.current_date.date_naive();
     let effective_healthy_xi_ids =
-        build_effective_healthy_starting_xi_ids(saved_xi_ids, &roster, &team.formation);
+        build_effective_healthy_starting_xi_ids(saved_xi_ids, &roster, &team_slots(team));
 
     if let Some(blocker) = injured_starting_xi_blocker(saved_xi_ids, &roster) {
         blockers.push(blocker);
