@@ -42,26 +42,14 @@ function readCommitSha(): string {
   }
 }
 
-// Odd minor versions are the unstable stream, even minors are stable releases.
-function defaultChannel(version: string): string {
-  const minor = Number.parseInt(version.split(".")[1] ?? "", 10);
-
-  if (!Number.isFinite(minor)) {
-    return "dev";
-  }
-
-  return minor % 2 === 1 ? "nightly" : "stable";
-}
-
-function resolveChannel(version: string, isBuild: boolean): string {
+// The channel a release workflow set, or `dev` for any build nothing labelled: the same rule the
+// backend's build identity follows (src-tauri/src/build_info.rs), so the title bar and a bug
+// report never name a local build differently.
+function resolveChannel(): string {
   // @ts-expect-error process is a nodejs global
   const explicit: string | undefined = process.env.OFM_CHANNEL;
 
-  if (explicit) {
-    return explicit;
-  }
-
-  return isBuild ? defaultChannel(version) : "dev";
+  return explicit || "dev";
 }
 
 function normalizeModuleId(id: string): string {
@@ -124,14 +112,14 @@ function manualChunks(id: string): string | undefined {
 }
 
 // https://vite.dev/config/
-export default defineConfig(async ({ command }) => ({
+export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
   define: (() => {
     const version = readBaseVersion();
 
     return {
       __APP_VERSION__: JSON.stringify(version),
-      __APP_CHANNEL__: JSON.stringify(resolveChannel(version, command === "build")),
+      __APP_CHANNEL__: JSON.stringify(resolveChannel()),
       __APP_COMMIT__: JSON.stringify(readCommitSha()),
     };
   })(),

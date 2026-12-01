@@ -1,5 +1,6 @@
 import type { GameStateData } from "../../store/types";
 import type { BundleSummary, DiagnosticsReport, UploadFailure } from "../../services/reportService";
+import { formatAppVersion } from "../../lib/appVersion";
 
 export type Frequency = "everyTime" | "sometimes" | "once";
 
@@ -65,6 +66,21 @@ export function formatBytes(bytes: number, locale: string): string {
 export function describeMachine(diagnostics: DiagnosticsReport | null): string {
   if (!diagnostics) return "";
   return `${diagnostics.os} ${diagnostics.arch} · webview ${diagnostics.webview_version}`;
+}
+
+/**
+ * The build a report comes from, as the backend names it (#1487): the version the report and the
+ * crash record carry, so the preview shows what is sent. Until the backend has answered, the
+ * frontend's own label.
+ */
+export function describeBuild(diagnostics: DiagnosticsReport | null): string {
+  if (!diagnostics || diagnostics.display_version === "") return formatAppVersion();
+  const version = `v${diagnostics.display_version}`;
+  const { commit } = diagnostics;
+  // A nightly's display version already ends in its commit; a stable release's is the bare semver.
+  return commit && !diagnostics.display_version.includes(commit)
+    ? `${version} · ${commit}`
+    : version;
 }
 
 /** The current screen, for the issue form's `resolution` field. */
