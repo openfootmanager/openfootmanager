@@ -6,7 +6,9 @@
 //! actually in. The nightly workflow sets it by passing `tauri.nightly.conf.json` to
 //! `tauri build --config`; `tauri.conf.json` is the stable build, untouched.
 //!
-//! `OFM_CHANNEL` is a different thing: the label the frontend prints after the version number.
+//! `OFM_CHANNEL` is a different thing: a label for people, which the frontend prints after the
+//! version number and bug reports and crash records carry (`build_info::BuildIdentity`). It decides
+//! nothing.
 
 /// The stable build's identifier, as `tauri.conf.json` declares it. Its data folder is
 /// `<OS data dir>/<this>`, which is where a nightly looks for saves it can offer to copy.

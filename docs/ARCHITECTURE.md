@@ -537,3 +537,18 @@ All entity types (`WorldMetaDef`, `ConfederationDef`, `CountryDef`, `TeamDef`, `
 - Size limits: 256 MB compressed, 1 GB uncompressed, 10,000 files
 - Security: paths validated against zip-slip attacks and symlinks
 - `read_package_manifest_from_ofm()` reads only `package.json` without full extraction (used by `ofm-cli info` and the world selector)
+
+### Build identity
+
+`src-tauri/src/build_info.rs` names the build a binary came from: the semver, the channel
+(`stable`, `nightly`, or `dev` for a build nothing labelled), the short commit and the build date.
+They are read at compile time from `OFM_CHANNEL`, `OFM_BUILD_COMMIT` and `OFM_BUILD_DATE`, which
+the release workflows set on the tauri-action step; a test reads both workflows as YAML and pins
+them. Its display version is `0.3.0-nightly.20261130+abc1234` for a nightly, built as
+`prepare-nightly` builds the release's version from the same date and commit, and the bare semver
+for a stable release.
+
+Bug-report diagnostics and the crash record carry it (#1487); `X-OFM-Version` sends as much of it
+as the hub accepts (`report::hub::version_header`). It is a label: behaviour that differs on a
+nightly reads `release_channel::ReleaseChannel`, from the identifier the app runs with (#1481).
+

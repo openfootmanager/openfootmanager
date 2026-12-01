@@ -292,14 +292,21 @@ formatted by `formatAppVersion()` in
 | nightly | `v0.3.0-nightly · f164fcd` |
 | local | `v0.3.0-dev · f164fcd` |
 
-The channel is set by CI via the `OFM_CHANNEL` environment variable; locally it defaults to
-`dev`. It is deliberately not translated — it is part of a semver identifier, not prose.
+The channel is set by CI via the `OFM_CHANNEL` environment variable; a build nothing labelled is
+`dev`, a production build included. It is deliberately not translated: it is part of a semver
+identifier, not prose.
 
-That label is all `OFM_CHANNEL` does. The nightly is also a separate install: the nightly workflow
+The binary has the same label in its build identity (`src-tauri/src/build_info.rs`, #1487), with
+the commit (`OFM_BUILD_COMMIT`) and the build date (`OFM_BUILD_DATE`, the nightly's date from
+`prepare-nightly`) that both release workflows set on the build step. Bug reports and crash records
+carry them, so a report says which nightly it came from: `0.3.0-nightly.20261130+abc1234`.
+
+`OFM_CHANNEL` only ever labels a build. The nightly is also a separate install: the nightly workflow
 passes `src-tauri/tauri.nightly.conf.json` to `tauri build --config`, which gives it its own
 identifier (`com.sturdyrobot.openfootmanager.nightly`), product name and binary name, so it can be
-installed beside a stable build and keeps its own data folder. The backend tells the two apart by
-that identifier (`src-tauri/src/release_channel.rs`), never by `OFM_CHANNEL`. A local
+installed beside a stable build and keeps its own data folder. Anything the backend *does*
+differently on a nightly is decided by that identifier (`src-tauri/src/release_channel.rs`),
+never by `OFM_CHANNEL`. A local
 `npm run tauri dev` uses `tauri.conf.json`, so it is the stable identifier and shares the stable
 data folder. See `docs/SAVE_SYSTEM_DESIGN.md` for the folders and the nightly's one-time offer to
 copy stable saves.
