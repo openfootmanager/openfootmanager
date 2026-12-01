@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { formatExactMoney } from "../../lib/helpers";
 import type { PlayerData, TeamData } from "../../store/gameStore";
 import type { FreeAgentContractProjection } from "../../services/freeAgentService";
 import FreeAgentContractModal from "./FreeAgentContractModal";
@@ -25,6 +26,7 @@ vi.mock("react-i18next", () => ({
         return `Cash runway ${params?.before} -> ${params?.after}`;
       }
       if (key === "finances.runwayWeeks") return `${params?.count} weeks`;
+      if (key === "finances.runwayYears") return `${params?.years} yr ${params?.months} mo`;
       if (key === "finances.runwayStable") return "Stable";
       if (key === "playerProfile.renewalBudgetWarning") return "Budget warning";
       if (key === "playerProfile.renewalConversationTitle") return "Negotiation pulse";
@@ -305,5 +307,38 @@ describe("FreeAgentContractModal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     opener.remove();
+  });
+
+  /**
+   * Given a free agent the club values at €794,000, and a cash runway of 923 weeks that becomes 40
+   * When the contract panel is open
+   * Then the value is the exact amount, and the long runway reads in years and months (17 yr 9 mo)
+   *      while the short one stays in weeks.
+   */
+  it("names the market value exactly and a long runway in years and months", () => {
+    render(
+      <FreeAgentContractModal
+        player={createPlayer({ market_value: 794000 })}
+        teams={[createTeam()]}
+        wage="4000"
+        onWageChange={vi.fn()}
+        contractLength="3"
+        onContractLengthChange={vi.fn()}
+        projection={createProjection({
+          current_cash_runway_weeks: 923,
+          projected_cash_runway_weeks: 40,
+        })}
+        feedback={null}
+        statusMessage={null}
+        statusClassName="text-gray-500"
+        submitting={false}
+        submitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(new RegExp(`Value ${formatExactMoney(794000)}`))).toBeInTheDocument();
+    expect(screen.getByText("Cash runway 17 yr 9 mo -> 40 weeks")).toBeInTheDocument();
   });
 });

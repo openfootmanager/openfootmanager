@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
 import type { TransferBidProjectionData } from "../../services/transfersService";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
-import TransferBidModal from "./TransferBidModal";
+import TransferBidModal, { type TransferBidFormProps } from "./TransferBidModal";
 
 // The language the mocked translation reports; a test sets it to read a date in another one.
 const testLanguage = vi.hoisted(() => ({ current: "en" }));
@@ -17,6 +17,7 @@ vi.mock("react-i18next", () => ({
       if (key === "transfers.playerValue") return `Value ${params?.value}`;
       if (key === "transfers.resumeNegotiationHint") return "Talks are still live with this club.";
       if (key === "transfers.bidAmount") return "Bid Amount";
+      if (key === "transfers.bidAmountExact") return `That is ${params?.amount}`;
       if (key === "transfers.bidImpactTitle") return "Projected impact";
       if (key === "transfers.bidImpactTransferBudget") {
         return `Transfer budget ${params?.before} -> ${params?.after}`;
@@ -283,7 +284,7 @@ describe("TransferBidModal", () => {
     // the same formatter the component uses, so the assertion stays locale-robust
     // while still catching abbreviation / interpolation / wrong-value regressions.
     expect(
-      screen.getByText(`Weekly wage bill ${formatExactMoney(1000)} -> ${formatWeeklyWage(2000)}`),
+      screen.getByText(`Weekly wage bill ${formatWeeklyWage(1000)} -> ${formatWeeklyWage(2000)}`),
     ).toBeInTheDocument();
     expect(screen.getByText(`Weekly wage budget ${formatWeeklyWage(5000)}`)).toBeInTheDocument();
     expect(screen.getByText(`Incoming wage ${formatWeeklyWage(1000)}`)).toBeInTheDocument();
@@ -614,5 +615,67 @@ describe("TransferBidModal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     opener.remove();
+  });
+
+  /**
+   * Given a player the club values at €794,000
+   * When the bid panel names his value
+   * Then it is the exact amount, like every figure the bid is decided on, and not "€794K".
+   */
+  it("names the market value exactly", () => {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer({ market_value: 794000 })}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount="0.794"
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={794000}
+        bidProjection={createProjection()}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(new RegExp(`Value ${formatExactMoney(794000)}`))).toBeInTheDocument();
+  });
+
+  /**
+   * Given a bid typed as 1.234567 in a field that counts in millions
+   * When the panel is open
+   * Then it says what that is in full figures, so the unit of the field cannot be mistaken; with no
+   *      amount it says nothing.
+   */
+  it("says what the typed amount is in full figures", () => {
+    const props: Omit<TransferBidFormProps, "bidAmount" | "bidFee"> = {
+      bidTarget: createPlayer(),
+      teams: [createTeam(), createTeam({ id: "team-2", name: "Seller FC" })],
+      onBidAmountChange: vi.fn(),
+      myTeam: createTeam(),
+      bidProjection: createProjection(),
+      bidFeedback: null,
+      activeBidOffer: null,
+      hasExistingOffer: false,
+      bidResult: null,
+      bidLoading: false,
+      bidSubmitDisabled: false,
+      onSubmit: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(
+      <TransferBidModal {...props} bidAmount="1.234567" bidFee={1234567} />,
+    );
+
+    expect(screen.getByText(`That is ${formatExactMoney(1234567)}`)).toBeInTheDocument();
+
+    rerender(<TransferBidModal {...props} bidAmount="" bidFee={null} />);
+
+    expect(screen.queryByText(/^That is /)).toBeNull();
   });
 });

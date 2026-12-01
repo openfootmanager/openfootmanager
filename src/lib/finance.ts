@@ -38,3 +38,13 @@ export function getPlayerWeeklyWageCommitment(player: PlayerData, teamId?: strin
 
   return 0;
 }
+
+/** How the cash runway reads: a count of weeks, or stable when there is no finite runway. */
+export function runwayLabel(
+  t: (key: string, options?: Record<string, number>) => string,
+  weeks: number | null | undefined,
+): string {
+  return weeks === null || weeks === undefined
+    ? t("finances.runwayStable")
+    : t("finances.runwayWeeks", { count: weeks });
+}

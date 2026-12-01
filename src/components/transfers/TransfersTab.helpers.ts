@@ -33,6 +33,21 @@ export function formatTransferFeeInput(fee: number | null | undefined): string {
   return String(Math.round(fee));
 }
 
+/** Euros as the bid input shows them: it counts in millions. */
+export function formatMillionsInput(euros: number | null | undefined): string {
+  if (euros === null || euros === undefined || !Number.isFinite(euros)) {
+    return "";
+  }
+
+  return (euros / 1_000_000).toFixed(2);
+}
+
+/** The euros the bid input's text stands for, or null when it is no amount. */
+export function parseMillionsInput(text: string): number | null {
+  const millions = Number.parseFloat(text);
+  return Number.isFinite(millions) ? Math.round(millions * 1_000_000) : null;
+}
+
 function parseUtcDate(value: string | null | undefined): Date | null {
   if (!value) {
     return null;

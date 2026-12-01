@@ -11,7 +11,9 @@ import {
   getLoanPeriodIdForEndDate,
   getTransferOfferBadgeVariant,
   getTransferOfferStatusLabel,
+  formatMillionsInput,
   mapTransferNegotiationError,
+  parseMillionsInput,
   normalizeTransferNegotiationFeedback,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
@@ -263,5 +265,47 @@ describe("TransfersTab.helpers", () => {
     expect(mapTransferNegotiationError(t, "Offer not found or not pending")).not.toBe(
       "transfers.negotiationExpiredError",
     );
+  });
+
+  /**
+   * Given an amount of euros
+   * When it is written into the bid input, which counts in millions
+   * Then every euro is there (no rounding to a tenth or a hundredth of a million), and reading the
+   *      text back gives the same euros.
+   */
+  it.each([
+    [794000, "0.794"],
+    [30000, "0.03"],
+    [650000, "0.65"],
+    [1000000, "1"],
+    [1234567, "1.234567"],
+    [12500000, "12.5"],
+    [0, "0"],
+  ])("writes %i euros as %s million and reads it back", (euros, text) => {
+    expect(formatMillionsInput(euros)).toBe(text);
+    expect(parseMillionsInput(text)).toBe(euros);
+  });
+
+  /**
+   * Given any whole number of euros up to a billion
+   * When it goes through the input text and back
+   * Then it comes back unchanged.
+   */
+  it("loses no euro on the way through the millions input", () => {
+    for (const euros of [1, 999, 40001, 794001, 999999, 1000001, 123456789, 999999999]) {
+      expect(parseMillionsInput(formatMillionsInput(euros))).toBe(euros);
+    }
+  });
+
+  /**
+   * Given text that is not an amount
+   * When it is read as millions
+   * Then there is no bid amount, and an empty or missing fee writes an empty field.
+   */
+  it("reads no amount from text that is none", () => {
+    expect(parseMillionsInput("")).toBeNull();
+    expect(parseMillionsInput("abc")).toBeNull();
+    expect(formatMillionsInput(null)).toBe("");
+    expect(formatMillionsInput(Number.NaN)).toBe("");
   });
 });
