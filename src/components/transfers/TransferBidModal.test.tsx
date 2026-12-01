@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
 import type { TransferBidProjectionData } from "../../services/transfersService";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
 import TransferBidModal, { type TransferBidFormProps } from "./TransferBidModal";
+import { parseMillionsInput } from "./TransfersTab.helpers";
 
 // The language the mocked translation reports; a test sets it to read a date in another one.
 const testLanguage = vi.hoisted(() => ({ current: "en" }));
@@ -709,5 +711,50 @@ describe("TransferBidModal", () => {
 
     expect(field).toHaveAttribute("step", "any");
     expect(field.validity.stepMismatch).toBe(false);
+  });
+
+  /**
+   * Given the bid field showing 2 (million) or 0.03, with the amount and fee held by a parent
+   * When ArrowUp is pressed
+   * Then the amount moves by a tenth of a million (2.1, 0.13) and the fee follows it exactly
+   *      (2,100,000 and 130,000 euros); ArrowDown moves it back, and below nothing it stops at 0.
+   */
+  it.each([
+    ["2", "2.1", 2100000],
+    ["0.03", "0.13", 130000],
+  ])("steps %s by a tenth of a million with the arrow keys", (start, stepped, fee) => {
+    function Parent(): React.JSX.Element {
+      const [amount, setAmount] = useState(start);
+      return (
+        <TransferBidModal
+          bidTarget={createPlayer()}
+          teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+          bidAmount={amount}
+          onBidAmountChange={setAmount}
+          myTeam={createTeam()}
+          bidFee={parseMillionsInput(amount)}
+          bidProjection={createProjection()}
+          bidFeedback={null}
+          activeBidOffer={null}
+          hasExistingOffer={false}
+          bidResult={null}
+          bidLoading={false}
+          bidSubmitDisabled={false}
+          onSubmit={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+    }
+    render(<Parent />);
+    const field = screen.getByLabelText("Bid Amount");
+
+    fireEvent.keyDown(field, { key: "ArrowUp" });
+
+    expect(field).toHaveValue(Number(stepped));
+    expect(screen.getByText(`That is ${formatExactMoney(fee)}`)).toBeInTheDocument();
+
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+
+    expect(field).toHaveValue(Number(start));
   });
 });

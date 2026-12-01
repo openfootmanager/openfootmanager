@@ -53,6 +53,11 @@ export function parseMillionsInput(text: string): number | null {
   return Number.isFinite(millions) ? Math.round(millions * 1_000_000) : null;
 }
 
+/** One arrow-key press on the bid input. Not stepped yet. */
+export function stepMillionsInput(text: string, _direction: 1 | -1): string {
+  return text;
+}
+
 function parseUtcDate(value: string | null | undefined): Date | null {
   if (!value) {
     return null;

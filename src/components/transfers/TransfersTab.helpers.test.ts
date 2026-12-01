@@ -14,6 +14,7 @@ import {
   formatMillionsInput,
   mapTransferNegotiationError,
   parseMillionsInput,
+  stepMillionsInput,
   normalizeTransferNegotiationFeedback,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
@@ -307,5 +308,24 @@ describe("TransfersTab.helpers", () => {
     expect(parseMillionsInput("abc")).toBeNull();
     expect(formatMillionsInput(null)).toBe("");
     expect(formatMillionsInput(Number.NaN)).toBe("");
+  });
+
+  /**
+   * Given an amount typed in the bid input (millions)
+   * When an arrow key steps it
+   * Then it moves by a tenth of a million (100,000 euros) from the exact amount, never below
+   *      nothing, and a missing amount counts as nothing.
+   */
+  it.each([
+    ["2", 1, "2.1"],
+    ["0.03", 1, "0.13"],
+    ["1.234567", 1, "1.334567"],
+    ["2", -1, "1.9"],
+    ["0.03", -1, "0"],
+    ["0", -1, "0"],
+    ["", 1, "0.1"],
+    ["abc", 1, "0.1"],
+  ] as const)("steps %j by %i to %s", (text, direction, expected) => {
+    expect(stepMillionsInput(text, direction)).toBe(expected);
   });
 });

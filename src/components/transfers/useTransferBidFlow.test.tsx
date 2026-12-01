@@ -700,4 +700,67 @@ describe("useTransferBidFlow", (): void => {
 
     expect(screen.getByLabelText("Bid amount")).toHaveValue("1.234567");
   });
+
+  /**
+   * Given a live negotiation whose club suggested €1,234,567 over its own €987,654, and another
+   *       with no suggestion and a stored fee of €1,234,567
+   * When the panel opens on each and the bid is submitted untouched
+   * Then the amount is the suggestion, or the stored fee without one, to the euro (1.234567), and
+   *      the bid sent is for those euros.
+   */
+  it.each([
+    [1234567, 987654, "1.234567", 1234567],
+    [null, 1234567, "1.234567", 1234567],
+  ])(
+    "resumes at the exact amount: suggestion %s over a stored fee of %s",
+    async (suggested, storedFee, shown, sent): Promise<void> => {
+      mockedNegotiationStatus.mockResolvedValue({
+        offer_id: "offer-1",
+        continues_talks: true,
+        talks_resume_on: null,
+      });
+      const target = createPlayer({
+        transfer_offers: [
+          {
+            id: "offer-1",
+            from_team_id: "team-1",
+            fee: storedFee,
+            wage_offered: 0,
+            last_manager_fee: null,
+            negotiation_round: 2,
+            suggested_counter_fee: suggested,
+            status: "Pending",
+            date: "2026-08-01",
+          },
+        ],
+      });
+      const gameState = createGameState([target]);
+      mockedMakeTransferBid.mockResolvedValue({
+        decision: "accepted",
+        suggested_fee: null,
+        is_terminal: true,
+        feedback: {
+          mood: "firm",
+          headline_key: "transfers.transferFeedbackCounterHeadline",
+          detail_key: "transfers.transferFeedbackCounterDetail",
+          tension: 40,
+          patience: 60,
+          round: 1,
+          params: {},
+        },
+        game: gameState,
+      });
+
+      render(<HookHarness gameState={gameState} target={target} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+      await waitFor((): void => {
+        expect(screen.getByLabelText("Bid amount")).toHaveValue(shown);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      await waitFor((): void => {
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, sent);
+      });
+    },
+  );
 });
