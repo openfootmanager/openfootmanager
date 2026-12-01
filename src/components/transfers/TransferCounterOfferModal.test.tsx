@@ -229,7 +229,7 @@ describe("TransferCounterOfferModal", () => {
       <TransferCounterOfferModal
         counterTarget={createCounterTarget()}
         teams={[createTeam(), createTeam({ id: "team-2", name: "Buyer FC" })]}
-        counterAmount="1400000"
+        counterAmount="1500000"
         onCounterAmountChange={onCounterAmountChange}
         counterFeedback={null}
         activeCounterOffer={null}

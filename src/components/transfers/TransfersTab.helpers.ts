@@ -1,6 +1,7 @@
 import type { LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import type { TransferNegotiationFeedbackData } from "../../services/transfersService";
 import { formatExactMoney } from "../../lib/helpers";
+import { resolveBackendError } from "../../utils/backendI18n";
 
 type Translate = (key: string, options?: Record<string, string | number>) => string;
 
@@ -333,10 +334,19 @@ export function getTransferOfferBadgeVariant(
   }
 }
 
-export function mapTransferNegotiationError(t: Translate, error: string): string {
-  if (error.includes("Offer not found or not pending")) {
+/** The backend's refusal of a counter to an offer that is no longer pending: the club moved on. */
+const OFFER_NOT_PENDING_KEY = "be.error.transfers.offerNotPending";
+
+/**
+ * What the counter dialog shows when the backend refuses a counter. The refusal is a translation
+ * key (as Tauri hands it over: a string, or an Error that carries it); the shared backend-error
+ * resolver turns every one into text in the player's language. An offer that is gone gets the
+ * negotiation's own wording instead of the bare "not found or not pending".
+ */
+export function mapTransferNegotiationError(t: Translate, error: unknown): string {
+  if (String(error).includes(OFFER_NOT_PENDING_KEY)) {
     return t("transfers.negotiationExpiredError");
   }
 
-  return error;
+  return resolveBackendError(error);
 }

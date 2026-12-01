@@ -7,6 +7,10 @@ mod main_window;
 mod platform;
 mod release_channel;
 mod report;
+mod single_instance;
+// Only the Linux tests change the environment (the session bus address, the graphics profile).
+#[cfg(all(test, target_os = "linux"))]
+mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
@@ -47,7 +51,11 @@ pub fn run() {
 
     let state_manager = Arc::new(StateManager::new());
 
-    let result = tauri::Builder::default()
+    // The single-instance guard goes first, as the plugin requires: a second launch has to be
+    // seen, and handed to the running window, before anything else starts. The graphics startup
+    // attempt is recorded right after it, so a second launch records nothing. See
+    // `single_instance::guarded_builder`.
+    let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
