@@ -25,10 +25,10 @@ export function answerStableSaveCopyOffer(copy: boolean): Promise<SaveCopyReport
  * `null` on any build but the nightly, which shows no entry (#1482).
  */
 export function stableSaveCopyPlan(): Promise<SaveCopyPlan | null> {
-  return Promise.reject(new Error("not wired yet"));
+  return invoke<SaveCopyPlan | null>("stable_save_copy_plan");
 }
 
 /** Copy the stable saves this build can open, from Settings. Answers nothing (#1482). */
 export function copyStableSaves(): Promise<SaveCopyReport> {
-  return Promise.reject(new Error("not wired yet"));
+  return invoke<SaveCopyReport>("copy_stable_saves");
 }

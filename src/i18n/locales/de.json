@@ -4775,6 +4775,12 @@
     "copiedHeading": "Kopiert",
     "failedHeading": "Nicht kopiert",
     "failedTitle": "Die Karrieren konnten nicht kopiert werden",
-    "done": "Fertig"
+    "done": "Fertig",
+    "settingLabel": "Karrieren aus der stabilen Version kopieren",
+    "settingDesc": "Kopiere Karrieren aus der stabilen Version in diese Nightly-Version. In der stabilen Version ändert sich nichts, und Karrieren, die schon hier sind, werden nicht noch einmal kopiert.",
+    "settingAction": "Ansehen",
+    "settingsTitle": "Karrieren aus der stabilen Version kopieren",
+    "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
+    "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
   }
 }

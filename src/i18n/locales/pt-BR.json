@@ -4775,6 +4775,12 @@
     "copiedHeading": "Copiadas",
     "failedHeading": "Não copiadas",
     "failedTitle": "Não foi possível copiar as carreiras",
-    "done": "Pronto"
+    "done": "Pronto",
+    "settingLabel": "Copiar carreiras da versão estável",
+    "settingDesc": "Copie carreiras da versão estável para esta versão nightly. Nada muda na versão estável, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingAction": "Revisar",
+    "settingsTitle": "Copiar carreiras da versão estável",
+    "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os saves da versão estável continuam exatamente onde estão.",
+    "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
   }
 }

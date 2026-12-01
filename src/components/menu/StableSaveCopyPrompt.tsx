@@ -78,6 +78,7 @@ interface StableSaveCopyDialogProps {
 /** The copy of the stable build's saves, from the first-launch offer or from Settings. */
 export function StableSaveCopyDialog({
   offer,
+  mode,
   copy: runCopy,
   decline: recordDecline,
   onClose,
@@ -116,21 +117,27 @@ export function StableSaveCopyDialog({
 
   const copying = step.kind === "copying";
   const answering = copying || step.kind === "declining";
-  // Declining is permanent, so Escape answers nothing while the offer is open. Once the copy has
-  // run there is nothing left to decide, and Escape closes as in any other dialog.
+  const fromSettings = mode === "settings";
+  // Declining the first-launch offer is permanent, so Escape answers nothing while it is open.
+  // From Settings there is no answer to give, and once the copy has run there is nothing left to
+  // decide: Escape closes, as in any other dialog.
   const finished = step.kind === "done" || step.kind === "failed";
+  const closable = finished || (fromSettings && !answering);
+  const nothingToCopy = offer.copyable.length === 0;
   const title =
     step.kind === "done"
       ? t("stableSaveCopy.doneTitle")
       : step.kind === "failed"
         ? t("stableSaveCopy.failedTitle")
-        : t("stableSaveCopy.title");
+        : fromSettings
+          ? t("stableSaveCopy.settingsTitle")
+          : t("stableSaveCopy.title");
 
   return (
     <Dialog
       labelledBy={titleId}
       describedBy={step.kind === "failed" ? failureId : step.kind === "done" ? undefined : bodyId}
-      onClose={finished ? onClose : undefined}
+      onClose={closable ? onClose : undefined}
       busy={answering}
       className="flex max-h-full w-full max-w-lg flex-col rounded-xl p-6"
     >
@@ -173,7 +180,7 @@ export function StableSaveCopyDialog({
             {step.message}
           </p>
         ) : (
-          <OfferDetails offer={offer} bodyId={bodyId} />
+          <OfferDetails offer={offer} bodyId={bodyId} fromSettings={fromSettings} />
         )}
       </section>
 
@@ -184,12 +191,18 @@ export function StableSaveCopyDialog({
           </Button>
         ) : (
           <>
-            <Button className="flex-1" onClick={copy} disabled={answering}>
+            <Button className="flex-1" onClick={copy} disabled={answering || nothingToCopy}>
               {copying ? t("stableSaveCopy.copying") : t("stableSaveCopy.copy")}
             </Button>
-            <Button variant="outline" onClick={decline} disabled={answering}>
-              {t("stableSaveCopy.decline")}
-            </Button>
+            {fromSettings ? (
+              <Button variant="outline" onClick={onClose} disabled={answering}>
+                {t("common.cancel")}
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={decline} disabled={answering}>
+                {t("stableSaveCopy.decline")}
+              </Button>
+            )}
           </>
         )}
       </div>
@@ -197,13 +210,30 @@ export function StableSaveCopyDialog({
   );
 }
 
-function OfferDetails({ offer, bodyId }: { offer: SaveCopyPlan; bodyId: string }) {
+function OfferDetails({
+  offer,
+  bodyId,
+  fromSettings,
+}: {
+  offer: SaveCopyPlan;
+  bodyId: string;
+  fromSettings: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <>
       <div id={bodyId} className="space-y-2 text-body text-fg">
-        <p>{t("stableSaveCopy.body")}</p>
-        <p className="text-fg-muted">{t("stableSaveCopy.onceOnly")}</p>
+        {fromSettings ? (
+          <p>{t("stableSaveCopy.settingsBody")}</p>
+        ) : (
+          <>
+            <p>{t("stableSaveCopy.body")}</p>
+            <p className="text-fg-muted">{t("stableSaveCopy.onceOnly")}</p>
+          </>
+        )}
+        {offer.copyable.length === 0 && (
+          <p className="text-fg-muted">{t("stableSaveCopy.nothingToCopy")}</p>
+        )}
       </div>
       <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={offer.newer} />
