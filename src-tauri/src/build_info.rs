@@ -223,6 +223,50 @@ mod tests {
         }
     }
 
+    /// Given the workflow that publishes nightlies
+    /// When tauri-action builds them
+    /// Then its build step is told the channel, the commit and the nightly's date, the same date
+    ///      prepare-nightly puts in the release's version, so the binary and the release agree.
+    #[test]
+    fn the_nightly_workflow_hands_the_build_its_identity() {
+        use crate::workflow_yaml::{step_env, tauri_action_steps, workflow};
+        let steps = tauri_action_steps(&workflow("nightly-tauri-action.yml"));
+
+        assert_eq!(steps.len(), 1);
+        assert_eq!(
+            step_env(&steps[0], "OFM_CHANNEL").as_deref(),
+            Some("nightly")
+        );
+        assert_eq!(
+            step_env(&steps[0], "OFM_BUILD_COMMIT").as_deref(),
+            Some("${{ github.sha }}")
+        );
+        assert_eq!(
+            step_env(&steps[0], "OFM_BUILD_DATE").as_deref(),
+            Some("${{ needs.prepare-nightly.outputs.build_date }}")
+        );
+    }
+
+    /// Given the workflow that publishes stable releases
+    /// When tauri-action builds them
+    /// Then its build step is told the stable channel, the commit and a build date.
+    #[test]
+    fn the_stable_workflow_hands_the_build_its_identity() {
+        use crate::workflow_yaml::{step_env, tauri_action_steps, workflow};
+        let steps = tauri_action_steps(&workflow("tauri-action.yml"));
+
+        assert_eq!(steps.len(), 1);
+        assert_eq!(
+            step_env(&steps[0], "OFM_CHANNEL").as_deref(),
+            Some("stable")
+        );
+        assert_eq!(
+            step_env(&steps[0], "OFM_BUILD_COMMIT").as_deref(),
+            Some("${{ github.sha }}")
+        );
+        assert!(step_env(&steps[0], "OFM_BUILD_DATE").is_some_and(|date| !date.is_empty()));
+    }
+
     /// Given the binary under test
     /// When it names its own version
     /// Then the line starts with the package version, which the harness reads back.

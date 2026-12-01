@@ -121,32 +121,13 @@ mod tests {
         }
     }
 
-    fn workflow(name: &str) -> String {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../.github/workflows")
-            .join(name);
-        std::fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("{} must exist: {error}", path.display()))
-    }
-
     const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";
 
     /// The `args` input of every tauri-action step in a workflow, as tauri-action receives it:
     /// read as YAML, so a comment on the line is not part of it.
     fn tauri_action_args(workflow_yaml: &str) -> Vec<String> {
-        let workflow: serde_yaml::Value =
-            serde_yaml::from_str(workflow_yaml).expect("the workflow is YAML");
-        let Some(jobs) = workflow.get("jobs").and_then(serde_yaml::Value::as_mapping) else {
-            return Vec::new();
-        };
-        jobs.values()
-            .filter_map(|job| job.get("steps")?.as_sequence())
-            .flatten()
-            .filter(|step| {
-                step.get("uses")
-                    .and_then(serde_yaml::Value::as_str)
-                    .is_some_and(|uses| uses.starts_with("tauri-apps/tauri-action@"))
-            })
+        crate::workflow_yaml::tauri_action_steps(workflow_yaml)
+            .iter()
             .filter_map(|step| step.get("with")?.get("args")?.as_str().map(str::to_owned))
             .collect()
     }
@@ -157,7 +138,7 @@ mod tests {
     /// and data folder.
     #[test]
     fn the_nightly_workflow_builds_with_the_overlay() {
-        let args = tauri_action_args(&workflow("nightly-tauri-action.yml"));
+        let args = tauri_action_args(&crate::workflow_yaml::workflow("nightly-tauri-action.yml"));
 
         assert_eq!(args.len(), 1, "{args:?}");
         assert!(args[0].contains(NIGHTLY_OVERLAY_ARG), "{}", args[0]);
@@ -188,7 +169,7 @@ jobs:
     /// then it never passes the nightly overlay.
     #[test]
     fn the_stable_workflow_builds_without_the_overlay() {
-        let stable = workflow("tauri-action.yml");
+        let stable = crate::workflow_yaml::workflow("tauri-action.yml");
 
         assert!(!stable.contains("tauri.nightly.conf.json"));
     }
