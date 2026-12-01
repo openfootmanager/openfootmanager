@@ -949,8 +949,6 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
     )
 }
 
-/// The save's format version, or the "made by a newer version" error when this build cannot
-/// read that format. A save without a `game_meta` row counts as the current format.
 /// Whether `load_game` can open this save, asked the way `load_game` asks it: opened with
 /// `open_save` (a version this build knows, and tables that match it), a format this build reads,
 /// and a career that reads back. An index rebuild lists a file without asking this, so it is asked
@@ -963,6 +961,8 @@ pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The save's format version, or the "made by a newer version" error when this build cannot
+/// read that format. A save without a `game_meta` row counts as the current format.
 fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, String> {
     let save_format_version = meta.map_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION, |meta| {
         meta.save_format_version
