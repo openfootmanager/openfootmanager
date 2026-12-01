@@ -340,6 +340,59 @@ describe("dashboardHelpers", (): void => {
   });
 
   /**
+   * Given a saved eleven that still names an injured starter, twelve fit players besides him, and a
+   *       loaded lineup whose eleven has already put a fit player in his place
+   * When the dashboard alerts are built
+   * Then the injured-starters warning is still raised (the saved eleven has him), and the
+   *      incomplete-eleven warning is not (the side that plays is complete).
+   */
+  it("keeps the injured-starter warning when the backend's lineup has replaced him", (): void => {
+    const fit = Array.from({ length: 12 }, (_, n) => createPlayer({ id: `f${n}`, condition: 90 }));
+    const hurt = createPlayer({
+      id: "hurt",
+      condition: 90,
+      injury: { name: "Hamstring", days_remaining: 5 },
+    });
+    const saved = ["hurt", ...fit.slice(0, 10).map((player) => player.id)];
+    const gameState = createGameState({
+      teams: [createTeam({ starting_xi_ids: saved })],
+      players: [hurt, ...fit],
+    });
+    const fielded = fit.slice(0, 11).map((player) => player.id);
+    const lineup = {
+      formation: "4-4-2",
+      slot_positions: [
+        "Goalkeeper",
+        "LeftBack",
+        "CenterBack",
+        "CenterBack",
+        "RightBack",
+        "LeftMidfielder",
+        "CentralMidfielder",
+        "CentralMidfielder",
+        "RightMidfielder",
+        "Striker",
+        "Striker",
+      ],
+      eleven: fielded.map((player_id) => ({ player_id })),
+    };
+
+    const alerts = getDashboardAlerts(
+      gameState,
+      cannedPositionTable(),
+      false,
+      translateDashboardAlert,
+      null,
+      null,
+      lineup,
+    );
+    const alertIds = alerts.map((alert) => alert.id);
+
+    expect(alertIds).toContain("injured_xi");
+    expect(alertIds).not.toContain("xi");
+  });
+
+  /**
    * Given a squad with exhausted players on the injured list, for which the backend counts five
    *       exhausted (below 40) but only one critical (below 25)
    * When the dashboard alerts are built
