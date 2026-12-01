@@ -15,10 +15,12 @@ import {
 import type { TFunction } from "i18next";
 import type { CounterTarget } from "./TransfersTab.types";
 interface Input {
+  /** The game on the screen now: the dialog reads the club's current offer from it. */
+  gameState: GameStateData;
   onGameUpdate: ((game: GameStateData) => void) | undefined;
   t: TFunction<"translation", undefined>;
 }
-export function useTransferCounterFlow({ onGameUpdate, t }: Input) {
+export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
   const [counterTarget, setCounterTarget] = useState<CounterTarget | null>(null);
   const [counterAmount, setCounterAmount] = useState("");
   const [counterLoading, setCounterLoading] = useState(false);
@@ -68,10 +70,16 @@ export function useTransferCounterFlow({ onGameUpdate, t }: Input) {
       setCounterLoading(false);
     }
   };
-  const activeCounterOffer = counterTarget
-    ? (counterTarget.player.transfer_offers.find((offer) => offer.id === counterTarget.offerId) ??
-      null)
+  // The player in the game on the screen, not the one the dialog opened on: a round in which the
+  // club raised its offer comes back as a new game, and the dialog has to compare with that offer.
+  const currentPlayer = counterTarget
+    ? (gameState.players.find((player) => player.id === counterTarget.player.id) ??
+      counterTarget.player)
     : null;
+  const activeCounterOffer =
+    counterTarget && currentPlayer
+      ? (currentPlayer.transfer_offers.find((offer) => offer.id === counterTarget.offerId) ?? null)
+      : null;
   return {
     counterTarget,
     setCounterTarget,

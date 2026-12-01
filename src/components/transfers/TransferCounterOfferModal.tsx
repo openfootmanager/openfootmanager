@@ -84,7 +84,7 @@ export default function TransferCounterOfferModal({
             <p className="text-xs text-gray-400">
               {getTeamName(teams, counterTarget.fromTeamId)} •
               {t("transfers.currentOffer", {
-                fee: formatExactMoney(counterTarget.fee),
+                fee: formatExactMoney(currentOfferFee),
               })}
             </p>
           </div>
@@ -129,7 +129,7 @@ export default function TransferCounterOfferModal({
           </p>
         ) : null}
         {feeNotAboveOffer ? (
-          <p id="counter-offer-fee-hint" className="text-xs text-red-500 mb-3">
+          <p id="counter-offer-fee-hint" className="text-caption text-danger mb-3">
             {resolveBackendError("be.error.transfers.counterOfferMustExceedCurrentOffer")}
           </p>
         ) : null}

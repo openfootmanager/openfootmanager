@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 import { counterOffer } from "../../services/transfersService";
 import type { TransferOfferData } from "../../store/gameStore";
-import { createPlayer } from "../../test-utils/factories";
+import { createGameState, createPlayer } from "./TransfersTab.testFixtures";
 import { useTransferCounterFlow } from "./useTransferCounterFlow";
 
 vi.mock("../../services/transfersService", () => ({
@@ -36,9 +36,16 @@ beforeEach(() => {
 
 /** The flow with the counter dialog open on `OFFER`, and the real English texts. */
 function openedFlow() {
-  const hook = renderHook(() => useTransferCounterFlow({ onGameUpdate: undefined, t: i18n.t }));
+  const player = createPlayer({ id: "player-1", transfer_offers: [OFFER] });
+  const hook = renderHook(() =>
+    useTransferCounterFlow({
+      gameState: createGameState([player]),
+      onGameUpdate: undefined,
+      t: i18n.t,
+    }),
+  );
   act(() => {
-    hook.result.current.openCounterNegotiation(createPlayer({ id: "player-1" }), OFFER);
+    hook.result.current.openCounterNegotiation(player, OFFER);
   });
   return hook;
 }
