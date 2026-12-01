@@ -10,7 +10,8 @@ use rand::RngExt;
 use std::collections::HashSet;
 
 use super::generation::{
-    generate_random_staff_unattached_from_def, pick_nationality_from_def, seeded_id,
+    canonicalize_generated_nationality, generate_random_staff_unattached_from_def,
+    pick_nationality_from_def, seeded_id,
 };
 use super::{create_staff_generator_context, team_local_nationality};
 
@@ -25,30 +26,98 @@ const CLUBS_PER_CANDIDATE: usize = 4;
 const TURNOVER_PERCENT: usize = 10;
 
 /// How many unattached staff the market holds for each role in a world of `club_count` clubs.
-pub(super) fn market_size_per_role(_club_count: usize) -> usize {
-    0
+pub(super) fn market_size_per_role(club_count: usize) -> usize {
+    club_count
+        .div_ceil(CLUBS_PER_CANDIDATE)
+        .max(MIN_CANDIDATES_PER_ROLE)
 }
 
 /// Adds unattached staff, role by role, until each pool holds `market_size_per_role(teams.len())`.
 /// Never removes anyone; ids are unique among everyone already in `staff`. Returns how many it added.
 pub(super) fn top_up_market(
-    _staff: &mut Vec<Staff>,
-    _teams: &[Team],
-    _year: u32,
-    _rng: &mut impl rand::Rng,
+    staff: &mut Vec<Staff>,
+    teams: &[Team],
+    year: u32,
+    rng: &mut impl rand::Rng,
 ) -> usize {
-    0
+    let target = market_size_per_role(teams.len());
+    let (names_def, country_codes) = create_staff_generator_context();
+    let fallback_seed = teams
+        .first()
+        .map(team_local_nationality)
+        .unwrap_or("England");
+    // An id dealt to anyone in the game, employed or not, is taken: the day's random stream can
+    // deal the same ids again to people now on a club's books.
+    let mut taken: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+    let mut added = 0;
+    for role in StaffRole::ALL {
+        let have = staff
+            .iter()
+            .filter(|member| member.team_id.is_none() && member.role == role)
+            .count();
+        for _ in have..target {
+            let nationality = if country_codes.is_empty() {
+                canonicalize_generated_nationality(fallback_seed)
+            } else {
+                let seed_country = teams
+                    .get(rng.random_range(0..teams.len().max(1)))
+                    .map(team_local_nationality)
+                    .unwrap_or(fallback_seed);
+                pick_nationality_from_def(seed_country, &country_codes, &mut *rng)
+            };
+            let mut entrant = generate_random_staff_unattached_from_def(
+                role.clone(),
+                &nationality,
+                year,
+                &names_def,
+                &mut *rng,
+            );
+            while !taken.insert(entrant.id.clone()) {
+                entrant.id = seeded_id(&mut *rng);
+            }
+            staff.push(entrant);
+            added += 1;
+        }
+    }
+    added
 }
 
-/// Removes the people who leave at a monthly turnover: about a tenth of each role's pool, and
-/// whatever the pool holds above `target`. A role whose pool is below `target` loses nobody (an
-/// old save, or a pool the clubs have hired down, grows first). Returns how many left.
+/// Removes the people who leave at a monthly turnover: about a tenth of `target` from each role's
+/// pool, and whatever the pool holds above `target`. A role whose pool is below `target` loses
+/// nobody (an old save, or a pool the clubs have hired down, grows first). Who leaves is a seeded
+/// draw: staff are not dated by when they became unemployed, so the plan's "longest unemployed
+/// first" is not available. Returns how many left.
 pub(super) fn turn_over_market(
-    _staff: &mut Vec<Staff>,
-    _target: usize,
-    _rng: &mut impl rand::Rng,
+    staff: &mut Vec<Staff>,
+    target: usize,
+    rng: &mut impl rand::Rng,
 ) -> usize {
-    0
+    let mut leaving: HashSet<usize> = HashSet::new();
+    for role in StaffRole::ALL {
+        let mut pool: Vec<usize> = staff
+            .iter()
+            .enumerate()
+            .filter(|(_, member)| member.team_id.is_none() && member.role == role)
+            .map(|(index, _)| index)
+            .collect();
+        if pool.len() < target {
+            continue;
+        }
+        let leave = (pool.len() - target) + (target * TURNOVER_PERCENT).div_ceil(100);
+        for n in 0..leave.min(pool.len()) {
+            let pick = rng.random_range(n..pool.len());
+            pool.swap(n, pick);
+            leaving.insert(pool[n]);
+        }
+    }
+    let before = staff.len();
+    let mut index = 0;
+    staff.retain(|_| {
+        let keep = !leaving.contains(&index);
+        index += 1;
+        keep
+    });
+    before - staff.len()
 }
 
 #[cfg(test)]
