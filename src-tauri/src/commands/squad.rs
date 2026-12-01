@@ -4,13 +4,11 @@ use tauri::State;
 
 use ofm_core::game::Game;
 use ofm_core::match_day_eligibility::validate_starting_xi;
+use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
 use ofm_core::state::{Career, StateManager};
 use ofm_core::training::SquadFitness;
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
-
-/// The error for a word that names no position.
-const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
 
 fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
     match squad_role {
@@ -1729,6 +1727,32 @@ mod tests {
         );
         assert_eq!(beyond, Err("be.error.slotOutOfRange".to_string()));
         assert_eq!(unknown, Err("be.error.slotPositionUnknown".to_string()));
+        assert!(game.teams[0].slot_positions.is_empty());
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take its line's legacy bucket ("Defender", "Midfielder", "Forward")
+    /// Then each is refused as not a position (the screen offers granular ones only) and nothing is
+    ///      moved.
+    #[test]
+    fn a_slot_move_to_a_legacy_bucket_is_refused_as_not_a_position() {
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].formation = "4-4-2".to_string();
+
+        for (slot, bucket) in [(1, "Defender"), (6, "Midfielder"), (9, "Forward")] {
+            let refused = super::apply_slot_position(
+                &mut game,
+                slot,
+                bucket,
+                &super::RoleJudged::AtTheSavedSlot,
+            );
+
+            assert_eq!(
+                refused,
+                Err("be.error.slotPositionUnknown".to_string()),
+                "{bucket}"
+            );
+        }
         assert!(game.teams[0].slot_positions.is_empty());
     }
 
