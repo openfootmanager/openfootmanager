@@ -147,10 +147,16 @@ export function getDashboardAlerts(
   const xiPlayersOnRoster = effectiveStartingXi.filter((playerId) => {
     return roster.some((player) => player.id === playerId);
   });
-  const injuredInXiCount = xiPlayersOnRoster.filter((playerId) => {
+  // The warning is about the eleven the manager saved: the backend's lineup replaces an injured
+  // starter with a fit player, which would otherwise make the warning vanish while the saved eleven
+  // still names him. Who plays is the effective eleven's.
+  const injuredInXiCount = savedStartingXi.filter((playerId) => {
     return roster.find((player) => player.id === playerId)?.injury;
   }).length;
-  const healthyXiCount = xiPlayersOnRoster.length - injuredInXiCount;
+  const injuredPlayingCount = xiPlayersOnRoster.filter((playerId) => {
+    return roster.find((player) => player.id === playerId)?.injury;
+  }).length;
+  const healthyXiCount = xiPlayersOnRoster.length - injuredPlayingCount;
 
   if (exhaustedCount >= 3) {
     alerts.push({
