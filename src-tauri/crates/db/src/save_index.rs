@@ -137,8 +137,7 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         return Ok((index, validations));
     }
 
-    // In file-name order, so that when two files hold the same save (an interrupted import's
-    // leftover beside the save it duplicates) the one listed is always the same: the first.
+    // In file-name order, so that the outcome never depends on the order the folder lists them.
     let mut paths = fs::read_dir(saves_dir)
         .map_err(|_| save_index_load_error())?
         .map(|entry| entry.map(|entry| entry.path()))
@@ -156,14 +155,8 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         };
 
         match validate_db_file(&path) {
-            Ok(save_entry) if index.find(&save_entry.id).is_some() => {
-                log::warn!(
-                    "[save_index] {filename} holds save {}, already listed from another file",
-                    save_entry.id
-                );
-            }
             Ok(save_entry) => {
-                index.add(save_entry.clone());
+                list_most_recent_copy(&mut index, saves_dir, &save_entry, &path);
                 validations.push(DbValidation::Valid(save_entry));
             }
             Err(reason) => {
@@ -176,6 +169,47 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
     }
 
     Ok((index, validations))
+}
+
+/// List `entry`, unless the index already holds the same save from another file. Two files can
+/// hold one save when an interrupted import leaves a copy beside it; the copy saved most recently
+/// is the one with the player's progress, so it is the one listed. The other is logged and left
+/// on disk, never deleted.
+fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEntry, path: &Path) {
+    let Some(at) = index.saves.iter().position(|listed| listed.id == entry.id) else {
+        index.add(entry.clone());
+        return;
+    };
+    let listed = &index.saves[at];
+    let listed_path = saves_dir.join(&listed.db_filename);
+    let (kept, skipped) = if last_saved(entry, path) > last_saved(listed, &listed_path) {
+        let skipped = listed.db_filename.clone();
+        index.saves[at] = entry.clone();
+        (entry.db_filename.clone(), skipped)
+    } else {
+        (listed.db_filename.clone(), entry.db_filename.clone())
+    };
+    log::warn!(
+        "[save_index] save {} is in {kept} and {skipped}; listing {kept}, saved more recently",
+        entry.id
+    );
+}
+
+/// When a copy was last saved: the career's own `last_played_at`, then the file's modification
+/// time. A tie keeps the copy listed first, from the file name that sorts first.
+fn last_saved(
+    entry: &SaveEntry,
+    path: &Path,
+) -> (
+    Option<chrono::DateTime<chrono::FixedOffset>>,
+    Option<std::time::SystemTime>,
+) {
+    (
+        chrono::DateTime::parse_from_rfc3339(&entry.last_played_at).ok(),
+        fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok(),
+    )
 }
 
 pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
