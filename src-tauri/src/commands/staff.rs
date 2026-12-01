@@ -62,8 +62,8 @@ pub fn hire_staff_internal(
             .ok_or("be.error.staffMemberNotFound".to_string())?
             .team_id = Some(team_id);
 
-        game.available_staff_market_last_activity_date =
-            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        // A hire does not move the market's monthly turnover (it used to reset the rotation's clock);
+        // the daily upkeep fills a role the hire has emptied.
         ofm_core::generator::process_available_staff_market(game);
 
         Ok(())
@@ -285,6 +285,41 @@ mod tests {
                 .as_deref(),
             Some("2026-08-01")
         );
+    }
+
+    /// Given a market whose last monthly turnover was twenty-nine days ago
+    /// When the manager hires a coach on that day, and the clock moves to the thirtieth day
+    /// Then the turnover date is untouched by the hire, in the answer and in the stored game, and
+    ///      the turnover runs on the thirtieth day (a hire does not postpone it).
+    #[test]
+    fn hire_staff_internal_leaves_the_markets_turnover_date_alone() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.available_staff_market_last_activity_date = Some("2026-07-03".to_string());
+        state.set_game(game);
+
+        let hired = hire_staff_internal(&state, Career::Active, "staff-1").expect("hired");
+
+        assert_eq!(
+            hired.available_staff_market_last_activity_date.as_deref(),
+            Some("2026-07-03")
+        );
+        let stored = state
+            .get_game(|game| game.available_staff_market_last_activity_date.clone())
+            .unwrap();
+        assert_eq!(stored.as_deref(), Some("2026-07-03"));
+        state
+            .update_game_for(Career::Active, |game| {
+                game.clock.advance_days(1);
+                ofm_core::generator::process_available_staff_market(game);
+                Ok::<(), String>(())
+            })
+            .expect("the game is there")
+            .expect("the upkeep ran");
+        let after_the_turnover = state
+            .get_game(|game| game.available_staff_market_last_activity_date.clone())
+            .unwrap();
+        assert_eq!(after_the_turnover.as_deref(), Some("2026-08-02"));
     }
 
     /// Given a weekly wage that lands exactly on the board's 110% cap
