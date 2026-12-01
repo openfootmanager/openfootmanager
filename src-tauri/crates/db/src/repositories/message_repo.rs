@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use rusqlite::{Connection, params};
 
@@ -23,8 +24,8 @@ pub fn upsert_message(conn: &Connection, msg: &InboxMessage) -> Result<(), Strin
     let i18n_json =
         serde_json::to_string(&i18n).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
 
-    let category_str = format!("{:?}", msg.category);
-    let priority_str = format!("{:?}", msg.priority);
+    let category_str = msg.category.stored().to_string();
+    let priority_str = msg.priority.stored().to_string();
 
     conn.execute(
         "INSERT OR REPLACE INTO messages
@@ -71,33 +72,39 @@ pub fn replace_messages(conn: &Connection, messages: &[InboxMessage]) -> Result<
     upsert_messages(conn, messages)
 }
 
+stored_enum!(MessageCategory {
+    Welcome => "Welcome",
+    LeagueInfo => "LeagueInfo",
+    MatchPreview => "MatchPreview",
+    MatchResult => "MatchResult",
+    Transfer => "Transfer",
+    BoardDirective => "BoardDirective",
+    PlayerMorale => "PlayerMorale",
+    Injury => "Injury",
+    Training => "Training",
+    Finance => "Finance",
+    Contract => "Contract",
+    ScoutReport => "ScoutReport",
+    Media => "Media",
+    JobOffer => "JobOffer",
+    System => "System",
+});
+
+/// A name no variant has loads as a system message.
 fn parse_category(s: &str) -> MessageCategory {
-    match s {
-        "Welcome" => MessageCategory::Welcome,
-        "LeagueInfo" => MessageCategory::LeagueInfo,
-        "MatchPreview" => MessageCategory::MatchPreview,
-        "MatchResult" => MessageCategory::MatchResult,
-        "Transfer" => MessageCategory::Transfer,
-        "BoardDirective" => MessageCategory::BoardDirective,
-        "PlayerMorale" => MessageCategory::PlayerMorale,
-        "Injury" => MessageCategory::Injury,
-        "Training" => MessageCategory::Training,
-        "Finance" => MessageCategory::Finance,
-        "Contract" => MessageCategory::Contract,
-        "ScoutReport" => MessageCategory::ScoutReport,
-        "Media" => MessageCategory::Media,
-        "JobOffer" => MessageCategory::JobOffer,
-        _ => MessageCategory::System,
-    }
+    MessageCategory::from_stored(s).unwrap_or(MessageCategory::System)
 }
 
+stored_enum!(MessagePriority {
+    Low => "Low",
+    Normal => "Normal",
+    High => "High",
+    Urgent => "Urgent",
+});
+
+/// A name no variant has loads as normal priority.
 fn parse_priority(s: &str) -> MessagePriority {
-    match s {
-        "Low" => MessagePriority::Low,
-        "High" => MessagePriority::High,
-        "Urgent" => MessagePriority::Urgent,
-        _ => MessagePriority::Normal,
-    }
+    MessagePriority::from_stored(s).unwrap_or(MessagePriority::Normal)
 }
 
 /// Load all messages ordered by date descending.

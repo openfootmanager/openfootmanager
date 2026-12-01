@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::news::{NewsArticle, NewsCategory};
 use rusqlite::{Connection, params};
 
@@ -15,7 +16,7 @@ pub fn upsert_news(conn: &Connection, article: &NewsArticle) -> Result<(), Strin
         .match_score
         .as_ref()
         .map(|s| serde_json::to_string(s).unwrap_or_default());
-    let category_str = format!("{:?}", article.category);
+    let category_str = article.category.stored().to_string();
 
     let i18n = serde_json::json!({
         "headline_key": article.headline_key,
@@ -87,18 +88,21 @@ pub fn sync_news_list(conn: &Connection, articles: &[NewsArticle]) -> Result<(),
     Ok(())
 }
 
+stored_enum!(NewsCategory {
+    MatchReport => "MatchReport",
+    LeagueRoundup => "LeagueRoundup",
+    StandingsUpdate => "StandingsUpdate",
+    TransferRumour => "TransferRumour",
+    TransferRoundup => "TransferRoundup",
+    InjuryNews => "InjuryNews",
+    ManagerialChange => "ManagerialChange",
+    SeasonPreview => "SeasonPreview",
+    Editorial => "Editorial",
+});
+
+/// A name no variant has loads as an editorial.
 fn parse_news_category(s: &str) -> NewsCategory {
-    match s {
-        "MatchReport" => NewsCategory::MatchReport,
-        "LeagueRoundup" => NewsCategory::LeagueRoundup,
-        "StandingsUpdate" => NewsCategory::StandingsUpdate,
-        "TransferRumour" => NewsCategory::TransferRumour,
-        "TransferRoundup" => NewsCategory::TransferRoundup,
-        "InjuryNews" => NewsCategory::InjuryNews,
-        "ManagerialChange" => NewsCategory::ManagerialChange,
-        "SeasonPreview" => NewsCategory::SeasonPreview,
-        _ => NewsCategory::Editorial,
-    }
+    NewsCategory::from_stored(s).unwrap_or(NewsCategory::Editorial)
 }
 
 /// Load all news articles ordered by date descending.

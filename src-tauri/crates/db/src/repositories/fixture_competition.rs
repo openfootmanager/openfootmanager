@@ -4,32 +4,27 @@
 //! drifted: the `fixtures` one only knew League, Friendly and PreseasonTournament, so every cup,
 //! continental and international fixture saved correctly and loaded back as a league fixture.
 
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::league::FixtureCompetition;
 
+stored_enum!(FixtureCompetition {
+    League => "League",
+    Cup => "Cup",
+    ContinentalClub => "ContinentalClub",
+    InternationalClub => "InternationalClub",
+    InternationalNation => "InternationalNation",
+    Friendly => "Friendly",
+    FriendlyCup => "FriendlyCup",
+    PreseasonTournament => "PreseasonTournament",
+});
+
 pub(crate) fn fixture_competition_to_string(competition: &FixtureCompetition) -> String {
-    match competition {
-        FixtureCompetition::League => "League".to_string(),
-        FixtureCompetition::Cup => "Cup".to_string(),
-        FixtureCompetition::ContinentalClub => "ContinentalClub".to_string(),
-        FixtureCompetition::InternationalClub => "InternationalClub".to_string(),
-        FixtureCompetition::InternationalNation => "InternationalNation".to_string(),
-        FixtureCompetition::Friendly => "Friendly".to_string(),
-        FixtureCompetition::FriendlyCup => "FriendlyCup".to_string(),
-        FixtureCompetition::PreseasonTournament => "PreseasonTournament".to_string(),
-    }
+    competition.stored().to_string()
 }
 
+/// A name no variant has loads as a league fixture, so a save from a newer build still opens.
 pub(crate) fn parse_fixture_competition(value: &str) -> FixtureCompetition {
-    match value {
-        "Cup" => FixtureCompetition::Cup,
-        "ContinentalClub" => FixtureCompetition::ContinentalClub,
-        "InternationalClub" => FixtureCompetition::InternationalClub,
-        "InternationalNation" => FixtureCompetition::InternationalNation,
-        "Friendly" => FixtureCompetition::Friendly,
-        "FriendlyCup" => FixtureCompetition::FriendlyCup,
-        "PreseasonTournament" => FixtureCompetition::PreseasonTournament,
-        _ => FixtureCompetition::League,
-    }
+    FixtureCompetition::from_stored(value).unwrap_or(FixtureCompetition::League)
 }
 
 /// Every kind of fixture, once. The shared list generates an exhaustive match, so a new

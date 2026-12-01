@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::team::{
     Facilities, FinancialTransaction, PlayStyle, PlayerRole, Sponsorship, TacticsPhaseSettings,
     Team, TeamColors, TeamMedia, TrainingFocus, TrainingIntensity, TrainingSchedule,
@@ -34,11 +35,11 @@ pub fn upsert_team(conn: &Connection, t: &Team) -> Result<(), String> {
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let slot_positions_json = serde_json::to_string(&t.slot_positions)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let play_style_str = format!("{:?}", t.play_style);
+    let play_style_str = t.play_style.stored().to_string();
     let kit_pattern_str = t.kit_pattern.to_string();
-    let training_focus_str = format!("{:?}", t.training_focus);
-    let training_intensity_str = format!("{:?}", t.training_intensity);
-    let training_schedule_str = format!("{:?}", t.training_schedule);
+    let training_focus_str = t.training_focus.stored().to_string();
+    let training_intensity_str = t.training_intensity.stored().to_string();
+    let training_schedule_str = t.training_schedule.stored().to_string();
 
     conn.execute(
         "INSERT OR REPLACE INTO teams
@@ -101,42 +102,55 @@ pub fn upsert_teams(conn: &Connection, teams: &[Team]) -> Result<(), String> {
     Ok(())
 }
 
+stored_enum!(PlayStyle {
+    Balanced => "Balanced",
+    Attacking => "Attacking",
+    Defensive => "Defensive",
+    Possession => "Possession",
+    Counter => "Counter",
+    HighPress => "HighPress",
+});
+
+// Also the stored text of a player's own training focus (`player_repo`).
+stored_enum!(TrainingFocus {
+    Physical => "Physical",
+    Technical => "Technical",
+    Tactical => "Tactical",
+    Defending => "Defending",
+    Attacking => "Attacking",
+    Recovery => "Recovery",
+});
+
+stored_enum!(TrainingIntensity {
+    Low => "Low",
+    Medium => "Medium",
+    High => "High",
+});
+
+stored_enum!(TrainingSchedule {
+    Intense => "Intense",
+    Balanced => "Balanced",
+    Light => "Light",
+});
+
+/// A name no variant has loads as a balanced style.
 fn parse_play_style(s: &str) -> PlayStyle {
-    match s {
-        "Attacking" => PlayStyle::Attacking,
-        "Defensive" => PlayStyle::Defensive,
-        "Possession" => PlayStyle::Possession,
-        "Counter" => PlayStyle::Counter,
-        "HighPress" => PlayStyle::HighPress,
-        _ => PlayStyle::Balanced,
-    }
+    PlayStyle::from_stored(s).unwrap_or(PlayStyle::Balanced)
 }
 
+/// A name no variant has loads as physical training.
 fn parse_training_focus(s: &str) -> TrainingFocus {
-    match s {
-        "Technical" => TrainingFocus::Technical,
-        "Tactical" => TrainingFocus::Tactical,
-        "Defending" => TrainingFocus::Defending,
-        "Attacking" => TrainingFocus::Attacking,
-        "Recovery" => TrainingFocus::Recovery,
-        _ => TrainingFocus::Physical,
-    }
+    TrainingFocus::from_stored(s).unwrap_or(TrainingFocus::Physical)
 }
 
+/// A name no variant has loads as medium intensity.
 fn parse_training_intensity(s: &str) -> TrainingIntensity {
-    match s {
-        "Low" => TrainingIntensity::Low,
-        "High" => TrainingIntensity::High,
-        _ => TrainingIntensity::Medium,
-    }
+    TrainingIntensity::from_stored(s).unwrap_or(TrainingIntensity::Medium)
 }
 
+/// A name no variant has loads as a balanced schedule.
 fn parse_training_schedule(s: &str) -> TrainingSchedule {
-    match s {
-        "Intense" => TrainingSchedule::Intense,
-        "Light" => TrainingSchedule::Light,
-        _ => TrainingSchedule::Balanced,
-    }
+    TrainingSchedule::from_stored(s).unwrap_or(TrainingSchedule::Balanced)
 }
 
 fn row_to_team(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Team> {

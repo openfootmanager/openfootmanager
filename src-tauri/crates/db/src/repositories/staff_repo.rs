@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::staff::{CoachingSpecialization, Staff, StaffAttributes, StaffRole};
 use rusqlite::{Connection, params};
 
@@ -9,8 +10,8 @@ const GAME_PERSISTENCE_WRITE_ERROR: &str = "be.error.gamePersistence.writeFailed
 pub fn upsert_staff(conn: &Connection, s: &Staff) -> Result<(), String> {
     let attrs_json = serde_json::to_string(&s.attributes)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let role_str = format!("{:?}", s.role);
-    let spec_str = s.specialization.as_ref().map(|sp| format!("{:?}", sp));
+    let role_str = s.role.stored().to_string();
+    let spec_str = s.specialization.as_ref().map(|sp| sp.stored().to_string());
 
     conn.execute(
         "INSERT OR REPLACE INTO staff
@@ -62,26 +63,31 @@ pub fn replace_staff_list(conn: &Connection, staff: &[Staff]) -> Result<(), Stri
     upsert_staff_list(conn, staff)
 }
 
+stored_enum!(StaffRole {
+    Coach => "Coach",
+    AssistantManager => "AssistantManager",
+    Scout => "Scout",
+    Physio => "Physio",
+});
+
+stored_enum!(CoachingSpecialization {
+    Fitness => "Fitness",
+    Technique => "Technique",
+    Tactics => "Tactics",
+    Defending => "Defending",
+    Attacking => "Attacking",
+    GoalKeeping => "GoalKeeping",
+    Youth => "Youth",
+});
+
+/// A name no variant has loads as a coach.
 fn parse_role(s: &str) -> StaffRole {
-    match s {
-        "AssistantManager" => StaffRole::AssistantManager,
-        "Scout" => StaffRole::Scout,
-        "Physio" => StaffRole::Physio,
-        _ => StaffRole::Coach,
-    }
+    StaffRole::from_stored(s).unwrap_or(StaffRole::Coach)
 }
 
+/// A name no variant has loads as no specialization.
 fn parse_specialization(s: &str) -> Option<CoachingSpecialization> {
-    match s {
-        "Fitness" => Some(CoachingSpecialization::Fitness),
-        "Technique" => Some(CoachingSpecialization::Technique),
-        "Tactics" => Some(CoachingSpecialization::Tactics),
-        "Defending" => Some(CoachingSpecialization::Defending),
-        "Attacking" => Some(CoachingSpecialization::Attacking),
-        "GoalKeeping" => Some(CoachingSpecialization::GoalKeeping),
-        "Youth" => Some(CoachingSpecialization::Youth),
-        _ => None,
-    }
+    CoachingSpecialization::from_stored(s)
 }
 
 /// Load all staff.

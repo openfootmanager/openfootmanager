@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use std::borrow::Borrow;
 use std::collections::HashMap;
 
@@ -41,12 +42,13 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let media_json =
         serde_json::to_string(&p.media).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let position_str = format!("{:?}", p.position);
-    let natural_position_str = format!("{:?}", p.natural_position);
+    let position_str = p.position.stored().to_string();
+    let natural_position_str = p.natural_position.stored().to_string();
     let alt_positions_json = serde_json::to_string(&p.alternate_positions)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let footedness_str = format!("{:?}", p.footedness);
-    let training_focus_str: Option<String> = p.training_focus.as_ref().map(|f| format!("{:?}", f));
+    let footedness_str = p.footedness.stored().to_string();
+    let training_focus_str: Option<String> =
+        p.training_focus.as_ref().map(|f| f.stored().to_string());
 
     conn.execute(
         "INSERT INTO players
@@ -130,7 +132,7 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             footedness_str,
             p.weak_foot,
             p.fitness,
-            format!("{:?}", p.squad_role),
+            p.squad_role.stored().to_string(),
             p.ovr as i64,
             p.potential as i64,
             media_json,
@@ -216,53 +218,55 @@ fn vacate_changed_shirts<P: Borrow<Player>>(
 
 /// Also reads youth scouting's target position in `game_persistence`, which is written the same
 /// way; one parser, so the two cannot drift apart.
+stored_enum!(Position {
+    Goalkeeper => "Goalkeeper",
+    Defender => "Defender",
+    Midfielder => "Midfielder",
+    Forward => "Forward",
+    RightBack => "RightBack",
+    CenterBack => "CenterBack",
+    LeftBack => "LeftBack",
+    RightWingBack => "RightWingBack",
+    LeftWingBack => "LeftWingBack",
+    DefensiveMidfielder => "DefensiveMidfielder",
+    CentralMidfielder => "CentralMidfielder",
+    AttackingMidfielder => "AttackingMidfielder",
+    RightMidfielder => "RightMidfielder",
+    LeftMidfielder => "LeftMidfielder",
+    RightWinger => "RightWinger",
+    LeftWinger => "LeftWinger",
+    Striker => "Striker",
+});
+
+stored_enum!(Footedness {
+    Left => "Left",
+    Right => "Right",
+    Both => "Both",
+});
+
+stored_enum!(SquadRole {
+    Senior => "Senior",
+    Youth => "Youth",
+});
+
+/// A name no variant has loads as a midfielder.
 pub(crate) fn parse_position(s: &str) -> Position {
-    match s {
-        "Goalkeeper" => Position::Goalkeeper,
-        "Defender" => Position::Defender,
-        "Forward" => Position::Forward,
-        "RightBack" => Position::RightBack,
-        "CenterBack" => Position::CenterBack,
-        "LeftBack" => Position::LeftBack,
-        "RightWingBack" => Position::RightWingBack,
-        "LeftWingBack" => Position::LeftWingBack,
-        "DefensiveMidfielder" => Position::DefensiveMidfielder,
-        "CentralMidfielder" => Position::CentralMidfielder,
-        "AttackingMidfielder" => Position::AttackingMidfielder,
-        "RightMidfielder" => Position::RightMidfielder,
-        "LeftMidfielder" => Position::LeftMidfielder,
-        "RightWinger" => Position::RightWinger,
-        "LeftWinger" => Position::LeftWinger,
-        "Striker" => Position::Striker,
-        _ => Position::Midfielder,
-    }
+    Position::from_stored(s).unwrap_or(Position::Midfielder)
 }
 
+/// A name no variant has loads as right-footed.
 fn parse_footedness(s: &str) -> Footedness {
-    match s {
-        "Left" => Footedness::Left,
-        "Both" => Footedness::Both,
-        _ => Footedness::Right,
-    }
+    Footedness::from_stored(s).unwrap_or(Footedness::Right)
 }
 
+/// A name no variant has loads as a senior.
 fn parse_squad_role(s: &str) -> SquadRole {
-    match s {
-        "Youth" => SquadRole::Youth,
-        _ => SquadRole::Senior,
-    }
+    SquadRole::from_stored(s).unwrap_or(SquadRole::Senior)
 }
 
+/// A name no variant has loads as no training focus. The stored names are `team_repo`'s.
 fn parse_training_focus(s: &str) -> Option<TrainingFocus> {
-    match s {
-        "Physical" => Some(TrainingFocus::Physical),
-        "Technical" => Some(TrainingFocus::Technical),
-        "Tactical" => Some(TrainingFocus::Tactical),
-        "Defending" => Some(TrainingFocus::Defending),
-        "Attacking" => Some(TrainingFocus::Attacking),
-        "Recovery" => Some(TrainingFocus::Recovery),
-        _ => None,
-    }
+    TrainingFocus::from_stored(s)
 }
 
 /// Load all players.
