@@ -98,17 +98,37 @@ fn guard_can_start() -> bool {
 /// argument set the MCP parser refuses counts too: the launch asked for it, and the error that
 /// follows is the parser's to report.
 #[cfg(feature = "mcp")]
-fn mcp_launch_requested() -> bool {
+fn mcp_launch_requested(args: impl IntoIterator<Item = String>) -> bool {
     !matches!(
-        crate::mcp_server::config::parse_mcp_config_from_args(),
+        crate::mcp_server::config::parse_mcp_config_from_iter(args),
         Ok(None)
     )
 }
 
 /// A build without the `mcp` feature has no agent instances.
 #[cfg(not(feature = "mcp"))]
-fn mcp_launch_requested() -> bool {
+fn mcp_launch_requested(_args: impl IntoIterator<Item = String>) -> bool {
     false
+}
+
+/// The plugin itself: it takes the second launch's callback and, on Linux, the session bus name.
+#[cfg(not(test))]
+fn single_instance_plugin<R: Runtime>() -> TauriPlugin<R> {
+    tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        focus_main_window(app);
+    })
+}
+
+/// Under test the plugin is a stand-in that counts its setups on the building thread, so a test
+/// can see through [`guard_launch`] whether a launch registered one, without a session bus.
+#[cfg(test)]
+fn single_instance_plugin<R: Runtime>() -> TauriPlugin<R> {
+    tauri::plugin::Builder::new("single-instance")
+        .setup(|_app, _api| {
+            tests::SETUPS.with(|setups| setups.set(setups.get() + 1));
+            Ok(())
+        })
+        .build()
 }
 
 /// The builder with the single-instance guard registered, when this launch is guarded. Call it on
@@ -116,12 +136,17 @@ fn mcp_launch_requested() -> bool {
 /// the running window comes forward; its arguments and working directory are not logged, because
 /// they are paths on the player's machine.
 pub(crate) fn guard<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    let guarded = guards_launch(mcp_launch_requested()) && guard_can_start();
-    guard_with(builder, guarded, || {
-        tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            focus_main_window(app);
-        })
-    })
+    guard_launch(builder, std::env::args().skip(1))
+}
+
+/// [`guard`] for a launch with the given arguments (the program name left out): the decision, made
+/// from what the launch asked for and what the machine can take, and the registration it leads to.
+fn guard_launch<R: Runtime>(
+    builder: tauri::Builder<R>,
+    args: impl IntoIterator<Item = String>,
+) -> tauri::Builder<R> {
+    let guarded = guards_launch(mcp_launch_requested(args)) && guard_can_start();
+    guard_with(builder, guarded, single_instance_plugin)
 }
 
 /// [`guard`] with the decision and the plugin given, so that a test can see what it registers and in
@@ -372,6 +397,60 @@ mod tests {
     #[test]
     fn an_unguarded_launch_registers_no_single_instance_plugin() {
         assert_eq!(setup_order(false), vec!["opener"]);
+    }
+
+    thread_local! {
+        /// How many times the stand-in plugin was set up on this thread. See `single_instance_plugin`.
+        pub(super) static SETUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// How many single-instance plugins `guard_launch` registers for a launch with these arguments,
+    /// counted by building a mock app.
+    fn plugins_registered_for(args: &[&str]) -> usize {
+        SETUPS.with(|setups| setups.set(0));
+        guard_launch(
+            tauri::test::mock_builder(),
+            args.iter().map(|arg| (*arg).to_owned()),
+        )
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .expect("a mock app");
+        SETUPS.with(std::cell::Cell::get)
+    }
+
+    /// Given a launch with a session bus the plugin can use (a made-up unix address, which zbus
+    ///       accepts without connecting)
+    /// When the guard decides for a launch that asks for no MCP server
+    /// Then the single-instance plugin is registered: the decision turns the guard on.
+    #[test]
+    fn a_game_window_launch_registers_the_single_instance_plugin() {
+        #[cfg(target_os = "linux")]
+        let registered = with_session_env(
+            Some("unix:path=/tmp/ofm-single-instance-test"),
+            None,
+            || plugins_registered_for(&[]),
+        );
+        #[cfg(not(target_os = "linux"))]
+        let registered = plugins_registered_for(&[]);
+
+        assert_eq!(registered, 1);
+    }
+
+    /// Given the same machine
+    /// When the guard decides for a launch that asks for the MCP server
+    /// Then no single-instance plugin is registered: agent instances run side by side.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn an_mcp_launch_registers_no_single_instance_plugin() {
+        #[cfg(target_os = "linux")]
+        let registered = with_session_env(
+            Some("unix:path=/tmp/ofm-single-instance-test"),
+            None,
+            || plugins_registered_for(&["--mcp-port", "3001"]),
+        );
+        #[cfg(not(target_os = "linux"))]
+        let registered = plugins_registered_for(&["--mcp-port", "3001"]);
+
+        assert_eq!(registered, 0);
     }
 
     /// Given the builder in `lib.rs`
