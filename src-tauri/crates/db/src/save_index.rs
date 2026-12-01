@@ -202,9 +202,7 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
 
 /// Whether `load_game` could open the save in this file (`save_manager::check_loadable`).
 fn loads_here(path: &Path) -> bool {
-    GameDatabase::open(path)
-        .and_then(|db| crate::save_manager::check_loadable(&db))
-        .is_ok()
+    crate::save_manager::check_loadable(path).is_ok()
 }
 
 /// When a copy was last saved: the career's own `last_played_at`, then the file's modification
