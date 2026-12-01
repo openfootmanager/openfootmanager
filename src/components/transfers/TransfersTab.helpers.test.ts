@@ -328,4 +328,18 @@ describe("TransfersTab.helpers", () => {
   ] as const)("steps %j by %i to %s", (text, direction, expected) => {
     expect(stepMillionsInput(text, direction)).toBe(expected);
   });
+
+  /**
+   * Given text whose millions are finite but whose euros are not (1e303 million is Infinity euros),
+   *       or too many to count exactly
+   * When it is read as millions
+   * Then there is no amount, so it is never submitted; a large amount that is exact still reads.
+   */
+  it.each(["1e303", "1e10", "9e9", "-1e303"])("reads no amount from %s", (text) => {
+    expect(parseMillionsInput(text)).toBeNull();
+  });
+
+  it("still reads a large amount it can count to the euro", () => {
+    expect(parseMillionsInput("5000")).toBe(5_000_000_000);
+  });
 });

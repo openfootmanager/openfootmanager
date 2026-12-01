@@ -763,4 +763,26 @@ describe("useTransferBidFlow", (): void => {
       });
     },
   );
+
+  /**
+   * Given a bid amount typed as 1e303 (a number of millions that is finite, and of euros that is not)
+   * When the panel has it and Submit is pressed
+   * Then Submit is disabled and no bid is sent.
+   */
+  it("sends nothing for an amount no number can hold", async (): Promise<void> => {
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Bid amount"), { target: { value: "1e303" } });
+
+    await waitFor((): void => {
+      expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("true");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(mockedMakeTransferBid).not.toHaveBeenCalled();
+  });
 });
