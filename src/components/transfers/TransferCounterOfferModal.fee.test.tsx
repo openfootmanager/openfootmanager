@@ -121,6 +121,35 @@ describe("TransferCounterOfferModal fee check", () => {
   });
 
   /**
+   * Given a negotiation that is over: the club accepted the counter (its offer became the fee the
+   *       manager asked for, so the amount equals the offer), or turned it down, or withdrew
+   * When the dialog is still open on that amount
+   * Then there is no hint and the field is not marked invalid: the fee rule applies to talks that
+   *      are still going, and an accepted counter is not an invalid one. The backend's check stays
+   *      the authority either way.
+   */
+  it.each(["Accepted", "PendingRegistration", "Rejected", "Withdrawn"] as const)(
+    "shows no fee hint once the talks are %s",
+    (status) => {
+      renderDialog(String(CURRENT_OFFER_FEE), { ...OFFER, status });
+
+      expect(screen.queryByText("Counter offer must exceed current offer")).toBeNull();
+      expect(screen.getByLabelText("Counter Amount")).not.toHaveAttribute("aria-invalid");
+    },
+  );
+
+  /**
+   * Given the club's offer is no longer in the game at all
+   * When the dialog is still open
+   * Then there is no hint; submitting is left to the backend, whose refusal is translated.
+   */
+  it("shows no fee hint when the offer is gone from the game", () => {
+    renderDialog(String(CURRENT_OFFER_FEE), null);
+
+    expect(screen.queryByText("Counter offer must exceed current offer")).toBeNull();
+  });
+
+  /**
    * Given an amount that is no number yet (the field is empty)
    * When the manager looks at it
    * Then no fee is compared, so no hint is shown.
