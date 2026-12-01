@@ -265,7 +265,8 @@ describe("TacticsPlayerTable", () => {
 
     expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel: GK/ })).toBeNull();
     expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel: SUB/ })).toBeNull();
-    expect(within(screen.getByTestId("xi-row-gk")).getByText("GK")).toBeInTheDocument();
+    // His position is still drawn (the row's badge draws it too, so more than one element says GK).
+    expect(within(screen.getByTestId("xi-row-gk")).getAllByText("GK").length).toBeGreaterThan(0);
   });
 
   /**
