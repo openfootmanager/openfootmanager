@@ -12,6 +12,7 @@ import {
   sortRows,
 } from "../../lib/sortRows";
 import type { StaffRow } from "../../services/staffService";
+import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
 import { CountryFlag, DataTable, type DataTableColumn, RatingChip } from "../ui";
 
@@ -192,11 +193,19 @@ export default function StaffTable({ label, rows, menuItemsFor }: StaffTableProp
           )
         }
         primaryAside={(row) => (
-          <CountryFlag
-            code={row.nationality}
-            locale={i18n.language}
-            className="text-body leading-none"
-          />
+          <span className="inline-flex items-center gap-1.5">
+            <CountryFlag
+              code={row.nationality}
+              locale={i18n.language}
+              className="text-body leading-none"
+            />
+            {row.refusal ? (
+              <span className="text-caption font-semibold text-danger">
+                {t("staff.outOfReach")}
+                <span className="sr-only">: {resolveTranslatedErrorMessage(row.refusal)}</span>
+              </span>
+            ) : null}
+          </span>
         )}
         rowAction={{
           header: t("common.actions"),

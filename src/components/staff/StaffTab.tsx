@@ -376,6 +376,12 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                           </span>
                         </p>
 
+                        {view === "available" && staff.refusal ? (
+                          <p className="mt-2 text-xs font-medium text-danger">
+                            {resolveTranslatedErrorMessage(staff.refusal)}
+                          </p>
+                        ) : null}
+
                         {staff.role === "Scout" && onNavigate ? (
                           <button
                             type="button"
@@ -402,9 +408,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                       {view === "available" && (
                         <button
                           type="button"
-                          disabled={isLoading}
+                          disabled={isLoading || Boolean(staff.refusal)}
                           onClick={() => handleHire(staff.id)}
-                          className={`p-2 rounded-lg bg-primary-50 dark:bg-primary-500/10 text-primary-500 hover:bg-primary-100 dark:hover:bg-primary-500/20 transition-colors ${isLoading ? "opacity-50 pointer-events-none" : ""}`}
+                          className={`p-2 rounded-lg bg-primary-50 dark:bg-primary-500/10 text-primary-500 hover:bg-primary-100 dark:hover:bg-primary-500/20 transition-colors ${isLoading || staff.refusal ? "opacity-50 pointer-events-none" : ""}`}
                           title={t("staff.hireStaff")}
                         >
                           <UserPlus className="w-4 h-4" />
