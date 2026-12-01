@@ -278,8 +278,8 @@ mod tests {
     }
 
     /// Runs `check` with the two variables the session address comes from set as given (`None`
-    /// removes one) and puts both back after, even if `check` panics. The tests that read them take
-    /// the lock, so none sees another's values.
+    /// removes one) and puts both back after, even if `check` panics. It holds the crate's one
+    /// environment lock (`test_env`), so no other test changes the environment meanwhile.
     #[cfg(target_os = "linux")]
     fn with_session_env<T>(
         dbus_session_address: Option<&str>,
@@ -287,9 +287,7 @@ mod tests {
         check: impl FnOnce() -> T,
     ) -> T {
         use std::ffi::OsString;
-        use std::sync::Mutex;
 
-        static SESSION_ENV: Mutex<()> = Mutex::new(());
         struct Restore(Vec<(&'static str, Option<OsString>)>);
         impl Drop for Restore {
             fn drop(&mut self) {
@@ -302,9 +300,7 @@ mod tests {
             }
         }
 
-        let _lock = SESSION_ENV
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _lock = crate::test_env::lock();
         let names = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"];
         let _restore = Restore(
             names

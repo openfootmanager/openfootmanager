@@ -392,9 +392,6 @@ pub fn watch_startup() {
 mod tests {
     use super::*;
 
-    /// Serialises the tests that point `XDG_CACHE_HOME` at a folder of their own.
-    static CACHE_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     /// Given a first launch whose cache folder belongs to the test
     /// When the graphics are configured, and only afterwards the app is built with the startup
     ///      attempt plugin (a duplicate launch is stopped by the single-instance check before
@@ -403,9 +400,7 @@ mod tests {
     ///      failure.
     #[test]
     fn a_launch_is_recorded_only_once_it_is_accepted() {
-        let _guard = CACHE_ENV
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = crate::test_env::lock();
         let cache = std::env::temp_dir().join(format!("ofm-graphics-{}", std::process::id()));
         let previous = std::env::var_os("XDG_CACHE_HOME");
         let previous_profile = std::env::var_os("OFM_GPU_PROFILE");

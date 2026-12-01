@@ -7,6 +7,9 @@ mod main_window;
 mod platform;
 mod report;
 mod single_instance;
+// Only the Linux tests change the environment (the session bus address, the graphics profile).
+#[cfg(all(test, target_os = "linux"))]
+mod test_env;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
