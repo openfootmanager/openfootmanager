@@ -93,19 +93,20 @@ jobs:
         # If you don't have `beforeBuildCommand` configured you may want to build your frontend here too.
         run: npm ci
 
+      # #1487: the build date bug reports and crash records carry. A stable release's version is
+      # its bare semver, so the date only says when this platform was built. Placed above the release
+      # recheck, which must stay the step right before tauri-action (check-stable-release.test.sh).
+      - name: Stamp the build date
+        id: build_stamp
+        shell: bash
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
       # Individual matrix-job retries reuse successful dependencies, so the early check alone
       # cannot protect their uploads after a previous run published the release.
       - name: Refuse a published stable version before upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/check-release-state.sh
-
-      # #1487: the build date bug reports and crash records carry. A stable release's version is
-      # its bare semver, so the date only says when this platform was built.
-      - name: Stamp the build date
-        id: build_stamp
-        shell: bash
-        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
