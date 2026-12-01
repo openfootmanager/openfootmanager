@@ -905,6 +905,28 @@ mod tests {
         assert!(saves.path().join("00-newer-format.db").exists());
     }
 
+    /// Given two files holding one save, where the later-saved copy's tables do not match its
+    /// version (an extra column), which `load_game` refuses before touching it,
+    /// when the index is rebuilt and the save loaded,
+    /// then the intact copy is listed and opens: loadability is judged the way `load_game` opens a
+    /// save, layout check included.
+    #[test]
+    fn a_rebuilt_index_lists_the_intact_copy_over_one_whose_layout_lies() {
+        let saves = tempfile::tempdir().unwrap();
+        let (id, _) = one_save_in_two_files(saves.path(), "zz-extra-column.db", "00-intact.db");
+        let conn = Connection::open(saves.path().join("zz-extra-column.db")).unwrap();
+        conn.execute("ALTER TABLE game_meta ADD COLUMN surprise TEXT", [])
+            .unwrap();
+        drop(conn);
+
+        let mut manager = SaveManager::init(saves.path()).unwrap();
+        let listed = manager.load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].db_filename, "00-intact.db");
+        assert!(manager.load_game(&id).is_ok());
+    }
+
     /// Given two copies of one save that this build can load neither of (both a newer format),
     /// when the index is rebuilt,
     /// then the most recently saved is listed, as before: refusing both would hide the save from
