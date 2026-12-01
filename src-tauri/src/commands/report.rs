@@ -714,6 +714,30 @@ pub fn dismiss_crash_notice(dismissed: State<'_, crash::CrashPromptDismissed>) {
 mod tests {
     use super::*;
 
+    /// Given the diagnostics a report is built from, through the same path `collect_diagnostics`
+    /// and the upload take
+    /// When they are serialised
+    /// Then they carry this build's identity: its channel, commit, date and display version, not
+    ///      an empty one.
+    #[test]
+    fn the_diagnostics_a_report_sends_carry_this_builds_identity() {
+        let diagnostics = diagnostics_for(
+            None,
+            &Redactor::new(None, None, None),
+            false,
+            false,
+            None,
+            Vec::new(),
+        );
+
+        let build = crate::build_info::build_identity();
+        assert!(!build.channel.is_empty());
+        assert_eq!(diagnostics.build, build);
+        let json = serde_json::to_value(&diagnostics).expect("serialises");
+        assert_eq!(json["channel"], build.channel.as_str());
+        assert_eq!(json["display_version"], build.display_version.as_str());
+    }
+
     /// Given the diagnostics of a nightly build
     /// When they are serialised for the report
     /// Then the channel, commit, build date and display version are fields of the diagnostics

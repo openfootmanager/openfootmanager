@@ -551,4 +551,3 @@ for a stable release.
 Bug-report diagnostics and the crash record carry it (#1487); `X-OFM-Version` sends as much of it
 as the hub accepts (`report::hub::version_header`). It is a label: behaviour that differs on a
 nightly reads `release_channel::ReleaseChannel`, from the identifier the app runs with (#1481).
-
