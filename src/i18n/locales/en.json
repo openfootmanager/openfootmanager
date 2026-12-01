@@ -3043,6 +3043,8 @@
       "kitChangesLockedInSeason": "Kit design can only be changed during the pre-season",
       "staffMemberNotFound": "Staff member not found",
       "staffMemberAlreadyEmployed": "Staff member already employed by a team",
+      "staffTierOutOfReachS": "Only clubs in the top 10% by reputation can sign an S-tier staff member.",
+      "staffTierOutOfReachA": "Only clubs in the top 40% by reputation can sign an A-tier staff member.",
       "playerNotInSquad": "Player is not in your squad",
       "playerNotInClub": "Player does not belong to your club",
       "invalidDateOfBirth": "Invalid date of birth",

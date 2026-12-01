@@ -5,6 +5,9 @@ use tauri::State;
 use ofm_core::contract_wage_policy::{hire_wage_policy_allows, hire_wage_policy_error_message};
 use ofm_core::finances::calc_wages;
 use ofm_core::game::Game;
+use ofm_core::staff_rating::staff_rating;
+use ofm_core::staff_signing::signing_refusal;
+use ofm_core::staff_tier::staff_tier;
 use ofm_core::state::{Career, StateManager};
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
@@ -38,6 +41,12 @@ pub fn hire_staff_internal(
 
             if staff.team_id.is_some() {
                 return Err("be.error.staffMemberAlreadyEmployed".to_string());
+            }
+
+            // The club's reputation caps the best tier it can sign: one rule for every club.
+            let tier = staff_tier(&staff.role, staff_rating(staff));
+            if let Some(refusal) = signing_refusal(&game.teams, &team_id, tier) {
+                return Err(refusal.to_string());
             }
 
             staff.wage

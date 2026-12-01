@@ -3043,6 +3043,8 @@
       "kitChangesLockedInSeason": "Дизайн формы можно менять только в межсезонье",
       "staffMemberNotFound": "Сотрудник не найден",
       "staffMemberAlreadyEmployed": "Этот сотрудник уже работает в команде",
+      "staffTierOutOfReachS": "Нанять сотрудника уровня S могут только клубы из 10 % лучших по репутации.",
+      "staffTierOutOfReachA": "Нанять сотрудника уровня A могут только клубы из 40 % лучших по репутации.",
       "playerNotInSquad": "Игрок не входит в ваш состав",
       "playerNotInClub": "Игрок не принадлежит вашему клубу",
       "invalidDateOfBirth": "Неверная дата рождения",

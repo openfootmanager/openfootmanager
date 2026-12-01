@@ -3008,6 +3008,8 @@
       "kitChangesLockedInSeason": "Le design de la tenue ne peut être modifié qu'en pré-saison",
       "staffMemberNotFound": "Membre du staff introuvable",
       "staffMemberAlreadyEmployed": "Ce membre du staff est déjà employé par une équipe",
+      "staffTierOutOfReachS": "Seuls les clubs parmi les 10 % les plus réputés peuvent engager un membre du staff de niveau S.",
+      "staffTierOutOfReachA": "Seuls les clubs parmi les 40 % les plus réputés peuvent engager un membre du staff de niveau A.",
       "playerNotInSquad": "Le joueur ne fait pas partie de votre effectif",
       "playerNotInClub": "Le joueur n'appartient pas à votre club",
       "invalidDateOfBirth": "Date de naissance invalide",

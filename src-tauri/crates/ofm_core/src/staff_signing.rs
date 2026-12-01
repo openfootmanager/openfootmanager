@@ -17,21 +17,61 @@ pub const S_TIER_OUT_OF_REACH_ERROR: &str = "be.error.staffTierOutOfReachS";
 /// The error for an A-tier candidate a club's reputation puts out of reach.
 pub const A_TIER_OUT_OF_REACH_ERROR: &str = "be.error.staffTierOutOfReachA";
 
+/// The number of clubs with a strictly higher reputation than club `team_id`, or none when the game
+/// does not hold it. Clubs of equal reputation share a rank.
+fn clubs_above(teams: &[Team], team_id: &str) -> Option<usize> {
+    let own = teams.iter().find(|team| team.id == team_id)?;
+    Some(
+        teams
+            .iter()
+            .filter(|team| team.reputation > own.reputation)
+            .count(),
+    )
+}
+
+/// Whether a club with `above` clubs ahead of it is among the top `percent` of `club_count` clubs
+/// (the share rounded up to whole clubs, so a world of one club is its own top tenth).
+fn within_top_share(above: usize, club_count: usize, percent: usize) -> bool {
+    above < (club_count * percent).div_ceil(100)
+}
+
 /// The best tier club `team_id` can sign: `S`, `A`, or `B` (B and everyone below it). A club the
 /// game does not hold can sign B and below.
-pub fn best_tier_a_club_can_sign(_teams: &[Team], _team_id: &str) -> PlayerTier {
-    PlayerTier::Rest
+pub fn best_tier_a_club_can_sign(teams: &[Team], team_id: &str) -> PlayerTier {
+    match clubs_above(teams, team_id) {
+        Some(above) if within_top_share(above, teams.len(), S_TIER_CLUB_SHARE_PERCENT) => {
+            PlayerTier::S
+        }
+        Some(above) if within_top_share(above, teams.len(), A_TIER_CLUB_SHARE_PERCENT) => {
+            PlayerTier::A
+        }
+        _ => PlayerTier::B,
+    }
 }
 
 /// Whether club `team_id` can sign a candidate of `tier`.
-pub fn can_sign(_teams: &[Team], _team_id: &str, _tier: PlayerTier) -> bool {
-    false
+pub fn can_sign(teams: &[Team], team_id: &str, tier: PlayerTier) -> bool {
+    match tier {
+        PlayerTier::B | PlayerTier::Rest => true,
+        PlayerTier::A => matches!(
+            best_tier_a_club_can_sign(teams, team_id),
+            PlayerTier::S | PlayerTier::A
+        ),
+        PlayerTier::S => best_tier_a_club_can_sign(teams, team_id) == PlayerTier::S,
+    }
 }
 
 /// The translation key that says why club `team_id` cannot sign a candidate of `tier`, or none when
 /// it can.
-pub fn signing_refusal(_teams: &[Team], _team_id: &str, _tier: PlayerTier) -> Option<&'static str> {
-    None
+pub fn signing_refusal(teams: &[Team], team_id: &str, tier: PlayerTier) -> Option<&'static str> {
+    if can_sign(teams, team_id, tier) {
+        return None;
+    }
+    Some(if tier == PlayerTier::S {
+        S_TIER_OUT_OF_REACH_ERROR
+    } else {
+        A_TIER_OUT_OF_REACH_ERROR
+    })
 }
 
 #[cfg(test)]

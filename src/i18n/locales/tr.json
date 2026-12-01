@@ -3043,6 +3043,8 @@
       "kitChangesLockedInSeason": "Forma tasarımı yalnızca sezon öncesinde değiştirilebilir",
       "staffMemberNotFound": "Personel bulunamadı",
       "staffMemberAlreadyEmployed": "Personel zaten bir takımda çalışıyor",
+      "staffTierOutOfReachS": "S seviyesi bir personeli yalnızca itibarda ilk %10'luk dilimdeki kulüpler işe alabilir.",
+      "staffTierOutOfReachA": "A seviyesi bir personeli yalnızca itibarda ilk %40'lık dilimdeki kulüpler işe alabilir.",
       "playerNotInSquad": "Oyuncu kadronuzda değil",
       "playerNotInClub": "Oyuncu kulübünüze ait değil",
       "invalidDateOfBirth": "Geçersiz doğum tarihi",

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::game::{Game, ScoutingAssignment, YouthScoutingAssignment};
 use crate::player_tier::PlayerTier;
 use crate::staff_rating::staff_rating;
+use crate::staff_signing::signing_refusal;
 use crate::staff_tier::staff_tier;
 use domain::staff::Staff;
 
@@ -36,6 +37,13 @@ impl StaffRow {
             staff: staff.clone(),
         }
     }
+
+    /// A row of the hiring market, with the reason club `team_id` cannot sign him, if it cannot.
+    fn of_candidate(staff: &Staff, game: &Game, team_id: &str) -> Self {
+        let mut row = Self::of(staff);
+        row.refusal = signing_refusal(&game.teams, team_id, row.tier).map(str::to_string);
+        row
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,7 +71,7 @@ pub fn query_staff(game: &Game, team_id: &str) -> StaffSlice {
             .staff
             .iter()
             .filter(|s| s.team_id.is_none())
-            .map(StaffRow::of)
+            .map(|s| StaffRow::of_candidate(s, game, team_id))
             .collect(),
         scouting_assignments: game.scouting_assignments.clone(),
         youth_scouting_assignments: game.youth_scouting_assignments.clone(),
