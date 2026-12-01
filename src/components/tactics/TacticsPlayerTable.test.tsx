@@ -214,6 +214,48 @@ describe("TacticsPlayerTable", () => {
   });
 
   /**
+   * Given the select of the striker's slot (at left-back)
+   * When the list is opened and the position he already has is chosen again
+   * Then no move is asked for: choosing what is already there changes nothing.
+   */
+  it("asks for no move when the slot's own position is chosen again", () => {
+    const handlers = renderTable();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: ST" }));
+    fireEvent.click(screen.getByRole("option", { name: "LB" }));
+
+    expect(handlers.onSlotPositionChange).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a lineup whose list for a slot does not hold the position the slot shows (a stale or
+   *       partial answer), and the select of a slot that does
+   * When the table is drawn
+   * Then the slot that does not hold it shows its position as text, not a select that would say
+   *      another position; and the select of the other carries the full position name as its title.
+   */
+  it("shows a position its list does not hold as text, and names the position in the title", () => {
+    const stale: TacticsLineup = {
+      ...lineup,
+      eleven: lineup.eleven.map((slot) =>
+        slot.player_id === "gk" ? { ...slot, can_become: ["Goalkeeper", "Defender"] } : slot,
+      ),
+    };
+    renderTable({
+      lineup: {
+        ...stale,
+        eleven: stale.eleven.map((slot) =>
+          slot.player_id === "gk" ? { ...slot, position: "Midfielder" } : slot,
+        ),
+      },
+    });
+
+    expect(screen.queryByRole("combobox", { name: "tactics.slotPositionLabel: GK" })).toBeNull();
+    const striker = screen.getByRole("combobox", { name: "tactics.slotPositionLabel: ST" });
+    expect(striker.getAttribute("title")).toContain("Back");
+  });
+
+  /**
    * Given the keeper (his slot may only be a goalkeeper's), a substitute and a reserve
    * When the table is drawn
    * Then none has a position to choose: the keeper's shows as plain text, and the bench has none.
