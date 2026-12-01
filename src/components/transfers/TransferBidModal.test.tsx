@@ -678,4 +678,36 @@ describe("TransferBidModal", () => {
 
     expect(screen.queryByText(/^That is /)).toBeNull();
   });
+
+  /**
+   * Given an exact amount the field now opens at (30,000 euros is 0.03 million, 794,000 is 0.794)
+   * When the field is checked against its own constraints
+   * Then it is valid: a step of a tenth of a million would call both off-step and snap them to the
+   *      grid when an arrow key is pressed.
+   */
+  it.each(["0.03", "0.794", "1.234567"])("accepts the exact amount %s in the field", (amount) => {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer()}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount={amount}
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={Math.round(Number(amount) * 1_000_000)}
+        bidProjection={createProjection()}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const field = screen.getByLabelText("Bid Amount") as HTMLInputElement;
+
+    expect(field).toHaveAttribute("step", "any");
+    expect(field.validity.stepMismatch).toBe(false);
+  });
 });

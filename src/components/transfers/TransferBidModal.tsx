@@ -138,7 +138,7 @@ export function TransferBidForm({
           <input
             id="bid-amount"
             type="number"
-            step="0.1"
+            step="any"
             min="0"
             value={bidAmount}
             onChange={(event) => onBidAmountChange(event.target.value)}
@@ -146,7 +146,7 @@ export function TransferBidForm({
             className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-1 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
           />
           {bidFee !== null && bidFee > 0 ? (
-            <p id="bid-amount-exact" className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+            <p id="bid-amount-exact" className="text-caption text-fg-muted mb-3">
               {t("transfers.bidAmountExact", { amount: formatExactMoney(bidFee) })}
             </p>
           ) : (
