@@ -48,6 +48,8 @@ interface TacticsPlayerTableProps {
   comparePlayerId: string | null;
   onTacticalSelect: (playerId: string, section: SquadSection) => void;
   onRoleChange: (playerId: string, role: PlayerRole) => void;
+  /** The manager moved a starter's slot to another position of its line. */
+  onSlotPositionChange: (slotIndex: number, position: string) => void;
   onOpenPlayerProfile: (playerId: string) => void;
   onAssignMatchRole?: (role: keyof TeamMatchRolesData, playerId: string) => void;
   onAssignBestFit: (playerId: string) => void;

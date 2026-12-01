@@ -83,6 +83,7 @@ function renderTable(overrides: Partial<Parameters<typeof TacticsPlayerTable>[0]
   const handlers = {
     onTacticalSelect: vi.fn(),
     onRoleChange: vi.fn(),
+    onSlotPositionChange: vi.fn(),
     onOpenPlayerProfile: vi.fn(),
     onPromoteBench: vi.fn(),
     onDemoteStarter: vi.fn(),
@@ -193,6 +194,47 @@ describe("TacticsPlayerTable", () => {
     fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.WingBack" }));
 
     expect(handlers.onRoleChange).toHaveBeenCalledWith("st", "WingBack");
+  });
+
+  /**
+   * Given a striker deployed at left-back, whose slot the backend says may take any defender's
+   *       position
+   * When the position of his slot is changed to centre-back
+   * Then the table asks for that move of his slot (the second), and offers only the slot's line:
+   *      no midfield position.
+   */
+  it("moves a starter's slot to another position of its line", () => {
+    const handlers = renderTable();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: ST" }));
+    expect(screen.queryByRole("option", { name: "CM" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "CB" }));
+
+    expect(handlers.onSlotPositionChange).toHaveBeenCalledWith(1, "CenterBack");
+  });
+
+  /**
+   * Given the keeper (his slot may only be a goalkeeper's), a substitute and a reserve
+   * When the table is drawn
+   * Then none has a position to choose: the keeper's shows as plain text, and the bench has none.
+   */
+  it("offers no position choice for a slot with one position, nor on the bench", () => {
+    renderTable();
+
+    expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel: GK/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel: SUB/ })).toBeNull();
+    expect(within(screen.getByTestId("xi-row-gk")).getByText("GK")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a table whose backend lineup has not answered
+   * When it is drawn
+   * Then no starter's position can be chosen: what a slot may become is the backend's to say.
+   */
+  it("offers no position choice until the backend's lineup has answered", () => {
+    renderTable({ lineup: null });
+
+    expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel/ })).toBeNull();
   });
 
   /**
