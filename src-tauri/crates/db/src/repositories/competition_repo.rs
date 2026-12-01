@@ -228,6 +228,21 @@ pub(crate) fn needs_calendar_backfill(conn: &Connection) -> Result<bool, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_competition_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(
+            parse_competition_type("NoSuchType"),
+            CompetitionType::League
+        );
+        assert_eq!(
+            parse_competition_scope("NoSuchScope"),
+            CompetitionScope::Domestic
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::league::League;
 

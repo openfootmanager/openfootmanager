@@ -368,6 +368,23 @@ pub fn load_team(conn: &Connection, id: &str) -> Result<Option<Team>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_team_enum_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_play_style("NoSuchStyle"), PlayStyle::Balanced);
+        assert_eq!(parse_training_focus("NoSuchFocus"), TrainingFocus::Physical);
+        assert_eq!(
+            parse_training_intensity("NoSuchIntensity"),
+            TrainingIntensity::Medium
+        );
+        assert_eq!(
+            parse_training_schedule("NoSuchSchedule"),
+            TrainingSchedule::Balanced
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::team::{Facilities, Sponsorship, SponsorshipBonusCriterion, TeamSeasonRecord};
     use rusqlite::Connection;

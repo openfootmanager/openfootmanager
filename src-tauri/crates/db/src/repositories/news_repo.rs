@@ -173,6 +173,17 @@ fn row_to_news(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<NewsA
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_news_category_no_variant_names_loads_as_an_editorial() {
+        assert_eq!(
+            parse_news_category("NoSuchCategory"),
+            NewsCategory::Editorial
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::news::NewsMatchScore;
     use rusqlite::Connection;

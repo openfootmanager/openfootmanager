@@ -176,6 +176,15 @@ fn row_to_message(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<In
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_message_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_category("NoSuchCategory"), MessageCategory::System);
+        assert_eq!(parse_priority("NoSuchPriority"), MessagePriority::Normal);
+    }
     use crate::game_database::GameDatabase;
     use std::collections::HashMap;
 

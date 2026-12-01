@@ -216,8 +216,6 @@ fn vacate_changed_shirts<P: Borrow<Player>>(
     Ok(())
 }
 
-/// Also reads youth scouting's target position in `game_persistence`, which is written the same
-/// way; one parser, so the two cannot drift apart.
 stored_enum!(Position {
     Goalkeeper => "Goalkeeper",
     Defender => "Defender",
@@ -249,7 +247,8 @@ stored_enum!(SquadRole {
     Youth => "Youth",
 });
 
-/// A name no variant has loads as a midfielder.
+/// A name no variant has loads as a midfielder. Also reads youth scouting's target position in
+/// `game_persistence`, which is written the same way; one parser, so the two cannot drift apart.
 pub(crate) fn parse_position(s: &str) -> Position {
     Position::from_stored(s).unwrap_or(Position::Midfielder)
 }
@@ -478,6 +477,17 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_player_enum_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_position("NoSuchPosition"), Position::Midfielder);
+        assert_eq!(parse_footedness("NoSuchFoot"), Footedness::Right);
+        assert_eq!(parse_squad_role("NoSuchRole"), SquadRole::Senior);
+        assert_eq!(parse_training_focus("NoSuchFocus"), None);
+    }
     use crate::game_database::GameDatabase;
     use domain::player::{
         ActiveLoan, Injury, LoanOffer, LoanOfferStatus, PlayerIssue, PlayerIssueCategory,

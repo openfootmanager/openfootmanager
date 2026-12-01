@@ -357,6 +357,17 @@ pub fn needs_cleanup(conn: &Connection, active_league_id: Option<&str>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_fixture_status_no_variant_names_loads_as_scheduled() {
+        assert_eq!(
+            parse_fixture_status("NoSuchStatus"),
+            FixtureStatus::Scheduled
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::league::{FixtureCompetition, GoalEvent, MatchResult};
     use rusqlite::Connection;

@@ -48,6 +48,17 @@ pub(crate) fn every_fixture_competition() -> [(&'static str, FixtureCompetition)
 mod tests {
     use super::*;
 
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_fixture_competition_no_variant_names_loads_as_a_league_fixture() {
+        assert_eq!(
+            parse_fixture_competition("NoSuchCompetition"),
+            FixtureCompetition::League
+        );
+    }
+
     #[test]
     fn fixture_competitions_are_stored_by_name() {
         crate::stored_text::assert_stored_as(

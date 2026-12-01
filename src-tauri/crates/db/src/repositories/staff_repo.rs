@@ -153,6 +153,15 @@ fn row_to_staff(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Staf
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_staff_enum_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_role("NoSuchRole"), StaffRole::Coach);
+        assert_eq!(parse_specialization("NoSuchSpecialization"), None);
+    }
     use crate::game_database::GameDatabase;
     use rusqlite::Connection;
 
