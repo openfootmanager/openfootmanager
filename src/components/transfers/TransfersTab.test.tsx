@@ -528,7 +528,7 @@ describe("TransfersTab", (): void => {
   it("shows a localized message when a counter-offer expires before submission", async (): Promise<void> => {
     const state = createGameState();
     marketAnswer = answerList("with_offers", state.players);
-    routes.rejectOnce("counter_offer", "Offer not found or not pending");
+    routes.rejectOnce("counter_offer", "be.error.transfers.offerNotPending");
 
     render(
       <TransfersTab
