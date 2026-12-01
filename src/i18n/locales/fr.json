@@ -3160,6 +3160,13 @@
         "loadFailed": "Impossible de charger l'index des sauvegardes.",
         "writeFailed": "Impossible de mettre à jour l'index des sauvegardes."
       },
+      "saveCopy": {
+        "sourceInUse": "La version stable était en train d'enregistrer cette carrière : cette carrière a donc été laissée en place.",
+        "copyFailed": "Cette carrière n'a pas pu être copiée dans le dossier de la version nightly.",
+        "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire.",
+        "busy": "Une autre fenêtre de la version nightly copie déjà ces carrières. Laissez-la terminer.",
+        "answerNotRecorded": "Votre réponse n'a pas pu être enregistrée. Réessayez."
+      },
       "saveManagerUnavailable": "Les données de sauvegarde sont temporairement indisponibles.",
       "report": {
         "bundleFailed": "Le fichier de rapport n'a pas pu être écrit. Vérifiez que vous pouvez écrire dans le dossier choisi.",
@@ -4753,5 +4760,21 @@
     "body": "Votre dernière session s'est terminée par un plantage. Le signaler nous aide à le corriger — vous verrez tout ce qui serait envoyé avant que quoi que ce soit ne quitte votre ordinateur.",
     "report": "Le signaler",
     "notNow": "Pas maintenant"
+  },
+  "stableSaveCopy": {
+    "title": "Récupérer vos carrières de la version stable ?",
+    "body": "Cette version nightly garde ses sauvegardes à part de celles de la version stable : elle démarre donc sans aucune. Elle peut copier ces carrières depuis la version stable pour que vous les poursuiviez ici. Les sauvegardes de la version stable restent exactement où elles sont.",
+    "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. D'ici là, cette proposition peut revenir tant que la version stable a des carrières que cette version peut reprendre.",
+    "copyableHeading": "Carrières à copier",
+    "newerHeading": "Créées par une version plus récente, laissées en place",
+    "unreadableHeading": "Illisibles, laissées en place",
+    "copy": "Copier les carrières",
+    "decline": "Ne pas copier",
+    "copying": "Copie en cours…",
+    "doneTitle": "Copie terminée",
+    "copiedHeading": "Copiées",
+    "failedHeading": "Non copiées",
+    "failedTitle": "Les carrières n'ont pas pu être copiées",
+    "done": "Terminé"
   }
 }

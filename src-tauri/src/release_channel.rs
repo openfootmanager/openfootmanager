@@ -1,0 +1,221 @@
+//! Which release this build is, stable or nightly (#583).
+//!
+//! The channel comes from the identifier the app is running with and from nothing else. The
+//! identifier is what picks the data folder (`app_data_dir()` is the OS data directory joined
+//! with it), so a channel read from anywhere else could disagree with the folder the saves are
+//! actually in. The nightly workflow sets it by passing `tauri.nightly.conf.json` to
+//! `tauri build --config`; `tauri.conf.json` is the stable build, untouched.
+//!
+//! `OFM_CHANNEL` is a different thing: the label the frontend prints after the version number.
+
+/// The stable build's identifier, as `tauri.conf.json` declares it. Its data folder is
+/// `<OS data dir>/<this>`, which is where a nightly looks for saves it can offer to copy.
+pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
+
+/// The nightly build's identifier, as `tauri.nightly.conf.json` declares it.
+pub(crate) const NIGHTLY_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager.nightly";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReleaseChannel {
+    Stable,
+    Nightly,
+}
+
+impl ReleaseChannel {
+    /// Only the exact nightly identifier is the nightly. Anything else, including a fork's own
+    /// identifier, is treated as stable, so nightly-only behaviour never runs by accident.
+    pub(crate) fn from_identifier(identifier: &str) -> Self {
+        if identifier == NIGHTLY_IDENTIFIER {
+            Self::Nightly
+        } else {
+            Self::Stable
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_file(name: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{} must exist: {error}", path.display()));
+        serde_json::from_str(&text)
+            .unwrap_or_else(|error| panic!("{} must be JSON: {error}", path.display()))
+    }
+
+    fn string_field<'a>(config: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+        config.get(key).and_then(serde_json::Value::as_str)
+    }
+
+    /// Given the stable build's config,
+    /// when the copy offer looks for the stable data folder by `STABLE_IDENTIFIER`,
+    /// then that constant is the identifier the stable build really runs with.
+    #[test]
+    fn stable_identifier_matches_the_stable_config() {
+        let stable = config_file("tauri.conf.json");
+
+        assert_eq!(string_field(&stable, "identifier"), Some(STABLE_IDENTIFIER));
+    }
+
+    /// Given the overlay the nightly workflow passes to `tauri build --config`,
+    /// when it is merged over the stable config,
+    /// then the nightly gets its own identifier, so its own data folder.
+    #[test]
+    fn nightly_overlay_gives_the_nightly_its_own_identifier() {
+        let overlay = config_file("tauri.nightly.conf.json");
+
+        assert_eq!(
+            string_field(&overlay, "identifier"),
+            Some(NIGHTLY_IDENTIFIER)
+        );
+        assert_ne!(NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER);
+    }
+
+    /// Given both builds installed on one machine,
+    /// when their installers write the app and its binary,
+    /// then nothing the nightly installs has the stable build's name: a distinct product name
+    /// (app bundle, Windows install folder, desktop entry) and a distinct binary (`/usr/bin`
+    /// in the deb and rpm, which would otherwise collide).
+    #[test]
+    fn nightly_overlay_names_the_app_and_binary_apart_from_stable() {
+        let stable = config_file("tauri.conf.json");
+        let overlay = config_file("tauri.nightly.conf.json");
+
+        assert_eq!(
+            string_field(&overlay, "productName"),
+            Some("Openfoot Manager Nightly")
+        );
+        assert_ne!(
+            string_field(&overlay, "productName"),
+            string_field(&stable, "productName")
+        );
+        // Without `mainBinaryName` the binary is the Cargo package name, the stable build's.
+        assert_eq!(
+            string_field(&overlay, "mainBinaryName"),
+            Some("openfootmanager-nightly")
+        );
+        assert!(string_field(&stable, "mainBinaryName").is_none());
+    }
+
+    /// Given the overlay is a JSON merge patch, which replaces arrays whole,
+    /// when it is merged over the stable config,
+    /// then it changes only the build's names: no window list (one entry would drop every other
+    /// window setting), no icons, no version.
+    #[test]
+    fn nightly_overlay_changes_only_the_names() {
+        let overlay = config_file("tauri.nightly.conf.json");
+        let keys: Vec<&str> = overlay
+            .as_object()
+            .expect("the overlay is a JSON object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+
+        for key in &keys {
+            assert!(
+                ["$schema", "identifier", "productName", "mainBinaryName"].contains(key),
+                "the nightly overlay must not override `{key}`"
+            );
+        }
+    }
+
+    fn workflow(name: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../.github/workflows")
+            .join(name);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{} must exist: {error}", path.display()))
+    }
+
+    const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";
+
+    /// The `args` input of every tauri-action step in a workflow, as tauri-action receives it:
+    /// read as YAML, so a comment on the line is not part of it.
+    fn tauri_action_args(workflow_yaml: &str) -> Vec<String> {
+        let workflow: serde_yaml::Value =
+            serde_yaml::from_str(workflow_yaml).expect("the workflow is YAML");
+        let Some(jobs) = workflow.get("jobs").and_then(serde_yaml::Value::as_mapping) else {
+            return Vec::new();
+        };
+        jobs.values()
+            .filter_map(|job| job.get("steps")?.as_sequence())
+            .flatten()
+            .filter(|step| {
+                step.get("uses")
+                    .and_then(serde_yaml::Value::as_str)
+                    .is_some_and(|uses| uses.starts_with("tauri-apps/tauri-action@"))
+            })
+            .filter_map(|step| step.get("with")?.get("args")?.as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// Given the workflow that publishes nightlies,
+    /// when tauri-action builds them,
+    /// then it passes the overlay, or the nightly would share the stable build's identifier
+    /// and data folder.
+    #[test]
+    fn the_nightly_workflow_builds_with_the_overlay() {
+        let args = tauri_action_args(&workflow("nightly-tauri-action.yml"));
+
+        assert_eq!(args.len(), 1, "{args:?}");
+        assert!(args[0].contains(NIGHTLY_OVERLAY_ARG), "{}", args[0]);
+    }
+
+    /// Given a tauri-action step whose `--config` is only in a YAML comment,
+    /// when its `args` are read,
+    /// then the overlay is not among them: a commented-out flag never reaches tauri-action.
+    #[test]
+    fn a_commented_out_overlay_is_not_passed() {
+        let workflow_yaml = r#"
+jobs:
+  publish:
+    steps:
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f
+        with:
+          args: ${{ matrix.args }} # --config src-tauri/tauri.nightly.conf.json
+"#;
+
+        let args = tauri_action_args(workflow_yaml);
+
+        assert_eq!(args.len(), 1, "{args:?}");
+        assert!(!args[0].contains(NIGHTLY_OVERLAY_ARG), "{}", args[0]);
+    }
+
+    /// Given the workflow that publishes stable releases,
+    /// when tauri-action builds them,
+    /// then it never passes the nightly overlay.
+    #[test]
+    fn the_stable_workflow_builds_without_the_overlay() {
+        let stable = workflow("tauri-action.yml");
+
+        assert!(!stable.contains("tauri.nightly.conf.json"));
+    }
+
+    /// Given the nightly build's identifier,
+    /// when the backend asks which channel it is,
+    /// then it is the nightly.
+    #[test]
+    fn the_nightly_identifier_is_the_nightly_channel() {
+        assert_eq!(
+            ReleaseChannel::from_identifier(NIGHTLY_IDENTIFIER),
+            ReleaseChannel::Nightly
+        );
+    }
+
+    /// Given the stable build's identifier, or any other (a contributor's own build),
+    /// when the backend asks which channel it is,
+    /// then it is stable, so nothing nightly-only (the copy offer) runs by accident.
+    #[test]
+    fn any_other_identifier_is_the_stable_channel() {
+        assert_eq!(
+            ReleaseChannel::from_identifier(STABLE_IDENTIFIER),
+            ReleaseChannel::Stable
+        );
+        assert_eq!(
+            ReleaseChannel::from_identifier("org.example.my-fork"),
+            ReleaseChannel::Stable
+        );
+    }
+}

@@ -183,7 +183,18 @@ jobs:
           # no next run. A draft is invisible until something says every platform finished.
           releaseDraft: true
           prerelease: true
-          args: ${{ matrix.args }}
+          # #583: the nightly is a separate install with its own data folder. The overlay gives it
+          # its own identifier (Tauri's app_data_dir() is the OS data directory joined with the
+          # identifier, so a separate folder for saves, settings, logs and reports), its own product
+          # name and its own binary name, so its installers never overwrite the stable build's.
+          # A save opened in a nightly gains migrations that the stable build then refuses; with
+          # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
+          # while its own save list is empty and the player has not answered: a decline, or a
+          # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
+          # overlay is a JSON merge patch over tauri.conf.json and changes names only: same
+          # icons, same windows, same version.
+          # The path is relative to the repository root, where tauri-action runs `tauri build`.
+          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland (AMD, Intel, rolling distros). The details are
