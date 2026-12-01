@@ -3204,6 +3204,13 @@
         "loadFailed": "Nepodařilo se načíst index uložených pozic.",
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
       },
+      "saveCopy": {
+        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
+        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
+        "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
+        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
+        "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
+      },
       "finance": {
         "boardSupportUnavailable": "Mimořádná podpora představenstva je k dispozici pouze v případě, že jsou peněžní rezervy pod tlakem.",
         "boardSupportAlreadyUsed": "Představenstvo již v této sezóně schválilo mimořádnou podporu.",
@@ -4754,5 +4761,21 @@
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
     "notNow": "Teď ne"
+  },
+  "stableSaveCopy": {
+    "title": "Převést kariéry ze stabilní verze?",
+    "body": "Toto noční sestavení ukládá pozice odděleně od stabilní verze, a proto začíná bez uložených pozic. Může tyto kariéry ze stabilní verze zkopírovat, takže v nich můžete pokračovat tady. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má stabilní verze kariéry, které toto sestavení dokáže převzít.",
+    "copyableHeading": "Kariéry ke zkopírování",
+    "newerHeading": "Vytvořené novější verzí, zůstávají na místě",
+    "unreadableHeading": "Nelze přečíst, zůstávají na místě",
+    "copy": "Zkopírovat kariéry",
+    "decline": "Nekopírovat",
+    "copying": "Kopírování…",
+    "doneTitle": "Kopírování dokončeno",
+    "copiedHeading": "Zkopírováno",
+    "failedHeading": "Nezkopírováno",
+    "failedTitle": "Kariéry se nepodařilo zkopírovat",
+    "done": "Hotovo"
   }
 }

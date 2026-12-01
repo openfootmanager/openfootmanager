@@ -1,0 +1,141 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const crashNotice = vi.fn();
+const dismissCrashNotice = vi.fn();
+const stableSaveCopyOffer = vi.fn();
+const answerStableSaveCopyOffer = vi.fn();
+
+vi.mock("../../services/reportService", () => ({
+  crashNotice: () => crashNotice(),
+  dismissCrashNotice: () => dismissCrashNotice(),
+}));
+vi.mock("../../services/stableSaveCopyService", () => ({
+  stableSaveCopyOffer: () => stableSaveCopyOffer(),
+  answerStableSaveCopyOffer: (copy: boolean) => answerStableSaveCopyOffer(copy),
+}));
+vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+}));
+
+import { StartupPrompts } from "./StartupPrompts";
+
+/** The main menu's part in this: the bug report it opens when the crash prompt asks for one. */
+function MenuWithBugReport() {
+  const [reportingBug, setReportingBug] = useState(false);
+  return (
+    <>
+      <StartupPrompts onReport={() => setReportingBug(true)} suspended={reportingBug} />
+      {reportingBug && (
+        <div role="dialog" aria-label="bug report">
+          <button type="button" onClick={() => setReportingBug(false)}>
+            close bug report
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+const CRASH = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
+const OFFER = {
+  copyable: [
+    {
+      db_filename: "career.db",
+      name: "Treble Season",
+      manager_name: "Ada Lovelace",
+      team_name: "London FC",
+      last_played_at: "2026-11-01T10:00:00Z",
+    },
+  ],
+  newer: [],
+  unreadable: [],
+};
+
+describe("StartupPrompts", () => {
+  beforeEach(() => {
+    crashNotice.mockReset().mockResolvedValue(null);
+    dismissCrashNotice.mockReset().mockResolvedValue(undefined);
+    stableSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
+    answerStableSaveCopyOffer.mockReset();
+  });
+
+  /**
+   * Given a clean last session and stable saves to offer,
+   * when the main menu opens,
+   * then the copy offer appears.
+   */
+  it("shows the copy offer when there is no crash to report", async () => {
+    render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
+  });
+
+  /**
+   * Given a crash to report and stable saves to offer,
+   * when the main menu opens,
+   * then only the crash prompt shows, and the copy offer follows once it is answered: two
+   * dialogs never trap focus at once.
+   */
+  it("asks about the crash first and the saves after", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    await screen.findByRole("dialog", { name: "crashPrompt.title" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(stableSaveCopyOffer).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.notNow" }));
+    });
+
+    expect(await screen.findByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  /**
+   * Given another dialog already open when the crash notice arrives,
+   * when the notice comes back from the backend,
+   * then the crash prompt waits, and appears once that dialog closes.
+   */
+  it("holds the crash prompt while another dialog is open", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    const { rerender } = render(<StartupPrompts onReport={vi.fn()} suspended />);
+    await act(async () => {});
+
+    expect(crashNotice).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "crashPrompt.title" })).toBeVisible();
+  });
+
+  /**
+   * Given a crash to report and stable saves to offer,
+   * when the player chooses to report the crash, so the bug report opens,
+   * then the copy offer waits until the bug report is closed, and only then appears.
+   */
+  it("holds the copy offer while the bug report is open", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    render(<MenuWithBugReport />);
+    await screen.findByRole("dialog", { name: "crashPrompt.title" });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
+    });
+    await act(async () => {});
+
+    expect(screen.getByRole("dialog", { name: "bug report" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "stableSaveCopy.title" })).toBeNull();
+    expect(stableSaveCopyOffer).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "close bug report" }));
+
+    expect(await screen.findByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+});

@@ -3161,6 +3161,13 @@
         "loadFailed": "加载存档索引失败。",
         "writeFailed": "更新存档索引失败。"
       },
+      "saveCopy": {
+        "sourceInUse": "稳定版当时正在保存这个生涯，因此这个生涯存档被保留在原处。",
+        "copyFailed": "无法将这个生涯复制到每夜版的文件夹。",
+        "unreadable": "这个文件不是游戏能读取的存档。",
+        "busy": "每夜版的另一个窗口正在复制这些生涯，请让它在那里完成。",
+        "answerNotRecorded": "无法保存你的回答，请重试。"
+      },
       "saveManagerUnavailable": "存档数据暂时不可用。",
       "report": {
         "bundleFailed": "无法写入报告文件。请检查你是否有权写入所选文件夹。",
@@ -4754,5 +4761,21 @@
     "body": "你上次游戏时发生了崩溃。报告它能帮助我们修复问题 —— 在任何内容离开你的电脑之前，你都会看到将要发送的全部内容。",
     "report": "报告",
     "notNow": "以后再说"
+  },
+  "stableSaveCopy": {
+    "title": "要从稳定版导入你的生涯存档吗？",
+    "body": "每夜版的存档与稳定版分开保存，所以一开始没有任何存档。它可以从稳定版复制这些生涯，让你在这里继续。稳定版自己的存档会原样留在原处。",
+    "onceOnly": "如果你拒绝，或者已有生涯复制成功，就不会再问你。在此之前，只要稳定版里还有本版本能接收的生涯，这个提议就可能再次出现。",
+    "copyableHeading": "将要复制的生涯",
+    "newerHeading": "由更新的版本创建，保留在原处",
+    "unreadableHeading": "无法读取，保留在原处",
+    "copy": "复制生涯",
+    "decline": "不复制",
+    "copying": "正在复制…",
+    "doneTitle": "复制完成",
+    "copiedHeading": "已复制",
+    "failedHeading": "未复制",
+    "failedTitle": "无法复制这些生涯",
+    "done": "完成"
   }
 }

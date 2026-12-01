@@ -3204,6 +3204,13 @@
         "loadFailed": "Kayıt dizini yüklenemedi.",
         "writeFailed": "Kayıt dizini güncellenemedi."
       },
+      "saveCopy": {
+        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
+        "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
+        "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
+        "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
+      },
       "finance": {
         "boardSupportUnavailable": "Acil yönetim desteği yalnızca nakit rezervleri baskı altındayken kullanılabilir.",
         "boardSupportAlreadyUsed": "Yönetim bu sezon zaten acil destek onayladı.",
@@ -4754,5 +4761,21 @@
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
     "notNow": "Şimdi değil"
+  },
+  "stableSaveCopy": {
+    "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",
+    "body": "Bu nightly sürümü kayıtlarını kararlı sürümünkilerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, kararlı sürümde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
+    "copyableHeading": "Kopyalanacak kariyerler",
+    "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
+    "unreadableHeading": "Okunamadı, yerinde bırakıldı",
+    "copy": "Kariyerleri kopyala",
+    "decline": "Hayır, kopyalama",
+    "copying": "Kopyalanıyor…",
+    "doneTitle": "Kopyalama tamamlandı",
+    "copiedHeading": "Kopyalandı",
+    "failedHeading": "Kopyalanmadı",
+    "failedTitle": "Kariyerler kopyalanamadı",
+    "done": "Tamam"
   }
 }
