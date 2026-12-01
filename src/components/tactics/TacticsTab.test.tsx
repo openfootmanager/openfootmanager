@@ -71,6 +71,21 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 const mockedInvoke = vi.mocked(invoke);
 
+/** A 4-4-2's slots, as the backend lists them: the only positions its lineup can name for one. */
+const FOUR_FOUR_TWO_SLOTS = [
+  "Goalkeeper",
+  "LeftBack",
+  "CenterBack",
+  "CenterBack",
+  "RightBack",
+  "LeftMidfielder",
+  "CentralMidfielder",
+  "CentralMidfielder",
+  "RightMidfielder",
+  "Striker",
+  "Striker",
+];
+
 describe("TacticsTab", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -677,12 +692,13 @@ describe("TacticsTab", () => {
       if (command === "get_tactics_lineup") {
         return {
           formation: "4-4-2",
-          eleven: eleven.map((player_id) => ({
-            position: player_id === "m4" ? "RightMidfielder" : "CentralMidfielder",
+          eleven: eleven.map((player_id, slot) => ({
+            position: FOUR_FOUR_TWO_SLOTS[slot],
             player_id,
             role: "Standard",
             familiarity: player_id === "m4" ? "out_of_position" : "natural",
           })),
+          slot_positions: FOUR_FOUR_TWO_SLOTS,
           substitutes: [],
           reserves: [],
         };
