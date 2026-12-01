@@ -326,7 +326,8 @@ pub fn configure_graphics(headless: bool) {
         // Saturating is defence in depth rather than a live fix: any count at or above
         // ESCALATE_AFTER resolves to the fallback, which is not tracked, so only 0 and 1 can
         // reach here today. It costs nothing and survives someone raising the threshold.
-        let _ = PENDING.set(format_state(env.consecutive_failures.saturating_add(1)));
+        // `configure_graphics` runs once per process; if it ever ran twice the first record wins.
+        PENDING.get_or_init(|| format_state(env.consecutive_failures.saturating_add(1)));
     }
 }
 
@@ -350,7 +351,7 @@ pub fn record_startup_attempt() {
         let _ = std::fs::create_dir_all(parent);
     }
     if std::fs::write(&path, contents).is_ok() {
-        let _ = WROTE.set(contents.clone());
+        WROTE.get_or_init(|| contents.clone());
     }
 }
 

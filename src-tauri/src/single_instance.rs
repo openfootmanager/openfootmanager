@@ -119,27 +119,39 @@ fn single_instance_plugin<R: Runtime>() -> TauriPlugin<R> {
     })
 }
 
-/// Under test the plugin is a stand-in that counts its setups on the building thread, so a test
-/// can see through [`guard_launch`] whether a launch registered one, without a session bus.
+/// Under test the plugin is a stand-in that notes its setup in the building thread's log, so a
+/// test can see through [`guard_launch`] whether a launch registered one, and in what order,
+/// without a session bus.
 #[cfg(test)]
 fn single_instance_plugin<R: Runtime>() -> TauriPlugin<R> {
-    tauri::plugin::Builder::new("single-instance")
-        .setup(|_app, _api| {
-            tests::SETUPS.with(|setups| setups.set(setups.get() + 1));
-            Ok(())
-        })
-        .build()
+    tests::logging_plugin("single-instance")
 }
 
-/// The builder with the single-instance guard registered, when this launch is guarded. Call it on
-/// the bare builder: the plugin must be the first one registered. A second launch exits at once and
-/// the running window comes forward; its arguments and working directory are not logged, because
-/// they are paths on the player's machine.
-pub(crate) fn guard<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    guard_launch(builder, std::env::args().skip(1))
+/// The builder every launch starts from, with its first two plugins: the single-instance guard,
+/// when this launch is guarded, and then the one that records the graphics startup attempt. Call it
+/// on the bare builder: the guard must be the first plugin registered, to see a second launch before
+/// anything else starts, and the second launch (which exits in the guard's setup) must never reach
+/// the record. A second launch exits at once and the running window comes forward; its arguments
+/// and working directory are not logged, because they are paths on the player's machine.
+pub(crate) fn guarded_builder<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    with_startup_plugins(
+        builder,
+        std::env::args().skip(1),
+        crate::platform::startup_attempt_plugin(),
+    )
 }
 
-/// [`guard`] for a launch with the given arguments (the program name left out): the decision, made
+/// [`guarded_builder`] for a launch with the given arguments (the program name left out) and the
+/// plugin that records the startup attempt given, so that a test can see their order.
+fn with_startup_plugins<R: Runtime>(
+    builder: tauri::Builder<R>,
+    args: impl IntoIterator<Item = String>,
+    startup_attempt: TauriPlugin<R>,
+) -> tauri::Builder<R> {
+    guard_launch(builder, args).plugin(startup_attempt)
+}
+
+/// The single-instance registration for a launch with the given arguments: the decision, made
 /// from what the launch asked for and what the machine can take, and the registration it leads to.
 fn guard_launch<R: Runtime>(
     builder: tauri::Builder<R>,
@@ -400,39 +412,88 @@ mod tests {
     }
 
     thread_local! {
-        /// How many times the stand-in plugin was set up on this thread. See `single_instance_plugin`.
-        pub(super) static SETUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        /// The plugins set up on this thread, in order. Mock apps are built and set up on the
+        /// calling thread, so a parallel test never sees another's entries.
+        static LOG: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
-    /// How many single-instance plugins `guard_launch` registers for a launch with these arguments,
-    /// counted by building a mock app.
-    fn plugins_registered_for(args: &[&str]) -> usize {
-        SETUPS.with(|setups| setups.set(0));
-        guard_launch(
+    /// A plugin that notes its setup in [`LOG`]; also the stand-in for the real single-instance one.
+    pub(super) fn logging_plugin<R: Runtime>(name: &'static str) -> TauriPlugin<R> {
+        tauri::plugin::Builder::new(name)
+            .setup(move |_app, _api| {
+                LOG.with(|log| log.borrow_mut().push(name));
+                Ok(())
+            })
+            .build()
+    }
+
+    /// A launch with a session bus the plugin can use: a made-up unix address, which zbus accepts
+    /// without connecting.
+    fn with_usable_session<T>(check: impl FnOnce() -> T) -> T {
+        #[cfg(target_os = "linux")]
+        {
+            with_session_env(Some("unix:path=/tmp/ofm-single-instance-test"), None, check)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            check()
+        }
+    }
+
+    /// The plugins `with_startup_plugins` sets up for a launch with these arguments, in order, with
+    /// a plugin standing for the startup record and another registered after them.
+    fn startup_setup_order(args: &[&str]) -> Vec<&'static str> {
+        LOG.with(|log| log.borrow_mut().clear());
+        with_startup_plugins(
             tauri::test::mock_builder(),
             args.iter().map(|arg| (*arg).to_owned()),
+            logging_plugin("startup-attempt"),
         )
+        .plugin(logging_plugin("opener"))
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .expect("a mock app");
-        SETUPS.with(std::cell::Cell::get)
+        LOG.with(|log| log.borrow().clone())
     }
 
-    /// Given a launch with a session bus the plugin can use (a made-up unix address, which zbus
-    ///       accepts without connecting)
+    /// How many single-instance plugins a launch with these arguments registers.
+    fn plugins_registered_for(args: &[&str]) -> usize {
+        startup_setup_order(args)
+            .into_iter()
+            .filter(|name| *name == "single-instance")
+            .count()
+    }
+
+    /// Given a launch with a session bus the plugin can use
     /// When the guard decides for a launch that asks for no MCP server
     /// Then the single-instance plugin is registered: the decision turns the guard on.
     #[test]
     fn a_game_window_launch_registers_the_single_instance_plugin() {
-        #[cfg(target_os = "linux")]
-        let registered = with_session_env(
-            Some("unix:path=/tmp/ofm-single-instance-test"),
-            None,
-            || plugins_registered_for(&[]),
-        );
-        #[cfg(not(target_os = "linux"))]
-        let registered = plugins_registered_for(&[]);
+        assert_eq!(with_usable_session(|| plugins_registered_for(&[])), 1);
+    }
 
-        assert_eq!(registered, 1);
+    /// Given a launch with a session bus the plugin can use
+    /// When the plugins are set up
+    /// Then the guard comes first, the startup record second and any later plugin after them: a
+    ///      second launch exits in the guard's setup, so it never reaches the record, and the guard
+    ///      sees it before anything else starts.
+    #[test]
+    fn the_guard_is_set_up_before_the_startup_record_and_both_before_the_rest() {
+        assert_eq!(
+            with_usable_session(|| startup_setup_order(&[])),
+            vec!["single-instance", "startup-attempt", "opener"]
+        );
+    }
+
+    /// Given a launch that asks for the MCP server, which the guard leaves out
+    /// When the plugins are set up
+    /// Then the startup record is still the first plugin: an agent instance is not a duplicate.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn an_mcp_launch_still_records_its_startup_first() {
+        assert_eq!(
+            with_usable_session(|| startup_setup_order(&["--mcp-port", "3001"])),
+            vec!["startup-attempt", "opener"]
+        );
     }
 
     /// Given the same machine
@@ -441,68 +502,27 @@ mod tests {
     #[cfg(feature = "mcp")]
     #[test]
     fn an_mcp_launch_registers_no_single_instance_plugin() {
-        #[cfg(target_os = "linux")]
-        let registered = with_session_env(
-            Some("unix:path=/tmp/ofm-single-instance-test"),
-            None,
-            || plugins_registered_for(&["--mcp-port", "3001"]),
-        );
-        #[cfg(not(target_os = "linux"))]
-        let registered = plugins_registered_for(&["--mcp-port", "3001"]);
+        let registered = with_usable_session(|| plugins_registered_for(&["--mcp-port", "3001"]));
 
         assert_eq!(registered, 0);
     }
 
-    /// Given the builder in `lib.rs`
-    /// When the plugins after the guard are read in order
-    /// Then the first one records the graphics startup attempt, so a launch the guard stops (a
-    ///      second launch) has recorded nothing, and every launch the guard lets through has
-    ///      recorded before any other plugin, and before the webview exists.
+    /// Given `run()` in `lib.rs`
+    /// When its builder statement is read
+    /// Then it starts from `guarded_builder` on the bare builder, which is what the order tests
+    ///      above pin: no plugin can be registered before the guard.
     #[test]
-    fn the_startup_attempt_is_recorded_by_the_plugin_right_after_the_guard() {
-        let source = include_str!("lib.rs");
-        let builder = source
+    fn run_starts_its_builder_from_the_guarded_builder() {
+        let builder: String = include_str!("lib.rs")
             .split("let result = ")
             .nth(1)
-            .expect("the builder statement in run()");
-        let first_plugin: String = builder
-            .split(".plugin(")
-            .nth(1)
-            .expect("the first plugin")
+            .expect("the builder statement in run()")
             .split_whitespace()
             .collect();
 
         assert!(
-            first_plugin.starts_with("platform::startup_attempt_plugin()"),
-            "the first plugin after the guard is: {first_plugin:.60}"
-        );
-    }
-
-    /// Given the builder in `lib.rs`
-    /// When the text before its first plugin is read
-    /// Then the single-instance guard wraps the bare builder, so it is the first plugin registered
-    ///      (the plugin must be: it has to see the second launch before anything else starts).
-    #[test]
-    fn the_single_instance_guard_is_registered_before_every_other_plugin() {
-        let source = include_str!("lib.rs");
-        let builder = source
-            .split("let result = ")
-            .nth(1)
-            .expect("the builder statement in run()");
-        let before_first_plugin: String = builder
-            .split(".plugin(")
-            .next()
-            .expect("text before the first plugin")
-            .split_whitespace()
-            .collect();
-
-        assert!(
-            before_first_plugin.starts_with("single_instance::guard(tauri::Builder::default())"),
-            "the builder starts with: {before_first_plugin}"
-        );
-        assert!(
-            builder.contains(".plugin("),
-            "the other plugins are registered after the guard"
+            builder.starts_with("single_instance::guarded_builder(tauri::Builder::default())"),
+            "the builder statement starts with: {builder:.80}"
         );
     }
 }

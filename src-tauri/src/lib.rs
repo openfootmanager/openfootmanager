@@ -46,11 +46,10 @@ pub fn run() {
     let state_manager = Arc::new(StateManager::new());
 
     // The single-instance guard goes first, as the plugin requires: a second launch has to be
-    // seen, and handed to the running window, before anything else starts. See `single_instance`.
-    let result = single_instance::guard(tauri::Builder::default())
-        // Straight after the guard, so a second launch (ended by the guard) records no graphics
-        // startup attempt, and before the windows exist. See `platform::startup_attempt_plugin`.
-        .plugin(platform::startup_attempt_plugin())
+    // seen, and handed to the running window, before anything else starts. The graphics startup
+    // attempt is recorded right after it, so a second launch records nothing. See
+    // `single_instance::guarded_builder`.
+    let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
