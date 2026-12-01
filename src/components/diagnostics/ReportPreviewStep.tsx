@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { DiagnosticsReport, UploadFailureKind } from "../../services/reportService";
 import { CheckboxRow } from "./CheckboxRow";
 import { PreviewRow } from "./PreviewRow";
-import { formatAppVersion } from "../../lib/appVersion";
-import { describeMachine, formatBytes } from "./ReportBugModal.helpers";
+import { describeBuild, describeMachine, formatBytes } from "./ReportBugModal.helpers";
 
 interface ReportPreviewStepProps {
   diagnostics: DiagnosticsReport | null;
@@ -59,7 +58,7 @@ export function ReportPreviewStep({
       <PreviewRow
         icon={<Package className="w-4 h-4" />}
         name={t("reportBug.itemSetup")}
-        detail={[formatAppVersion(), describeMachine(diagnostics), careerLine]
+        detail={[describeBuild(diagnostics), describeMachine(diagnostics), careerLine]
           .filter((part) => part !== "")
           .join(" · ")}
       />
