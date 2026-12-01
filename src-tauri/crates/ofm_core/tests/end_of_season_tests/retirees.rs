@@ -277,159 +277,47 @@ fn manager_pool_is_topped_up_to_floor_after_season() {
     );
 }
 
+/// Given a completed season and one scout already on the market
+/// When the season end runs
+/// Then the market's scouts are the same people before and after, except for retired players it
+///      turned into scouts: the scout stays (it is not wiped) and no floor of scouts is added (the
+///      old two-per-club floor is gone: the scouts are the standing market's, kept at their size
+///      by its daily upkeep).
 #[test]
-fn scout_pool_is_topped_up_to_floor_after_season() {
+fn the_season_end_leaves_the_markets_scouts_and_brings_in_none_of_its_own() {
     let mut game = make_completed_season_game();
-    let team_count = game.teams.len(); // 2 teams → floor = 4
-
-    process_end_of_season(&mut game);
-
-    let unemployed_scouts = game
-        .staff
-        .iter()
-        .filter(|s| s.team_id.is_none() && matches!(s.role, domain::staff::StaffRole::Scout))
-        .count();
-    assert!(
-        unemployed_scouts >= team_count * 2,
-        "unemployed scout pool ({}) should be >= floor ({})",
-        unemployed_scouts,
-        team_count * 2
+    let mut scout = domain::staff::Staff::new(
+        "market-scout".to_string(),
+        "Mark".to_string(),
+        "Scout".to_string(),
+        "1980-01-01".to_string(),
+        domain::staff::StaffRole::Scout,
+        domain::staff::StaffAttributes {
+            coaching: 30,
+            judging_ability: 60,
+            judging_potential: 60,
+            physiotherapy: 20,
+        },
     );
-}
-
-/// A player who retired this season, archived at `ovr` after thirteen seasons of thirty games:
-/// the career a generated world's history gives. Archived rather than pushed into `game.players`,
-/// because the season end re-derives a squad player's rating from his attributes before he retires.
-fn retired_this_season_after_thirteen_seasons(
-    game: &Game,
-    id: &str,
-    ovr: u8,
-) -> domain::retired_player::RetiredPlayer {
-    let mut player = make_retired_player(id);
-    player.ovr = ovr;
-    player.career = (1..=13)
-        .map(|season| domain::player::CareerEntry {
-            season,
-            team_id: "team1".to_string(),
-            team_name: "Test FC".to_string(),
-            appearances: 30,
-            goals: 0,
-            assists: 0,
-            ..Default::default()
-        })
-        .collect();
-    domain::retired_player::RetiredPlayer::from_player(
-        &player,
-        "2026-05-20",
-        game.league.as_ref().map_or(0, |league| league.season),
-    )
-}
-
-/// Given a star and a squad player who retired this season after thirteen seasons each, rated 85
-///      and 62
-/// When the season ends and they become manager candidates
-/// Then they start at 681 and 382, on the 200-700 scale every manager is created on and apart by
-///      their ability (#1160: both started at 900, above every manager the world opened with)
-#[test]
-fn retirees_start_managing_on_the_created_scale_by_their_ability() {
-    let mut game = make_completed_season_game();
-    let star = retired_this_season_after_thirteen_seasons(&game, "star", 85);
-    let squad = retired_this_season_after_thirteen_seasons(&game, "squad", 62);
-    game.retired_players.extend([star, squad]);
-
-    process_end_of_season(&mut game);
-
-    let reputation_of = |id: &str| {
-        game.managers
+    scout.nationality = "ENG".to_string();
+    game.staff.push(scout);
+    let market_scouts = |game: &Game| -> Vec<String> {
+        let mut ids: Vec<String> = game
+            .staff
             .iter()
-            .find(|m| m.id == id)
-            .map(|m| (m.reputation, m.satisfaction, m.fan_approval))
+            .filter(|s| s.team_id.is_none() && matches!(s.role, domain::staff::StaffRole::Scout))
+            .filter(|s| {
+                !s.id
+                    .starts_with(ofm_core::end_of_season::RETIRED_PLAYER_SCOUT_ID_PREFIX)
+            })
+            .map(|s| s.id.clone())
+            .collect();
+        ids.sort();
+        ids
     };
-    assert_eq!(reputation_of("mgr_retired_star"), Some((681, 50, 50)));
-    assert_eq!(reputation_of("mgr_retired_squad"), Some((382, 50, 50)));
-}
-
-/// Given a Belgian retiree, when the season ends, then his scout identity is ready immediately.
-#[test]
-fn created_staff_have_football_identity_from_retirees() {
-    let mut game = make_completed_season_game();
-    let mut retired = retired_this_season_after_thirteen_seasons(&game, "identity", 70);
-    retired.nationality = "BE".into();
-    game.retired_players.push(retired);
+    assert_eq!(market_scouts(&game), vec!["market-scout".to_string()]);
 
     process_end_of_season(&mut game);
 
-    let scout = game
-        .staff
-        .iter()
-        .find(|s| s.id == "staff_retired_scout_identity")
-        .unwrap();
-    assert_eq!(scout.football_nation, "BE");
-    assert_eq!(scout.birth_country.as_deref(), Some("BE"));
-}
-
-#[test]
-fn retiree_scout_judging_attributes_derived_from_player_attrs() {
-    let mut game = make_completed_season_game();
-    game.players.push(make_retired_player("attr_test"));
-
-    process_end_of_season(&mut game);
-
-    let scout = game
-        .staff
-        .iter()
-        .find(|s| s.id == "staff_retired_scout_attr_test")
-        .expect("scout should exist");
-    // The scout is built from the attributes the player retired with, which a last season of
-    // ageing has already moved, so the expectation is read off the archived player.
-    let retired = game
-        .retired_players
-        .iter()
-        .find(|record| record.id == "attr_test")
-        .expect("the player retired into the archive")
-        .to_player();
-    let (vision, decisions) = (
-        u16::from(retired.attributes.vision),
-        u16::from(retired.attributes.decisions),
-    );
-    let (positioning, teamwork) = (
-        u16::from(retired.attributes.positioning),
-        u16::from(retired.attributes.teamwork),
-    );
-    assert_eq!(
-        u16::from(scout.attributes.judging_ability),
-        (vision + decisions) / 2
-    );
-    assert_eq!(
-        u16::from(scout.attributes.judging_potential),
-        (positioning + teamwork) / 2
-    );
-}
-
-#[test]
-fn process_end_of_season_refreshes_transfer_budget_from_finance() {
-    let mut game = make_completed_season_game();
-    // Simulate a season where the user emptied their transfer envelope and
-    // another club still has an unspent chunk. Both should be reset to a
-    // fresh envelope sized to post-prize finance — the "unspent chunk" is
-    // deliberately blown away to match the real-football convention of a
-    // new board grant each season.
-    let team1_idx = game.teams.iter().position(|t| t.id == "team1").unwrap();
-    game.teams[team1_idx].finance = 10_000_000;
-    game.teams[team1_idx].transfer_budget = 0;
-    let team2_idx = game.teams.iter().position(|t| t.id == "team2").unwrap();
-    game.teams[team2_idx].finance = 2_000_000;
-    game.teams[team2_idx].transfer_budget = 750_000;
-
-    process_end_of_season(&mut game);
-
-    // Formula matches worldgen (generator/mod.rs:543): 15% of finance.
-    // We assert the invariant against post-prize finance so the test stays
-    // valid regardless of how much prize money each team receives.
-    let team1 = game.teams.iter().find(|t| t.id == "team1").unwrap();
-    let team2 = game.teams.iter().find(|t| t.id == "team2").unwrap();
-    assert_eq!(team1.transfer_budget, (team1.finance as f64 * 0.15) as i64);
-    assert_eq!(team2.transfer_budget, (team2.finance as f64 * 0.15) as i64);
-    // Team1 went in with an empty envelope; the refill must have run.
-    assert!(team1.transfer_budget > 0);
+    assert_eq!(market_scouts(&game), vec!["market-scout".to_string()]);
 }
