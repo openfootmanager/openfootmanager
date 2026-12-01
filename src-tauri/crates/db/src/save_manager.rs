@@ -2633,6 +2633,34 @@ mod tests {
         assert_eq!(loaded.players[0].birth_country, None);
     }
 
+    /// Given a save whose club holds a legacy bucket for slot 6 next to a real move of slot 7 to
+    ///       defensive midfield (written in the days a bucket could be)
+    /// When it is loaded
+    /// Then the club's moves hold the real move only, and the save is written back so.
+    #[test]
+    fn test_load_game_drops_the_slot_moves_no_slot_can_play() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        game.teams[0].formation = "4-4-2".to_string();
+        let mut stored = ofm_core::player_rating::formation_slots("4-4-2");
+        stored[6] = domain::player::Position::Midfielder;
+        stored[7] = domain::player::Position::DefensiveMidfielder;
+        game.teams[0].slot_positions = stored;
+        let save_id = sm.create_save(&game, "Legacy Slot Moves").unwrap();
+        let mut expected = ofm_core::player_rating::formation_slots("4-4-2");
+        expected[7] = domain::player::Position::DefensiveMidfielder;
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(loaded.teams[0].slot_positions, expected);
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        let db = GameDatabase::open(&db_path).unwrap();
+        let persisted = GamePersistenceReader::read_game(&db).unwrap();
+        assert_eq!(persisted.teams[0].slot_positions, expected);
+    }
+
     #[test]
     fn test_load_game_seeds_ai_loan_market_when_upgrading_format_v3_save() {
         let dir = tempfile::tempdir().unwrap();

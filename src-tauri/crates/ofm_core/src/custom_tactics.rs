@@ -888,6 +888,33 @@ mod whole_tactic_tests {
         );
     }
 
+    /// Given a club holding (from an old save) a legacy bucket for slot 6 next to a real move of
+    ///       slot 7 to defensive midfield
+    /// When its tactic is saved
+    /// Then the saved moves hold the real move only: the bucket is the formation's own position.
+    #[test]
+    fn a_saved_tactic_does_not_hold_a_legacy_bucket() {
+        let mut game = game();
+        set_up(&mut game);
+        let mut stored = crate::player_rating::formation_slots("4-4-2");
+        stored[6] = domain::player::Position::Midfielder;
+        stored[7] = domain::player::Position::DefensiveMidfielder;
+        team(&mut game).slot_positions = stored;
+
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+
+        let mut expected = crate::player_rating::formation_slots("4-4-2");
+        expected[7] = domain::player::Position::DefensiveMidfielder;
+        assert_eq!(
+            game.custom_tactics[0]
+                .contents
+                .as_ref()
+                .unwrap()
+                .slot_positions,
+            expected
+        );
+    }
+
     /// A 4-4-2 with the centre-midfield slot 6 moved to defensive midfield.
     fn moved_slot_six() -> Vec<domain::player::Position> {
         let mut slots = crate::player_rating::formation_slots("4-4-2");

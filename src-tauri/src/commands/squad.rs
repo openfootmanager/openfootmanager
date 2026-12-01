@@ -1732,6 +1732,32 @@ mod tests {
         assert!(game.teams[0].slot_positions.is_empty());
     }
 
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take its line's legacy bucket ("Defender", "Midfielder", "Forward")
+    /// Then each is refused as not a position (the screen offers granular ones only) and nothing is
+    ///      moved.
+    #[test]
+    fn a_slot_move_to_a_legacy_bucket_is_refused_as_not_a_position() {
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].formation = "4-4-2".to_string();
+
+        for (slot, bucket) in [(1, "Defender"), (6, "Midfielder"), (9, "Forward")] {
+            let refused = super::apply_slot_position(
+                &mut game,
+                slot,
+                bucket,
+                &super::RoleJudged::AtTheSavedSlot,
+            );
+
+            assert_eq!(
+                refused,
+                Err("be.error.slotPositionUnknown".to_string()),
+                "{bucket}"
+            );
+        }
+        assert!(game.teams[0].slot_positions.is_empty());
+    }
+
     /// Given a defensive-midfield role (an anchor man) assigned to the starter of a slot the manager
     ///       moved from central to defensive midfield
     /// When the roles are reconciled with the same eleven (as a save of an unchanged XI does)
