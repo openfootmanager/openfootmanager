@@ -85,6 +85,9 @@ export function useActiveSavedTacticDiffers(
     team?.play_style,
     team?.tactics_phase,
     team?.starting_xi_ids,
+    // A slot moved within its line differs from the saved tactic (the backend folds it into the
+    // formation), whatever else stays.
+    team?.slot_positions,
     team?.player_roles,
     team?.match_roles,
   ]);
