@@ -17,8 +17,15 @@ const mockedInvoke = vi.mocked(invoke);
 const lineup: TacticsLineup = {
   formation: "4-4-2",
   eleven: [
-    { position: "Goalkeeper", player_id: "gk", role: "SweeperKeeper", familiarity: "natural" },
+    {
+      position: "Goalkeeper",
+      player_id: "gk",
+      role: "SweeperKeeper",
+      familiarity: "natural",
+      can_become: ["Goalkeeper"],
+    },
   ],
+  slot_positions: ["Goalkeeper"],
   substitutes: ["sub"],
   reserves: ["hurt"],
 };
@@ -111,6 +118,8 @@ describe("tacticsLineupRevision", () => {
       tacticsLineupRevision(1, team, squad, "2031-08-02"),
       tacticsLineupRevision(1, { ...team, formation: "4-3-3" }, squad, "2031-08-01"),
       tacticsLineupRevision(2, team, squad, "2031-08-01"),
+      // A slot the manager moved within its line changes who stands where.
+      tacticsLineupRevision(1, { ...team, slot_positions: ["Goalkeeper"] }, squad, "2031-08-01"),
       tacticsLineupRevision(
         1,
         team,
@@ -126,6 +135,16 @@ describe("tacticsLineupRevision", () => {
     ];
 
     for (const revision of changed) expect(revision).not.toBe(base);
+    // The backend's own eligibility flag is not read: a screen holding the squad as `get_squad`
+    // answered it and one holding the game's players ask for the same revision.
+    expect(
+      tacticsLineupRevision(
+        1,
+        team,
+        [player("gk", { match_day_eligible: true }), player("sub")],
+        "2031-08-01",
+      ),
+    ).toBe(base);
     expect(tacticsLineupRevision(1, team, squad, "2031-08-01")).toBe(base);
     expect(tacticsLineupRevision(1, null, squad, "2031-08-01")).toBe("");
   });

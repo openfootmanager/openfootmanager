@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { usePositionTable } from "../../hooks/usePositionGroups";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { ChevronDown, Repeat, RotateCcw, TimerOff, Trash2, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -82,7 +83,12 @@ export default function PlayerProfileActionsMenu({
     gameState.clock?.current_date ?? "",
     gameState,
   );
-  const lineupReady = positionTable.loaded && squadAnswered;
+  // The club's slots as the backend has them: the one lineup every screen shares.
+  const lineupAnswer = useClubLineup(gameState);
+  const backendLineup = lineupAnswer.lineup;
+  // A lineup change is worked out from the club's slots, so it waits for the backend's lineup too:
+  // the formation's own positions would put a player into an unmoved slot.
+  const lineupReady = positionTable.loaded && squadAnswered && lineupAnswer.loaded;
   const menuRef = useRef<ContextMenuHandle>(null);
   const [mutationPending, setMutationPending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -127,6 +133,8 @@ export default function PlayerProfileActionsMenu({
       managerTeam.starting_xi_ids ?? [],
       formation,
       positionTable,
+      undefined,
+      backendLineup,
     );
     const inXI = startingXiIds.includes(player.id);
     const playersById = new Map(available.map((candidate) => [candidate.id, candidate]));
@@ -157,6 +165,8 @@ export default function PlayerProfileActionsMenu({
                   formation,
                   player.id,
                   positionTable,
+                  undefined,
+                  backendLineup,
                 ),
               ),
           }
@@ -172,6 +182,8 @@ export default function PlayerProfileActionsMenu({
                   formation,
                   player.id,
                   positionTable,
+                  undefined,
+                  backendLineup,
                 ),
               ),
           },

@@ -13,7 +13,9 @@ use ts_rs::TS;
 
 use crate::game::Game;
 use crate::match_day_eligibility::club_players;
-use crate::player_rating::{Familiarity, familiarity, team_slots_for};
+use crate::player_rating::{
+    Familiarity, familiarity, formation_slots, positions_of_line, team_slots_for,
+};
 use crate::turn::squad::{effective_role, match_day_selection};
 
 const NO_TEAM_ERROR: &str = "be.error.noTeamAssigned";
@@ -29,14 +31,22 @@ pub struct LineupSlot {
     pub role: PlayerRole,
     /// How he stands at the slot: natural, can play, or out of position.
     pub familiarity: Familiarity,
+    /// The positions the slot may take: those of its own line, the slot's current one included. The
+    /// one list a screen offers a manager moving the slot, so no screen holds the line rule itself.
+    pub can_become: Vec<Position>,
 }
 
 /// The manager's club's side for its next match.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct TacticsLineup {
     pub formation: String,
-    /// The eleven the match would field, slot by slot in the formation's order.
+    /// The eleven the match would field, slot by slot in the formation's order. Short when the club
+    /// has fewer than eleven players: only the slots it has a player for.
     pub eleven: Vec<LineupSlot>,
+    /// The position of every slot of the formation, in its order, a vacant slot included and a moved
+    /// one as the manager moved it: the one list the screens read a slot's position from, so a slot
+    /// no player stands in still shows where the manager put it.
+    pub slot_positions: Vec<Position>,
     /// The bench as the match builds it: every other player available, best first.
     pub substitutes: Vec<String>,
     /// Everyone else at the club (injured, or a youth not called up), in squad order.
@@ -54,16 +64,21 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
         .ok_or(MANAGED_TEAM_NOT_FOUND_ERROR)?;
     let club = club_players(&game.players, team_id);
     let selection = match_day_selection(game, team_id, &club, None);
+    // The club's slots (a moved one as the manager moved it), and what each may become: its own
+    // line's positions, taken from the formation's own slot so a move does not change the list.
+    let own = formation_slots(&selection.formation);
     let positions = team_slots_for(Some(team), &selection.formation);
     let eleven: Vec<LineupSlot> = selection
         .eleven
         .iter()
         .zip(&positions)
-        .map(|(player, position)| LineupSlot {
+        .zip(&own)
+        .map(|((player, position), own_slot)| LineupSlot {
             position: position.clone(),
             player_id: player.id.clone(),
             role: effective_role(Some(&team.player_roles), player, position),
             familiarity: familiarity(player, position),
+            can_become: positions_of_line(own_slot),
         })
         .collect();
     let substitutes: Vec<String> = selection.bench.iter().map(|p| p.id.clone()).collect();
@@ -80,6 +95,7 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
     Ok(TacticsLineup {
         formation: selection.formation.clone(),
         eleven,
+        slot_positions: positions,
         substitutes,
         reserves,
     })
@@ -241,6 +257,66 @@ mod tests {
                 .collect::<Vec<_>>(),
             expected
         );
+    }
+
+    /// Given 4-4-2, and the same club with a centre-midfield slot moved to defensive midfield
+    /// When the lineup is read
+    /// Then each slot lists the positions of its own line (a goalkeeper's only the goalkeeper; a
+    ///      midfield slot every midfield position, defensive midfield included), the list the same
+    ///      whether the slot is moved or not, and no slot offers another line's position.
+    #[test]
+    fn each_slot_lists_the_positions_of_its_own_line() {
+        let midfield: Vec<Position> = Position::ALL
+            .iter()
+            .filter(|position| {
+                position.to_group_position() == Position::CentralMidfielder.to_group_position()
+            })
+            .cloned()
+            .collect();
+        let mut moved_game = game();
+        let mut moved = formation_slots("4-4-2");
+        moved[6] = Position::DefensiveMidfielder;
+        moved_game.teams[0].slot_positions = moved;
+
+        for game in [game(), moved_game] {
+            let lineup = tactics_lineup(&game).unwrap();
+
+            assert_eq!(lineup.eleven[0].can_become, vec![Position::Goalkeeper]);
+            assert_eq!(lineup.eleven[6].can_become, midfield);
+            assert!(midfield.contains(&Position::DefensiveMidfielder));
+            assert!(!lineup.eleven[1].can_become.contains(&Position::Striker));
+            assert!(lineup.eleven[1].can_become.contains(&Position::LeftBack));
+        }
+    }
+
+    /// Given a club of nine players in 4-4-2, the vacant tenth slot moved off striker to left winger
+    /// When the lineup is read
+    /// Then the eleven holds the nine, and the slot positions are all eleven, the vacant slot at
+    ///      left winger and the last still the formation's striker.
+    #[test]
+    fn a_vacant_slot_the_manager_moved_still_shows_its_new_position() {
+        let mut game = game();
+        game.players
+            .retain(|player| (0..9).any(|n| player.id == format!("s{n}")));
+        game.teams[0].starting_xi_ids.truncate(9);
+        let mut moved = formation_slots("4-4-2");
+        moved[9] = Position::LeftWinger;
+        game.teams[0].slot_positions = moved.clone();
+
+        let lineup = tactics_lineup(&game).unwrap();
+
+        assert_eq!(lineup.eleven.len(), 9);
+        assert_eq!(lineup.slot_positions, moved);
+    }
+
+    /// Given a club whose eleven fills 4-4-2, with no slot moved
+    /// When the lineup is read
+    /// Then the slot positions are the formation's own, one per slot.
+    #[test]
+    fn the_slot_positions_are_the_formations_own_when_nothing_moved() {
+        let lineup = tactics_lineup(&game()).unwrap();
+
+        assert_eq!(lineup.slot_positions, formation_slots("4-4-2"));
     }
 
     /// Given a club with no saved eleven (a new career, or the page harness's world)

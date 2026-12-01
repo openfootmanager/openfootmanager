@@ -58,10 +58,23 @@ const hurt = player("hurt", "Striker", {
 const lineup: TacticsLineup = {
   formation: "4-4-2",
   eleven: [
-    { position: "Goalkeeper", player_id: "gk", role: "SweeperKeeper", familiarity: "natural" },
-    { position: "LeftBack", player_id: "st", role: "Standard", familiarity: "out_of_position" },
+    {
+      position: "Goalkeeper",
+      player_id: "gk",
+      role: "SweeperKeeper",
+      familiarity: "natural",
+      can_become: ["Goalkeeper"],
+    },
+    {
+      position: "LeftBack",
+      player_id: "st",
+      role: "Standard",
+      familiarity: "out_of_position",
+      can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
+    },
   ],
   // The match ranks sub2 above sub1.
+  slot_positions: ["Goalkeeper", "LeftBack"],
   substitutes: ["sub2", "sub1"],
   reserves: ["hurt"],
 };
