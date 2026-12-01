@@ -44,7 +44,10 @@ describe("decision surfaces write money exactly", () => {
   it("word the cash runway in one place", () => {
     const wordsItItself = Object.keys(everySource).filter(
       (file) =>
-        !file.endsWith("/lib/finance.ts") &&
+        // `runwayLabel` itself (this folder's key is "./finance.ts"), and the fixtures that stand in
+        // for a translator in tests.
+        file !== "./finance.ts" &&
+        !/testFixtures|test-utils/.test(file) &&
         /finances\.runway(Weeks|Years)/.test(everySource[file]),
     );
 

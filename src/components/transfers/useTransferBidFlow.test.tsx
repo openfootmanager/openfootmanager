@@ -450,7 +450,7 @@ describe("useTransferBidFlow", (): void => {
 
     expect(screen.getByLabelText("feedback")).toHaveTextContent("none");
     expect(screen.getByLabelText("live-round")).toHaveTextContent("4");
-    expect((screen.getByLabelText("Bid amount") as HTMLInputElement).value).toBe("2.0");
+    expect((screen.getByLabelText("Bid amount") as HTMLInputElement).value).toBe("2");
   });
 
   /**
