@@ -131,7 +131,7 @@ fn diagnostics_for(
     let log_files = log_dir
         .as_deref()
         .map(|dir| {
-            bundle::planned_logs(&dir)
+            bundle::planned_logs(dir)
                 .into_iter()
                 .map(|candidate| LogFileSummary {
                     // The names are rotation stamps, not anything of the player's, but they go
