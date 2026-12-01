@@ -107,7 +107,7 @@ describe("finance helpers", () => {
 
 describe("runwayLabel", () => {
   // A translator that shows which key and which numbers it was given.
-  const t = (key: string, options?: Record<string, number>) =>
+  const t = (key: string, options?: Record<string, string | number>) =>
     `${key}${options ? JSON.stringify(options) : ""}`;
 
   /**

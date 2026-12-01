@@ -33,13 +33,18 @@ export function formatTransferFeeInput(fee: number | null | undefined): string {
   return String(Math.round(fee));
 }
 
-/** Euros as the bid input shows them: it counts in millions. */
+/**
+ * Euros as the bid input shows them: it counts in millions, and every euro is in the text (794,000
+ * is "0.794", 30,000 is "0.03"). Rounding to a tenth of a million opened a 794,000 player's bid at
+ * 800,000 and a 30,000 one at "0.0", which no bid can be made from.
+ */
 export function formatMillionsInput(euros: number | null | undefined): string {
   if (euros === null || euros === undefined || !Number.isFinite(euros)) {
     return "";
   }
 
-  return (euros / 1_000_000).toFixed(2);
+  // Six places are the euro; `Number` drops the zeros after them and the float noise.
+  return String(Number((euros / 1_000_000).toFixed(6)));
 }
 
 /** The euros the bid input's text stands for, or null when it is no amount. */
