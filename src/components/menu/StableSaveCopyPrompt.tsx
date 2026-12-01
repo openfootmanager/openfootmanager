@@ -40,7 +40,16 @@ export function StableSaveCopyPrompt({ onCopied }: { onCopied?: () => void }) {
   const close = useCallback(() => setOffer(null), []);
 
   if (offer === null) return null;
-  return <StableSaveCopyDialog offer={offer} onClose={close} onCopied={onCopied} />;
+  return (
+    <StableSaveCopyDialog
+      offer={offer}
+      mode="offer"
+      copy={() => answerStableSaveCopyOffer(true)}
+      decline={() => answerStableSaveCopyOffer(false)}
+      onClose={close}
+      onCopied={onCopied}
+    />
+  );
 }
 
 type Step =
@@ -51,15 +60,29 @@ type Step =
   | { kind: "done"; report: SaveCopyReport }
   | { kind: "failed"; message: string };
 
-function StableSaveCopyDialog({
+interface StableSaveCopyDialogProps {
+  offer: SaveCopyPlan;
+  /**
+   * `offer`: the first-launch question, where declining is an answer the backend records.
+   * `settings`: the same copy started from Settings (#1482), where cancelling records nothing.
+   */
+  mode: "offer" | "settings";
+  copy: () => Promise<SaveCopyReport>;
+  /** Records the refusal (offer mode). Not called in settings mode. */
+  decline?: () => Promise<unknown>;
+  onClose: () => void;
+  /** Told once when a copy brought careers over, so a list already on screen can show them. */
+  onCopied?: () => void;
+}
+
+/** The copy of the stable build's saves, from the first-launch offer or from Settings. */
+export function StableSaveCopyDialog({
   offer,
+  copy: runCopy,
+  decline: recordDecline,
   onClose,
   onCopied,
-}: {
-  offer: SaveCopyPlan;
-  onClose: () => void;
-  onCopied?: () => void;
-}) {
+}: StableSaveCopyDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
@@ -74,7 +97,7 @@ function StableSaveCopyDialog({
 
   const copy = () => {
     setStep({ kind: "copying" });
-    answerStableSaveCopyOffer(true)
+    runCopy()
       .then((report) => {
         setStep({ kind: "done", report });
         if (report.copied.length > 0 || report.already_present.length > 0) onCopied?.();
@@ -86,7 +109,7 @@ function StableSaveCopyDialog({
   // backend turns down (another window importing) without telling the player.
   const decline = () => {
     setStep({ kind: "declining" });
-    answerStableSaveCopyOffer(false)
+    (recordDecline ?? (() => Promise.resolve()))()
       .then(onClose)
       .catch((error: unknown) => setStep({ kind: "offer", error: resolveBackendError(error) }));
   };

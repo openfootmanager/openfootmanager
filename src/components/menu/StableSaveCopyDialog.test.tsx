@@ -1,0 +1,127 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
+import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
+
+vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
+vi.mock("../../utils/backendI18n", () => ({
+  resolveBackendError: (error: unknown) => `resolved:${String(error)}`,
+}));
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+}));
+
+import { StableSaveCopyDialog } from "./StableSaveCopyPrompt";
+
+function save(name: string) {
+  return {
+    db_filename: `${name.toLowerCase().replace(/ /g, "-")}.db`,
+    name,
+    manager_name: "Ada Lovelace",
+    team_name: "London FC",
+    last_played_at: "2026-11-01T10:00:00Z",
+  };
+}
+
+const PLAN: SaveCopyPlan = { copyable: [save("Treble Season")], newer: [], unreadable: [] };
+const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
+
+function openFromSettings(offer: SaveCopyPlan = PLAN) {
+  const copy = vi.fn().mockResolvedValue({ ...NOTHING_DONE, copied: [save("Treble Season")] });
+  const decline = vi.fn().mockResolvedValue(undefined);
+  const onClose = vi.fn();
+  const onCopied = vi.fn();
+  render(
+    <StableSaveCopyDialog
+      offer={offer}
+      mode="settings"
+      copy={copy}
+      decline={decline}
+      onClose={onClose}
+      onCopied={onCopied}
+    />,
+  );
+  return { copy, decline, onClose, onCopied };
+}
+
+describe("StableSaveCopyDialog from Settings", () => {
+  /**
+   * Given the copy opened from Settings,
+   * when it shows the careers,
+   * then it names itself as the Settings copy, says nothing about being asked once, and offers
+   * Copy or Cancel.
+   */
+  it("presents the copy as a Settings action, not a one-time question", () => {
+    openFromSettings();
+
+    const dialog = screen.getByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
+    expect(dialog).toHaveTextContent("stableSaveCopy.settingsBody");
+    expect(dialog).not.toHaveTextContent("stableSaveCopy.onceOnly");
+    expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "common.cancel" })).toBeEnabled();
+  });
+
+  /**
+   * Given the copy opened from Settings,
+   * when the player cancels,
+   * then it closes and records nothing: there is no answer to give from Settings.
+   */
+  it("closes on Cancel without recording a refusal", () => {
+    const { decline, onClose } = openFromSettings();
+
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(decline).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given the copy opened from Settings, nothing started,
+   * when the player presses Escape,
+   * then it closes, as any dialog with nothing to lose does.
+   */
+  it("closes on Escape before the copy starts", async () => {
+    const { onClose } = openFromSettings();
+    const dialog = screen.getByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
+    await waitFor(() => expect(within(dialog).getByRole("heading", { level: 2 })).toHaveFocus());
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given the copy opened from Settings,
+   * when the player copies,
+   * then the copy runs and the outcome is listed, and the caller is told careers came over.
+   */
+  it("copies and lists what came over", async () => {
+    const { copy, onCopied } = openFromSettings();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    expect(copy).toHaveBeenCalledTimes(1);
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    expect(
+      within(done).getByRole("list", { name: "stableSaveCopy.copiedHeading" }),
+    ).toHaveTextContent("Treble Season");
+    expect(onCopied).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a stable build with no career this nightly can take,
+   * when the copy is opened from Settings,
+   * then it says so and Copy cannot be pressed.
+   */
+  it("says when there is nothing to copy", () => {
+    openFromSettings({ copyable: [], newer: [save("From The Future")], unreadable: [] });
+
+    const dialog = screen.getByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
+    expect(dialog).toHaveTextContent("stableSaveCopy.nothingToCopy");
+    expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" })).toBeDisabled();
+  });
+});
