@@ -74,9 +74,9 @@ pub const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
 
 /// Drops from every club's stored moves the ones no slot can play (a legacy bucket where a granular
 /// position belongs), at load. Returns whether anything changed.
-pub fn drop_unplayable_slot_moves(game: &mut crate::game::Game) -> bool {
+pub fn drop_unplayable_slot_moves(teams: &mut [domain::team::Team]) -> bool {
     let mut changed = false;
-    for team in &mut game.teams {
+    for team in teams {
         let playable = normalized_slot_positions(&team.formation, &team.slot_positions);
         if playable != team.slot_positions {
             team.slot_positions = playable;
@@ -1810,8 +1810,6 @@ mod tests {
     ///      a second pass changes nothing.
     #[test]
     fn loading_drops_the_moves_no_slot_can_play() {
-        use crate::clock::GameClock;
-        use chrono::{TimeZone, Utc};
         let mut dirty = slots_team();
         let mut stored = formation_slots("4-4-2");
         stored[6] = Position::Midfielder;
@@ -1819,29 +1817,16 @@ mod tests {
         dirty.slot_positions = stored;
         let mut clean = slots_team();
         clean.id = "t2".to_string();
-        let mut game = crate::game::Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
-            domain::manager::Manager::new(
-                "m".to_string(),
-                "A".to_string(),
-                "B".to_string(),
-                "1980-01-01".to_string(),
-                "England".to_string(),
-            ),
-            vec![dirty, clean],
-            vec![],
-            vec![],
-            vec![],
-        );
+        let mut teams = vec![dirty, clean];
 
-        let changed = drop_unplayable_slot_moves(&mut game);
+        let changed = drop_unplayable_slot_moves(&mut teams);
 
         let mut expected = formation_slots("4-4-2");
         expected[7] = Position::DefensiveMidfielder;
         assert!(changed);
-        assert_eq!(game.teams[0].slot_positions, expected);
-        assert!(game.teams[1].slot_positions.is_empty());
-        assert!(!drop_unplayable_slot_moves(&mut game));
+        assert_eq!(teams[0].slot_positions, expected);
+        assert!(teams[1].slot_positions.is_empty());
+        assert!(!drop_unplayable_slot_moves(&mut teams));
     }
 
     /// Given a team that has moved a slot, asked for in its own formation and in another one

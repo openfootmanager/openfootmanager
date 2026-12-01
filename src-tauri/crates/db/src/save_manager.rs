@@ -633,7 +633,7 @@ impl SaveManager {
             needs_resave = true;
         }
 
-        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game) {
+        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game.teams) {
             needs_resave = true;
         }
 
