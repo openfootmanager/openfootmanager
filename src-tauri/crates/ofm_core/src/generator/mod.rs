@@ -1547,7 +1547,7 @@ fn generate_world_with_rng(
         opening_year,
         &mut rng,
         &names_def,
-        &country_codes,
+        country_codes,
     );
 
     info!(
