@@ -34,7 +34,7 @@ describe("Russian position abbreviations", () => {
    * Given the same set
    * When their lengths are read
    * Then none is longer than an English one, so the Tactics table does not grow ("СРЕДНИЙ" and
-   *      "ЯВЛЯЮСЬ" were seven and eight letters).
+   *      "ЯВЛЯЮСЬ" were seven letters each).
    */
   it("are no longer than the English ones", () => {
     const tooLong = abbreviations.filter(([, value]) => [...value].length > LONGEST_ABBREVIATION);
