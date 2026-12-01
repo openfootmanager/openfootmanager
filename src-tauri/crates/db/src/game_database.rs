@@ -135,21 +135,6 @@ impl GameDatabase {
         })
     }
 
-    /// A save database at an older schema version, as an older build left it: migrations are
-    /// applied up to `version` only, where `open` would take the file to the latest. For tests of
-    /// what this build does with a save an older build wrote.
-    #[cfg(test)]
-    pub(crate) fn open_at_version(path: &Path, version: usize) -> Self {
-        let mut conn = Connection::open(path).expect("a test database opens");
-        all_migrations()
-            .to_version(&mut conn, version)
-            .expect("the migrations up to that version apply");
-        Self {
-            conn,
-            path: Some(path.to_path_buf()),
-        }
-    }
-
     /// Create an in-memory game database (useful for tests and pre-save state).
     pub fn open_in_memory() -> Result<Self, String> {
         debug!("[game_db] opening in-memory database");

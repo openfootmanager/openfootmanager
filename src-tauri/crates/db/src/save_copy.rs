@@ -414,10 +414,17 @@ mod tests {
     }
 
     /// A career written by an older build: the tables of `MIGRATION_COUNT - 1` migrations, a
-    /// `user_version` that says so, and a whole career the save writer put there, so it reads
-    /// back as `load_game` reads it once this build has migrated the copy.
+    /// `user_version` that says so, and a whole career in it, so it reads back as `load_game`
+    /// reads it once this build has migrated the copy.
+    ///
+    /// Today's writer only knows today's schema, so the career is written at the full schema and
+    /// copied into a file built by the real migrations up to `MIGRATION_COUNT - 1`, column by
+    /// column for the columns both have. Whatever the next migration adds, the older file keeps
+    /// the older layout, and this fixture does not need touching.
     fn older_save(path: &Path, save_id: &str, save_name: &str) {
-        let db = crate::game_database::GameDatabase::open_at_version(path, MIGRATION_COUNT - 1);
+        let current = tempfile::tempdir().unwrap();
+        let current_path = current.path().join("current.db");
+        let db = crate::game_database::GameDatabase::open(&current_path).unwrap();
         crate::game_persistence::GamePersistenceWriter::write_game(
             &db,
             &career(),
@@ -425,6 +432,52 @@ mod tests {
             save_name,
         )
         .unwrap();
+        drop(db);
+
+        let mut conn = Connection::open(path).unwrap();
+        all_migrations()
+            .to_version(&mut conn, MIGRATION_COUNT - 1)
+            .unwrap();
+        conn.execute(
+            "ATTACH DATABASE ?1 AS current",
+            [current_path.to_str().unwrap()],
+        )
+        .unwrap();
+        let tables: Vec<String> = conn
+            .prepare("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        for table in tables {
+            let older = table_columns(&conn, "main", &table);
+            let newer = table_columns(&conn, "current", &table);
+            let shared: Vec<String> = older
+                .into_iter()
+                .filter(|column| newer.contains(column))
+                .map(|column| format!("\"{column}\""))
+                .collect();
+            if shared.is_empty() {
+                continue;
+            }
+            let columns = shared.join(", ");
+            conn.execute_batch(&format!(
+                "DELETE FROM main.\"{table}\";
+                 INSERT INTO main.\"{table}\" ({columns}) SELECT {columns} FROM current.\"{table}\";"
+            ))
+            .unwrap();
+        }
+        conn.execute("DETACH DATABASE current", []).unwrap();
+    }
+
+    fn table_columns(conn: &Connection, schema: &str, table: &str) -> Vec<String> {
+        conn.prepare(&format!("PRAGMA {schema}.table_info(\"{table}\")"))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
     }
 
     fn names(saves: &[SaveCopyCandidate]) -> Vec<&str> {
