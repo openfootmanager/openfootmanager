@@ -67,6 +67,45 @@ fn make_player(id: &str, team_id: Option<&str>, ovr: u8, value: u64) -> Player {
     p
 }
 
+/// Eleven naturals for a 4-4-2 at `team_id`, every attribute at `rating`, named `{prefix}0..10`: a
+/// side that can be given a Club OVR.
+fn make_eleven(prefix: &str, team_id: &str, rating: u8) -> Vec<Player> {
+    ofm_core::player_rating::formation_slots("4-4-2")
+        .into_iter()
+        .enumerate()
+        .map(|(index, position)| {
+            let mut player = make_player(&format!("{prefix}{index}"), Some(team_id), rating, 1);
+            player.natural_position = position;
+            player.attributes = uniform_attrs(rating);
+            player
+        })
+        .collect()
+}
+
+fn uniform_attrs(value: u8) -> PlayerAttributes {
+    PlayerAttributes {
+        pace: value,
+        stamina: value,
+        strength: value,
+        agility: value,
+        passing: value,
+        shooting: value,
+        tackling: value,
+        dribbling: value,
+        defending: value,
+        positioning: value,
+        vision: value,
+        decisions: value,
+        composure: value,
+        aggression: value,
+        teamwork: value,
+        leadership: value,
+        handling: value,
+        reflexes: value,
+        aerial: value,
+    }
+}
+
 fn make_domestic_league(
     id: &str,
     name: &str,
@@ -125,19 +164,17 @@ fn directory_card(game: &Game, club_id: &str) -> TeamCard {
         .expect("the directory lists every club")
 }
 
-/// Two divisions: "mine" and "rival" share one, "faraway" plays in the other. Each squad's players
-/// are rated so their average is known: mine 70, rival 80, faraway 60.
+/// Two divisions: "mine" and "rival" share one, "faraway" plays in the other. Each club has a full
+/// eleven: mine rated 70, rival 80, faraway 60.
 fn two_divisions() -> Game {
     let teams = vec![
         make_team("mine", "Mine FC", "ENG", "A"),
         make_team("rival", "Rival FC", "ENG", "B"),
         make_team("faraway", "Faraway FC", "ENG", "C"),
     ];
-    let players = vec![
-        make_player("m1", Some("mine"), 70, 1),
-        make_player("r1", Some("rival"), 80, 1),
-        make_player("f1", Some("faraway"), 60, 1),
-    ];
+    let mut players = make_eleven("m", "mine", 70);
+    players.extend(make_eleven("r", "rival", 80));
+    players.extend(make_eleven("f", "faraway", 60));
     let leagues = vec![
         make_domestic_league("one", "One", "ENG", Some("UEFA"), &["mine", "rival"]),
         make_domestic_league("two", "Two", "ENG", Some("UEFA"), &["faraway"]),
@@ -145,25 +182,43 @@ fn two_divisions() -> Game {
     make_game(teams, players, leagues)
 }
 
-/// Given the manager's club and a rival in his division
+/// Given the manager's club (an eleven rated 70) and a rival in his division (an eleven rated 80)
 /// When the clubs directory shows their cards
-/// Then each card carries its squad's average rating: the club sees both squads every week
+/// Then each card carries its Club OVR, the rival's the higher: the club sees both squads every
+///      week
 #[test]
-fn a_card_shows_the_average_of_the_managers_club_and_his_division_rivals() {
+fn a_card_shows_the_club_ovr_of_the_managers_club_and_his_division_rivals() {
     let game = managing(two_divisions(), "mine");
 
-    assert_eq!(directory_card(&game, "mine").avg_ovr, Some(70));
-    assert_eq!(directory_card(&game, "rival").avg_ovr, Some(80));
+    let mine = directory_card(&game, "mine").club_ovr;
+    let rival = directory_card(&game, "rival").club_ovr;
+    assert!(mine.is_some() && rival > mine, "{mine:?} against {rival:?}");
+}
+
+/// Given the manager's club with its eleven rated 70 and ten reserves rated 30
+/// When the clubs directory shows its card
+/// Then its Club OVR is the eleven's, unchanged by the reserves: the card shows the side the club
+///      would pick, not the roster's mean
+#[test]
+fn reserves_do_not_drag_a_clubs_ovr_down() {
+    let game = managing(two_divisions(), "mine");
+    let before = directory_card(&game, "mine").club_ovr;
+    let mut with_reserves = game;
+    with_reserves
+        .players
+        .extend((0..10).map(|index| make_player(&format!("res{index}"), Some("mine"), 30, 1)));
+
+    assert_eq!(directory_card(&with_reserves, "mine").club_ovr, before);
 }
 
 /// Given a club in another division, whose players the manager's club does not know
 /// When the clubs directory shows its card
-/// Then the card carries no average rating, not even one made from the players it has scouted
+/// Then the card carries no Club OVR, not even one made from the players it has scouted
 #[test]
-fn a_card_hides_the_average_of_a_club_outside_the_managers_division() {
+fn a_card_hides_the_club_ovr_of_a_club_outside_the_managers_division() {
     let game = managing(two_divisions(), "mine");
 
-    assert_eq!(directory_card(&game, "faraway").avg_ovr, None);
+    assert_eq!(directory_card(&game, "faraway").club_ovr, None);
 }
 
 /// Given a club in another division, every one of whose players the manager's scouts have
@@ -195,9 +250,9 @@ fn scouting_a_clubs_players_never_reveals_its_average() {
         });
     }
 
-    assert_eq!(directory_card(&game, "faraway").avg_ovr, None);
+    assert_eq!(directory_card(&game, "faraway").club_ovr, None);
     assert_eq!(
-        query_team_card(&game, "faraway").and_then(|card| card.avg_ovr),
+        query_team_card(&game, "faraway").and_then(|card| card.club_ovr),
         None
     );
 }
@@ -210,7 +265,7 @@ fn an_unemployed_manager_sees_no_clubs_average() {
     let game = two_divisions();
 
     for club in ["mine", "rival", "faraway"] {
-        assert_eq!(directory_card(&game, club).avg_ovr, None, "{club}");
+        assert_eq!(directory_card(&game, club).club_ovr, None, "{club}");
     }
 }
 
@@ -394,7 +449,8 @@ fn cards_include_roster_stats_and_league_position() {
 
     let card = &dir.regions[0].leagues[0].teams[0];
     assert_eq!(card.roster_size, 2);
-    assert_eq!(card.avg_ovr, Some(75));
+    // Two players cannot field a side: no Club OVR.
+    assert_eq!(card.club_ovr, None);
     assert_eq!(card.total_value, 1_500_000);
     assert_eq!(card.league_pos, 1);
     let standing = card.standing.as_ref().expect("standing");
@@ -611,11 +667,11 @@ fn roster_stats_use_only_team_members() {
     let card_b = teams.iter().find(|c| c.team.id == "b").unwrap();
 
     assert_eq!(card_a.roster_size, 1);
-    assert_eq!(card_a.avg_ovr, Some(90));
+    assert_eq!(card_a.club_ovr, None);
     assert_eq!(card_a.total_value, 1_000_000);
 
     assert_eq!(card_b.roster_size, 2);
-    assert_eq!(card_b.avg_ovr, Some(55));
+    assert_eq!(card_b.club_ovr, None);
     assert_eq!(card_b.total_value, 300_000);
 }
 

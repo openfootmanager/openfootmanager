@@ -41,7 +41,7 @@ const TEAM = createTeam({
 
 const FACTS: ClubSquadRatings = {
   team_id: "a",
-  average_rating: 74,
+  club_ovr: 74,
   players: [],
   stadium_name: "North Road",
   stadium_capacity: 18400,

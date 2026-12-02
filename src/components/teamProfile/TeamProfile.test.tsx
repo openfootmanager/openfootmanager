@@ -42,7 +42,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string) => {
       const map: Record<string, string> = {
         "common.back": "Back",
-        "teams.avgOvr": "Avg OVR",
+        "clubRating.label": "Club OVR",
         "teams.rep": "Rep",
         "teams.squad": "Squad",
         "teams.est": "Est.",
@@ -529,13 +529,13 @@ describe("the team profile's average rating", () => {
     vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
       if (command !== "get_team_card") return null;
       expect(args).toEqual({ teamId: rival.id });
-      return { team: { id: rival.id, reputation: rival.reputation }, avg_ovr: avgOvr };
+      return { team: { id: rival.id, reputation: rival.reputation }, club_ovr: avgOvr };
     });
   }
 
   /** Every average the profile shows: the hero's (wide and narrow layouts) and the summary's. */
   const shownAverages = () =>
-    screen.getAllByText("Avg OVR").map((label) => label.nextElementSibling?.textContent);
+    screen.getAllByText("Club OVR").map((label) => label.nextElementSibling?.textContent);
 
   /** The summary card: its heading sits in the card's header, which sits in the card. */
   const summaryCard = (): HTMLElement => {
@@ -571,7 +571,7 @@ describe("the team profile's average rating", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_team_card", { teamId: "rival" }));
     expect(shownAverages()).toEqual(["–", "–"]);
     const summary = within(summaryCard());
-    expect(summary.queryByText("Avg OVR")).not.toBeInTheDocument();
+    expect(summary.queryByText("Club OVR")).not.toBeInTheDocument();
     expect(summary.getByText("Reputation").nextElementSibling).toHaveTextContent(/^64$/);
   });
 

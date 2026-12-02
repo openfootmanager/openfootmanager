@@ -236,7 +236,6 @@
     "noLeague": "Noch keine Ligadaten.",
     "squadOverview": "Kaderübersicht",
     "avgCondition": "Durchschn. Kondition",
-    "avgOvr": "Durchschn. OVR",
     "exhaustedPlayers": "{{count}} Spieler erschöpft",
     "recentResults": "Letzte Ergebnisse",
     "noMatches": "Noch keine Spiele gespielt.",
@@ -353,7 +352,6 @@
       "founded": "gegründet {{year}}"
     },
     "reputation": "Ruf",
-    "squad": "Kader",
     "finances": "Finanzen",
     "avgOvr": "Ø OVR",
     "seats": "{{name}} — {{capacity}} Plätze",
@@ -1622,7 +1620,6 @@
     "otherClubs": "Weitere Vereine",
     "yourTeam": "Dein Team",
     "squad": "Kader",
-    "avgOvr": "Durchschn. OVR",
     "manager": "Trainer",
     "rep": "Ruf",
     "est": "Gegr."
@@ -4794,5 +4791,8 @@
     "settingsTitle": "Karrieren aus der stabilen Version kopieren",
     "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
     "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
+  },
+  "clubRating": {
+    "label": "Vereins-OVR"
   }
 }

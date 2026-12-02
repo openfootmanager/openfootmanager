@@ -236,7 +236,6 @@
     "noLeague": "暂无联赛数据。",
     "squadOverview": "阵容概览",
     "avgCondition": "平均状态",
-    "avgOvr": "平均综合",
     "exhaustedPlayers": "{{count}} 名球员已精疲力竭",
     "recentResults": "近期战绩",
     "noMatches": "尚未进行任何比赛。",
@@ -353,7 +352,6 @@
       "founded": "创立于{{year}}年"
     },
     "reputation": "声望",
-    "squad": "阵容",
     "finances": "财务",
     "avgOvr": "平均综合",
     "seats": "{{name}} — {{capacity}} 个座位",
@@ -1622,7 +1620,6 @@
     "otherClubs": "其他俱乐部",
     "yourTeam": "您的球队",
     "squad": "阵容",
-    "avgOvr": "平均综合",
     "manager": "经理",
     "rep": "声望",
     "est": "成立"
@@ -4794,5 +4791,8 @@
     "settingsTitle": "从稳定版复制生涯",
     "settingsBody": "稳定版中的这些生涯可以复制到这个每夜版。稳定版自己的存档会原样留在原处。",
     "nothingToCopy": "稳定版中没有本版本能接收的生涯。"
+  },
+  "clubRating": {
+    "label": "俱乐部综合"
   }
 }

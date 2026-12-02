@@ -72,6 +72,17 @@ pub(crate) fn squad_ovr(
     )
 }
 
+/// Club OVR as the player reads it: a whole number.
+pub(crate) fn displayed(ovr: f64) -> u8 {
+    ovr.round().clamp(0.0, f64::from(u8::MAX)) as u8
+}
+
+/// [`squad_ovr`] at full strength, as the player reads it; `None` for a club that cannot field
+/// eleven.
+pub(crate) fn displayed_squad_ovr(squad: &[&Player], formation: &str) -> Option<u8> {
+    squad_ovr(squad, formation, Availability::FullStrength).map(displayed)
+}
+
 /// The mean of `rate` over `eleven`, entry `i` in slot `i` of `slots` (a player beyond the slots
 /// is rated in his natural position); `None` for nobody. Club OVR rates with the condition-free
 /// slot fit; the fielded strength a scoreline is drawn from rates with condition.

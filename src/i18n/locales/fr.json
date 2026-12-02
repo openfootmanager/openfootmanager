@@ -236,7 +236,6 @@
     "noLeague": "Pas encore de données de ligue.",
     "squadOverview": "Aperçu de l'Effectif",
     "avgCondition": "Condition Moyenne",
-    "avgOvr": "OVR Moyen",
     "exhaustedPlayers": "{{count}} joueur(s) épuisé(s)",
     "recentResults": "Résultats Récents",
     "noMatches": "Aucun match joué.",
@@ -353,7 +352,6 @@
       "founded": "fondé en {{year}}"
     },
     "reputation": "Réputation",
-    "squad": "Effectif",
     "finances": "Finances",
     "avgOvr": "Moy. OVR",
     "seats": "{{name}} — {{capacity}} places",
@@ -1622,7 +1620,6 @@
     "otherClubs": "Autres clubs",
     "yourTeam": "Votre Équipe",
     "squad": "Effectif",
-    "avgOvr": "OVR Moyen",
     "manager": "Entraîneur",
     "rep": "Rép",
     "est": "Fond."
@@ -4794,5 +4791,8 @@
     "settingsTitle": "Copier des carrières depuis la version stable",
     "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
     "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
+  },
+  "clubRating": {
+    "label": "OVR du club"
   }
 }

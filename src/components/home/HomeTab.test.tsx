@@ -34,20 +34,25 @@ vi.mock("../NextMatchDisplay", () => ({
   default: () => <div data-testid="next-match-display" />,
 }));
 
+const clubOvrMocks = vi.hoisted(() => ({
+  useClubOvr: vi.fn((_teamId: string | null, _revision: string): number | null => 71),
+}));
+vi.mock("../../hooks/useClubOvr", () => ({ useClubOvr: clubOvrMocks.useClubOvr }));
+
 vi.mock("./HomeSquadOverviewCard", () => ({
   default: ({
     avgCondition,
     avgConditionTone,
-    avgOvr,
+    clubOvr,
     exhaustedCount,
   }: {
     avgCondition: number;
     avgConditionTone: string | null;
-    avgOvr: number;
+    clubOvr: number | null;
     exhaustedCount: number;
   }) => (
     <div data-testid="home-squad-overview">
-      {`${avgCondition}|${avgOvr}|${exhaustedCount}|tone:${avgConditionTone}`}
+      {`${avgCondition}|${clubOvr}|${exhaustedCount}|tone:${avgConditionTone}`}
     </div>
   ),
 }));
@@ -385,7 +390,7 @@ describe("HomeTab", (): void => {
     );
     render(<HomeTab gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
     await waitFor(() => expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("45|"));
-    expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("45|0|4");
+    expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("45|71|4");
   });
 
   // Given the backend's summary painting an average of 90 critical (the band rule is the
@@ -401,7 +406,7 @@ describe("HomeTab", (): void => {
     );
     render(<HomeTab gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
     await waitFor(() =>
-      expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("90|0|0|tone:bad"),
+      expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("90|71|0|tone:bad"),
     );
   });
 
@@ -418,6 +423,27 @@ describe("HomeTab", (): void => {
     await waitFor(() => expect(squadMocks.getSquadFitness).toHaveBeenCalled());
     expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("null|");
   });
+
+  // Given a first team whose players' ratings average 40, and a backend that rates the club 58
+  // When Home shows the squad overview
+  // Then it shows the backend's Club OVR for the manager's club, the number its club card shows,
+  //      not an average worked out from the roster here
+  it("shows the club's Club OVR from the backend, not the roster's average", async () => {
+    clubOvrMocks.useClubOvr.mockReturnValue(58);
+    const players = [createPlayer({ id: "senior-1", ovr: 40 })];
+    const gameState = createGameState({ players });
+    render(<HomeTab gameState={gameState} visitedOnboardingTabs={new Set<string>()} />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("home-squad-overview")).toHaveTextContent(/^[^|]*\|58\|/),
+    );
+    expect(clubOvrMocks.useClubOvr).toHaveBeenCalledWith(
+      gameState.manager.team_id,
+      expect.any(String),
+    );
+    clubOvrMocks.useClubOvr.mockReturnValue(71);
+  });
+
   it("keeps youth academy players out of first-team home summaries", async () => {
     squadMocks.getSquadFitness.mockResolvedValueOnce(
       createSquadFitness({ players: 1, average_condition: 80 }),
@@ -452,7 +478,7 @@ describe("HomeTab", (): void => {
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("80|1|0"),
+      expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("80|71|0"),
     );
     expect(screen.getByTestId("home-unavailable-players")).toHaveTextContent("Senior Starter");
     expect(screen.getByTestId("home-unavailable-players")).not.toHaveTextContent("Youth Prospect");

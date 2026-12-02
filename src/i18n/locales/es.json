@@ -246,7 +246,6 @@
     "objectivesMet": "{{done}}/{{total}} objetivos cumplidos — Satisfacción de la directiva: {{pct}}%",
     "squadOverview": "Resumen de Plantilla",
     "avgCondition": "Condición Media",
-    "avgOvr": "Media OVR",
     "exhaustedPlayers": "{{count}} jugador(es) agotado(s)",
     "recentResults": "Resultados Recientes",
     "noMatches": "No se han jugado partidos todavía.",
@@ -353,7 +352,6 @@
       "founded": "fundado en {{year}}"
     },
     "reputation": "Reputación",
-    "squad": "Plantilla",
     "finances": "Finanzas",
     "avgOvr": "Media OVR",
     "seats": "{{name}} — {{capacity}} asientos",
@@ -1622,7 +1620,6 @@
     "otherClubs": "Otros clubes",
     "yourTeam": "Tu Equipo",
     "squad": "Plantilla",
-    "avgOvr": "Media OVR",
     "manager": "Entrenador",
     "rep": "Rep.",
     "est": "Fund."
@@ -4794,5 +4791,8 @@
     "settingsTitle": "Copiar carreras desde la versión estable",
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
     "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
+  },
+  "clubRating": {
+    "label": "OVR del club"
   }
 }

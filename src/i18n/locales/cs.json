@@ -236,7 +236,6 @@
     "noLeague": "Zatím žádná ligová data.",
     "squadOverview": "Přehled soupisky",
     "avgCondition": "Prům. kondice",
-    "avgOvr": "Prům. hodnocení",
     "exhaustedPlayers": "Vyčerpaní hráči: {{count}}",
     "recentResults": "Nedávné výsledky",
     "noMatches": "Zatím nebyly odehrány žádné zápasy.",
@@ -353,7 +352,6 @@
       "founded": "založen {{year}}"
     },
     "reputation": "Reputace",
-    "squad": "Soupiska",
     "finances": "Finance",
     "avgOvr": "Prům. hodnocení",
     "seats": "{{name}} — kapacita: {{capacity}} míst",
@@ -1622,7 +1620,6 @@
     "otherClubs": "Ostatní kluby",
     "yourTeam": "Váš tým",
     "squad": "Soupiska",
-    "avgOvr": "Prům. hodnocení",
     "manager": "Manažer",
     "rep": "Rep.",
     "est": "Založeno"
@@ -4794,5 +4791,8 @@
     "settingsTitle": "Zkopírovat kariéry ze stabilní verze",
     "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
+  },
+  "clubRating": {
+    "label": "Hodnocení klubu"
   }
 }
