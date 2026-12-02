@@ -11,6 +11,7 @@ pub mod save_index;
 pub mod save_index_manager;
 pub mod save_load_error;
 pub mod save_manager;
+pub(crate) mod stored_enum;
 #[cfg(test)]
 pub(crate) mod stored_text;
 

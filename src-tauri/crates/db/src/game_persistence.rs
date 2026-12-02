@@ -19,6 +19,7 @@ use crate::repositories::{
     news_repo, objective_repo, player_repo, retired_manager_repo, retired_player_repo,
     scouting_repo, staff_repo, stats_repo, team_repo,
 };
+use crate::stored_enum::{StoredEnum, stored_enum};
 
 pub struct GamePersistenceWriter;
 
@@ -139,7 +140,7 @@ fn write_game_to_connection(
                 .unwrap_or_default(),
             source_world_kind: game
                 .primary_competition()
-                .map(|competition| format!("{:?}", competition.kind))
+                .map(|competition| competition.kind.stored().to_string())
                 .unwrap_or_default(),
             active_region_ids_json: serde_json::to_string(&game.active_region_ids)
                 .map_err(|_| game_persistence_write_error())?,
@@ -194,7 +195,7 @@ fn write_game_to_connection(
             id: objective.id.clone(),
             description: objective.description.clone(),
             target: objective.target,
-            objective_type: format!("{:?}", objective.objective_type),
+            objective_type: objective.objective_type.stored().to_string(),
             met: objective.met,
         })
         .collect();
@@ -235,12 +236,12 @@ fn write_game_to_connection(
         .map(|assignment| scouting_repo::YouthScoutingAssignmentRow {
             id: assignment.id.clone(),
             scout_id: assignment.scout_id.clone(),
-            region: format!("{:?}", assignment.region),
-            objective: format!("{:?}", assignment.objective),
+            region: assignment.region.stored().to_string(),
+            objective: assignment.objective.stored().to_string(),
             target_position: assignment
                 .target_position
                 .as_ref()
-                .map(|position| format!("{:?}", position)),
+                .map(|position| position.stored().to_string()),
             days_remaining: assignment.days_remaining,
         })
         .collect();
@@ -517,7 +518,7 @@ mod tests {
                     ("FinancialStability", O::FinancialStability),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_objective_type(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -537,7 +538,7 @@ mod tests {
                     ("International", R::International),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_youth_region(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -558,7 +559,7 @@ mod tests {
                     ("ReadySoon", O::ReadySoon),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_youth_objective(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -1015,29 +1016,33 @@ mod tests {
     }
 }
 
+stored_enum!(ObjectiveType {
+    LeaguePosition => "LeaguePosition",
+    Wins => "Wins",
+    GoalsScored => "GoalsScored",
+    FinancialStability => "FinancialStability",
+});
+
+stored_enum!(YouthScoutingRegion {
+    Domestic => "Domestic",
+    International => "International",
+});
+
+stored_enum!(YouthScoutingObjective {
+    Balanced => "Balanced",
+    HighPotential => "HighPotential",
+    ReadySoon => "ReadySoon",
+});
+
+// These three have no sensible default, so a name no variant has is a load error.
 fn parse_objective_type(value: &str) -> Result<ObjectiveType, String> {
-    match value {
-        "LeaguePosition" => Ok(ObjectiveType::LeaguePosition),
-        "Wins" => Ok(ObjectiveType::Wins),
-        "GoalsScored" => Ok(ObjectiveType::GoalsScored),
-        "FinancialStability" => Ok(ObjectiveType::FinancialStability),
-        _ => Err(game_persistence_load_error()),
-    }
+    ObjectiveType::from_stored(value).ok_or_else(game_persistence_load_error)
 }
 
 fn parse_youth_region(value: &str) -> Result<YouthScoutingRegion, String> {
-    match value {
-        "Domestic" => Ok(YouthScoutingRegion::Domestic),
-        "International" => Ok(YouthScoutingRegion::International),
-        _ => Err(game_persistence_load_error()),
-    }
+    YouthScoutingRegion::from_stored(value).ok_or_else(game_persistence_load_error)
 }
 
 fn parse_youth_objective(value: &str) -> Result<YouthScoutingObjective, String> {
-    match value {
-        "Balanced" => Ok(YouthScoutingObjective::Balanced),
-        "HighPotential" => Ok(YouthScoutingObjective::HighPotential),
-        "ReadySoon" => Ok(YouthScoutingObjective::ReadySoon),
-        _ => Err(game_persistence_load_error()),
-    }
+    YouthScoutingObjective::from_stored(value).ok_or_else(game_persistence_load_error)
 }
