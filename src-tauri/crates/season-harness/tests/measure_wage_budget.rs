@@ -7,7 +7,9 @@
 //!
 //! `cargo test --release -p season-harness --test measure_wage_budget -- --ignored --nocapture`
 
-use season_harness::driver::{RunOptions, run_seasons};
+use ofm_core::end_of_season::EndOfSeasonSummary;
+use ofm_core::game::Game;
+use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::wage_budget::{
     ClubWages, SeasonWageFlows, WageFlow, WageFlowLog, WageLog, wage_snapshot,
 };
@@ -163,18 +165,61 @@ fn print_flows(season: usize, flows: &SeasonWageFlows) {
     }
 }
 
+/// Both logs at once, so one run gives the bills against the budgets and where they change.
+#[derive(Default)]
+struct Both {
+    wages: WageLog,
+    flows: WageFlowLog,
+}
+
+impl SeasonObserver for Both {
+    fn on_day_end(&mut self, game: &Game, season: u32, day: u32) {
+        self.flows.on_day_end(game, season, day);
+    }
+
+    fn on_before_rollover(&mut self, game: &Game, season: u32) {
+        self.wages.on_before_rollover(game, season);
+    }
+
+    fn on_season_end(&mut self, game: &Game, summary: &EndOfSeasonSummary, season: u32) {
+        self.wages.on_season_end(game, summary, season);
+        self.flows.on_season_end(game, summary, season);
+    }
+}
+
+fn print_world(label: &str, rows: &[ClubWages]) {
+    let everyone: Vec<&ClubWages> = rows.iter().filter(|club| !club.is_user).collect();
+    print_group(label, 0, "ALL", &everyone);
+}
+
 /// Given the shipped world on seed 1
-/// When eight seasons are played
-/// Then, for each season, the AI clubs' weekly-wage changes are printed by kind (renewals, signings
-///      from a club and from none, departures to a club and to none), each split by whether the club
-///      was past the 110% hire cap the day before, with the renewal price over the wage it replaced.
+/// When the seasons named by `OFM_MEASURE_SEASONS` (eight by default) are played
+/// Then the world's AI clubs are printed at the end of each season and after its rollover (the bill
+///      over the budget, the share over budget and over the cap, the median bill, budget and cash),
+///      and for each season the AI clubs' weekly-wage changes by kind (renewals, signings from a
+///      club and from none, departures to a club and to none), each split by whether the club was
+///      past the 110% hire cap the day before, with the renewal price over the wage it replaced.
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn where_the_wage_bill_grows() {
+    let seasons = std::env::var("OFM_MEASURE_SEASONS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(8);
     let mut game = WorldSpec::shipped(1).build().expect("the world builds");
-    let mut log = WageFlowLog::default();
-    run_seasons(&mut game, RunOptions::seasons(8), &mut log).expect("the run completes");
-    for (index, flows) in log.seasons.iter().enumerate() {
+    let mut log = Both::default();
+    run_seasons(&mut game, RunOptions::seasons(seasons), &mut log).expect("the run completes");
+    for (index, (before, after)) in log
+        .wages
+        .before_each_rollover
+        .iter()
+        .zip(&log.wages.after_each_season)
+        .enumerate()
+    {
+        print_world(&format!("S{} end", index + 1), before);
+        print_world(&format!("S{} start", index + 2), after);
+    }
+    for (index, flows) in log.flows.seasons.iter().enumerate() {
         print_flows(index + 1, flows);
     }
 }

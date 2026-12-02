@@ -43,7 +43,7 @@ pub fn evaluate_renewal_offer(
     let round = next_renewal_round(player, None);
     let expected_wage = expected_wage(player, team, current_date);
     let expected_years = expected_renewal_years(player, current_date);
-    let minimum_wage = minimum_acceptable_wage(player.wage());
+    let minimum_wage = minimum_acceptable_wage(player.wage()).min(expected_wage);
 
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {
         let feedback = build_renewal_feedback(
@@ -70,7 +70,7 @@ pub fn evaluate_renewal_offer(
         return outcome;
     }
 
-    if is_insulting_wage_offer(player.wage(), expected_wage, offer.weekly_wage) {
+    if is_insulting_wage_offer(expected_wage, offer.weekly_wage) {
         let feedback = build_renewal_feedback(
             player,
             current_date,

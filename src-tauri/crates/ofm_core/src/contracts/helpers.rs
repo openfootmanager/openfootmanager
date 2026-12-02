@@ -65,9 +65,13 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
     message
 }
 
+/// What a player asks a week to be kept or signed: the wage his worth now implies (rating and age,
+/// never the wage he has, so asking again after a renewal gives the same ask) with what his
+/// situation adds or takes off. It can be lower than his wage today.
 pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
-    let mut wage = reference_player_wage(player) as f32;
     let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
+    let worth = player_worth(u32::from(player.ovr), age);
+    let mut wage = weekly_wage_for_worth(worth) as f32;
     let remaining_days = remaining_contract_days(player, current_date);
 
     if age <= 27 {
@@ -80,7 +84,7 @@ pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDat
         wage *= 1.10;
     }
 
-    wage *= importance_wage_multiplier(player);
+    wage *= importance_wage_multiplier(worth);
 
     if team.reputation < 40 {
         wage *= 1.05;
@@ -92,8 +96,7 @@ pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDat
         wage *= 1.05;
     }
 
-    let rounded = round_up_to_nearest_thousand(wage.ceil() as u32);
-    rounded.max(reference_player_wage(player))
+    round_up_to_nearest_thousand(wage.ceil() as u32)
 }
 
 pub(crate) fn reference_player_wage(player: &Player) -> u32 {
@@ -106,16 +109,17 @@ pub(crate) fn reference_player_wage(player: &Player) -> u32 {
     round_up_to_nearest_thousand(derived_wage.min(u32::MAX as u64) as u32)
 }
 
-pub(crate) fn importance_wage_multiplier(player: &Player) -> f32 {
-    if player.market_value >= 2_000_000 {
+/// How much a player of `worth` asks above or below the going rate for being important to a club.
+pub(crate) fn importance_wage_multiplier(worth: u64) -> f32 {
+    if worth >= 2_000_000 {
         return 1.18;
     }
 
-    if player.market_value >= 750_000 {
+    if worth >= 750_000 {
         return 1.10;
     }
 
-    if player.market_value <= 150_000 {
+    if worth <= 150_000 {
         return 0.95;
     }
 
@@ -147,13 +151,10 @@ pub(crate) fn minimum_acceptable_wage(current_wage: u32) -> u32 {
     ((current_wage as f32) * 0.85).floor() as u32
 }
 
-pub(crate) fn is_insulting_wage_offer(
-    reference_wage: u32,
-    expected_wage: u32,
-    offered_wage: u32,
-) -> bool {
-    let anchor_wage = reference_wage.max(expected_wage);
-    let insulting_floor = ((anchor_wage as f32) * 0.65).floor() as u32;
+/// An offer under two thirds of what he asks is an insult. The yardstick is his ask alone: a
+/// player paid more than he is worth does not call an offer at his ask an insult.
+pub(crate) fn is_insulting_wage_offer(expected_wage: u32, offered_wage: u32) -> bool {
+    let insulting_floor = ((expected_wage as f32) * 0.65).floor() as u32;
 
     offered_wage < insulting_floor
 }
@@ -249,30 +250,31 @@ mod tests {
         NaiveDate::from_ymd_opt(2026, 8, 1).unwrap()
     }
 
-    /// Given a player just 32 on 100,000 a week, valued 400,000, content, 100 days from the end of
-    ///       his contract at a club of some standing
+    /// Given a player just 32 rated 95 (worth 3,610,000, a wage of 18,050 a week), content, 100 days
+    ///       from the end of his contract at a club of some standing
     /// When his expected wage is worked out
-    /// Then it is 105,000: from 32 his age takes 5% off the tenth his expiring contract adds
+    /// Then it is 23,000: from 32 his age takes 5% off, and his worth adds 18% and the tenth his
+    ///      expiring contract adds
     #[test]
     fn a_player_of_thirty_two_or_more_expects_five_percent_less() {
-        let veteran = on_the_books("1994-01-01", 100_000, 400_000);
+        let veteran = rated_and_paid("1994-01-01", 95, 100_000);
 
         assert_eq!(
             expected_wage(&veteran, &club_of_standing(), first_of_august()),
-            105_000
+            23_000
         );
     }
 
     /// Given a 31-year-old on the same terms, a year short of the veteran discount
     /// When his expected wage is worked out
-    /// Then it is 110,000: between 28 and 31 age neither adds nor takes anything
+    /// Then it is 24,000: between 28 and 31 age neither adds nor takes anything
     #[test]
     fn a_player_in_his_prime_expects_no_age_adjustment() {
-        let prime = on_the_books("1995-01-01", 100_000, 400_000);
+        let prime = rated_and_paid("1995-01-01", 95, 100_000);
 
         assert_eq!(
             expected_wage(&prime, &club_of_standing(), first_of_august()),
-            110_000
+            24_000
         );
     }
 
@@ -282,7 +284,7 @@ mod tests {
     ///      takes 5% less
     #[test]
     fn a_squad_player_valued_between_150k_and_750k_carries_no_importance_premium_or_discount() {
-        let multiplier = |value| importance_wage_multiplier(&on_the_books("1997-01-01", 0, value));
+        let multiplier = importance_wage_multiplier;
 
         assert_eq!(
             [
@@ -299,7 +301,7 @@ mod tests {
     /// Then the 750,000 player is an important one, asking 10% more, and the 749,999 one is not
     #[test]
     fn a_player_valued_750k_or_more_carries_a_ten_percent_importance_premium() {
-        let multiplier = |value| importance_wage_multiplier(&on_the_books("1997-01-01", 0, value));
+        let multiplier = importance_wage_multiplier;
 
         assert_eq!([multiplier(750_000), multiplier(749_999)], [1.10, 1.0]);
     }
