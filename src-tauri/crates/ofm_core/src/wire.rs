@@ -192,7 +192,7 @@ pub struct ReaderPlayer {
 
 impl ReaderPlayer {
     /// `player` as the club that knows him as `knowledge` may receive him.
-    pub fn of(player: &Player, knowledge: &PlayerKnowledge) -> Self {
+    fn of(player: &Player, knowledge: &PlayerKnowledge) -> Self {
         let knows = knows_rating(knowledge);
         // Every field by name, so a field added to `Player` does not compile here until the wire
         // decides what a reader receives of it.
@@ -380,6 +380,9 @@ mod tests {
         );
         player.team_id = team_id.map(str::to_string);
         player.potential = potential;
+        // A rating of his own, nonzero and different for each player here, so a rating written as 0
+        // or as another player's is not mistaken for the right one.
+        player.ovr = potential - 20;
         // The game's own tag, read from his true potential: no reader may receive it either.
         player.traits = vec![PlayerTrait::Wonderkid];
         player
@@ -562,13 +565,58 @@ mod tests {
                 .clone()
         };
 
-        assert_eq!(player("own")["ovr"], world().players[0].ovr);
+        assert_eq!(
+            player("own")["ovr"],
+            68,
+            "the own player's rating, as he holds it"
+        );
         assert!(player("own")["attributes"].is_object());
         for hidden in ["rival", "far"] {
             assert!(player(hidden)["ovr"].is_null(), "{hidden}");
             assert!(player(hidden)["attributes"].is_null(), "{hidden}");
         }
         assert_eq!(value["scouted_players"][0]["player_id"], "far");
+    }
+
+    /// Given a rival in the manager's own division, one in another, and the manager's own player,
+    ///       each with a rating of his own
+    /// When the game is serialized for the club
+    /// Then the own player's and the division rival's ratings are written exactly (68 and 62), the
+    ///      other division's player's not at all
+    #[test]
+    fn the_ratings_of_own_and_division_players_are_written_exactly() {
+        let mut game = world();
+        game.competitions = vec![
+            domain::league::League::new(
+                "division-one".to_string(),
+                "division-one".to_string(),
+                2026,
+                &["mine".to_string(), "rival".to_string()],
+            ),
+            domain::league::League::new(
+                "division-two".to_string(),
+                "division-two".to_string(),
+                2026,
+                &["faraway".to_string(), "other".to_string()],
+            ),
+        ];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let ratings: Vec<&serde_json::Value> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| &player["ovr"])
+            .collect();
+        assert_eq!(
+            ratings,
+            vec![
+                &serde_json::json!(68),
+                &serde_json::json!(62),
+                &serde_json::Value::Null
+            ]
+        );
     }
 
     /// Given a player the club knows as a division rival, and the same player unknown
