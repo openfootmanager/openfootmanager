@@ -14,16 +14,84 @@
 //! the same world fills the same vacancies. Clubs go in order of reputation, the best first, as the
 //! tier cap already ranks them; a candidate is hired once.
 
+use domain::staff::{Staff, StaffRole};
+
+use crate::contract_wage_policy::hire_wage_policy_allows;
+use crate::finances::calc_wages;
 use crate::game::Game;
+use crate::staff_rating::staff_rating;
+use crate::staff_signing::signing_refusal;
+use crate::staff_tier::staff_tier;
 
 /// Run every AI club's staff review that falls on this weekday.
 pub(crate) fn apply_ai_staff_hiring(game: &mut Game, weekday_num: u32) {
-    let _ = (game, weekday_num);
+    let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
+    fill_empty_roles(game, &clubs);
 }
 
-/// Every AI club reviews its staff at once, whatever its review day.
+/// Every AI club reviews its staff at once, whatever its review day: what clubs do at a season's
+/// end, when retirements have just emptied roles and a week is too long to go without a coach.
 pub(crate) fn hire_for_every_ai_club(game: &mut Game) {
-    let _ = game;
+    let clubs = crate::ai_tactics::ai_clubs(game);
+    fill_empty_roles(game, &clubs);
+}
+
+/// The clubs among `club_ids`, the highest reputation first (stored order between equals).
+fn by_reputation(game: &Game, club_ids: &[String]) -> Vec<String> {
+    let mut ranked: Vec<(u32, usize, &String)> = club_ids
+        .iter()
+        .enumerate()
+        .filter_map(|(order, id)| {
+            let team = game.teams.iter().find(|team| &team.id == id)?;
+            Some((team.reputation, order, id))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    ranked.into_iter().map(|(_, _, id)| id.clone()).collect()
+}
+
+fn fill_empty_roles(game: &mut Game, club_ids: &[String]) {
+    for club in by_reputation(game, club_ids) {
+        for role in &StaffRole::ALL {
+            let has_one = game.staff.iter().any(|member| {
+                member.team_id.as_deref() == Some(club.as_str()) && &member.role == role
+            });
+            if has_one {
+                continue;
+            }
+            if let Some(position) = best_candidate(game, &club, role) {
+                game.staff[position].team_id = Some(club.clone());
+            }
+        }
+    }
+}
+
+/// Where in `game.staff` the best market candidate of `role` stands whom `club` may sign and
+/// afford: the highest rated, the cheaper and then the lower id between equals.
+fn best_candidate(game: &Game, club: &str, role: &StaffRole) -> Option<usize> {
+    let team = game.teams.iter().find(|team| team.id == club)?;
+    let bill = calc_wages(game, club);
+    game.staff
+        .iter()
+        .enumerate()
+        .filter(|(_, candidate)| candidate.team_id.is_none() && &candidate.role == role)
+        .filter(|(_, candidate)| may_sign(game, club, candidate))
+        .filter(|(_, candidate)| {
+            hire_wage_policy_allows(team, bill.saturating_add(i64::from(candidate.wage)))
+        })
+        .max_by(|(_, a), (_, b)| {
+            staff_rating(a)
+                .cmp(&staff_rating(b))
+                .then(b.wage.cmp(&a.wage))
+                .then(b.id.cmp(&a.id))
+        })
+        .map(|(position, _)| position)
+}
+
+/// Whether the club's reputation puts `candidate`'s tier within its reach.
+fn may_sign(game: &Game, club: &str, candidate: &Staff) -> bool {
+    let tier = staff_tier(&candidate.role, staff_rating(candidate));
+    signing_refusal(&game.teams, club, tier).is_none()
 }
 
 #[cfg(test)]
