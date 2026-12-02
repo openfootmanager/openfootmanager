@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import SquadTab from "./SquadTab";
 
 /**
@@ -156,6 +157,8 @@ describe("SquadTab lineup changes and the club's slots", () => {
 
   beforeEach(() => {
     mockedInvoke.mockReset();
+    // The lineup is cached per revision across renders: a test must not read an earlier test's answer.
+    resetTacticsLineupCache();
   });
 
   /**
