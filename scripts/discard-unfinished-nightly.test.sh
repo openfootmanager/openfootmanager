@@ -43,11 +43,11 @@ exit 0
 
 const deletes = (calls) => calls.filter((call) => call.startsWith("release delete"));
 
-// Given a run that did not finish and left its draft, when the cleanup runs, then that draft and its tag go.
+// Given a run that did not finish and left its draft (a draft has no git tag yet), when the cleanup runs, then the draft goes.
 test("an unfinished nightly's draft is deleted", () => {
   const result = discard({ tag: "nightly-20261201-dfb5cc8" });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(deletes(result.calls), ["release delete nightly-20261201-dfb5cc8 --yes --cleanup-tag"]);
+  assert.deepEqual(deletes(result.calls), ["release delete nightly-20261201-dfb5cc8 --yes"]);
 });
 
 // Given a release that is already published, when the cleanup runs, then it is never touched.

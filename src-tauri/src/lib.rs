@@ -9,6 +9,8 @@ mod release_channel;
 mod report;
 mod single_instance;
 // Only the Linux tests change the environment (the session bus address, the graphics profile).
+#[cfg(test)]
+mod release_workflows;
 #[cfg(all(test, target_os = "linux"))]
 mod test_env;
 #[cfg(test)]
