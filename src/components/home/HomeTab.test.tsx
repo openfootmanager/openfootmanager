@@ -37,7 +37,10 @@ vi.mock("../NextMatchDisplay", () => ({
 const clubOvrMocks = vi.hoisted(() => ({
   useClubOvr: vi.fn((_teamId: string | null, _revision: string): number | null => 71),
 }));
-vi.mock("../../hooks/useClubOvr", () => ({ useClubOvr: clubOvrMocks.useClubOvr }));
+vi.mock("../../hooks/useClubOvr", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../hooks/useClubOvr")>()),
+  useClubOvr: clubOvrMocks.useClubOvr,
+}));
 
 vi.mock("./HomeSquadOverviewCard", () => ({
   default: ({
@@ -442,6 +445,26 @@ describe("HomeTab", (): void => {
       expect.any(String),
     );
     clubOvrMocks.useClubOvr.mockReturnValue(71);
+  });
+
+  // Given Home showing the club's Club OVR
+  // When a write on the same day (an agent changing the formation) moves the game's revision
+  // Then Home asks for the rating again under a new key, so it never keeps the old club's number
+  it("asks for the Club OVR again after a same-day write", () => {
+    const gameState = { ...createGameState(), revision: 1 };
+    const { rerender } = render(
+      <HomeTab gameState={gameState} visitedOnboardingTabs={new Set<string>()} />,
+    );
+    const keyBefore = clubOvrMocks.useClubOvr.mock.lastCall?.[1];
+
+    rerender(
+      <HomeTab
+        gameState={{ ...gameState, revision: 2 }}
+        visitedOnboardingTabs={new Set<string>()}
+      />,
+    );
+
+    expect(clubOvrMocks.useClubOvr.mock.lastCall?.[1]).not.toBe(keyBefore);
   });
 
   it("keeps youth academy players out of first-team home summaries", async () => {

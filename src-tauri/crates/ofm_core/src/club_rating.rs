@@ -191,6 +191,15 @@ mod tests {
         assert!(full > today, "{full} against {today}");
     }
 
+    /// Given Club OVRs just above and just below a half-point
+    /// When they are written as the player reads them
+    /// Then each rounds to the nearest whole number: 70.6 is 71 and 70.4 is 70, never truncated
+    #[test]
+    fn a_club_ovr_is_shown_rounded_to_the_nearest_whole_number() {
+        assert_eq!(super::displayed(70.6), 71);
+        assert_eq!(super::displayed(70.4), 70);
+    }
+
     /// Given a club with ten healthy players rated 60 and a whole injured eleven rated 90
     /// When its Club OVR for today is worked out
     /// Then it rates the ten healthy players and one injured player called up for the empty slot,
