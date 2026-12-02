@@ -12,7 +12,7 @@
 # Needs: git with the v0.2.0 tag, a Rust toolchain, and Tauri's Linux build libraries.
 set -euo pipefail
 
-SCRIPT_VERSION=1
+SCRIPT_VERSION=2
 SEED="${1:-583}"
 TAG="v0.2.0"
 ROOT="$(git rev-parse --show-toplevel)"
@@ -34,6 +34,25 @@ git -C "$ROOT" worktree add --quiet --detach "$work/v0.2.0" "$commit"
 tree="$work/v0.2.0"
 
 cat "$WRITER" >> "$tree/src-tauri/src/commands/game.rs"
+# v0.2.0 reads its name pools in HashMap order, which std randomises per process outside any seed,
+# so names and nationalities would change on every run. Sort those keys: one of the orders a real
+# v0.2.0 run could take, made the same every time. Each patch must apply exactly where expected.
+patch_pool_order() {
+  local file="$tree/src-tauri/crates/ofm_core/src/generator/$1" from="$2" to="$3" expected="$4"
+  local found
+  found="$(grep -cF -- "$from" "$file" || true)"
+  if [ "$found" != "$expected" ]; then
+    echo "Expected $expected of '$from' in $1, found $found" >&2
+    exit 1
+  fi
+  FROM="$from" TO="$to" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$file"
+}
+patch_pool_order generation.rs \
+  'let keys: Vec<&String> = names_def.pools.keys().collect();' \
+  'let mut keys: Vec<&String> = names_def.pools.keys().collect(); keys.sort();' 1
+patch_pool_order mod.rs \
+  'let country_codes: Vec<String> = names_def.pools.keys().cloned().collect();' \
+  'let mut country_codes: Vec<String> = names_def.pools.keys().cloned().collect(); country_codes.sort();' 2
 # v0.2.0 committed no Cargo.lock. The first run resolves one and the fixture keeps it, so a
 # regeneration builds v0.2.0 against the same crates.
 if [ -f "$FIXTURE/Cargo.lock" ]; then
@@ -73,6 +92,10 @@ Written by v0.2.0's own code; do not edit by hand. Regenerate with
 - Seed: $SEED
 - Script version: $SCRIPT_VERSION
 - Toolchain: $(rustc --version)
+
+Reproducible from the seed up to wall-clock times: the save's created and last-played stamps (in
+\`save_index.json\` and the database's \`game_meta\`), and the index checksum that covers them. The
+script sorts v0.2.0's name-pool keys, which v0.2.0 reads in a per-process random HashMap order.
 
 \`saves/\` is the saves folder v0.2.0 left: the save database and \`save_index.json\`. The career
 is synthetic: a generated world, a manager called Fixture Manager born 1 Jan 1980, and the club
