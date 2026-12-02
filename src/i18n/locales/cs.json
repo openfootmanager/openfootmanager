@@ -4773,8 +4773,15 @@
     "copying": "Kopírování…",
     "doneTitle": "Kopírování dokončeno",
     "copiedHeading": "Zkopírováno",
+    "alreadyHereHeading": "Už tu jsou",
     "failedHeading": "Nezkopírováno",
     "failedTitle": "Kariéry se nepodařilo zkopírovat",
-    "done": "Hotovo"
+    "done": "Hotovo",
+    "settingLabel": "Zkopírovat kariéry ze stabilní verze",
+    "settingDesc": "Zkopírujte kariéry ze stabilní verze do tohoto nočního sestavení. Ve stabilní verzi se nic nezmění a kariéry, které už tu jsou, se znovu nekopírují.",
+    "settingAction": "Zobrazit",
+    "settingsTitle": "Zkopírovat kariéry ze stabilní verze",
+    "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
+    "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
   }
 }
