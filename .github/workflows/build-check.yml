@@ -90,10 +90,6 @@ jobs:
           node-version: 24 # pinned with the frontend job; see the reason there
       - name: Check stable releases wait for AppImage validation
         run: bash scripts/check-stable-release.test.sh
-      - name: Check an unfinished nightly's draft is removed, and nothing else
-        run: bash scripts/discard-unfinished-nightly.test.sh
-      - name: Check a nightly is published only with every platform
-        run: bash scripts/check-nightly-assets.test.sh
       - name: Check the Windows bundler tools are fetched safely
         run: bash scripts/fetch-windows-bundler-tools.test.sh
 

@@ -1,17 +1,382 @@
 #!/usr/bin/env node
-// Placeholder: the nightly release plumbing is not written yet (red).
-const notYet = () => {
-  throw new Error("not implemented");
-};
+// The nightly's GitHub releases, from the draft every platform uploads to, to how many are kept.
+//
+//   node .github/scripts/nightly-releases.mjs should-build             (GITHUB_SHA)
+//   node .github/scripts/nightly-releases.mjs create-draft             (RELEASE_TAG, RELEASE_NAME, RELEASE_BODY, GITHUB_SHA)
+//   node .github/scripts/nightly-releases.mjs assert-draft <release id>
+//   node .github/scripts/nightly-releases.mjs publish <release id>     (RELEASE_NAME, RELEASE_BODY)
+//   node .github/scripts/nightly-releases.mjs discard <release id>
+//   node .github/scripts/nightly-releases.mjs retention
+//   node .github/scripts/nightly-releases.mjs cleanup [plan.json]      dry run: prints the list, writes the plan
+//   node .github/scripts/nightly-releases.mjs cleanup --apply plan.json
+//
+// Every command needs GITHUB_REPOSITORY and an authenticated `gh` (GH_TOKEN). Outputs for the
+// workflow go to $GITHUB_OUTPUT.
+//
+// Why one draft, made once: each matrix leg used to pass tauri-action a tag name, and tauri-action
+// creates the release when none exists. Two legs finishing together each found none and each made
+// one, so a tag got two drafts holding half the installers each, and finalize published whichever
+// `gh release edit <tag>` found. Now the draft is created before any leg starts and every leg
+// uploads to it by id; with only a releaseId, tauri-action never creates a release.
+
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { KEEP, NIGHTLY_TAG } from "./update-nightly-history.mjs";
+
+/** The rolling `nightly` tag and the `nightly-develop-<date>-<sha>` tags that came before per-build tags. */
+const LEGACY_NIGHTLY_TAG = /^nightly(?:-develop-\d{4}-\d{2}-\d{2}-[0-9a-f]{7,40})?$/;
+
+/** Retention deletes this many at most; more means the one-time clean-up has not run yet. */
 export const MAX_AUTOMATIC_DELETIONS = 5;
-export const missingPlatforms = notYet;
-export const shouldBuild = notYet;
-export const createDraft = notYet;
-export const assertDraft = notYet;
-export const checkAssets = notYet;
-export const publishDraft = notYet;
-export const discardDraft = notYet;
-export const retentionPlan = notYet;
-export const runRetention = notYet;
-export const cleanupPlan = notYet;
-export const applyCleanup = notYet;
+
+/** A draft younger than this may belong to a build still running, so the clean-up leaves it. */
+const DRAFT_GRACE_HOURS = 6;
+
+/** One entry per matrix leg and installer, as tauri-action names them. */
+const REQUIRED_INSTALLERS = [
+  ["macOS arm64", /_aarch64\.dmg$/],
+  ["macOS arm64", /_aarch64\.app\.tar\.gz$/],
+  ["macOS x64", /_x64\.dmg$/],
+  ["macOS x64", /_x64\.app\.tar\.gz$/],
+  ["Linux x64", /_amd64\.AppImage$/],
+  ["Linux x64", /_amd64\.deb$/],
+  ["Linux x64", /\.x86_64\.rpm$/],
+  ["Linux arm64", /_aarch64\.AppImage$/],
+  ["Linux arm64", /_arm64\.deb$/],
+  ["Linux arm64", /\.aarch64\.rpm$/],
+  ["Windows", /_x64-setup\.exe$/],
+  ["Windows", /_x64_.*\.msi$/],
+];
+
+/** Each installer the release lacks, as "<platform> (<pattern>)". */
+export function missingPlatforms(assetNames) {
+  return REQUIRED_INSTALLERS.filter(
+    ([, pattern]) => !assetNames.some((name) => pattern.test(name)),
+  ).map(([platform, pattern]) => `${platform} (${pattern.source})`);
+}
+
+const assetNames = (release) => release.assets.map((asset) => asset.name);
+const isPublishedNightly = (release) => !release.draft && NIGHTLY_TAG.test(release.tag_name);
+const newestPublishedFirst = (a, b) => b.published_at.localeCompare(a.published_at);
+
+/** Build unless the newest published nightly was built from this commit. */
+export function shouldBuild(releases, sha) {
+  const [newest] = releases.filter(isPublishedNightly).sort(newestPublishedFirst);
+  if (!newest) return { build: true, reason: "no published nightly yet" };
+  const builtFrom = newest.tag_name.split("-").at(-1);
+  return sha.startsWith(builtFrom)
+    ? { build: false, reason: `develop has not moved since ${newest.tag_name}` }
+    : { build: true, reason: `develop moved since ${newest.tag_name}` };
+}
+
+// ---- GitHub, through gh -------------------------------------------------------------------------
+
+const isNotFound = (error) => /HTTP 404/.test(`${error.stderr ?? ""}${error.message ?? ""}`);
+
+function api(gh, method, path, fields = {}) {
+  const args = ["api", "--method", method, path];
+  for (const [name, value] of Object.entries(fields)) {
+    args.push(typeof value === "string" ? "-f" : "-F", `${name}=${value}`);
+  }
+  const out = gh(args);
+  return out.trim() ? JSON.parse(out) : null;
+}
+
+/** The release with this id, or null if there is none. */
+function releaseById(gh, repo, id) {
+  try {
+    return api(gh, "GET", `repos/${repo}/releases/${id}`);
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+/** Delete by id or ref; true when it was there, false when it was already gone. */
+function remove(gh, path) {
+  try {
+    api(gh, "DELETE", path);
+    return true;
+  } catch (error) {
+    if (isNotFound(error)) return false;
+    throw error;
+  }
+}
+
+/** Every release, drafts included (only the token's own repository shows drafts). */
+function listReleases(gh, repo) {
+  const pages = JSON.parse(
+    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
+  );
+  return pages.flat();
+}
+
+/** The draft every platform of this build uploads to. Returns its id. */
+export function createDraft(gh, { repo, tag, sha, name, body }) {
+  const sameTag = listReleases(gh, repo).filter((release) => release.tag_name === tag);
+  if (sameTag.some((release) => !release.draft)) {
+    throw new Error(`${tag} is already published; refusing to build it again`);
+  }
+  // Left by an earlier attempt at this build (or two, from the race this replaces).
+  for (const draft of sameTag) remove(gh, `repos/${repo}/releases/${draft.id}`);
+  const created = api(gh, "POST", `repos/${repo}/releases`, {
+    tag_name: tag,
+    target_commitish: sha,
+    name,
+    body,
+    draft: true,
+    prerelease: true,
+  });
+  return created.id;
+}
+
+/** A platform uploads only to a release that is still a draft. */
+export function assertDraft(gh, repo, id) {
+  const release = releaseById(gh, repo, id);
+  if (!release) throw new Error(`Release ${id} does not exist; was it discarded? Re-run all jobs.`);
+  if (!release.draft)
+    throw new Error(`Release ${id} (${release.tag_name}) is not a draft; refusing to upload`);
+}
+
+/** Refuse unless every platform's installers are on the release. */
+export function checkAssets(gh, repo, id) {
+  const release = releaseById(gh, repo, id);
+  if (!release) throw new Error(`Release ${id} does not exist`);
+  const missing = missingPlatforms(assetNames(release));
+  if (missing.length > 0) {
+    throw new Error(
+      `${release.tag_name} is missing installers, so it stays a draft:\n  - ${missing.join("\n  - ")}\n` +
+        "Re-run all jobs (not only the failed ones) to rebuild every platform.",
+    );
+  }
+  return release;
+}
+
+/** Publish the draft, only once every platform's installers are on it. */
+export function publishDraft(gh, { repo, id, name, body }) {
+  checkAssets(gh, repo, id);
+  // GitHub creates the tag now, at the commit the draft was created for.
+  api(gh, "PATCH", `repos/${repo}/releases/${id}`, { name, body, draft: false, prerelease: true });
+}
+
+/** Delete this run's release if it is still a nightly draft; anything else is left alone. */
+export function discardDraft(gh, repo, id) {
+  const release = releaseById(gh, repo, id);
+  if (!release) return `Release ${id} is already gone.`;
+  if (!NIGHTLY_TAG.test(release.tag_name))
+    return `${release.tag_name} is not a nightly tag; leaving it.`;
+  if (!release.draft) return `${release.tag_name} is published; leaving it.`;
+  // A draft has no git tag yet, and another release may own the tag name, so only the release goes.
+  remove(gh, `repos/${repo}/releases/${id}`);
+  return `Removed the unfinished nightly draft ${release.tag_name} (${id}).`;
+}
+
+// ---- What is kept --------------------------------------------------------------------------------
+
+const deletion = (release, reason, detail = "") => ({
+  id: release.id,
+  tag: release.tag_name,
+  draft: release.draft,
+  deleteTag: !release.draft,
+  reason,
+  detail,
+});
+
+/** The published per-build nightlies beyond the newest KEEP. */
+export function retentionPlan(releases, keep = KEEP) {
+  const published = releases.filter(isPublishedNightly).sort(newestPublishedFirst);
+  return { deletions: published.slice(keep).map((release) => deletion(release, "beyond-30")) };
+}
+
+/** Run each deletion: the release by id, then (if published) its tag. */
+function applyDeletion(gh, repo, entry) {
+  const releaseRemoved = remove(gh, `repos/${repo}/releases/${entry.id}`);
+  if (entry.deleteTag) remove(gh, `repos/${repo}/git/refs/tags/${entry.tag}`);
+  return releaseRemoved;
+}
+
+/**
+ * Keep the newest KEEP published nightlies. A handful over is the daily case; more means the
+ * one-time clean-up has not run, and that list is for a person to review, so nothing is deleted.
+ */
+export function runRetention(gh, repo) {
+  const { deletions } = retentionPlan(listReleases(gh, repo));
+  if (deletions.length > MAX_AUTOMATIC_DELETIONS) {
+    return {
+      deleted: [],
+      refused: `${deletions.length} published nightlies are over the limit of ${KEEP}; run the one-time clean-up (nightly-releases.mjs cleanup) instead.`,
+    };
+  }
+  const deleted = deletions
+    .filter((entry) => applyDeletion(gh, repo, entry))
+    .map((entry) => entry.tag);
+  return { deleted };
+}
+
+/**
+ * The one-time clean-up: old nightly drafts, published nightlies missing platforms, published
+ * nightlies beyond the newest KEEP complete ones, and the legacy nightly tags. Never a stable
+ * release, never a draft young enough to belong to a running build. Refuses until the newest
+ * published nightly is complete, the proof that the fixed workflow has published one.
+ */
+export function cleanupPlan(releases, { now = new Date(), keep = KEEP } = {}) {
+  const graceStart = now.getTime() - DRAFT_GRACE_HOURS * 3_600_000;
+  const nightly = releases.filter((release) => NIGHTLY_TAG.test(release.tag_name));
+  const published = nightly.filter((release) => !release.draft).sort(newestPublishedFirst);
+  if (!published[0] || missingPlatforms(assetNames(published[0])).length > 0) {
+    throw new Error(
+      `The newest published nightly (${published[0]?.tag_name ?? "none"}) is not complete; wait for the fixed workflow to publish a complete one.`,
+    );
+  }
+
+  const deletions = nightly
+    .filter((release) => release.draft && Date.parse(release.created_at) < graceStart)
+    .map((release) => deletion(release, "draft", `${release.assets.length} assets`));
+  const complete = [];
+  for (const release of published) {
+    const missing = missingPlatforms(assetNames(release));
+    if (missing.length > 0)
+      deletions.push(deletion(release, "incomplete", `missing ${missing.join(", ")}`));
+    else complete.push(release);
+  }
+  deletions.push(...complete.slice(keep).map((release) => deletion(release, "beyond-30")));
+  for (const release of releases) {
+    if (!release.draft && LEGACY_NIGHTLY_TAG.test(release.tag_name))
+      deletions.push(deletion(release, "legacy"));
+  }
+  return { deletions, kept: complete.slice(0, keep).map((release) => release.tag_name) };
+}
+
+/**
+ * Delete exactly the reviewed plan. Each release is read again first: one whose tag or draft state
+ * changed since the review is skipped. One already gone counts as done, so a re-run is safe.
+ */
+export function applyCleanup(gh, repo, plan) {
+  const outcome = { deleted: [], skipped: [], gone: [] };
+  for (const entry of plan.deletions) {
+    const isNightly = NIGHTLY_TAG.test(entry.tag) || LEGACY_NIGHTLY_TAG.test(entry.tag);
+    const current = releaseById(gh, repo, entry.id);
+    if (
+      !isNightly ||
+      (current && (current.tag_name !== entry.tag || current.draft !== entry.draft))
+    ) {
+      outcome.skipped.push(entry);
+      continue;
+    }
+    if (current && applyDeletion(gh, repo, entry)) outcome.deleted.push(entry);
+    else {
+      if (entry.deleteTag) remove(gh, `repos/${repo}/git/refs/tags/${entry.tag}`);
+      outcome.gone.push(entry);
+    }
+  }
+  return outcome;
+}
+
+// ---- Command line --------------------------------------------------------------------------------
+
+function ghCli(args) {
+  return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+}
+
+function output(name, value) {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+  console.log(`${name}=${value}`);
+}
+
+function required(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+function printPlan(plan) {
+  const reasons = ["draft", "incomplete", "beyond-30", "legacy"];
+  for (const reason of reasons) {
+    const entries = plan.deletions.filter((entry) => entry.reason === reason);
+    console.log(`\n${reason}: ${entries.length}`);
+    for (const entry of entries) {
+      console.log(
+        `  ${entry.id}  ${entry.tag}${entry.deleteTag ? "  (+ tag)" : ""}  ${entry.detail}`,
+      );
+    }
+  }
+  console.log(`\nkept: ${plan.kept.length} (${plan.kept[0]} … ${plan.kept.at(-1)})`);
+  console.log(
+    `total to delete: ${plan.deletions.length} releases, ${plan.deletions.filter((entry) => entry.deleteTag).length} tags`,
+  );
+}
+
+function cleanupCommand(repo, args) {
+  if (args[0] === "--apply") {
+    const plan = JSON.parse(readFileSync(args[1], "utf8"));
+    const outcome = applyCleanup(ghCli, repo, plan);
+    console.log(
+      `deleted ${outcome.deleted.length}, already gone ${outcome.gone.length}, skipped ${outcome.skipped.length}`,
+    );
+    for (const entry of outcome.skipped)
+      console.log(`  skipped ${entry.id} ${entry.tag}: changed since the review`);
+    return;
+  }
+  const plan = cleanupPlan(listReleases(ghCli, repo));
+  printPlan(plan);
+  const file = args[0] ?? "nightly-cleanup-plan.json";
+  writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`);
+  console.log(
+    `\nDry run: nothing deleted. Plan written to ${file}; apply it with: cleanup --apply ${file}`,
+  );
+}
+
+function main([command, ...args]) {
+  const repo = required("GITHUB_REPOSITORY");
+  const env = (name) => process.env[name] ?? "";
+  switch (command) {
+    case "should-build": {
+      const { build, reason } = shouldBuild(listReleases(ghCli, repo), required("GITHUB_SHA"));
+      console.log(reason);
+      return output("build", String(build));
+    }
+    case "create-draft":
+      return output(
+        "release_id",
+        createDraft(ghCli, {
+          repo,
+          tag: required("RELEASE_TAG"),
+          sha: required("GITHUB_SHA"),
+          name: env("RELEASE_NAME"),
+          body: env("RELEASE_BODY"),
+        }),
+      );
+    case "assert-draft":
+      return assertDraft(ghCli, repo, args[0]);
+    case "publish":
+      return publishDraft(ghCli, {
+        repo,
+        id: args[0],
+        name: env("RELEASE_NAME"),
+        body: env("RELEASE_BODY"),
+      });
+    case "discard":
+      return console.log(discardDraft(ghCli, repo, args[0]));
+    case "retention": {
+      const outcome = runRetention(ghCli, repo);
+      if (outcome.refused) console.log(`::warning::${outcome.refused}`);
+      return console.log(
+        `Deleted ${outcome.deleted.length}: ${outcome.deleted.join(", ") || "none"}`,
+      );
+    }
+    case "cleanup":
+      return cleanupCommand(repo, args);
+    default:
+      throw new Error(`unknown command: ${command}`);
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}

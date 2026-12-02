@@ -58,8 +58,15 @@ function release({ tag, draft = false, day = 1, hour = 3, assets = COMPLETE, id 
 /** `count` complete published nightlies, newest first, one a day ending on 30 Nov. */
 function publishedNightlies(count) {
   return Array.from({ length: count }, (_, index) =>
-    release({ tag: `nightly-2026${String(1130 - index).padStart(4, "0")}-${(0xabc0000 + index).toString(16)}`, day: 30, hour: 23 - (index % 24) }),
-  ).map((entry, index) => ({ ...entry, published_at: new Date(Date.UTC(2026, 10, 30, 23) - index * 86_400_000).toISOString() }));
+    release({
+      tag: `nightly-2026${String(1130 - index).padStart(4, "0")}-${(0xabc0000 + index).toString(16)}`,
+      day: 30,
+      hour: 23 - (index % 24),
+    }),
+  ).map((entry, index) => ({
+    ...entry,
+    published_at: new Date(Date.UTC(2026, 10, 30, 23) - index * 86_400_000).toISOString(),
+  }));
 }
 
 /**
@@ -67,8 +74,13 @@ function publishedNightlies(count) {
  * every one. Deleting a release removes it, so a second lookup sees 404 as GitHub would.
  */
 function fakeGh(releases, { tags = [] } = {}) {
-  const state = { releases: releases.map((entry) => ({ ...entry })), tags: new Set(tags), calls: [] };
-  const notFound = () => Object.assign(new Error("gh: Not Found (HTTP 404)"), { stderr: "gh: Not Found (HTTP 404)" });
+  const state = {
+    releases: releases.map((entry) => ({ ...entry })),
+    tags: new Set(tags),
+    calls: [],
+  };
+  const notFound = () =>
+    Object.assign(new Error("gh: Not Found (HTTP 404)"), { stderr: "gh: Not Found (HTTP 404)" });
   const gh = (args) => {
     state.calls.push(args.join(" "));
     const [command, ...rest] = args;
@@ -76,7 +88,9 @@ function fakeGh(releases, { tags = [] } = {}) {
     const method = rest.includes("--method") ? rest[rest.indexOf("--method") + 1] : "GET";
     const path = rest.find((arg) => arg.startsWith("repos/"));
     const field = (name) => {
-      const flag = rest.findIndex((arg, index) => (arg === "-f" || arg === "-F") && rest[index + 1].startsWith(`${name}=`));
+      const flag = rest.findIndex(
+        (arg, index) => (arg === "-f" || arg === "-F") && rest[index + 1].startsWith(`${name}=`),
+      );
       return flag === -1 ? undefined : rest[flag + 1].slice(name.length + 1);
     };
     const byId = path.match(/\/releases\/(\d+)$/);
@@ -101,7 +115,11 @@ function fakeGh(releases, { tags = [] } = {}) {
       }
     }
     if (path === `repos/${REPO}/releases` && method === "POST") {
-      const created = release({ tag: field("tag_name"), draft: field("draft") === "true", assets: [] });
+      const created = release({
+        tag: field("tag_name"),
+        draft: field("draft") === "true",
+        assets: [],
+      });
       created.target_commitish = field("target_commitish");
       created.name = field("name");
       state.releases.push(created);
@@ -139,7 +157,9 @@ describe("which installers a nightly needs", () => {
 
   /** Given one Intel macOS build missing, when it is checked, then that leg is named: each leg counts. */
   it("names one missing macOS architecture", () => {
-    const missing = missingPlatforms(COMPLETE.filter((name) => !name.includes("_x64.dmg") && !name.includes("_x64.app")));
+    const missing = missingPlatforms(
+      COMPLETE.filter((name) => !name.includes("_x64.dmg") && !name.includes("_x64.app")),
+    );
     expect(missing.join(" ")).toMatch(/macOS x64/);
     expect(missing.join(" ")).not.toMatch(/macOS arm64/);
   });
@@ -181,7 +201,13 @@ describe("whether the scheduled nightly builds", () => {
 });
 
 describe("the one draft every platform uploads to", () => {
-  const request = { repo: REPO, tag: "nightly-20261202-0fcbbee", sha: "0fcbbeed00", name: "Openfoot Manager Nightly", body: "notes" };
+  const request = {
+    repo: REPO,
+    tag: "nightly-20261202-0fcbbee",
+    sha: "0fcbbeed00",
+    name: "Openfoot Manager Nightly",
+    body: "notes",
+  };
 
   /** Given no release for the tag, when the draft is created, then exactly one draft prerelease exists, at the build's commit. */
   it("creates one draft at the commit and returns its id", () => {
@@ -197,10 +223,15 @@ describe("the one draft every platform uploads to", () => {
    * created again, then those go first, so there is still one draft per tag.
    */
   it("replaces drafts an earlier attempt left for the tag", () => {
-    const left = [release({ tag: request.tag, draft: true, assets: WINDOWS }), release({ tag: request.tag, draft: true, assets: MAC_AND_LINUX })];
+    const left = [
+      release({ tag: request.tag, draft: true, assets: WINDOWS }),
+      release({ tag: request.tag, draft: true, assets: MAC_AND_LINUX }),
+    ];
     const { gh, state } = fakeGh(left);
     const id = createDraft(gh, request);
-    expect(state.releases.filter((entry) => entry.tag_name === request.tag).map((entry) => entry.id)).toEqual([id]);
+    expect(
+      state.releases.filter((entry) => entry.tag_name === request.tag).map((entry) => entry.id),
+    ).toEqual([id]);
   });
 
   /** Given the tag is already published, when the draft is created, then it refuses and changes nothing. */
@@ -239,7 +270,9 @@ describe("publishing a finished nightly", () => {
     const draft = release({ tag: "nightly-20261202-0fcbbee", draft: true, assets: MAC_AND_LINUX });
     const { gh, state } = fakeGh([draft]);
     expect(() => checkAssets(gh, REPO, draft.id)).toThrow(/Windows/);
-    expect(() => publishDraft(gh, { repo: REPO, id: draft.id, name: "n", body: "b" })).toThrow(/Windows/);
+    expect(() => publishDraft(gh, { repo: REPO, id: draft.id, name: "n", body: "b" })).toThrow(
+      /Windows/,
+    );
     expect(state.calls.some((call) => call.includes("--method PATCH"))).toBe(false);
     expect(state.releases[0].draft).toBe(true);
   });
@@ -251,7 +284,9 @@ describe("discarding an unfinished nightly", () => {
     const draft = release({ tag: "nightly-20261201-dfb5cc8", draft: true, assets: MAC_AND_LINUX });
     const { gh, state } = fakeGh([draft]);
     discardDraft(gh, REPO, draft.id);
-    expect(deletes(state.calls)).toEqual([`api --method DELETE repos/${REPO}/releases/${draft.id}`]);
+    expect(deletes(state.calls)).toEqual([
+      `api --method DELETE repos/${REPO}/releases/${draft.id}`,
+    ]);
   });
 
   /** Given the release was published, when the cleanup runs, then it is left alone. */
@@ -333,31 +368,66 @@ describe("the one-time clean-up", () => {
   function world() {
     const complete = publishedNightlies(KEEP + 3);
     const incomplete = release({ tag: "nightly-20261111-659d768", day: 11, assets: MAC_AND_LINUX });
-    const raceDraft = release({ tag: "nightly-20261111-659d768", draft: true, day: 11, assets: WINDOWS });
+    const raceDraft = release({
+      tag: "nightly-20261111-659d768",
+      draft: true,
+      day: 11,
+      assets: WINDOWS,
+    });
     const oldDraft = release({ tag: "nightly-20261130-84b5de7", draft: true, day: 30, hour: 1 });
-    const runningDraft = { ...recent("nightly-20261203-1234567", { draft: true }), created_at: "2026-12-03T11:00:00Z" };
+    const runningDraft = {
+      ...recent("nightly-20261203-1234567", { draft: true }),
+      created_at: "2026-12-03T11:00:00Z",
+    };
     const legacy = release({ tag: "nightly-develop-2026-07-22-f164fcd", day: 1 });
     const rolling = release({ tag: "nightly", day: 1 });
     const stable = release({ tag: "v0.2.0", day: 1, assets: ["x"] });
     const stableDraft = release({ tag: "v0.4.0", draft: true, day: 1 });
-    return { complete, incomplete, raceDraft, oldDraft, runningDraft, legacy, rolling, stable, stableDraft };
+    return {
+      complete,
+      incomplete,
+      raceDraft,
+      oldDraft,
+      runningDraft,
+      legacy,
+      rolling,
+      stable,
+      stableDraft,
+    };
   }
-  const all = (w) => [...w.complete, w.incomplete, w.raceDraft, w.oldDraft, w.runningDraft, w.legacy, w.rolling, w.stable, w.stableDraft];
-  const byReason = (plan, reason) => plan.deletions.filter((entry) => entry.reason === reason).map((entry) => entry.tag);
+  const all = (w) => [
+    ...w.complete,
+    w.incomplete,
+    w.raceDraft,
+    w.oldDraft,
+    w.runningDraft,
+    w.legacy,
+    w.rolling,
+    w.stable,
+    w.stableDraft,
+  ];
+  const byReason = (plan, reason) =>
+    plan.deletions.filter((entry) => entry.reason === reason).map((entry) => entry.tag);
 
   /** Given nightly drafts, when the clean-up is planned, then each is listed by id, without its tag, except one made in the last hours (a build may be running). */
   it("lists old drafts, not a running build's", () => {
     const w = world();
     const plan = cleanupPlan(all(w), { now });
-    expect(byReason(plan, "draft").sort()).toEqual([w.incomplete.tag_name, w.oldDraft.tag_name].sort());
-    expect(plan.deletions.filter((entry) => entry.reason === "draft").every((entry) => !entry.deleteTag)).toBe(true);
+    expect(byReason(plan, "draft").sort()).toEqual(
+      [w.incomplete.tag_name, w.oldDraft.tag_name].sort(),
+    );
+    expect(
+      plan.deletions.filter((entry) => entry.reason === "draft").every((entry) => !entry.deleteTag),
+    ).toBe(true);
     expect(plan.deletions.map((entry) => entry.id)).not.toContain(w.runningDraft.id);
   });
 
   /** Given a published nightly missing platforms, when the clean-up is planned, then it is listed with its tag and what it lacks. */
   it("lists published nightlies missing platforms, with their tags", () => {
     const w = world();
-    const entry = cleanupPlan(all(w), { now }).deletions.find((candidate) => candidate.id === w.incomplete.id);
+    const entry = cleanupPlan(all(w), { now }).deletions.find(
+      (candidate) => candidate.id === w.incomplete.id,
+    );
     expect(entry).toMatchObject({ reason: "incomplete", deleteTag: true });
     expect(entry.detail).toMatch(/Windows/);
   });
@@ -366,7 +436,9 @@ describe("the one-time clean-up", () => {
   it("keeps the 30 newest complete nightlies", () => {
     const w = world();
     const plan = cleanupPlan(all(w), { now });
-    expect(byReason(plan, "beyond-30")).toEqual(w.complete.slice(KEEP).map((entry) => entry.tag_name));
+    expect(byReason(plan, "beyond-30")).toEqual(
+      w.complete.slice(KEEP).map((entry) => entry.tag_name),
+    );
     expect(plan.kept).toEqual(w.complete.slice(0, KEEP).map((entry) => entry.tag_name));
   });
 
@@ -374,7 +446,10 @@ describe("the one-time clean-up", () => {
   it("lists legacy nightly tags and never a stable one", () => {
     const w = world();
     const plan = cleanupPlan(all(w), { now });
-    expect(byReason(plan, "legacy").sort()).toEqual(["nightly", "nightly-develop-2026-07-22-f164fcd"]);
+    expect(byReason(plan, "legacy").sort()).toEqual([
+      "nightly",
+      "nightly-develop-2026-07-22-f164fcd",
+    ]);
     expect(plan.deletions.map((entry) => entry.tag)).not.toContain("v0.2.0");
     expect(plan.deletions.map((entry) => entry.tag)).not.toContain("v0.4.0");
   });
@@ -382,7 +457,10 @@ describe("the one-time clean-up", () => {
   /** Given the newest published nightly is itself incomplete, when the clean-up is planned, then it refuses: the fix has not yet published one complete nightly. */
   it("refuses until the newest published nightly is complete", () => {
     const w = world();
-    const broken = { ...release({ tag: "nightly-20261203-bad0bad", assets: WINDOWS }), published_at: "2026-12-03T03:30:00Z" };
+    const broken = {
+      ...release({ tag: "nightly-20261203-bad0bad", assets: WINDOWS }),
+      published_at: "2026-12-03T03:30:00Z",
+    };
     expect(() => cleanupPlan([...all(w), broken], { now })).toThrow(/complete/);
   });
 
@@ -390,11 +468,18 @@ describe("the one-time clean-up", () => {
   it("applies exactly the reviewed plan", () => {
     const w = world();
     const plan = cleanupPlan(all(w), { now });
-    const { gh, state } = fakeGh(all(w), { tags: all(w).filter((entry) => !entry.draft).map((entry) => entry.tag_name) });
+    const { gh, state } = fakeGh(all(w), {
+      tags: all(w)
+        .filter((entry) => !entry.draft)
+        .map((entry) => entry.tag_name),
+    });
     const outcome = applyCleanup(gh, REPO, plan);
     expect(outcome.deleted).toHaveLength(plan.deletions.length);
     expect(state.releases.map((entry) => entry.id).sort()).toEqual(
-      all(w).filter((entry) => !plan.deletions.some((planned) => planned.id === entry.id)).map((entry) => entry.id).sort(),
+      all(w)
+        .filter((entry) => !plan.deletions.some((planned) => planned.id === entry.id))
+        .map((entry) => entry.id)
+        .sort(),
     );
     expect(state.tags.has(w.incomplete.tag_name)).toBe(false);
     expect(state.tags.has("v0.2.0")).toBe(true);
@@ -404,7 +489,9 @@ describe("the one-time clean-up", () => {
   it("skips a release whose state changed since the review", () => {
     const w = world();
     const plan = cleanupPlan(all(w), { now });
-    const changed = all(w).map((entry) => (entry.id === w.oldDraft.id ? { ...entry, draft: false } : entry));
+    const changed = all(w).map((entry) =>
+      entry.id === w.oldDraft.id ? { ...entry, draft: false } : entry,
+    );
     const { gh, state } = fakeGh(changed);
     const outcome = applyCleanup(gh, REPO, plan);
     expect(outcome.skipped.map((entry) => entry.id)).toEqual([w.oldDraft.id]);
@@ -415,7 +502,11 @@ describe("the one-time clean-up", () => {
   it("can be applied twice", () => {
     const w = world();
     const plan = cleanupPlan(all(w), { now });
-    const { gh } = fakeGh(all(w), { tags: all(w).filter((entry) => !entry.draft).map((entry) => entry.tag_name) });
+    const { gh } = fakeGh(all(w), {
+      tags: all(w)
+        .filter((entry) => !entry.draft)
+        .map((entry) => entry.tag_name),
+    });
     applyCleanup(gh, REPO, plan);
     const again = applyCleanup(gh, REPO, plan);
     expect(again.deleted).toEqual([]);
