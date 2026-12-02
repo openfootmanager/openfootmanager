@@ -43,6 +43,10 @@ exit "$FIXTURE_EXIT"
     mkdirSync(join(directory, "scripts"));
     mkdirSync(join(directory, "src-tauri"));
     copyFileSync("scripts/check-release-state.sh", join(directory, "scripts/check-release-state.sh"));
+    mkdirSync(join(directory, ".github/scripts"), { recursive: true });
+    for (const script of ["nightly-releases.mjs", "update-nightly-history.mjs"]) {
+      copyFileSync(`.github/scripts/${script}`, join(directory, ".github/scripts", script));
+    }
     const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
     if ("version" in options) config.version = options.version;
     writeFileSync(join(directory, "src-tauri/tauri.conf.json"), JSON.stringify(config));
@@ -111,19 +115,20 @@ test("each stable upload rechecks the release immediately before tauri-action", 
   assert.doesNotMatch(guard, /RELEASE_TAG:/);
 });
 
-// Given a nightly rerun or override, when uploading, then the already resolved tag is checked unchanged.
-test("each nightly upload checks its resolved tag immediately before tauri-action", () => {
+// Given a nightly leg re-run after its draft was published or discarded, when uploading, then it
+// checks that release by id first (the tag was checked once, in prepare-nightly; a leg uploads by id).
+test("each nightly upload checks its draft by id immediately before tauri-action", () => {
   const guard = precedingUploadStep(nightly, "publish-tauri-nightly");
   assert.match(guard, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(guard, /RELEASE_TAG: \$\{\{ needs\.prepare-nightly\.outputs\.tag \}\}/);
-  assert.match(guard, /run: bash scripts\/check-release-state\.sh/);
+  assert.match(guard, /run: node \.github\/scripts\/nightly-releases\.mjs assert-draft "\$\{\{ needs\.create-nightly-draft\.outputs\.release_id \}\}"/);
 });
 
-// Given a nightly override targeting a stable tag, when scheduled, then it shares the stable queue without cancelling it.
-test("stable-tag nightly overrides share stable serialization while normal nightlies retain cancellation", () => {
+// Given a nightly override targeting a stable tag, when scheduled, then it shares the stable queue;
+// and no nightly run is cancelled (maintainer, 2 Dec 2026: a cancelled run left a half-uploaded draft).
+test("stable-tag nightly overrides share stable serialization and no nightly is cancelled", () => {
   const header = nightly.split("\njobs:")[0];
   assert.match(header, /group: \$\{\{ startsWith\(inputs\.release_tag, 'v'\) && 'stable-release' \|\| 'nightly-release' \}\}/);
-  assert.match(header, /cancel-in-progress: \$\{\{ !startsWith\(inputs\.release_tag, 'v'\) \}\}/);
+  assert.match(header, /\n  cancel-in-progress: false\n/);
 });
 
 // Given raw override metadata, when preparation runs, then validation precedes outputs and verification.
@@ -146,10 +151,28 @@ test("a newline override cannot inject a stable tag into nightly metadata output
 
 // Given a valid exact override, when preparation checks it, then the same value reaches action and finalization.
 test("nightly metadata preserves a valid exact override after validation", () => {
-  const tag = "nightly/retry+build.1";
+  const tag = "nightly-20261202-abc1234";
   const result = checkRelease(200, '{"draft":true}', 0, { releaseTag: tag, metadata: true });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.output.startsWith(`tag=${tag}\n`));
+});
+
+// Given a manual override outside nightly-<date>-<sha>, when preparation runs, then it is refused
+// before any output: a failed run could not discard its draft.
+test("nightly preparation refuses an override outside the nightly namespace", () => {
+  const result = checkRelease(404, '{"message":"Not Found"}', 1, { releaseTag: "nightly/retry+build.1", metadata: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /nightly-<date>-<sha>/);
+  assert.equal(result.output, "");
+});
+
+// Given a manual override naming another commit than the one being built, when preparation runs,
+// then it is refused before any output: the schedule and the history read the tag as that commit.
+test("nightly preparation refuses an override naming another commit", () => {
+  const result = checkRelease(404, '{"message":"Not Found"}', 1, { releaseTag: "nightly-20261202-def5678", metadata: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /def5678/);
+  assert.equal(result.output, "");
 });
 
 // Given action aliases that select a different release, when guarded, then no misleading tag lookup is allowed.

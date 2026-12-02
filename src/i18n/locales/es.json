@@ -2155,7 +2155,9 @@
     "yourReportsDesc": "Códigos de referencia de los informes que has enviado. Indica uno para preguntar por un informe o pedir que se borre.",
     "noReports": "Todavía no has enviado ningún informe.",
     "reportOutcomeUnknown": "Resultado desconocido: puede que haya llegado. Volver a enviarlo podría entregarlo dos veces.",
-    "reportIncludedSave": "Con partida guardada"
+    "reportIncludedSave": "Con partida guardada",
+    "onlineFeatures": "Funciones en línea",
+    "onlineFeaturesDesc": "Permite que el juego se conecte a internet para enviar informes de errores al hub de Openfoot Manager. Mientras esté desactivado, el juego no hace ninguna conexión. Los enlaces que abras siguen yendo a tu navegador."
   },
   "preMatch": {
     "formationFit": "Ajuste de Formación",
@@ -3303,7 +3305,10 @@
       "anotherClubsSquad": "Esa plantilla pertenece a otro club.",
       "startingXiPlayerNotEligible": "Un jugador de esta alineación no puede ser titular en tu club.",
       "startingXiDuplicatePlayer": "Un jugador aparece dos veces en esta alineación.",
-      "startingXiWrongSize": "El once inicial debe tener exactamente once jugadores, o todos los jugadores elegibles si el club tiene menos."
+      "startingXiWrongSize": "El once inicial debe tener exactamente once jugadores, o todos los jugadores elegibles si el club tiene menos.",
+      "online": {
+        "off": "Las funciones en línea están desactivadas. Actívalas en Ajustes para usar esto."
+      }
     },
     "sender": {
       "boardOfDirectors": "Junta Directiva",
@@ -4757,7 +4762,9 @@
     "referenceCodeSaved": "Puedes volver a encontrarlo en Configuración → Ayuda → Tus informes.",
     "notRecorded": "No se pudo añadir este código a tu lista de informes. Por favor, anótalo.",
     "copyCodeFor": "Copiar el código {{code}}",
-    "codeCopied": "Copiado"
+    "codeCopied": "Copiado",
+    "onlineOff": "Las funciones en línea están desactivadas, así que el juego no puede enviar este informe por sí mismo. Guárdalo en un archivo o ábrelo en GitHub, o activa las funciones en línea para enviarlo desde aquí.",
+    "turnOnline": "Activar las funciones en línea para enviar este informe"
   },
   "crashPrompt": {
     "title": "El juego se cerró inesperadamente",

@@ -40,6 +40,11 @@ pub struct AppSettings {
     /// When true, a shootout starts in the automatic penalty order without showing the picker.
     #[serde(default)]
     pub skip_shootout_picker: bool,
+    /// Whether the game may connect to the internet: bug-report upload today, update checks later
+    /// (#583). Off by default and for every settings file written before it existed, so no
+    /// install starts going online without the player choosing it.
+    #[serde(default)]
+    pub online_features: bool,
     /// How every list (players, clubs, managers, staff) opens: "table" | "cards". One choice for
     /// the whole game, not one per page (maintainer, 21 Oct).
     #[serde(default = "default_list_view")]
@@ -113,6 +118,7 @@ impl Default for AppSettings {
             sidebar_behaviour: default_sidebar_behaviour(),
             sidebar_collapsed: false,
             skip_shootout_picker: false,
+            online_features: false,
             list_view: default_list_view(),
         }
     }
@@ -173,6 +179,24 @@ pub(crate) fn auto_save_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle
         .ok()
         .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
     auto_save_from(stored.as_deref())
+}
+
+/// Whether the player turned online features on: the saved setting, or off when there is no
+/// settings file yet or it cannot be read. Read where the network is about to be reached, so a
+/// change takes effect at once.
+pub(crate) fn online_features_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
+    let stored = app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
+    online_features_from(stored.as_deref())
+}
+
+fn online_features_from(stored: Option<&str>) -> bool {
+    stored
+        .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
+        .is_some_and(|settings| settings.online_features)
 }
 
 fn auto_save_from(stored: Option<&str>) -> bool {
@@ -245,9 +269,37 @@ mod tests {
     }
 
     use super::{
-        auto_save_from, normalize_loaded_settings, response_for_settings, validate_settings,
-        AppSettings,
+        auto_save_from, normalize_loaded_settings, online_features_from, response_for_settings,
+        validate_settings, AppSettings,
     };
+
+    /// Given a fresh install (no settings file), a settings file written before online features
+    /// existed, and one that does not read
+    /// When the game asks whether it may go online
+    /// Then the answer is no each time: nobody starts online without choosing it (#583).
+    #[test]
+    fn online_features_are_off_until_the_player_turns_them_on() {
+        let before_the_setting = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live","auto_save":true,"match_speed":"normal","show_match_commentary":true,"confirm_advance":false}"#;
+
+        assert!(!online_features_from(None));
+        assert!(!online_features_from(Some(before_the_setting)));
+        assert!(!online_features_from(Some("not json")));
+        assert!(!AppSettings::default().online_features);
+    }
+
+    /// Given a settings file in which the player turned online features on
+    /// When the game asks whether it may go online
+    /// Then it may.
+    #[test]
+    fn online_features_follow_the_saved_setting() {
+        let on = serde_json::to_string(&AppSettings {
+            online_features: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+
+        assert!(online_features_from(Some(&on)));
+    }
 
     fn make_settings(currency: &str) -> AppSettings {
         AppSettings {

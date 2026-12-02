@@ -2155,7 +2155,9 @@
     "yourReportsDesc": "Códigos de referência dos relatórios que você enviou. Informe um para perguntar sobre um relatório ou pedir que ele seja apagado.",
     "noReports": "Você ainda não enviou nenhum relatório.",
     "reportOutcomeUnknown": "Resultado desconhecido: pode ter chegado. Enviar de novo pode entregá-lo duas vezes.",
-    "reportIncludedSave": "Com save anexado"
+    "reportIncludedSave": "Com save anexado",
+    "onlineFeatures": "Recursos online",
+    "onlineFeaturesDesc": "Permita que o jogo se conecte à internet para enviar relatórios de bugs ao hub do Openfoot Manager. Enquanto estiver desligado, o jogo não faz nenhuma conexão. Os links que você abrir continuam indo para o seu navegador."
   },
   "preMatch": {
     "formationFit": "Ajuste da Formação",
@@ -3303,7 +3305,10 @@
       "anotherClubsSquad": "Esse elenco pertence a outro clube.",
       "startingXiPlayerNotEligible": "Um jogador desta escalação não pode ser titular no seu clube.",
       "startingXiDuplicatePlayer": "Um jogador aparece duas vezes nesta escalação.",
-      "startingXiWrongSize": "O time titular precisa ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos."
+      "startingXiWrongSize": "O time titular precisa ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos.",
+      "online": {
+        "off": "Os recursos online estão desligados. Ative-os nas Configurações para usar isto."
+      }
     },
     "sender": {
       "boardOfDirectors": "Diretoria",
@@ -4757,7 +4762,9 @@
     "referenceCodeSaved": "Você pode encontrá-lo de novo em Configurações → Ajuda → Seus relatórios.",
     "notRecorded": "Não foi possível adicionar este código à sua lista de relatórios. Anote-o, por favor.",
     "copyCodeFor": "Copiar o código {{code}}",
-    "codeCopied": "Copiado"
+    "codeCopied": "Copiado",
+    "onlineOff": "Os recursos online estão desligados, então o jogo não consegue enviar este relatório sozinho. Salve em um arquivo ou abra no GitHub, ou ative os recursos online para enviar daqui.",
+    "turnOnline": "Ativar os recursos online para enviar este relatório"
   },
   "crashPrompt": {
     "title": "O jogo fechou inesperadamente",

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use super::hub::{HubResponse, Transport, TransportFailure};
+use crate::application::online::OnlinePermit;
 
 /// More than any answer the server gives; a larger body is not the server.
 const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
@@ -20,7 +21,17 @@ pub struct UreqTransport {
 }
 
 impl UreqTransport {
-    pub fn shared() -> &'static Self {
+    /// The client, for a caller that holds a permit: the network is reached only with online
+    /// features on (`application::online`). `still_online` reads the saved setting again before
+    /// each request, so work already under way stops when the player turns online features off.
+    pub fn gated<'a>(
+        permit: &OnlinePermit,
+        still_online: &'a dyn Fn() -> bool,
+    ) -> GatedTransport<'a> {
+        GatedTransport::over(Self::shared(), permit, still_online)
+    }
+
+    fn shared() -> &'static Self {
         static SHARED: OnceLock<UreqTransport> = OnceLock::new();
         SHARED.get_or_init(|| Self::with_proxy(ureq::Proxy::try_from_env()))
     }
@@ -37,6 +48,57 @@ impl UreqTransport {
             .build()
             .into();
         Self { agent }
+    }
+}
+
+/// A transport that asks, before every request, whether online features are still on.
+pub struct GatedTransport<'a> {
+    client: &'a dyn Transport,
+    still_online: &'a dyn Fn() -> bool,
+}
+
+impl<'a> GatedTransport<'a> {
+    /// `client` behind the gate. Takes a permit, so nothing builds one without `ensure_online`.
+    pub(crate) fn over(
+        client: &'a dyn Transport,
+        _permit: &OnlinePermit,
+        still_online: &'a dyn Fn() -> bool,
+    ) -> Self {
+        Self {
+            client,
+            still_online,
+        }
+    }
+}
+
+impl GatedTransport<'_> {
+    /// Checked at each request, not once per upload: a permit proves the setting was on when the
+    /// work started, and the player may turn it off while a bundle builds or the config loads.
+    fn still_allowed(&self) -> Result<(), TransportFailure> {
+        if (self.still_online)() {
+            Ok(())
+        } else {
+            Err(TransportFailure::Offline)
+        }
+    }
+}
+
+impl Transport for GatedTransport<'_> {
+    fn get(&self, url: &str) -> Result<HubResponse, TransportFailure> {
+        self.still_allowed()?;
+        self.client.get(url)
+    }
+
+    fn post_multipart(
+        &self,
+        url: &str,
+        game_version: &str,
+        content_type: &str,
+        body: Vec<u8>,
+    ) -> Result<HubResponse, TransportFailure> {
+        self.still_allowed()?;
+        self.client
+            .post_multipart(url, game_version, content_type, body)
     }
 }
 
