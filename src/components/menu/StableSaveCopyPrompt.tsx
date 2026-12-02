@@ -40,7 +40,16 @@ export function StableSaveCopyPrompt({ onCopied }: { onCopied?: () => void }) {
   const close = useCallback(() => setOffer(null), []);
 
   if (offer === null) return null;
-  return <StableSaveCopyDialog offer={offer} onClose={close} onCopied={onCopied} />;
+  return (
+    <StableSaveCopyDialog
+      offer={offer}
+      mode="offer"
+      copy={() => answerStableSaveCopyOffer(true)}
+      decline={() => answerStableSaveCopyOffer(false)}
+      onClose={close}
+      onCopied={onCopied}
+    />
+  );
 }
 
 type Step =
@@ -51,15 +60,30 @@ type Step =
   | { kind: "done"; report: SaveCopyReport }
   | { kind: "failed"; message: string };
 
-function StableSaveCopyDialog({
+interface StableSaveCopyDialogProps {
+  offer: SaveCopyPlan;
+  /**
+   * `offer`: the first-launch question, where declining is an answer the backend records.
+   * `settings`: the same copy started from Settings (#1482), where cancelling records nothing.
+   */
+  mode: "offer" | "settings";
+  copy: () => Promise<SaveCopyReport>;
+  /** Records the refusal (offer mode). Not called in settings mode. */
+  decline?: () => Promise<unknown>;
+  onClose: () => void;
+  /** Told once when a copy brought careers over, so a list already on screen can show them. */
+  onCopied?: () => void;
+}
+
+/** The copy of the stable build's saves, from the first-launch offer or from Settings. */
+export function StableSaveCopyDialog({
   offer,
+  mode,
+  copy: runCopy,
+  decline: recordDecline,
   onClose,
   onCopied,
-}: {
-  offer: SaveCopyPlan;
-  onClose: () => void;
-  onCopied?: () => void;
-}) {
+}: StableSaveCopyDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
@@ -74,7 +98,7 @@ function StableSaveCopyDialog({
 
   const copy = () => {
     setStep({ kind: "copying" });
-    answerStableSaveCopyOffer(true)
+    runCopy()
       .then((report) => {
         setStep({ kind: "done", report });
         if (report.copied.length > 0 || report.already_present.length > 0) onCopied?.();
@@ -86,28 +110,34 @@ function StableSaveCopyDialog({
   // backend turns down (another window importing) without telling the player.
   const decline = () => {
     setStep({ kind: "declining" });
-    answerStableSaveCopyOffer(false)
+    (recordDecline ?? (() => Promise.resolve()))()
       .then(onClose)
       .catch((error: unknown) => setStep({ kind: "offer", error: resolveBackendError(error) }));
   };
 
   const copying = step.kind === "copying";
   const answering = copying || step.kind === "declining";
-  // Declining is permanent, so Escape answers nothing while the offer is open. Once the copy has
-  // run there is nothing left to decide, and Escape closes as in any other dialog.
+  const fromSettings = mode === "settings";
+  // Declining the first-launch offer is permanent, so Escape answers nothing while it is open.
+  // From Settings there is no answer to give, and once the copy has run there is nothing left to
+  // decide: Escape closes, as in any other dialog.
   const finished = step.kind === "done" || step.kind === "failed";
+  const closable = finished || (fromSettings && !answering);
+  const nothingToCopy = offer.copyable.length === 0;
   const title =
     step.kind === "done"
       ? t("stableSaveCopy.doneTitle")
       : step.kind === "failed"
         ? t("stableSaveCopy.failedTitle")
-        : t("stableSaveCopy.title");
+        : fromSettings
+          ? t("stableSaveCopy.settingsTitle")
+          : t("stableSaveCopy.title");
 
   return (
     <Dialog
       labelledBy={titleId}
       describedBy={step.kind === "failed" ? failureId : step.kind === "done" ? undefined : bodyId}
-      onClose={finished ? onClose : undefined}
+      onClose={closable ? onClose : undefined}
       busy={answering}
       className="flex max-h-full w-full max-w-lg flex-col rounded-xl p-6"
     >
@@ -144,13 +174,13 @@ function StableSaveCopyDialog({
           </p>
         )}
         {step.kind === "done" ? (
-          <CopyOutcome report={step.report} />
+          <CopyOutcome report={step.report} fromSettings={fromSettings} />
         ) : step.kind === "failed" ? (
           <p id={failureId} className="text-body text-fg">
             {step.message}
           </p>
         ) : (
-          <OfferDetails offer={offer} bodyId={bodyId} />
+          <OfferDetails offer={offer} bodyId={bodyId} fromSettings={fromSettings} />
         )}
       </section>
 
@@ -161,12 +191,18 @@ function StableSaveCopyDialog({
           </Button>
         ) : (
           <>
-            <Button className="flex-1" onClick={copy} disabled={answering}>
+            <Button className="flex-1" onClick={copy} disabled={answering || nothingToCopy}>
               {copying ? t("stableSaveCopy.copying") : t("stableSaveCopy.copy")}
             </Button>
-            <Button variant="outline" onClick={decline} disabled={answering}>
-              {t("stableSaveCopy.decline")}
-            </Button>
+            {fromSettings ? (
+              <Button variant="outline" onClick={onClose} disabled={answering}>
+                {t("common.cancel")}
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={decline} disabled={answering}>
+                {t("stableSaveCopy.decline")}
+              </Button>
+            )}
           </>
         )}
       </div>
@@ -174,13 +210,30 @@ function StableSaveCopyDialog({
   );
 }
 
-function OfferDetails({ offer, bodyId }: { offer: SaveCopyPlan; bodyId: string }) {
+function OfferDetails({
+  offer,
+  bodyId,
+  fromSettings,
+}: {
+  offer: SaveCopyPlan;
+  bodyId: string;
+  fromSettings: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <>
       <div id={bodyId} className="space-y-2 text-body text-fg">
-        <p>{t("stableSaveCopy.body")}</p>
-        <p className="text-fg-muted">{t("stableSaveCopy.onceOnly")}</p>
+        {fromSettings ? (
+          <p>{t("stableSaveCopy.settingsBody")}</p>
+        ) : (
+          <>
+            <p>{t("stableSaveCopy.body")}</p>
+            <p className="text-fg-muted">{t("stableSaveCopy.onceOnly")}</p>
+          </>
+        )}
+        {offer.copyable.length === 0 && (
+          <p className="text-fg-muted">{t("stableSaveCopy.nothingToCopy")}</p>
+        )}
       </div>
       <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={offer.newer} />
@@ -189,13 +242,18 @@ function OfferDetails({ offer, bodyId }: { offer: SaveCopyPlan; bodyId: string }
   );
 }
 
-function CopyOutcome({ report }: { report: SaveCopyReport }) {
+function CopyOutcome({ report, fromSettings }: { report: SaveCopyReport; fromSettings: boolean }) {
   const { t } = useTranslation();
-  // A save already copied by an earlier answer is in the nightly's folder all the same.
-  const copied = [...report.copied, ...report.already_present];
+  // At first launch a save already here came from an earlier answer and counts as copied all the
+  // same. From Settings a repeat copy is the point of the entry, so what was already here is told
+  // apart from what this copy brought over.
+  const copied = fromSettings ? report.copied : [...report.copied, ...report.already_present];
   return (
     <>
       <SaveList heading={t("stableSaveCopy.copiedHeading")} saves={copied} />
+      {fromSettings && (
+        <SaveList heading={t("stableSaveCopy.alreadyHereHeading")} saves={report.already_present} />
+      )}
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={report.newer} />
       <FailureList heading={t("stableSaveCopy.failedHeading")} failures={report.failed} />
     </>

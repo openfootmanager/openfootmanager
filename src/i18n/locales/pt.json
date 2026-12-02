@@ -4776,8 +4776,15 @@
     "copying": "A copiar…",
     "doneTitle": "Cópia concluída",
     "copiedHeading": "Copiadas",
+    "alreadyHereHeading": "Já cá estavam",
     "failedHeading": "Não copiadas",
     "failedTitle": "Não foi possível copiar as carreiras",
-    "done": "Concluído"
+    "done": "Concluído",
+    "settingLabel": "Copiar carreiras da versão estável",
+    "settingDesc": "Copia carreiras da versão estável para esta versão nightly. Nada muda na versão estável, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingAction": "Rever",
+    "settingsTitle": "Copiar carreiras da versão estável",
+    "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os jogos guardados da versão estável ficam exatamente onde estão.",
+    "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
   }
 }

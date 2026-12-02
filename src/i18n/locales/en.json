@@ -4776,8 +4776,15 @@
     "copying": "Copying…",
     "doneTitle": "Copy finished",
     "copiedHeading": "Copied",
+    "alreadyHereHeading": "Already here",
     "failedHeading": "Not copied",
     "failedTitle": "The careers could not be copied",
-    "done": "Done"
+    "done": "Done",
+    "settingLabel": "Copy careers from the stable version",
+    "settingDesc": "Copy careers from the stable version into this nightly build. Nothing in the stable version changes, and careers already here are not copied again.",
+    "settingAction": "Review",
+    "settingsTitle": "Copy careers from the stable version",
+    "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
+    "nothingToCopy": "The stable version has no careers this build can take."
   }
 }

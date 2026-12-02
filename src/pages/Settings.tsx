@@ -8,6 +8,7 @@ import { SegmentedControl, Switch, ThemeToggle, Select } from "../components/ui"
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
 import { Section, SettingRow } from "./Settings.components";
+import { StableSaveCopySetting } from "./Settings.stableSaveCopy";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { SubmittedReports } from "../components/diagnostics/SubmittedReports";
 import {
@@ -401,6 +402,8 @@ export default function Settings() {
               {t("settings.exportedTo", { path: exportPath })}
             </p>
           )}
+
+          <StableSaveCopySetting />
 
           <div className="border-t border-gray-200 dark:border-navy-600 pt-4 mt-2">
             <SettingRow

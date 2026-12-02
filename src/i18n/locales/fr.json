@@ -4776,8 +4776,15 @@
     "copying": "Copie en cours…",
     "doneTitle": "Copie terminée",
     "copiedHeading": "Copiées",
+    "alreadyHereHeading": "Déjà présentes",
     "failedHeading": "Non copiées",
     "failedTitle": "Les carrières n'ont pas pu être copiées",
-    "done": "Terminé"
+    "done": "Terminé",
+    "settingLabel": "Copier des carrières depuis la version stable",
+    "settingDesc": "Copiez des carrières de la version stable dans cette version nightly. Rien ne change dans la version stable, et les carrières déjà présentes ne sont pas recopiées.",
+    "settingAction": "Examiner",
+    "settingsTitle": "Copier des carrières depuis la version stable",
+    "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
+    "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
   }
 }

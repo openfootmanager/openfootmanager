@@ -19,3 +19,16 @@ export function stableSaveCopyOffer(): Promise<SaveCopyPlan | null> {
 export function answerStableSaveCopyOffer(copy: boolean): Promise<SaveCopyReport> {
   return invoke<SaveCopyReport>("answer_stable_save_copy_offer", { copy });
 }
+
+/**
+ * What Settings can offer to copy from the stable build, whatever the first-launch answer was, or
+ * `null` on any build but the nightly, which shows no entry (#1482).
+ */
+export function stableSaveCopyPlan(): Promise<SaveCopyPlan | null> {
+  return invoke<SaveCopyPlan | null>("stable_save_copy_plan");
+}
+
+/** Copy the stable saves this build can open, from Settings. Answers nothing (#1482). */
+export function copyStableSaves(): Promise<SaveCopyReport> {
+  return invoke<SaveCopyReport>("copy_stable_saves");
+}
