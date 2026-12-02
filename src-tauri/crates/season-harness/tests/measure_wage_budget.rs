@@ -8,7 +8,9 @@
 //! `cargo test --release -p season-harness --test measure_wage_budget -- --ignored --nocapture`
 
 use season_harness::driver::{RunOptions, run_seasons};
-use season_harness::wage_budget::{ClubWages, WageLog, wage_snapshot};
+use season_harness::wage_budget::{
+    ClubWages, SeasonWageFlows, WageFlow, WageFlowLog, WageLog, wage_snapshot,
+};
 use season_harness::worlds::WorldSpec;
 
 const SEASONS: u32 = 20;
@@ -116,5 +118,63 @@ fn the_wage_bill_against_the_budget_over_twenty_seasons() {
             &format!("shipped world, seed {seed}"),
             WorldSpec::shipped(seed),
         );
+    }
+}
+
+fn flow_line(label: &str, flows: &[WageFlow; 2]) -> String {
+    format!(
+        "{label}: within cap n {} net {:+}; over cap n {} net {:+}; all n {} net {:+}",
+        flows[0].count,
+        flows[0].net(),
+        flows[1].count,
+        flows[1].net(),
+        flows[0].count + flows[1].count,
+        flows[0].net() + flows[1].net(),
+    )
+}
+
+fn print_flows(season: usize, flows: &SeasonWageFlows) {
+    eprintln!("FLOW S{season} (weekly wage, all AI clubs summed)");
+    eprintln!("  {}", flow_line("renewals      ", &flows.renewals));
+    eprintln!(
+        "  {}",
+        flow_line("signed (club) ", &flows.signings_from_a_club)
+    );
+    eprintln!(
+        "  {}",
+        flow_line("signed (none) ", &flows.signings_from_none)
+    );
+    eprintln!(
+        "  {}",
+        flow_line("left (to club)", &flows.departures_to_a_club)
+    );
+    eprintln!(
+        "  {}",
+        flow_line("left (to none)", &flows.departures_to_none)
+    );
+    let renewals = &flows.renewals;
+    let before = renewals[0].wage_before + renewals[1].wage_before;
+    let after = renewals[0].wage_after + renewals[1].wage_after;
+    if before > 0 {
+        eprintln!(
+            "  renewals priced at {:.3} of the wage they replaced",
+            after as f64 / before as f64
+        );
+    }
+}
+
+/// Given the shipped world on seed 1
+/// When eight seasons are played
+/// Then, for each season, the AI clubs' weekly-wage changes are printed by kind (renewals, signings
+///      from a club and from none, departures to a club and to none), each split by whether the club
+///      was past the 110% hire cap the day before, with the renewal price over the wage it replaced.
+#[test]
+#[ignore = "measurement, run by hand in release mode"]
+fn where_the_wage_bill_grows() {
+    let mut game = WorldSpec::shipped(1).build().expect("the world builds");
+    let mut log = WageFlowLog::default();
+    run_seasons(&mut game, RunOptions::seasons(8), &mut log).expect("the run completes");
+    for (index, flows) in log.seasons.iter().enumerate() {
+        print_flows(index + 1, flows);
     }
 }

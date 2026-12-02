@@ -5,7 +5,7 @@
 //! are set or refilled can be read as a before and after. The user's own club is marked: the
 //! harness plays it with no decisions, so it is the nearest thing to a user-like club.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::finances::wage_bills_by_club;
@@ -84,6 +84,141 @@ impl SeasonObserver for WageLog {
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
         self.after_each_season.push(wage_snapshot(game));
     }
+}
+
+/// What happened to the AI clubs' weekly wages in one season, by kind of change. A player is
+/// followed day to day by id: a changed wage at the same club is a renewal, a new club a signing
+/// (from a club, a transfer; from none, a free agent or a youngster), a lost club a departure.
+/// Each is split by whether the club's bill was past the 110% hire cap the day before.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WageFlow {
+    pub count: u32,
+    /// The sum of the weekly wages before the change (0 for an arrival).
+    pub wage_before: i64,
+    /// The sum of the weekly wages after the change (0 for a departure).
+    pub wage_after: i64,
+}
+
+impl WageFlow {
+    fn add(&mut self, before: i64, after: i64) {
+        self.count += 1;
+        self.wage_before += before;
+        self.wage_after += after;
+    }
+
+    pub fn net(&self) -> i64 {
+        self.wage_after - self.wage_before
+    }
+}
+
+/// One season's flows, each as `[club within the cap, club over the cap]`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SeasonWageFlows {
+    pub renewals: [WageFlow; 2],
+    pub signings_from_a_club: [WageFlow; 2],
+    pub signings_from_none: [WageFlow; 2],
+    pub departures_to_a_club: [WageFlow; 2],
+    pub departures_to_none: [WageFlow; 2],
+}
+
+type ClubAndWage = (Option<String>, i64);
+
+/// Watches every day and keeps one [`SeasonWageFlows`] per season.
+#[derive(Default)]
+pub struct WageFlowLog {
+    pub seasons: Vec<SeasonWageFlows>,
+    current: SeasonWageFlows,
+    /// Player id to his club and weekly wage the day before.
+    before: HashMap<String, ClubAndWage>,
+    /// Club id to whether its bill was past the cap the day before.
+    over_cap: HashMap<String, bool>,
+    ai_clubs: Option<std::collections::HashSet<String>>,
+}
+
+impl WageFlowLog {
+    fn over(&self, team: Option<&str>) -> usize {
+        usize::from(team.is_some_and(|id| self.over_cap.get(id).copied().unwrap_or(false)))
+    }
+
+    fn record_changes(&mut self, now: &HashMap<String, ClubAndWage>, ai: &HashSet<String>) {
+        let in_ai = |team: &Option<String>| team.as_ref().is_some_and(|id| ai.contains(id));
+        for (id, (team, wage)) in now {
+            let Some((before_team, before_wage)) = self.before.get(id).cloned() else {
+                continue;
+            };
+            if &before_team == team {
+                if in_ai(team) && before_wage != *wage {
+                    let over = self.over(team.as_deref());
+                    self.current.renewals[over].add(before_wage, *wage);
+                }
+                continue;
+            }
+            if in_ai(&before_team) {
+                let over = self.over(before_team.as_deref());
+                let flow = if team.is_some() {
+                    &mut self.current.departures_to_a_club[over]
+                } else {
+                    &mut self.current.departures_to_none[over]
+                };
+                flow.add(before_wage, 0);
+            }
+            if in_ai(team) {
+                let over = self.over(team.as_deref());
+                let flow = if before_team.is_some() {
+                    &mut self.current.signings_from_a_club[over]
+                } else {
+                    &mut self.current.signings_from_none[over]
+                };
+                flow.add(0, *wage);
+            }
+        }
+    }
+}
+
+impl SeasonObserver for WageFlowLog {
+    fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
+        let ai = self
+            .ai_clubs
+            .get_or_insert_with(|| ai_club_ids(game))
+            .clone();
+        let now: HashMap<String, ClubAndWage> = game
+            .players
+            .iter()
+            .map(|player| {
+                (
+                    player.id.clone(),
+                    (player.team_id.clone(), i64::from(player.wage())),
+                )
+            })
+            .collect();
+        self.record_changes(&now, &ai);
+        let bills = wage_bills_by_club(game);
+        self.over_cap = game
+            .teams
+            .iter()
+            .map(|team| {
+                let bill = bills.get(&team.id).copied().unwrap_or(0);
+                (team.id.clone(), bill * 100 > team.wage_budget.max(1) * 110)
+            })
+            .collect();
+        self.before = now;
+    }
+
+    fn on_season_end(&mut self, _game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
+        self.seasons.push(std::mem::take(&mut self.current));
+    }
+}
+
+/// The ids of the AI clubs of every domestic league: the user's club is left out.
+fn ai_club_ids(game: &Game) -> HashSet<String> {
+    let user = game.manager.team_id.as_deref();
+    game.competitions
+        .iter()
+        .filter(|c| c.kind == CompetitionType::League && c.scope == CompetitionScope::Domestic)
+        .flat_map(|division| division.participant_ids.iter())
+        .filter(|id| Some(id.as_str()) != user)
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
