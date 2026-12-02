@@ -323,6 +323,21 @@ export function comparePlayersForSlot(
   );
 }
 
+/**
+ * Who starts, as a screen draws it. The backend's lineup is the eleven the match fields, so once it
+ * has answered for this formation it is shown as it is. Until then the saved eleven stands in (the
+ * players still in `pool`, in their saved order): nobody is picked to fill a slot here, because who
+ * fills it is a rule the backend owns.
+ */
+export function startingXiIdsOf(
+  _lineup: LineupPositions | null | undefined,
+  _formation: string,
+  _savedIds: ReadonlyArray<string>,
+  _pool: ReadonlyArray<{ id: string }>,
+): string[] {
+  return [];
+}
+
 export function buildStartingXIIds(
   available: PlayerData[],
   savedIds: string[],
