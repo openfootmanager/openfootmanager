@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
 import type { TransferBidProjectionData } from "../../services/transfersService";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
-import TransferBidModal from "./TransferBidModal";
+import TransferBidModal, { type TransferBidFormProps } from "./TransferBidModal";
+import { parseMillionsInput } from "./TransfersTab.helpers";
 
 // The language the mocked translation reports; a test sets it to read a date in another one.
 const testLanguage = vi.hoisted(() => ({ current: "en" }));
@@ -17,6 +19,7 @@ vi.mock("react-i18next", () => ({
       if (key === "transfers.playerValue") return `Value ${params?.value}`;
       if (key === "transfers.resumeNegotiationHint") return "Talks are still live with this club.";
       if (key === "transfers.bidAmount") return "Bid Amount";
+      if (key === "transfers.bidAmountExact") return `That is ${params?.amount}`;
       if (key === "transfers.bidImpactTitle") return "Projected impact";
       if (key === "transfers.bidImpactTransferBudget") {
         return `Transfer budget ${params?.before} -> ${params?.after}`;
@@ -283,7 +286,7 @@ describe("TransferBidModal", () => {
     // the same formatter the component uses, so the assertion stays locale-robust
     // while still catching abbreviation / interpolation / wrong-value regressions.
     expect(
-      screen.getByText(`Weekly wage bill ${formatExactMoney(1000)} -> ${formatWeeklyWage(2000)}`),
+      screen.getByText(`Weekly wage bill ${formatWeeklyWage(1000)} -> ${formatWeeklyWage(2000)}`),
     ).toBeInTheDocument();
     expect(screen.getByText(`Weekly wage budget ${formatWeeklyWage(5000)}`)).toBeInTheDocument();
     expect(screen.getByText(`Incoming wage ${formatWeeklyWage(1000)}`)).toBeInTheDocument();
@@ -614,5 +617,144 @@ describe("TransferBidModal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     opener.remove();
+  });
+
+  /**
+   * Given a player the club values at €794,000
+   * When the bid panel names his value
+   * Then it is the exact amount, like every figure the bid is decided on, and not "€794K".
+   */
+  it("names the market value exactly", () => {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer({ market_value: 794000 })}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount="0.794"
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={794000}
+        bidProjection={createProjection()}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(new RegExp(`Value ${formatExactMoney(794000)}`))).toBeInTheDocument();
+  });
+
+  /**
+   * Given a bid typed as 1.234567 in a field that counts in millions
+   * When the panel is open
+   * Then it says what that is in full figures, so the unit of the field cannot be mistaken; with no
+   *      amount it says nothing.
+   */
+  it("says what the typed amount is in full figures", () => {
+    const props: Omit<TransferBidFormProps, "bidAmount" | "bidFee"> = {
+      bidTarget: createPlayer(),
+      teams: [createTeam(), createTeam({ id: "team-2", name: "Seller FC" })],
+      onBidAmountChange: vi.fn(),
+      myTeam: createTeam(),
+      bidProjection: createProjection(),
+      bidFeedback: null,
+      activeBidOffer: null,
+      hasExistingOffer: false,
+      bidResult: null,
+      bidLoading: false,
+      bidSubmitDisabled: false,
+      onSubmit: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(
+      <TransferBidModal {...props} bidAmount="1.234567" bidFee={1234567} />,
+    );
+
+    expect(screen.getByText(`That is ${formatExactMoney(1234567)}`)).toBeInTheDocument();
+
+    rerender(<TransferBidModal {...props} bidAmount="" bidFee={null} />);
+
+    expect(screen.queryByText(/^That is /)).toBeNull();
+  });
+
+  /**
+   * Given an exact amount the field now opens at (30,000 euros is 0.03 million, 794,000 is 0.794)
+   * When the field is checked against its own constraints
+   * Then it is valid: a step of a tenth of a million would call both off-step and snap them to the
+   *      grid when an arrow key is pressed.
+   */
+  it.each(["0.03", "0.794", "1.234567"])("accepts the exact amount %s in the field", (amount) => {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer()}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount={amount}
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={Math.round(Number(amount) * 1_000_000)}
+        bidProjection={createProjection()}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const field = screen.getByLabelText("Bid Amount") as HTMLInputElement;
+
+    expect(field).toHaveAttribute("step", "any");
+    expect(field.validity.stepMismatch).toBe(false);
+  });
+
+  /**
+   * Given the bid field showing 2 (million) or 0.03, with the amount and fee held by a parent
+   * When ArrowUp is pressed
+   * Then the amount moves by a tenth of a million (2.1, 0.13) and the fee follows it exactly
+   *      (2,100,000 and 130,000 euros); ArrowDown moves it back, and below nothing it stops at 0.
+   */
+  it.each([
+    ["2", "2.1", 2100000],
+    ["0.03", "0.13", 130000],
+  ])("steps %s by a tenth of a million with the arrow keys", (start, stepped, fee) => {
+    function Parent(): React.JSX.Element {
+      const [amount, setAmount] = useState(start);
+      return (
+        <TransferBidModal
+          bidTarget={createPlayer()}
+          teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+          bidAmount={amount}
+          onBidAmountChange={setAmount}
+          myTeam={createTeam()}
+          bidFee={parseMillionsInput(amount)}
+          bidProjection={createProjection()}
+          bidFeedback={null}
+          activeBidOffer={null}
+          hasExistingOffer={false}
+          bidResult={null}
+          bidLoading={false}
+          bidSubmitDisabled={false}
+          onSubmit={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+    }
+    render(<Parent />);
+    const field = screen.getByLabelText("Bid Amount");
+
+    fireEvent.keyDown(field, { key: "ArrowUp" });
+
+    expect(field).toHaveValue(Number(stepped));
+    expect(screen.getByText(`That is ${formatExactMoney(fee)}`)).toBeInTheDocument();
+
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+
+    expect(field).toHaveValue(Number(start));
   });
 });

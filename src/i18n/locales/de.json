@@ -1219,6 +1219,7 @@
     "projectedWeeklyNet": "Prognose pro Woche",
     "cashRunway": "Finanzielle Reichweite",
     "runwayWeeks": "{{count}} Wochen bei aktuellem Verlauf",
+    "runwayYears": "{{years}} J. {{months}} Mon. bei aktuellem Verlauf",
     "runwayStable": "Bei aktuellem Verlauf stabil",
     "boardSupport": "Vorstandshilfe",
     "boardSupportDescription": "Fordere eine Notfinanzierung vom Vorstand an, um den Cashflow zu stabilisieren. Das kostet Vertrauen und schmälert meist das Transferbudget.",
@@ -1450,7 +1451,8 @@
     "loanOffer": "Leihangebot",
     "counterLoanOffer": "Leih-Gegenangebot",
     "playerValue": "Wert: {{value}}",
-    "bidAmount": "Angebotssumme (€M)",
+    "bidAmount": "Angebotssumme (Mio. €)",
+    "bidAmountExact": "Das sind {{amount}}",
     "bidImpactTitle": "Prognostizierte Auswirkungen",
     "bidImpactTransferBudget": "Transferbudget {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Transferbudget {{before}} → {{after}} (am {{date}}, wenn das Transferfenster öffnet)",
@@ -4780,8 +4782,15 @@
     "copying": "Wird kopiert…",
     "doneTitle": "Kopieren abgeschlossen",
     "copiedHeading": "Kopiert",
+    "alreadyHereHeading": "Schon hier",
     "failedHeading": "Nicht kopiert",
     "failedTitle": "Die Karrieren konnten nicht kopiert werden",
-    "done": "Fertig"
+    "done": "Fertig",
+    "settingLabel": "Karrieren aus der stabilen Version kopieren",
+    "settingDesc": "Kopiere Karrieren aus der stabilen Version in diese Nightly-Version. In der stabilen Version ändert sich nichts, und Karrieren, die schon hier sind, werden nicht noch einmal kopiert.",
+    "settingAction": "Ansehen",
+    "settingsTitle": "Karrieren aus der stabilen Version kopieren",
+    "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
+    "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
   }
 }

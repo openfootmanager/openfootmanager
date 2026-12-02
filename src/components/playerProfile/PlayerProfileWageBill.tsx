@@ -1,4 +1,5 @@
 import { Card, CardBody, CardHeader, ProgressBar } from "../ui";
+import { runwayLabel } from "../../lib/finance";
 import { formatPlayerWage } from "./PlayerProfile.helpers";
 import { Pending, percentOf, Row, SECTION, type TranslateFn } from "./contractSheetParts";
 import type { ContractSheetData } from "./useContractSheetData";
@@ -30,11 +31,7 @@ export default function PlayerProfileWageBill({
   const projection = data.projection.status === "answered" ? data.projection.value : null;
   const spend = projection?.current_weekly_wage_spend ?? 0;
   const budget = projection?.annual_wage_budget ?? 0;
-  const runway = projection
-    ? projection.current_cash_runway_weeks === null
-      ? t("finances.runwayStable")
-      : t("finances.runwayWeeks", { count: projection.current_cash_runway_weeks })
-    : null;
+  const runway = projection ? runwayLabel(t, projection.current_cash_runway_weeks) : null;
   const share =
     projection && exactWeeklyWage !== null && !isOnLoan && spend > 0
       ? percentOf(exactWeeklyWage, spend, language, 1)

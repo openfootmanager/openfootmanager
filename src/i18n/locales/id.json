@@ -1219,6 +1219,7 @@
     "projectedWeeklyNet": "Perkiraan Bersih Mingguan",
     "cashRunway": "Jarak Kas",
     "runwayWeeks": "{{count}} minggu dengan laju saat ini",
+    "runwayYears": "{{years}} thn {{months}} bln dengan laju saat ini",
     "runwayStable": "Stabil pada laju saat ini",
     "boardSupport": "Dukungan Manajemen",
     "boardSupportDescription": "Minta dana darurat kepada manajemen untuk menstabilkan arus kas. Ini mengurangi kepercayaan dan biasanya memperketat anggaran transfer.",
@@ -1450,7 +1451,8 @@
     "loanOffer": "Tawaran Pinjaman",
     "counterLoanOffer": "Tawaran Balik Pinjaman",
     "playerValue": "Nilai: {{value}}",
-    "bidAmount": "Jumlah Tawaran (€M)",
+    "bidAmount": "Jumlah Tawaran (juta €)",
+    "bidAmountExact": "Yaitu {{amount}}",
     "bidImpactTitle": "Perkiraan dampak",
     "bidImpactTransferBudget": "Anggaran transfer {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Anggaran transfer {{before}} → {{after}} (pada {{date}}, saat jendela transfer dibuka)",
@@ -4780,8 +4782,15 @@
     "copying": "Menyalin…",
     "doneTitle": "Penyalinan selesai",
     "copiedHeading": "Tersalin",
+    "alreadyHereHeading": "Sudah ada di sini",
     "failedHeading": "Tidak tersalin",
     "failedTitle": "Karier tidak dapat disalin",
-    "done": "Selesai"
+    "done": "Selesai",
+    "settingLabel": "Salin karier dari versi stabil",
+    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingAction": "Tinjau",
+    "settingsTitle": "Salin karier dari versi stabil",
+    "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
   }
 }

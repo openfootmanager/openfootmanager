@@ -1219,6 +1219,7 @@
     "projectedWeeklyNet": "Neto semanal proyectado",
     "cashRunway": "Margen de caja",
     "runwayWeeks": "{{count}} semanas al ritmo actual",
+    "runwayYears": "{{years}} año(s) {{months}} mes(es) al ritmo actual",
     "runwayStable": "Estable al ritmo actual",
     "boardSupport": "Apoyo de la directiva",
     "boardSupportDescription": "Pide financiación de emergencia a la directiva para estabilizar la caja. Esto reduce la confianza y suele apretar el presupuesto de fichajes.",
@@ -1450,7 +1451,8 @@
     "loanOffer": "Oferta de cesión",
     "counterLoanOffer": "Contraoferta de cesión",
     "playerValue": "Valor: {{value}}",
-    "bidAmount": "Importe de la oferta (€M)",
+    "bidAmount": "Importe de la oferta (millones de €)",
+    "bidAmountExact": "Es decir, {{amount}}",
     "bidImpactTitle": "Impacto previsto",
     "bidImpactTransferBudget": "Presupuesto de fichajes {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Presupuesto de fichajes {{before}} → {{after}} (el {{date}}, cuando se abra el mercado)",
@@ -4780,8 +4782,15 @@
     "copying": "Copiando…",
     "doneTitle": "Copia terminada",
     "copiedHeading": "Copiadas",
+    "alreadyHereHeading": "Ya estaban aquí",
     "failedHeading": "Sin copiar",
     "failedTitle": "No se pudieron copiar las carreras",
-    "done": "Hecho"
+    "done": "Hecho",
+    "settingLabel": "Copiar carreras desde la versión estable",
+    "settingDesc": "Copia carreras de la versión estable a esta versión nightly. En la versión estable no cambia nada, y las carreras que ya están aquí no se vuelven a copiar.",
+    "settingAction": "Revisar",
+    "settingsTitle": "Copiar carreras desde la versión estable",
+    "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
+    "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
   }
 }

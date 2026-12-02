@@ -13,7 +13,9 @@ import {
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import {
   buildResumedBidFeedback,
+  formatMillionsInput,
   normalizeTransferNegotiationFeedback,
+  parseMillionsInput,
 } from "./TransfersTab.helpers";
 
 interface UseTransferBidFlowArgs {
@@ -107,15 +109,10 @@ export function useTransferBidFlow({
     if (!bidTarget || !activeBidOffer || talksResumeOn !== null) return;
     if (resumedFor.current === bidTarget.id) return;
     resumedFor.current = bidTarget.id;
-    setBidAmount(
-      ((activeBidOffer.suggested_counter_fee ?? activeBidOffer.fee) / 1_000_000).toFixed(2),
-    );
+    setBidAmount(formatMillionsInput(activeBidOffer.suggested_counter_fee ?? activeBidOffer.fee));
     setBidFeedback(buildResumedBidFeedback(activeBidOffer));
   }, [bidTarget, activeBidOffer, talksResumeOn]);
-  const bidAmountMillions = Number.parseFloat(bidAmount);
-  const bidFee = Number.isFinite(bidAmountMillions)
-    ? Math.round(bidAmountMillions * 1_000_000)
-    : null;
+  const bidFee = parseMillionsInput(bidAmount);
 
   useEffect(() => {
     if (!bidTarget || bidFee === null || bidFee <= 0) {
@@ -150,7 +147,7 @@ export function useTransferBidFlow({
     resumedFor.current = null;
     setOpenings((count) => count + 1);
     setBidTargetId(player.id);
-    setBidAmount((player.market_value / 1_000_000).toFixed(1));
+    setBidAmount(formatMillionsInput(player.market_value));
     setBidResult(null);
     setBidError(null);
     setBidFeedback(null);
@@ -192,7 +189,7 @@ export function useTransferBidFlow({
       // millions (see `bidFee` above and `openBidNegotiation`). Convert
       // before pre-filling, or the next submit sends 1,000,000× the value.
       if (response.suggested_fee !== null) {
-        setBidAmount((response.suggested_fee / 1_000_000).toFixed(2));
+        setBidAmount(formatMillionsInput(response.suggested_fee));
       }
     } catch (error: unknown) {
       setBidResult("error");

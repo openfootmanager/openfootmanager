@@ -1219,6 +1219,7 @@
     "projectedWeeklyNet": "Líquido semanal projetado",
     "cashRunway": "Autonomia financeira",
     "runwayWeeks": "{{count}} semanas no ritmo atual",
+    "runwayYears": "{{years}} ano(s) {{months}} mês(es) no ritmo atual",
     "runwayStable": "Estável no ritmo atual",
     "boardSupport": "Apoio da diretoria",
     "boardSupportDescription": "Peça financiamento de emergência à diretoria para estabilizar o caixa. Isso reduz a confiança e normalmente aperta o orçamento de transferências.",
@@ -1450,7 +1451,8 @@
     "loanOffer": "Proposta de Empréstimo",
     "counterLoanOffer": "Contraproposta de Empréstimo",
     "playerValue": "Valor: {{value}}",
-    "bidAmount": "Valor da Proposta",
+    "bidAmount": "Valor da Proposta (milhões de €)",
+    "bidAmountExact": "Ou seja, {{amount}}",
     "bidImpactTitle": "Impacto projetado",
     "bidImpactTransferBudget": "Orçamento de transferências {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Orçamento de transferências {{before}} → {{after}} (em {{date}}, quando a janela abrir)",
@@ -4780,8 +4782,15 @@
     "copying": "Copiando…",
     "doneTitle": "Cópia concluída",
     "copiedHeading": "Copiadas",
+    "alreadyHereHeading": "Já estavam aqui",
     "failedHeading": "Não copiadas",
     "failedTitle": "Não foi possível copiar as carreiras",
-    "done": "Pronto"
+    "done": "Pronto",
+    "settingLabel": "Copiar carreiras da versão estável",
+    "settingDesc": "Copie carreiras da versão estável para esta versão nightly. Nada muda na versão estável, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingAction": "Revisar",
+    "settingsTitle": "Copiar carreiras da versão estável",
+    "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os saves da versão estável continuam exatamente onde estão.",
+    "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
   }
 }

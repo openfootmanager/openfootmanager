@@ -1219,6 +1219,7 @@
     "projectedWeeklyNet": "Net hebdomadaire projeté",
     "cashRunway": "Autonomie de trésorerie",
     "runwayWeeks": "{{count}} semaines au rythme actuel",
+    "runwayYears": "{{years}} an(s) {{months}} mois au rythme actuel",
     "runwayStable": "Stable au rythme actuel",
     "boardSupport": "Soutien du conseil",
     "boardSupportDescription": "Demandez un financement d'urgence au conseil pour stabiliser la trésorerie. Cela réduit la confiance et resserre souvent le budget transferts.",
@@ -1450,7 +1451,8 @@
     "loanOffer": "Offre de prêt",
     "counterLoanOffer": "Contre-offre de prêt",
     "playerValue": "Valeur : {{value}}",
-    "bidAmount": "Montant de l'offre (€M)",
+    "bidAmount": "Montant de l'offre (millions d'€)",
+    "bidAmountExact": "Soit {{amount}}",
     "bidImpactTitle": "Impact projeté",
     "bidImpactTransferBudget": "Budget transferts {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Budget transferts {{before}} → {{after}} (le {{date}}, à l'ouverture du mercato)",
@@ -4780,8 +4782,15 @@
     "copying": "Copie en cours…",
     "doneTitle": "Copie terminée",
     "copiedHeading": "Copiées",
+    "alreadyHereHeading": "Déjà présentes",
     "failedHeading": "Non copiées",
     "failedTitle": "Les carrières n'ont pas pu être copiées",
-    "done": "Terminé"
+    "done": "Terminé",
+    "settingLabel": "Copier des carrières depuis la version stable",
+    "settingDesc": "Copiez des carrières de la version stable dans cette version nightly. Rien ne change dans la version stable, et les carrières déjà présentes ne sont pas recopiées.",
+    "settingAction": "Examiner",
+    "settingsTitle": "Copier des carrières depuis la version stable",
+    "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
+    "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
   }
 }

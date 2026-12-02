@@ -1219,6 +1219,7 @@
     "projectedWeeklyNet": "Öngörülen Haftalık Net",
     "cashRunway": "Nakit Yeterliliği",
     "runwayWeeks": "Mevcut hızla {{count}} hafta",
+    "runwayYears": "Mevcut hızla {{years}} yıl {{months}} ay",
     "runwayStable": "Mevcut hızla istikrarlı",
     "boardSupport": "Yönetim Desteği",
     "boardSupportDescription": "Nakit akışını dengelemek için yönetim kurulundan acil kaynak isteyin. Bu, güveni zedeler ve genellikle transfer bütçesini kısar.",
@@ -1450,7 +1451,8 @@
     "loanOffer": "Kiralama Teklifi",
     "counterLoanOffer": "Karşı Kiralama Teklifi",
     "playerValue": "Değer: {{value}}",
-    "bidAmount": "Teklif Tutarı (€M)",
+    "bidAmount": "Teklif Tutarı (milyon €)",
+    "bidAmountExact": "Yani {{amount}}",
     "bidImpactTitle": "Öngörülen etki",
     "bidImpactTransferBudget": "Transfer bütçesi {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Transfer bütçesi {{before}} → {{after}} ({{date}} tarihinde, transfer dönemi açıldığında)",
@@ -4780,8 +4782,15 @@
     "copying": "Kopyalanıyor…",
     "doneTitle": "Kopyalama tamamlandı",
     "copiedHeading": "Kopyalandı",
+    "alreadyHereHeading": "Zaten burada",
     "failedHeading": "Kopyalanmadı",
     "failedTitle": "Kariyerler kopyalanamadı",
-    "done": "Tamam"
+    "done": "Tamam",
+    "settingLabel": "Kararlı sürümden kariyer kopyala",
+    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingAction": "İncele",
+    "settingsTitle": "Kararlı sürümden kariyer kopyala",
+    "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
   }
 }
