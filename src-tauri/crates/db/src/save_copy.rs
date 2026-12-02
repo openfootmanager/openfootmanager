@@ -419,6 +419,11 @@ mod tests {
     /// column for the columns both have. Whatever the next migration adds, the older file keeps
     /// the older layout, and this fixture does not need touching.
     fn older_save(path: &Path, save_id: &str, save_name: &str) {
+        older_save_at(path, save_id, save_name, MIGRATION_COUNT - 1);
+    }
+
+    /// A career written by a build at `migrations` migrations, the way [`older_save`] builds one.
+    fn older_save_at(path: &Path, save_id: &str, save_name: &str, migrations: usize) {
         let current = tempfile::tempdir().unwrap();
         let current_path = current.path().join("current.db");
         let db = crate::game_database::GameDatabase::open(&current_path).unwrap();
@@ -432,9 +437,7 @@ mod tests {
         drop(db);
 
         let mut conn = Connection::open(path).unwrap();
-        all_migrations()
-            .to_version(&mut conn, MIGRATION_COUNT - 1)
-            .unwrap();
+        all_migrations().to_version(&mut conn, migrations).unwrap();
         conn.execute(
             "ATTACH DATABASE ?1 AS current",
             [current_path.to_str().unwrap()],
@@ -466,6 +469,96 @@ mod tests {
             .unwrap();
         }
         conn.execute("DETACH DATABASE current", []).unwrap();
+    }
+
+    /// A career from a development build of an unmerged branch, as the maintainer's stable folder
+    /// held three (#1528): develop's layout at 42 migrations, plus the column that branch's own
+    /// 43rd migration added (`teams.slot_roles_json`), stamped 43. Develop's 43rd migration is a
+    /// different one, so the file's layout matches no version this build knows.
+    fn development_build_save(path: &Path, save_name: &str) {
+        older_save_at(path, "dev-build", save_name, 42);
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE teams ADD COLUMN slot_roles_json TEXT NOT NULL DEFAULT '[]';
+             PRAGMA user_version = 43;",
+        )
+        .unwrap();
+    }
+
+    /// A save in the format development builds wrote in early March 2026, before the save index
+    /// (#1528): tables kept by the `refinery` migrator, and a `user_version` it never set. No
+    /// release wrote it.
+    fn legacy_development_save(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE refinery_schema_history (
+                 version INTEGER PRIMARY KEY, name TEXT, applied_on TEXT, checksum TEXT);
+             INSERT INTO refinery_schema_history VALUES (1, 'initial_schema', '2026-03-04', '1');
+             CREATE TABLE game_metadata (id TEXT PRIMARY KEY, manager_name TEXT);
+             INSERT INTO game_metadata VALUES ('singleton', 'Joseph Morin');",
+        )
+        .unwrap();
+    }
+
+    /// Leave beside `db_path` the journal a finished write leaves in `journal_mode`: PERSIST
+    /// zeroes its header, TRUNCATE empties it. SQLite never rolls either back.
+    fn journal_of_a_finished_write(db_path: &Path, journal_mode: &str) -> PathBuf {
+        let conn = Connection::open(db_path).unwrap();
+        conn.pragma_update(None, "journal_mode", journal_mode)
+            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE finished_write (x); INSERT INTO finished_write VALUES (1);",
+        )
+        .unwrap();
+        drop(conn);
+        let mut journal = db_path.as_os_str().to_owned();
+        journal.push("-journal");
+        PathBuf::from(journal)
+    }
+
+    /// Leave `db_path` as a crash mid-write leaves it: pages of an unfinished transaction already
+    /// in the file (it zeroes every `ballast` row, more than the page cache holds, so SQLite has
+    /// to spill them), and beside it the hot journal holding what they replaced. Returns the
+    /// file's bytes from before the write.
+    fn write_cut_short(db_path: &Path) -> Vec<u8> {
+        let conn = Connection::open(db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE ballast (x BLOB);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+             INSERT INTO ballast SELECT randomblob(3000) FROM n;",
+        )
+        .unwrap();
+        drop(conn);
+        let before = fs::read(db_path).unwrap();
+
+        let mut journal = db_path.as_os_str().to_owned();
+        journal.push("-journal");
+        let journal = PathBuf::from(journal);
+        let crashed = tempfile::tempdir().unwrap();
+        let conn = Connection::open(db_path).unwrap();
+        conn.execute_batch(
+            "PRAGMA cache_size = 10;
+             BEGIN;
+             UPDATE ballast SET x = zeroblob(3000);
+             UPDATE managers SET first_name = 'Cut Short';",
+        )
+        .unwrap();
+        // The files as a crash at this moment would leave them.
+        fs::copy(db_path, crashed.path().join("db")).unwrap();
+        fs::copy(&journal, crashed.path().join("journal")).unwrap();
+        conn.execute_batch("ROLLBACK").unwrap();
+        drop(conn);
+        fs::copy(crashed.path().join("db"), db_path).unwrap();
+        fs::copy(crashed.path().join("journal"), &journal).unwrap();
+
+        // The fixture is only worth its name if the write reached the file and the journal is hot.
+        assert_ne!(
+            fs::read(db_path).unwrap(),
+            before,
+            "no page reached the file"
+        );
+        assert_ne!(fs::read(&journal).unwrap()[0], 0, "the journal is not hot");
+        before
     }
 
     fn table_columns(conn: &Connection, schema: &str, table: &str) -> Vec<String> {
@@ -1299,7 +1392,7 @@ mod tests {
     }
 
     /// Given a stable folder with a good save, a database that holds no career, a save with a
-    /// journal beside it (a write in progress), and a file that is not a database,
+    /// write-ahead log beside it (a write in progress), and a file that is not a database,
     /// when the saves are copied,
     /// then the good save is copied and each of the others is reported with its own reason,
     /// and none of them is left half-copied in the nightly's folder.
@@ -1316,7 +1409,7 @@ mod tests {
             stable.path().join("00-mid-write.db"),
         )
         .unwrap();
-        fs::write(stable.path().join("00-mid-write.db-journal"), b"").unwrap();
+        fs::write(stable.path().join("00-mid-write.db-wal"), b"").unwrap();
         database_at_version(&stable.path().join("00-empty.db"), MIGRATION_COUNT);
         fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
@@ -1343,5 +1436,184 @@ mod tests {
             .filter(|name| name.starts_with("00-"))
             .collect();
         assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
+    }
+
+    /// Given a save in the format development builds wrote in early March 2026 (#1528),
+    /// when the copy is planned,
+    /// then it is left behind with that reason, not offered as a save this build can migrate.
+    #[test]
+    fn plan_refuses_a_legacy_development_save_with_its_reason() {
+        let stable = tempfile::tempdir().unwrap();
+        legacy_development_save(&stable.path().join("save_85fed1d4.db"));
+
+        let plan = plan_save_copy(stable.path());
+
+        assert!(plan.copyable.is_empty());
+        assert_eq!(
+            refusals(&plan.unreadable),
+            vec![("save_85fed1d4.db", "be.error.saveCopy.legacyFormat")]
+        );
+    }
+
+    /// Given that legacy save beside a good career,
+    /// when the saves are copied,
+    /// then the career comes over, the legacy save is reported with its reason, and the stable
+    /// folder is unchanged.
+    #[test]
+    fn copy_leaves_a_legacy_development_save_with_its_reason() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let good = stable_saves(stable.path(), &["Good"]);
+        legacy_development_save(&stable.path().join("save_85fed1d4.db"));
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
+        assert_eq!(
+            refusals(&report.failed),
+            vec![("save_85fed1d4.db", "be.error.saveCopy.legacyFormat")]
+        );
+        assert!(!nightly.path().join("save_85fed1d4.db").exists());
+        assert_eq!(snapshot(stable.path()), before);
+    }
+
+    /// Given a career from a development build whose migrations were numbered differently from
+    /// this build's (develop's layout at 42 plus a branch's own column, stamped 43; #1528),
+    /// when the saves are copied,
+    /// then it is refused as made by a development build, before anything migrates it, and
+    /// nothing of it is kept or listed in the nightly.
+    #[test]
+    fn copy_refuses_a_save_from_a_development_build_as_such() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        development_build_save(&stable.path().join("dev-build.db"), "Branch Career");
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(
+            refusals(&report.failed),
+            vec![("dev-build.db", "be.error.saveCopy.developmentBuild")]
+        );
+        assert!(!nightly.path().join("dev-build.db").exists());
+        assert!(manager.load_saves().unwrap().is_empty());
+        assert_eq!(snapshot(stable.path()), before);
+    }
+
+    /// Given a stable save with the journal a finished write leaves in PERSIST mode beside it
+    /// (its header zeroed, as on the maintainer's machine since 10 Mar 2026; #1528),
+    /// when the saves are copied,
+    /// then it is copied: no write is in progress, and SQLite would never roll that journal back.
+    #[test]
+    fn a_journal_left_by_a_finished_write_does_not_stop_the_copy() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Finished Write"]);
+        let journal = journal_of_a_finished_write(&stable.path().join(&files[0]), "PERSIST");
+        let leftover = fs::read(&journal).unwrap();
+        assert!(
+            !leftover.is_empty() && leftover[0] == 0,
+            "not a zeroed journal"
+        );
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Finished Write"],
+            "{:?}",
+            report.failed
+        );
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+    }
+
+    /// Given a stable save with the empty journal a finished write leaves in TRUNCATE mode,
+    /// when the saves are copied,
+    /// then it is copied.
+    #[test]
+    fn an_emptied_journal_does_not_stop_the_copy() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Emptied Journal"]);
+        let journal = journal_of_a_finished_write(&stable.path().join(&files[0]), "TRUNCATE");
+        assert_eq!(
+            fs::metadata(&journal).unwrap().len(),
+            0,
+            "not an emptied journal"
+        );
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Emptied Journal"],
+            "{:?}",
+            report.failed
+        );
+    }
+
+    /// Given a stable save whose write was cut short (part of it in the file, a hot journal
+    /// beside it),
+    /// when the saves are copied,
+    /// then the copy holds the career as it was before that write, as SQLite itself would roll
+    /// it back, and no journal is left in the nightly's folder.
+    #[test]
+    fn a_save_cut_short_mid_write_is_copied_as_it_was_before_the_write() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Cut Short"]);
+        write_cut_short(&stable.path().join(&files[0]));
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Cut Short"],
+            "{:?}",
+            report.failed
+        );
+        let copy = Connection::open(nightly.path().join(&files[0])).unwrap();
+        let zeroed: i64 = copy
+            .query_row(
+                "SELECT count(*) FROM ballast WHERE x = zeroblob(3000)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(zeroed, 0, "the unfinished write survived in the copy");
+        drop(copy);
+        let id = manager.load_saves().unwrap()[0].id.clone();
+        assert_eq!(manager.load_game(&id).unwrap().manager.first_name, "Ada");
+        let journals: Vec<String> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with("-journal"))
+            .collect();
+        assert!(journals.is_empty(), "{journals:?}");
+    }
+
+    /// Given that save cut short mid-write,
+    /// when the saves are copied,
+    /// then the stable folder is exactly as it was: its journal is rolled back on the copy only,
+    /// and is still there for the stable build to recover from.
+    #[test]
+    fn a_save_cut_short_mid_write_is_rolled_back_on_the_copy_only() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Cut Short"]);
+        write_cut_short(&stable.path().join(&files[0]));
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(snapshot(stable.path()), before);
     }
 }
