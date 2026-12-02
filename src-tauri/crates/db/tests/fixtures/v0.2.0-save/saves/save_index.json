@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "saves": [
+    {
+      "id": "9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4",
+      "name": "Fixture Career",
+      "manager_name": "Fixture Manager",
+      "db_filename": "9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4.db",
+      "checksum": "151df889a3b97ef8d46ecdc24a9d35298db406741bc3ee3ef84a56b2e41cb6b2",
+      "created_at": "2026-12-02T15:08:52.095202685+00:00",
+      "last_played_at": "2026-12-02T15:08:52.323992533+00:00"
+    }
+  ]
+}
