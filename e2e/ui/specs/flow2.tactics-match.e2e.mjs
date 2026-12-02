@@ -124,6 +124,11 @@ describe("flow 2: a tactics edit, then the match", () => {
 
   it("starts the match, and it goes live", async () => {
     await clickWhenReady(buttonNamed("Start Match"));
-    await $('//*[normalize-space(.)="Live"]').waitForDisplayed({ timeout: 90_000 });
+    // The word is drawn in a span inside a wrapper whose text is the same, so the match is counted,
+    // not asked for as one element (the suite's selectors are strict).
+    await browser.waitUntil(async () => (await $$('//*[normalize-space(.)="Live"]').length) > 0, {
+      timeout: 90_000,
+      timeoutMsg: "the match never showed Live",
+    });
   });
 });
