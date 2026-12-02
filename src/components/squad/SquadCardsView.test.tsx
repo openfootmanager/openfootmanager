@@ -139,6 +139,7 @@ function renderRoster(
 ) {
   render(
     <SquadRosterView
+      gameState={null}
       players={players}
       squadAnswered
       team={rosterTeam}

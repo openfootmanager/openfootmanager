@@ -142,7 +142,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them, and the squad, contract or other problem has to be resolved first, as on the screen. |
-| `time_skip_to_match_day` | Fast-forward day-by-day, through the screen's own skip, until a day your club has a match scheduled in any competition (league, cup or continental), stopping before it is played. Use `time_advance` or `match_start` to then play the match. Stops with `blocked`, listing the blockers, before it starts if one stands and after any day that brings one; with `fired` if the board sacks you on the way; with `match_day_today` if you already have a match today; and with `aborted` after 60 days without one. |
+| `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
 | `time_check_blockers` | What stops time, from the game's own blocker check (`application::time_blockers`, the list and severities the UI uses; informational items such as unread urgent mail are left out): each blocker has an `id` (`injured_xi`, `incomplete_xi`, `squad_size_crisis`, `planned_contract_exit_crisis`, `key_contract_risk`, `contract_wage_risk`), a `severity`, the `tab` that resolves it and its `params`, plus `live_match_in_progress`. |
 
 ### Squad (7 tools)
@@ -215,7 +215,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `club_request_marketing` | Request a marketing campaign for revenue |
 | `club_request_sponsor_pitch` | Request a new sponsor pitch |
 | `staff_get` | List all staff (your team + available unattached) |
-| `staff_hire` | Hire an unattached staff member (triggers staff market rotation) |
+| `staff_hire` | Hire an unattached staff member (the market refills a role the hire leaves below half its size; its monthly turnover is not moved) |
 | `staff_release` | Release a staff member from your team |
 
 ### Scouting (5 tools)
@@ -341,7 +341,9 @@ done
 
 Each instance gets its own port (3001–3008) and its own game state. Agents diverge only through their decisions.
 
-**Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers.
+**Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers. The nightly build already has its own (`com.sturdyrobot.openfootmanager.nightly`, see `docs/SAVE_SYSTEM_DESIGN.md`), so a nightly and a stable instance never share saves.
+
+**Note on single instance**: a normal GUI launch is single-instance (a second launch exits and focuses the running window, #1486), but a launch that passes `--mcp-port` is not guarded, so the instances above run side by side. For the same reason an MCP instance without its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME` is not protected from a GUI instance writing the same saves.
 
 ---
 

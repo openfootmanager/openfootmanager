@@ -49,10 +49,11 @@ pub fn upsert_staff_list(conn: &Connection, staff: &[Staff]) -> Result<(), Strin
 /// Make the stored staff exactly `staff`, dropping anyone no longer in the game.
 ///
 /// Upserting alone cannot express a removal, so anyone dropped from `game.staff`
-/// in memory reappeared on the next load. The visible cost is the free-agent
-/// staff market: `generator::replace_available_staff_market` clears it and draws
-/// a fresh batch every 30 days, but the clear never reached disk, so a loaded
-/// save listed every candidate the market had ever offered.
+/// in memory reappeared on the next load. The visible cost was the free-agent
+/// staff market: the monthly turnover of `generator::process_available_staff_market`
+/// removes a tenth of each role's pool, and a hired or turned-over candidate that
+/// was never deleted on disk came back, so a loaded save listed people the game had
+/// let go.
 ///
 /// Clearing first is the shape `replace_national_teams` and the competition and
 /// league repositories already use for a table the game owns outright.

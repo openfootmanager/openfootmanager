@@ -1,6 +1,7 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
 import { usePositionTable } from "../hooks/usePositionGroups";
+import { useClubLineup } from "../hooks/useTacticsLineupProjection";
 import { routeForActiveCareer } from "../services/careerService";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyExtraTranslations } from "../lib/extraTranslations";
@@ -34,10 +35,7 @@ import {
   type DashboardNavigateContext,
 } from "../components/dashboard/dashboardProfileNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
-import {
-  DEFAULT_SQUAD_LIST_SORT_STATE,
-  type SquadListSortState,
-} from "../components/squad/SquadRosterView.state";
+import { useSquadListState } from "../components/squad/SquadRosterView.state";
 import {
   isOnboardingPageTab,
   loadVisitedOnboardingTabs,
@@ -120,6 +118,8 @@ export default function Dashboard({
   } = useGameStore();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  // The club's slots as the backend has them, shared with every other screen that asks.
+  const clubLineup = useClubLineup(gameState).lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -148,9 +148,8 @@ export default function Dashboard({
     new Set<string>(),
   );
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
-  const [squadListSortState, setSquadListSortState] = useState<SquadListSortState>(
-    DEFAULT_SQUAD_LIST_SORT_STATE,
-  );
+  // The roster's sort and filters have this one owner, and a different career starts them afresh.
+  const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
@@ -277,10 +276,6 @@ export default function Dashboard({
 
     setVisitedOnboardingTabs(loadVisitedOnboardingTabs(gameState, undefined, activeSaveId));
   }, [gameState, activeSaveId]);
-
-  useEffect(() => {
-    setSquadListSortState(DEFAULT_SQUAD_LIST_SORT_STATE);
-  }, [activeSaveId]);
 
   useEffect(() => {
     if (!backgroundPortraitPrewarmKey) {
@@ -543,6 +538,7 @@ export default function Dashboard({
     t,
     currentFinanceVerdict,
     squadFitness,
+    clubLineup,
   );
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
@@ -556,14 +552,16 @@ export default function Dashboard({
     gameState,
     seasonComplete,
     visitedOnboardingTabs,
-    squadListSortState,
+    squadListSortState: squadList.sort,
+    squadListFilters: squadList.filters,
     initialMessageId: profileNavigation.initialMessageId,
     handlers: {
       onSelectPlayer: selectPlayer,
       onSelectTeam: selectTeam,
       onGameUpdate: setGameState,
       onNavigate: handleNavigate,
-      onSquadListSortChange: setSquadListSortState,
+      onSquadListSortChange: squadList.setSort,
+      onSquadListFiltersChange: squadList.setFilters,
     },
   });
 

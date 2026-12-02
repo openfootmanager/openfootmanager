@@ -11,8 +11,8 @@ use ofm_core::game::Game;
 use ofm_core::generator;
 use ofm_core::player_identity;
 use ofm_core::player_rating::{
-    effective_rating_for_assignment, formation_row_lengths, formation_slots,
-    reconcile_wonderkid_trait, refresh_player_derived,
+    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait,
+    refresh_player_derived, team_slots,
 };
 
 use crate::game_database::GameDatabase;
@@ -153,6 +153,49 @@ impl SaveManager {
             .iter()
             .find(|entry| entry.id == save_id)
             .map(|entry| self.saves_dir.join(&entry.db_filename))
+    }
+
+    /// The folder this manager keeps its save files in.
+    pub(crate) fn saves_dir(&self) -> &Path {
+        &self.saves_dir
+    }
+
+    /// Read the index from disk now, before files are added to the folder from elsewhere. Read
+    /// afresh because another nightly window may have imported since this one loaded it, and
+    /// writing back a stale copy would drop that import; read before the files land because a
+    /// rebuild that ran after would list them beside the entries they duplicate.
+    pub(crate) fn reread_index_before_adopting(&mut self) -> Result<(), String> {
+        self.save_index.reload()
+    }
+
+    /// Whether the index lists a save stored in this file.
+    pub(crate) fn lists_save_file(&self, db_filename: &str) -> bool {
+        self.save_index
+            .list_saves()
+            .iter()
+            .any(|entry| entry.db_filename == db_filename)
+    }
+
+    /// Index a save file that was put into this manager's folder from elsewhere: a copy from
+    /// another build's folder (#583). The file is read the way an index rebuild reads it, which
+    /// migrates it to this build's schema.
+    ///
+    /// `Ok(true)` when the index now lists the save under this file. `Ok(false)` when it already
+    /// lists the same save under another file, which the caller should keep instead.
+    pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
+        self.ensure_save_index_ready()?;
+        // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
+        // row, a schema that does not validate) are the ones reported.
+        let entry = crate::save_index::validate_db_file(db_path)?;
+        // Then what load_game asks: the same format gate, since a save's schema can match this
+        // build's while its format is newer; and a career that reads back, which an index rebuild
+        // does not need but a copy that promises a playable save does.
+        check_loadable(db_path)?;
+        if let Some(listed) = self.save_index.find(&entry.id) {
+            return Ok(listed.db_filename == entry.db_filename);
+        }
+        self.save_index.record_new_save(entry)?;
+        Ok(true)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
@@ -485,17 +528,7 @@ impl SaveManager {
         // build can't understand, and flag older saves so the migrations below
         // are restamped at the current format on resave.
         let meta = meta_repo::load_meta(db.conn())?;
-        let save_format_version = meta
-            .as_ref()
-            .map(|meta| meta.save_format_version)
-            .unwrap_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION);
-        if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
-            return Err(SaveLoadError::IncompatibleVersion {
-                save_version: save_format_version as i64,
-                supported: meta_repo::CURRENT_SAVE_FORMAT_VERSION as i64,
-            }
-            .i18n_key());
-        }
+        let save_format_version = readable_save_format(meta.as_ref())?;
         if save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION {
             info!(
                 "[save_manager] upgrading save {} from format {} to {}",
@@ -593,6 +626,10 @@ impl SaveManager {
         }
 
         if ofm_core::football_identity::upgrade_game_football_identities(&mut game) {
+            needs_resave = true;
+        }
+
+        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game.teams) {
             needs_resave = true;
         }
 
@@ -860,7 +897,7 @@ fn canonicalize_team_starting_xi_ids(
     players_by_id: &HashMap<String, Player>,
 ) -> bool {
     let row_lengths = formation_row_lengths(&team.formation);
-    let slots = formation_slots(&team.formation);
+    let slots = team_slots(team);
     let mut row_start_index = 0;
     let mut changed = false;
 
@@ -920,6 +957,34 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
             | (Position::LeftMidfielder, Position::RightMidfielder)
             | (Position::LeftWinger, Position::RightWinger)
     )
+}
+
+/// Whether `load_game` can open this save, asked the way `load_game` asks it: opened with
+/// `open_save` (a version this build knows, and tables that match it), a format this build reads,
+/// and a career that reads back. An index rebuild lists a file without asking this, so it is asked
+/// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
+/// copy listed when two files hold one save (#1492).
+pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
+    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
+    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
+    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
+    Ok(())
+}
+
+/// The save's format version, or the "made by a newer version" error when this build cannot
+/// read that format. A save without a `game_meta` row counts as the current format.
+fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, String> {
+    let save_format_version = meta.map_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION, |meta| {
+        meta.save_format_version
+    });
+    if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
+        return Err(SaveLoadError::IncompatibleVersion {
+            save_version: i64::from(save_format_version),
+            supported: i64::from(meta_repo::CURRENT_SAVE_FORMAT_VERSION),
+        }
+        .i18n_key());
+    }
+    Ok(save_format_version)
 }
 
 #[cfg(test)]
@@ -2584,6 +2649,34 @@ mod tests {
         assert_eq!(loaded.teams[0].football_nation, "ENG");
         assert_eq!(loaded.players[0].football_nation, "GB");
         assert_eq!(loaded.players[0].birth_country, None);
+    }
+
+    /// Given a save whose club holds a legacy bucket for slot 6 next to a real move of slot 7 to
+    ///       defensive midfield (written in the days a bucket could be)
+    /// When it is loaded
+    /// Then the club's moves hold the real move only, and the save is written back so.
+    #[test]
+    fn test_load_game_drops_the_slot_moves_no_slot_can_play() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        game.teams[0].formation = "4-4-2".to_string();
+        let mut stored = ofm_core::player_rating::formation_slots("4-4-2");
+        stored[6] = domain::player::Position::Midfielder;
+        stored[7] = domain::player::Position::DefensiveMidfielder;
+        game.teams[0].slot_positions = stored;
+        let save_id = sm.create_save(&game, "Legacy Slot Moves").unwrap();
+        let mut expected = ofm_core::player_rating::formation_slots("4-4-2");
+        expected[7] = domain::player::Position::DefensiveMidfielder;
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(loaded.teams[0].slot_positions, expected);
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        let db = GameDatabase::open(&db_path).unwrap();
+        let persisted = GamePersistenceReader::read_game(&db).unwrap();
+        assert_eq!(persisted.teams[0].slot_positions, expected);
     }
 
     #[test]

@@ -3031,6 +3031,9 @@
       "noTeamAssigned": "Není přiřazen žádný tým",
       "playerNotOnTeam": "Hráč nepatří do vašeho týmu",
       "roleNotValidForPosition": "Tato role není platná pro pozici hráče",
+      "slotOutOfRange": "Toto místo v této formaci neexistuje.",
+      "slotPositionOtherLine": "Místo lze změnit jen na jinou pozici ve stejné řadě (obrana, záloha nebo útok).",
+      "slotPositionUnknown": "To není pozice.",
       "invalidPlayerRole": "Neplatná role hráče",
       "playerNotFound": "Hráč nebyl nalezen",
       "invalidSquadRole": "Neplatná role v kádru",
@@ -3199,6 +3202,13 @@
         "checksumReadFailed": "Nepodařilo se načíst data uložené pozice pro ověření kontrolního součtu.",
         "loadFailed": "Nepodařilo se načíst index uložených pozic.",
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
+      },
+      "saveCopy": {
+        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
+        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
+        "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
+        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
+        "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
       "finance": {
         "boardSupportUnavailable": "Mimořádná podpora představenstva je k dispozici pouze v případě, že jsou peněžní rezervy pod tlakem.",
@@ -3975,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Předsezónní preview: {{teamCount}} týmů svede bitvu o slávu",
-        "headline1": "Sezóna Premier Division je připravena k zahájení",
+        "headline1": "{{competition}}: sezóna je připravena k zahájení",
         "headline2": "Získá {{favourite}} titul? Předsezónní preview",
-        "body": "Premier Division se chystá odstartovat s {{teamCount}} týmy, které budou usilovat o titul.\n\nPředsezónní prognózy označují za největšího favorita tým {{favourite}}, ale černým koněm, kterého se v této kampani vyplatí sledovat, by mohl být {{darkHorse}}.\n\nVzhledem k tomu, že v některých klubech přebírají otěže noví manažeři, slibuje tato sezóna jednu z nejvyrovnanějších podívaných v novodobé historii. Jakmile se boj o titul přiostří, bude záležet na každém bodu.\n\nTýmy: {{teamList}}"
+        "body": "{{competition}} se chystá odstartovat s {{teamCount}} týmy, které budou usilovat o titul.\n\nPředsezónní prognózy označují za největšího favorita tým {{favourite}}, ale černým koněm, kterého se v této kampani vyplatí sledovat, by mohl být {{darkHorse}}.\n\nVzhledem k tomu, že v některých klubech přebírají otěže noví manažeři, slibuje tato sezóna jednu z nejvyrovnanějších podívaných v novodobé historii. Jakmile se boj o titul přiostří, bude záležet na každém bodu.\n\nTýmy: {{teamList}}",
+        "leagueFallback": "Liga"
       },
       "managerialChange": {
         "headline": "Klub {{team}} propustil manažera, kterým byl {{manager}}",
@@ -4749,5 +4760,21 @@
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
     "notNow": "Teď ne"
+  },
+  "stableSaveCopy": {
+    "title": "Převést kariéry ze stabilní verze?",
+    "body": "Toto noční sestavení ukládá pozice odděleně od stabilní verze, a proto začíná bez uložených pozic. Může tyto kariéry ze stabilní verze zkopírovat, takže v nich můžete pokračovat tady. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má stabilní verze kariéry, které toto sestavení dokáže převzít.",
+    "copyableHeading": "Kariéry ke zkopírování",
+    "newerHeading": "Vytvořené novější verzí, zůstávají na místě",
+    "unreadableHeading": "Nelze přečíst, zůstávají na místě",
+    "copy": "Zkopírovat kariéry",
+    "decline": "Nekopírovat",
+    "copying": "Kopírování…",
+    "doneTitle": "Kopírování dokončeno",
+    "copiedHeading": "Zkopírováno",
+    "failedHeading": "Nezkopírováno",
+    "failedTitle": "Kariéry se nepodařilo zkopírovat",
+    "done": "Hotovo"
   }
 }

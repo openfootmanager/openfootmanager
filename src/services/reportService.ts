@@ -19,6 +19,14 @@ export interface DiagnosticsReport {
   log_files: LogFileSummary[];
   /** Size of the save the tick box would attach, when there is one. */
   save_bytes: number | null;
+  /** `stable`, `nightly`, or `dev` for a local build (#1487). */
+  channel: string;
+  /** The build's commit, seven characters, when the workflow said. */
+  commit: string | null;
+  /** `YYYYMMDD`, when the workflow said. */
+  build_date: string | null;
+  /** `0.3.0-nightly.20261130+abc1234` for a nightly, the bare semver for a stable release. */
+  display_version: string;
 }
 
 /** What actually went into the bundle, for the preview and the confirmation. */

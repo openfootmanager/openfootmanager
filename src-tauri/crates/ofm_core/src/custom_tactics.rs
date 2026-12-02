@@ -13,7 +13,10 @@ use domain::team::{MatchRoles, PlayStyle, Team};
 
 use crate::game::Game;
 use crate::match_day_eligibility::{match_day_eligible_players, validate_starting_xi};
-use crate::player_rating::{formation_slots, parse_formation, positional_fit_for_assignment};
+use crate::player_rating::{
+    normalized_slot_positions, parse_formation, positional_fit_for_assignment, slots_with_moves,
+    team_slots_for,
+};
 
 pub const NAME_REQUIRED_ERROR: &str = "be.error.customTactic.nameRequired";
 pub const INVALID_FORMATION_ERROR: &str = "be.error.customTactic.invalidFormation";
@@ -123,6 +126,7 @@ fn current_tactic(game: &Game, draft: &CustomTactic) -> Result<CustomTactic, Str
             instructions: team.tactics_phase.clone(),
             slots,
             match_roles: team.match_roles.clone(),
+            slot_positions: normalized_slot_positions(&team.formation, &team.slot_positions),
         }),
         ..draft.clone()
     })
@@ -165,7 +169,13 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         .filter(|player| player.team_id.as_deref() == Some(team_id.as_str()))
         .map(|player| player.id.clone())
         .collect();
-    let positions = formation_slots(&tactic.formation);
+    // The slots the team will field in the tactic's formation: a tactic that holds its contents
+    // brings its own moved slots (a role saved for a moved slot is valid there), one that does not
+    // leaves the team's, which `change_formation` below clears for another shape.
+    let positions = match &tactic.contents {
+        Some(contents) => slots_with_moves(&tactic.formation, &contents.slot_positions),
+        None => team_slots_for(Some(team), &tactic.formation),
+    };
     // Who can play is the match-day pool, not the whole club: an injured or suspended saved starter
     // gives his slot up as a sold one does. The eleven is only written if the club may field it
     // (the same check every saved lineup passes); otherwise the current one stays (review, #1234).
@@ -190,12 +200,13 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         .find(|team| team.id == team_id)
         .ok_or_else(|| MANAGED_TEAM_NOT_FOUND_ERROR.to_string())?;
 
-    team.formation = tactic.formation.clone();
+    team.change_formation(&tactic.formation);
     team.play_style = play_style;
     let Some(contents) = tactic.contents else {
         return Ok(Vec::new());
     };
     team.tactics_phase = contents.instructions;
+    team.slot_positions = normalized_slot_positions(&tactic.formation, &contents.slot_positions);
     let restored_roles = if let Some(lineup) = lineup {
         restore_eleven_and_roles(team, &contents.slots, lineup, &positions)
     } else {
@@ -288,6 +299,9 @@ pub fn tactic_differences(game: &Game, id: &str) -> Result<TacticDifferences, St
     let (Some(held), Some(current)) = (&saved.contents, &now.contents) else {
         return Ok(differences);
     };
+    // A moved slot is part of the shape.
+    differences.formation |= normalized_slot_positions(&saved.formation, &held.slot_positions)
+        != normalized_slot_positions(&now.formation, &current.slot_positions);
     differences.instructions = held.instructions != current.instructions;
     differences.eleven = held
         .slots
@@ -849,6 +863,206 @@ mod whole_tactic_tests {
         assert_eq!(team.starting_xi_ids, before.starting_xi_ids);
         assert_eq!(team.player_roles, before.player_roles);
         assert_eq!(team.match_roles, before.match_roles);
+    }
+
+    /// Given a club that moved a slot of its 4-4-2 to defensive midfield, and a saved tactic of 4-3-3
+    /// When the tactic is applied
+    /// Then the moved slot is gone with the old shape: the club's slots are the new formation's own.
+    #[test]
+    fn applying_a_tactic_of_another_formation_clears_the_slots_the_manager_moved() {
+        let mut game = game();
+        set_up(&mut game);
+        let mut slots = crate::player_rating::formation_slots("4-4-2");
+        slots[6] = domain::player::Position::DefensiveMidfielder;
+        team(&mut game).slot_positions = slots;
+        let mut other = draft("other", "Other");
+        other.formation = "4-3-3".into();
+        game.custom_tactics.push(other);
+
+        apply_custom_tactic(&mut game, "other").unwrap();
+
+        assert!(game.teams[0].slot_positions.is_empty());
+        assert_eq!(
+            crate::player_rating::team_slots(&game.teams[0]),
+            crate::player_rating::formation_slots("4-3-3")
+        );
+    }
+
+    /// Given a club holding (from an old save) a legacy bucket for slot 6 next to a real move of
+    ///       slot 7 to defensive midfield
+    /// When its tactic is saved
+    /// Then the saved moves hold the real move only: the bucket is the formation's own position.
+    #[test]
+    fn a_saved_tactic_does_not_hold_a_legacy_bucket() {
+        let mut game = game();
+        set_up(&mut game);
+        let mut stored = crate::player_rating::formation_slots("4-4-2");
+        stored[6] = domain::player::Position::Midfielder;
+        stored[7] = domain::player::Position::DefensiveMidfielder;
+        team(&mut game).slot_positions = stored;
+
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+
+        let mut expected = crate::player_rating::formation_slots("4-4-2");
+        expected[7] = domain::player::Position::DefensiveMidfielder;
+        assert_eq!(
+            game.custom_tactics[0]
+                .contents
+                .as_ref()
+                .unwrap()
+                .slot_positions,
+            expected
+        );
+    }
+
+    /// A 4-4-2 with the centre-midfield slot 6 moved to defensive midfield.
+    fn moved_slot_six() -> Vec<domain::player::Position> {
+        let mut slots = crate::player_rating::formation_slots("4-4-2");
+        slots[6] = domain::player::Position::DefensiveMidfielder;
+        slots
+    }
+
+    /// Given a club with a slot moved to defensive midfield
+    /// When its tactic is saved, the slot is moved back, and the tactic is applied
+    /// Then the saved tactic held the move and applying it puts it back.
+    #[test]
+    fn a_saved_tactic_holds_the_slots_the_manager_moved() {
+        let mut game = game();
+        set_up(&mut game);
+        team(&mut game).slot_positions = moved_slot_six();
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        assert_eq!(
+            game.custom_tactics[0]
+                .contents
+                .as_ref()
+                .unwrap()
+                .slot_positions,
+            moved_slot_six()
+        );
+        team(&mut game).slot_positions.clear();
+
+        apply_custom_tactic(&mut game, "away").unwrap();
+
+        assert_eq!(game.teams[0].slot_positions, moved_slot_six());
+    }
+
+    /// Given a saved tactic that holds contents but no moved slots (one saved before a slot could
+    ///       move reads the same), and a club that has moved a slot
+    /// When the tactic is applied (same formation)
+    /// Then the club's slots are the tactic's: the formation's own.
+    #[test]
+    fn applying_a_tactic_with_no_moved_slots_clears_the_clubs() {
+        let mut game = game();
+        set_up(&mut game);
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        team(&mut game).slot_positions = moved_slot_six();
+
+        apply_custom_tactic(&mut game, "away").unwrap();
+
+        assert!(game.teams[0].slot_positions.is_empty());
+    }
+
+    /// Given a tactic saved before tactics held their contents (formation and style only), and a
+    ///       club with a moved slot in the same formation
+    /// When it is applied
+    /// Then the moved slot stays: such a tactic changes only the shape and the style.
+    #[test]
+    fn applying_a_tactic_without_contents_keeps_the_slots_the_club_moved() {
+        let mut game = game();
+        set_up(&mut game);
+        team(&mut game).slot_positions = moved_slot_six();
+        let mut old = draft("old", "Old");
+        old.formation = "4-4-2".into();
+        old.play_style = "Counter".into();
+        game.custom_tactics.push(old);
+
+        apply_custom_tactic(&mut game, "old").unwrap();
+
+        assert_eq!(game.teams[0].slot_positions, moved_slot_six());
+    }
+
+    /// Given a saved tactic that holds the formation's whole list of default positions (nothing
+    ///       moved, written out in full) and the same team, which stores no moved slot
+    /// When the tactic's differences are asked
+    /// Then the shape does not differ: both resolve to the same slots.
+    #[test]
+    fn a_full_default_list_does_not_make_the_team_differ_from_the_saved_tactic() {
+        let mut game = game();
+        set_up(&mut game);
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        game.custom_tactics[0]
+            .contents
+            .as_mut()
+            .unwrap()
+            .slot_positions = crate::player_rating::formation_slots("4-4-2");
+
+        assert!(!tactic_differences(&game, "away").unwrap().formation);
+    }
+
+    /// Given a saved tactic and the same team with a slot moved since
+    /// When the tactic's differences are asked
+    /// Then the shape differs (a moved slot is part of it), and not otherwise.
+    #[test]
+    fn a_moved_slot_makes_the_team_differ_from_the_saved_tactic() {
+        let mut game = game();
+        set_up(&mut game);
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        assert!(!tactic_differences(&game, "away").unwrap().formation);
+
+        team(&mut game).slot_positions = moved_slot_six();
+
+        assert!(tactic_differences(&game, "away").unwrap().formation);
+    }
+
+    /// Given a tactic saved with slot 6 moved to defensive midfield and an anchor man there, and the
+    ///       team since put back to a central midfielder with the role gone
+    /// When the tactic is applied
+    /// Then the moved slot and the anchor man both come back: the role is judged against the
+    ///      tactic's own slot, which the team's current slots (central midfield) would refuse.
+    #[test]
+    fn applying_a_tactic_restores_a_moved_slot_and_the_role_only_it_admits() {
+        let mut game = game();
+        set_up(&mut game);
+        team(&mut game).slot_positions = moved_slot_six();
+        team(&mut game)
+            .player_roles
+            .insert("s6".into(), PlayerRole::AnchorMan);
+        save_current_tactic(&mut game, &draft("holding", "Holding")).unwrap();
+        team(&mut game).slot_positions.clear();
+        team(&mut game).player_roles.remove("s6");
+
+        apply_custom_tactic(&mut game, "holding").unwrap();
+
+        assert_eq!(game.teams[0].slot_positions, moved_slot_six());
+        assert_eq!(
+            game.teams[0].player_roles.get("s6"),
+            Some(&PlayerRole::AnchorMan)
+        );
+    }
+
+    /// Given a club that moved the slot of "s6" in its 4-4-2 to defensive midfield and saved a
+    ///       tactic with an anchor man there, and then lost the role
+    /// When the same tactic (same formation) is applied again
+    /// Then "s6" has his anchor man role back: it is valid for the slot as the club has it moved.
+    #[test]
+    fn reapplying_a_tactic_keeps_a_role_valid_for_a_slot_the_manager_moved() {
+        let mut game = game();
+        set_up(&mut game);
+        let mut slots = crate::player_rating::formation_slots("4-4-2");
+        slots[6] = domain::player::Position::DefensiveMidfielder;
+        team(&mut game).slot_positions = slots;
+        team(&mut game)
+            .player_roles
+            .insert("s6".into(), PlayerRole::AnchorMan);
+        save_current_tactic(&mut game, &draft("away", "Away")).unwrap();
+        team(&mut game).player_roles.remove("s6");
+
+        apply_custom_tactic(&mut game, "away").unwrap();
+
+        assert_eq!(
+            game.teams[0].player_roles.get("s6"),
+            Some(&PlayerRole::AnchorMan)
+        );
     }
 
     /// Given a saved tactic whose centre-back "s2" (a stopper, the vice-captain) has since left,

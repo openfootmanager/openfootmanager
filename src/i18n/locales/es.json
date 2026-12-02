@@ -2996,6 +2996,9 @@
       "noTeamAssigned": "No hay ningún equipo asignado",
       "playerNotOnTeam": "El jugador no pertenece a tu equipo",
       "roleNotValidForPosition": "Este rol no es válido para la posición del jugador",
+      "slotOutOfRange": "Ese puesto no existe en esta formación.",
+      "slotPositionOtherLine": "Un puesto solo puede cambiar a otra posición de la misma línea (defensa, centro del campo o ataque).",
+      "slotPositionUnknown": "Eso no es una posición.",
       "invalidPlayerRole": "Rol de jugador no válido",
       "playerNotFound": "Jugador no encontrado",
       "invalidSquadRole": "Rol de plantilla no válido",
@@ -3156,6 +3159,13 @@
         "checksumReadFailed": "No se pudieron leer los datos guardados para validar la suma de verificación.",
         "loadFailed": "No se pudo cargar el índice de partidas guardadas.",
         "writeFailed": "No se pudo actualizar el índice de partidas guardadas."
+      },
+      "saveCopy": {
+        "sourceInUse": "La versión estable estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
+        "copyFailed": "No se pudo copiar esta carrera a la carpeta de la versión nightly.",
+        "unreadable": "Este archivo no es una partida que el juego pueda leer.",
+        "busy": "Otra ventana de la versión nightly ya está copiando estas carreras. Deja que termine allí.",
+        "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
       "saveManagerUnavailable": "Los datos guardados no están disponibles temporalmente.",
       "report": {
@@ -3975,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Vista previa de la temporada: {{teamCount}} equipos luchan por el título",
-        "headline1": "La temporada de Primera División está a punto de comenzar",
+        "headline1": "{{competition}}: la temporada está a punto de comenzar",
         "headline2": "¿Puede {{favourite}} proclamarse campeón? Vista previa de la temporada",
-        "body": "La Primera División arranca con {{teamCount}} equipos luchando por el título.\n\nLas predicciones de pretemporada señalan a {{favourite}} como el gran favorito, pero {{darkHorse}} podría ser el tapado a vigilar esta campaña.\n\nCon nuevos entrenadores en algunos clubes, esta temporada promete ser una de las más competitivas en memoria reciente. Cada punto contará cuando la lucha por el título se intensifique.\n\nEquipos: {{teamList}}"
+        "body": "{{competition}} arranca con {{teamCount}} equipos luchando por el título.\n\nLas predicciones de pretemporada señalan a {{favourite}} como el gran favorito, pero {{darkHorse}} podría ser el tapado a vigilar esta campaña.\n\nCon nuevos entrenadores en algunos clubes, esta temporada promete ser una de las más competitivas en memoria reciente. Cada punto contará cuando la lucha por el título se intensifique.\n\nEquipos: {{teamList}}",
+        "leagueFallback": "La liga"
       },
       "managerialChange": {
         "headline": "{{team}} destituye a {{manager}}",
@@ -4749,5 +4760,21 @@
     "body": "Tu última sesión terminó con un fallo. Informar de ello nos ayuda a arreglarlo: verás todo lo que se enviaría antes de que nada salga de tu ordenador.",
     "report": "Informar",
     "notNow": "Ahora no"
+  },
+  "stableSaveCopy": {
+    "title": "¿Traer tus carreras desde la versión estable?",
+    "body": "Esta versión nightly guarda sus partidas aparte de las de la versión estable, así que empieza sin ninguna. Puede copiar estas carreras desde la versión estable para que sigas con ellas aquí. Las partidas de la versión estable se quedan exactamente donde están.",
+    "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Hasta entonces, esta oferta puede volver mientras la versión estable tenga carreras que esta versión pueda usar.",
+    "copyableHeading": "Carreras que se copiarán",
+    "newerHeading": "Creadas por una versión más reciente; se quedan donde están",
+    "unreadableHeading": "No se pudieron leer; se quedan donde están",
+    "copy": "Copiar carreras",
+    "decline": "No copiar",
+    "copying": "Copiando…",
+    "doneTitle": "Copia terminada",
+    "copiedHeading": "Copiadas",
+    "failedHeading": "Sin copiar",
+    "failedTitle": "No se pudieron copiar las carreras",
+    "done": "Hecho"
   }
 }

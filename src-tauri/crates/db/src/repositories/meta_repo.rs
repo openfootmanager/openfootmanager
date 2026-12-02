@@ -1,4 +1,4 @@
-use rusqlite::{Connection, params};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 const GAME_PERSISTENCE_LOAD_ERROR: &str = "be.error.gamePersistence.loadFailed";
@@ -58,7 +58,7 @@ pub struct GameMeta {
     /// `Game::days_since_last_job_offer`. NULL is no cooldown running, which is how every save before v064 loads.
     #[serde(default)]
     pub days_since_last_job_offer: Option<u32>,
-    /// `Game::last_season_rollover_journal_len`. NULL until the career's first season end, and for every save before v068.
+    /// `Game::last_season_rollover_journal_len`. NULL until the career's first season end, and for every save before v069.
     #[serde(default)]
     pub last_season_rollover_journal_len: Option<u32>,
 }

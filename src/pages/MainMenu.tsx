@@ -20,7 +20,7 @@ import { prewarmManagerSquadPortraits } from "../services/portraitService";
 import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } from "lucide-react";
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
-import { CrashReportPrompt } from "../components/diagnostics/CrashReportPrompt";
+import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
 
 function DiscordIcon({ className }: { className?: string }) {
@@ -469,6 +469,11 @@ export default function MainMenu() {
     }
   };
 
+  // Careers copied from the stable build while the Load Game list is open belong in it now.
+  const handleSavesCopied = () => {
+    if (menuState === "load") void handleOpenLoadMenu();
+  };
+
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
@@ -834,7 +839,11 @@ export default function MainMenu() {
         {formatAppVersion()}
       </div>
 
-      <CrashReportPrompt onReport={() => setReportingBug(true)} />
+      <StartupPrompts
+        onReport={() => setReportingBug(true)}
+        suspended={reportingBug}
+        onSavesCopied={handleSavesCopied}
+      />
       {reportingBug && <ReportBugModal onClose={() => setReportingBug(false)} />}
     </div>
   );

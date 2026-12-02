@@ -3031,6 +3031,9 @@
       "noTeamAssigned": "Atanmış takım yok",
       "playerNotOnTeam": "Oyuncu takımınıza ait değil",
       "roleNotValidForPosition": "Bu rol, oyuncunun pozisyonu için geçerli değil",
+      "slotOutOfRange": "Bu pozisyon bu diziliş içinde yok.",
+      "slotPositionOtherLine": "Bir pozisyon yalnızca aynı hattaki başka bir pozisyona değiştirilebilir (defans, orta saha veya hücum).",
+      "slotPositionUnknown": "Bu bir pozisyon değil.",
       "invalidPlayerRole": "Geçersiz oyuncu rolü",
       "playerNotFound": "Oyuncu bulunamadı",
       "invalidSquadRole": "Geçersiz kadro rolü",
@@ -3199,6 +3202,13 @@
         "checksumReadFailed": "Sağlama doğrulaması için kayıt verileri okunamadı.",
         "loadFailed": "Kayıt dizini yüklenemedi.",
         "writeFailed": "Kayıt dizini güncellenemedi."
+      },
+      "saveCopy": {
+        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
+        "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
+        "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
+        "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },
       "finance": {
         "boardSupportUnavailable": "Acil yönetim desteği yalnızca nakit rezervleri baskı altındayken kullanılabilir.",
@@ -3975,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Sezon Önizlemesi: {{teamCount}} Takım Zafer İçin Mücadele Edecek",
-        "headline1": "Premier Lig Sezonu Başlamak Üzere",
+        "headline1": "{{competition}}: Sezon Başlamak Üzere",
         "headline2": "{{favourite}} Şampiyonluğa Ulaşabilecek mi? Sezon Önizlemesi",
-        "body": "Premier Lig, şampiyonluk için yarışacak {{teamCount}} takımla başlamak üzere.\n\nSezon öncesi tahminler {{favourite}} takımını erken favori gösteriyor, ancak {{darkHorse}} bu sezonun izlenmesi gereken sürpriz takımı olabilir.\n\nBazı kulüplerde yeni menajerlerin dümene geçmesiyle bu sezon, yakın geçmişin en rekabetçi sezonlarından biri olmayı vadediyor. Şampiyonluk yarışı kızıştıkça her puan önem taşıyacak.\n\nTakımlar: {{teamList}}"
+        "body": "{{competition}}, şampiyonluk için yarışacak {{teamCount}} takımla başlamak üzere.\n\nSezon öncesi tahminler {{favourite}} takımını erken favori gösteriyor, ancak {{darkHorse}} bu sezonun izlenmesi gereken sürpriz takımı olabilir.\n\nBazı kulüplerde yeni menajerlerin dümene geçmesiyle bu sezon, yakın geçmişin en rekabetçi sezonlarından biri olmayı vadediyor. Şampiyonluk yarışı kızıştıkça her puan önem taşıyacak.\n\nTakımlar: {{teamList}}",
+        "leagueFallback": "Lig"
       },
       "managerialChange": {
         "headline": "{{team}}, {{manager}} ile yolları ayırdı",
@@ -4749,5 +4760,21 @@
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
     "notNow": "Şimdi değil"
+  },
+  "stableSaveCopy": {
+    "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",
+    "body": "Bu nightly sürümü kayıtlarını kararlı sürümünkilerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, kararlı sürümde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
+    "copyableHeading": "Kopyalanacak kariyerler",
+    "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
+    "unreadableHeading": "Okunamadı, yerinde bırakıldı",
+    "copy": "Kariyerleri kopyala",
+    "decline": "Hayır, kopyalama",
+    "copying": "Kopyalanıyor…",
+    "doneTitle": "Kopyalama tamamlandı",
+    "copiedHeading": "Kopyalandı",
+    "failedHeading": "Kopyalanmadı",
+    "failedTitle": "Kariyerler kopyalanamadı",
+    "done": "Tamam"
   }
 }

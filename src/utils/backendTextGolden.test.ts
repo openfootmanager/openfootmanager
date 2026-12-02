@@ -1,10 +1,15 @@
+import { readFileSync } from "node:fs";
+
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { i18nReady } from "../i18n";
 import { takeMissingKeys } from "../i18n/missingKeys";
 import { useSettingsStore } from "../store/settingsStore";
-import type { MessageAction, MessageData, NewsArticle } from "../store/types";
+import type { MessageData, NewsArticle } from "../store/types";
 import { resolveMessage, resolveNewsArticle } from "./backendI18n";
+import { NAMES_CASES } from "./backendTextGolden.namesCases";
+import { NEWS_CASES } from "./backendTextGolden.newsCases";
+import type { GoldenArticle, GoldenCase, GoldenMessage } from "./backendTextGolden.types";
 
 /**
  * The drift guard between the two English resolvers.
@@ -23,39 +28,18 @@ import { resolveMessage, resolveNewsArticle } from "./backendI18n";
  *
  * (A run with the file missing writes it; under CI a missing or different file fails.)
  *
- * Not covered, on purpose: the params the frontend expands from structured JSON (roundups,
- * standings, scorers, press quotes), a division's or competition's display name, and country names.
- * The Rust resolver leaves those unexpanded and says so in its output (`details`).
+ * A news article's structured params (roundups, standings, scorers, press quotes, deals) are
+ * covered: the Rust resolver lays them out as the frontend does (`mcp_server/backend_text/news_params.rs`).
+ * So are the names worked out before the text: a country's name, a division's or competition's
+ * display name (`mcp_server/backend_text/country_name.rs`, with the English country table
+ * `src/lib/countryNames.en.json`, and `competition_name.rs`) and the club a season award names
+ * (`news_params.rs`). Not covered: another language's country
+ * names, and an ISO alpha-3 code, which the screen reads and the table does not carry.
+ *
+ * The cases are in three places, in this order: the basic ones below, then `NEWS_CASES`
+ * (`backendTextGolden.newsCases.ts`) and `NAMES_CASES` (`backendTextGolden.namesCases.ts`). The order is
+ * the golden file's, so a case moves only together with a regenerated file.
  */
-
-type GoldenMessage = {
-  id?: string;
-  subject?: string;
-  body?: string;
-  sender?: string;
-  sender_role?: string;
-  subject_key?: string;
-  body_key?: string;
-  sender_key?: string;
-  sender_role_key?: string;
-  i18n_params?: Record<string, string>;
-  actions?: MessageAction[];
-};
-
-type GoldenArticle = {
-  id?: string;
-  headline?: string;
-  body?: string;
-  source?: string;
-  headline_key?: string;
-  body_key?: string;
-  source_key?: string;
-  i18n_params?: Record<string, string>;
-};
-
-type GoldenCase =
-  | { name: string; kind: "message"; input: GoldenMessage; expected?: unknown }
-  | { name: string; kind: "article"; input: GoldenArticle; expected?: unknown };
 
 const CASES: GoldenCase[] = [
   {
@@ -313,6 +297,8 @@ const CASES: GoldenCase[] = [
     kind: "article",
     input: { id: "news_2", headline: "Plain headline", body: "Plain body.", source: "Wire" },
   },
+  ...NEWS_CASES,
+  ...NAMES_CASES,
 ];
 
 function messageOf(input: GoldenMessage): MessageData {
@@ -382,6 +368,18 @@ function resolvedText(testCase: GoldenCase): unknown {
   };
 }
 
+/** What `backendTextGolden.json` holds for the case of this name. */
+function writtenExpectation(name: string): unknown {
+  const written = JSON.parse(readFileSync("src/utils/backendTextGolden.json", "utf-8")) as {
+    cases: { name: string; expected: unknown }[];
+  };
+  const found = written.cases.find((testCase) => testCase.name === name);
+  if (!found) {
+    throw new Error(`backendTextGolden.json has no case named "${name}"`);
+  }
+  return found.expected;
+}
+
 const originalSettings = useSettingsStore.getState().settings;
 
 beforeAll(async () => {
@@ -412,5 +410,27 @@ describe("the backend text golden file", () => {
     await expect(`${JSON.stringify({ cases }, null, 2)}\n`).toMatchFileSnapshot(
       "./backendTextGolden.json",
     );
+  });
+
+  /**
+   * Given the cases this file lists
+   * When their names are read
+   * Then no two share one: the file and the Rust test find a case by its name
+   */
+  it("names every case once", () => {
+    const names = CASES.map((testCase) => testCase.name);
+
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
+  });
+
+  /**
+   * Given one case this file lists
+   * When `backendI18n.ts` resolves it in English
+   * Then it is the text `backendTextGolden.json` holds for that case: each case is reported, and
+   *      can be rerun, by its own name. (After deleting the file, the first run writes it and the
+   *      second runs these.)
+   */
+  it.each(CASES.map((testCase) => [testCase.name, testCase] as const))("%s", (_name, testCase) => {
+    expect(expectedOf(testCase)).toEqual(writtenExpectation(testCase.name));
   });
 });

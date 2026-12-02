@@ -25,6 +25,7 @@ jobs:
     outputs:
       tag: ${{ steps.release_settings.outputs.tag }}
       display_version: ${{ steps.release_settings.outputs.display_version }}
+      build_date: ${{ steps.release_settings.outputs.build_date }}
       release_name: ${{ steps.release_settings.outputs.release_name }}
       release_body: ${{ steps.release_settings.outputs.release_body }}
     steps:
@@ -70,6 +71,7 @@ jobs:
           {
             echo "tag=$tag"
             echo "display_version=$display_version"
+            echo "build_date=$compact_date"
             echo "release_name=$release_name"
             echo "release_body<<EOF"
             echo "Rolling nightly build from \`develop\` — **unstable**, expect breakage."
@@ -166,6 +168,12 @@ jobs:
           # Bakes the channel into the bundled frontend so the in-app version
           # reads "v0.3.0-nightly · <sha>" instead of looking like a stable build.
           OFM_CHANNEL: nightly
+          # #1487: the binary's build identity (src-tauri/src/build_info.rs), carried by bug
+          # reports and crash records. The date is prepare-nightly's, not this runner's clock:
+          # the matrix jobs can straddle UTC midnight, and the release's version
+          # (`<semver>-nightly.<date>+<sha7>`) is built from prepare-nightly's date too.
+          OFM_BUILD_COMMIT: ${{ github.sha }}
+          OFM_BUILD_DATE: ${{ needs.prepare-nightly.outputs.build_date }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -183,7 +191,18 @@ jobs:
           # no next run. A draft is invisible until something says every platform finished.
           releaseDraft: true
           prerelease: true
-          args: ${{ matrix.args }}
+          # #583: the nightly is a separate install with its own data folder. The overlay gives it
+          # its own identifier (Tauri's app_data_dir() is the OS data directory joined with the
+          # identifier, so a separate folder for saves, settings, logs and reports), its own product
+          # name and its own binary name, so its installers never overwrite the stable build's.
+          # A save opened in a nightly gains migrations that the stable build then refuses; with
+          # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
+          # while its own save list is empty and the player has not answered: a decline, or a
+          # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
+          # overlay is a JSON merge patch over tauri.conf.json and changes names only: same
+          # icons, same windows, same version.
+          # The path is relative to the repository root, where tauri-action runs `tauri build`.
+          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland (AMD, Intel, rolling distros). The details are

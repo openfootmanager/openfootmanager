@@ -1,6 +1,7 @@
 mod career_history;
 mod club_league;
 mod player_statistics;
+mod season_preview;
 use crate::game::Game;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
@@ -12,6 +13,7 @@ use domain::manager::Manager;
 use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
+use season_preview::{division_phase, division_tier};
 use std::collections::HashSet;
 
 mod berths;
@@ -823,21 +825,8 @@ fn notify_user_division_change(
     // the frontend name it in the player's language (a hand-made division has no key).
     let division_key = new_division.name_key.clone();
     let division_country = new_division.country_id.clone();
-    let division_tier = new_division
-        .calendar
-        .as_ref()
-        .and_then(|calendar| calendar.season.division.as_ref())
-        .map(|division| division.tier)
-        .filter(|tier| *tier > 0);
-    let division_phase = new_division
-        .calendar
-        .as_ref()
-        .and_then(|calendar| calendar.season.division.as_ref())
-        .and_then(|division| match division.phase {
-            domain::competition_calendar::SeasonPhase::Annual => None,
-            domain::competition_calendar::SeasonPhase::Opening => Some("opening"),
-            domain::competition_calendar::SeasonPhase::Closing => Some("closing"),
-        });
+    let division_tier = division_tier(new_division);
+    let division_phase = division_phase(new_division);
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
@@ -1130,7 +1119,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     //     ensure the unemployed pools meet the season-end floor.
     convert_retired_players_to_candidates(game, season);
     crate::manager_retirement::retire_unemployed_managers(game);
-    crate::generator::replenish_manager_and_scout_market(game);
+    crate::generator::replenish_manager_market(game);
 
     // 6. Credit the user's manager with his division's season. Every other club's manager is
     //    credited from the archived editions at the rollover (step 7).
@@ -1191,23 +1180,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     notify_user_division_change(game, user_division_before, &last_fixture_date);
 
     // The preview is of the user's division as the new season has it, after promotion and
-    // relegation; the world's other clubs are not in the race it previews (#1179).
-    let preview_date = game.clock.current_date.to_rfc3339();
+    // relegation (#1179).
     if shows_a_league {
-        let division_club_names: Vec<String> = user_division(game)
-            .map(|division| {
-                division
-                    .participant_ids
-                    .iter()
-                    .filter_map(|club_id| game.teams.iter().find(|team| &team.id == club_id))
-                    .map(|team| team.name.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        game.news.push(crate::news::season_preview_article(
-            &division_club_names,
-            &preview_date,
-        ));
+        season_preview::publish(game);
     }
 
     // 8. Send end-of-season messages

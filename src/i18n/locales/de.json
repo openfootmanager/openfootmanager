@@ -2996,6 +2996,9 @@
       "noTeamAssigned": "Kein Team zugewiesen",
       "playerNotOnTeam": "Der Spieler gehört nicht zu deiner Mannschaft",
       "roleNotValidForPosition": "Diese Rolle ist für die Position des Spielers nicht gültig",
+      "slotOutOfRange": "Diesen Platz gibt es in dieser Formation nicht.",
+      "slotPositionOtherLine": "Ein Platz kann nur auf eine andere Position derselben Reihe wechseln (Abwehr, Mittelfeld oder Angriff).",
+      "slotPositionUnknown": "Das ist keine Position.",
       "invalidPlayerRole": "Ungültige Spielerrolle",
       "playerNotFound": "Spieler nicht gefunden",
       "invalidSquadRole": "Ungültige Kaderrolle",
@@ -3156,6 +3159,13 @@
         "checksumReadFailed": "Speicherdaten konnten für die Prüfsummenprüfung nicht gelesen werden.",
         "loadFailed": "Der Speicherstandsindex konnte nicht geladen werden.",
         "writeFailed": "Der Speicherstandsindex konnte nicht aktualisiert werden."
+      },
+      "saveCopy": {
+        "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
+        "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
+        "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
+        "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
+        "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
       "report": {
@@ -3975,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Saisonvorschau: {{teamCount}} Teams Kämpfen um den Titel",
-        "headline1": "Die Erste Division Saison Steht Bevor",
+        "headline1": "{{competition}}: Die Saison steht bevor",
         "headline2": "Kann {{favourite}} den Titel Holen? Saisonvorschau",
-        "body": "Die Erste Division steht vor dem Start mit {{teamCount}} Teams im Titelkampf.\n\nDie Voraussagen sehen {{favourite}} als Favorit, aber {{darkHorse}} könnte die Überraschung dieser Saison sein.\n\nMit neuen Trainern bei einigen Vereinen verspricht diese Saison eine der wettbewerbsintensivsten der jüngeren Geschichte zu werden. Jeder Punkt wird im Titelkampf zählen.\n\nTeams: {{teamList}}"
+        "body": "{{competition}} steht vor dem Start mit {{teamCount}} Teams im Titelkampf.\n\nDie Voraussagen sehen {{favourite}} als Favorit, aber {{darkHorse}} könnte die Überraschung dieser Saison sein.\n\nMit neuen Trainern bei einigen Vereinen verspricht diese Saison eine der wettbewerbsintensivsten der jüngeren Geschichte zu werden. Jeder Punkt wird im Titelkampf zählen.\n\nTeams: {{teamList}}",
+        "leagueFallback": "Die Liga"
       },
       "managerialChange": {
         "headline": "{{team}} trennt sich von {{manager}}",
@@ -4749,5 +4760,21 @@
     "body": "Deine letzte Sitzung endete mit einem Absturz. Ihn zu melden hilft uns, ihn zu beheben — du siehst alles, was gesendet würde, bevor irgendetwas deinen Rechner verlässt.",
     "report": "Melden",
     "notNow": "Nicht jetzt"
+  },
+  "stableSaveCopy": {
+    "title": "Karrieren aus der stabilen Version übernehmen?",
+    "body": "Diese Nightly-Version speichert getrennt von der stabilen Version und startet daher ohne Spielstände. Sie kann diese Karrieren aus der stabilen Version kopieren, damit du sie hier weiterspielen kannst. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
+    "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht mehr gefragt. Bis dahin kann dieses Angebot wiederkommen, solange die stabile Version Karrieren hat, die diese Version übernehmen kann.",
+    "copyableHeading": "Zu kopierende Karrieren",
+    "newerHeading": "Von einer neueren Version erstellt, bleiben, wo sie sind",
+    "unreadableHeading": "Nicht lesbar, bleiben, wo sie sind",
+    "copy": "Karrieren kopieren",
+    "decline": "Nicht kopieren",
+    "copying": "Wird kopiert…",
+    "doneTitle": "Kopieren abgeschlossen",
+    "copiedHeading": "Kopiert",
+    "failedHeading": "Nicht kopiert",
+    "failedTitle": "Die Karrieren konnten nicht kopiert werden",
+    "done": "Fertig"
   }
 }

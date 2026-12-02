@@ -3031,6 +3031,9 @@
       "noTeamAssigned": "Tidak ada tim yang ditugaskan",
       "playerNotOnTeam": "Pemain tidak termasuk dalam tim kamu",
       "roleNotValidForPosition": "Peran ini tidak valid untuk posisi pemain",
+      "slotOutOfRange": "Posisi itu tidak ada dalam formasi ini.",
+      "slotPositionOtherLine": "Sebuah posisi hanya bisa diganti ke posisi lain di lini yang sama (pertahanan, tengah, atau penyerang).",
+      "slotPositionUnknown": "Itu bukan posisi.",
       "invalidPlayerRole": "Peran pemain tidak valid",
       "playerNotFound": "Pemain tidak ditemukan",
       "invalidSquadRole": "Peran skuad tidak valid",
@@ -3199,6 +3202,13 @@
         "checksumReadFailed": "Gagal membaca data penyimpanan untuk validasi checksum.",
         "loadFailed": "Gagal memuat indeks penyimpanan.",
         "writeFailed": "Gagal memperbarui indeks penyimpanan."
+      },
+      "saveCopy": {
+        "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
+        "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
+        "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
+        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana.",
+        "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
       },
       "finance": {
         "boardSupportUnavailable": "Dukungan darurat manajemen hanya tersedia ketika cadangan kas sedang tertekan.",
@@ -3975,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Pratinjau Musim: {{teamCount}} Tim Berebut Kejayaan",
-        "headline1": "Musim Divisi Premier Siap Dimulai",
+        "headline1": "{{competition}}: Musim Siap Dimulai",
         "headline2": "Bisakah {{favourite}} Meraih Gelar? Pratinjau Musim",
-        "body": "Divisi Premier siap bergulir dengan {{teamCount}} tim yang memperebutkan gelar.\n\nPrediksi pramusim menempatkan {{favourite}} sebagai unggulan awal, tetapi {{darkHorse}} bisa menjadi kuda hitam yang patut diperhatikan musim ini.\n\nDengan manajer baru yang mengambil alih di sejumlah klub, musim ini dijanjikan menjadi salah satu yang paling kompetitif dalam ingatan terkini. Setiap poin akan sangat berarti seiring memanasnya persaingan gelar.\n\nTim: {{teamList}}"
+        "body": "{{competition}} siap bergulir dengan {{teamCount}} tim yang memperebutkan gelar.\n\nPrediksi pramusim menempatkan {{favourite}} sebagai unggulan awal, tetapi {{darkHorse}} bisa menjadi kuda hitam yang patut diperhatikan musim ini.\n\nDengan manajer baru yang mengambil alih di sejumlah klub, musim ini dijanjikan menjadi salah satu yang paling kompetitif dalam ingatan terkini. Setiap poin akan sangat berarti seiring memanasnya persaingan gelar.\n\nTim: {{teamList}}",
+        "leagueFallback": "Liga"
       },
       "managerialChange": {
         "headline": "{{team}} Memecat {{manager}}",
@@ -4749,5 +4760,21 @@
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
     "notNow": "Nanti saja"
+  },
+  "stableSaveCopy": {
+    "title": "Bawa kariermu dari versi stabil?",
+    "body": "Versi nightly ini menyimpan data simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
+    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
+    "copyableHeading": "Karier yang akan disalin",
+    "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
+    "copy": "Salin karier",
+    "decline": "Jangan salin",
+    "copying": "Menyalin…",
+    "doneTitle": "Penyalinan selesai",
+    "copiedHeading": "Tersalin",
+    "failedHeading": "Tidak tersalin",
+    "failedTitle": "Karier tidak dapat disalin",
+    "done": "Selesai"
   }
 }

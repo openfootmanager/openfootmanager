@@ -1,49 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { GameStateData, PlayerData, TeamMatchRolesData } from "../../store/gameStore";
+import type { GameStateData, PlayerData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
-import {
-  applyTacticPreset,
-  setFormation,
-  setPlayStyle,
-  setStartingXi,
-  setTacticsPhase as setTacticsPhaseService,
-  setTeamMatchRoles,
-} from "../../services/squadService";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useAutoSetPieces } from "../../hooks/useAutoSetPieces";
-import {
-  tacticsLineupRevision,
-  useTacticsLineupProjection,
-} from "../../hooks/useTacticsLineupProjection";
-import type { TacticsPhaseSettings } from "../../store/types";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 
 import {
-  applyLineupSwap,
   buildAssignBestFitSlot,
-  buildActivePositionMap,
   buildDemoteFromStartingXi,
   buildPitchRows,
-  buildPitchSlotRows,
   buildPromoteToStartingXi,
-  type PitchSlotRow,
-  type SquadSection,
   lineupReady,
 } from "../squad/SquadTab.helpers";
-import { swapVerdict } from "./swapBlockedReason";
+import { useLineupPitch } from "./useLineupPitch";
+import { useLineupSelection } from "./useLineupSelection";
+import { useLineupWrites } from "./useLineupWrites";
 import {
-  buildTacticsPitchSlots,
   buildTacticsRoster,
   countOutOfPositionPlayers,
   findTacticsPresetBySetup,
-  getSelectedAndComparePlayers,
 } from "./TacticsTab.helpers";
-import {
-  buildUpdatedMatchRolesForAssignment,
-  resolveEffectiveMatchRoles,
-} from "./TacticsRoles.helpers";
+import { resolveEffectiveMatchRoles } from "./TacticsRoles.helpers";
 import { isMatchDayEligible } from "../../lib/playerSquad";
 
 interface UseTacticsLineupArgs {
@@ -69,14 +49,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     sessionState ?? gameState,
   );
   const initialTeam = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
-  const backendLineup = useTacticsLineupProjection(
-    tacticsLineupRevision(
-      gameState?.career_token ?? 0,
-      initialTeam,
-      fetchedSquad ?? gameState?.players ?? [],
-      clockDate,
-    ),
-  );
+  const backendLineup = useClubLineup(gameState);
   // The position table, the familiarity, the squad's answer and the backend's side for this
   // revision: a lineup can be graded and changed. A change worked out from an older eleven must not
   // be saved. The writers, the notice and the count all read this one flag.
@@ -89,10 +62,6 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       )
     : null;
   const [pendingStartingXiIds, setPendingStartingXiIds] = useState<string[] | null>(null);
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
-  const [selectedPlayerSection, setSelectedPlayerSection] = useState<SquadSection | null>(null);
-  const [comparePlayerId, setComparePlayerId] = useState<string | null>(null);
-  const [comparePlayerSection, setComparePlayerSection] = useState<SquadSection | null>(null);
 
   const team = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
   const players = fetchedSquad ?? gameState?.players ?? [];
@@ -103,7 +72,10 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const savedStartingXiKey = (team?.starting_xi_ids || []).join(",");
   const playersById = useMemo(() => new Map(roster.map((player) => [player.id, player])), [roster]);
   const available = roster.filter(isMatchDayEligible);
-  const pitchRows = useMemo(() => buildPitchRows(formation), [formation]);
+  const pitchRows = useMemo(
+    () => buildPitchRows(formation, backendLineup.lineup),
+    [formation, backendLineup.lineup],
+  );
 
   // The eleven is the one the match would field, as the backend picks it (`get_tactics_lineup`);
   // the screen keeps no selection of its own. A change the manager just made shows at once, until
@@ -138,39 +110,12 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     }
   }, [pendingStartingXiIds, savedStartingXiKey]);
 
-  const pitchSlotRows = useMemo<PitchSlotRow[]>(
-    () => buildPitchSlotRows(pitchRows, startingXiIds, playersById),
-    [pitchRows, playersById, startingXiIds],
-  );
-  const pitchSlots = useMemo(() => buildTacticsPitchSlots(pitchSlotRows), [pitchSlotRows]);
-  const xiIds = new Set(startingXiIds);
-  const bench = roster.filter((player) => !xiIds.has(player.id));
-  const xiActivePosition = useMemo(() => buildActivePositionMap(pitchSlotRows), [pitchSlotRows]);
-
-  const { comparePlayer, selectedPlayer } = getSelectedAndComparePlayers(
-    comparePlayerId,
+  const { pitchSlots, bench, xiActivePosition } = useLineupPitch({
+    pitchRows,
+    startingXiIds,
     playersById,
-    selectedPlayerId,
-  );
-
-  // One rule for the Confirm swap button and for the line that says why it is off.
-  const swap = useMemo(
-    () =>
-      swapVerdict({
-        selected:
-          selectedPlayer && selectedPlayerSection
-            ? { player: selectedPlayer, section: selectedPlayerSection }
-            : null,
-        compare:
-          comparePlayer && comparePlayerSection
-            ? { player: comparePlayer, section: comparePlayerSection }
-            : null,
-        startingXiIds,
-      }),
-    [comparePlayer, comparePlayerSection, selectedPlayer, selectedPlayerSection, startingXiIds],
-  );
-  const canConfirmSwap = swap.canConfirm;
-  const swapBlockedReason = swap.reason;
+    roster,
+  });
 
   // No count is claimed before the lineup can be graded: a "0" there would read as "all in place".
   const outOfPositionCount = canGradeLineup
@@ -182,64 +127,19 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     [team?.match_roles, startingXI, autoSetPieces],
   );
 
-  /** Whether the lineup was saved: a selection is kept when it was not (nothing changed). */
-  async function persistStartingXI(playerIds: string[]): Promise<boolean> {
-    // Nothing is saved from a lineup worked out before the position table and the familiarity have
-    // loaded, nor from a squad the backend has not answered for this revision: its eligibility is
-    // the last one's.
-    if (!canGradeLineup) return false;
-    setPendingStartingXiIds(playerIds);
-    try {
-      const updated = await setStartingXi(playerIds);
-      onGameUpdate(updated);
-      return true;
-    } catch (error) {
-      setPendingStartingXiIds(null);
-      console.error("Failed to set starting XI:", error);
-      onWriteError(error);
-      return false;
-    }
-  }
-
-  async function handleFormationChange(nextFormation: string): Promise<boolean> {
-    try {
-      const updated = await setFormation(nextFormation);
-      onGameUpdate(updated);
-      return true;
-    } catch (error) {
-      console.error("Failed to set formation:", error);
-      onWriteError(error);
-      return false;
-    }
-  }
-
-  async function handlePlayStyleChange(playStyle: string): Promise<boolean> {
-    try {
-      const updated = await setPlayStyle(playStyle);
-      onGameUpdate(updated);
-      return true;
-    } catch (error) {
-      console.error("Failed to set play style:", error);
-      onWriteError(error);
-      return false;
-    }
-  }
-
-  async function handleApplyTacticPreset(
-    nextFormation: string,
-    playStyle: string,
-    options: { keepInstructions?: boolean } = {},
-  ): Promise<boolean> {
-    try {
-      const updated = await applyTacticPreset(nextFormation, playStyle, options.keepInstructions);
-      onGameUpdate(updated);
-      return true;
-    } catch (error) {
-      console.error("Failed to apply tactic preset:", error);
-      onWriteError(error);
-      return false;
-    }
-  }
+  const writes = useLineupWrites({
+    canGradeLineup,
+    startingXI,
+    matchRoles: team?.match_roles,
+    setPendingStartingXiIds,
+    onGameUpdate,
+    onWriteError,
+  });
+  const selection = useLineupSelection({
+    playersById,
+    startingXiIds,
+    persistStartingXI: writes.persistStartingXI,
+  });
 
   async function handleAssignBestFit(playerId: string): Promise<void> {
     const nextXiIds = buildAssignBestFitSlot(
@@ -249,13 +149,14 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       playerId,
       positionTable,
       familiarity,
+      backendLineup.lineup,
     );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
       return;
     }
 
-    if (await persistStartingXI(nextXiIds)) clearLineupSelection();
+    if (await writes.persistStartingXI(nextXiIds)) selection.clearLineupSelection();
   }
 
   async function handlePromoteBenchPlayer(playerId: string): Promise<void> {
@@ -270,13 +171,14 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       playerId,
       positionTable,
       familiarity,
+      backendLineup.lineup,
     );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
       return;
     }
 
-    if (await persistStartingXI(nextXiIds)) clearLineupSelection();
+    if (await writes.persistStartingXI(nextXiIds)) selection.clearLineupSelection();
   }
 
   async function handleDemoteStarter(playerId: string): Promise<void> {
@@ -287,102 +189,14 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       playerId,
       positionTable,
       familiarity,
+      backendLineup.lineup,
     );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
       return;
     }
 
-    if (await persistStartingXI(nextXiIds)) clearLineupSelection();
-  }
-
-  function clearLineupSelection(): void {
-    setSelectedPlayerId(null);
-    setSelectedPlayerSection(null);
-    setComparePlayerId(null);
-    setComparePlayerSection(null);
-  }
-
-  async function handleLineupPlayerClick(playerId: string, section: SquadSection): Promise<void> {
-    if (!selectedPlayerId || !selectedPlayerSection) {
-      setSelectedPlayerId(playerId);
-      setSelectedPlayerSection(section);
-      return;
-    }
-
-    if (selectedPlayerId === playerId && selectedPlayerSection === section) {
-      if (comparePlayerId && comparePlayerSection) {
-        setSelectedPlayerId(comparePlayerId);
-        setSelectedPlayerSection(comparePlayerSection);
-        setComparePlayerId(null);
-        setComparePlayerSection(null);
-        return;
-      }
-
-      clearLineupSelection();
-      return;
-    }
-
-    if (comparePlayerId === playerId && comparePlayerSection === section) {
-      setComparePlayerId(null);
-      setComparePlayerSection(null);
-      return;
-    }
-
-    setComparePlayerId(playerId);
-    setComparePlayerSection(section);
-  }
-
-  async function handleConfirmSwap(): Promise<void> {
-    if (!selectedPlayerId || !selectedPlayerSection || !comparePlayerId || !comparePlayerSection) {
-      return;
-    }
-
-    if (!canConfirmSwap) {
-      return;
-    }
-
-    const nextXiIds = applyLineupSwap(
-      startingXiIds,
-      { id: selectedPlayerId, from: selectedPlayerSection },
-      comparePlayerId,
-      comparePlayerSection,
-    );
-
-    if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
-      return;
-    }
-
-    if (await persistStartingXI(nextXiIds)) clearLineupSelection();
-  }
-
-  async function persistMatchRoles(nextRoles: TeamMatchRolesData): Promise<void> {
-    try {
-      const updated = await setTeamMatchRoles(nextRoles);
-      onGameUpdate(updated);
-    } catch (error) {
-      console.error("Failed to set team match roles:", error);
-      onWriteError(error);
-    }
-  }
-
-  async function handleAssignMatchRole(
-    role: keyof TeamMatchRolesData,
-    playerId: string,
-  ): Promise<void> {
-    await persistMatchRoles(
-      buildUpdatedMatchRolesForAssignment(startingXI, team?.match_roles, role, playerId),
-    );
-  }
-
-  async function handleTacticsPhaseChange(patch: Partial<TacticsPhaseSettings>): Promise<void> {
-    try {
-      const updated = await setTacticsPhaseService(patch);
-      onGameUpdate(updated);
-    } catch (error) {
-      console.error("Failed to set tactics phase:", error);
-      onWriteError(error);
-    }
+    if (await writes.persistStartingXI(nextXiIds)) selection.clearLineupSelection();
   }
 
   return {
@@ -404,22 +218,22 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     outOfPositionCount,
     effectiveMatchRoles,
     autoSetPieces,
-    selectedPlayer,
-    comparePlayer,
-    selectedPlayerId,
-    comparePlayerId,
-    canConfirmSwap,
-    swapBlockedReason,
-    handleFormationChange,
-    handlePlayStyleChange,
-    handleApplyTacticPreset,
+    selectedPlayer: selection.selectedPlayer,
+    comparePlayer: selection.comparePlayer,
+    selectedPlayerId: selection.selectedPlayerId,
+    comparePlayerId: selection.comparePlayerId,
+    canConfirmSwap: selection.canConfirmSwap,
+    swapBlockedReason: selection.swapBlockedReason,
+    handleFormationChange: writes.handleFormationChange,
+    handlePlayStyleChange: writes.handlePlayStyleChange,
+    handleApplyTacticPreset: writes.handleApplyTacticPreset,
     handleAssignBestFit,
     handlePromoteBenchPlayer,
     handleDemoteStarter,
-    clearLineupSelection,
-    handleLineupPlayerClick,
-    handleConfirmSwap,
-    handleAssignMatchRole,
-    handleTacticsPhaseChange,
+    clearLineupSelection: selection.clearLineupSelection,
+    handleLineupPlayerClick: selection.handleLineupPlayerClick,
+    handleConfirmSwap: selection.handleConfirmSwap,
+    handleAssignMatchRole: writes.handleAssignMatchRole,
+    handleTacticsPhaseChange: writes.handleTacticsPhaseChange,
   };
 }

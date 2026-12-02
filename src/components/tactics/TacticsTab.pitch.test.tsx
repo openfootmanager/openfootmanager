@@ -73,6 +73,21 @@ vi.mock("@tauri-apps/api/core", () => ({
 const mockedInvoke = vi.mocked(invoke);
 
 /** The Tactics screen's pitch: what it shows, what it says in words, and that it has no controls. */
+/** A 4-4-2's slots, as the backend lists them: the only positions its lineup can name for one. */
+const FOUR_FOUR_TWO = [
+  "Goalkeeper",
+  "LeftBack",
+  "CenterBack",
+  "CenterBack",
+  "RightBack",
+  "LeftMidfielder",
+  "CentralMidfielder",
+  "CentralMidfielder",
+  "RightMidfielder",
+  "Striker",
+  "Striker",
+];
+
 describe("TacticsTab pitch", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -418,12 +433,13 @@ describe("TacticsTab pitch", () => {
       if (command === "get_tactics_lineup") {
         return {
           formation: "4-4-2",
-          eleven: eleven.map((player_id) => ({
-            position: "Striker",
+          eleven: eleven.map((player_id, slot) => ({
+            position: FOUR_FOUR_TWO[slot],
             player_id,
             role: "Standard",
             familiarity: "natural",
           })),
+          slot_positions: FOUR_FOUR_TWO,
           substitutes: ["f2"],
           reserves: [],
         };
@@ -452,12 +468,13 @@ describe("TacticsTab pitch", () => {
     const saved = gameState.teams[0].starting_xi_ids ?? [];
     const lineup = {
       formation: "4-4-2",
-      eleven: saved.map((player_id) => ({
-        position: "Striker",
+      eleven: saved.map((player_id, slot) => ({
+        position: FOUR_FOUR_TWO[slot],
         player_id,
         role: "Standard",
         familiarity: "natural",
       })),
+      slot_positions: FOUR_FOUR_TWO,
       substitutes: ["d5"],
       reserves: [],
     };

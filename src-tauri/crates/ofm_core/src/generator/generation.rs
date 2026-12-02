@@ -13,23 +13,6 @@ use crate::player_rating::{
     refresh_player_derived, roll_growth_headroom,
 };
 
-pub(super) fn standard_available_staff_roles() -> [StaffRole; 12] {
-    [
-        StaffRole::Coach,
-        StaffRole::Scout,
-        StaffRole::Physio,
-        StaffRole::Coach,
-        StaffRole::AssistantManager,
-        StaffRole::Scout,
-        StaffRole::Physio,
-        StaffRole::Coach,
-        StaffRole::Coach,
-        StaffRole::Physio,
-        StaffRole::Scout,
-        StaffRole::AssistantManager,
-    ]
-}
-
 // ---------------------------------------------------------------------------
 // Helper functions for world generation
 // ---------------------------------------------------------------------------
@@ -1180,7 +1163,9 @@ pub(super) fn generate_random_staff_unattached_from_def(
         rng.random_range(1..29)
     );
 
-    let attributes = super::staff_bell::free_agent_staff_attributes(&role, rng);
+    // The clubs' own bell, so a club that hires from the market is not hiring from a weaker pool than
+    // the one it came from (#1490).
+    let attributes = super::staff_bell::club_staff_attributes(&role, rng);
 
     let mut s = Staff::new(seeded_id(rng), first_name, last_name, dob, role, attributes);
     s.nationality = nationality.to_string();

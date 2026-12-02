@@ -214,7 +214,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | — | `Game` | Advance one day |
 | `advance_time_with_mode` | mode | `{action, game?, snapshot?}` | Advance with match mode preference |
-| `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward day by day until a day the user's club has a match in any competition, stopping before it; `fired` if the board sacks him on the way, `blocked` after a day that brings a blocker, `arrived` on the match day or after 60 days without one (`reached_match_day` says which). The MCP `time_skip_to_match_day` runs this same skip |
+| `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
 | `save_game` | — | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `exit_to_menu` | — | — | Save and clear active game |
@@ -249,6 +249,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_managers_page` | status (`all`, `employed`, `unemployed`) | `managers`: every active manager (`id`, `display_name`, `nationality`, `club` `{id, name}` or null, `interim`, `reputation` `{value, band, tone}`, `record` `{matches, trophies}`), by club name then name, those between jobs last; `vacancies`: every club with no manager (`club_id`, `club_name`, `club_reputation`) | `ofm_core::slices::managers::query_managers_page`. The band is `manager_reputation::ReputationBand` (seven words: World class ≥670, Established, Great, Good, Average, Below average, Unknown <250) and its `RatedTone`; managers retired into the archive are not listed. The record is public, so there is no knowledge gate |
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
 | `set_formation` | formation | `Game` | Change team formation |
+| `set_slot_position` | slot_index, position | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
 | `set_play_style` | play_style | `Game` | Change play style |
 | `apply_tactic_preset` | formation, play_style, keep_instructions? | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |
@@ -294,6 +295,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_submitted_reports` | — | `Vec<SubmittedReport>` | Reference codes from `reports.json`, newest first |
 | `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
+| `stable_save_copy_offer` | — | `Option<SaveCopyPlan>` | Nightly only, once: the stable build's saves this build can open, plus those left behind (newer or unreadable). `None` on stable, once answered, or when the nightly already has saves (#583) |
+| `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
 
 ---
 
@@ -465,6 +468,46 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 - No URL changes for tab navigation (clean URLs)
 - Profile views (player/team) overlay on top of the current tab with a back-navigation stack
 
+### 8. One Game Window Per App Identifier
+
+A second launch of the same build exits at once, and the running window is restored, shown and
+focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
+#1486), except in the cases listed below: an MCP launch, a Linux session bus the plugin cannot
+use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data folder and both write the saves index, the save files
+and the settings, with nothing to tell either of the other.
+
+What it guarantees, and what it does not:
+
+- **It is keyed on the app identifier**: a D-Bus name on Linux, a named mutex on Windows, a unix
+  socket on macOS. Builds with different identifiers do not see each other, so a stable build and a
+  nightly build that has its own identifier (#1481) can run side by side, each with its own data
+  folder. It does not cover a nightly reading the stable folder: #1481's cross-process lock does.
+- **A launch that asks for the MCP server is not guarded** (`--mcp-port`). Agent instances run side
+  by side on purpose (`docs/MCP_SERVER.md`, "Multi-Instance Competition Setup"). An MCP launch that
+  does not have its own data folder shares it with a GUI instance and nothing stops that; the
+  competition setup gives each instance its own.
+- **It is left out on Linux when the session address zbus builds is invalid** (`DBUS_SESSION_BUS_ADDRESS`
+  set to something that is not a bus address, an empty value say, or no such variable and an
+  `XDG_RUNTIME_DIR` that makes an invalid one): the plugin builds the session address with an
+  `unwrap` while the app starts, so registering it there would stop the game from starting. A bus that is merely not
+  running is not that: the plugin swallows it and the game starts unguarded, as it does in a
+  sandboxed package (Flatpak, Snap) that is not allowed to own the name
+  `<identifier>.SingleInstance` on the session bus.
+- **On Windows a second launch in the first instant of the first can slip through**: the plugin
+  creates its mutex a moment before the window it notifies, and a second launch that finds the mutex
+  but no window carries on. #1481's cross-process lock is what stays between the two writers then.
+- **On macOS two launches started together can both continue**: plugin 2.4.5 binds its unix socket
+  in a spawned task, so a second launch that connects before the first has bound it finds no one to
+  hand over to and carries on. A second launch started after the first has settled is stopped.
+  The same lock is what stays between the two writers then.
+- **A launch the guard stops records nothing about graphics.** On Linux the startup attempt
+  (`docs/LINUX_GRAPHICS.md`) is written by a plugin registered right after the guard
+  (`platform::startup_attempt_plugin`), not by `configure_graphics`: a second launch exits inside
+  the guard's setup, never reaches the code that clears the record, and would otherwise count as a
+  failed startup and push the next real launch onto CPU compositing.
+- A deep link or a file association, if one is added, would arrive through the same second-launch
+  callback.
+
 ---
 
 ## Modding System
@@ -534,3 +577,17 @@ All entity types (`WorldMetaDef`, `ConfederationDef`, `CountryDef`, `TeamDef`, `
 - Size limits: 256 MB compressed, 1 GB uncompressed, 10,000 files
 - Security: paths validated against zip-slip attacks and symlinks
 - `read_package_manifest_from_ofm()` reads only `package.json` without full extraction (used by `ofm-cli info` and the world selector)
+
+### Build identity
+
+`src-tauri/src/build_info.rs` names the build a binary came from: the semver, the channel
+(`stable`, `nightly`, or `dev` for a build nothing labelled), the short commit and the build date.
+They are read at compile time from `OFM_CHANNEL`, `OFM_BUILD_COMMIT` and `OFM_BUILD_DATE`, which
+the release workflows set on the tauri-action step; a test reads both workflows as YAML and pins
+them. Its display version is `0.3.0-nightly.20261130+abc1234` for a nightly, built as
+`prepare-nightly` builds the release's version from the same date and commit, and the bare semver
+for a stable release.
+
+Bug-report diagnostics and the crash record carry it (#1487); `X-OFM-Version` sends as much of it
+as the hub accepts (`report::hub::version_header`). It is a label: behaviour that differs on a
+nightly reads `release_channel::ReleaseChannel`, from the identifier the app runs with (#1481).

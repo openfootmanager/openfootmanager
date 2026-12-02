@@ -2996,6 +2996,9 @@
       "noTeamAssigned": "Nenhuma equipa atribuída",
       "playerNotOnTeam": "O jogador não pertence à tua equipa",
       "roleNotValidForPosition": "Este papel não é válido para a posição do jogador",
+      "slotOutOfRange": "Esse lugar não existe nesta formação.",
+      "slotPositionOtherLine": "Um lugar só pode mudar para outra posição da mesma linha (defesa, meio-campo ou ataque).",
+      "slotPositionUnknown": "Isso não é uma posição.",
       "invalidPlayerRole": "Papel de jogador inválido",
       "playerNotFound": "Jogador não encontrado",
       "invalidSquadRole": "Função de plantel inválida",
@@ -3156,6 +3159,13 @@
         "checksumReadFailed": "Não foi possível ler os dados guardados para validar a soma de controlo.",
         "loadFailed": "Não foi possível carregar o índice de gravações.",
         "writeFailed": "Não foi possível atualizar o índice de gravações."
+      },
+      "saveCopy": {
+        "sourceInUse": "A versão estável estava a meio de guardar esta carreira, por isso a carreira ficou onde está.",
+        "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
+        "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler.",
+        "busy": "Outra janela da versão nightly já está a copiar estas carreiras. Deixa-a terminar.",
+        "answerNotRecorded": "Não foi possível guardar a tua resposta. Tenta novamente."
       },
       "saveManagerUnavailable": "Os dados de gravação estão temporariamente indisponíveis.",
       "report": {
@@ -3975,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Antevisão da Época: {{teamCount}} Equipas Lutam pela Glória",
-        "headline1": "Época da Primeira Divisão Prestes a Começar",
+        "headline1": "{{competition}}: Época Prestes a Começar",
         "headline2": "Pode o {{favourite}} Conquistar o Título? Antevisão da Época",
-        "body": "A Primeira Divisão está pronta para arrancar com {{teamCount}} equipas a disputar o título.\n\nAs previsões de pré-época apontam o {{favourite}} como favorito, mas o {{darkHorse}} pode ser a surpresa desta campanha.\n\nCom novos treinadores a assumir o comando em alguns clubes, esta época promete ser uma das mais competitivas da memória recente. Cada ponto vai contar na corrida pelo título.\n\nEquipas: {{teamList}}"
+        "body": "{{competition}} vai arrancar com {{teamCount}} equipas a disputar o título.\n\nAs previsões de pré-época apontam o {{favourite}} como favorito, mas o {{darkHorse}} pode ser a surpresa desta campanha.\n\nCom novos treinadores a assumir o comando em alguns clubes, esta época promete ser uma das mais competitivas da memória recente. Cada ponto vai contar na corrida pelo título.\n\nEquipas: {{teamList}}",
+        "leagueFallback": "A liga"
       },
       "managerialChange": {
         "headline": "{{team}} despede {{manager}}",
@@ -4749,5 +4760,21 @@
     "body": "A tua última sessão terminou com uma falha. Reportá-la ajuda-nos a corrigi-la — vais ver tudo o que seria enviado antes de algo sair do teu computador.",
     "report": "Reportar",
     "notNow": "Agora não"
+  },
+  "stableSaveCopy": {
+    "title": "Trazer as tuas carreiras da versão estável?",
+    "body": "Esta versão nightly guarda os jogos guardados à parte dos da versão estável, por isso começa sem nenhum. Pode copiar estas carreiras da versão estável para as continuares aqui. Os jogos guardados da versão estável ficam exatamente onde estão.",
+    "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Até lá, esta proposta pode voltar enquanto a versão estável tiver carreiras que esta versão consiga usar.",
+    "copyableHeading": "Carreiras a copiar",
+    "newerHeading": "Criadas por uma versão mais recente, ficam onde estão",
+    "unreadableHeading": "Não foi possível lê-las, ficam onde estão",
+    "copy": "Copiar carreiras",
+    "decline": "Não copiar",
+    "copying": "A copiar…",
+    "doneTitle": "Cópia concluída",
+    "copiedHeading": "Copiadas",
+    "failedHeading": "Não copiadas",
+    "failedTitle": "Não foi possível copiar as carreiras",
+    "done": "Concluído"
   }
 }
