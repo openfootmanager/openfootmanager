@@ -271,10 +271,20 @@ const STARTUP_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 /// prevent it.
 static WROTE: OnceLock<String> = OnceLock::new();
 
+/// The record this launch will write, decided by `configure_graphics` and held back until
+/// `record_startup_attempt`. Empty for a launch that tracks nothing.
+static PENDING: OnceLock<String> = OnceLock::new();
+
 /// Apply the rendering policy for this machine.
 ///
 /// Must be called before Tauri builds the webview — WebKitGTK and the NVIDIA driver read these
 /// variables when the web process starts, so setting them later has no effect.
+///
+/// This sets the environment and decides what to record; it writes **nothing** to disk. The record
+/// is [`record_startup_attempt`]'s job, once the single-instance check has accepted the launch: a
+/// second launch is stopped by that check before `watch_startup` can run, so whatever it wrote
+/// would never be cleared, and two double-clicks while the game runs would push the next real
+/// launch onto CPU compositing.
 pub fn configure_graphics(headless: bool) {
     let raw = std::env::var("OFM_GPU_PROFILE").unwrap_or_default();
     let profile = GpuProfile::parse(&raw);
@@ -312,22 +322,36 @@ pub fn configure_graphics(headless: bool) {
     }
     let _ = DECISION.set(decision);
 
-    // Pessimistic: record the failure up front and let a launch that survives take it back. The
-    // alternative — writing on the way down — cannot work, because the failures this guards
-    // against kill the process without unwinding.
     if tracking {
-        if let Some(path) = startup_state_path() {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            // Saturating is defence in depth rather than a live fix: any count at or above
-            // ESCALATE_AFTER resolves to the fallback, which is not tracked, so only 0 and 1 can
-            // reach here today. It costs nothing and survives someone raising the threshold.
-            let contents = format_state(env.consecutive_failures.saturating_add(1));
-            if std::fs::write(&path, &contents).is_ok() {
-                let _ = WROTE.set(contents);
-            }
-        }
+        // Saturating is defence in depth rather than a live fix: any count at or above
+        // ESCALATE_AFTER resolves to the fallback, which is not tracked, so only 0 and 1 can
+        // reach here today. It costs nothing and survives someone raising the threshold.
+        // `configure_graphics` runs once per process; if it ever ran twice the first record wins.
+        PENDING.get_or_init(|| format_state(env.consecutive_failures.saturating_add(1)));
+    }
+}
+
+/// Write the startup record `configure_graphics` decided on, if this launch tracks one.
+///
+/// Pessimistic: record the failure up front and let a launch that survives take it back. The
+/// alternative — writing on the way down — cannot work, because the failures this guards against
+/// kill the process without unwinding.
+///
+/// Call it once the single-instance check has accepted the launch and before the webview exists
+/// (Tauri builds the plugins before it creates the windows, so a plugin's setup is the place; see
+/// `platform::startup_attempt_plugin`).
+pub fn record_startup_attempt() {
+    let Some(contents) = PENDING.get() else {
+        return;
+    };
+    let Some(path) = startup_state_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::write(&path, contents).is_ok() {
+        WROTE.get_or_init(|| contents.clone());
     }
 }
 
@@ -367,6 +391,46 @@ pub fn watch_startup() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a first launch whose cache folder belongs to the test
+    /// When the graphics are configured, and only afterwards the app is built with the startup
+    ///      attempt plugin (a duplicate launch is stopped by the single-instance check before
+    ///      that plugin is set up, and never gets that far)
+    /// Then configuring writes nothing, and building the app writes this launch's record: one
+    ///      failure.
+    #[test]
+    fn a_launch_is_recorded_only_once_it_is_accepted() {
+        let _guard = crate::test_env::lock();
+        let cache = std::env::temp_dir().join(format!("ofm-graphics-{}", std::process::id()));
+        let previous = std::env::var_os("XDG_CACHE_HOME");
+        let previous_profile = std::env::var_os("OFM_GPU_PROFILE");
+        std::env::set_var("XDG_CACHE_HOME", &cache);
+        std::env::remove_var("OFM_GPU_PROFILE");
+        let record = cache.join("openfootmanager").join("startup-failures");
+
+        configure_graphics(false);
+        let written_by_configuring = record.exists();
+        tauri::test::mock_builder()
+            .plugin(crate::platform::startup_attempt_plugin())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("a mock app");
+        let written_by_recording = std::fs::read_to_string(&record).ok();
+
+        match previous {
+            Some(value) => std::env::set_var("XDG_CACHE_HOME", value),
+            None => std::env::remove_var("XDG_CACHE_HOME"),
+        }
+        if let Some(value) = previous_profile {
+            std::env::set_var("OFM_GPU_PROFILE", value);
+        }
+        let _ = std::fs::remove_dir_all(&cache);
+
+        assert!(
+            !written_by_configuring,
+            "configuring the graphics must not record an attempt"
+        );
+        assert_eq!(written_by_recording, Some(format_state(1)));
+    }
 
     /// Given a headless run on a machine whose policy would otherwise track the launch
     /// When the launch decides whether to record and clear a startup attempt

@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   GameStateData,
@@ -9,14 +9,50 @@ import type {
 } from "../../store/gameStore";
 import { createPlayer } from "../../test-utils/factories";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import SquadTab from "./SquadTab";
+import { i18nReady } from "../../i18n";
 import { createSeasonContext } from "../../test-utils/factories";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 // What the backend's contract warning stages read as on a badge, by player id; a test says which
 // players are at risk. The hook that asks for them has its own test.
 const riskLevels = vi.hoisted(() => ({
   current: {} as Record<string, "critical" | "warning" | "stable">,
 }));
+
+// Whether the backend's position table has arrived; a test says it has not.
+const positionTableState = vi.hoisted(() => ({ arrived: true }));
+// Whether the backend's familiarity has arrived, and the players it grades (every one built here).
+const familiarityState = vi.hoisted(() => ({
+  arrived: true,
+  players: new Map<string, unknown>(),
+}));
+
+vi.mock("../../hooks/useFamiliarity", async () => {
+  const { cannedFamiliarityModule } = await import("../../test-utils/familiarity");
+  return cannedFamiliarityModule(
+    (playerId) => familiarityState.players.get(playerId) as PlayerData | undefined,
+    () => familiarityState.arrived,
+  );
+});
+
+vi.mock("../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../test-utils/positionTable");
+  const { createPositionTable } = await import("../../lib/positionTable");
+  const canned = cannedPositionsModule();
+  const notArrived = createPositionTable([]);
+  return {
+    ...canned,
+    usePositionTable: () => {
+      const arrived = canned.usePositionTable();
+      return positionTableState.arrived ? arrived : notArrived;
+    },
+  };
+});
 
 vi.mock("../../hooks/useContractWarningStages", () => ({
   useContractRiskLevels: () => (playerId: string) => riskLevels.current[playerId] ?? "stable",
@@ -70,8 +106,8 @@ const makePlayer = (
   id: string,
   position: string,
   overrides: Partial<PlayerData> = {},
-): PlayerData =>
-  createPlayer({
+): PlayerData => {
+  const player = createPlayer({
     id,
     match_name: id.toUpperCase(),
     full_name: `Player ${id}`,
@@ -88,6 +124,10 @@ const makePlayer = (
     match_day_eligible: true,
     ...overrides,
   });
+  // The backend would grade him; the stand-in finds him here.
+  familiarityState.players.set(player.id, player);
+  return player;
+};
 
 const makeTeam = (overrides: Partial<TeamData> = {}): TeamData => ({
   id: "team1",
@@ -181,6 +221,9 @@ describe("SquadTab", () => {
   beforeEach(() => {
     riskLevels.current = {};
     mockedInvoke.mockReset();
+    // The club's lineup is one shared answer per revision: an earlier case's unanswered request
+    // would stand for this one's.
+    resetTacticsLineupCache();
   });
 
   function renderSquadTab(
@@ -188,12 +231,19 @@ describe("SquadTab", () => {
     opts: {
       onGameUpdate?: (g: GameStateData) => void;
       onSelectPlayer?: (id: string, options?: PlayerSelectionOptions) => void;
+      /** The backend's answer to the club's lineup; unanswered (a change of lineup waits) when absent. */
+      lineup?: unknown;
     } = {},
   ) {
     // Prime the initial get_squad fetch so that mockResolvedValue overrides set
     // up by mutation tests don't accidentally serve non-PlayerData[] to the squad
     // loader on mount.
-    mockedInvoke.mockResolvedValueOnce(gameState.players.filter((p) => p.team_id === "team1"));
+    // By command: the club's lineup is asked for as well, and which of the two asks first is not the
+    // test's business.
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
+      return command === "get_tactics_lineup" ? opts.lineup : undefined;
+    });
 
     render(
       <SquadTab
@@ -204,6 +254,23 @@ describe("SquadTab", () => {
       />,
     );
   }
+
+  /**
+   * Given a centre back whom the old rule tagged a wonderkid, beside an attribute trait
+   * When Squad lists him
+   * Then his row shows the attribute trait and no Wonderkid chip: a list never carries it
+   *      (maintainer, 1 Nov)
+   */
+  it("shows no Wonderkid chip in the roster", async () => {
+    const state = makeGameState();
+    state.players[1] = { ...state.players[1], traits: ["Wonderkid", "Speedster"] };
+
+    renderSquadTab(state);
+
+    // He appears in more than one place on the screen; every one of them leaves the chip off.
+    expect((await screen.findAllByText("traits.Speedster.label")).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("traits.Wonderkid.label")).toHaveLength(0);
+  });
 
   /**
    * Given a player on 30 whom the backend's squad projection rates fresh
@@ -245,7 +312,7 @@ describe("SquadTab", () => {
     renderSquadTab(state);
 
     const row = await screen.findByRole("row", { name: /Tiring Forward/ });
-    expect(within(row).getByText("be.condition.tiring")).toHaveClass("text-tone-fair");
+    expect(within(row).getByText("Tiring")).toHaveClass("text-tone-fair");
   });
 
   /**
@@ -277,6 +344,45 @@ describe("SquadTab", () => {
   });
 
   /**
+   * Given a squad numbered 1 to 11, and a bench defender with no shirt number
+   * When the roster is sorted by number, up and then down
+   * Then the numbered players run 1 to 11 and then 11 to 1, and the bench defender is the last row
+   *      both times, not the first going down.
+   */
+  it("keeps a player with no shirt number at the foot of the roster in both directions", () => {
+    const state = makeGameState();
+    state.players = state.players.map((player, index) => ({
+      ...player,
+      jersey_number: player.id === "d5" ? null : index + 1,
+    }));
+    const roster = (sortDir: "asc" | "desc") => (
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+        sortState={{ sortKey: "jersey", sortDir }}
+        onSortStateChange={vi.fn()}
+      />
+    );
+    const rowNames = () =>
+      within(screen.getByRole("table", { name: "squad.title" }))
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("button")[0].getAttribute("aria-label"));
+
+    // Numbered 1 to 11 in the fixture's order: the keeper, four defenders, four midfielders, two
+    // forwards.
+    const numbered = ["GK1", "D1", "D2", "D3", "D4", "M1", "M2", "M3", "M4", "F1", "F2"];
+
+    const { rerender } = render(roster("asc"));
+    expect(rowNames()).toEqual([...numbered, "Bench DEF"]);
+
+    rerender(roster("desc"));
+    expect(rowNames()).toEqual([...numbered].reverse().concat("Bench DEF"));
+  });
+
+  /**
    * Given a starter, an injured bench player and a fit bench player
    * When the roster renders
    * Then the starter's row carries the starter accent, the injured player's the can't-play one,
@@ -302,6 +408,34 @@ describe("SquadTab", () => {
       "danger",
     );
     expect(screen.getByRole("row", { name: /Bench DEF/ })).not.toHaveAttribute("data-accent");
+  });
+
+  /**
+   * Given the squad not yet fetched, so the roster is the game state's own players, which carry no
+   *       match-day verdict
+   * When the roster renders
+   * Then no row carries the can't-play accent: an absent verdict means not yet, not no.
+   */
+  it("marks no row as unable to play before the backend's verdict arrives", () => {
+    const state = makeGameState();
+    state.players = state.players.map((player) => ({ ...player, match_day_eligible: undefined }));
+    // The squad fetch never answers: the roster stays the one drawn before it.
+    mockedInvoke.mockReturnValueOnce(new Promise(() => {}));
+
+    render(
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("row", { name: /Bench DEF/ })).toBeInTheDocument();
+    const redRows = screen
+      .getAllByRole("row")
+      .filter((row) => row.getAttribute("data-accent") === "danger");
+    expect(redRows).toHaveLength(0);
   });
 
   /**
@@ -461,8 +595,9 @@ describe("SquadTab", () => {
     expect(await screen.findByRole("row", { name: /Called Youth/ })).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /Excluded Youth/ })).not.toBeInTheDocument();
   });
-  it("renders only the full roster table and not the moved tactics controls", () => {
+  it("renders only the full roster table and not the moved tactics controls", async () => {
     renderSquadTab(makeGameState());
+    await act(async () => {}); // the squad has answered for this revision
 
     expect(screen.getByText("squad.title")).toBeInTheDocument();
     expect(screen.getByText("Bench DEF")).toBeInTheDocument();
@@ -519,6 +654,80 @@ describe("SquadTab", () => {
     expect(warned).toHaveLength(2);
   });
 
+  const swappedXi = ["f1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "gk1", "f2"];
+
+  /**
+   * Given a starting XI in which the keeper and a forward have swapped slots, and a familiarity
+   *       that has not arrived (as on every refetch after a squad change)
+   * When the roster renders
+   * Then no player wears a fit mark, neither the swapped pair's warning nor an "adapted" one, no
+   *      count claims a number, and one status line says why lineup changes wait.
+   */
+  it("claims no fit before the familiarity has loaded", async () => {
+    familiarityState.arrived = false;
+    try {
+      const state = makeGameState();
+      state.teams[0].starting_xi_ids = swappedXi;
+      renderSquadTab(state);
+
+      expect(screen.queryAllByTestId("familiarity-dot")).toHaveLength(0);
+      expect(screen.queryAllByText(/, squad\.outOfPosition$/)).toHaveLength(0);
+      expect(screen.queryByText(/^\d+ squad\.outOfPosition$/)).toBeNull();
+      expect(screen.queryByText(/^\d+ squad\.naturalFit$/)).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent("common.lineupLoading");
+    } finally {
+      familiarityState.arrived = true;
+    }
+
+    cleanup();
+    renderSquadTab(makeGameState());
+    await act(async () => {}); // the squad has answered for this revision
+    expect(screen.queryByText("common.lineupLoading")).toBeNull();
+  });
+
+  /**
+   * Given the same swapped XI and a keeper the backend's projection does not hold
+   * When the roster renders
+   * Then the forward is still warned, and the keeper wears no mark: a missing grade is not a verdict.
+   */
+  it("shows no fit mark for a player missing from the projection", () => {
+    const state = makeGameState();
+    state.teams[0].starting_xi_ids = swappedXi;
+    familiarityState.players.delete("gk1");
+
+    renderSquadTab(state);
+
+    expect(screen.getAllByText(/, squad\.outOfPosition$/)).toHaveLength(1);
+    const keeperRow = screen.getByRole("row", { name: /GK1/ });
+    expect(within(keeperRow).queryByTestId("familiarity-dot")).toBeNull();
+  });
+
+  /**
+   * Given the squad answered once, and then the game moved on (a new revision) with its fetch
+   *       still in flight
+   * When a bench player's roster menu is opened
+   * Then "Make starter" is disabled and nothing is saved: the eligibility is the previous
+   *      revision's until get_squad answers.
+   */
+  it("disables the lineup actions while a newer get_squad is in flight", async () => {
+    const state = makeGameState();
+    mockedInvoke
+      .mockResolvedValueOnce(state.players.filter((player) => player.team_id === "team1"))
+      .mockReturnValue(new Promise(() => {}));
+    const props = { managerId: "mgr1", onSelectPlayer: vi.fn(), onGameUpdate: vi.fn() };
+    const { rerender } = render(<SquadTab gameState={state} {...props} />);
+    await act(async () => {});
+    rerender(<SquadTab gameState={{ ...state }} {...props} />);
+
+    fireEvent.contextMenu(screen.getByText("Bench DEF").closest("tr") as HTMLTableRowElement);
+    const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+    expect(makeStarter).toBeDisabled();
+    fireEvent.click(makeStarter);
+    await act(async () => {});
+
+    expect(mockedInvoke).not.toHaveBeenCalledWith("set_starting_xi", expect.anything());
+  });
+
   it("shows progressive injury details in the roster", () => {
     const gameState = makeGameState();
     gameState.players[0] = makePlayer("gk1", "Goalkeeper", {
@@ -546,29 +755,19 @@ describe("SquadTab", () => {
     expect(within(keeperRow).getAllByText("10d").length).toBeGreaterThan(0);
   });
 
+  /**
+   * Given an OVR sort, high to low, saved on the dashboard, and two forwards the backend rates 30
+   *       and 90, the weaker listed first
+   * When Squad opens
+   * Then the 90 is drawn above the 30.
+   */
   it("honors a persisted OVR sort state from the dashboard", () => {
     const gameState = makeGameState();
+    // The rating is the backend's `ovr`; the list never derives one from attributes. Without it
+    // both read 0, and the order would rest on how a tie falls.
     gameState.players = [
-      makePlayer("low", "Forward", {
-        match_name: "Low OVR",
-        attributes: {
-          ...makePlayer("base-low", "Forward").attributes,
-          pace: 30,
-          shooting: 30,
-          passing: 30,
-          dribbling: 30,
-        },
-      }),
-      makePlayer("high", "Forward", {
-        match_name: "High OVR",
-        attributes: {
-          ...makePlayer("base-high", "Forward").attributes,
-          pace: 90,
-          shooting: 90,
-          passing: 90,
-          dribbling: 90,
-        },
-      }),
+      makePlayer("low", "Forward", { match_name: "Low OVR", ovr: 30 }),
+      makePlayer("high", "Forward", { match_name: "High OVR", ovr: 90 }),
     ];
 
     render(
@@ -591,6 +790,116 @@ describe("SquadTab", () => {
     expect(highIndex).toBeLessThan(lowIndex);
   });
 
+  /**
+   * Given a strong striker and a weak goalkeeper, both in the starting XI
+   * When the squad is sorted by position (the default)
+   * Then the goalkeeper's row comes first: the order is the backend's table's rank, not the OVR
+   *      the two would tie-break on.
+   */
+  it("sorts the roster by the table's position order, not by rating", () => {
+    const gameState = makeGameState();
+    const weak = (id: string, position: string) =>
+      makePlayer(id, position, {
+        match_name: id,
+        attributes: {
+          ...makePlayer(`base-${id}`, position).attributes,
+          pace: 30,
+          shooting: 30,
+          passing: 30,
+          dribbling: 30,
+          handling: 30,
+          reflexes: 30,
+        },
+      });
+    gameState.players = [
+      makePlayer("Striker Strong", "Striker", {
+        match_name: "Striker Strong",
+        attributes: {
+          ...makePlayer("base-strong", "Striker").attributes,
+          pace: 90,
+          shooting: 90,
+          passing: 90,
+          dribbling: 90,
+        },
+      }),
+      weak("Keeper Weak", "Goalkeeper"),
+    ];
+
+    render(
+      <SquadTab
+        gameState={gameState}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+        sortState={{ sortKey: "pos", sortDir: "asc" }}
+        onSortStateChange={vi.fn()}
+      />,
+    );
+
+    const rowTexts = screen.getAllByRole("row").map((row) => row.textContent ?? "");
+    const keeperIndex = rowTexts.findIndex((text) => text.includes("Keeper Weak"));
+    const strikerIndex = rowTexts.findIndex((text) => text.includes("Striker Strong"));
+
+    expect(keeperIndex).toBeGreaterThan(-1);
+    expect(strikerIndex).toBeGreaterThan(-1);
+    expect(keeperIndex).toBeLessThan(strikerIndex);
+  });
+
+  /**
+   * Given a strong striker and a weak goalkeeper of the same age
+   * When the squad is sorted by age, which ties
+   * Then the tie keeps the roster's own order: the goalkeeper's line first, not the striker's
+   *      higher rating.
+   */
+  it("keeps a tie in the roster's own order: line first, then rating", () => {
+    const gameState = makeGameState();
+    const weak = (id: string, position: string) =>
+      makePlayer(id, position, {
+        match_name: id,
+        attributes: {
+          ...makePlayer(`base-${id}`, position).attributes,
+          pace: 30,
+          shooting: 30,
+          passing: 30,
+          dribbling: 30,
+          handling: 30,
+          reflexes: 30,
+        },
+      });
+    gameState.players = [
+      makePlayer("Striker Strong", "Striker", {
+        match_name: "Striker Strong",
+        attributes: {
+          ...makePlayer("base-strong", "Striker").attributes,
+          pace: 90,
+          shooting: 90,
+          passing: 90,
+          dribbling: 90,
+        },
+      }),
+      weak("Keeper Weak", "Goalkeeper"),
+    ];
+
+    render(
+      <SquadTab
+        gameState={gameState}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+        sortState={{ sortKey: "age", sortDir: "asc" }}
+        onSortStateChange={vi.fn()}
+      />,
+    );
+
+    const rowTexts = screen.getAllByRole("row").map((row) => row.textContent ?? "");
+    const keeperIndex = rowTexts.findIndex((text) => text.includes("Keeper Weak"));
+    const strikerIndex = rowTexts.findIndex((text) => text.includes("Striker Strong"));
+
+    expect(keeperIndex).toBeGreaterThan(-1);
+    expect(strikerIndex).toBeGreaterThan(-1);
+    expect(keeperIndex).toBeLessThan(strikerIndex);
+  });
+
   it("shows contract risk badge for expiring players and opens renewal from context menu", async () => {
     const onSelectPlayer = vi.fn();
     const gameState = makeGameState();
@@ -604,7 +913,7 @@ describe("SquadTab", () => {
     expect(within(keeperRow).getByText("Critical")).toBeInTheDocument();
     // Table C's contract column: the stage chip and the month the contract ends, on one line.
     expect(within(keeperRow).getByText(/Oct 2026/)).toBeInTheDocument();
-    expect(within(keeperRow).queryByText("Expires October 15, 2026")).toBeNull();
+    expect(within(keeperRow).queryByText("Expires 15 October 2026")).toBeNull();
 
     const playerRow = screen.getByText("GK1").closest("tr");
     expect(playerRow).not.toBeNull();
@@ -787,26 +1096,294 @@ describe("SquadTab", () => {
       ...gameState,
       teams: gameState.teams.map((team) => ({
         ...team,
-        starting_xi_ids: ["gk1", "d5", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
+        starting_xi_ids: ["gk1", "d1", "d5", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
       })),
     };
     const onGameUpdate = vi.fn();
-    renderSquadTab(gameState, { onGameUpdate });
+    // The club's 4-4-2 as the backend's lineup has it: every slot as the formation's own.
+    const lineup = {
+      formation: "4-4-2",
+      eleven: gameState.teams[0].starting_xi_ids.map((id, slot) => ({
+        position: [
+          "Goalkeeper",
+          "LeftBack",
+          "CenterBack",
+          "CenterBack",
+          "RightBack",
+          "LeftMidfielder",
+          "CentralMidfielder",
+          "CentralMidfielder",
+          "RightMidfielder",
+          "Striker",
+          "Striker",
+        ][slot],
+        player_id: id,
+        role: "Standard",
+        familiarity: "natural",
+        can_become: [],
+      })),
+      slot_positions: [
+        "Goalkeeper",
+        "LeftBack",
+        "CenterBack",
+        "CenterBack",
+        "RightBack",
+        "LeftMidfielder",
+        "CentralMidfielder",
+        "CentralMidfielder",
+        "RightMidfielder",
+        "Striker",
+        "Striker",
+      ],
+      substitutes: [],
+      reserves: [],
+    };
+    renderSquadTab(gameState, { onGameUpdate, lineup });
+    await act(async () => {}); // the squad and the lineup have answered for this revision
     mockedInvoke.mockResolvedValue(updatedGameState);
 
     const benchRow = screen.getByText("Bench DEF").closest("tr");
     expect(benchRow).not.toBeNull();
     fireEvent.contextMenu(benchRow as HTMLTableRowElement);
+    // d5 is a coarse "Defender", graded as a centre back as the backend reads him: he is natural at
+    // the first centre-back slot (replacing d2), not at the first slot that merely adapts him.
+    expect(screen.getByRole("menuitem", { name: "squad.makeStarter" })).toBeEnabled();
     fireEvent.click(screen.getByRole("menuitem", { name: "squad.makeStarter" }));
 
     await waitFor(() => {
       expect(mockedInvoke).toHaveBeenCalledWith("set_starting_xi", {
         careerToken: 0,
-        playerIds: ["gk1", "d5", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
+        playerIds: ["gk1", "d1", "d5", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedGameState);
     });
   });
+  /**
+   * Given a squad whose starters are all in their natural slots
+   * When the familiarity has arrived and when it has not
+   * Then the natural-fit count is the backend's, and absent (not "0") before it arrives: the
+   *      screen neither grades the lineup itself nor claims a count while it waits.
+   */
+  it("counts natural fits from the backend's familiarity, and claims no count before it arrives", async () => {
+    const { unmount } = render(
+      <SquadTab
+        gameState={makeGameState()}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+    await act(async () => {}); // the squad has answered for this revision
+    // Some starters are in their natural slots (the keeper at least), so the backend's grade gives a
+    // non-zero count; how many is the formation's slot order, which this test does not pin.
+    expect(screen.getByText(/^[1-9]\d* squad\.naturalFit$/)).toBeInTheDocument();
+    unmount();
+
+    familiarityState.arrived = false;
+    try {
+      render(
+        <SquadTab
+          gameState={makeGameState()}
+          managerId="mgr1"
+          onSelectPlayer={vi.fn()}
+          onGameUpdate={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByText(/^\d+ squad\.naturalFit$/)).toBeNull();
+    } finally {
+      familiarityState.arrived = true;
+    }
+  });
+
+  /**
+   * Given get_squad has not answered, so no player carries a match-day verdict yet
+   * When Squad is drawn from the raw game state
+   * Then the saved XI is still drawn (starters are marked), and no lineup action is open: both
+   *      menu items stay disabled and nothing is saved.
+   */
+  it("draws the saved XI before get_squad answers and saves nothing", async () => {
+    const state = makeGameState();
+    state.players = state.players.map((player) => ({ ...player, match_day_eligible: undefined }));
+    mockedInvoke.mockReturnValue(new Promise(() => {}));
+
+    render(
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+
+    expect(
+      within(screen.getByRole("row", { name: /GK1/ })).getByText("squad.startingXi"),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("row", { name: /Bench DEF/ })).queryByText("squad.startingXi"),
+    ).toBeNull();
+    fireEvent.contextMenu(screen.getByText("Bench DEF").closest("tr") as HTMLTableRowElement);
+    const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+    expect(makeStarter).toBeDisabled();
+    fireEvent.click(makeStarter);
+    await act(async () => {});
+    expect(mockedInvoke).not.toHaveBeenCalledWith("set_starting_xi", expect.anything());
+  });
+
+  /**
+   * Given the backend's familiarity has not arrived (the position table has)
+   * When a bench player is made a starter from the roster context menu
+   * Then nothing is saved and the item is disabled: a lineup worked out without the grade must
+   *      not be written.
+   */
+  it("saves no lineup change before the familiarity has loaded", async () => {
+    familiarityState.arrived = false;
+    try {
+      renderSquadTab(makeGameState());
+
+      const benchRow = screen.getByText("Bench DEF").closest("tr");
+      fireEvent.contextMenu(benchRow as HTMLTableRowElement);
+      const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+      expect(makeStarter).toBeDisabled();
+      fireEvent.click(makeStarter);
+      await act(async () => {});
+
+      expect(mockedInvoke).not.toHaveBeenCalledWith("set_starting_xi", expect.anything());
+    } finally {
+      familiarityState.arrived = true;
+    }
+  });
+
+  /**
+   * Given the backend's familiarity has not arrived
+   * When a starter's roster menu is opened
+   * Then "Send to bench" is disabled until it has.
+   */
+  it("disables Send to bench in a starter's menu until the familiarity has loaded", () => {
+    familiarityState.arrived = false;
+    try {
+      renderSquadTab(makeGameState());
+
+      const starterRow = screen.getByText("GK1").closest("tr");
+      fireEvent.contextMenu(starterRow as HTMLTableRowElement);
+
+      expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeDisabled();
+    } finally {
+      familiarityState.arrived = true;
+    }
+  });
+
+  /**
+   * Given the position table has not arrived (every slot would tie, and the keeper's is first)
+   * When a bench player is made a starter from the roster context menu
+   * Then nothing is saved: a lineup worked out without the lines must not be written.
+   */
+  it("saves no lineup change before the position table has loaded", async () => {
+    positionTableState.arrived = false;
+    try {
+      renderSquadTab(makeGameState());
+
+      const benchRow = screen.getByText("Bench DEF").closest("tr");
+      fireEvent.contextMenu(benchRow as HTMLTableRowElement);
+      const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+      // Disabled, so the item says it cannot be done yet instead of silently doing nothing.
+      expect(makeStarter).toBeDisabled();
+      fireEvent.click(makeStarter);
+      await act(async () => {});
+
+      expect(mockedInvoke).not.toHaveBeenCalledWith("set_starting_xi", expect.anything());
+    } finally {
+      positionTableState.arrived = true;
+    }
+  });
+
+  /**
+   * Given the position table has not arrived
+   * When a starter's roster menu is opened
+   * Then "Send to bench" is disabled: a lineup change is not made without the lines.
+   */
+  it("disables Send to bench in a starter's menu until the position table has loaded", () => {
+    positionTableState.arrived = false;
+    try {
+      renderSquadTab(makeGameState());
+
+      const starterRow = screen.getByText("GK1").closest("tr");
+      fireEvent.contextMenu(starterRow as HTMLTableRowElement);
+
+      expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeDisabled();
+    } finally {
+      positionTableState.arrived = true;
+    }
+  });
+
+  /**
+   * Given the position table loaded or not
+   * When the status filter's options are opened
+   * Then "needs cover" is offered once the table has loaded and not before: without the lines
+   *      it would drop players it should keep.
+   */
+  it("offers the needs-cover filter only once the position table has loaded", async () => {
+    positionTableState.arrived = false;
+    try {
+      const { unmount } = render(
+        <SquadTab
+          gameState={makeGameState()}
+          managerId="mgr1"
+          onSelectPlayer={vi.fn()}
+          onGameUpdate={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByRole("combobox", { name: "common.status" }));
+      expect(screen.queryByRole("option", { name: "squad.needsCover" })).toBeNull();
+      expect(screen.queryByRole("option", { name: "squad.naturalFit" })).toBeNull();
+      unmount();
+    } finally {
+      positionTableState.arrived = true;
+    }
+
+    renderSquadTab(makeGameState());
+    await act(async () => {}); // the squad has answered for this revision
+    fireEvent.click(screen.getByRole("combobox", { name: "common.status" }));
+    expect(screen.getByRole("option", { name: "squad.needsCover" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given the position table has arrived but the backend's familiarity has not
+   * When Squad is drawn
+   * Then no coverage is claimed (the badges, the panel and the "needs cover" filter wait), because
+   *      natural starters are counted by that grade and every role would read as thin.
+   */
+  it("claims no coverage until the familiarity has loaded", async () => {
+    familiarityState.arrived = false;
+    try {
+      render(
+        <SquadTab
+          gameState={makeGameState()}
+          managerId="mgr1"
+          onSelectPlayer={vi.fn()}
+          onGameUpdate={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByText("squad.coverageTitle")).toBeNull();
+      expect(screen.queryByText(/squad\.needsCover$/)).toBeNull();
+      fireEvent.click(screen.getByRole("combobox", { name: "common.status" }));
+      expect(screen.queryByRole("option", { name: "squad.needsCover" })).toBeNull();
+      expect(screen.queryByRole("option", { name: "squad.naturalFit" })).toBeNull();
+      expect(screen.queryByRole("option", { name: "squad.outOfPosition" })).toBeNull();
+    } finally {
+      familiarityState.arrived = true;
+    }
+
+    cleanup();
+    renderSquadTab(makeGameState());
+    await act(async () => {}); // the squad has answered for this revision
+    expect(screen.getByText("squad.coverageTitle")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("combobox", { name: "common.status" }));
+    expect(screen.getByRole("option", { name: "squad.naturalFit" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "squad.outOfPosition" })).toBeInTheDocument();
+  });
+
   it("names each roster filter after its visible label", async () => {
     renderSquadTab(makeGameState());
 

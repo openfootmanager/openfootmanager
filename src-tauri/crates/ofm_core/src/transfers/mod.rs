@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 mod affordability;
 mod bids;
+use affordability::committed_transfer_fees_by_club;
 mod consts;
 mod execution;
 mod lifecycle;
@@ -32,6 +33,7 @@ mod market;
 mod notifications;
 mod registration;
 
+pub(crate) use affordability::{available_transfer_budget, committed_transfer_fees};
 pub(crate) use affordability::{can_afford_fee, fee_block, transfer_fee_ceiling};
 pub use bids::*;
 use consts::*;
@@ -41,6 +43,7 @@ pub use loans::*;
 pub use market::*;
 use notifications::*;
 use registration::*;
+pub use registration::{Listing, toggle_listing};
 pub(crate) use registration::{
     has_pending_transfer_registration, player_has_active_or_pending_loan,
 };
@@ -148,3 +151,6 @@ pub(crate) struct LoanMarketCandidate {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reservations_tests;

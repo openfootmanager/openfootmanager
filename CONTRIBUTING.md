@@ -77,6 +77,27 @@ After cloning the repository, install the frontend dependencies:
 npm install
 ```
 
+#### Windows
+
+Git for Windows defaults to `core.autocrlf=true`, which checks the tree out with CRLF line endings.
+The repository stores LF, and Biome's formatter requires it, so a CRLF checkout fails
+`npm run format:check`. Clone with the setting already off, so it applies before the first checkout:
+
+```bash
+git clone --config core.autocrlf=false https://github.com/openfootmanager/openfootmanager.git
+```
+
+If you already cloned without it, set the option and re-materialise the files from a clean tree:
+
+```bash
+git config core.autocrlf false
+git rm -r --cached . && git reset --hard
+```
+
+On MSVC targets, the test binaries delay-load comctl32 from `src-tauri/build.rs`, so `cargo test --lib` starts
+without a manual `mt.exe` step. The Unix-only `mcp-e2e` suite compiles to an empty crate on Windows,
+so `cargo test --workspace` runs the rest of the workspace.
+
 To run the debug version of the project (starts both the Vite server and the Tauri app):
 
 ```bash
@@ -271,8 +292,24 @@ formatted by `formatAppVersion()` in
 | nightly | `v0.3.0-nightly · f164fcd` |
 | local | `v0.3.0-dev · f164fcd` |
 
-The channel is set by CI via the `OFM_CHANNEL` environment variable; locally it defaults to
-`dev`. It is deliberately not translated — it is part of a semver identifier, not prose.
+The channel is set by CI via the `OFM_CHANNEL` environment variable; a build nothing labelled is
+`dev`, a production build included. It is deliberately not translated: it is part of a semver
+identifier, not prose.
+
+The binary has the same label in its build identity (`src-tauri/src/build_info.rs`, #1487), with
+the commit (`OFM_BUILD_COMMIT`) and the build date (`OFM_BUILD_DATE`, the nightly's date from
+`prepare-nightly`) that both release workflows set on the build step. Bug reports and crash records
+carry them, so a report says which nightly it came from: `0.3.0-nightly.20261130+abc1234`.
+
+`OFM_CHANNEL` only ever labels a build. The nightly is also a separate install: the nightly workflow
+passes `src-tauri/tauri.nightly.conf.json` to `tauri build --config`, which gives it its own
+identifier (`com.sturdyrobot.openfootmanager.nightly`), product name and binary name, so it can be
+installed beside a stable build and keeps its own data folder. Anything the backend *does*
+differently on a nightly is decided by that identifier (`src-tauri/src/release_channel.rs`),
+never by `OFM_CHANNEL`. A local
+`npm run tauri dev` uses `tauri.conf.json`, so it is the stable identifier and shares the stable
+data folder. See `docs/SAVE_SYSTEM_DESIGN.md` for the folders and the nightly's one-time offer to
+copy stable saves.
 
 Version numbers do not carry a maturity tag. There is no `0.4.0-beta`, because the odd/even number
 already says whether a build is stable. Older roadmap entries used `-alpha`/`-beta` suffixes. Those are
@@ -322,10 +359,11 @@ move fast because `release` is the thing that has to be trustworthy.
 
 OpenFoot Manager ships in **every locale listed in `SUPPORTED_LANGUAGES`** (`src/i18n/index.ts`). Any string a player can read must exist in all of them, not only English.
 
-Two tests enforce this, and it is worth knowing precisely what each one catches, because between them they leave a gap:
+Three tests enforce this, and it is worth knowing precisely what each one catches, because between them they leave a gap:
 
 - `src/i18n/localeCoverage.test.ts` — every locale file has every key `en.json` has, and no locale simply copies the English text. Add a key to `en.json` and stop, and CI fails here.
 - `src/i18n/frontendKeyCoverage.test.ts` — every literal `t("…")` key used in `src/` exists in `en.json`, so a typo'd key fails too.
+- `src-tauri/tests/backend_keys.rs` — every translation key the shipped Rust code can emit exists in `en.json`, under any of its top-level roots (`be.*`, `common.*`, `playerProfile.*`, `notifications.*`, ...). That covers literals, prefixes, and format families such as `be.news.roundup.headline{}`, of which at least one variant must exist. It skips test-only code, the crates whose reader is not a player (`ofm-cli`, the harnesses), and the errors MCP tools return to their agent; what an MCP tool writes into the game is checked like the rest. A key you add in Rust fails here until `en.json` has it, and then `localeCoverage` asks for the other locales. Run it with `cargo test --manifest-path src-tauri/Cargo.toml --test backend_keys`.
 
 Neither catches English text hardcoded straight into a component, because it never becomes a key at all. `npm run audit:i18n` scans for those, but it is a heuristic reporter and **always exits 0** — read its output, don't rely on its exit code.
 

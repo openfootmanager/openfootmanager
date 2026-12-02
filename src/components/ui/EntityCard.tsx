@@ -26,6 +26,8 @@ interface EntityCardProps {
   status?: ReactNode;
   /** Full only: the two facts at the foot. */
   facts?: readonly [EntityFact, EntityFact];
+  /** Full only: a band under everything, for the one action the card's screen asks of it. */
+  footer?: ReactNode;
   /** Opens the entity's profile: from the name's button, or a click anywhere else on the card. */
   onOpen?: () => void;
 }
@@ -35,6 +37,9 @@ interface EntityCardProps {
  * the left and a wash behind the identity row, then the status band and two facts. The name is the
  * card's one button; everything else stays outside it so a screen reader reads it, and a click on
  * the card's body opens it too, as a pointer convenience. It draws no data of its own.
+ *
+ * The card is positioned (`relative`) so the text inside it that only a screen reader reads, which
+ * `sr-only` places absolutely, stays within its clipped bounds instead of stretching the page.
  */
 export function EntityCard({
   size = "full",
@@ -45,6 +50,7 @@ export function EntityCard({
   hero,
   status,
   facts,
+  footer,
   onOpen,
 }: EntityCardProps) {
   const nameId = useId();
@@ -56,7 +62,7 @@ export function EntityCard({
       aria-labelledby={nameId}
       style={kitStyle(kit)}
       onClick={onOpen ? (event) => !isOnControl(event) && onOpen() : undefined}
-      className={`flex min-w-0 overflow-hidden rounded-xl border border-line border-l-4 border-l-kit bg-panel text-fg shadow-card ${
+      className={`relative flex min-w-0 overflow-hidden rounded-xl border border-line border-l-4 border-l-kit bg-panel text-fg shadow-card ${
         compact ? "flex-row" : "flex-col"
       } ${onOpen ? "cursor-pointer" : ""}`}
     >
@@ -72,7 +78,9 @@ export function EntityCard({
           <h3
             id={nameId}
             // Uppercase only at heading size: a compact card's name is lead-sized text.
-            className={`font-heading font-extrabold leading-tight ${
+            // A long name wraps, even one unbroken word: the card clips, so a name that did not
+            // break would be cut off.
+            className={`font-heading font-extrabold leading-tight [overflow-wrap:anywhere] ${
               compact ? "text-lead" : "text-heading uppercase tracking-label"
             }`}
           >
@@ -117,6 +125,9 @@ export function EntityCard({
             </div>
           ))}
         </dl>
+      ) : null}
+      {!compact && footer ? (
+        <div className="border-t border-line bg-sunken px-3.5 py-3">{footer}</div>
       ) : null}
     </article>
   );

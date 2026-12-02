@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
@@ -6,6 +7,7 @@ import { getStaff, type StaffSlice } from "../../services/staffService";
 import { Card, CardHeader, CardBody, Badge, CountryFlag, Button, PlayerAvatar } from "../ui";
 import { calcAge } from "../../lib/helpers";
 import { canDelegateToYouthAcademy, isYouthAcademyPlayer } from "../../lib/playerSquad";
+import { traitsForLists } from "../../lib/playerKnowledge";
 import { TraitList } from "../TraitBadge";
 import { useTranslation } from "react-i18next";
 import { countryName } from "../../lib/countries";
@@ -165,7 +167,7 @@ export default function YouthAcademyTab({
       applyScoutingUpdate(updated);
       setSelectedYouthScoutId("");
     } catch (err) {
-      setYouthSearchError(String(err));
+      setYouthSearchError(resolveTranslatedErrorMessage(err));
     } finally {
       setStartingYouthSearch(false);
     }
@@ -176,7 +178,7 @@ export default function YouthAcademyTab({
     try {
       applyScoutingUpdate(await cancelYouthScouting(assignmentId));
     } catch (err) {
-      setYouthSearchError(String(err));
+      setYouthSearchError(resolveTranslatedErrorMessage(err));
     }
   };
 
@@ -185,7 +187,7 @@ export default function YouthAcademyTab({
     try {
       applyScoutingUpdate(await reassignYouthScouting(assignmentId, scoutId));
     } catch (err) {
-      setYouthSearchError(String(err));
+      setYouthSearchError(resolveTranslatedErrorMessage(err));
     }
   };
 
@@ -451,7 +453,7 @@ export default function YouthAcademyTab({
                           </span>
                         </td>
                         <td className="py-2.5 px-4">
-                          <TraitList traits={player.traits || []} max={2} />
+                          <TraitList traits={traitsForLists(player.traits || [])} max={2} />
                         </td>
                         <td className="py-2.5 px-4 text-center">
                           <span

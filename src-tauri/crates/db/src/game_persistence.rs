@@ -1,7 +1,10 @@
+use crate::json_column::{self, Cell};
 use chrono::Utc;
+use domain::player::Player;
 use domain::stats::StatsState;
 use domain::world_history::WorldHistoryArchive;
 use rusqlite::Connection;
+use std::collections::HashSet;
 
 use ofm_core::clock::GameClock;
 use ofm_core::game::{
@@ -79,6 +82,8 @@ fn write_game_to_connection(
     save_id: &str,
     save_name: &str,
 ) -> Result<(), String> {
+    crate::game_database::clear_weak_foot_backfill(conn)
+        .map_err(|_| game_persistence_write_error())?;
     let now = Utc::now().to_rfc3339();
     let vacant_team_days_json = serde_json::to_string(&game.vacant_team_days)
         .map_err(|_| game_persistence_write_error())?;
@@ -121,6 +126,7 @@ fn write_game_to_connection(
             legacy_tactics_imported: game.legacy_tactics_imported,
             gate_settled_from: game.gate_settled_from.clone(),
             last_season_rollover_on: game.last_season_rollover_on.clone(),
+            days_since_last_job_offer: game.days_since_last_job_offer,
             available_staff_market_last_activity_date: game
                 .available_staff_market_last_activity_date
                 .clone(),
@@ -149,7 +155,24 @@ fn write_game_to_connection(
     }
     team_repo::upsert_teams(conn, &game.teams)?;
     journal_repo::persist_cash_journal(conn, game)?;
-    player_repo::upsert_players(conn, &game.players)?;
+    // Retirees first: archiving one deletes his row from `players`, and until then that row
+    // still holds his club's shirt. A newcomer given the number he left would collide with it
+    // on the club's unique shirt index, and the whole save would fail (#1004).
+    retired_player_repo::archive_retired_players(conn, &game.retired_players)?;
+    // The reorder above is the #1004 fix. This keeps the earlier rule that the archive wins over
+    // a roster that still lists one of them (the in-memory archive moves retirees off the roster,
+    // so only an overlapping roster reaches this): he is not written back.
+    let archived: HashSet<&str> = game
+        .retired_players
+        .iter()
+        .map(|retiree| retiree.id.as_str())
+        .collect();
+    let active: Vec<&Player> = game
+        .players
+        .iter()
+        .filter(|player| !archived.contains(player.id.as_str()))
+        .collect();
+    player_repo::upsert_players(conn, &active)?;
     staff_repo::replace_staff_list(conn, &game.staff)?;
     message_repo::replace_messages(conn, &game.messages)?;
     archived_message_repo::archive_messages(conn, &game.archived_messages)?;
@@ -161,7 +184,6 @@ fn write_game_to_connection(
     competition_repo::replace_competitions(conn, &game.competitions)?;
     edition_archive_repo::persist_new_editions(conn, &game.edition_archive)?;
     custom_tactic_repo::replace_custom_tactics(conn, &game.custom_tactics)?;
-    retired_player_repo::archive_retired_players(conn, &game.retired_players)?;
     retired_manager_repo::archive_retired_managers(conn, &game.retired_managers)?;
     national_team_repo::replace_national_teams(conn, &game.national_teams)?;
 
@@ -266,6 +288,9 @@ fn game_persistence_load_error() -> String {
 impl GamePersistenceReader {
     pub fn read_game(db: &GameDatabase) -> Result<Game, String> {
         let conn = db.conn();
+        // The meta row's JSON columns: one that does not parse reads as its default and is kept in
+        // unreadable_records, never silently lost (`json_column`).
+        let meta_cell = |column: &'static str| Cell::new("game_meta", "singleton", column);
 
         let meta = meta_repo::load_meta(conn)?.ok_or_else(game_meta_missing_error)?;
 
@@ -370,6 +395,7 @@ impl GamePersistenceReader {
             gate_settled_from: meta.gate_settled_from.clone(),
             last_season_rollover_on: meta.last_season_rollover_on.clone(),
             career_token: 0,
+            revision: 0,
             clock,
             manager_id: meta.manager_id.clone(),
             managers,
@@ -381,20 +407,30 @@ impl GamePersistenceReader {
             news,
             competitions,
             national_teams,
-            active_region_ids: serde_json::from_str(&meta.active_region_ids_json)
-                .unwrap_or_default(),
-            active_competition_ids: serde_json::from_str(&meta.active_competition_ids_json)
-                .unwrap_or_default(),
+            active_region_ids: json_column::read(
+                conn,
+                meta_cell("active_region_ids_json"),
+                &meta.active_region_ids_json,
+            ),
+            active_competition_ids: json_column::read(
+                conn,
+                meta_cell("active_competition_ids_json"),
+                &meta.active_competition_ids_json,
+            ),
             league,
             scouting_assignments,
             youth_scouting_assignments,
             scouted_players,
             board_objectives,
             season_context: domain::season::SeasonContext::default(),
-            days_since_last_job_offer: None,
+            days_since_last_job_offer: meta.days_since_last_job_offer,
             available_staff_market_last_activity_date: meta
                 .available_staff_market_last_activity_date,
-            vacant_team_days: serde_json::from_str(&meta.vacant_team_days_json).unwrap_or_default(),
+            vacant_team_days: json_column::read(
+                conn,
+                meta_cell("vacant_team_days_json"),
+                &meta.vacant_team_days_json,
+            ),
             edition_archive,
             custom_tactics,
             retired_players,
@@ -402,23 +438,27 @@ impl GamePersistenceReader {
             day_start: None,
             retired_managers,
             archived_messages,
-            world_history: serde_json::from_str(&meta.world_history_json)
-                .unwrap_or_else(|_| WorldHistoryArchive::default()),
-            // A malformed ledger degrades to the legacy-save path rather than
-            // failing the load: `seed_ledger_from_save` below re-seeds it from
-            // the inbox, which is exactly what a pre-v043 save does. Refusing to
-            // open an entire career over one bookkeeping column would be the
-            // worse trade — but it is not silent, because a repeat announcement
-            // months later is impossible to trace back to this line otherwise.
-            emitted_events: serde_json::from_str(&meta.emitted_events_json).unwrap_or_else(|_| {
-                log::warn!(
-                    "[load] sent-ledger JSON is malformed; reseeding it from the inbox. \
-                     Events whose messages were already deleted may be announced once more."
-                );
-                Default::default()
-            }),
-            extra_translations: serde_json::from_str(&meta.extra_translations_json)
-                .unwrap_or_default(),
+            world_history: json_column::read_or_else(
+                conn,
+                meta_cell("world_history_json"),
+                &meta.world_history_json,
+                WorldHistoryArchive::default,
+            ),
+            // A malformed ledger reads as empty rather than failing the load:
+            // refusing to open an entire career over one bookkeeping column would
+            // be the worse trade. The cell is logged and kept in unreadable_records,
+            // and `SaveManager::load_game` rebuilds the ledger from the inbox; this
+            // reader only reports what is stored.
+            emitted_events: json_column::read(
+                conn,
+                meta_cell("emitted_events_json"),
+                &meta.emitted_events_json,
+            ),
+            extra_translations: json_column::read(
+                conn,
+                meta_cell("extra_translations_json"),
+                &meta.extra_translations_json,
+            ),
             package_lockfile: if meta.package_lockfile_json.trim().is_empty() {
                 Vec::new()
             } else {
@@ -553,6 +593,7 @@ mod tests {
             legacy_tactics_imported: false,
             gate_settled_from: None,
             last_season_rollover_on: None,
+            days_since_last_job_offer: None,
         }
     }
 

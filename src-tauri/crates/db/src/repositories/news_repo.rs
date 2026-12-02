@@ -1,3 +1,4 @@
+use crate::json_column::{self, Cell};
 use domain::news::{NewsArticle, NewsCategory};
 use rusqlite::{Connection, params};
 
@@ -61,13 +62,17 @@ pub fn upsert_news_list(conn: &Connection, articles: &[NewsArticle]) -> Result<(
 /// season rollover clears `game.news`, and with upsert-only writes last season's coverage came
 /// back on the next load (and let a stale `roundup_md1` suppress the new season's first roundup).
 ///
-/// An article is written once and then only ever marked read, and the season rollover retires
-/// the whole feed, so the difference is small: new ids are inserted, a changed read flag is
-/// updated, and ids the feed no longer holds are deleted. The stored feed ends up exactly
-/// `articles`, each id once. Runs on the caller's connection, which `save_game` wraps in a transaction,
-/// so an interrupted save cannot leave the feed half-written.
+/// An article's id can repeat across seasons while its content changes: the season preview and
+/// `roundup_md1` reuse theirs, and the rollover clears the feed before filling it again. An
+/// existing article is therefore rewritten when its content or read flag differs, not only when
+/// its read flag does; ids the feed no longer holds are deleted. The stored feed ends up exactly
+/// `articles`, each id once. Runs on the caller's connection, which `save_game` wraps in a
+/// transaction, so an interrupted save cannot leave the feed half-written.
 pub fn sync_news_list(conn: &Connection, articles: &[NewsArticle]) -> Result<(), String> {
-    let mut stored = stored_read_flags(conn)?;
+    let stored: std::collections::HashMap<String, NewsArticle> = load_all_news(conn)?
+        .into_iter()
+        .map(|article| (article.id.clone(), article))
+        .collect();
     let wanted: std::collections::HashSet<&str> =
         articles.iter().map(|article| article.id.as_str()).collect();
     for retired in stored.keys().filter(|id| !wanted.contains(id.as_str())) {
@@ -75,32 +80,11 @@ pub fn sync_news_list(conn: &Connection, articles: &[NewsArticle]) -> Result<(),
             .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     }
     for article in articles {
-        match stored.get(&article.id) {
-            Some(read) if *read == article.read => {}
-            Some(_) => {
-                conn.execute(
-                    "UPDATE news SET read = ?2 WHERE id = ?1",
-                    params![article.id, article.read as i32],
-                )
-                .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-            }
-            None => upsert_news(conn, article)?,
+        if stored.get(&article.id) != Some(article) {
+            upsert_news(conn, article)?;
         }
-        stored.insert(article.id.clone(), article.read);
     }
     Ok(())
-}
-
-fn stored_read_flags(conn: &Connection) -> Result<std::collections::HashMap<String, bool>, String> {
-    let mut stmt = conn
-        .prepare("SELECT id, read FROM news")
-        .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
-    stmt.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)? != 0))
-    })
-    .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?
-    .map(|row| row.map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string()))
-    .collect()
 }
 
 fn parse_news_category(s: &str) -> NewsCategory {
@@ -127,7 +111,7 @@ pub fn load_all_news(conn: &Connection) -> Result<Vec<NewsArticle>, String> {
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
 
     let rows = stmt
-        .query_map([], row_to_news)
+        .query_map([], |row| row_to_news(conn, row))
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
 
     let mut articles = Vec::new();
@@ -137,7 +121,11 @@ pub fn load_all_news(conn: &Connection) -> Result<Vec<NewsArticle>, String> {
     Ok(articles)
 }
 
-fn row_to_news(row: &rusqlite::Row) -> rusqlite::Result<NewsArticle> {
+fn row_to_news(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<NewsArticle> {
+    let id: String = row.get(0)?;
+    // A JSON column that does not parse reads as its default and is kept in unreadable_records,
+    // never silently lost (`json_column`).
+    let cell = |column: &'static str| Cell::new("news", &id, column);
     let category_str: String = row.get(5)?;
     let team_ids_json: String = row.get(6)?;
     let player_ids_json: String = row.get(7)?;
@@ -145,18 +133,22 @@ fn row_to_news(row: &rusqlite::Row) -> rusqlite::Result<NewsArticle> {
     let read_int: i32 = row.get(9)?;
     let i18n_json: String = row.get(10)?;
 
-    let i18n: serde_json::Value = serde_json::from_str(&i18n_json).unwrap_or_default();
+    let i18n: serde_json::Value = json_column::read(conn, cell("i18n"), &i18n_json);
 
     Ok(NewsArticle {
-        id: row.get(0)?,
+        id: id.clone(),
         headline: row.get(1)?,
         body: row.get(2)?,
         source: row.get(3)?,
         date: row.get(4)?,
         category: parse_news_category(&category_str),
-        team_ids: serde_json::from_str(&team_ids_json).unwrap_or_default(),
-        player_ids: serde_json::from_str(&player_ids_json).unwrap_or_default(),
-        match_score: match_score_json.and_then(|j| serde_json::from_str(&j).ok()),
+        team_ids: json_column::read(conn, cell("team_ids"), &team_ids_json),
+        player_ids: json_column::read(conn, cell("player_ids"), &player_ids_json),
+        match_score: json_column::read_optional(
+            conn,
+            cell("match_score"),
+            match_score_json.as_deref(),
+        ),
         read: read_int != 0,
         headline_key: i18n
             .get("headline_key")
@@ -170,10 +162,7 @@ fn row_to_news(row: &rusqlite::Row) -> rusqlite::Result<NewsArticle> {
             .get("source_key")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string()),
-        i18n_params: i18n
-            .get("i18n_params")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default(),
+        i18n_params: json_column::read_member(conn, cell("i18n"), &i18n_json, &i18n, "i18n_params"),
     })
 }
 
@@ -251,6 +240,39 @@ mod tests {
         let score = all[0].match_score.as_ref().unwrap();
         assert_eq!(score.home_goals, 2);
         assert_eq!(score.away_goals, 1);
+    }
+
+    /// Given last season's preview is stored under `season_preview`
+    /// When the new season's preview is synced under the same id
+    /// Then a fresh load returns the new content, not the stored article.
+    #[test]
+    fn sync_news_list_replaces_an_article_whose_content_changed() {
+        let db = test_db();
+        let last_season = NewsArticle::new(
+            "season_preview".to_string(),
+            "2025/26 Preview".to_string(),
+            "Last season's contenders.".to_string(),
+            "OFM News".to_string(),
+            "2025-08-01".to_string(),
+            NewsCategory::SeasonPreview,
+        );
+        upsert_news(db.conn(), &last_season).unwrap();
+
+        let this_season = NewsArticle::new(
+            "season_preview".to_string(),
+            "2026/27 Preview".to_string(),
+            "This season's contenders.".to_string(),
+            "OFM News".to_string(),
+            "2026-08-01".to_string(),
+            NewsCategory::SeasonPreview,
+        );
+        sync_news_list(db.conn(), &[this_season]).unwrap();
+
+        let loaded = load_all_news(db.conn()).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].headline, "2026/27 Preview");
+        assert_eq!(loaded[0].body, "This season's contenders.");
+        assert_eq!(loaded[0].date, "2026-08-01");
     }
 
     #[test]

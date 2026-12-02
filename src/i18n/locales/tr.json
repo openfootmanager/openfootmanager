@@ -102,7 +102,6 @@
       "option": "{{count}} sezon",
       "recommended": "Önerilen"
     },
-    "installedPackages": "Yüklü Paketler",
     "installPackage": "Paket Yükle (.ofm)",
     "noInstalledPackages": "Yüklü paket yok",
     "removePackage": "Kaldır",
@@ -303,6 +302,56 @@
     "subtitle": "Yönetmek istediğin takımı seç",
     "confirming": "Onaylanıyor...",
     "manage": "{{name}} takımını yönet",
+    "steps": {
+      "label": "Yeni kariyer adımları",
+      "manager": "Menajer",
+      "world": "Dünya",
+      "generation": "Oluşturma",
+      "club": "Kulüp",
+      "done": "tamamlandı"
+    },
+    "back": "Dünya oluşturmaya dön",
+    "simulation": "Simülasyon",
+    "manageNone": "Yönet",
+    "scope": {
+      "title": "Dünyanın simüle ettikleri",
+      "subtitle": "Oyunun hangi bölgeleri ve organizasyonları tam olarak simüle edeceğini seçin. Ne kadar çoksa her gün o kadar uzun sürer.",
+      "sectionStart": "1 · Nereden başlıyorsunuz",
+      "sectionRegions": "2 · Simüle edilen bölgeler",
+      "sectionCompetitions": "3 · Turnuvalar",
+      "regionMeta": "{{countries}} · {{clubs}} kulüp",
+      "simulate": "{{name}} simüle edilsin",
+      "needs": "{{regions}} gerekli",
+      "add": "{{regions}} ekle",
+      "groupCount": "{{on}} / {{total}}",
+      "groupSimulated": "{{total}} içinden {{on}} simüle ediliyor",
+      "needOne": "En az bir turnuvayı açın.",
+      "summary": "{{regions}} bölge · {{competitions}} turnuva simüle ediliyor",
+      "clubs": "Simüle edilen bölgelerde {{clubs}} kulüp",
+      "apply": "Uygula"
+    },
+    "rail": {
+      "label": "Ülkeler ve ligler",
+      "countries": "Ülkeler"
+    },
+    "table": {
+      "label": "Kulüpler",
+      "club": "Kulüp",
+      "transfers": "Transferler",
+      "wages": "Maaşlar / hafta",
+      "stadium": "Stadyum"
+    },
+    "card": {
+      "label": "Seçilen kulüp",
+      "emptyTitle": "Henüz kulüp seçilmedi",
+      "emptyHint": "Kadrosunu, bütçelerini ve yönetimin beklentisini görmek için listeden bir kulüp seçin.",
+      "boardExpects": "Yönetim bekliyor",
+      "transferBudget": "Transfer bütçesi",
+      "wageBudget": "Maaş bütçesi",
+      "balance": "Bakiye",
+      "stadium": "Stadyum",
+      "founded": "{{year}} yılında kuruldu"
+    },
     "reputation": "İtibar",
     "squad": "Kadro",
     "finances": "Finans",
@@ -312,21 +361,22 @@
     "repStrong": "Güçlü",
     "repAverage": "Orta",
     "repDeveloping": "Gelişen",
+    "expectations": {
+      "title": "Şampiyonluk mücadelesi",
+      "continental": "Kıtasal turnuvalara katılma mücadelesi",
+      "topHalf": "Puan tablosunun üst yarısı",
+      "midTable": "Orta sıralar",
+      "survival": "Küme düşmekten kaçınma"
+    },
     "failedToSelectTeam": "Takım seçilemedi: {{error}}",
     "homeRegion": "Ana Bölge",
     "homeCountry": "Ana Ülke",
-    "allCountries": "Tüm ülkeler",
-    "simulationScope": "Simülasyon Kapsamı",
     "otherClubs": "Diğer kulüpler",
     "searchClubs": "Kulüp ara…",
     "clubCount": "{{n}} kulüp",
     "noClubsMatch": "Aramanızla eşleşen kulüp yok.",
-    "simulatedRegions": "Simüle Edilen Bölgeler",
-    "simulatedCompetitions": "Simüle Edilen Turnuvalar",
     "homeBadge": "Ana",
-    "yourClub": "kulübünüz",
     "yourClubBadge": "Kulübünüz",
-    "requiresRegions": "{{regions}} gerektirir",
     "selectedClub": "Seçilen Kulüp",
     "formation": "Diziliş",
     "overall": "Genel",
@@ -337,7 +387,6 @@
     "clubCompetitionsAlwaysSimulated": "Diğer bölgeleri veya turnuvaları kapatsanız bile kulübünüzün turnuvaları her zaman simüle edilir.",
     "selectClubPrompt": "Kadrosunu ve turnuvalarını incelemek için bir kulüp seçin.",
     "playersCount": "{{count}} oyuncu",
-    "scopeSummary": "{{regionsCount}} simüle edilen bölge ve {{competitionsCount}} simüle edilen turnuva yüklenecek.",
     "regionLabels": {
       "north-america": "Kuzey Amerika",
       "central-america": "Orta Amerika",
@@ -360,13 +409,6 @@
       "InternationalClub": "Uluslararası Kulüp",
       "InternationalNation": "Uluslararası Millî",
       "FriendlyCup": "Hazırlık Kupası"
-    },
-    "scopeMessages": {
-      "homeRegionAlwaysActive": "Oynanabilir bölgeniz her zaman aktif kalır.",
-      "regionRequiredByCompetition": "{{competition}}, {{club}} kulübünün programında olduğu için {{region}} aktif kalmalıdır.",
-      "regionRemovedDisablesCompetitions": "{{region}} simülasyon kapsamından çıkarıldığı için ona bağlı turnuvalar da kapatıldı.",
-      "clubCompetitionLocked": "{{competition}}, {{club}} kulübünün programında yer alıyor ve her zaman simüle edilecek.",
-      "autoEnabledRegions": "{{competition}} için {{regions}} gerekli olduğundan bu bölgeler otomatik olarak etkinleştirildi."
     }
   },
   "youthAcademy": {
@@ -402,6 +444,12 @@
       "B": "B"
     },
     "ordinal": {
+      "place": {
+        "one": "{{n}}.",
+        "two": "{{n}}.",
+        "few": "{{n}}.",
+        "other": "{{n}}."
+      },
       "one": "{{n}}.",
       "two": "{{n}}.",
       "few": "{{n}}.",
@@ -419,13 +467,18 @@
     "listViewTable": "Tablo",
     "listViewCards": "Kartlar",
     "noResults": "Sonuç bulunamadı.",
-    "place": {
-      "1": "1.",
-      "2": "2.",
-      "3": "3.",
-      "other": "{{n}}."
-    },
     "pts": "P",
+    "playedFull": "Oynanan",
+    "wonFull": "Galibiyet",
+    "drawnFull": "Beraberlik",
+    "lostFull": "Mağlubiyet",
+    "ptsFull": "Puan",
+    "recentForm": "Son form durumu",
+    "formResult": {
+      "W": "G",
+      "D": "B",
+      "L": "M"
+    },
     "played": "O",
     "won": "G",
     "drawn": "B",
@@ -627,7 +680,14 @@
     "listView": "Liste",
     "radarView": "Radar",
     "competition": "Turnuva",
-    "confirmDelete": "Silmeyi onayla"
+    "confirmDelete": "Silmeyi onayla",
+    "firstPage": "İlk sayfa",
+    "previousPage": "Önceki sayfa",
+    "nextPage": "Sonraki sayfa",
+    "lastPage": "Son sayfa",
+    "sortBy": "Sırala",
+    "sortAscending": "Artan",
+    "lineupLoading": "Kadro hâlâ yükleniyor, bu yüzden diziliş değişiklikleri henüz kullanılamıyor."
   },
   "teamSelection": {
     "title": "Kulübünü Seç",
@@ -677,6 +737,7 @@
     "coverageBadge": "İlk 11 {{starters}}/{{required}} · Yedek {{bench}}",
     "bestRole": "En iyi rol",
     "startingXi": "İlk 11",
+    "notMatchDayEligible": "Kadroya seçilemez",
     "starter": "As Oyuncu",
     "benchOption": "Yedek",
     "naturalFit": "Doğal mevki",
@@ -697,7 +758,6 @@
     "pitchTokenConditionOnly": "Kondisyon %{{condition}}",
     "dragHint": "Yedek oyuncuları sahaya sürükleyin veya ilk 11 oyuncularını yuvalar arasında değiştirin.",
     "benchDragHint": "Oyuncuları doğrudan sahaya sürüklemek için yedek listesini kullanın.",
-    "dropPlayerHere": "Oyuncuyu buraya bırak",
     "dragToPitch": "Sahaya sürükle",
     "filterPlayers": "Oyuncu adı veya pozisyona göre filtrele",
     "noBenchMatches": "Mevcut filtrelerle eşleşen yedek oyuncu yok.",
@@ -715,10 +775,9 @@
   "tactics": {
     "formationStyle": "Diziliş ve Stil",
     "formation": "Diziliş",
-    "playStyle": "Oyun Stili",
+    "playStyle": "Oyun stili",
     "teamIdentity": "Takım Kimliği",
-    "presetTactics": "Hazır Taktikler",
-    "presets": "Hazır Ayarlar",
+    "presets": "Hazır ayarlar",
     "tacticLibrary": "Taktik Kütüphanesi",
     "chooseTactic": "Taktik seç",
     "searchTactics": "Taktik ara...",
@@ -730,15 +789,35 @@
     "deleteTacticBody": "“{{name}}” kütüphaneden kaldırılacak. Takım mevcut diziliş ve oyun stilini korur.",
     "deleteTacticConfirm": "Sil",
     "resetTactic": "Varsayılana sıfırla",
+    "renameTactic": "Yeniden adlandır…",
+    "renameTacticTitle": "Taktiği yeniden adlandır",
+    "renameTacticLabel": "Taktik adı",
+    "renameTacticConfirm": "Yeniden adlandır",
+    "tacticBar": "Taktik",
+    "tacticActions": "Taktik işlemleri",
+    "pitch": "Saha",
     "saveAsTactic": "Taktik olarak kaydet",
     "updateTactic": "Taktiği güncelle",
     "tacticSaved": "Kaydedildi",
     "tacticName": "Taktik adı",
     "identitySummary": "Kimlik özeti",
     "synced": "Senkronize",
+    "loadingTactics": "Taktikleriniz yükleniyor…",
+    "presetReplaceTitle": "Takım talimatlarınız değiştirilsin mi?",
+    "presetReplaceBody": "“{{name}}” kendi takım talimatlarını getiriyor ve bunlar sizinkilerden farklı. Değiştirilsin mi, yoksa sizinkiler kalsın ve yalnızca diziliş ile oyun stili alınsın mı?",
+    "presetReplaceConfirm": "Talimatlarımı değiştir",
+    "presetKeepMine": "Benimkiler kalsın",
     "unsavedChanges": "Kaydedilmemiş değişiklikler",
     "currentPlanCard": "Mevcut plan",
     "phaseBlueprint": "Faz şeması",
+    "reserves": "Rezervler",
+    "playerTable": "Oyuncular",
+    "instructionsPanel": {
+      "title": "Takım talimatları",
+      "show": "Takım talimatlarını göster",
+      "hide": "Takım talimatlarını gizle",
+      "openAt": "Takım talimatlarını göster: {{section}}"
+    },
     "phaseLabels": {
       "withBall": "Topla Oyun",
       "withoutBall": "Topsuz Oyun",
@@ -791,7 +870,6 @@
     "customTacticNumber": "Özel taktik {{count}}",
     "copyOfTactic": "{{name}} Kopyası",
     "modifiedPreset": "Değiştirilmiş hazır taktik",
-    "activePreset": "Aktif hazır taktik",
     "customTactic": "Özel taktik",
     "lineupTab": "Diziliş",
     "rolesTab": "Duran Toplar ve Roller",
@@ -852,8 +930,8 @@
     "noStartersForRoles": "Takım rolleri ve duran topları atamak için ilk 11'inizi belirleyin.",
     "startingXI": "İlk 11 — {{formation}}",
     "fullSquad": "Tam Kadro",
-    "pitchInteractionHint": "Oyuncuları saha ile yedek kulübesi arasında sürükleyin, bir oyuncuya tıklayıp inceleyin, ikinci oyuncuya tıklayıp karşılaştırın, sonra karşılaştırma panelinden değişimi onaylayın.",
-    "tableInteractionHint": "Hızlı işlemler için oyunculara sağ tıklayın.",
+    "emptySlot": "{{position}}: oyuncu yok",
+    "slotSummary": "{{position}}: {{player}}. {{summary}}",
     "clearSelection": "Seçimi temizle",
     "compareWithSelected": "Seçiliyle karşılaştır",
     "selectForSwap": "Takas için seç",
@@ -872,6 +950,11 @@
     "selectSecondPlayer": "Özellikleri karşılaştırmak ve değişime hazırlanmak için diziliş ekranında ikinci bir oyuncu seçin.",
     "compareSelectionHint": "Aşağıda iki oyuncuyu inceleyin, hazır olduğunuzda değişimi onaylayın.",
     "confirmSwap": "Değişimi onayla",
+    "swapBlocked": {
+      "unavailable": "{{name}} bir sonraki maç için seçilemiyor, bu yüzden bu değişiklik yapılamaz.",
+      "unchecked": "{{name}} oyuncusunun seçilip seçilemeyeceği kontrol ediliyor…",
+      "unchanged": "Bu değişiklik ilk on bir kadrosunu aynen bırakır."
+    },
     "selectPitchPlayer": "Özelliklerini incelemek için dizilişte bir oyuncu seçin.",
     "selectAnotherToSwap": "Karşılaştırmak ve değişimi onaylamak için ikinci bir oyuncu seçin.",
     "tableView": "Tablo görünümü",
@@ -1050,6 +1133,7 @@
     "youthSearches": "genç oyuncu araması",
     "hireStaff": "Personeli işe al",
     "best": "En iyi",
+    "staffActions": "{{name}} için personel işlemleri",
     "roles": {
       "AssistantManager": "Yardımcı Antrenör",
       "Coach": "Antrenör",
@@ -1084,8 +1168,12 @@
     "clubBalance": "Kulüp Bakiyesi",
     "wageBudget": "Maaş Bütçesi",
     "transferBudget": "Transfer Bütçesi",
+    "committedTransferFees": "Anlaşılan transferlere ayrılan tutar",
+    "availableTransferBudget": "Kullanılabilir transfer bütçesi",
     "seasonIncome": "Sezon Geliri",
     "seasonExpenses": "Sezon Gideri",
+    "moneyIn": "Gelen para",
+    "moneyOut": "Giden para",
     "perWeekSuffix": "/hf",
     "snapshotLoadFailed": "Kulübün mali durumu yüklenemedi.",
     "perYearSuffix": "/yıl",
@@ -1129,12 +1217,19 @@
     "projectedWeeklyNet": "Öngörülen Haftalık Net",
     "cashRunway": "Nakit Yeterliliği",
     "runwayWeeks": "Mevcut hızla {{count}} hafta",
+    "runwayYears": "Mevcut hızla {{years}} yıl {{months}} ay",
     "runwayStable": "Mevcut hızla istikrarlı",
     "boardSupport": "Yönetim Desteği",
     "boardSupportDescription": "Nakit akışını dengelemek için yönetim kurulundan acil kaynak isteyin. Bu, güveni zedeler ve genellikle transfer bütçesini kısar.",
     "requestBoardSupport": "Destek Talep Et",
     "boardSupportUnavailable": "Yönetim desteği yalnızca borçlu veya yakın nakit krizi riski taşıyan kulüpler içindir.",
     "boardSupportSummary": "Yönetim {{amount}} tutarında acil kaynak onayladı. Transfer bütçesi {{transferBudgetReduction}} azaldı ve yönetim güveni {{satisfactionPenalty}} düştü.",
+    "reallocateEnvelopes": "Yönetim zarfları",
+    "reallocateEnvelopesDescription": "Haftalık maaş iznini transfer limitine karşı kaydır. Nakit hareket etmez.",
+    "raiseWageBudget": "Maaş bütçesini artır",
+    "raiseTransferBudget": "Transfer bütçesini artır",
+    "reallocateStep": "{{wage}} ⇔ {{transfer}} transfer limiti",
+    "reallocateSummary": "Maaş bütçesi {{wage}}. Transfer limiti {{transfer}}. Nakit değişmedi.",
     "wagePressure": "Maaş Baskısı",
     "wageBudgetUsed": "Maaş bütçesinin %{{percent}}'i kullanıldı",
     "contractRisk": "Sözleşme Riski",
@@ -1231,6 +1326,8 @@
     "boardSatisfied": "Yönetim performansınızdan memnun.",
     "boardConcerns": "Yönetimin sonuçlarla ilgili endişeleri var.",
     "boardThreat": "Göreviniz ciddi biçimde tehlikede.",
+    "boardWarned": "Yönetim sizi uyardı.",
+    "boardFinalWarning": "Son uyarıyı aldınız.",
     "board": "Yönetim",
     "fans": "Taraftarlar",
     "born": "Doğum",
@@ -1247,6 +1344,15 @@
     "employed": "Görevde",
     "unemployed": "Kulüpsüz",
     "reputation": "İtibar",
+    "reputationBand": {
+      "world_class": "Dünya klasında",
+      "established": "Saygın",
+      "great": "Çok iyi",
+      "good": "İyi",
+      "average": "Orta",
+      "below_average": "Ortalama altı",
+      "unknown": "Tanınmıyor"
+    },
     "winRate": "Galibiyet oranı",
     "matches": "Maçlar",
     "currentClub": "Mevcut kulüp",
@@ -1295,7 +1401,7 @@
     "dealRetired": "Bu oyuncu futbolu bıraktı.",
     "bidImpactWageBill": "Haftalık maaş gideri {{before}} → {{after}}",
     "bidImpactWeeklyWageBudget": "Haftalık maaş bütçesi {{budget}}",
-    "bidImpactIncomingWage": "Oyuncu maaşı {{wage}} / hafta",
+    "bidImpactIncomingWage": "Oyuncu maaşı {{wage}}",
     "bidBlockedPendingRegistration": "Bu oyuncu bir transferi kabul etti ve tescili bekliyor.",
     "centre": "Transfer Merkezi",
     "transferWindow": "{{team}} — Transfer Dönemi",
@@ -1343,7 +1449,8 @@
     "loanOffer": "Kiralama Teklifi",
     "counterLoanOffer": "Karşı Kiralama Teklifi",
     "playerValue": "Değer: {{value}}",
-    "bidAmount": "Teklif Tutarı (€M)",
+    "bidAmount": "Teklif Tutarı (milyon €)",
+    "bidAmountExact": "Yani {{amount}}",
     "bidImpactTitle": "Öngörülen etki",
     "bidImpactTransferBudget": "Transfer bütçesi {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Transfer bütçesi {{before}} → {{after}} ({{date}} tarihinde, transfer dönemi açıldığında)",
@@ -1514,6 +1621,7 @@
     "yourTeam": "Takımın",
     "squad": "Kadro",
     "avgOvr": "Ort. OVR",
+    "manager": "Menajer",
     "rep": "İtb",
     "est": "Kur."
   },
@@ -1594,6 +1702,9 @@
       "league": "{{country}} Ligi",
       "firstDivision": "{{country}} 1. Ligi",
       "secondDivision": "{{country}} 2. Ligi",
+      "tierDivision": "{{country}} {{tier}}. Ligi",
+      "phaseOpening": "Açılış turnuvası",
+      "phaseClosing": "Kapanış turnuvası",
       "nationalCup": "{{country}} Kupası",
       "continentalChampionsCup": "Kıtasal Şampiyonlar Kupası",
       "premierDivision": "Premier Lig"
@@ -1617,6 +1728,53 @@
     }
   },
   "playerProfile": {
+    "sections": "Profil bölümleri",
+    "attributesTab": {
+      "key": "Anahtar özellik",
+      "average": "ortalama {{value}}",
+      "weight": "ağırlık {{count}}/3",
+      "scouted": "Gözlemlendi"
+    },
+    "overview": {
+      "axes": {
+        "pace": "HIZ",
+        "shooting": "ŞUT",
+        "dribbling": "DRP",
+        "passing": "PAS",
+        "vision": "VİZ",
+        "composure": "SOĞ",
+        "strength": "GÜÇ",
+        "aerial": "HAV",
+        "handling": "TUT",
+        "reflexes": "REF",
+        "agility": "ÇEV",
+        "stamina": "DAY"
+      },
+      "now": "Şu an",
+      "details": "Ayrıntılar",
+      "previousMatches": "Önceki maçlar",
+      "allMatches": "Tüm maçlar",
+      "traits": "Özellikler",
+      "born": "Doğum",
+      "squadRole": "Kadro rolü",
+      "squadSenior": "A takım",
+      "squadYouth": "Altyapı",
+      "contractUntil": "{{date}} tarihine kadar",
+      "keyFor": "{{position}} için anahtar",
+      "radarLabel": "Nitelik radarı: {{values}}",
+      "seasonExtras": "Disiplin ve gol yememe"
+    },
+    "overall": "Genel",
+    "ratingUnknown": "Kulübünüz onun reytingini bilmiyor",
+    "retired": "Emekli",
+    "retiredOn": "{{date}} tarihinde emekli oldu",
+    "lastClub": "Son kulüp: {{club}}",
+    "tabs": {
+      "overview": "Genel bakış",
+      "attributes": "Özellikler",
+      "career": "Kariyer",
+      "contract": "Sözleşme"
+    },
     "contractInfo": "Sözleşme ve Bilgi",
     "dateOfBirth": "Doğum Tarihi",
     "noContract": "Sözleşme yok",
@@ -1630,6 +1788,7 @@
     "renewalLength": "Sözleşme Süresi",
     "renewalSubmit": "Teklifi Gönder",
     "renewalInvalidWage": "Geçerli bir haftalık maaş girin",
+    "renewalMinimumYears": "Uzatma için gereken asgari sözleşme süresi (yıl): {{years}}.",
     "renewalBudgetWarning": "Teklif, yönetimin maaş baskısı sınırını aşıyor",
     "renewalAccepted": "Teklif kabul edildi",
     "renewalRejected": "Teklif reddedildi",
@@ -1685,8 +1844,11 @@
     "interceptions": "Pas Arası Kesmeler",
     "foulsCommitted": "Yapılan Fauller",
     "per90": "90 dakika başına",
+    "per90Value": "90 dakikada {{value}}",
+    "accurateValue": "isabet {{value}}",
     "passAccuracy": "Pas İsabeti",
     "percentile": "Yüzdelik Dilim",
+    "percentileBar": "{{stat}}: karşılaştırma grubundaki yüzdelik",
     "percentileUnavailable": "Yüzdelik dilim mevcut değil",
     "percentileGroup": "Karşılaştırma: {{league}} içinde {{position}}",
     "recentMatches": "Son Maçlar",
@@ -1706,6 +1868,34 @@
     "reds": "Kırmızı",
     "avgRating": "Ort. Puan",
     "careerHistory": "Kariyer Geçmişi",
+    "careerBySeason": "Sezona göre",
+    "careerByClub": "Kulübe göre",
+    "careerInProgress": "Devam ediyor",
+    "careerOnLoan": "Kiralık",
+    "careerTotal": "Kariyer",
+    "careerMove": {
+      "initial": "{{club}} ile başlangıç sözleşmesi",
+      "transferFrom": "{{club}} kulübünden transfer oldu",
+      "transferTo": "{{club}} kulübüne transfer oldu",
+      "loanTo": "{{club}} kulübüne kiralandı",
+      "loanUntil": "{{date}} tarihine kadar",
+      "boughtBy": "{{club}} tarafından satın alındı",
+      "freeAgent": "{{club}} ile serbest oyuncu olarak anlaştı",
+      "releasedBy": "{{club}} tarafından serbest bırakıldı",
+      "retiredFrom": "{{club}} kulübünden emekli oldu"
+    },
+    "careerViewChart": "Grafik",
+    "careerChartTitle": "Sezon bazında",
+    "careerChartReadout": "Seçilen sezon",
+    "careerChartMovesSince": "Önceki dönemden beri",
+    "careerChartNoMoveSince": "Önceki dönemden beri transfer yok.",
+    "careerChartMovesFirst": "Katıldığından beri",
+    "careerChartNoMoveFirst": "Katıldığından beri transfer yok.",
+    "careerChartMovesAfter": "Bu dönemden sonra",
+    "careerChartClubs": "Kulüpler",
+    "careerChartLoanClub": "{{club}} (kiralık)",
+    "careerChartPrevious": "Önceki sezon",
+    "careerChartNext": "Sonraki sezon",
     "noCareer": "Henüz kariyer geçmişi yok — ilk sezon.",
     "movementHistory": "Transfer Geçmişi",
     "noMovementHistory": "Henüz kayıtlı transfer veya kiralama hareketi yok.",
@@ -1726,6 +1916,69 @@
     "movementWage": "Maaş {{wage}}/hf",
     "movementDateUnknown": "Tarih bilinmiyor",
     "movementLegacyContract": "Sözleşme geçmişinden önce yapılmış bir kayıttan",
+    "contractsHad": "Sahip olduğu sözleşmeler",
+    "noContractsHad": "Kayıtlı sözleşme yok.",
+    "contractSpanHeading": "Sözleşme",
+    "contractSheet": {
+      "his": "Sözleşmesi",
+      "ends": "Bitiş tarihi",
+      "weeklyWage": "Haftalık maaş",
+      "clubBill": "Kulübün maaş yükü",
+      "decide": "Yapabileceklerin",
+      "terminateNoContract": "Sona erdirilecek bir sözleşmesi yok.",
+      "terminateOnLoan": "Kiralık: dönene kadar sözleşmesi sona erdirilemez.",
+      "noContract": "Sözleşmesi yok.",
+      "lastSigned": "Son imza",
+      "billLabel": "Maaş yükü",
+      "budgetLabel": "Kullanılan maaş bütçesi",
+      "runwayLabel": "Nakit süresi",
+      "shareLabel": "Maaş yükündeki payı",
+      "renewWhat": "Bir maaş ve süre önerirsin, o da cevap verir.",
+      "letExpireWhat": "Oynamaya devam eder, sonra serbest oyuncu olarak ayrılır. O zamana kadar görüşmeler yeniden açılabilir.",
+      "letExpireSetWhat": "Görüşmeler kapatıldı. Oynamaya devam eder, sonra serbest oyuncu olarak ayrılır.",
+      "terminateWhat": "Sözleşmeyi şimdi bitirir: hemen ayrılır ve kulüp tazminat öder.",
+      "now": "Şimdi",
+      "nowValue": "{{date}} tarihine kadar {{wage}}",
+      "billAtThisWage": "Bu maaşla maaş yükü: {{bill}}",
+      "leaveOn": "Ayrılacağı tarih",
+      "leavesOn": "Ayrıldığı tarih",
+      "severance": "Tazminat",
+      "healthyAfter": "Ayrılıştan sonra formda oyuncular",
+      "healthyValue": "{{healthy}} (ilk 11'de {{filled}} mevkiyi doldurur)",
+      "source": {
+        "renewal": "bir uzatma",
+        "transfer": "bir transfer",
+        "free_agent": "serbest oyuncu olarak imza",
+        "initial": "başlangıç sözleşmesi"
+      },
+      "timeLeft": "Kalan süre",
+      "wage": "Maaş",
+      "lastSignedValue": "{{date}}, {{source}}",
+      "range": "{{start}} – {{end}}",
+      "until": "{{end}} tarihine kadar",
+      "from": "{{start}} tarihinden",
+      "how": {
+        "renewal": "Bir uzatma",
+        "transfer": "{{club}} kulübünden transfer",
+        "transferNoClub": "Bir transfer",
+        "free_agent": "Serbest oyuncu olarak imzalandı",
+        "initial": "Başlangıç sözleşmesi"
+      },
+      "renewClosedWhat": "Sözleşme görüşmeleri kapatıldı. Uzatmak için yeniden açın.",
+      "letExpireSetButton": "Bitmesi için ayarlandı",
+      "replacedOn": "{{date}} tarihinde değiştirildi",
+      "overTime": "Zaman içinde sözleşmeler",
+      "overTimeNote": "Her sözleşmedeki haftalık maaş. Kesik çizgili kenar, henüz gelmemiş planlı bir bitiştir.",
+      "overTimeNoteNoWage": "Kesik çizgili kenar, henüz gelmemiş planlı bir bitiştir.",
+      "overTimeLabel": "Sözleşmelerinin zaman çizelgesi, bugün işaretli",
+      "today": "Bugün",
+      "yearsLeft": {
+        "one": "{{years}} yıl",
+        "many": "{{years}} yıl",
+        "other": "{{years}} yıl"
+      },
+      "current": "Geçerli"
+    },
     "movementRenewedWith": "{{club}} ile yenilendi",
     "movementAtClub": "{{club}} kulübünde",
     "movementFromTo": "{{from}} → {{to}}",
@@ -1755,7 +2008,13 @@
       "unsure": "Emin değil",
       "guess": "Tahmin",
       "byScout": "{{scout}} tarafından {{date}} tarihinde izlendi"
-    }
+    },
+    "positions": {
+      "title": "Mevkiler",
+      "wherePlayed": "onu oynattığınız yer"
+    },
+    "loadFailed": "Yüklenemedi",
+    "retryWage": "Maaşı yeniden yüklemeyi dene"
   },
   "teamProfile": {
     "clubInfo": "Kulüp Bilgisi",
@@ -1832,7 +2091,7 @@
     "skipShootoutPickerDesc": "Penaltı atışlarını size sormadan otomatik sırayla başlatır",
     "savesData": "Kayıtlar ve Veriler",
     "autoSave": "Otomatik Kayıt",
-    "autoSaveDesc": "Her günün ardından oyunu otomatik kaydet",
+    "autoSaveDesc": "Oyunu her hafta otomatik kaydet",
     "exportWorld": "Dünya Veritabanını Dışa Aktar",
     "exportWorldDesc": "Mevcut dünya verisini paylaşılabilir JSON dosyası olarak kaydet",
     "export": "Dışa Aktar",
@@ -2715,12 +2974,19 @@
       "critical": "Kritik"
     },
     "error": {
+      "taskJoinFailed": "Simülasyon beklenmedik şekilde durdu. Son kayıtlı oyununuzu yükleyip tekrar deneyin.",
+      "autoSave": {
+        "failed": "Otomatik kayıt oyununuzu kaydedemedi. Son kayıttan bu yana ilerlemeniz henüz kaydedilmedi: elle kaydedin ve diskte boş alan olduğunu kontrol edin."
+      },
       "squadFloor": {
         "wouldLeaveShort": "Bu oyuncu ayrılamaz: kadro, bir kulübün koruması gereken asgari sayının altına düşer. Etkilenen bölge: {{group}}.",
         "wouldLeaveSeniorsShort": "Bu oyuncu ayrılamaz: kulübün A takımında {{floor}} oyuncudan az kalır, bu da bir kulübün koruması gereken asgari sayıdır."
       },
       "noActiveGameSession": "Aktif oyun oturumu yok",
       "careerChanged": "Bu kaydedilemeden önce kariyer değişti.",
+      "actionAlreadyResolved": "Buna zaten yanıt verildi, bu yüzden hiçbir şey değişmedi.",
+      "actionNotFound": "Bu görüşme ya da teklif artık yok.",
+      "actionOptionRequired": "Sunulan yanıtlardan birini seçin.",
       "noActiveSaveSession": "Aktif kayıt oturumu yok",
       "saveNotFound": "'{{saveId}}' kaydı bulunamadı.",
       "saveManagerUnavailable": "Kayıt verileri geçici olarak kullanılamıyor.",
@@ -2765,6 +3031,9 @@
       "noTeamAssigned": "Atanmış takım yok",
       "playerNotOnTeam": "Oyuncu takımınıza ait değil",
       "roleNotValidForPosition": "Bu rol, oyuncunun pozisyonu için geçerli değil",
+      "slotOutOfRange": "Bu pozisyon bu diziliş içinde yok.",
+      "slotPositionOtherLine": "Bir pozisyon yalnızca aynı hattaki başka bir pozisyona değiştirilebilir (defans, orta saha veya hücum).",
+      "slotPositionUnknown": "Bu bir pozisyon değil.",
       "invalidPlayerRole": "Geçersiz oyuncu rolü",
       "playerNotFound": "Oyuncu bulunamadı",
       "invalidSquadRole": "Geçersiz kadro rolü",
@@ -2795,6 +3064,7 @@
         "noSubstitutionsForShootout": "Uzatmalar bittikten sonra oyuncu değişikliği yapılamaz: penaltı atışlarını son düdükte sahada olan oyuncular kullanır.",
         "shootoutOrderNotNow": "Penaltı sırası yalnızca uzatmalardan sonra, ilk atıştan önce belirlenebilir.",
         "shootoutOrderNotYourSide": "Yalnızca kendi takımınızın penaltı sırasını belirleyebilirsiniz.",
+        "notYourSide": "Yalnızca kendi takımınıza talimat verebilirsiniz.",
         "shootoutOrderNotEligible": "Penaltı sırası, atış yapabilecek her oyuncunuzu tam bir kez içermelidir.",
         "playerNotOnPitch": "Oyuncu sahada değil",
         "playerAlreadySubstitutedOff": "Oyuncu zaten oyundan alınmış",
@@ -2802,6 +3072,10 @@
         "playerNotInStartingXi": "Oyuncu ilk 11'de değil",
         "pressConferenceAlreadyHeld": "Bugün zaten bir basın toplantısı düzenlediniz",
         "noCompletedMatch": "Takımınız için tamamlanmış bir maç bulunamadı"
+      },
+      "teamTalk": {
+        "notAtABreak": "Takım konuşması yalnızca devre arasında veya maçtan sonra yapılabilir.",
+        "alreadyGiven": "Bu an için takım konuşmasını zaten yaptınız."
       },
       "csv": {
         "writeFailed": "CSV dosyası yazılamadı."
@@ -2814,6 +3088,7 @@
         "missingSchema": "Bir paket dosyasında \"schema\" alanı eksik.",
         "worldExportNotPackage": "Bu klasör dışa aktarılmış bir dünya kaydı, paket projesi değil. Dışa aktarılan dünyalar farklı bir biçim kullanır ve burada düzenlenemez.",
         "notAProjectDirectory": "Bu bir paket proje klasörü değil. Paketin package.json dosyasını içeren klasörü seçin; kurulu bir .ofm paketi için \".ofm dosyası aç\" seçeneğini kullanın.",
+        "saveWouldDropItem": "Kaydedilmedi: {{file}} dosyasında düzenleyicinin okuyamadığı ve JSON olarak koruyamadığı bir giriş var. Bu girişi dosyada düzeltip yeniden kaydedin.",
         "unknownSchema": "Bilinmeyen şema \"{{schema}}\".",
         "invalidEntity": "Bir \"{{schema}}\" kaydı geçersiz: {{detail}}",
         "duplicateWorld": "Paketin zaten \"{{first}}\" içinde bir manifestosu var; bir paketin yalnızca bir \"world\" dosyası olabilir.",
@@ -2862,6 +3137,8 @@
       },
       "competitionDef": {
         "invalidCalendar": "Geçersiz müsabaka takvimi: lig ailesini, seviyeyi, aşamayı ve kapanış tarihini kontrol edin.",
+        "invalidSeasonMonth": "Sezon başlangıç ayı {{month}} geçersiz (1–12 arasında olmalı).",
+        "invalidSeasonDay": "Sezon başlangıç günü {{day}}, başlangıç ayında geçerli bir gün değil.",
         "invalidEmbedded": "Bu dünyanın turnuva tanımları geçersiz ve yüklenemedi.",
         "invalidStandalone": "Seçilen turnuva tanım dosyası geçersiz.",
         "parseFailed": "Turnuva tanım dosyası JSON olarak okunamadı.",
@@ -2926,9 +3203,18 @@
         "loadFailed": "Kayıt dizini yüklenemedi.",
         "writeFailed": "Kayıt dizini güncellenemedi."
       },
+      "saveCopy": {
+        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
+        "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
+        "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
+        "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
+      },
       "finance": {
         "boardSupportUnavailable": "Acil yönetim desteği yalnızca nakit rezervleri baskı altındayken kullanılabilir.",
         "boardSupportAlreadyUsed": "Yönetim bu sezon zaten acil destek onayladı.",
+        "reallocationInvalid": "Bu zarf kaydırması bir yönetim limitini sıfırın altına indirir.",
+        "reallocationBreachesReservations": "Bu kaydırma, kulübün zaten rezerve ettiği transfer izninden daha az bırakır.",
         "sponsorPitchUnavailable": "Sponsor arayışları yalnızca kulüp maaş veya nakit baskısı altındayken kullanılabilir.",
         "sponsorPitchPendingOffer": "Kararınızı bekleyen bir sponsor teklifi zaten var.",
         "sponsorPitchAlreadyAttemptedToday": "Ticari ekip bugün zaten sponsor arayışında bulundu.",
@@ -2958,7 +3244,9 @@
         "cannotBidOnOwnPlayer": "Kendi oyuncunuza teklif veremezsiniz",
         "playerHasNoTeam": "Oyuncunun takımı yok",
         "insufficientFunds": "Yetersiz bakiye",
+        "buyerCannotAffordFee": "Alıcı kulüp artık bu bonservis bedelini karşılayamıyor, bu yüzden transfer gerçekleşemez.",
         "transferBudgetTooLow": "Transfer bütçesi çok düşük",
+        "transferBudgetCommitted": "Bu bedel, anlaşmaya varılan transferlere ayrılan tutarlar düşüldükten sonra kalan transfer bütçesini aşıyor.",
         "playerNotOwnedByUser": "Oyuncu bulunamadı veya size ait değil",
         "offerNotPending": "Teklif bulunamadı veya beklemede değil",
         "talksBrokenOff": "Bu kulüp bu oyuncuyla ilgili görüşmeleri sonlandırdı. Daha sonra tekrar deneyin.",
@@ -2967,6 +3255,7 @@
         "loanCounterMustImproveTerms": "Karşı kiralama teklifi mevcut teklifi iyileştirmelidir",
         "playerNotLoanListed": "Oyuncu kiralık listesinde değil",
         "playerAlreadyLoaned": "Oyuncu zaten kiralık olarak başka takımda",
+        "playerAlreadySold": "Bu oyuncu zaten satıldı. Transfer, transfer dönemi açıldığında gerçekleşecek.",
         "invalidLoanEndDate": "Kiralama bitiş tarihi bugünden itibaren 30 gün ile bir yıl arasında olmalıdır",
         "invalidLoanWageContribution": "Kiralama maaş katkısı %0 ile %100 arasında olmalıdır",
         "invalidLoanBuyOption": "Kiralamadaki satın alma opsiyonu sıfırdan büyük olmalıdır",
@@ -2980,12 +3269,14 @@
         "playerNotOwnedByClub": "Oyuncu kulübünüze ait değil",
         "playerNotFreeAgent": "Oyuncu serbest oyuncu değil",
         "unableToCalculateContractEndDate": "Yeni sözleşme bitiş tarihi hesaplanamadı",
+        "renewalDoesNotExtend": "Yenilenen sözleşmenin bitiş tarihi mevcut sözleşmenin bitiş tarihinden daha geç olmalı.",
         "playerHasNoActiveContract": "Oyuncunun aktif bir sözleşmesi yok",
         "playerOnActiveLoan": "Oyuncu şu anda kiralık ve kiralama bitene kadar sözleşme feshedilemez",
         "terminationWouldLeaveMatchdaySquadShort": "Bu sözleşmenin feshi, kadronuzu maç günü 11'i çıkaramayacak duruma düşürür",
         "noAssistantManagerAssigned": "Takımınıza atanmış yardımcı antrenör yok",
         "playerHasNoTeam": "Oyuncunun takımı yok",
-        "boardWagePolicy": "Yenileme, yönetimin maaş politikası tarafından engellendi. Toparlanmak için haftalık maaşları {{budget}} civarında tutun."
+        "boardWagePolicy": "Yenileme, yönetimin maaş politikası tarafından engellendi. Toparlanmak için haftalık maaşları {{budget}} civarında tutun.",
+        "boardHireWagePolicy": "İşe alım, yönetimin maaş politikası tarafından engellendi. Haftalık maaşları {{budget}} civarında tutun."
       },
       "scouting": {
         "scoutNotFound": "Gözlemci bulunamadı",
@@ -3004,7 +3295,11 @@
         "invalidFormation": "Oyun bu diziliş şemasını tanımıyor.",
         "invalidPlayStyle": "Oyun bu oyun tarzını tanımıyor.",
         "notFound": "Bu taktik artık yok."
-      }
+      },
+      "anotherClubsSquad": "Bu kadro başka bir kulübe ait.",
+      "startingXiPlayerNotEligible": "Bu diziliştaki bir oyuncu kulübünde ilk 11'de yer alamaz.",
+      "startingXiDuplicatePlayer": "Bir oyuncu bu dizilişte iki kez yer alıyor.",
+      "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular."
     },
     "sender": {
       "boardOfDirectors": "Yönetim Kurulu",
@@ -3125,7 +3420,7 @@
       "seasonPayout": {
         "subject": "Sezon {{season}} Ödül Parası Verildi",
         "body": "Yönetim, ligi {{position}}. sırada bitirmeniz karşılığında {{amount}} tutarında ödül ödemesini onayladı. Tutar kulüp bakiyesine eklendi.",
-        "ledgerDescription": "Sezon {{season}} — {{position}}{{suffix}} sıra ödül parası"
+        "ledgerDescription": "Sezon {{season}} — {{ordinal}} sıra ödül parası"
       },
       "seasonReview": {
         "subject": "Sezon {{season}} Değerlendirmesi",
@@ -3482,6 +3777,7 @@
         },
         "notes": {
           "managerBlocked": "Sözleşme görüşmelerini henüz yeniden açmamamı söylemiştiniz.",
+          "markedLetExpire": "Bu sözleşmeyi sona ermeye bırakılacak olarak işaretlemiştiniz, bu yüzden görüşme açmadım.",
           "completed": "Bu görüşmeyi siz devreye girmeden tamamlayabildim.",
           "completedToKeepSquadFloor": "Tamamlandı, yönetimin maaş politikasının üzerinde. Yönetim onay verdi; çünkü bu oyuncu olmadan asgari kadronun altına düşerdik.",
           "beyondLimits": "Oyuncunun kampı {{years}} yıl için haftalık {{wage}} civarı istiyor; bu, devretme sınırlarının ötesinde.",
@@ -3523,6 +3819,12 @@
       "scoutReport": {
         "subject": "Gözlemci Raporu: {{player}}",
         "body": "Gözlemciniz {{scout}}, {{player}} değerlendirmesini tamamladı. Raporun tamamı gözlemcilik bölümünde."
+      },
+      "scoutingCancelled": {
+        "subject": "Gözlem görevi iptal edildi",
+        "body": "{{player}} oyuncusunu izlemeye gönderdiğiniz gözlemci kulüpten ayrıldı, bu yüzden rapor gelmeyecek. Hâlâ istiyorsanız başka bir gözlemci gönderin.",
+        "bodyWithoutPlayer": "Bir oyuncuyu izlemeye gönderdiğiniz gözlemci kulüpten ayrıldı ve o oyuncu artık kayıtlarımızda yok, bu yüzden rapor gelmeyecek.",
+        "youthBody": "Genç oyuncu aramasına gönderdiğiniz gözlemci kulüpten ayrıldı, bu yüzden arama iptal edildi. Hâlâ istiyorsanız başka bir gözlemciyle yeni bir arama başlatın."
       },
       "boardWarning": {
         "subject": "Yönetim Endişesi — Performans Değerlendirmesi",
@@ -3587,6 +3889,15 @@
         "bodyWithOption": "{{player}}, {{start}} ile {{end}} tarihleri arasında {{parent}} kulübünden {{borrower}} kulübüne kiralanacak. {{borrower}} maaşın %{{contribution}} kısmını karşılayacak. Satın alma opsiyonu: {{fee}}.",
         "bodyNoOption": "{{player}}, {{start}} ile {{end}} tarihleri arasında {{parent}} kulübünden {{borrower}} kulübüne kiralanacak. {{borrower}} maaşın %{{contribution}} kısmını karşılayacak. Satın alma opsiyonu yok."
       },
+      "loanRegistrationFailed": {
+        "subject": "Kiralama iptal edildi: {{player}}",
+        "body": "{{player}} oyuncusunun {{parent}} kulübünden {{borrower}} kulübüne {{start}} tarihinde başlaması kararlaştırılan kiralaması gerçekleşemiyor: oyuncunun artık {{parent}} ile sözleşmesi yok.",
+        "bodyRequirementNotMet": "{{player}} oyuncusunun {{parent}} kulübünden {{borrower}} kulübüne kararlaştırılan kiralaması {{start}} tarihinde başlayamadı: anlaşmanın dayandığı koşullardan biri, örneğin {{borrower}} kulübünün maaş bütçesindeki yer ya da oyuncunun sözleşme süresi, artık sağlanmıyor."
+      },
+      "talksClosedBySale": {
+        "subject": "Başka kulüpte: {{player}}",
+        "body": "{{buyer}}, {{player}} oyuncusunu {{fee}} karşılığında transfer etti. Onun için açık görüşmeleriniz geri çekildi."
+      },
       "loanOffer": {
         "subject": "{{player}} için Kiralama Teklifi",
         "body": "{{team}}, {{player}} oyuncusunu {{endDate}} tarihine kadar kiralamak ve maaşların %{{wageContribution}}'ini karşılamak istiyor. Satın alma opsiyonu: {{buyOption}}. Teklifi Transferler sekmesinde inceleyin.",
@@ -3611,6 +3922,10 @@
       "matchesMoved": {
         "subject": "Maçlar yeniden planlandı",
         "body": "Oyuncularınızın dinlenme süresini korumak ve milli maç aralarına uyabilmek için bazı maçlarınızın tarihi değiştirildi:\n{{matches}}"
+      },
+      "savedDataSetAside": {
+        "subject": "Bazı kayıtlı veriler bir kenara ayrıldı",
+        "body": "Bu kaydın bir kısmı yüklenirken okunamadı. Kaybolmak yerine bir kenara ayrıldı ve kariyeriniz devam ediyor. Eksik bir şey görürseniz, kaydın eklendiği bir hata raporu ({{settings}} → {{reportBug}}) incelememizi sağlar."
       }
     },
     "news": {
@@ -3670,9 +3985,10 @@
       },
       "seasonPreview": {
         "headline0": "Sezon Önizlemesi: {{teamCount}} Takım Zafer İçin Mücadele Edecek",
-        "headline1": "Premier Lig Sezonu Başlamak Üzere",
+        "headline1": "{{competition}}: Sezon Başlamak Üzere",
         "headline2": "{{favourite}} Şampiyonluğa Ulaşabilecek mi? Sezon Önizlemesi",
-        "body": "Premier Lig, şampiyonluk için yarışacak {{teamCount}} takımla başlamak üzere.\n\nSezon öncesi tahminler {{favourite}} takımını erken favori gösteriyor, ancak {{darkHorse}} bu sezonun izlenmesi gereken sürpriz takımı olabilir.\n\nBazı kulüplerde yeni menajerlerin dümene geçmesiyle bu sezon, yakın geçmişin en rekabetçi sezonlarından biri olmayı vadediyor. Şampiyonluk yarışı kızıştıkça her puan önem taşıyacak.\n\nTakımlar: {{teamList}}"
+        "body": "{{competition}}, şampiyonluk için yarışacak {{teamCount}} takımla başlamak üzere.\n\nSezon öncesi tahminler {{favourite}} takımını erken favori gösteriyor, ancak {{darkHorse}} bu sezonun izlenmesi gereken sürpriz takımı olabilir.\n\nBazı kulüplerde yeni menajerlerin dümene geçmesiyle bu sezon, yakın geçmişin en rekabetçi sezonlarından biri olmayı vadediyor. Şampiyonluk yarışı kızıştıkça her puan önem taşıyacak.\n\nTakımlar: {{teamList}}",
+        "leagueFallback": "Lig"
       },
       "managerialChange": {
         "headline": "{{team}}, {{manager}} ile yolları ayırdı",
@@ -3793,7 +4109,9 @@
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
         "freeAgentFieldIgnored": "\"{{id}}\" oyuncusunun kulübü yok, bu yüzden sözleşmesiz bir serbest oyuncu: \"{{field}}\" yok sayılıyor. Kullanılması için ona bir kulüp verin ya da alanı kaldırın.",
-        "repeatedNamePool": "{{country}} için isim havuzu daha önce {{first}} dosyasında verilmişti; bu dosyadaki havuz onun yerine geçer. Yalnızca birini bırakın ya da farklı ülkelere atayın."
+        "repeatedNamePool": "{{country}} için isim havuzu daha önce {{first}} dosyasında verilmişti; bu dosyadaki havuz onun yerine geçer. Yalnızca birini bırakın ya da farklı ülkelere atayın.",
+        "patchClubRefsUnverified": "Bu yama, kendisinin tanımlamadığı kulüplerden söz ediyor. Tek başına, temel veri tabanındaki kulüpleri hatalardan ayıramaz; bu yüzden burada denetlenmediler. Oyun, yama temeline yığıldığında bunları denetler.",
+        "namePoolIncomplete": "{{country}} için isim havuzunda ad var ama soyadı yok ya da soyadı var ama ad yok, bu yüzden kullanılmıyor: {{country}} oyuncuları oyunun kendi isimlerini alır. İkisini de girin."
       }
     }
   },
@@ -4015,6 +4333,12 @@
     "winRate": "Galibiyet oranı"
   },
   "worldEditor": {
+    "previewPlaceholder": {
+      "team": "Yeni takım",
+      "player": "Yeni oyuncu",
+      "competition": "Yeni turnuva"
+    },
+    "estimatedRating": "tah.",
     "positionGroupFilter": {
       "Goalkeeper": "Tüm kaleciler",
       "Defender": "Tüm defans oyuncuları",
@@ -4027,9 +4351,43 @@
     "positionFilterBySpecific": "Belirli mevki",
     "showingEntries": "{{total}} kayıttan {{shown}} tanesi gösteriliyor",
     "title": "Dünya Editörü",
-    "newPackage": "Yeni Dünya",
-    "openPackageFile": ".ofm dosyası aç",
-    "openPackageFolder": "Klasör aç",
+    "home": {
+      "subtitle": ".ofm dünyaları oluşturun ve düzenleyin",
+      "newWorld": "Yeni dünya",
+      "openFile": ".ofm dosyası aç",
+      "openFolder": "Klasör aç",
+      "examples": "Örnekle başla",
+      "backToMenu": "Ana menüye dön",
+      "yourWorlds": "Dünyalarınız",
+      "show": "Göster",
+      "filterAll": "Tümü",
+      "filterProjects": "Projeler",
+      "filterInstalled": "Yüklü",
+      "search": "Dünya ara",
+      "tableLabel": "Dünyalar",
+      "colWorld": "Dünya",
+      "colKind": "Tür",
+      "colClubs": "Kulüpler",
+      "colPlayers": "Oyuncular",
+      "colOpened": "Son açılış",
+      "colCheck": "Son kontrol",
+      "colAction": "İşlemler",
+      "kindProject": "Proje",
+      "kindInstalled": "Yüklü",
+      "installedVersion": "Yüklü · v{{version}}",
+      "noIssues": "Sorun yok",
+      "notChecked": "Kontrol edilmedi",
+      "unreadable": "Okunamıyor",
+      "open": "Aç",
+      "editCopy": "Kopyayı düzenle",
+      "openNamed": "{{name}} aç",
+      "editCopyNamed": "Kopyayı düzenle: {{name}}",
+      "resultCount": "{{count}} dünya gösteriliyor",
+      "libraryFailed": "Dünya kitaplığı okunamadı. Son projeleriniz sayıları olmadan listeleniyor.",
+      "libraryFailedEmpty": "Kitaplık okunamadığı için hiçbir dünya listelenmiyor.",
+      "installedNote": "Yüklü paketler düzenlenebilir bir kopya olarak açılır, böylece oynadığınız paket olduğu gibi kalır.",
+      "emptyLibrary": "Henüz dünya yok. Yeni dünya ile başlayın, bir .ofm dosyası ya da klasör açın veya bir örnekle başlayın."
+    },
     "metadata": "Genel Bakış",
     "teams": "Takımlar ({{count}})",
     "addTeam": "Takım Ekle",
@@ -4194,10 +4552,6 @@
       "allInRegion": "Bölgedeki Tümü",
       "championsOf": "Şampiyonları"
     },
-    "homeSubtitle": "Kulüpleri, oyuncuları ve turnuvaları sıfırdan oluşturun. Logoları, renkleri ve istatistikleri özelleştirin — sonra dünyanızı toplulukla paylaşın.",
-    "newPackageDesc": "Sıfırdan yeni bir dünya başlatın",
-    "openPackageFileDesc": "Mevcut bir .ofm paket dosyasını açın",
-    "openPackageFolderDesc": "Mevcut bir dünya proje klasörünü açın",
     "openPackageFileInvalid": "Lütfen geçerli bir .ofm paket dosyası seçin",
     "noItemSelected": "Listeden bir öğe seçin veya oluşturmak için Ekle'ye tıklayın",
     "issuesBadge": "{{count}} sorun",
@@ -4258,10 +4612,7 @@
     "worldDesc": "Açıklama",
     "createWorld": "Dünya Oluştur",
     "creating": "Oluşturuluyor…",
-    "startFromExample": "Örnekten Başla",
     "startFromExampleDesc": "4 takımlı mini lig — formatı öğrenmek için harika",
-    "recentProjects": "Son Projeler",
-    "openInEditor": "Düzenle",
     "teamLogo": "Takım Logosu",
     "packageLogo": "Paket Logosu",
     "competitionLogo": "Turnuva Logosu",
@@ -4409,5 +4760,28 @@
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
     "notNow": "Şimdi değil"
+  },
+  "stableSaveCopy": {
+    "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",
+    "body": "Bu nightly sürümü kayıtlarını kararlı sürümünkilerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, kararlı sürümde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
+    "copyableHeading": "Kopyalanacak kariyerler",
+    "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
+    "unreadableHeading": "Okunamadı, yerinde bırakıldı",
+    "copy": "Kariyerleri kopyala",
+    "decline": "Hayır, kopyalama",
+    "copying": "Kopyalanıyor…",
+    "doneTitle": "Kopyalama tamamlandı",
+    "copiedHeading": "Kopyalandı",
+    "alreadyHereHeading": "Zaten burada",
+    "failedHeading": "Kopyalanmadı",
+    "failedTitle": "Kariyerler kopyalanamadı",
+    "done": "Tamam",
+    "settingLabel": "Kararlı sürümden kariyer kopyala",
+    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingAction": "İncele",
+    "settingsTitle": "Kararlı sürümden kariyer kopyala",
+    "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
   }
 }

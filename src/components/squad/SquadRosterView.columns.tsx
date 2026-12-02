@@ -10,6 +10,7 @@ import {
 import { formatDate } from "../../lib/dateFormatting";
 import type { RatingTier } from "../../services/squadService";
 import type { PlayerData } from "../../store/gameStore";
+import { traitsForLists } from "../../lib/playerKnowledge";
 import { TraitList } from "../TraitBadge";
 import {
   Badge,
@@ -61,7 +62,8 @@ export function SquadNameAside({
  * The contract's one chip, as table C has it: an expiring or critical contract first (it needs the
  * manager), then a transfer or loan listing, then a stable contract.
  */
-function contractChip(player: PlayerData, risk: ContractRiskLevel, t: TFunction) {
+/** The contract's one chip, as the roster's table row and card both show it. */
+export function contractChip(player: PlayerData, risk: ContractRiskLevel, t: TFunction) {
   if (risk === "critical")
     return {
       variant: getContractRiskBadgeVariant(risk),
@@ -129,7 +131,9 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
       key: "traits",
       header: t("squad.traits"),
       drawer: true,
-      cell: (player) => <TraitList traits={player.traits || []} size="xs" max={2} oneLine />,
+      cell: (player) => (
+        <TraitList traits={traitsForLists(player.traits || [])} size="xs" max={2} oneLine />
+      ),
     },
     {
       key: "age",

@@ -19,12 +19,14 @@ pub mod settings;
 pub mod sim_lab;
 pub mod slices;
 pub mod squad;
+pub mod stable_save_copy;
 pub mod staff;
 pub mod stats;
 pub mod time;
 pub mod transfers;
 pub mod util;
 pub mod world;
+pub mod world_library;
 
 pub use club::*;
 pub use contracts::*;
@@ -38,6 +40,7 @@ pub use package_csv::{export_players_csv, export_teams_csv};
 pub use package_editor::{
     build_ofm, copy_package_asset, create_package_project, create_world_project,
     extract_ofm_for_editing, read_file_as_data_url, read_package_project, save_package_project,
+    validate_package_project,
 };
 pub use portraits::*;
 pub use position::*;
@@ -53,6 +56,9 @@ pub use stats::*;
 pub use time::*;
 pub use transfers::*;
 pub use world::*;
+pub use world_library::get_worlds_library;
 
+#[cfg(test)]
+pub(crate) mod game_json;
 #[cfg(test)]
 pub(crate) mod wrapper_testkit;

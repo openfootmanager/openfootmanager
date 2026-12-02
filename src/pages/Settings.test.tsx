@@ -185,3 +185,61 @@ describe("Settings: the choices", () => {
     await waitFor(() => expect(lastSaved()).toMatchObject({ [field]: byDefault }));
   });
 });
+
+describe("Settings: copying careers from the stable build", () => {
+  const PLAN = {
+    copyable: [
+      {
+        db_filename: "treble.db",
+        name: "Treble Season",
+        manager_name: "Ada Lovelace",
+        team_name: "London FC",
+        last_played_at: "2026-11-01T10:00:00Z",
+      },
+    ],
+    newer: [],
+    unreadable: [],
+  };
+
+  /** The nightly: the backend has a plan for Settings, and copies when asked. */
+  function answerAsNightly() {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "stable_save_copy_plan") return PLAN;
+      if (command === "copy_stable_saves") {
+        return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
+      }
+      return settings?.(command, args);
+    });
+  }
+
+  /**
+   * Given the nightly build, whose player may have declined the first-launch offer,
+   * When Settings opens and the player reviews the stable careers and copies them
+   * Then the copy runs from Settings and its outcome is shown.
+   */
+  it("offers the copy from Settings on the nightly", async () => {
+    answerAsNightly();
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole("button", { name: "stableSaveCopy.settingAction" }));
+    const dialog = await screen.findByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
+    expect(dialog).toHaveTextContent("Treble Season");
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+
+    expect(await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" })).toBeVisible();
+    expect(invokeMock).toHaveBeenCalledWith("copy_stable_saves");
+  });
+
+  /**
+   * Given the stable build, whose backend has no plan for Settings
+   * When Settings opens
+   * Then there is no entry to copy careers.
+   */
+  it("has no copy entry on the stable build", async () => {
+    renderSettings();
+
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("stable_save_copy_plan"));
+    expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+  });
+});

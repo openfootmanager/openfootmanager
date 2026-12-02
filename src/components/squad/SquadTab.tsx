@@ -3,7 +3,7 @@ import { type GameStateData, useGameStore } from "../../store/gameStore";
 import type { PlayerSelectionOptions } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import SquadRosterView from "./SquadRosterView";
-import type { SquadListSortState } from "./SquadRosterView.state";
+import type { SquadListSortState, SquadRosterFilterControl } from "./SquadRosterView.state";
 
 interface SquadTabProps {
   gameState: GameStateData | null;
@@ -12,6 +12,7 @@ interface SquadTabProps {
   onGameUpdate?: (g: GameStateData) => void;
   sortState?: SquadListSortState;
   onSortStateChange?: (sortState: SquadListSortState) => void;
+  filterControl?: SquadRosterFilterControl;
 }
 
 export default function SquadTab({
@@ -21,13 +22,14 @@ export default function SquadTab({
   onGameUpdate,
   sortState,
   onSortStateChange,
+  filterControl,
 }: SquadTabProps) {
   const { t } = useTranslation();
   const { sessionState } = useGameStore();
 
   const teamId = sessionState?.manager?.team_id ?? gameState?.manager?.team_id ?? null;
   const clockDate = sessionState?.clock.current_date ?? gameState?.clock.current_date ?? "";
-  const [fetchedSquad, setFetchedSquad] = useFetchedSquad(
+  const [fetchedSquad, setFetchedSquad, squadAnswered] = useFetchedSquad(
     teamId,
     clockDate,
     sessionState ?? gameState,
@@ -50,13 +52,16 @@ export default function SquadTab({
 
   return (
     <SquadRosterView
+      gameState={gameState}
       players={players}
+      squadAnswered={squadAnswered}
       team={team}
       clockDate={clockDate}
       onSelectPlayer={onSelectPlayer}
       onMutationComplete={handleMutationComplete}
       sortState={sortState}
       onSortStateChange={onSortStateChange}
+      filterControl={filterControl}
     />
   );
 }

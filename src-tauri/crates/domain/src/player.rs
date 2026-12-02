@@ -1,3 +1,4 @@
+use crate::career_stints::SeasonStints;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -72,11 +73,22 @@ pub struct Player {
     // frontend and the save columns keep the shape they always had.
     pub market_value: u64,
 
-    // Season stats
+    // Season stats: every competitive match (`ofm_core::turn::post_match`).
     pub stats: PlayerSeasonStats,
+    /// This season's league matches, keyed by the competition where they were played.
+    /// Transfers preserve the entries; each division ranks only its own matches.
+    #[serde(default)]
+    pub league_stats_by_competition: std::collections::BTreeMap<String, PlayerSeasonStats>,
 
     // Career history
     pub career: Vec<CareerEntry>,
+    /// The season in progress split by club, closed at every move and resolved into `career` rows
+    /// at the rollover. It is saved in its own SQLite column (`player_repo`), not through this
+    /// serializer, and no screen reads it: like the archives on `Game`, the wire never carries it,
+    /// so the TypeScript type and the JSON agree. A JSON player (a legacy save) has none.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub season_stints: SeasonStints,
     /// Every move and every contract. Flattened so the wire and the saves keep their
     /// keys: it reads and writes `movement_history`, `wage`, `contract_start` and
     /// `contract_end` itself.
@@ -266,6 +278,17 @@ impl Position {
         self.valid_roles().contains(role)
     }
 
+    /// Whether this is one of the four coarse positions an older save wrote (`Defender`,
+    /// `Midfielder`, `Forward`) or `Goalkeeper`, which is in the set on purpose although a keeper
+    /// was never coarse.
+    ///
+    /// `Player::natural_position` is `#[serde(default)]` and `Position`'s default is `Goalkeeper`,
+    /// so a save from before the field existed loads every player as a natural goalkeeper. Counting
+    /// `Goalkeeper` here is what makes the load-time identity upgrade
+    /// (`ofm_core::player_identity::needs_identity_upgrade`) and `primary_position` read his
+    /// `position` instead of trusting that default. Dropping it would turn those players into
+    /// keepers, so a caller that wants only the three outfield buckets must say so (match them
+    /// explicitly, as `critical_penalty` does), not reuse this.
     pub fn is_legacy_bucket(&self) -> bool {
         matches!(
             self,
@@ -375,6 +398,82 @@ pub struct PlayerAttributes {
     pub aerial: u8,
 }
 
+/// The name of one of a player's attributes: the [`PlayerAttributes`] field it reads, spelled as
+/// that field is (and so as the screens' `common.attributes.*` labels are).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AttributeKey {
+    Pace,
+    Stamina,
+    Strength,
+    Agility,
+    Passing,
+    Shooting,
+    Tackling,
+    Dribbling,
+    Defending,
+    Positioning,
+    Vision,
+    Decisions,
+    Composure,
+    Aggression,
+    Teamwork,
+    Leadership,
+    Handling,
+    Reflexes,
+    Aerial,
+}
+
+impl AttributeKey {
+    /// Every attribute, in the order `PlayerAttributes` declares them.
+    pub const ALL: [AttributeKey; 19] = [
+        AttributeKey::Pace,
+        AttributeKey::Stamina,
+        AttributeKey::Strength,
+        AttributeKey::Agility,
+        AttributeKey::Passing,
+        AttributeKey::Shooting,
+        AttributeKey::Tackling,
+        AttributeKey::Dribbling,
+        AttributeKey::Defending,
+        AttributeKey::Positioning,
+        AttributeKey::Vision,
+        AttributeKey::Decisions,
+        AttributeKey::Composure,
+        AttributeKey::Aggression,
+        AttributeKey::Teamwork,
+        AttributeKey::Leadership,
+        AttributeKey::Handling,
+        AttributeKey::Reflexes,
+        AttributeKey::Aerial,
+    ];
+
+    /// This attribute's value in `attributes`.
+    pub fn value_in(self, attributes: &PlayerAttributes) -> u8 {
+        match self {
+            AttributeKey::Pace => attributes.pace,
+            AttributeKey::Stamina => attributes.stamina,
+            AttributeKey::Strength => attributes.strength,
+            AttributeKey::Agility => attributes.agility,
+            AttributeKey::Passing => attributes.passing,
+            AttributeKey::Shooting => attributes.shooting,
+            AttributeKey::Tackling => attributes.tackling,
+            AttributeKey::Dribbling => attributes.dribbling,
+            AttributeKey::Defending => attributes.defending,
+            AttributeKey::Positioning => attributes.positioning,
+            AttributeKey::Vision => attributes.vision,
+            AttributeKey::Decisions => attributes.decisions,
+            AttributeKey::Composure => attributes.composure,
+            AttributeKey::Aggression => attributes.aggression,
+            AttributeKey::Teamwork => attributes.teamwork,
+            AttributeKey::Leadership => attributes.leadership,
+            AttributeKey::Handling => attributes.handling,
+            AttributeKey::Reflexes => attributes.reflexes,
+            AttributeKey::Aerial => attributes.aerial,
+        }
+    }
+}
+
 fn default_attr() -> u8 {
     50
 }
@@ -385,7 +484,8 @@ fn default_attr() -> u8 {
 pub const WEAK_FOOT_MIN: u8 = 1;
 pub const WEAK_FOOT_MAX: u8 = 5;
 
-fn default_weak_foot() -> u8 {
+/// Default used when a save predates weak-foot ratings.
+pub fn default_weak_foot() -> u8 {
     2
 }
 
@@ -568,7 +668,7 @@ pub struct PlayerSeasonStats {
     pub fouls_committed: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 pub struct CareerEntry {
     pub season: u32,
     pub team_id: String,
@@ -576,6 +676,20 @@ pub struct CareerEntry {
     pub appearances: u32,
     pub goals: u32,
     pub assists: u32,
+    // The three days below are `YYYY-MM-DD`, the format of a movement's `date`. A row from before
+    // they were kept has none, and a package's rows need not carry them (#1402); `None` is left
+    // out of the file, so exports and the editor's files hold no nulls.
+    //
+    // The day he arrived at the club for this stint; `None` when he was there as the season began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    // The day he left the club; `None` while he was there at the season's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    // The day the season's stats began counting (the real reset, which is not always the
+    // calendar's start); the same on every row of one season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season_began_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -593,6 +707,22 @@ pub enum PlayerMovementKind {
     /// The contract in force when a career opened, or made from a save that
     /// predates the ledger.
     InitialContract,
+}
+
+impl PlayerMovementKind {
+    /// Whether the club he plays for changes with this movement. A loan's purchase makes the
+    /// borrower his owner without moving him, and a renewal, a retirement and an opening
+    /// contract do not move him either.
+    pub fn changes_where_he_plays(&self) -> bool {
+        matches!(
+            self,
+            Self::PermanentTransfer
+                | Self::LoanStart
+                | Self::LoanReturn
+                | Self::FreeAgentSigning
+                | Self::Released
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -716,6 +846,14 @@ pub struct LoanOffer {
     /// [`TransferOffer::closed_on`] for why `date` cannot serve this purpose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_on: Option<String>,
+}
+
+impl LoanOffer {
+    /// Whether `team_id` is a party to this loan: the club borrowing the player
+    /// (`from_team_id`) or the club lending him (`parent_team_id`).
+    pub fn involves(&self, team_id: &str) -> bool {
+        self.from_team_id == team_id || self.parent_team_id == team_id
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -855,6 +993,20 @@ pub fn compute_traits(attrs: &PlayerAttributes, _position: &Position) -> Vec<Pla
 }
 
 impl Player {
+    /// This season's totals in the division `division_id` alone, as that division's tables and
+    /// awards count them: its own matches, not a cup run or another competition. `None` when he has
+    /// played none of its matches.
+    pub fn division_stats(&self, division_id: &str) -> Option<&PlayerSeasonStats> {
+        self.league_stats_by_competition.get(division_id)
+    }
+
+    /// Starts his season totals over: the totals, and the split of them by club, which means
+    /// nothing against fresh totals. The one place both are cleared together.
+    pub fn reset_season_totals(&mut self) {
+        self.stats = PlayerSeasonStats::default();
+        self.season_stints = SeasonStints::default();
+    }
+
     pub fn new(
         id: String,
         match_name: String,
@@ -894,7 +1046,9 @@ impl Player {
             potential: 0,
             market_value: 0,
             stats: PlayerSeasonStats::default(),
+            league_stats_by_competition: Default::default(),
             career: Vec::new(),
+            season_stints: Default::default(),
             movement_history: Default::default(),
             training_focus: None,
             transfer_listed: false,
@@ -911,6 +1065,61 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a loan from "lender" to "borrower"
+    /// When each club, and a third, is asked whether it is a party to it
+    /// Then the borrower and the lender are, and the third club is not
+    #[test]
+    fn a_loan_involves_its_borrower_and_its_lender_only() {
+        let loan: LoanOffer = serde_json::from_value(serde_json::json!({
+            "id": "loan", "from_team_id": "borrower", "parent_team_id": "lender",
+            "start_date": "2026-01-12", "end_date": "2026-06-30", "wage_contribution_pct": 50
+        }))
+        .unwrap();
+
+        assert!(loan.involves("borrower"));
+        assert!(loan.involves("lender"));
+        assert!(!loan.involves("third"));
+    }
+
+    /// Given an attribute block whose nineteen values all differ
+    /// When each attribute name is written and read from it
+    /// Then the names are exactly the block's own field names, each once, and each reads its own
+    ///      field: a name the screens look up as a label always names a real attribute
+    #[test]
+    fn every_attribute_name_is_a_field_of_the_attribute_block_and_reads_it() {
+        let names: Vec<String> = AttributeKey::ALL
+            .iter()
+            .map(|key| {
+                serde_json::to_value(key)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        let values: serde_json::Map<String, serde_json::Value> = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.clone(), serde_json::Value::from(index as u8 + 1)))
+            .collect();
+        let attributes: PlayerAttributes =
+            serde_json::from_value(serde_json::Value::Object(values.clone())).unwrap();
+        let fields = serde_json::to_value(&attributes).unwrap();
+        let mut field_names: Vec<&String> = fields.as_object().unwrap().keys().collect();
+        let mut sorted_names: Vec<&String> = names.iter().collect();
+        field_names.sort();
+        sorted_names.sort();
+
+        assert_eq!(sorted_names, field_names);
+        for (key, name) in AttributeKey::ALL.iter().zip(&names) {
+            assert_eq!(
+                serde_json::Value::from(key.value_in(&attributes)),
+                values[name],
+                "{name}"
+            );
+        }
+    }
 
     /// Given every position,
     /// When its sort rank is read,

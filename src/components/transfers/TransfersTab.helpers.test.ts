@@ -11,7 +11,10 @@ import {
   getLoanPeriodIdForEndDate,
   getTransferOfferBadgeVariant,
   getTransferOfferStatusLabel,
+  formatMillionsInput,
   mapTransferNegotiationError,
+  parseMillionsInput,
+  stepMillionsInput,
   normalizeTransferNegotiationFeedback,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
@@ -246,10 +249,99 @@ describe("TransfersTab.helpers", () => {
     expect(getTransferOfferStatusLabel(t, "Withdrawn")).toBe("transfers.offerStatusWithdrawn");
   });
 
-  it("maps expired negotiation errors to the localized message", () => {
-    expect(mapTransferNegotiationError(t, "Offer not found or not pending")).toBe(
+  /**
+   * Given the backend's expired-offer key, as Tauri hands it to the screen (a string, or an Error
+   *       that carries it), and the English text that key once was
+   * When a counter's error is mapped
+   * Then the key gets the negotiation's own message, and the English text does not (the backend
+   *      has not sent it since the errors became keys).
+   */
+  it("maps the expired-offer key to the negotiation's own message", () => {
+    expect(mapTransferNegotiationError(t, "be.error.transfers.offerNotPending")).toBe(
       "transfers.negotiationExpiredError",
     );
-    expect(mapTransferNegotiationError(t, "other error")).toBe("other error");
+    expect(mapTransferNegotiationError(t, new Error("be.error.transfers.offerNotPending"))).toBe(
+      "transfers.negotiationExpiredError",
+    );
+    expect(mapTransferNegotiationError(t, "Offer not found or not pending")).not.toBe(
+      "transfers.negotiationExpiredError",
+    );
+  });
+
+  /**
+   * Given an amount of euros
+   * When it is written into the bid input, which counts in millions
+   * Then every euro is there (no rounding to a tenth or a hundredth of a million), and reading the
+   *      text back gives the same euros.
+   */
+  it.each([
+    [794000, "0.794"],
+    [30000, "0.03"],
+    [650000, "0.65"],
+    [1000000, "1"],
+    [1234567, "1.234567"],
+    [12500000, "12.5"],
+    [0, "0"],
+  ])("writes %i euros as %s million and reads it back", (euros, text) => {
+    expect(formatMillionsInput(euros)).toBe(text);
+    expect(parseMillionsInput(text)).toBe(euros);
+  });
+
+  /**
+   * Given any whole number of euros up to a billion
+   * When it goes through the input text and back
+   * Then it comes back unchanged.
+   */
+  it("loses no euro on the way through the millions input", () => {
+    for (const euros of [1, 999, 40001, 794001, 999999, 1000001, 123456789, 999999999]) {
+      expect(parseMillionsInput(formatMillionsInput(euros))).toBe(euros);
+    }
+  });
+
+  /**
+   * Given text that is not an amount
+   * When it is read as millions
+   * Then there is no bid amount, and an empty or missing fee writes an empty field.
+   */
+  it("reads no amount from text that is none", () => {
+    expect(parseMillionsInput("")).toBeNull();
+    expect(parseMillionsInput("abc")).toBeNull();
+    expect(formatMillionsInput(null)).toBe("");
+    expect(formatMillionsInput(Number.NaN)).toBe("");
+  });
+
+  /**
+   * Given an amount typed in the bid input (millions)
+   * When an arrow key steps it
+   * Then it moves by a tenth of a million (100,000 euros) from the exact amount, never below
+   *      nothing, and a missing amount counts as nothing.
+   */
+  it.each([
+    ["2", 1, "2.1"],
+    ["0.03", 1, "0.13"],
+    ["1.234567", 1, "1.334567"],
+    ["2", -1, "1.9"],
+    ["0.03", -1, "0"],
+    ["0", -1, "0"],
+    ["", 1, "0.1"],
+    ["abc", 1, "0.1"],
+  ] as const)("steps %j by %i to %s", (text, direction, expected) => {
+    expect(stepMillionsInput(text, direction)).toBe(expected);
+  });
+
+  /**
+   * Given text whose millions are finite but whose euros are not (1e303 million is Infinity euros),
+   *       or too many to count exactly
+   * When it is read as millions
+   * Then there is no amount, so it is never submitted; a large amount that is exact still reads.
+   */
+  it.each(["1e303", "1e10", "9e9", "-1e303"])("reads no amount from %s", (text) => {
+    expect(parseMillionsInput(text)).toBeNull();
+  });
+
+  it("still reads a large amount it can count to the euro, up to a million million", () => {
+    expect(parseMillionsInput("5000")).toBe(5_000_000_000);
+    expect(parseMillionsInput("1000000")).toBe(1_000_000_000_000);
+    expect(parseMillionsInput("1000001")).toBeNull();
   });
 });

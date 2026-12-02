@@ -1,11 +1,22 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { AdvanceRecap, DigestEntry, RecapMatch } from "./advanceRecap";
+import { i18nReady } from "../../i18n";
+import { formatDateShort } from "../../lib/dateFormatting";
+import type { GameStateData, MessageData } from "../../store/gameStore";
+import {
+  type AdvanceRecap,
+  buildAdvanceRecap,
+  type DigestEntry,
+  type RecapMatch,
+} from "./advanceRecap";
 import DashboardSimulatingModal from "./DashboardSimulatingModal";
 
 // jsdom has no scrollIntoView; the modal auto-scrolls the feed on new entries.
 Element.prototype.scrollIntoView = vi.fn();
+
+// The game's language, which a test can change: the digest's day is written in it.
+const game = vi.hoisted(() => ({ language: "en" }));
 
 vi.mock("react-i18next", () => ({
   // The modal pulls in utils/backendI18n → i18n/index, which registers the
@@ -16,7 +27,7 @@ vi.mock("react-i18next", () => ({
       if (key === "match.shootout.shootoutScore") return `Penalties: ${params?.h} - ${params?.a}`;
       return key;
     },
-    i18n: { language: "en" },
+    i18n: { language: game.language },
   }),
 }));
 
@@ -74,6 +85,104 @@ describe("DashboardSimulatingModal penalty shootouts", () => {
   });
 });
 
+describe("DashboardSimulatingModal digest date", () => {
+  const RealDateTimeFormat = Intl.DateTimeFormat;
+  const realToLocaleDateString = Date.prototype.toLocaleDateString;
+
+  /** A host whose own locale is American: a formatter asked for the "default" locale answers en-US. */
+  class UsHostDateTimeFormat extends RealDateTimeFormat {
+    constructor(locales?: string | string[], options?: Intl.DateTimeFormatOptions) {
+      super(locales ?? "en-US", options);
+    }
+  }
+  const useDateTimeFormat = (value: typeof Intl.DateTimeFormat) =>
+    Object.defineProperty(Intl, "DateTimeFormat", {
+      value,
+      configurable: true,
+      writable: true,
+    });
+
+  /**
+   * `toLocaleDateString` does not go through the replaceable `Intl.DateTimeFormat`, so a host's
+   * default locale is stood in for on both paths a date can be written by: a regression to either
+   * `new Intl.DateTimeFormat(undefined, …)` or `date.toLocaleDateString(undefined, …)` then prints
+   * the American order, where an explicit locale does not.
+   */
+  function useAmericanHost() {
+    // A class is newable but not callable, which `DateTimeFormatConstructor` also requires.
+    useDateTimeFormat(UsHostDateTimeFormat as unknown as typeof Intl.DateTimeFormat);
+    Date.prototype.toLocaleDateString = function (
+      this: Date,
+      locales?: string | string[],
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      return realToLocaleDateString.call(this, locales ?? "en-US", options);
+    } as unknown as typeof Date.prototype.toLocaleDateString;
+  }
+
+  afterEach(() => {
+    useDateTimeFormat(RealDateTimeFormat);
+    Date.prototype.toLocaleDateString = realToLocaleDateString;
+    game.language = "en";
+  });
+
+  /**
+   * Given an English game on a host whose own locale is American
+   * When the digest of a day, 10 July 2026, is drawn
+   * Then the day reads day-month ("10 Jul"), because the date is written in the game's language
+   *      and never in the host's
+   */
+  it("writes the digest day in the game's language, not the host's", () => {
+    useAmericanHost();
+
+    render(<DashboardSimulatingModal digestEntries={[entryWith([match()])]} />);
+
+    expect(screen.getByText("10 Jul")).toBeInTheDocument();
+    expect(screen.queryByText("Jul 10")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a German game (whose day is written differently from the English fallback)
+   * When the digest of 10 July 2026 is drawn
+   * Then the day is the German one: dropping the game's language from the call would fall back to
+   *      English and print "10 Jul" here
+   */
+  it("passes the game's language, so a non-English game writes its own day", () => {
+    game.language = "de";
+    const german = formatDateShort("2026-07-10", "de");
+    expect(german).not.toBe(formatDateShort("2026-07-10", "en"));
+
+    render(<DashboardSimulatingModal digestEntries={[entryWith([match()])]} />);
+
+    expect(screen.getByText(german)).toBeInTheDocument();
+  });
+});
+
+describe("DashboardSimulatingModal result badge", () => {
+  /**
+   * Given the club's own match in the digest, won, drawn and lost
+   * When the digest is drawn
+   * Then each badge shows the locale's one-letter form result (not the standings column header)
+   *      and is read as the result's word, in role tokens that have a dark pair.
+   */
+  it.each([
+    ["win", "common.formResult.W", "match.victory", "text-positive"],
+    ["draw", "common.formResult.D", "match.draw", "text-fg-muted"],
+    ["loss", "common.formResult.L", "match.defeat", "text-danger"],
+  ] as const)("badges a %s with the form letter and word", (userResult, letter, word, tone) => {
+    render(
+      <DashboardSimulatingModal
+        digestEntries={[entryWith([match({ involves_user: true, userResult })])]}
+      />,
+    );
+
+    const badge = screen.getByText(letter).parentElement;
+    expect(badge).toHaveTextContent(word);
+    expect(badge?.className).toContain(tone);
+    expect(badge?.className).not.toMatch(/(?:bg|text)-(?:red|gray|primary)-\d/);
+  });
+});
+
 describe("DashboardSimulatingModal batch resume", () => {
   it("presents a crunching batch behind a kept feed as in-progress without Close or Stop", () => {
     render(
@@ -122,5 +231,71 @@ describe("DashboardSimulatingModal attention-event stop", () => {
 
     fireEvent.click(screen.getByText("dashboard.digestClose"));
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
+describe("DashboardSimulatingModal backend text", () => {
+  beforeAll(async () => {
+    await i18nReady;
+  });
+
+  function digestOf(messages: Partial<MessageData>[]): DigestEntry {
+    const game = {
+      clock: { current_date: "2026-07-02T00:00:00Z", start_date: "2026-07-01T00:00:00Z" },
+      manager: { team_id: "team-1" },
+      teams: [{ id: "team-1", name: "User FC" }],
+      players: [],
+      news: [],
+      messages: messages.map((message, index) => ({
+        id: `m${index}`,
+        date: "2026-07-01",
+        priority: "High",
+        category: "Medical",
+        body: "",
+        sender: "",
+        sender_role: "",
+        read: false,
+        actions: [],
+        ...message,
+      })),
+      league: null,
+    } as unknown as GameStateData;
+    return { date: "2026-07-01", recap: buildAdvanceRecap(game, "2026-07-01", []) };
+  }
+
+  /**
+   * Given a match injury and a dressing-room mood report, whose params are themselves keys
+   *       (common.injuries.hamstringTear, common.moods.excellent), both important enough for the digest
+   * When the digest is drawn
+   * Then each line reads as the player would read it, with the key-valued params translated, and no
+   *      raw key appears.
+   */
+  it("translates the params of an inbox subject that are themselves keys", () => {
+    const entry = digestOf([
+      {
+        subject: "Match injury",
+        subject_key: "be.msg.matchInjury.subject",
+        i18n_params: { player: "John Star", injury: "common.injuries.hamstringTear", days: "21" },
+      },
+      {
+        subject: "Mood",
+        subject_key: "be.msg.moodReport.subject",
+        i18n_params: { mood: "common.moods.excellent" },
+      },
+    ]);
+
+    // At the recap layer, which the mocked t above does not touch: on develop these read the
+    // untranslated subjects, and a resolver that left the param raw would read "(common.injuries...)".
+    expect(entry.recap.inbox.map((item) => item.text)).toEqual([
+      "Match injury — John Star (Hamstring tear)",
+      "Dressing Room Report — Mood: Excellent",
+    ]);
+
+    render(<DashboardSimulatingModal digestEntries={[entry]} onDismiss={vi.fn()} />);
+
+    expect(screen.getByText("Match injury — John Star (Hamstring tear)")).toBeInTheDocument();
+    expect(screen.getByText("Dressing Room Report — Mood: Excellent")).toBeInTheDocument();
+    // The params' own keys, not the modal's own chrome (its Close button is mocked to its key).
+    expect(screen.queryByText(/common\.(injuries|moods)/)).not.toBeInTheDocument();
   });
 });

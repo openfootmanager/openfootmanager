@@ -1,19 +1,34 @@
 use crate::end_of_season;
 use crate::finances;
 use crate::game::{BoardObjective, Game, ObjectiveType};
-use domain::league::FixtureStatus;
+use chrono::Datelike;
+use domain::league::{BerthRule, CompetitionType, FixtureStatus, League};
 use domain::message::*;
+use domain::team::Team;
+use serde::Serialize;
 use std::collections::HashMap;
+use ts_rs::TS;
+
+/// The exact league target the board will set after hiring, plus its translated description.
+#[derive(Debug, Serialize, PartialEq, Eq, TS)]
+pub struct OpeningExpectation {
+    #[serde(default)]
+    pub target_position: u32,
+    #[serde(default)]
+    pub label_key: String,
+}
 
 struct ObjectiveTargets {
-    expected_pos: u32,
+    opening_expectation: OpeningExpectation,
     win_target: u32,
     goals_target: u32,
     finance_target: u32,
 }
 
 impl ObjectiveTargets {
-    fn new(reputation: u32, num_teams: u32) -> Self {
+    /// `legs` is how many times each club meets every other: the season is `(n - 1) * legs`
+    /// matches long, so a single round robin is judged on the matches it has (#1177).
+    fn new(reputation: u32, num_teams: u32, legs: u32) -> Self {
         const HIGH_REPUTATION: u32 = 800;
         const MEDIUM_REPUTATION: u32 = 650;
         const LOW_REPUTATION: u32 = 400;
@@ -35,7 +50,7 @@ impl ObjectiveTargets {
         .min(league_size);
 
         let total_matchdays = if league_size > 1 {
-            (league_size - 1) * 2
+            (league_size - 1) * legs
         } else {
             0
         };
@@ -63,12 +78,84 @@ impl ObjectiveTargets {
         };
 
         Self {
-            expected_pos,
+            opening_expectation: OpeningExpectation {
+                target_position: expected_pos,
+                label_key: expectation_label(expected_pos, league_size).into(),
+            },
             win_target,
             goals_target,
             finance_target: 100,
         }
     }
+}
+
+fn expectation_label(target: u32, league_size: u32) -> &'static str {
+    if target == 1 {
+        "teamSelect.expectations.title"
+    } else if target < league_size.div_ceil(2) {
+        "teamSelect.expectations.topHalf"
+    } else if target == league_size.div_ceil(2) {
+        "teamSelect.expectations.midTable"
+    } else {
+        "teamSelect.expectations.survival"
+    }
+}
+
+fn target_earns_continental_place(game: &Game, league: &League, target: u32) -> bool {
+    league.berths.iter().any(|berth| {
+        let in_range = match berth.rule {
+            BerthRule::PositionRange { from, to } => (from..=to).contains(&target),
+            BerthRule::CupWinner | BerthRule::PlayoffWinner { .. } => false,
+        };
+        in_range
+            && game.competitions_in_play().iter().any(|competition| {
+                competition.id == berth.target
+                    && competition.kind == CompetitionType::ContinentalClub
+            })
+    })
+}
+
+fn targets_for_club(game: &Game, team: &Team) -> ObjectiveTargets {
+    let league = if game.competitions.is_empty() {
+        game.league.as_ref()
+    } else {
+        game.club_competition_index(&team.id)
+            .and_then(|index| game.competitions.get(index))
+            .or_else(|| game.competitions.first())
+    };
+    // Hiring mirrors this competition. Targets and progress must refer to the same table,
+    // including when a split-season country has more than one league table for the club.
+    let num_teams = league
+        .map(|league| {
+            if league.participant_ids.is_empty() {
+                league.standings.len()
+            } else {
+                league.participant_ids.len()
+            }
+        })
+        .filter(|&count| count > 1)
+        .unwrap_or(game.teams.len()) as u32;
+    let legs = league.map_or(2, |league| {
+        u32::from(crate::schedule::league_table_legs(league))
+    });
+    let mut targets = ObjectiveTargets::new(team.reputation, num_teams, legs);
+    // Winning the title stays the stronger description, even when it also earns a berth.
+    if targets.opening_expectation.target_position != 1
+        && league.is_some_and(|league| {
+            target_earns_continental_place(
+                game,
+                league,
+                targets.opening_expectation.target_position,
+            )
+        })
+    {
+        targets.opening_expectation.label_key = "teamSelect.expectations.continental".into();
+    }
+    targets
+}
+
+pub(crate) fn opening_expectation(game: &Game, team: &Team) -> OpeningExpectation {
+    targets_for_club(game, team).opening_expectation
 }
 
 fn board_message_id(season: u32) -> String {
@@ -82,7 +169,10 @@ fn build_objectives_message(
 ) -> InboxMessage {
     let mut params = HashMap::new();
     params.insert("season".to_string(), season.to_string());
-    params.insert("expectedPos".to_string(), targets.expected_pos.to_string());
+    params.insert(
+        "expectedPos".to_string(),
+        targets.opening_expectation.target_position.to_string(),
+    );
     params.insert("winTarget".to_string(), targets.win_target.to_string());
     params.insert("goalsTarget".to_string(), targets.goals_target.to_string());
     params.insert(
@@ -137,28 +227,13 @@ pub fn generate_objectives(game: &mut Game) {
         None => return,
     };
 
-    // Scale targets by the user's *league* size, not the whole world — otherwise
-    // a 440-club world yields absurd objectives ("win 526 matches" a season).
-    let num_teams = game
-        .league
-        .as_ref()
-        .map(|league| {
-            if league.participant_ids.is_empty() {
-                league.standings.len()
-            } else {
-                league.participant_ids.len()
-            }
-        })
-        .filter(|&count| count > 1)
-        .unwrap_or(game.teams.len()) as u32;
-    let reputation = team.reputation;
-    let targets = ObjectiveTargets::new(reputation, num_teams);
+    let targets = targets_for_club(game, team);
 
     game.board_objectives = vec![
         BoardObjective {
             id: "obj_position".to_string(),
             description: "boardObjectives.objective.LeaguePosition".to_string(),
-            target: targets.expected_pos,
+            target: targets.opening_expectation.target_position,
             objective_type: ObjectiveType::LeaguePosition,
             met: false,
         },
@@ -190,7 +265,10 @@ pub fn generate_objectives(game: &mut Game) {
     // The ledger, not the mailbox: a message the player deleted was still sent.
     // Borrowed, not cloned — the ledger is never pruned, so it only grows.
     let existing_ids = &game.emitted_events;
-    let season = game.league.as_ref().map(|l| l.season).unwrap_or(1);
+    let season = game
+        .user_league()
+        .map(|league| league.season)
+        .unwrap_or_else(|| game.clock.current_date.year().max(0) as u32);
     let msg_id = board_message_id(season);
     if !existing_ids.contains(&msg_id) {
         let msg = build_objectives_message(&targets, season, today);
@@ -205,7 +283,7 @@ pub fn update_objective_progress(game: &mut Game) {
         None => return,
     };
 
-    let league = match &game.league {
+    let league = match game.user_league() {
         Some(l) => l,
         None => return,
     };
@@ -278,7 +356,8 @@ mod tests {
     use crate::game::{BoardObjective, Game, ObjectiveType};
     use chrono::{TimeZone, Utc};
     use domain::league::{
-        Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
+        CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
+        StandingEntry,
     };
     use domain::manager::Manager;
     use domain::message::{InboxMessage, MessageCategory, MessagePriority};
@@ -1139,14 +1218,25 @@ mod tests {
     /// The objectives' wins and goals targets for a club of reputation 800 in a 20-club world
     /// whose league holds `league_size` of those clubs.
     fn wins_and_goals_in_a_league_of(league_size: usize) -> (u32, u32) {
+        wins_and_goals_in_a_league_of_legs(league_size, None)
+    }
+
+    /// The win and goal targets of a club of reputation 800 in a league of `league_size` clubs,
+    /// whose calendar stored `legs` when given.
+    fn wins_and_goals_in_a_league_of_legs(league_size: usize, legs: Option<u8>) -> (u32, u32) {
         let mut game = make_game(800, 1, 20);
         let league_ids: Vec<String> = (1..=league_size).map(|idx| format!("team{idx}")).collect();
-        game.league = Some(League::new(
+        let mut league = League::new(
             "league1".to_string(),
             "Test League".to_string(),
             1,
             &league_ids,
-        ));
+        );
+        league.calendar = legs.map(|legs| domain::competition_calendar::CalendarMetadata {
+            league_legs: Some(legs),
+            ..Default::default()
+        });
+        game.league = Some(league);
 
         generate_objectives(&mut game);
 
@@ -1164,6 +1254,16 @@ mod tests {
         assert_eq!(wins_and_goals_in_a_league_of(4).0, 3);
     }
 
+    /// Given a club of reputation 800 in a twenty-club league authored as a single round robin
+    /// When the board sets its objectives
+    /// Then the targets come from its 19 matches (11 wins, 28 goals), not a double round
+    ///      robin's 38 (22 wins: more than the season has games) (#1177)
+    #[test]
+    fn a_single_round_robins_targets_fit_its_matches() {
+        assert_eq!(wins_and_goals_in_a_league_of_legs(20, Some(1)), (11, 28));
+        assert_eq!(wins_and_goals_in_a_league_of_legs(20, Some(2)), (22, 57));
+    }
+
     /// Given a club of reputation 800 whose league lists only itself, in a world of twenty clubs
     /// When the board sets its objectives
     /// Then a one-club league cannot set a season, so the targets fall back to the world's twenty
@@ -1174,5 +1274,125 @@ mod tests {
 
         assert_eq!(twenty_clubs, (22, 57));
         assert_eq!(wins_and_goals_in_a_league_of(1), twenty_clubs);
+    }
+
+    fn a_cup_in_the_mirror(game: &mut Game) {
+        let mut cup = League::new(
+            "cup1".to_string(),
+            "Cup".to_string(),
+            1,
+            &["team1".to_string(), "team2".to_string()],
+        );
+        cup.kind = CompetitionType::Cup;
+        cup.standings.clear();
+        game.league = Some(cup);
+    }
+
+    /// Given the user's league season 2036 in competitions and a cup of season 1 in the mirror
+    /// When the board sets its objectives
+    /// Then the briefing is for season 2036, never the cup the turn loop left in the slot
+    #[test]
+    fn board_objectives_are_keyed_on_the_users_league_season_not_the_mirror() {
+        let mut game = make_game(800, 2036, 4);
+        let league = game.league.take().expect("make_game builds a league");
+        game.competitions = vec![league];
+        a_cup_in_the_mirror(&mut game);
+
+        generate_objectives(&mut game);
+
+        let message = game
+            .messages
+            .iter()
+            .find(|message| message.id.starts_with("board_objectives_"))
+            .expect("a briefing");
+        assert_eq!(message.id, "board_objectives_2036");
+        assert_eq!(message.i18n_params.get("season"), Some(&"2036".to_string()));
+    }
+
+    fn played(
+        id: &str,
+        matchday: u32,
+        date: &str,
+        home: &str,
+        away: &str,
+        home_goals: u8,
+        away_goals: u8,
+    ) -> Fixture {
+        Fixture {
+            id: id.to_string(),
+            matchday,
+            date: date.to_string(),
+            home_team_id: home.to_string(),
+            away_team_id: away.to_string(),
+            competition: FixtureCompetition::League,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                home_goals,
+                away_goals,
+                home_scorers: vec![],
+                away_scorers: vec![],
+                report: None,
+                home_penalties: None,
+                away_penalties: None,
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// Given a finished domestic season in competitions where every target is met, and a cup with
+    ///       no table sitting in the mirror
+    /// When objective progress is updated
+    /// Then every objective is met from the domestic table
+    #[test]
+    fn objective_progress_reads_the_users_league_not_a_cup_in_the_mirror() {
+        let mut game = make_game(60, 1, 2);
+        game.board_objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 1, false),
+            make_objective("obj_wins", ObjectiveType::Wins, 2, false),
+            make_objective("obj_goals", ObjectiveType::GoalsScored, 5, false),
+            make_objective("obj_finance", ObjectiveType::FinancialStability, 100, false),
+        ];
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "team1")
+            .unwrap()
+            .wage_budget = 300_000;
+        game.players.push(make_player("player-1", "team1", 220_000));
+        let mut league = game.league.take().expect("make_game builds a league");
+        league.standings = vec![
+            StandingEntry {
+                team_id: "team1".to_string(),
+                played: 2,
+                won: 2,
+                drawn: 0,
+                lost: 0,
+                goals_for: 5,
+                goals_against: 1,
+                points: 6,
+            },
+            StandingEntry {
+                team_id: "team2".to_string(),
+                played: 2,
+                won: 0,
+                drawn: 0,
+                lost: 2,
+                goals_for: 1,
+                goals_against: 5,
+                points: 0,
+            },
+        ];
+        league.fixtures = vec![
+            played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
+            played("f2", 2, "2025-08-08", "team2", "team1", 1, 3),
+        ];
+        game.competitions = vec![league];
+        a_cup_in_the_mirror(&mut game);
+
+        update_objective_progress(&mut game);
+
+        assert!(objective_by_id(&game, "obj_position").met);
+        assert!(objective_by_id(&game, "obj_wins").met);
+        assert!(objective_by_id(&game, "obj_goals").met);
+        assert!(objective_by_id(&game, "obj_finance").met);
     }
 }

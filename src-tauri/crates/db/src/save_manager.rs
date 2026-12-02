@@ -11,8 +11,8 @@ use ofm_core::game::Game;
 use ofm_core::generator;
 use ofm_core::player_identity;
 use ofm_core::player_rating::{
-    effective_rating_for_assignment, formation_slots, reconcile_wonderkid_trait,
-    refresh_player_derived,
+    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait,
+    refresh_player_derived, team_slots,
 };
 
 use crate::game_database::GameDatabase;
@@ -153,6 +153,49 @@ impl SaveManager {
             .iter()
             .find(|entry| entry.id == save_id)
             .map(|entry| self.saves_dir.join(&entry.db_filename))
+    }
+
+    /// The folder this manager keeps its save files in.
+    pub(crate) fn saves_dir(&self) -> &Path {
+        &self.saves_dir
+    }
+
+    /// Read the index from disk now, before files are added to the folder from elsewhere. Read
+    /// afresh because another nightly window may have imported since this one loaded it, and
+    /// writing back a stale copy would drop that import; read before the files land because a
+    /// rebuild that ran after would list them beside the entries they duplicate.
+    pub(crate) fn reread_index_before_adopting(&mut self) -> Result<(), String> {
+        self.save_index.reload()
+    }
+
+    /// Whether the index lists a save stored in this file.
+    pub(crate) fn lists_save_file(&self, db_filename: &str) -> bool {
+        self.save_index
+            .list_saves()
+            .iter()
+            .any(|entry| entry.db_filename == db_filename)
+    }
+
+    /// Index a save file that was put into this manager's folder from elsewhere: a copy from
+    /// another build's folder (#583). The file is read the way an index rebuild reads it, which
+    /// migrates it to this build's schema.
+    ///
+    /// `Ok(true)` when the index now lists the save under this file. `Ok(false)` when it already
+    /// lists the same save under another file, which the caller should keep instead.
+    pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
+        self.ensure_save_index_ready()?;
+        // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
+        // row, a schema that does not validate) are the ones reported.
+        let entry = crate::save_index::validate_db_file(db_path)?;
+        // Then what load_game asks: the same format gate, since a save's schema can match this
+        // build's while its format is newer; and a career that reads back, which an index rebuild
+        // does not need but a copy that promises a playable save does.
+        check_loadable(db_path)?;
+        if let Some(listed) = self.save_index.find(&entry.id) {
+            return Ok(listed.db_filename == entry.db_filename);
+        }
+        self.save_index.record_new_save(entry)?;
+        Ok(true)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
@@ -484,16 +527,8 @@ impl SaveManager {
         // Save-format gate: reject saves from a newer build whose format this
         // build can't understand, and flag older saves so the migrations below
         // are restamped at the current format on resave.
-        let save_format_version = meta_repo::load_meta(db.conn())?
-            .map(|meta| meta.save_format_version)
-            .unwrap_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION);
-        if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
-            return Err(SaveLoadError::IncompatibleVersion {
-                save_version: save_format_version as i64,
-                supported: meta_repo::CURRENT_SAVE_FORMAT_VERSION as i64,
-            }
-            .i18n_key());
-        }
+        let meta = meta_repo::load_meta(db.conn())?;
+        let save_format_version = readable_save_format(meta.as_ref())?;
         if save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION {
             info!(
                 "[save_manager] upgrading save {} from format {} to {}",
@@ -530,6 +565,27 @@ impl SaveManager {
             }
             needs_resave = true;
         }
+        // A save that had a sent-ledger and lost it (its cell did not read: `read_game` loaded it
+        // empty and kept the cell). Left empty, the next advance would announce again everything it
+        // held, so it is rebuilt from the inbox, and saved now so later loads read the rebuilt one.
+        // A pre-v5 save was seeded above. Before the repairs below, which may send messages and
+        // are deduped by this ledger.
+        let ledger_lost = save_format_version >= 5
+            && meta.as_ref().is_some_and(|meta| {
+                crate::json_column::try_read::<std::collections::BTreeSet<String>>(
+                    db.conn(),
+                    crate::json_column::Cell::new("game_meta", "singleton", "emitted_events_json"),
+                    &meta.emitted_events_json,
+                )
+                .is_none()
+            });
+        if ledger_lost {
+            log::warn!(
+                "[save_manager] the sent-ledger of save {save_id} did not read; rebuilt from its mail"
+            );
+            ofm_core::inbox::rebuild_lost_ledger(&mut game);
+            needs_resave = true;
+        }
         // Retirees used to stay on the roster flagged retired (saves below format 9). Whatever the
         // version, one found there is archived, so the roster only ever holds people who play;
         // the resave deletes the old active rows.
@@ -559,7 +615,13 @@ impl SaveManager {
             needs_resave = true;
         }
 
-        if player_identity::upgrade_game_player_identities(&mut game) {
+        let missing_weak_foot = db.needs_weak_foot_backfill()?;
+        let identity_changed = if missing_weak_foot {
+            player_identity::backfill_game_player_weak_feet(&mut game)
+        } else {
+            player_identity::upgrade_loaded_player_identities(&mut game)
+        };
+        if identity_changed || missing_weak_foot {
             needs_resave = true;
         }
 
@@ -567,7 +629,15 @@ impl SaveManager {
             needs_resave = true;
         }
 
+        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game.teams) {
+            needs_resave = true;
+        }
+
         if ofm_core::finances::backfill_opening_balances(&mut game) {
+            needs_resave = true;
+        }
+
+        if ofm_core::generator::backfill_zero_staff_wages(&mut game) {
             needs_resave = true;
         }
 
@@ -663,6 +733,18 @@ impl SaveManager {
             needs_resave = true;
         }
 
+        // After the rebuild of a lost sent-ledger above, the version seeding and every repair, so
+        // the notice is judged against the finished ledger. (Sent before the rebuild, it would be
+        // deduped the same way, since the rebuild adopts the inbox the notice is in; after is
+        // simply the order that needs no such argument.) Not a reason to resave: the next save
+        // keeps the notice, and a load that is never saved tells the player again, since they
+        // never kept it.
+        let kept_cells = crate::json_column::unreadable_cells(db.conn()).unwrap_or_else(|error| {
+            log::warn!("[save_manager] could not count the save's set-aside cells: {error}");
+            Vec::new()
+        });
+        ofm_core::save_notice::announce_set_aside_data(&mut game, kept_cells.len());
+
         if league_repo::needs_cleanup(
             db.conn(),
             game.league.as_ref().map(|league| league.id.as_str()),
@@ -740,6 +822,7 @@ impl SaveManager {
         game.youth_scouting_assignments.clear();
         game.scouted_players.clear();
         game.board_objectives.clear();
+        game.days_since_last_job_offer = None;
 
         // A new career is a new game: its World Cups are drawn from its own seed, whatever the
         // save it began from did.
@@ -767,7 +850,7 @@ impl SaveManager {
 
         // Reset player stats
         for player in &mut game.players {
-            player.stats = Default::default();
+            player.reset_season_totals();
             player.transfer_listed = false;
             player.loan_listed = false;
             player.transfer_offers.clear();
@@ -808,7 +891,7 @@ fn canonicalize_team_starting_xi_ids(
     players_by_id: &HashMap<String, Player>,
 ) -> bool {
     let row_lengths = formation_row_lengths(&team.formation);
-    let slots = formation_slots(&team.formation);
+    let slots = team_slots(team);
     let mut row_start_index = 0;
     let mut changed = false;
 
@@ -860,27 +943,6 @@ fn canonicalize_team_starting_xi_ids(
     changed
 }
 
-fn formation_row_lengths(formation: &str) -> Vec<usize> {
-    let parts: Vec<usize> = formation
-        .split('-')
-        .filter_map(|part| part.parse::<usize>().ok())
-        .collect();
-
-    match parts.as_slice() {
-        [defenders, midfielders, forwards] => vec![1, *defenders, *midfielders, *forwards],
-        [defenders, deep_midfielders, attacking_midfielders, forwards] => {
-            vec![
-                1,
-                *defenders,
-                *deep_midfielders,
-                *attacking_midfielders,
-                *forwards,
-            ]
-        }
-        _ => formation_row_lengths("4-4-2"),
-    }
-}
-
 fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) -> bool {
     matches!(
         (left_position, right_position),
@@ -891,10 +953,38 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
     )
 }
 
+/// Whether `load_game` can open this save, asked the way `load_game` asks it: opened with
+/// `open_save` (a version this build knows, and tables that match it), a format this build reads,
+/// and a career that reads back. An index rebuild lists a file without asking this, so it is asked
+/// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
+/// copy listed when two files hold one save (#1492).
+pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
+    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
+    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
+    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
+    Ok(())
+}
+
+/// The save's format version, or the "made by a newer version" error when this build cannot
+/// read that format. A save without a `game_meta` row counts as the current format.
+fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, String> {
+    let save_format_version = meta.map_or(meta_repo::CURRENT_SAVE_FORMAT_VERSION, |meta| {
+        meta.save_format_version
+    });
+    if save_format_version > meta_repo::CURRENT_SAVE_FORMAT_VERSION {
+        return Err(SaveLoadError::IncompatibleVersion {
+            save_version: i64::from(save_format_version),
+            supported: i64::from(meta_repo::CURRENT_SAVE_FORMAT_VERSION),
+        }
+        .i18n_key());
+    }
+    Ok(save_format_version)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repositories::competition_repo;
+    use crate::repositories::{competition_repo, staff_repo, team_repo};
     use chrono::TimeZone;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::player::{Footedness, Player, PlayerAttributes, Position, SquadRole};
@@ -2376,6 +2466,158 @@ mod tests {
         assert_eq!(retired.team_id, None);
     }
 
+    /// Given a developed goalkeeper whose stored weak foot differs from today's inference,
+    /// when the career is saved and loaded by a fresh manager, then the value survives.
+    #[test]
+    fn a_developed_players_weak_foot_survives_a_save_and_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut manager = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        let mut player =
+            make_lineup_player("developed-keeper", Position::Goalkeeper, Footedness::Right);
+        player.weak_foot = 2;
+        game.players.push(player);
+        let save_id = manager.create_save(&game, "Developed player").unwrap();
+        drop(manager);
+
+        let mut reader = SaveManager::init(&saves_dir).unwrap();
+        let loaded = reader.load_game(&save_id).unwrap();
+        let player = loaded
+            .players
+            .iter()
+            .find(|p| p.id == "developed-keeper")
+            .unwrap();
+        assert_eq!(player.weak_foot, 2);
+    }
+
+    /// Given a non-default weak foot, when saved and reloaded, then SQLite retains it.
+    #[test]
+    fn a_non_default_weak_foot_survives_sqlite_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut manager = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        let mut player =
+            make_lineup_player("weak-foot-one", Position::Goalkeeper, Footedness::Right);
+        player.weak_foot = 1;
+        game.players.push(player);
+        let id = manager.create_save(&game, "Career").unwrap();
+        drop(manager);
+        let mut reader = SaveManager::init(&saves_dir).unwrap();
+        let loaded = reader.load_game(&id).unwrap();
+        assert_eq!(
+            loaded
+                .players
+                .iter()
+                .find(|p| p.id == "weak-foot-one")
+                .unwrap()
+                .weak_foot,
+            1
+        );
+        let db = GameDatabase::open(&saves_dir.join(format!("{id}.db"))).unwrap();
+        let persisted = GamePersistenceReader::read_game(&db).unwrap();
+        assert_eq!(
+            persisted
+                .players
+                .iter()
+                .find(|p| p.id == "weak-foot-one")
+                .unwrap()
+                .weak_foot,
+            1
+        );
+    }
+
+    /// Given a pre-v11 save without weak-foot data, when loaded, then the old inference runs.
+    #[test]
+    fn a_pre_v11_save_backfills_the_missing_weak_foot() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut manager = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        let player = make_lineup_player("legacy-keeper", Position::Goalkeeper, Footedness::Right);
+        game.players.push(player);
+        let mut granular =
+            make_lineup_player("granular-player", Position::RightBack, Footedness::Right);
+        granular.attributes.passing = 80;
+        granular.attributes.dribbling = 80;
+        granular.attributes.decisions = 80;
+        granular.attributes.composure = 80;
+        granular.attributes.teamwork = 80;
+        game.players.push(granular);
+        let id = manager.create_save(&game, "Career").unwrap();
+        let path = saves_dir.join(format!("{id}.db"));
+        let old_path = dir.path().join("old.db");
+        let mut old = rusqlite::Connection::open(&old_path).unwrap();
+        crate::migrations::all_migrations()
+            .to_version(&mut old, 10)
+            .unwrap();
+        old.execute("ATTACH DATABASE ?1 AS source", [path.to_str().unwrap()])
+            .unwrap();
+        let tables: Vec<String> = old.prepare("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").unwrap()
+            .query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
+        for table in tables {
+            let columns: Vec<String> = old
+                .prepare(&format!("PRAGMA main.table_info(\"{table}\")"))
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(1))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            let names = columns
+                .iter()
+                .map(|name| format!("\"{name}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            old.execute_batch(&format!(
+                "INSERT INTO main.\"{table}\" ({names}) SELECT {names} FROM source.\"{table}\""
+            ))
+            .unwrap();
+        }
+        drop(old);
+        std::fs::copy(old_path, &path).unwrap();
+        // Metadata access can migrate the database before the career is loaded.
+        drop(GameDatabase::open(&path).unwrap());
+        let loaded = manager.load_game(&id).unwrap();
+        let player = loaded
+            .players
+            .iter()
+            .find(|p| p.id == "legacy-keeper")
+            .unwrap();
+        assert_eq!(player.weak_foot, 3);
+        assert_eq!(
+            loaded
+                .players
+                .iter()
+                .find(|p| p.id == "granular-player")
+                .unwrap()
+                .weak_foot,
+            4
+        );
+        let db = GameDatabase::open(&path).unwrap();
+        assert!(!db.needs_weak_foot_backfill().unwrap());
+        assert_eq!(
+            GamePersistenceReader::read_game(&db)
+                .unwrap()
+                .players
+                .iter()
+                .find(|p| p.id == "granular-player")
+                .unwrap()
+                .weak_foot,
+            4
+        );
+        assert_eq!(
+            GamePersistenceReader::read_game(&db)
+                .unwrap()
+                .players
+                .iter()
+                .find(|p| p.id == "legacy-keeper")
+                .unwrap()
+                .weak_foot,
+            3
+        );
+    }
+
     #[test]
     fn test_load_game_upgrades_football_identity_fields() {
         let dir = tempfile::tempdir().unwrap();
@@ -2395,10 +2637,40 @@ mod tests {
 
         assert_eq!(loaded.manager.nationality, "ENG");
         assert_eq!(loaded.manager.football_nation, "ENG");
-        assert_eq!(loaded.manager.birth_country, None);
+        // Derived from the nationality this load resolved, as the next load used to derive it:
+        // the settled value, reached in one load.
+        assert_eq!(loaded.manager.birth_country.as_deref(), Some("ENG"));
         assert_eq!(loaded.teams[0].football_nation, "ENG");
         assert_eq!(loaded.players[0].football_nation, "GB");
         assert_eq!(loaded.players[0].birth_country, None);
+    }
+
+    /// Given a save whose club holds a legacy bucket for slot 6 next to a real move of slot 7 to
+    ///       defensive midfield (written in the days a bucket could be)
+    /// When it is loaded
+    /// Then the club's moves hold the real move only, and the save is written back so.
+    #[test]
+    fn test_load_game_drops_the_slot_moves_no_slot_can_play() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        game.teams[0].formation = "4-4-2".to_string();
+        let mut stored = ofm_core::player_rating::formation_slots("4-4-2");
+        stored[6] = domain::player::Position::Midfielder;
+        stored[7] = domain::player::Position::DefensiveMidfielder;
+        game.teams[0].slot_positions = stored;
+        let save_id = sm.create_save(&game, "Legacy Slot Moves").unwrap();
+        let mut expected = ofm_core::player_rating::formation_slots("4-4-2");
+        expected[7] = domain::player::Position::DefensiveMidfielder;
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(loaded.teams[0].slot_positions, expected);
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        let db = GameDatabase::open(&db_path).unwrap();
+        let persisted = GamePersistenceReader::read_game(&db).unwrap();
+        assert_eq!(persisted.teams[0].slot_positions, expected);
     }
 
     #[test]
@@ -2473,6 +2745,256 @@ mod tests {
         let loaded = sm.load_game(&save_id).unwrap();
 
         assert!(loaded.emitted_events.contains("world_cup_champion_2030"));
+    }
+
+    /// Given a save written before identities were upgraded: a "British" manager at a "GB" club,
+    ///       neither with a football nation or birth country yet
+    /// When it is loaded, and then loaded again
+    /// Then the first load resolves the manager to "ENG" through his club, birth country included,
+    ///      and the second writes nothing: one load settles it, not one load per field
+    #[test]
+    fn one_load_settles_a_legacy_gb_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        // `Game::new` upgrades identities itself, so the legacy fields are set back after it, as a
+        // save from before the upgrade holds them.
+        game.manager.nationality = "British".to_string();
+        game.manager.football_nation.clear();
+        game.manager.birth_country = None;
+        game.teams[0].football_nation.clear();
+        let save_id = sm.create_save(&game, "Legacy GB").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+
+        let first = sm.load_game(&save_id).unwrap();
+        let settled = compute_checksum(&db_path).unwrap();
+        sm.load_game(&save_id).unwrap();
+
+        assert_eq!(first.manager.nationality, "ENG");
+        assert_eq!(first.manager.birth_country.as_deref(), Some("ENG"));
+        assert_eq!(
+            compute_checksum(&db_path).unwrap(),
+            settled,
+            "the second load wrote the save again"
+        );
+    }
+
+    /// Given a current-format save whose inbox holds an announcement, and whose sent-ledger cell
+    ///       no longer parses
+    /// When it is loaded, and the day's generators send that announcement again
+    /// Then it is not sent twice: the ledger was rebuilt from the inbox, and its cell kept
+    #[test]
+    fn an_unreadable_ledger_is_rebuilt_so_nothing_is_announced_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        // A save that settles in one load, so the lost ledger can be the only reason the load
+        // under test writes: identities already in their current form (the sample's legacy "GB"
+        // takes several loads to settle), and the manager between jobs (the warning about the
+        // user's short club keeps its state in the ledger too).
+        game.manager.team_id = None;
+        for player in &mut game.players {
+            player.nationality = "ENG".to_string();
+            player.football_nation = "ENG".to_string();
+            player.birth_country = Some("ENG".to_string());
+        }
+        for team in &mut game.teams {
+            team.football_nation = "ENG".to_string();
+        }
+        let announcement = || {
+            domain::message::InboxMessage::new(
+                "promotion_2032".to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+                "2032-05-30".to_string(),
+            )
+        };
+        assert!(ofm_core::inbox::emit(&mut game, announcement()));
+        let save_id = sm.create_save(&game, "Lost Ledger").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        // One load first, so the save's one-time repairs are done and saved; then the precondition:
+        // a plain reload writes nothing.
+        sm.load_game(&save_id).unwrap();
+        let settled = compute_checksum(&db_path).unwrap();
+        sm.load_game(&save_id).unwrap();
+        assert_eq!(
+            compute_checksum(&db_path).unwrap(),
+            settled,
+            "a plain reload of the settled save writes nothing"
+        );
+        {
+            let db = GameDatabase::open(&db_path).unwrap();
+            let meta = meta_repo::load_meta(db.conn()).unwrap().unwrap();
+            assert!(meta.save_format_version >= 5, "a save that has a ledger");
+            db.conn()
+                .execute("UPDATE game_meta SET emitted_events_json = '[\"promo'", [])
+                .unwrap();
+        }
+
+        let mut loaded = sm.load_game(&save_id).unwrap();
+        let sent_again = ofm_core::inbox::emit(&mut loaded, announcement());
+
+        assert!(!sent_again, "the announcement went out a second time");
+        let stored = meta_repo::load_meta(GameDatabase::open(&db_path).unwrap().conn())
+            .unwrap()
+            .unwrap()
+            .emitted_events_json;
+        let rebuilt: std::collections::BTreeSet<String> = serde_json::from_str(&stored)
+            .expect("the load saved the rebuilt ledger, so a fresh reader reads it");
+        assert!(rebuilt.contains("promotion_2032"), "{rebuilt:?}");
+        let copies = loaded
+            .messages
+            .iter()
+            .filter(|message| message.id == "promotion_2032")
+            .count();
+        assert_eq!(copies, 1);
+        let db = GameDatabase::open(&db_path).unwrap();
+        let kept = crate::json_column::unreadable_cells(db.conn()).unwrap();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(kept[0].column, "emitted_events_json");
+    }
+
+    /// Given a current-format save whose sent-ledger reads, and whose inbox holds a message the
+    ///       ledger does not (not every message is sent through it)
+    /// When it is loaded
+    /// Then the ledger is left as stored: only a ledger that was lost is rebuilt
+    #[test]
+    fn a_ledger_that_reads_is_not_rebuilt() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        game.messages.push(domain::message::InboxMessage::new(
+            "unledgered_note".to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
+            "2032-05-30".to_string(),
+        ));
+        let save_id = sm.create_save(&game, "Ledger Reads").unwrap();
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert!(
+            !loaded.emitted_events.contains("unledgered_note"),
+            "{:?}",
+            loaded.emitted_events
+        );
+    }
+
+    /// The set-aside-data notices in a loaded game.
+    fn set_aside_notices(game: &Game) -> usize {
+        game.messages
+            .iter()
+            .filter(|message| {
+                message.subject_key.as_deref() == Some("be.msg.savedDataSetAside.subject")
+            })
+            .count()
+    }
+
+    /// A save on disk, its id and its file.
+    fn saved(game: &Game) -> (tempfile::TempDir, SaveManager, String, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let save_id = sm.create_save(game, "Damaged").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        (dir, sm, save_id, db_path)
+    }
+
+    fn corrupt(db_path: &std::path::Path, sql: &str) {
+        GameDatabase::open(db_path)
+            .unwrap()
+            .conn()
+            .execute(sql, [])
+            .unwrap();
+    }
+
+    /// Given a save whose player career no longer parses
+    /// When it is loaded, saved, and loaded again
+    /// Then the first load tells the user once, and the second, of a save that kept the notice,
+    ///      does not
+    #[test]
+    fn a_load_that_sets_data_aside_tells_the_user_once() {
+        let (_dir, mut sm, save_id, db_path) = saved(&sample_game());
+        corrupt(&db_path, "UPDATE players SET career = '[oops'");
+
+        let first = sm.load_game(&save_id).unwrap();
+        assert_eq!(set_aside_notices(&first), 1);
+        sm.save_game(&first, &save_id).unwrap();
+        let second = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(
+            set_aside_notices(&second),
+            1,
+            "the same notice, not a new one"
+        );
+    }
+
+    /// Given a save with nothing unreadable
+    /// When it is loaded
+    /// Then no notice is sent
+    #[test]
+    fn a_clean_load_tells_the_user_nothing() {
+        let (_dir, mut sm, save_id, _db_path) = saved(&sample_game());
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(set_aside_notices(&loaded), 0);
+    }
+
+    /// Given a save that set a cell aside and kept the notice, and later a second cell that no
+    ///       longer parses
+    /// When it is loaded again
+    /// Then one more notice is sent: a new loss is told
+    #[test]
+    fn a_later_loss_is_told_again() {
+        let (_dir, mut sm, save_id, db_path) = saved(&sample_game());
+        corrupt(&db_path, "UPDATE players SET career = '[oops'");
+        let first = sm.load_game(&save_id).unwrap();
+        sm.save_game(&first, &save_id).unwrap();
+        corrupt(&db_path, "UPDATE teams SET form = '[oops'");
+
+        let second = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(set_aside_notices(&second), 2);
+    }
+
+    /// Given a save whose sent-ledger itself no longer parses
+    /// When it is loaded, saved, and loaded again
+    /// Then the first load tells the user once (after the ledger was rebuilt), and the next none
+    #[test]
+    fn a_lost_ledger_is_told_once_too() {
+        let (_dir, mut sm, save_id, db_path) = saved(&sample_game());
+        corrupt(
+            &db_path,
+            "UPDATE game_meta SET emitted_events_json = '[oops'",
+        );
+
+        let first = sm.load_game(&save_id).unwrap();
+        assert_eq!(set_aside_notices(&first), 1);
+        sm.save_game(&first, &save_id).unwrap();
+        let second = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(set_aside_notices(&second), 1);
+    }
+
+    /// Given a save that set a cell aside, loaded and then left without an explicit save
+    /// When it is loaded again
+    /// Then it shows one notice, never two: either the load's own repair resave kept the first,
+    ///      or it was never kept and is told again
+    #[test]
+    fn a_reload_without_saving_still_shows_one_notice() {
+        let (_dir, mut sm, save_id, db_path) = saved(&sample_game());
+        corrupt(&db_path, "UPDATE players SET career = '[oops'");
+        sm.load_game(&save_id).unwrap();
+
+        let again = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(set_aside_notices(&again), 1);
     }
 
     /// Given a save written before games had a seed,
@@ -2899,6 +3421,118 @@ mod tests {
         assert_eq!(loaded.teams[0].finance, 1_000);
     }
 
+    /// Given a settled current-format save whose employed coach is unpaid and whose wage cap is
+    /// below the new bill
+    /// When the save is loaded
+    /// Then the closed formula prices the coach, the cap covers the new bill, cash and the journal
+    /// stay put, and a fresh reader sees the repair on disk.
+    #[test]
+    fn loading_a_current_format_save_prices_unpaid_staff_and_persists_the_lifted_cap() {
+        // Let other load repairs settle first so this test's resave is the staff repair's own
+        // flag: employ the coach and pay him before create, load once, then inject wage 0 and a
+        // deficient cap behind load_game. Employing only at inject time would also trip football
+        // identity.
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let mut game = sample_game();
+        {
+            let coach = game
+                .staff
+                .iter_mut()
+                .find(|member| member.id == "staff-001")
+                .expect("sample staff");
+            coach.team_id = Some("team-001".to_string());
+            coach.wage = 999;
+        }
+        let save_id = sm.create_save(&game, "Unpaid Staff Career").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        sm.load_game(&save_id).unwrap();
+
+        const COACH_WAGE: u32 = 3_700; // Coach coaching 75, club reputation 500.
+        let (cash_before, journal_len_before, player_bill) = {
+            let db = GameDatabase::open_save(&db_path).unwrap();
+            let mut staff = staff_repo::load_all_staff(db.conn()).unwrap();
+            let coach = staff
+                .iter_mut()
+                .find(|member| member.id == "staff-001")
+                .expect("the settled save still has the coach");
+            assert_eq!(coach.team_id.as_deref(), Some("team-001"));
+            assert_ne!(coach.wage, 0, "the premise: settle left him paid");
+            coach.wage = 0;
+            staff_repo::replace_staff_list(db.conn(), &staff).unwrap();
+
+            let mut teams = team_repo::load_all_teams(db.conn()).unwrap();
+            let club = teams
+                .iter_mut()
+                .find(|team| team.id == "team-001")
+                .expect("the settled save has the club");
+            club.wage_budget = 1_000;
+            team_repo::upsert_teams(db.conn(), &teams).unwrap();
+
+            let injected = GamePersistenceReader::read_game(&db).unwrap();
+            let coach = injected
+                .staff
+                .iter()
+                .find(|member| member.id == "staff-001")
+                .expect("injected coach");
+            assert_eq!(coach.wage, 0, "the premise: the unpaid wage is on disk");
+            let club = injected
+                .teams
+                .iter()
+                .find(|team| team.id == "team-001")
+                .expect("injected club");
+            assert_eq!(club.wage_budget, 1_000);
+            let player_bill: i64 = injected
+                .players
+                .iter()
+                .filter(|player| player.team_id.as_deref() == Some("team-001"))
+                .map(|player| i64::from(player.wage()))
+                .sum();
+            (club.finance, injected.cash_journal.len(), player_bill)
+        };
+
+        sm.load_game(&save_id).unwrap();
+
+        let expected_cap = player_bill + i64::from(COACH_WAGE);
+        {
+            let db = GameDatabase::open_save(&db_path).unwrap();
+            let from_disk = GamePersistenceReader::read_game(&db).unwrap();
+            let coach = from_disk
+                .staff
+                .iter()
+                .find(|member| member.id == "staff-001")
+                .expect("the coach is still in the save");
+            let club = from_disk
+                .teams
+                .iter()
+                .find(|team| team.id == "team-001")
+                .expect("the club is still in the save");
+            assert_eq!(coach.wage, COACH_WAGE);
+            assert_eq!(club.wage_budget, expected_cap);
+            assert_eq!(club.finance, cash_before);
+            assert_eq!(from_disk.cash_journal.len(), journal_len_before);
+        }
+
+        sm.load_game(&save_id).unwrap();
+        let db = GameDatabase::open_save(&db_path).unwrap();
+        let again = GamePersistenceReader::read_game(&db).unwrap();
+        let coach_again = again
+            .staff
+            .iter()
+            .find(|member| member.id == "staff-001")
+            .expect("the coach survives a second load");
+        let club_again = again
+            .teams
+            .iter()
+            .find(|team| team.id == "team-001")
+            .expect("the club survives a second load");
+        assert_eq!(coach_again.wage, COACH_WAGE);
+        assert_eq!(club_again.wage_budget, expected_cap);
+        assert_eq!(club_again.finance, cash_before);
+        assert_eq!(again.cash_journal.len(), journal_len_before);
+    }
+
     #[test]
     fn test_load_game_does_not_seed_a_current_save_whose_ledger_is_merely_empty() {
         // A career started from an existing save has an empty ledger and inherits
@@ -3110,6 +3744,47 @@ mod tests {
         );
     }
 
+    /// Given an active job-offer cooldown
+    /// When the career is saved and loaded by a fresh manager
+    /// Then the elapsed cooldown days survive.
+    #[test]
+    fn job_offer_cooldown_survives_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.days_since_last_job_offer = Some(17);
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Cooldown")
+            .unwrap();
+
+        let reader = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
+        let stored: Option<u32> = reader
+            .query_row(
+                "SELECT days_since_last_job_offer FROM game_meta",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, Some(17));
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        assert_eq!(loaded.days_since_last_job_offer, Some(17));
+    }
+
+    /// Given a saved career with a job-offer cooldown
+    /// When a new career is started from that save
+    /// Then the new career has no cooldown from the previous career.
+    #[test]
+    fn a_new_career_does_not_inherit_the_job_offer_cooldown() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        game.days_since_last_job_offer = Some(17);
+        let id = manager.create_save(&game, "Cooldown").unwrap();
+        let fresh = manager.new_game_from_save(&id).unwrap();
+        assert_eq!(fresh.days_since_last_job_offer, None);
+    }
+
     #[test]
     fn test_save_and_load_roundtrips_vacant_team_days() {
         let dir = tempfile::tempdir().unwrap();
@@ -3218,6 +3893,31 @@ mod tests {
 
         assert_eq!(
             starting_xi_ids,
+            vec![
+                "gk", "lb", "cb1", "cb2", "rb", "lm", "cm1", "cm2", "rm", "st1", "st2"
+            ]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+        );
+    }
+
+    /// Given an old save's club whose formation does not parse ("5-3-3": eleven outfielders), so the
+    ///      game lays it out as 4-4-2, with its full-backs and wide midfielders on the wrong sides
+    /// When its starting XI is put back in order
+    /// Then both pairs are swapped back: the lines are read from the layout the slots come from
+    ///      (they were read from the formation text, so the line of four backs was taken as five and
+    ///      no pair was checked)
+    #[test]
+    fn an_unparseable_formation_is_put_in_order_by_the_lines_it_is_laid_out_in() {
+        let mut game = sample_game_with_side_specific_starting_xi(true);
+        game.teams[0].formation = "5-3-3".to_string();
+
+        let changed = canonicalize_game_starting_xi_ids(&mut game);
+
+        assert!(changed);
+        assert_eq!(
+            game.teams[0].starting_xi_ids,
             vec![
                 "gk", "lb", "cb1", "cb2", "rb", "lm", "cm1", "cm2", "rm", "st1", "st2"
             ]
@@ -3748,6 +4448,43 @@ mod tests {
         assert!(!new_game.players[0].loan_listed);
     }
 
+    /// Given a save whose player is in the middle of a stint (a closed stint and an arrival
+    ///      baseline), and has season stats
+    /// When a new game is begun from it
+    /// Then his stats and his stints are both cleared: a stale baseline against fresh stats would
+    ///      give the new career the wrong rows.
+    #[test]
+    fn test_new_game_from_save_clears_the_season_stints_with_the_stats() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        let player = &mut game.players[0];
+        player.stats.appearances = 12;
+        player.stats.goals = 8;
+        player
+            .record_movement(domain::player::PlayerMovementEntry {
+                from_team_id: Some("team-a".to_string()),
+                from_team_name: Some("Alpha FC".to_string()),
+                ..domain::player::PlayerMovementEntry::new(
+                    "2026-01-12",
+                    domain::player::PlayerMovementKind::PermanentTransfer,
+                )
+            })
+            .unwrap();
+        assert!(!player.season_stints.closed.is_empty());
+        let player_id = player.id.clone();
+        let save_id = sm.create_save(&game, "Source Save").unwrap();
+
+        let new_game = sm.new_game_from_save(&save_id).unwrap();
+
+        let fresh = new_game.players.iter().find(|p| p.id == player_id).unwrap();
+        assert_eq!(fresh.stats.appearances, 0);
+        assert_eq!(
+            fresh.season_stints,
+            domain::career_stints::SeasonStints::default()
+        );
+    }
+
     #[test]
     fn test_new_game_from_save_reseeds_ai_loan_market() {
         let dir = tempfile::tempdir().unwrap();
@@ -4261,6 +4998,7 @@ mod tests {
             formation: "4-4-2".to_string(),
             play_style: "Counter".to_string(),
             source_preset_name: Some("Counter".to_string()),
+            contents: None,
         };
         game.custom_tactics = vec![
             tactic("a", "First"),
@@ -4297,6 +5035,7 @@ mod tests {
             formation: "3-5-2".to_string(),
             play_style: "Counter".to_string(),
             source_preset_name: None,
+            contents: None,
         }];
         let id = manager.create_save(&game, "Source").unwrap();
 

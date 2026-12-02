@@ -5,8 +5,13 @@ pub mod definitions;
 pub mod file_format;
 mod generation;
 pub mod package;
+mod package_save;
+mod package_stack;
 mod package_warnings;
 pub mod scaffold;
+mod staff_bell;
+mod staff_market;
+mod staff_wages;
 pub mod world_io;
 mod youth;
 
@@ -14,20 +19,26 @@ pub use clubs::WorldGenConfig;
 pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
+pub use generation::ReputationScale;
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
     WorldMetaDef, WorldPackage, authored_reputations, extract_package_assets, hash_package_file,
     is_manifest_metadata_error, is_unreadable, is_valid_package_id, load_world_package,
-    load_world_package_files, load_world_package_from_ofm, merge_world_packages,
-    qualify_package_asset_paths, read_logo_from_ofm, read_package_manifest_from_ofm,
-    validate_manifest, validate_package, validate_package_stack, validate_references,
+    load_world_package_as_world, load_world_package_files, load_world_package_from_ofm,
+    merge_world_packages, qualify_package_asset_paths, read_logo_from_ofm,
+    read_package_manifest_from_ofm, validate_manifest, validate_package, validate_package_stack,
+    validate_references,
 };
-pub use package_warnings::package_warnings;
+pub use package_save::{EditedPackage, save_package_files};
+pub use package_stack::{StackCheck, check_world_package_on_bases, stack_check};
+pub use package_warnings::{package_warnings, stack_checked_warnings};
 pub use scaffold::{
     EntityKind, entity_template, manifest_json, names_json, new_package_meta, scaffold_package,
     slugify,
 };
+pub use staff_wages::backfill_zero_staff_wages;
+pub(crate) use staff_wages::{UNATTACHED_STAFF_REPUTATION, generated_staff_weekly_wage};
 pub use world_io::*;
 pub(crate) use youth::generate_youth_intake_recruit;
 pub use youth::{generate_youth_academy_recruit, generate_youth_academy_recruit_with_nationality};
@@ -57,7 +68,8 @@ thread_local! {
 }
 const OPENING_YOUTH_ACADEMY_SIZE: usize = 3;
 use crate::roster::YOUTH_ACADEMY_MAX_AGE as OPENING_YOUTH_MAX_AGE;
-const AVAILABLE_STAFF_MARKET_ROTATION_DAYS: i64 = 30;
+/// Days between the monthly turnovers of the staff market (a tenth of each role's pool leaves).
+const AVAILABLE_STAFF_MARKET_TURNOVER_DAYS: i64 = 30;
 
 /// Unattached players a generated world opens with, per club, by position
 /// group. Real football always has players between clubs; a club short of
@@ -108,8 +120,16 @@ fn normalize_opening_contracts(
     opening_year: i32,
     authored_ids: &HashSet<String>,
 ) {
-    let first_summer = format!("{}-06-30", opening_year + 1);
-    let second_summer = format!("{}-06-30", opening_year + 2);
+    let Some(start) = chrono::NaiveDate::from_ymd_opt(opening_year, 1, 1) else {
+        return;
+    };
+    let Some((first_summer, second_summer)) = crate::contracts::contract_end_after(start, 1)
+        .zip(crate::contracts::contract_end_after(start, 2))
+    else {
+        return;
+    };
+    let first_summer = crate::contracts::iso(first_summer);
+    let second_summer = crate::contracts::iso(second_summer);
 
     let mut expiring_indices: Vec<usize> = players
         .iter()
@@ -281,7 +301,7 @@ pub fn generate_national_team_player(
         slot,
         &nationality,
         opening_year,
-        None,
+        PlayerRoll::for_national_pool(),
         &names_def,
         rng,
     );
@@ -312,6 +332,7 @@ fn as_free_agent(mut player: Player) -> Player {
 fn normalize_generated_team(
     team: &mut Team,
     players: &mut [Player],
+    staff: &[Staff],
     opening_year: i32,
     authored_ids: &HashSet<String>,
 ) {
@@ -321,9 +342,13 @@ fn normalize_generated_team(
     // again after swapping generated players for authored ones, and a role
     // belongs to the squad that finished rather than the one that was built.
     crate::ai_roles::assign_squad_roles(team, players.iter());
+    restamp_opening_wage_envelopes(team, players, staff);
+}
 
-    let weekly_wage_bill: i64 = players.iter().map(|player| player.wage() as i64).sum();
-
+fn restamp_opening_wage_envelopes(team: &mut Team, players: &[Player], staff: &[Staff]) {
+    let player_wages: i64 = players.iter().map(|player| i64::from(player.wage())).sum();
+    let staff_wages: i64 = staff.iter().map(|member| i64::from(member.wage)).sum();
+    let weekly_wage_bill = player_wages + staff_wages;
     team.wage_budget = normalized_wage_budget(weekly_wage_bill, team.reputation);
     floor_opening_cash(team, weekly_wage_bill);
 }
@@ -364,15 +389,8 @@ fn generate_missing_team_staff(
 ) -> bool {
     let (names_def, country_codes) = create_staff_generator_context();
     let mut generated_staff = Vec::new();
-    let roles = [
-        StaffRole::AssistantManager,
-        StaffRole::Coach,
-        StaffRole::Scout,
-        StaffRole::Physio,
-    ];
-
     for team in &world.teams {
-        for role in &roles {
+        for role in &StaffRole::ALL {
             let has_role = world.staff.iter().any(|staff_member| {
                 staff_member.team_id.as_deref() == Some(team.id.as_str())
                     && &staff_member.role == role
@@ -390,6 +408,7 @@ fn generate_missing_team_staff(
                 opening_year,
                 &names_def,
                 rng,
+                team.reputation,
             ));
         }
     }
@@ -435,38 +454,10 @@ pub(crate) fn generated_manager_for(
     generate_random_unemployed_manager(&nationality, names_def, opening_year, &mut rng)
 }
 
-fn generate_standard_available_staff_for_teams(
-    teams: &[Team],
-    opening_year: u32,
-    rng: &mut impl rand::Rng,
-) -> Vec<Staff> {
-    let (names_def, country_codes) = create_staff_generator_context();
-    let fallback_seed = teams
-        .first()
-        .map(team_local_nationality)
-        .unwrap_or("England");
-
-    standard_available_staff_roles()
-        .into_iter()
-        .map(|role| {
-            let nationality = if country_codes.is_empty() {
-                generation::canonicalize_generated_nationality(fallback_seed)
-            } else {
-                let seed_country = teams
-                    .get(rng.random_range(0..teams.len().max(1)))
-                    .map(team_local_nationality)
-                    .unwrap_or(fallback_seed);
-                pick_nationality_from_def(seed_country, &country_codes, &mut *rng)
-            };
-            generate_random_staff_unattached_from_def(
-                role,
-                &nationality,
-                opening_year,
-                &names_def,
-                &mut *rng,
-            )
-        })
-        .collect()
+/// How many unemployed managers the market is kept at: two per club, so the player always has
+/// candidates to consider.
+fn market_floor(team_count: usize) -> usize {
+    team_count * 2
 }
 
 fn available_staff_count(staff: &[Staff]) -> usize {
@@ -476,32 +467,15 @@ fn available_staff_count(staff: &[Staff]) -> usize {
         .count()
 }
 
-fn replace_available_staff_market(
-    staff: &mut Vec<Staff>,
-    teams: &[Team],
-    opening_year: u32,
-    rng: &mut impl rand::Rng,
-) {
-    staff.retain(|staff_member| staff_member.team_id.is_some());
-    staff.extend(generate_standard_available_staff_for_teams(
-        teams,
-        opening_year,
-        rng,
-    ));
-}
-
+/// Fills an imported world's staff market up to its size (`staff_market::market_size_per_role`):
+/// the unattached staff the package authored count towards it. Returns whether anyone was added.
 pub fn replenish_available_staff_market(
     staff: &mut Vec<Staff>,
     teams: &[Team],
     opening_year: u32,
     rng: &mut impl rand::Rng,
 ) -> bool {
-    if available_staff_count(staff) > 0 {
-        return false;
-    }
-
-    replace_available_staff_market(staff, teams, opening_year, rng);
-    true
+    staff_market::top_up_market(staff, teams, opening_year, rng) > 0
 }
 
 pub fn normalize_imported_world_for_career_start(world: &mut WorldData, opening_year: u32) {
@@ -516,6 +490,7 @@ pub fn normalize_imported_world_for_career_start(world: &mut WorldData, opening_
     generate_missing_team_staff(world, opening_year, &mut rng);
     let _ =
         replenish_available_staff_market(&mut world.staff, &world.teams, opening_year, &mut rng);
+    let _ = staff_wages::price_zero_staff_wages_on(&mut world.staff, &world.teams);
     floor_imported_world_opening_cash(world);
 }
 
@@ -524,13 +499,19 @@ fn floor_imported_world_opening_cash(world: &mut WorldData) {
         .teams
         .iter()
         .map(|team| {
-            let weekly_wage_bill: i64 = world
+            let player_wages: i64 = world
                 .players
                 .iter()
                 .filter(|player| player.team_id.as_deref() == Some(team.id.as_str()))
                 .map(|player| i64::from(player.wage()))
                 .sum();
-            (team.id.clone(), weekly_wage_bill)
+            let staff_wages: i64 = world
+                .staff
+                .iter()
+                .filter(|member| member.team_id.as_deref() == Some(team.id.as_str()))
+                .map(|member| i64::from(member.wage))
+                .sum();
+            (team.id.clone(), player_wages + staff_wages)
         })
         .collect();
     for (team_id, weekly_wage_bill) in bills {
@@ -540,58 +521,68 @@ fn floor_imported_world_opening_cash(world: &mut WorldData) {
     }
 }
 
+/// The daily upkeep of the staff market: every thirty days a turnover (a tenth of each role's pool
+/// leaves) and every role topped up to the world's size; between, only a role hired down below
+/// half its size is filled. Never wipes the pool, so a candidate the player has been looking at is
+/// still there tomorrow. Returns whether the market changed.
 pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
     use chrono::NaiveDate;
 
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let current_year = game.clock.current_date.year() as u32;
     let available_count = available_staff_count(&game.staff);
-    // The number of employed people is part of the stream's name. A market bought out and
-    // refilled on one day would otherwise deal the same ids again, to people now on a club's
-    // books; each batch hired adds to that number, so each refill is a stream of its own, with
-    // no limit on how many a day can have.
-    // Candidates are discarded by a rotation, so they cannot identify the retained batch.
+    // The number of employed people is part of the stream's name, so a market bought out and
+    // refilled on one day is a stream of its own each time (and ids are checked besides).
     let employed_count = game.staff.len() - available_count;
     let mut rng = game.rng_today(&format!("staff-market/{employed_count}"));
+    let target = staff_market::market_size_per_role(game.teams.len());
 
-    if available_count == 0 {
-        replace_available_staff_market(&mut game.staff, &game.teams, current_year, &mut rng);
-        game.available_staff_market_last_activity_date = Some(today);
-        return true;
+    let last_turnover = game
+        .available_staff_market_last_activity_date
+        .as_deref()
+        .and_then(|last| NaiveDate::parse_from_str(last, "%Y-%m-%d").ok());
+    let turnover_due = last_turnover.is_some_and(|last| {
+        (game.clock.current_date.date_naive() - last).num_days()
+            >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
+    });
+
+    let mut changed = false;
+    if turnover_due {
+        // The month's turnover, and the month's arrivals: every role back to the world's size.
+        changed |= staff_market::turn_over_market(&mut game.staff, target, &mut rng) > 0;
+        changed |=
+            staff_market::top_up_market(&mut game.staff, &game.teams, current_year, &mut rng) > 0;
+    } else {
+        // Between turnovers only a role the clubs have hired down below half its size is filled
+        // (an old save's twelve, or a bought-out role), not the day after each hire.
+        changed |= staff_market::top_up_depleted_roles(
+            &mut game.staff,
+            &game.teams,
+            current_year,
+            &mut rng,
+        ) > 0;
     }
-
-    let Some(last_activity) = game.available_staff_market_last_activity_date.as_deref() else {
+    // No readable date (a new game, a save from before it was kept, or a corrupted one): the
+    // clock starts today.
+    if turnover_due || last_turnover.is_none() {
         game.available_staff_market_last_activity_date = Some(today);
-        return true;
-    };
-
-    let Ok(last_activity_date) = NaiveDate::parse_from_str(last_activity, "%Y-%m-%d") else {
-        game.available_staff_market_last_activity_date = Some(today);
-        return true;
-    };
-
-    let current_date = game.clock.current_date.date_naive();
-    if (current_date - last_activity_date).num_days() < AVAILABLE_STAFF_MARKET_ROTATION_DAYS {
-        return false;
+        changed = true;
     }
-
-    replace_available_staff_market(&mut game.staff, &game.teams, current_year, &mut rng);
-    game.available_staff_market_last_activity_date = Some(today);
-    true
+    changed
 }
 
-/// Ensure the unemployed manager and scout pools each meet a floor of `team_count * 2`.
+/// Ensure the unemployed manager pool meets a floor of `team_count * 2`.
 ///
 /// Called at the end of every season after retiree conversion so there are always
 /// enough candidates for the player to consider hiring.  The function only adds
-/// entries — it never removes any.
-pub fn replenish_manager_and_scout_market(game: &mut crate::game::Game) {
+/// entries — it never removes any. The staff market (scouts included) is the standing market's
+/// (`process_available_staff_market`).
+pub fn replenish_manager_market(game: &mut crate::game::Game) {
     // The market is topped up while a career runs, so new faces are aged against
     // the running clock rather than the year the world opened in.
     let market_year = game.clock.current_date.year() as u32;
     let mut rng = game.rng_today("manager-scout-market");
-    let team_count = game.teams.len();
-    let floor = team_count * 2;
+    let floor = market_floor(game.teams.len());
 
     let user_manager_id = if game.manager_id.is_empty() {
         game.manager.id.clone()
@@ -599,7 +590,6 @@ pub fn replenish_manager_and_scout_market(game: &mut crate::game::Game) {
         game.manager_id.clone()
     };
 
-    // --- Managers ---
     let unemployed_mgr_count = game
         .managers
         .iter()
@@ -623,34 +613,6 @@ pub fn replenish_manager_and_scout_market(game: &mut crate::game::Game) {
                 &mut rng,
             );
             game.managers.push(mgr);
-        }
-    }
-
-    // --- Scouts ---
-    let unemployed_scout_count = game
-        .staff
-        .iter()
-        .filter(|s| s.team_id.is_none() && matches!(s.role, StaffRole::Scout))
-        .count();
-
-    if unemployed_scout_count < floor {
-        let needed = floor - unemployed_scout_count;
-        let (names_def, country_codes) = create_staff_generator_context();
-        for _ in 0..needed {
-            let nationality = if country_codes.is_empty() {
-                "ENG".to_string()
-            } else {
-                let idx = rng.random_range(0..country_codes.len());
-                country_codes[idx].clone()
-            };
-            let scout = generate_random_staff_unattached_from_def(
-                StaffRole::Scout,
-                &nationality,
-                market_year,
-                &names_def,
-                &mut rng,
-            );
-            game.staff.push(scout);
         }
     }
 }
@@ -754,11 +716,22 @@ fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
     team
 }
 
+/// The spread of club reputations in a world made of `defs`: each club draws its reputation from
+/// its definition's range (the default range when it names none), so the world's centre and spread
+/// are known before any club is built.
+fn reputation_scale_of(defs: &[TeamDef]) -> ReputationScale {
+    ReputationScale::of_ranges(defs.iter().map(|def| {
+        def.reputation_range
+            .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE)
+    }))
+}
+
 /// Build a club with a full generated squad (22 players) and staff, normalised
 /// to a sensible opening wage budget. Shared by the random world and world
 /// packages.
 fn build_club(
     tdef: &TeamDef,
+    reputations: &ReputationScale,
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
@@ -775,7 +748,7 @@ fn build_club(
             slot,
             &nationality,
             opening_year,
-            None,
+            PlayerRoll::for_club(team.reputation, reputations),
             names_def,
             rng,
         );
@@ -788,12 +761,7 @@ fn build_club(
     }
 
     let mut team_staff = Vec::with_capacity(4);
-    for role in [
-        StaffRole::AssistantManager,
-        StaffRole::Coach,
-        StaffRole::Scout,
-        StaffRole::Physio,
-    ] {
+    for role in StaffRole::ALL {
         let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
         team_staff.push(generate_random_staff_from_def(
             &team_id,
@@ -802,6 +770,7 @@ fn build_club(
             opening_year,
             names_def,
             rng,
+            team.reputation,
         ));
     }
 
@@ -817,7 +786,7 @@ fn build_club(
         youth_keeper_slot,
         &nationality,
         opening_year,
-        None,
+        PlayerRoll::for_club(team.reputation, reputations),
         names_def,
         rng,
     );
@@ -834,6 +803,7 @@ fn build_club(
     normalize_generated_team(
         &mut team,
         &mut team_players,
+        &team_staff,
         opening_year as i32,
         &HashSet::new(),
     );
@@ -859,7 +829,7 @@ fn generate_opening_free_agents(
                 senior_slot_for(&group),
                 nationality,
                 opening_year,
-                None,
+                PlayerRoll::for_unattached(),
                 names_def,
                 rng,
             );
@@ -958,14 +928,21 @@ fn trim_backfill_players(
 /// generated squad is a backfill, not a floor to pad the authored squad on top of.
 fn build_package_club(
     tdef: &TeamDef,
+    reputations: &ReputationScale,
     authored: &[&package::PlayerDef],
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let (mut team, mut players, staff) =
-        build_club(tdef, country_codes, opening_year, names_def, rng);
+    let (mut team, mut players, staff) = build_club(
+        tdef,
+        reputations,
+        country_codes,
+        opening_year,
+        names_def,
+        rng,
+    );
     if authored.is_empty() {
         return (team, players, staff);
     }
@@ -1000,7 +977,13 @@ fn build_package_club(
     // Authored wages may differ from the players they replaced, so re-normalise
     // the opening wage budget to the final squad. The authored players are named so
     // the contract cap, which runs again here, leaves their deals alone.
-    normalize_generated_team(&mut team, &mut players, opening_year as i32, &authored_ids);
+    normalize_generated_team(
+        &mut team,
+        &mut players,
+        &staff,
+        opening_year as i32,
+        &authored_ids,
+    );
     (team, players, staff)
 }
 
@@ -1022,9 +1005,9 @@ pub(super) fn builtin_region_name(id: &str) -> String {
 /// Build the region list for a package: one region per confederation, with each
 /// club's country assigned to its confederation (package-defined first,
 /// otherwise the built-in catalog).
-fn regions_from_package(
-    package: &package::WorldPackage,
-    teams: &[domain::team::Team],
+fn regions_from_package<'a>(
+    package: &'a package::WorldPackage,
+    club_nations: impl Iterator<Item = &'a str>,
 ) -> Vec<WorldRegionDefinition> {
     use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -1050,13 +1033,7 @@ fn regions_from_package(
         .countries
         .iter()
         .map(|country| country.id.as_str())
-        .chain(teams.iter().map(|team| {
-            if team.football_nation.is_empty() {
-                team.country.as_str()
-            } else {
-                team.football_nation.as_str()
-            }
-        }))
+        .chain(club_nations)
     {
         let region = country_region
             .get(code)
@@ -1079,6 +1056,67 @@ fn regions_from_package(
             country_codes: codes.into_iter().collect(),
         })
         .collect()
+}
+
+/// What competition selectors would see in the world [`build_world_data_from_package`] makes of
+/// `package`, without making it: one club per authored team, in the football nation the builder
+/// gives it, ranked by the middle of its reputation range (the authored basis a package is validated
+/// and resolved on), and the same regions. Meaningful for a package that declares competitions: with
+/// none, the builder pads and invents clubs that this does not.
+///
+/// A club with no id is an anonymous entrant: the builder gives it a generated id nothing can name,
+/// so here it carries a placeholder that equals no authored id (it is lengthened until it does not)
+/// and is kept out of the ids a definition may reference.
+///
+/// Known divergence (#1312): the built world ranks such a club by its rolled reputation, which its
+/// generated id keeps out of the authored map, and breaks ties by that random id; here it ranks by
+/// the middle of its range and by the placeholder. A package with such a club already fails
+/// validation (`missingId`), and only a ranked selector can tell the two apart.
+pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> CompetitionField {
+    let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
+    let nations: Vec<String> = package
+        .teams
+        .iter()
+        .map(|team| package_club_nation(&team.country))
+        .collect();
+    let clubs = package
+        .teams
+        .iter()
+        .enumerate()
+        .map(|(index, team)| {
+            let [min, max] = team
+                .reputation_range
+                .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
+            let anonymous = team.id.is_empty();
+            let mut id = team.id.clone();
+            if anonymous {
+                id = format!("club-without-id-{index}");
+                while authored_ids.contains(id.as_str()) {
+                    id.push('_');
+                }
+            }
+            competition_def::FieldClub {
+                id,
+                nation: nations[index].clone(),
+                reputation: min.midpoint(max),
+                anonymous,
+            }
+        })
+        .collect();
+    let regions = regions_from_package(package, nations.iter().map(String::as_str));
+    CompetitionField::new(clubs, regions)
+}
+
+/// The football nation the builder gives a club declared in `country`: `Team::new` normalises the
+/// country through `domain::identity`, and the competition resolver reads that, falling back to the
+/// country as written when it normalises to nothing. One decision, the domain's, not a second one.
+fn package_club_nation(country: &str) -> String {
+    let nation = domain::identity::normalize_football_nation_code(country);
+    if nation.is_empty() {
+        country.to_string()
+    } else {
+        nation
+    }
 }
 
 /// Generate procedural filler club definitions for a given country code. Used
@@ -1235,7 +1273,7 @@ pub fn build_world_data_from_package_with_rng(
         let mut merged = definitions::names_definition(sources);
         if let Some(pkg_names) = &package.names {
             for (key, pool) in &pkg_names.pools {
-                if !pool.first_names.is_empty() && !pool.last_names.is_empty() {
+                if pool.is_usable() {
                     merged.pools.insert(key.clone(), pool.clone());
                 }
             }
@@ -1276,6 +1314,7 @@ pub fn build_world_data_from_package_with_rng(
     let mut teams = Vec::new();
     let mut players = Vec::new();
     let mut staff = Vec::new();
+    let reputations = reputation_scale_of(&package.teams);
     for tdef in &package.teams {
         let authored = authored_by_club
             .get(tdef.id.as_str())
@@ -1285,8 +1324,9 @@ pub fn build_world_data_from_package_with_rng(
             .get(tdef.id.as_str())
             .map(Vec::as_slice)
             .unwrap_or(NO_AUTHORED_STAFF);
-        let (team, team_players, mut team_staff) = build_package_club(
+        let (mut team, team_players, mut team_staff) = build_package_club(
             tdef,
+            &reputations,
             authored,
             &country_codes,
             opening_year,
@@ -1303,6 +1343,7 @@ pub fn build_world_data_from_package_with_rng(
                 opening_year,
                 &names_def,
                 &mut *rng,
+                team.reputation,
             );
             // Only the original auto-generated slots are replacement candidates;
             // already-placed authored staff (appended below) are never overwritten.
@@ -1319,6 +1360,7 @@ pub fn build_world_data_from_package_with_rng(
                 team_staff.push(authored_member);
             }
         }
+        restamp_opening_wage_envelopes(&mut team, &team_players, &team_staff);
         teams.push(team);
         players.extend(team_players);
         staff.extend(team_staff);
@@ -1338,6 +1380,7 @@ pub fn build_world_data_from_package_with_rng(
             opening_year,
             &names_def,
             &mut *rng,
+            UNATTACHED_STAFF_REPUTATION,
         ));
     }
 
@@ -1352,15 +1395,21 @@ pub fn build_world_data_from_package_with_rng(
         build_notices.push("be.error.notice.fallbackTeamsFilled".to_string());
         let country = teams[0].country.clone();
         for def in &filler_club_defs(&country, THIN_PACKAGE_MIN_TEAMS - 1, sources, &mut *rng) {
-            let (team, team_players, team_staff) =
-                build_club(def, &country_codes, opening_year, &names_def, &mut *rng);
+            let (team, team_players, team_staff) = build_club(
+                def,
+                &reputations,
+                &country_codes,
+                opening_year,
+                &names_def,
+                &mut *rng,
+            );
             teams.push(team);
             players.extend(team_players);
             staff.extend(team_staff);
         }
     }
 
-    let regions = regions_from_package(package, &teams);
+    let regions = regions_from_package(package, teams.iter().map(team_local_nationality));
 
     let competition_definitions = if !package.competitions.is_empty() {
         Some(CompetitionDefinitionFile {
@@ -1467,9 +1516,16 @@ fn generate_world_with_rng(
 
     let country_codes = generation::nationality_distribution();
 
+    let reputations = reputation_scale_of(&team_defs);
     for tdef in &team_defs {
-        let (team, team_players, team_staff) =
-            build_club(tdef, country_codes, opening_year, &names_def, &mut rng);
+        let (team, team_players, team_staff) = build_club(
+            tdef,
+            &reputations,
+            country_codes,
+            opening_year,
+            &names_def,
+            &mut rng,
+        );
         players.extend(team_players);
         staff.extend(team_staff);
         teams_out.push(team);
@@ -1483,18 +1539,16 @@ fn generate_world_with_rng(
         &mut rng,
     ));
 
-    // Generate free-agent staff
-    for role in standard_available_staff_roles() {
-        let nat = &country_codes[rng.random_range(0..country_codes.len())];
-        let s = generate_random_staff_unattached_from_def(
-            role,
-            nat,
-            opening_year,
-            &names_def,
-            &mut rng,
-        );
-        staff.push(s);
-    }
+    // The staff market a world opens with: its size per role, as every later top-up (the standing
+    // market's).
+    staff_market::top_up_market_with_names(
+        &mut staff,
+        &teams_out,
+        opening_year,
+        &mut rng,
+        &names_def,
+        country_codes,
+    );
 
     info!(
         "[generator] world generated: {} teams, {} players, {} staff",
@@ -1773,6 +1827,7 @@ mod tests {
         let refs: Vec<&package::PlayerDef> = authored.iter().collect();
         let (_team, players, _staff) = build_package_club(
             &tdef,
+            &reputation_scale_of(std::slice::from_ref(&tdef)),
             &refs,
             country_codes,
             opening_year,
@@ -2052,8 +2107,14 @@ mod tests {
             let names_def = default_names_definition();
             let country_codes = generation::nationality_distribution();
             let mut rng = StdRng::seed_from_u64(7);
-            let (mut team, mut players, _staff) =
-                build_club(&tdef, country_codes, opening_year, &names_def, &mut rng);
+            let (mut team, mut players, staff) = build_club(
+                &tdef,
+                &reputation_scale_of(std::slice::from_ref(&tdef)),
+                country_codes,
+                opening_year,
+                &names_def,
+                &mut rng,
+            );
 
             let expiring_next_summer = format!("{}-06-30", opening_year + 1);
             for player in players.iter_mut().take(6) {
@@ -2063,6 +2124,7 @@ mod tests {
             normalize_generated_team(
                 &mut team,
                 &mut players,
+                &staff,
                 opening_year as i32,
                 &HashSet::new(),
             );
@@ -2227,7 +2289,45 @@ mod tests {
             players.len(),
             expected * (GENERATED_CLUB_PLAYERS + free_agents)
         );
-        assert_eq!(staff.len(), expected * 4 + 12);
+        // Four staff at every club, and the market's size for each role (a quarter of the clubs).
+        assert_eq!(
+            staff.len(),
+            expected * 4 + staff_market::market_size_per_role(expected) * StaffRole::ALL.len()
+        );
+    }
+
+    /// Given a name-definition override with a single well-formed pool whose only name is
+    ///       "Sentinel Namesake"
+    /// When a world is generated from it
+    /// Then every person on the opening staff market carries that name: the market is dealt from
+    ///      the world's own definitions, not the embedded ones.
+    #[test]
+    fn the_opening_staff_market_is_dealt_from_the_worlds_own_name_definitions() {
+        let dir = std::env::temp_dir().join(format!("ofm-staff-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("default_names.json"),
+            r##"{"pools":{"ENG":{"first_names":["Sentinel"],"last_names":["Namesake"]}}}"##,
+        )
+        .unwrap();
+
+        let (_, _, staff) = generate_world_with(
+            &WorldGenConfig::compact(),
+            &definitions::DefinitionSources::searching([dir.clone()]),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+
+        let market: Vec<&Staff> = staff
+            .iter()
+            .filter(|member| member.team_id.is_none())
+            .collect();
+        assert!(!market.is_empty());
+        assert!(
+            market
+                .iter()
+                .all(|member| member.first_name == "Sentinel" && member.last_name == "Namesake"),
+            "a market member was drawn from other names"
+        );
     }
 
     #[test]
@@ -2297,16 +2397,30 @@ mod tests {
     #[test]
     fn test_generate_world_normalizes_opening_financials() {
         for _ in 0..8 {
-            let (teams, players, _) = generate_world_with(
+            let (teams, players, staff) = generate_world_with(
                 &WorldGenConfig::compact(),
                 &definitions::DefinitionSources::embedded_only(),
             );
             for team in &teams {
-                let weekly_wages: i64 = players
+                let player_wages: i64 = players
                     .iter()
                     .filter(|player| player.team_id.as_deref() == Some(team.id.as_str()))
                     .map(|player| player.wage() as i64)
                     .sum();
+                let staff_wages: i64 = staff
+                    .iter()
+                    .filter(|member| member.team_id.as_deref() == Some(team.id.as_str()))
+                    .map(|member| i64::from(member.wage))
+                    .sum();
+                assert!(
+                    staff
+                        .iter()
+                        .filter(|member| member.team_id.as_deref() == Some(team.id.as_str()))
+                        .all(|member| member.wage != 0),
+                    "{} opened with unpaid club staff",
+                    team.name
+                );
+                let weekly_wages = player_wages + staff_wages;
                 let usage_percent = (weekly_wages * 100) / std::cmp::max(1, team.wage_budget);
 
                 assert!(
@@ -2630,6 +2744,7 @@ mod tests {
             .map(|_| {
                 generate_youth_academy_recruit_with_nationality(
                     &team,
+                    &ReputationScale::new(500.0, 150.0),
                     None,
                     None,
                     TEST_OPENING_YEAR,
@@ -2663,6 +2778,7 @@ mod tests {
 
         let player = generate_youth_academy_recruit_with_nationality(
             &team,
+            &ReputationScale::new(500.0, 150.0),
             None,
             Some("GB"),
             TEST_OPENING_YEAR,
@@ -2697,12 +2813,14 @@ mod tests {
             for _ in 0..20 {
                 let scouted = generate_youth_academy_recruit(
                     &team,
+                    &ReputationScale::new(500.0, 150.0),
                     Some(&group),
                     TEST_OPENING_YEAR,
                     &mut rand::rng(),
                 );
                 let intake = generate_youth_intake_recruit(
                     &team,
+                    &ReputationScale::new(500.0, 150.0),
                     &group,
                     16,
                     TEST_OPENING_YEAR,
@@ -2751,6 +2869,7 @@ mod tests {
         for _ in 0..16 {
             let player = generate_youth_academy_recruit_with_nationality(
                 &team,
+                &ReputationScale::new(500.0, 150.0),
                 Some(&Position::Goalkeeper),
                 None,
                 TEST_OPENING_YEAR,
@@ -3119,6 +3238,12 @@ mod tests {
                 assert_eq!(count, 1, "{} should have exactly one {:?}", team.name, role);
             }
         }
+        assert!(
+            world
+                .staff
+                .iter()
+                .all(|staff_member| staff_member.wage != 0)
+        );
         assert_eq!(
             world
                 .staff
@@ -3143,9 +3268,19 @@ mod tests {
 
         normalize_imported_world_for_career_start(&mut world, TEST_OPENING_YEAR);
 
+        let staff_wages: i64 = world
+            .staff
+            .iter()
+            .filter(|member| member.team_id.as_deref() == Some("team-1"))
+            .map(|member| i64::from(member.wage))
+            .sum();
+        assert!(
+            staff_wages > 0,
+            "imported clubs receive paid staff before the runway floor"
+        );
         assert_eq!(
             world.teams[0].finance,
-            5_000 * crate::finances::MIN_OPENING_RUNWAY_WEEKS
+            (5_000 + staff_wages) * crate::finances::MIN_OPENING_RUNWAY_WEEKS
         );
     }
 
@@ -3175,41 +3310,55 @@ mod tests {
                 .iter()
                 .any(|staff_member| staff_member.id == "free-existing")
         );
+        // The authored free scout counts towards the market's size: the world is topped up around
+        // him to three of each role.
         assert_eq!(
             world
                 .staff
                 .iter()
                 .filter(|staff_member| staff_member.team_id.is_none())
                 .count(),
-            1
+            12
+        );
+        assert_eq!(
+            world
+                .staff
+                .iter()
+                .filter(|staff_member| staff_member.team_id.is_none()
+                    && staff_member.role == StaffRole::Scout)
+                .count(),
+            3
         );
     }
 
+    /// Given a market of one coach, twenty-nine days since the last monthly turnover
+    /// When the daily upkeep runs
+    /// Then nobody leaves (the coach is still there), and every role is filled to the size of
+    ///      three (the coach's role, at one, is below half of three rounded up, two), and the
+    ///      turnover date stays.
     #[test]
-    fn process_available_staff_market_does_not_rotate_before_thirty_days() {
+    fn process_available_staff_market_does_not_turn_over_before_thirty_days() {
         let initial_staff = vec![make_import_staff("free-1", None, StaffRole::Coach)];
         let mut game = make_staff_market_game(initial_staff);
         game.available_staff_market_last_activity_date = Some("2026-07-03".to_string());
 
         let changed = process_available_staff_market(&mut game);
 
-        assert!(!changed);
-        assert_eq!(
-            game.staff
-                .iter()
-                .filter(|staff_member| staff_member.team_id.is_none())
-                .map(|staff_member| staff_member.id.as_str())
-                .collect::<Vec<_>>(),
-            vec!["free-1"]
-        );
+        assert!(changed, "the depleted roles were filled");
+        assert!(game.staff.iter().any(|member| member.id == "free-1"));
+        assert_eq!(available_staff_count(&game.staff), 12);
         assert_eq!(
             game.available_staff_market_last_activity_date.as_deref(),
             Some("2026-07-03")
         );
     }
 
+    /// Given a market of one coach, thirty days since the last monthly turnover
+    /// When the daily upkeep runs
+    /// Then the market is not wiped: the coach stays (a pool below its size loses nobody), it grows
+    ///      to its size with priced entrants, and the turnover date is today.
     #[test]
-    fn process_available_staff_market_rotates_after_thirty_days() {
+    fn process_available_staff_market_never_wipes_after_thirty_days() {
         let initial_staff = vec![make_import_staff("free-1", None, StaffRole::Coach)];
         let mut game = make_staff_market_game(initial_staff);
         game.available_staff_market_last_activity_date = Some("2026-07-02".to_string());
@@ -3217,22 +3366,17 @@ mod tests {
         let changed = process_available_staff_market(&mut game);
 
         assert!(changed);
-        assert_eq!(
-            game.staff
-                .iter()
-                .filter(|staff_member| staff_member.team_id.is_none())
-                .count(),
-            12
-        );
-        assert!(
-            !game
-                .staff
-                .iter()
-                .any(|staff_member| staff_member.id == "free-1")
-        );
+        assert_eq!(available_staff_count(&game.staff), 12);
+        assert!(game.staff.iter().any(|member| member.id == "free-1"));
         assert_eq!(
             game.available_staff_market_last_activity_date.as_deref(),
             Some("2026-08-01")
+        );
+        assert!(
+            game.staff
+                .iter()
+                .filter(|member| member.team_id.is_none() && member.id != "free-1")
+                .all(|member| member.wage != 0)
         );
     }
 
@@ -3254,6 +3398,285 @@ mod tests {
             game.available_staff_market_last_activity_date.as_deref(),
             Some("2026-08-01")
         );
+        assert!(
+            game.staff
+                .iter()
+                .filter(|staff_member| staff_member.team_id.is_none())
+                .all(|staff_member| staff_member.wage != 0)
+        );
+    }
+
+    /// Given an employed staff member still on wage 0 after the unit lock
+    /// When zeros are priced (the save loader calls this)
+    /// Then the closed formula fills the wage, unattached zeros are priced too,
+    /// and the wage cap covers the new bill.
+    #[test]
+    fn backfill_zero_staff_wages_fills_zeros_when_any_employed_member_is_unpaid() {
+        let mut employed = make_import_staff("coach", Some("team-1"), StaffRole::Coach);
+        employed.attributes.coaching = 70;
+        let mut unattached = make_import_staff("free", None, StaffRole::Scout);
+        unattached.attributes.judging_ability = 80;
+        unattached.attributes.judging_potential = 80;
+        let mut game = make_staff_market_game(vec![employed, unattached]);
+        game.teams[0].reputation = 500;
+        game.teams[0].wage_budget = 1_000;
+
+        assert!(backfill_zero_staff_wages(&mut game));
+        let coach = game.staff.iter().find(|staff| staff.id == "coach").unwrap();
+        let free = game.staff.iter().find(|staff| staff.id == "free").unwrap();
+        assert_eq!(coach.wage, 3_600);
+        assert_eq!(free.wage, 3_600);
+        assert_eq!(game.teams[0].wage_budget, 3_600);
+    }
+
+    /// Given employed staff already have wages and an unattached candidate is still unpaid
+    /// When the save is loaded
+    /// Then the candidate is priced and no club's wage cap is lifted.
+    #[test]
+    fn backfill_zero_staff_wages_prices_unattached_zeros_when_employed_staff_are_already_paid() {
+        let mut employed = make_import_staff("coach", Some("team-1"), StaffRole::Coach);
+        employed.wage = 3_600;
+        let mut unattached = make_import_staff("free", None, StaffRole::Scout);
+        unattached.attributes.judging_ability = 80;
+        unattached.attributes.judging_potential = 80;
+        let mut game = make_staff_market_game(vec![employed, unattached]);
+        game.teams[0].wage_budget = 1_000;
+
+        assert!(backfill_zero_staff_wages(&mut game));
+        assert_eq!(
+            game.staff
+                .iter()
+                .find(|staff| staff.id == "free")
+                .unwrap()
+                .wage,
+            3_600
+        );
+        assert_eq!(
+            game.staff
+                .iter()
+                .find(|staff| staff.id == "coach")
+                .unwrap()
+                .wage,
+            3_600
+        );
+        assert_eq!(game.teams[0].wage_budget, 1_000);
+    }
+
+    /// Given one club with unpaid staff and another already over its wage cap
+    /// When save-load prices the unpaid zeros
+    /// Then only the unpaid club's cap is lifted to the new bill.
+    #[test]
+    fn backfill_zero_staff_wages_lifts_the_cap_only_for_clubs_that_had_unpaid_staff() {
+        let mut unpaid = make_import_staff("coach-a", Some("team-1"), StaffRole::Coach);
+        unpaid.attributes.coaching = 70;
+        let mut paid = make_import_staff("coach-b", Some("team-2"), StaffRole::Coach);
+        paid.wage = 5_000;
+        let mut game = make_staff_market_game(vec![unpaid, paid]);
+        game.teams.push(make_import_team("team-2", "Beta FC"));
+        game.teams[0].reputation = 500;
+        game.teams[0].wage_budget = 1_000;
+        game.teams[1].wage_budget = 2_000;
+
+        assert!(backfill_zero_staff_wages(&mut game));
+
+        let alpha = game
+            .teams
+            .iter()
+            .find(|team| team.id == "team-1")
+            .expect("alpha club");
+        let beta = game
+            .teams
+            .iter()
+            .find(|team| team.id == "team-2")
+            .expect("beta club");
+        assert_eq!(alpha.wage_budget, 3_600);
+        assert_eq!(beta.wage_budget, 2_000);
+    }
+
+    /// Given an imported world whose employed staff already have wages and whose unattached
+    /// staff are still on wage 0
+    /// When the world is normalized for career start
+    /// Then unattached zeros are priced, and the wage cap is not lifted.
+    #[test]
+    fn normalize_imported_world_prices_unattached_zero_wages_when_employed_staff_are_already_paid()
+    {
+        let mut world = make_roster_baseline_world_without_staff();
+        let mut employed = make_import_staff("coach", Some("team-1"), StaffRole::Coach);
+        employed.wage = 3_600;
+        let mut unattached = make_import_staff("free", None, StaffRole::Scout);
+        unattached.attributes.judging_ability = 80;
+        unattached.attributes.judging_potential = 80;
+        world.staff = vec![employed, unattached];
+        world.teams[0].wage_budget = 1_000;
+
+        normalize_imported_world_for_career_start(&mut world, TEST_OPENING_YEAR);
+
+        let free = world
+            .staff
+            .iter()
+            .find(|staff| staff.id == "free")
+            .expect("unattached staff kept");
+        // Scout: 1000 + max(80, 80)×20 + unattached reputation 500×2
+        assert_eq!(free.wage, 3_600);
+        assert_eq!(world.teams[0].wage_budget, 1_000);
+    }
+
+    /// Three clubs (so the market's size is three per role) and the unemployed scouts it holds.
+    fn market_of_three_clubs_with_scouts(scouts: usize) -> Game {
+        let free_scouts = (0..scouts)
+            .map(|index| make_import_staff(&format!("scout-{index}"), None, StaffRole::Scout))
+            .collect();
+        let mut game = make_staff_market_game(free_scouts);
+        game.teams.push(make_import_team("team-2", "Beta FC"));
+        game.teams.push(make_import_team("team-3", "Gamma FC"));
+        // Thirty days since the market last turned over: due now.
+        game.available_staff_market_last_activity_date = Some("2026-07-02".to_string());
+        game
+    }
+
+    fn unemployed_scouts(game: &Game) -> usize {
+        game.staff
+            .iter()
+            .filter(|staff_member| {
+                staff_member.team_id.is_none() && matches!(staff_member.role, StaffRole::Scout)
+            })
+            .count()
+    }
+
+    /// Given a saved turnover date nobody can read (a corrupted save)
+    /// When the daily upkeep runs, and thirty days later
+    /// Then the clock restarts at the first day, and a turnover runs on the thirtieth: a bad date
+    ///      does not switch the turnover off for good.
+    #[test]
+    fn a_malformed_turnover_date_restarts_the_clock_and_the_turnover_runs() {
+        let mut staff = Vec::new();
+        for role in [
+            StaffRole::AssistantManager,
+            StaffRole::Coach,
+            StaffRole::Scout,
+            StaffRole::Physio,
+        ] {
+            for n in 0..3 {
+                staff.push(make_import_staff(
+                    &format!("{role:?}-{n}"),
+                    None,
+                    role.clone(),
+                ));
+            }
+        }
+        let before: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+        let mut game = make_staff_market_game(staff);
+        game.available_staff_market_last_activity_date = Some("not a date".to_string());
+
+        process_available_staff_market(&mut game);
+
+        assert_eq!(
+            game.available_staff_market_last_activity_date.as_deref(),
+            Some("2026-08-01")
+        );
+        game.clock.advance_days(30);
+        process_available_staff_market(&mut game);
+        let kept = game
+            .staff
+            .iter()
+            .filter(|member| before.contains(&member.id))
+            .count();
+        assert_eq!(kept, 8, "a tenth left at the thirtieth day");
+    }
+
+    /// Given a market at its size (three per role, in a world of one club), thirty days since its
+    ///       last turnover
+    /// When the daily upkeep runs
+    /// Then one person per role has left and one has arrived: eight of the twelve people stay and
+    ///      four are new, and the market is back to twelve.
+    #[test]
+    fn a_months_turnover_replaces_a_tenth_of_each_roles_pool() {
+        let mut staff = Vec::new();
+        for role in [
+            StaffRole::AssistantManager,
+            StaffRole::Coach,
+            StaffRole::Scout,
+            StaffRole::Physio,
+        ] {
+            for n in 0..3 {
+                staff.push(make_import_staff(
+                    &format!("{role:?}-{n}"),
+                    None,
+                    role.clone(),
+                ));
+            }
+        }
+        let before: HashSet<String> = staff.iter().map(|member| member.id.clone()).collect();
+        let mut game = make_staff_market_game(staff);
+        game.available_staff_market_last_activity_date = Some("2026-07-02".to_string());
+
+        assert!(process_available_staff_market(&mut game));
+
+        assert_eq!(available_staff_count(&game.staff), 12);
+        let kept = game
+            .staff
+            .iter()
+            .filter(|member| before.contains(&member.id))
+            .count();
+        assert_eq!(
+            kept, 8,
+            "one per role left and one new person per role came"
+        );
+    }
+
+    /// Given three clubs (so three scouts is the market's size) and a market with no scouts
+    /// When the season ends and the manager market is topped up
+    /// Then no scouts are added there: the scouts are the standing market's, kept at their size by
+    ///      the daily upkeep (the old two-per-club season-end floor is gone).
+    #[test]
+    fn the_season_end_adds_no_scouts() {
+        let mut game = market_of_three_clubs_with_scouts(0);
+
+        replenish_manager_market(&mut game);
+
+        assert_eq!(unemployed_scouts(&game), 0);
+    }
+
+    /// Given a market that held five scouts (above the size of three), a monthly turnover due
+    /// When the daily upkeep runs
+    /// Then it holds exactly three scouts: the excess and a tenth leave, and nobody is dealt to
+    ///      bring it past its size.
+    #[test]
+    fn a_turnover_brings_an_oversized_scout_pool_down_to_its_size() {
+        let mut game = market_of_three_clubs_with_scouts(5);
+
+        assert!(process_available_staff_market(&mut game));
+
+        assert_eq!(unemployed_scouts(&game), 3);
+    }
+
+    /// Given a market hired down to one scout, a monthly turnover due
+    /// When the daily upkeep runs
+    /// Then the scout is still there and the pool is back to three: a pool below its size grows
+    ///      before anyone leaves it.
+    #[test]
+    fn a_hired_down_scout_pool_grows_back_without_losing_anyone() {
+        let mut game = market_of_three_clubs_with_scouts(1);
+
+        assert!(process_available_staff_market(&mut game));
+
+        assert!(game.staff.iter().any(|member| member.id == "scout-0"));
+        assert_eq!(unemployed_scouts(&game), 3);
+    }
+
+    /// Given an empty market, when it replenishes, then new staff have their load-time identity.
+    #[test]
+    fn created_staff_have_football_identity_in_market() {
+        let mut game = make_staff_market_game(vec![]);
+        assert!(process_available_staff_market(&mut game));
+        assert!(!game.staff.is_empty());
+        let mut upgraded = game.clone();
+        crate::football_identity::upgrade_game_football_identities(&mut upgraded);
+        for (live, loaded) in game.staff.iter().zip(&upgraded.staff) {
+            assert!(!live.football_nation.is_empty());
+            assert_eq!(live.football_nation, loaded.football_nation);
+            assert_eq!(live.birth_country, loaded.birth_country);
+        }
     }
 
     /// Everything that identifies the people a market brought in.
@@ -3383,7 +3806,7 @@ mod tests {
     fn unemployed_pool_after_a_season_end(seed: u64) -> (Vec<String>, Vec<String>) {
         let mut game = make_staff_market_game(vec![]);
         game.seed = seed;
-        replenish_manager_and_scout_market(&mut game);
+        replenish_manager_market(&mut game);
         let managers = game
             .managers
             .iter()
@@ -3392,11 +3815,11 @@ mod tests {
         (managers, market_staff(&game))
     }
 
-    /// Given a world short of unemployed managers and scouts,
+    /// Given a world short of unemployed managers,
     /// When the season ends, twice from the same seed, and once from another,
     /// Then the same candidates are brought in, and other ones from another seed.
     #[test]
-    fn the_manager_and_scout_market_is_topped_up_the_same_way_from_the_same_seed() {
+    fn the_manager_market_is_topped_up_the_same_way_from_the_same_seed() {
         assert_eq!(
             unemployed_pool_after_a_season_end(7),
             unemployed_pool_after_a_season_end(7)

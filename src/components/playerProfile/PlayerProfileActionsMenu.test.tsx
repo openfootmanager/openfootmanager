@@ -1,10 +1,34 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { Position } from "../../store/generated/Position";
+import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import PlayerProfileActionsMenu from "./PlayerProfileActionsMenu";
-import { setPlayerSquadRole } from "../../services/squadService";
+import {
+  getSquad,
+  getTacticsLineup,
+  setPlayerSquadRole,
+  setStartingXi,
+} from "../../services/squadService";
 import { toggleLoanList, toggleTransferList } from "../../services/transfersService";
+
+// Whether the backend's position table has arrived; a test says it has not.
+const positionTableState = vi.hoisted(() => ({ arrived: true }));
+
+vi.mock("../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../test-utils/positionTable");
+  const { createPositionTable } = await import("../../lib/positionTable");
+  const canned = cannedPositionsModule();
+  const notArrived = createPositionTable([]);
+  return {
+    ...canned,
+    usePositionTable: () => {
+      const arrived = canned.usePositionTable();
+      return positionTableState.arrived ? arrived : notArrived;
+    },
+  };
+});
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -16,11 +40,14 @@ vi.mock("../../services/transfersService", () => ({
 }));
 
 vi.mock("../../services/squadService", () => ({
+  getSquad: vi.fn(),
+  getTacticsLineup: vi.fn(),
   setPlayerSquadRole: vi.fn(),
   setStartingXi: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     t: (key: string) => key,
   }),
@@ -47,8 +74,12 @@ function buildPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   } as unknown as PlayerData;
 }
 
+// The game the test built last: get_squad answers with its players, each with the verdict the
+// backend would give a healthy senior.
+let currentGame: GameStateData | null = null;
+
 function buildGameState(players: PlayerData[]): GameStateData {
-  return {
+  currentGame = {
     manager: { team_id: "team-1" },
     teams: [
       {
@@ -68,6 +99,7 @@ function buildGameState(players: PlayerData[]): GameStateData {
     staff: [],
     clock: { current_date: "2026-07-01" },
   } as unknown as GameStateData;
+  return currentGame;
 }
 
 function baseProps(player: PlayerData, gameState: GameStateData) {
@@ -95,9 +127,42 @@ function openMenu(): void {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(getSquad).mockImplementation(async (teamId: string) =>
+    (currentGame?.players ?? [])
+      .filter((player) => player.team_id === teamId)
+      .map((player) => ({ ...player, match_day_eligible: true })),
+  );
 });
 
 describe("PlayerProfileActionsMenu", () => {
+  /**
+   * Given the manager's own player on loan at another club (the backend refuses to release him),
+   *       and one with no contract end
+   * When the menu is opened
+   * Then "Terminate" is disabled in both, the same rule the Contract tab's sheet shows
+   */
+  it("disables Terminate for a player on loan and for one with no contract end", () => {
+    const loan = {
+      parent_team_id: "team-1",
+      loan_team_id: "team-2",
+      start_date: "2026-07-01",
+      end_date: "2027-06-30",
+      wage_contribution_pct: 50,
+      buy_option_fee: null,
+    };
+    for (const patch of [{ active_loan: loan }, { contract_end: null }]) {
+      const player = buildPlayer(patch);
+      const props = baseProps(player, buildGameState([player]));
+      const { unmount } = render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+      openMenu();
+
+      expect(
+        screen.getByRole("menuitem", { name: "playerProfile.terminateContract" }),
+      ).toBeDisabled();
+      unmount();
+    }
+  });
+
   it("shows contract, market and squad actions for the manager's own player", () => {
     const player = buildPlayer();
     const props = baseProps(player, buildGameState([player]));
@@ -112,6 +177,178 @@ describe("PlayerProfileActionsMenu", () => {
     expect(screen.getByText("squad.addToLoanList")).toBeInTheDocument();
     // sole available player is auto-slotted into the XI
     expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
+  });
+
+  /**
+   * Given the manager's own player, in the XI, and the position table loaded or not
+   * When the menu is opened
+   * Then "Send to bench" is enabled once the table has loaded and disabled before: a lineup change
+   *      is not made without it, and a disabled item says so where a silent no-op would not.
+   */
+  it("disables the lineup actions until the position table has loaded", async () => {
+    const starters = Array.from({ length: 11 }, (_, i) =>
+      buildPlayer({ id: `s${i}`, full_name: `Starter ${i}` }),
+    );
+    const bench = buildPlayer({ id: "bench", full_name: "Bench Player" });
+    const game = buildGameState([...starters, bench]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = starters.map((p) => p.id);
+    const props = baseProps(starters[0], game);
+
+    positionTableState.arrived = false;
+    try {
+      const { unmount } = render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+      openMenu();
+      expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeDisabled();
+      unmount();
+    } finally {
+      positionTableState.arrived = true;
+    }
+
+    render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+    await act(async () => {}); // the squad has answered for this revision
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeEnabled();
+  });
+
+  /**
+   * Given a bench player's profile, and the position table not loaded
+   * When the menu is opened
+   * Then "Make starter" is disabled (loaded, it is enabled).
+   */
+  it("disables Make starter on a bench player's profile until the table has loaded", async () => {
+    const starters = Array.from({ length: 11 }, (_, i) =>
+      buildPlayer({ id: `s${i}`, full_name: `Starter ${i}` }),
+    );
+    const bench = buildPlayer({ id: "bench", full_name: "Bench Player" });
+    const game = buildGameState([...starters, bench]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = starters.map((p) => p.id);
+    const props = baseProps(bench, game);
+
+    positionTableState.arrived = false;
+    try {
+      const { unmount } = render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+      openMenu();
+      expect(screen.getByRole("menuitem", { name: "squad.makeStarter" })).toBeDisabled();
+      unmount();
+    } finally {
+      positionTableState.arrived = true;
+    }
+
+    render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+    await act(async () => {}); // the squad has answered for this revision
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "squad.makeStarter" })).toBeEnabled();
+  });
+
+  /**
+   * Given a bench defensive midfielder's profile, slot 8 (right midfield) moved to defensive
+   *       midfield by the manager, the squad answered and the backend's lineup still pending
+   * When the menu is opened and "Make starter" is clicked, and then the lineup answers
+   * Then it is disabled and saves nothing while the lineup is pending (the formation's own
+   *      positions would send him to an unmoved midfield slot), and once it has answered he is
+   *      saved into the moved slot.
+   */
+  it("saves a promote into the moved slot only once the backend's lineup has answered", async () => {
+    const positions: Position[] = [
+      "Goalkeeper",
+      "LeftBack",
+      "CenterBack",
+      "CenterBack",
+      "RightBack",
+      "LeftMidfielder",
+      "CentralMidfielder",
+      "CentralMidfielder",
+      "RightMidfielder",
+      "Striker",
+      "Striker",
+    ];
+    const starters = positions.map((position, i) =>
+      buildPlayer({
+        id: `s${i}`,
+        full_name: `Starter ${i}`,
+        position,
+        natural_position: position,
+      } as Partial<PlayerData>),
+    );
+    const bench = buildPlayer({
+      id: "bench",
+      full_name: "Bench DM",
+      position: "DefensiveMidfielder",
+      natural_position: "DefensiveMidfielder",
+    } as Partial<PlayerData>);
+    const game = buildGameState([...starters, bench]);
+    const team = game.teams[0] as { starting_xi_ids: string[]; slot_positions: string[] };
+    team.starting_xi_ids = starters.map((p) => p.id);
+    team.slot_positions = positions.map((position, i) =>
+      i === 8 ? "DefensiveMidfielder" : position,
+    );
+    let answerLineup: (lineup: TacticsLineup) => void = () => {};
+    vi.mocked(getTacticsLineup).mockReturnValue(
+      new Promise<TacticsLineup>((resolve) => (answerLineup = resolve)),
+    );
+    vi.mocked(setStartingXi).mockResolvedValue(game);
+
+    render(<PlayerProfileActionsMenu {...baseProps(bench, game)} isManagerOwnedProfile />);
+    await act(async () => {}); // the squad has answered for this revision
+    openMenu();
+    const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+    expect(makeStarter).toBeDisabled();
+    fireEvent.click(makeStarter);
+    await act(async () => {});
+    expect(setStartingXi).not.toHaveBeenCalled();
+
+    await act(async () =>
+      answerLineup({
+        formation: "4-4-2",
+        eleven: positions.map((position, i) => ({
+          position: i === 8 ? "DefensiveMidfielder" : position,
+          player_id: `s${i}`,
+          role: "Standard",
+          familiarity: "natural",
+          can_become: [position],
+        })),
+        slot_positions: positions.map((position, i) =>
+          i === 8 ? "DefensiveMidfielder" : position,
+        ),
+        substitutes: ["bench"],
+        reserves: [],
+      }),
+    );
+    expect(screen.getByRole("menuitem", { name: "squad.makeStarter" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "squad.makeStarter" }));
+
+    await waitFor(() => expect(setStartingXi).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(setStartingXi).mock.calls[0][0];
+    expect(saved[8]).toBe("bench");
+  });
+
+  /**
+   * Given a bench player's profile, and get_squad has not answered for this revision
+   * When the menu is opened and "Make starter" is clicked, and then the squad answers
+   * Then it is disabled and saves nothing while the squad is pending, and enabled once it has
+   *      answered: the eligibility the lineup is worked out from is the backend's, not a guess.
+   */
+  it("saves nothing from a profile promote while get_squad is in flight", async () => {
+    const starters = Array.from({ length: 11 }, (_, i) =>
+      buildPlayer({ id: `s${i}`, full_name: `Starter ${i}` }),
+    );
+    const bench = buildPlayer({ id: "bench", full_name: "Bench Player" });
+    const game = buildGameState([...starters, bench]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = starters.map((p) => p.id);
+    const squad = game.players.map((player) => ({ ...player, match_day_eligible: true }));
+    let answer: (players: PlayerData[]) => void = () => {};
+    vi.mocked(getSquad).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    render(<PlayerProfileActionsMenu {...baseProps(bench, game)} isManagerOwnedProfile />);
+    openMenu();
+    const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+    expect(makeStarter).toBeDisabled();
+    fireEvent.click(makeStarter);
+    await act(async () => {});
+    expect(setStartingXi).not.toHaveBeenCalled();
+
+    await act(async () => answer(squad));
+    expect(screen.getByRole("menuitem", { name: "squad.makeStarter" })).toBeEnabled();
   });
 
   it("toggles the transfer list and propagates the updated game state", async () => {
@@ -183,6 +420,28 @@ describe("PlayerProfileActionsMenu", () => {
 
     fireEvent.click(screen.getByText("transfers.offerContract"));
     expect(props.onOpenFreeAgentContract).toHaveBeenCalled();
+  });
+
+  /**
+   * Given the manager's own player's profile
+   * When the actions menu is opened and closed with Escape
+   * Then the Actions button says so through aria-expanded, open and then closed again.
+   */
+  it("says on its button whether the actions menu is open", async () => {
+    const player = buildPlayer();
+    const props = baseProps(player, buildGameState([player]));
+
+    render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+    const button = screen.getByRole("button", { name: "common.playerActions" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+
+    openMenu();
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
   it("renders nothing for retired players outside the manager's club", () => {
