@@ -130,24 +130,33 @@ pub fn plan_save_copy(source_saves_dir: &Path) -> SaveCopyPlan {
     let mut plan = SaveCopyPlan::default();
     for path in save_files_in(source_saves_dir) {
         let candidate = describe(&path, index.as_ref());
-        let refuse = |save: SaveCopyCandidate, error: &str| SaveCopyFailure {
-            save,
-            error: error.to_string(),
-        };
-        match header_of(&path) {
-            Some(header) if header.is_legacy_development_format() => {
-                plan.unreadable.push(refuse(candidate, LEGACY_FORMAT_ERROR));
-            }
-            Some(header) if (0..=MIGRATION_COUNT as i64).contains(&header.user_version) => {
-                plan.copyable.push(candidate);
-            }
-            Some(header) if header.user_version > MIGRATION_COUNT as i64 => {
-                plan.newer.push(candidate);
-            }
-            _ => plan.unreadable.push(refuse(candidate, UNREADABLE_ERROR)),
-        }
+        sort_into(&mut plan, candidate, header_of(&path));
     }
     plan
+}
+
+/// Put one save where the plan says it goes, by what its header read gave.
+fn sort_into(
+    plan: &mut SaveCopyPlan,
+    save: SaveCopyCandidate,
+    header: std::io::Result<Option<SqliteHeader>>,
+) {
+    let refuse = |save: SaveCopyCandidate, error: &str| SaveCopyFailure {
+        save,
+        error: error.to_string(),
+    };
+    match header {
+        Ok(Some(header)) if header.is_legacy_development_format() => {
+            plan.unreadable.push(refuse(save, LEGACY_FORMAT_ERROR));
+        }
+        Ok(Some(header)) if (0..=MIGRATION_COUNT as i64).contains(&header.user_version) => {
+            plan.copyable.push(save);
+        }
+        Ok(Some(header)) if header.user_version > MIGRATION_COUNT as i64 => {
+            plan.newer.push(save);
+        }
+        _ => plan.unreadable.push(refuse(save, UNREADABLE_ERROR)),
+    }
 }
 
 /// Copy every save this build can open from `source_saves_dir` into `manager`'s folder, and
@@ -456,19 +465,28 @@ impl SqliteHeader {
     }
 }
 
-/// The save's header, read from the file without opening it as a database. `None` when the
-/// file is not an SQLite database.
-fn header_of(path: &Path) -> Option<SqliteHeader> {
+/// The save's header, read from the file without opening it as a database. `Ok(None)` when the
+/// file is not an SQLite database (or too short to have a header); an error when it could not be
+/// read at all.
+fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
     let mut header = [0u8; SQLITE_HEADER_LEN];
-    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
-    if &header[..SQLITE_MAGIC.len()] != SQLITE_MAGIC {
-        return None;
+    match fs::File::open(path)?.read_exact(&mut header) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(error) => return Err(error),
     }
-    let word_at = |offset: usize| -> Option<[u8; 4]> { header[offset..offset + 4].try_into().ok() };
-    Some(SqliteHeader {
-        user_version: i64::from(i32::from_be_bytes(word_at(USER_VERSION_OFFSET)?)),
-        schema_cookie: u32::from_be_bytes(word_at(SCHEMA_COOKIE_OFFSET)?),
-    })
+    if &header[..SQLITE_MAGIC.len()] != SQLITE_MAGIC {
+        return Ok(None);
+    }
+    let word_at = |offset: usize| -> [u8; 4] {
+        let mut word = [0u8; 4];
+        word.copy_from_slice(&header[offset..offset + 4]);
+        word
+    };
+    Ok(Some(SqliteHeader {
+        user_version: i64::from(i32::from_be_bytes(word_at(USER_VERSION_OFFSET))),
+        schema_cookie: u32::from_be_bytes(word_at(SCHEMA_COOKIE_OFFSET)),
+    }))
 }
 
 #[cfg(test)]
@@ -1289,11 +1307,15 @@ mod tests {
             report.failed
         );
         assert_eq!(
-            header_of(&stable.path().join("older.db")).map(|header| header.user_version),
+            header_of(&stable.path().join("older.db"))
+                .unwrap()
+                .map(|header| header.user_version),
             Some(MIGRATION_COUNT as i64 - 1)
         );
         assert_eq!(
-            header_of(&nightly.path().join("older.db")).map(|header| header.user_version),
+            header_of(&nightly.path().join("older.db"))
+                .unwrap()
+                .map(|header| header.user_version),
             Some(MIGRATION_COUNT as i64)
         );
         let listed: Vec<String> = SaveManager::init(nightly.path())
