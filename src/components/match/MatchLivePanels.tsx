@@ -1,4 +1,4 @@
-import type { RefObject, UIEvent } from "react";
+import { useLayoutEffect, useRef, type RefObject, type UIEvent } from "react";
 import { BarChart3, MessageSquare, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -33,6 +33,21 @@ export function MatchLivePanels({
   onBackToLive,
 }: MatchLivePanelsProps) {
   const { t } = useTranslation();
+  const wasFollowing = useRef(isFollowingCommentary);
+
+  // The resize observer can resume following and remove Back to live without a click. When that
+  // happens while the action owns focus, keep focus in the history rather than dropping it to the
+  // page.
+  useLayoutEffect(() => {
+    if (
+      isFollowingCommentary &&
+      !wasFollowing.current &&
+      document.activeElement === document.body
+    ) {
+      panelRef.current?.focus({ preventScroll: true });
+    }
+    wasFollowing.current = isFollowingCommentary;
+  }, [isFollowingCommentary, panelRef]);
 
   return (
     <div className="min-h-0 min-w-0 flex-1 flex flex-col relative">

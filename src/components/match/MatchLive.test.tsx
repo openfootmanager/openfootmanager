@@ -411,6 +411,106 @@ describe("MatchLive", () => {
   });
 
   /**
+   * Given the reader is following at the bottom of the history
+   * When the viewport shrinks
+   * Then the latest play stays in view: the unchanged scrollTop is no longer the bottom.
+   */
+  it("stays pinned to the latest play when the viewport shrinks", () => {
+    const original = window.ResizeObserver;
+    let notify: (() => void) | null = null;
+    class Observer {
+      constructor(callback: ResizeObserverCallback) {
+        notify = () => callback([], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+
+    try {
+      renderLive();
+      const panel = screen.getByRole("region", { name: "match.events" });
+      mockScrollGeometry(panel, { contentHeight: 600, viewportHeight: 240, scrollTop: 360 });
+      fireEvent.scroll(panel);
+
+      Object.defineProperty(panel, "clientHeight", { configurable: true, value: 200 });
+      act(() => notify?.());
+
+      expect(panel.scrollTop).toBe(400);
+    } finally {
+      window.ResizeObserver = original;
+    }
+  });
+
+  /**
+   * Given the reader paused following and pressed Back to live
+   * When a new play arrives before its queued scroll event is dispatched
+   * Then the stale event does not end following, and the new play is scrolled to.
+   */
+  it("keeps following when Back to live's scroll lands after a new play", () => {
+    const { rerenderEvents } = renderLive();
+    const panel = screen.getByRole("region", { name: "match.events" });
+    mockScrollGeometry(panel, { contentHeight: 600, viewportHeight: 240, scrollTop: 120 });
+    fireEvent.scroll(panel);
+
+    fireEvent.click(screen.getByRole("button", { name: "match.backToLive" }));
+    expect(panel.scrollTop).toBe(360);
+
+    Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 840 });
+    fireEvent.scroll(panel); // the queued event, still at the old bottom
+
+    rerenderEvents([
+      {
+        minute: 1,
+        event_type: "Foul",
+        side: "Home",
+        zone: "Midfield",
+        player_id: null,
+        secondary_player_id: null,
+      },
+    ]);
+
+    expect(panel.scrollTop).toBe(600);
+    expect(screen.queryByRole("button", { name: "match.backToLive" })).toBeNull();
+  });
+
+  /**
+   * Given Back to live owns keyboard focus
+   * When the viewport grows until the history fits and the action disappears without a click
+   * Then focus stays in the commentary history rather than falling to the page.
+   */
+  it("keeps focus in the history when Back to live disappears without a click", () => {
+    const original = window.ResizeObserver;
+    let notify: (() => void) | null = null;
+    class Observer {
+      constructor(callback: ResizeObserverCallback) {
+        notify = () => callback([], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+
+    try {
+      renderLive();
+      const panel = screen.getByRole("region", { name: "match.events" });
+      mockScrollGeometry(panel, { contentHeight: 600, viewportHeight: 240, scrollTop: 120 });
+      fireEvent.scroll(panel);
+      screen.getByRole("button", { name: "match.backToLive" }).focus();
+
+      Object.defineProperty(panel, "clientHeight", { configurable: true, value: 480 });
+      act(() => notify?.());
+
+      expect(screen.queryByRole("button", { name: "match.backToLive" })).toBeNull();
+      expect(panel).toHaveFocus();
+    } finally {
+      window.ResizeObserver = original;
+    }
+  });
+
+  /**
    * Given the reader paused following by scrolling up
    * When the panel grows until the whole history fits
    * Then the latest play is in view again, so the Back to live action goes away.

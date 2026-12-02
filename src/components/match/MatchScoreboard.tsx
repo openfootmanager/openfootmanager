@@ -39,7 +39,7 @@ export function MatchScoreboard({
         <div className="flex items-center gap-2">
           {isRunning && (
             <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
             </span>
           )}
@@ -124,13 +124,13 @@ export function MatchScoreboard({
           <span className="font-heading font-bold text-primary-400 w-12 text-right">
             {snapshot.home_possession_pct.toFixed(0)}%
           </span>
-          <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden flex transition-colors duration-300">
+          <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden flex motion-safe:transition-colors motion-safe:duration-300">
             <div
-              className="h-full bg-primary-500 transition-all duration-500"
+              className="h-full bg-primary-500 motion-safe:transition-all motion-safe:duration-500"
               style={{ width: `${snapshot.home_possession_pct}%` }}
             />
             <div
-              className="h-full bg-indigo-500 transition-all duration-500"
+              className="h-full bg-indigo-500 motion-safe:transition-all motion-safe:duration-500"
               style={{ width: `${snapshot.away_possession_pct}%` }}
             />
           </div>

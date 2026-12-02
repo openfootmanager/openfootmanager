@@ -56,6 +56,21 @@ export function MatchSidebar({
   onPlayStyleChange,
 }: MatchSidebarProps) {
   const { t } = useTranslation();
+  const keyEvents = importantEvents
+    .filter((e) =>
+      [
+        "Goal",
+        "PenaltyGoal",
+        "YellowCard",
+        "RedCard",
+        "SecondYellow",
+        "Substitution",
+        "PenaltyMiss",
+        "Injury",
+      ].includes(e.event_type),
+    )
+    .slice(-12)
+    .reverse();
 
   return (
     <aside className="w-72 shrink-0 overflow-y-auto overscroll-contain bg-panel border-l border-line flex flex-col transition-colors duration-300">
@@ -75,7 +90,7 @@ export function MatchSidebar({
       {/* User Controls */}
       {!isSpectator && userSide && (
         <div className="shrink-0 p-4 border-b border-gray-200 dark:border-navy-700 flex flex-col gap-2">
-          <h3 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 mb-1">
+          <h3 className="text-caption font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 mb-1">
             {t("match.teamControls")}
           </h3>
           <button
@@ -83,7 +98,7 @@ export function MatchSidebar({
             onClick={onToggleSubPanel}
             disabled={subsClosed}
             aria-describedby={subsClosed ? "subs-closed-reason" : undefined}
-            className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className="w-4 h-4" />
             {t("match.subs")} (
@@ -96,7 +111,7 @@ export function MatchSidebar({
             </p>
           )}
           <div>
-            <p className="text-[10px] font-heading uppercase tracking-widest text-gray-600 dark:text-gray-500 mb-1">
+            <p className="text-caption font-heading uppercase tracking-widest text-gray-600 dark:text-gray-500 mb-1">
               {t("match.formation")}
             </p>
             <div className="flex flex-wrap gap-1">
@@ -108,7 +123,7 @@ export function MatchSidebar({
                     type="button"
                     key={f}
                     onClick={() => onFormationChange(f)}
-                    className={`px-2 py-1 rounded text-xs font-heading transition-colors ${cur === f ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    className={`px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {f}
                   </button>
@@ -138,7 +153,7 @@ export function MatchSidebar({
                     type="button"
                     key={s.id}
                     onClick={() => onPlayStyleChange(s.id)}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors ${cur === s.id ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {s.icon}
                     {t(`common.playStyles.${s.id}`, s.id)}
@@ -162,37 +177,22 @@ export function MatchSidebar({
           className="min-h-0 flex-1 overflow-auto overscroll-contain focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
         >
           <div className="flex flex-col gap-1.5">
-            {importantEvents
-              .filter((e) =>
-                [
-                  "Goal",
-                  "PenaltyGoal",
-                  "YellowCard",
-                  "RedCard",
-                  "SecondYellow",
-                  "Substitution",
-                  "PenaltyMiss",
-                  "Injury",
-                ].includes(e.event_type),
-              )
-              .slice(-12)
-              .reverse()
-              .map((evt, i) => {
-                const display = getEventDisplay(evt);
-                return (
-                  <div key={i} className="flex items-center gap-2 text-xs">
-                    <span className="text-gray-600 dark:text-gray-500 tabular-nums w-6 text-right font-heading">
-                      {evt.minute}'
-                    </span>
-                    <span>{display.icon}</span>
-                    <span className={`${display.color} font-medium truncate`}>
-                      {getPlayerName(snapshot, evt.player_id)}
-                    </span>
-                    <MatchEventSideBadge side={evt.side} homeTeam={homeTeam} awayTeam={awayTeam} />
-                  </div>
-                );
-              })}
-            {importantEvents.length === 0 && (
+            {keyEvents.map((evt, i) => {
+              const display = getEventDisplay(evt);
+              return (
+                <div key={i} className="flex items-center gap-2 text-xs">
+                  <span className="text-gray-600 dark:text-gray-500 tabular-nums w-6 text-right font-heading">
+                    {evt.minute}'
+                  </span>
+                  <span>{display.icon}</span>
+                  <span className={`${display.color} font-medium truncate`}>
+                    {getPlayerName(snapshot, evt.player_id)}
+                  </span>
+                  <MatchEventSideBadge side={evt.side} homeTeam={homeTeam} awayTeam={awayTeam} />
+                </div>
+              );
+            })}
+            {keyEvents.length === 0 && (
               <p className="text-gray-600 dark:text-gray-500 text-xs">{t("match.noEventsYet")}</p>
             )}
           </div>
