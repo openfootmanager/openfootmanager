@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type LineupPositions, startingXiIdsOf } from "./SquadTab.helpers";
+import { EMPTY_XI_SLOT, type LineupPositions, startingXiIdsOf } from "./SquadTab.helpers";
 
 const idsFrom = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, index) => `${prefix}${index}`);
@@ -59,22 +59,39 @@ describe("startingXiIdsOf", () => {
   /**
    * Given a saved eleven naming a player who has left the pool
    * When the starting eleven is asked for before the backend has answered
-   * Then he is dropped and nobody takes his place.
+   * Then his slot is empty and nobody takes it: every later starter keeps the slot he was saved in.
    */
-  it("drops a saved player who is no longer in the pool", () => {
+  it("leaves the slot of a saved player who is no longer in the pool empty", () => {
     const saved = [...idsFrom("p", 5), "gone", ...idsFrom("q", 5)];
     const pool = poolOf([...idsFrom("p", 5), ...idsFrom("q", 5)]);
 
     expect(startingXiIdsOf(null, "4-4-2", saved, pool)).toEqual([
       ...idsFrom("p", 5),
+      EMPTY_XI_SLOT,
       ...idsFrom("q", 5),
+    ]);
+  });
+
+  /**
+   * Given a saved eleven of a keeper, a defender and a forward, the keeper gone from the pool
+   * When the starting eleven is asked for before the backend has answered
+   * Then the defender is still in the second slot and the forward in the third, with the keeper's
+   *      slot empty: nobody is shifted into goal.
+   */
+  it("keeps every later starter in his own slot when the keeper has left", () => {
+    const pool = poolOf(["defender", "forward"]);
+
+    expect(startingXiIdsOf(null, "4-4-2", ["keeper", "defender", "forward"], pool)).toEqual([
+      EMPTY_XI_SLOT,
+      "defender",
+      "forward",
     ]);
   });
 
   /**
    * Given a saved eleven that names one player twice
    * When the starting eleven is asked for before the backend has answered
-   * Then he is drawn once.
+   * Then he is drawn in his first slot only, and the second slot is empty.
    */
   it("draws a player once, though the saved eleven names him twice", () => {
     const pool = poolOf(idsFrom("p", 12));
@@ -82,6 +99,7 @@ describe("startingXiIdsOf", () => {
     expect(startingXiIdsOf(null, "4-4-2", ["p0", "p1", "p0", "p2"], pool)).toEqual([
       "p0",
       "p1",
+      EMPTY_XI_SLOT,
       "p2",
     ]);
   });

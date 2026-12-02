@@ -324,6 +324,13 @@ export function comparePlayersForSlot(
 }
 
 /**
+ * What stands in a starting-eleven slot nobody fills before the backend has answered (its saved
+ * starter has left the pool): no player id, so the slot draws empty and every later starter keeps
+ * the slot he was saved in.
+ */
+export const EMPTY_XI_SLOT = "";
+
+/**
  * Who starts, as a screen draws it. The backend's lineup is the eleven the match fields, so once it
  * has answered for this formation it is shown as it is. Until then the saved eleven stands in (the
  * players still in `pool`, in their saved order): nobody is picked to fill a slot here, because who
