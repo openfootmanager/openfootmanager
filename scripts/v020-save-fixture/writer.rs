@@ -56,8 +56,10 @@ mod write_v020_save_fixture {
                 league
                     .fixtures
                     .iter()
+                    // League matches: a preseason friendly is not the matchday the save must hold.
                     .filter(|fixture| {
                         fixture.status == domain::league::FixtureStatus::Completed
+                            && fixture.competition == domain::league::FixtureCompetition::League
                             && (fixture.home_team_id == club_id || fixture.away_team_id == club_id)
                     })
                     .cloned()
@@ -89,15 +91,13 @@ mod write_v020_save_fixture {
             "England".to_string(),
         );
         let (mut game, stats_state) = build_game_from_world_data(clock, manager, &startup, world);
+        // v0.2.0 has one league of every club, scheduled when the club is chosen.
         let club_id = game
-            .league
-            .as_ref()
-            .expect("a league")
-            .standings
+            .teams
             .iter()
-            .map(|entry| entry.team_id.clone())
+            .map(|team| team.id.clone())
             .min()
-            .expect("a club in the league");
+            .expect("a club");
 
         // As the game does it: select_team creates the save, playing on saves over it.
         let start_phase = start_phase_for_game(&game);
@@ -154,7 +154,10 @@ mod write_v020_save_fixture {
                 league
                     .fixtures
                     .iter()
-                    .filter(|fixture| fixture.status == domain::league::FixtureStatus::Completed)
+                    .filter(|fixture| {
+                        fixture.status == domain::league::FixtureStatus::Completed
+                            && fixture.competition == domain::league::FixtureCompetition::League
+                    })
                     .count()
             })
             .unwrap_or(0);
