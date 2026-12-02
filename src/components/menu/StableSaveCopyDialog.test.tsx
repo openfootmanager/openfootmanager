@@ -7,6 +7,8 @@ import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
 vi.mock("../../utils/backendI18n", () => ({
   resolveBackendError: (error: unknown) => `resolved:${String(error)}`,
+  // These tests name careers in plain text, which the real resolver returns unchanged.
+  saveDisplayName: (name: string) => name,
 }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },

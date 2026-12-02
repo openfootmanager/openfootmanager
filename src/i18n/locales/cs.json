@@ -3213,6 +3213,8 @@
         "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
         "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
+        "developmentBuild": "Tuto kariéru vytvořila vývojová verze hry a její uložená hra neodpovídá žádné verzi, kterou tato verze zná, takže ji nelze bezpečně zkopírovat. Zůstala na místě.",
+        "legacyFormat": "Tato uložená hra je v raném vývojovém formátu, který žádná vydaná verze nepoužívala, takže ji nelze zkopírovat. Zůstala na místě.",
         "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
         "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
