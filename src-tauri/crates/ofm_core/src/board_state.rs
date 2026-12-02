@@ -7,7 +7,7 @@
 //! later rules have the history from the day this code ships.
 
 use crate::game::Game;
-use domain::board::Stint;
+use domain::board::{BoardState, Stint};
 
 /// Adoption step 1: a career begun before stints existed gets one for every club that has a
 /// manager now. Steps are cumulative; each later one is a constant below this one and a branch
@@ -67,9 +67,22 @@ fn tag_career_entry(game: &mut Game, manager_id: &str, club_id: &str, stint_id: 
     }
 }
 
+/// When a stint opened for a manager already in post starts.
+#[derive(Clone, Copy)]
+enum StintStart {
+    /// On the day his open career entry at the club started (today when he has none).
+    CareerEntry,
+    /// Today.
+    Today,
+}
+
 /// Opens a stint for every club whose manager has none open, dated from that manager's open
 /// career entry (today when he has none). Returns whether it opened any.
 pub(crate) fn open_missing_stints(game: &mut Game) -> bool {
+    open_stints_for_managers_in_post(game, StintStart::CareerEntry)
+}
+
+fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let missing: Vec<(String, String, String)> = game
         .teams
@@ -85,9 +98,12 @@ pub(crate) fn open_missing_stints(game: &mut Game) -> bool {
             if has_open_stint {
                 return None;
             }
-            let started_on = manager
-                .current_stint(&team.id)
-                .map_or_else(|| today.clone(), |entry| entry.start_date.clone());
+            let started_on = match start {
+                StintStart::CareerEntry => manager
+                    .current_stint(&team.id)
+                    .map_or_else(|| today.clone(), |entry| entry.start_date.clone()),
+                StintStart::Today => today.clone(),
+            };
             Some((manager_id.to_string(), team.id.clone(), started_on))
         })
         .collect();
@@ -109,6 +125,22 @@ pub fn adopt(game: &mut Game) -> bool {
         changed = true;
     }
     changed
+}
+
+/// Starts the board afresh for a new career begun from a save. The old career's stints and
+/// forecasts are dropped; every career entry forgets the stint it named, because a fresh board
+/// hands the same ids out again; and each manager in post gets a stint from today, the new
+/// career's first day, since his career entry may date from later in the old career.
+pub fn restart(game: &mut Game) {
+    let records = std::iter::once(&mut game.manager).chain(game.managers.iter_mut());
+    for entry in records.flat_map(|manager| manager.career_history.iter_mut()) {
+        entry.stint_id = None;
+    }
+    game.board = BoardState {
+        adoption_version: CURRENT_ADOPTION_VERSION,
+        ..BoardState::default()
+    };
+    open_stints_for_managers_in_post(game, StintStart::Today);
 }
 
 /// Drops the stints that ended before `season` began, at the rollover that ends `season`: the
@@ -284,6 +316,72 @@ mod tests {
             .map(|entry| entry.start_date.clone())
             .unwrap();
         assert_eq!(stint_of(&game, &ai_id, "alpha").started_on, ai_entry_start);
+    }
+
+    /// The AI manager of `club_id`, with his open career entry there started on `started_on`.
+    fn ai_manager_at(game: &mut Game, club_id: &str, started_on: &str) -> String {
+        crate::ai_hiring::seed_ai_managers(game);
+        let ai_id = game.manager_of_club(club_id).map(|m| m.id.clone()).unwrap();
+        let entry = game
+            .managers
+            .iter_mut()
+            .find(|m| m.id == ai_id)
+            .and_then(|m| m.current_stint_mut(club_id))
+            .unwrap();
+        entry.start_date = started_on.into();
+        ai_id
+    }
+
+    /// Given a save whose AI manager took his club on 1 March 2027, and a new career from it
+    ///       whose clock was reset to 1 September 2026
+    /// When the board starts the new career
+    /// Then his stint starts on the new career's first day, never on a date still to come
+    #[test]
+    fn a_new_career_starts_every_stint_on_its_first_day() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let ai_id = ai_manager_at(&mut game, "alpha", "2027-03-01");
+
+        restart(&mut game);
+
+        assert_eq!(stint_of(&game, &ai_id, "alpha").started_on, "2026-09-01");
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
+    }
+
+    /// Given a save whose AI manager has a closed spell at another club naming stint 1, the id
+    ///       a fresh board hands out first
+    /// When the board starts a new career from it
+    /// Then the closed spell names no stint, and his open spell names the new board's stint
+    #[test]
+    fn a_new_career_forgets_the_stint_ids_of_the_old_one() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let ai_id = ai_manager_at(&mut game, "alpha", "2026-07-01");
+        let ai = game.managers.iter_mut().find(|m| m.id == ai_id).unwrap();
+        let mut closed =
+            ManagerCareerEntry::open("beta".into(), "beta".into(), "2025-07-01".into());
+        closed.end_date = Some("2026-05-30".into());
+        closed.stint_id = Some(1);
+        ai.career_history.insert(0, closed);
+        // Only the AI manager is in post, so the new board's first stint, id 1, is his.
+        game.manager.career_history.clear();
+        game.teams
+            .iter_mut()
+            .find(|t| t.id == "user")
+            .unwrap()
+            .manager_id = None;
+
+        restart(&mut game);
+
+        let ai = game.managers.iter().find(|m| m.id == ai_id).unwrap();
+        let closed = ai
+            .career_history
+            .iter()
+            .find(|e| e.team_id == "beta")
+            .unwrap();
+        assert_eq!(closed.stint_id, None);
+        assert_eq!(
+            ai.current_stint("alpha").unwrap().stint_id,
+            Some(stint_of(&game, &ai_id, "alpha").id)
+        );
     }
 
     /// Given a game that has been adopted

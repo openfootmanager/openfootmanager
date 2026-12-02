@@ -871,8 +871,7 @@ impl SaveManager {
 
         // The stints and forecasts are the old career's history: the new one starts from the
         // managers now in post, on the reset clock.
-        game.board = domain::board::BoardState::default();
-        ofm_core::board_state::adopt(&mut game);
+        ofm_core::board_state::restart(&mut game);
 
         // Clear league (will be regenerated)
         game.league = None;
