@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
 import type { PlayerRole } from "../../store/types";
 import { useTranslation } from "react-i18next";
-import { setPlayerRole, setSlotPosition } from "../../services/squadService";
+import { setPlayerRole } from "../../services/squadService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 
 import TacticsLineupSection from "./TacticsLineupSection";
@@ -56,6 +56,7 @@ export default function TacticsTab({
     canConfirmSwap,
     swapBlockedReason,
     handleFormationChange,
+    handleSlotPositionChange,
     handlePlayStyleChange,
     handleApplyTacticPreset,
     clearLineupSelection,
@@ -75,16 +76,6 @@ export default function TacticsTab({
       .then(onGameUpdate)
       .catch((error: unknown) => {
         console.error("Failed to set player role:", error);
-        onWriteError(error);
-      });
-  }
-
-  // A slot moved to another position of its line from the table: one write, refusal shown.
-  function changeSlotPosition(slotIndex: number, position: string) {
-    void setSlotPosition(slotIndex, position)
-      .then(onGameUpdate)
-      .catch((error: unknown) => {
-        console.error("Failed to set slot position:", error);
         onWriteError(error);
       });
   }
@@ -207,7 +198,7 @@ export default function TacticsTab({
           state={lineupState}
           playerRoles={effectiveRoles}
           onRoleChange={changePlayerRole}
-          onSlotPositionChange={changeSlotPosition}
+          onSlotPositionChange={handleSlotPositionChange}
           onSelectPlayer={onSelectPlayer}
         />
       </TacticsWorkbench>

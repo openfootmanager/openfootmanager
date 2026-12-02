@@ -225,6 +225,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     canConfirmSwap: selection.canConfirmSwap,
     swapBlockedReason: selection.swapBlockedReason,
     handleFormationChange: writes.handleFormationChange,
+    handleSlotPositionChange: writes.handleSlotPositionChange,
     handlePlayStyleChange: writes.handlePlayStyleChange,
     handleApplyTacticPreset: writes.handleApplyTacticPreset,
     handleAssignBestFit,
