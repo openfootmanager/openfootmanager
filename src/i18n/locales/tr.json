@@ -2155,7 +2155,9 @@
     "yourReportsDesc": "Gönderdiğin raporların referans kodları. Bir rapor hakkında soru sormak ya da silinmesini istemek için kodunu belirt.",
     "noReports": "Henüz hiç rapor göndermedin.",
     "reportOutcomeUnknown": "Sonuç bilinmiyor: ulaşmış olabilir. Tekrar göndermek iki kez ulaştırabilir.",
-    "reportIncludedSave": "Kayıt dosyası ekli"
+    "reportIncludedSave": "Kayıt dosyası ekli",
+    "onlineFeatures": "Çevrimiçi özellikler",
+    "onlineFeaturesDesc": "Hata raporlarını Openfoot Manager hub'ına göndermek için oyunun internete bağlanmasına izin ver. Bu kapalıyken oyun hiçbir bağlantı kurmaz. Açtığın bağlantılar yine tarayıcında açılır."
   },
   "preMatch": {
     "formationFit": "Diziliş Uyumu",
@@ -3303,7 +3305,10 @@
       "anotherClubsSquad": "Bu kadro başka bir kulübe ait.",
       "startingXiPlayerNotEligible": "Bu diziliştaki bir oyuncu kulübünde ilk 11'de yer alamaz.",
       "startingXiDuplicatePlayer": "Bir oyuncu bu dizilişte iki kez yer alıyor.",
-      "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular."
+      "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular.",
+      "online": {
+        "off": "Çevrimiçi özellikler kapalı. Bunu kullanmak için Ayarlar'dan aç."
+      }
     },
     "sender": {
       "boardOfDirectors": "Yönetim Kurulu",
@@ -4757,7 +4762,9 @@
     "referenceCodeSaved": "Ona yeniden Ayarlar → Yardım → Raporların bölümünden ulaşabilirsin.",
     "notRecorded": "Bu kod rapor listene eklenemedi. Lütfen bir yere not et.",
     "copyCodeFor": "{{code}} kodunu kopyala",
-    "codeCopied": "Kopyalandı"
+    "codeCopied": "Kopyalandı",
+    "onlineOff": "Çevrimiçi özellikler kapalı, bu yüzden oyun bu raporu kendisi gönderemez. Raporu bir dosyaya kaydet veya GitHub'da aç ya da buradan göndermek için çevrimiçi özellikleri aç.",
+    "turnOnline": "Bu raporu göndermek için çevrimiçi özellikleri aç"
   },
   "crashPrompt": {
     "title": "Oyun beklenmedik şekilde kapandı",

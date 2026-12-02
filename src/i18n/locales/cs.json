@@ -2155,7 +2155,9 @@
     "yourReportsDesc": "Referenční kódy hlášení, která jste odeslali. Uveďte kód, pokud se chcete na hlášení zeptat nebo ho nechat smazat.",
     "noReports": "Zatím jste neodeslali žádné hlášení.",
     "reportOutcomeUnknown": "Výsledek není znám: hlášení možná dorazilo. Opětovné odeslání ho může doručit dvakrát.",
-    "reportIncludedSave": "S uloženou hrou"
+    "reportIncludedSave": "S uloženou hrou",
+    "onlineFeatures": "Online funkce",
+    "onlineFeaturesDesc": "Povolte hře připojit se k internetu a posílat hlášení chyb do hubu Openfoot Manager. Dokud je to vypnuté, hra se nikam nepřipojuje. Odkazy, které otevřete, se dál otevírají v prohlížeči."
   },
   "preMatch": {
     "formationFit": "Vhodnost rozestavení",
@@ -3303,7 +3305,10 @@
       "anotherClubsSquad": "Tento kádr patří jinému klubu.",
       "startingXiPlayerNotEligible": "Hráč v této sestavě nemůže nastoupit v základu tvého klubu.",
       "startingXiDuplicatePlayer": "Jeden hráč je v této sestavě dvakrát.",
-      "startingXiWrongSize": "Základní sestava musí mít přesně jedenáct hráčů, nebo všechny způsobilé hráče, pokud jich klub má méně."
+      "startingXiWrongSize": "Základní sestava musí mít přesně jedenáct hráčů, nebo všechny způsobilé hráče, pokud jich klub má méně.",
+      "online": {
+        "off": "Online funkce jsou vypnuté. Zapněte je v Nastavení, abyste to mohli použít."
+      }
     },
     "sender": {
       "boardOfDirectors": "Představenstvo",
@@ -4757,7 +4762,9 @@
     "referenceCodeSaved": "Najdete ho znovu v Nastavení → Nápověda → Vaše hlášení.",
     "notRecorded": "Tento kód se nepodařilo přidat do seznamu vašich hlášení. Zapište si ho, prosím.",
     "copyCodeFor": "Kopírovat kód {{code}}",
-    "codeCopied": "Zkopírováno"
+    "codeCopied": "Zkopírováno",
+    "onlineOff": "Online funkce jsou vypnuté, takže hra toto hlášení sama odeslat nemůže. Uložte ho do souboru nebo ho otevřete na GitHubu, případně zapněte online funkce a odešlete ho odsud.",
+    "turnOnline": "Zapnout online funkce pro odeslání tohoto hlášení"
   },
   "crashPrompt": {
     "title": "Hra se neočekávaně ukončila",

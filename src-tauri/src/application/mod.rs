@@ -2,6 +2,7 @@ pub(crate) mod auto_save;
 pub(crate) mod career;
 pub mod live_match;
 pub mod live_session;
+pub(crate) mod online;
 pub mod press_conference;
 pub mod saving;
 pub mod team_talk;

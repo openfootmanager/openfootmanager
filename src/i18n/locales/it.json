@@ -2174,7 +2174,9 @@
     "yourReportsDesc": "I codici di riferimento delle segnalazioni che hai inviato. Indicane uno per chiedere di una segnalazione o farla cancellare.",
     "noReports": "Non hai ancora inviato nessuna segnalazione.",
     "reportOutcomeUnknown": "Esito sconosciuto: potrebbe essere arrivato. Reinviarlo potrebbe consegnarlo due volte.",
-    "reportIncludedSave": "Con salvataggio"
+    "reportIncludedSave": "Con salvataggio",
+    "onlineFeatures": "Funzioni online",
+    "onlineFeaturesDesc": "Consenti al gioco di connettersi a Internet per inviare segnalazioni di bug all'hub di Openfoot Manager. Finché è disattivato, il gioco non stabilisce alcuna connessione. I link che apri vanno comunque al tuo browser."
   },
   "preMatch": {
     "formationFit": "Adattamento alla formazione",
@@ -3303,7 +3305,10 @@
       "anotherClubsSquad": "Quella rosa appartiene a un altro club.",
       "startingXiPlayerNotEligible": "Un giocatore di questa formazione non può essere titolare nel tuo club.",
       "startingXiDuplicatePlayer": "Un giocatore compare due volte in questa formazione.",
-      "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno."
+      "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno.",
+      "online": {
+        "off": "Le funzioni online sono disattivate. Attivale nelle Impostazioni per usare questa funzione."
+      }
     },
     "sender": {
       "boardOfDirectors": "Consiglio di amministrazione",
@@ -4757,7 +4762,9 @@
     "referenceCodeSaved": "Puoi ritrovarlo in Impostazioni → Aiuto → Le tue segnalazioni.",
     "notRecorded": "Non è stato possibile aggiungere questo codice al tuo elenco di segnalazioni. Annotalo, per favore.",
     "copyCodeFor": "Copia il codice {{code}}",
-    "codeCopied": "Copiato"
+    "codeCopied": "Copiato",
+    "onlineOff": "Le funzioni online sono disattivate, quindi il gioco non può inviare questa segnalazione da solo. Salvala in un file o aprila su GitHub, oppure attiva le funzioni online per inviarla da qui.",
+    "turnOnline": "Attiva le funzioni online per inviare questa segnalazione"
   },
   "crashPrompt": {
     "title": "Il gioco si è chiuso inaspettatamente",

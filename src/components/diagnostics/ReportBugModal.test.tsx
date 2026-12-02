@@ -44,6 +44,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { useGameStore } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import { ReportBugModal } from "./ReportBugModal";
 
 const DIAGNOSTICS = {
@@ -565,6 +566,10 @@ describe("ReportBugModal", () => {
 
 describe("ReportBugModal with a server to send to", () => {
   beforeEach(() => {
+    // Sending from the game needs online features on (#583); the offline dialog has its own file.
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, online_features: true },
+    });
     discardPreparedReport.mockReset().mockResolvedValue(undefined);
     collectDiagnostics.mockReset().mockResolvedValue(DIAGNOSTICS);
     reportUploadAvailable.mockReset().mockResolvedValue(true);
