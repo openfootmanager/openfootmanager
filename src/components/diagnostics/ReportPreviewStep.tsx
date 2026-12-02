@@ -1,8 +1,9 @@
 import { AlertTriangle, FileText, Package } from "lucide-react";
-import type { ChangeEvent } from "react";
+import { type ChangeEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { DiagnosticsReport, UploadFailureKind } from "../../services/reportService";
+import { Button } from "../ui";
 import { CheckboxRow } from "./CheckboxRow";
 import { PreviewRow } from "./PreviewRow";
 import { describeBuild, describeMachine, formatBytes } from "./ReportBugModal.helpers";
@@ -16,6 +17,11 @@ interface ReportPreviewStepProps {
   onIncludeSaveChange: (checked: boolean) => void;
   busy: boolean;
   canUpload: boolean;
+  /** Online features are off: the report can be saved or opened on GitHub, not sent from here. */
+  onlineOff?: boolean;
+  onTurnOnlineOn?: () => void;
+  /** The player just turned online features on here: the consent box takes the focus when it appears. */
+  focusConsentOnArrival?: boolean;
   consent: boolean;
   canConsent: boolean;
   onConsentChange: (checked: boolean) => void;
@@ -33,6 +39,9 @@ export function ReportPreviewStep({
   onIncludeSaveChange,
   busy,
   canUpload,
+  onlineOff = false,
+  onTurnOnlineOn,
+  focusConsentOnArrival = false,
   consent,
   canConsent,
   onConsentChange,
@@ -41,6 +50,10 @@ export function ReportPreviewStep({
   failureDetail,
 }: ReportPreviewStepProps) {
   const { t, i18n } = useTranslation();
+  const consentRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (canUpload && focusConsentOnArrival) consentRow.current?.querySelector("input")?.focus();
+  }, [canUpload, focusConsentOnArrival]);
   const saveSize =
     canAttachSave && diagnostics !== null && diagnostics.save_bytes !== null ? (
       <span className="text-[11px] font-mono text-gray-600 dark:text-gray-400 shrink-0">
@@ -95,8 +108,17 @@ export function ReportPreviewStep({
         trailing={saveSize}
       />
 
+      {onlineOff && (
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-sunken p-3">
+          <p className="text-caption text-fg-muted">{t("reportBug.onlineOff")}</p>
+          <Button variant="outline" onClick={onTurnOnlineOn} disabled={busy}>
+            {t("reportBug.turnOnline")}
+          </Button>
+        </div>
+      )}
+
       {canUpload && (
-        <>
+        <div ref={consentRow} className="flex flex-col gap-2">
           <div className="h-px bg-gray-200 dark:bg-navy-600 my-1.5" />
           <CheckboxRow
             id="report-consent"
@@ -108,7 +130,7 @@ export function ReportPreviewStep({
               onConsentChange(event.target.checked)
             }
           />
-        </>
+        </div>
       )}
 
       <p className="text-[11px] text-gray-600 dark:text-gray-400 mt-2">

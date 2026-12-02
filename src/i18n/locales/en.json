@@ -2155,7 +2155,9 @@
     "yourReportsDesc": "Reference codes for the reports you have sent. Quote one to ask about a report or have it deleted.",
     "noReports": "You have not sent any reports yet.",
     "reportOutcomeUnknown": "Outcome unknown: it may have arrived. Sending it again may deliver it twice.",
-    "reportIncludedSave": "Save attached"
+    "reportIncludedSave": "Save attached",
+    "onlineFeatures": "Online features",
+    "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser."
   },
   "preMatch": {
     "formationFit": "Formation Fit",
@@ -3303,7 +3305,10 @@
       "anotherClubsSquad": "That squad belongs to another club.",
       "startingXiPlayerNotEligible": "A player in this lineup is not eligible to start for your club.",
       "startingXiDuplicatePlayer": "A player appears twice in this lineup.",
-      "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer."
+      "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
+      "online": {
+        "off": "Online features are off. Turn them on in Settings to use this."
+      }
     },
     "sender": {
       "boardOfDirectors": "Board of Directors",
@@ -4757,7 +4762,9 @@
     "referenceCodeSaved": "You can find it again under Settings → Help → Your reports.",
     "notRecorded": "This code could not be added to your list of reports. Please write it down.",
     "copyCodeFor": "Copy code {{code}}",
-    "codeCopied": "Copied"
+    "codeCopied": "Copied",
+    "onlineOff": "Online features are off, so the game can't send this report itself. Save it to a file or open it on GitHub, or turn online features on to send it from here.",
+    "turnOnline": "Turn on online features to send this report"
   },
   "crashPrompt": {
     "title": "The game closed unexpectedly",

@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   sidebar_collapsed: false,
   skip_shootout_picker: false,
   list_view: "table",
+  online_features: false,
 } as const;
 
 const SUPPORTED_CURRENCIES = [

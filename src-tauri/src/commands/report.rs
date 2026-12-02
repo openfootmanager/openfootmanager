@@ -11,6 +11,7 @@ use std::sync::Arc;
 use ofm_core::state::StateManager;
 use tauri::{Manager, State};
 
+use crate::application::online::{ensure_online, OnlinePermit};
 use crate::crash;
 use crate::report::bundle::{self, BundleInputs, BundleSummary};
 use crate::report::history::{self, SubmittedReport};
@@ -438,12 +439,15 @@ fn hub_endpoint() -> Option<HubEndpoint> {
 /// Read when the dialog opens, as the contract asks: the config carries the kill switch, which is
 /// flipped without a release. Offline, disabled and unusable all mean "no".
 #[tauri::command]
-pub async fn report_upload_available() -> bool {
-    let Some(endpoint) = hub_endpoint() else {
-        return false;
-    };
+pub async fn report_upload_available(app_handle: tauri::AppHandle) -> bool {
+    let online = ensure_online(crate::commands::settings::online_features_enabled(
+        &app_handle,
+    ));
     tauri::async_runtime::spawn_blocking(move || {
-        hub::fetch_config(UreqTransport::shared(), &endpoint).is_ok()
+        let still_online = || crate::commands::settings::online_features_enabled(&app_handle);
+        upload_available(online, hub_endpoint(), |permit, endpoint| {
+            hub::fetch_config(&UreqTransport::gated(permit, &still_online), endpoint).is_ok()
+        })
     })
     .await
     .unwrap_or(false)
@@ -458,14 +462,32 @@ pub struct UploadReceipt {
     pub recorded: bool,
 }
 
+/// What an upload needs before anything is built: online features on, the player's consent, and
+/// an endpoint. The permit is what lets the upload reach the network at all.
 fn upload_preconditions(
+    online: Result<OnlinePermit, String>,
     consent: bool,
     endpoint: Option<HubEndpoint>,
-) -> Result<HubEndpoint, UploadFailure> {
+) -> Result<(OnlinePermit, HubEndpoint), UploadFailure> {
+    let permit = online.map_err(|key| UploadFailure::key(&key))?;
     if !consent {
         return Err(UploadFailure::key(hub::UPLOAD_CONSENT_REQUIRED));
     }
-    endpoint.ok_or_else(|| UploadFailure::key(hub::UPLOAD_NOT_CONFIGURED))
+    let endpoint = endpoint.ok_or_else(|| UploadFailure::key(hub::UPLOAD_NOT_CONFIGURED))?;
+    Ok((permit, endpoint))
+}
+
+/// Whether OFMHub takes reports right now. With online features off it is "no" without asking:
+/// the config fetch is a network call like any other.
+fn upload_available(
+    online: Result<OnlinePermit, String>,
+    endpoint: Option<HubEndpoint>,
+    fetch_config: impl FnOnce(&OnlinePermit, &HubEndpoint) -> bool,
+) -> bool {
+    match (online, endpoint) {
+        (Ok(permit), Some(endpoint)) => fetch_config(&permit, &endpoint),
+        _ => false,
+    }
 }
 
 /// The export's errors, reworded for the upload where they would mislead.
@@ -609,6 +631,7 @@ fn build_report(
 
 fn upload_report(
     session: &UploadSession,
+    permit: &OnlinePermit,
     endpoint: &HubEndpoint,
     request: UploadRequest,
 ) -> Result<UploadReceipt, UploadFailure> {
@@ -636,8 +659,10 @@ fn upload_report(
         .app_data_dir()
         .ok()
         .map(|dir| history::reports_file_in(&dir));
+    // Re-read before each request: the player may turn online features off while this runs.
+    let still_online = || crate::commands::settings::online_features_enabled(&session.app_handle);
     let outcome = send_and_record(
-        UreqTransport::shared(),
+        &UreqTransport::gated(permit, &still_online),
         endpoint,
         &parts,
         request.include_save,
@@ -671,7 +696,10 @@ pub async fn upload_report_bundle(
     request: UploadRequest,
 ) -> Result<UploadReceipt, UploadFailure> {
     refuse_webview_paths(&request)?;
-    let endpoint = upload_preconditions(request.consent, hub_endpoint())?;
+    let online = ensure_online(crate::commands::settings::online_features_enabled(
+        &app_handle,
+    ));
+    let (permit, endpoint) = upload_preconditions(online, request.consent, hub_endpoint())?;
     let session = UploadSession {
         app_handle,
         state: state.inner().clone(),
@@ -680,12 +708,14 @@ pub async fn upload_report_bundle(
         crash_on_previous_run: previous_crash.0.is_some(),
         prepared: prepared.inner().clone(),
     };
-    tauri::async_runtime::spawn_blocking(move || upload_report(&session, &endpoint, request))
-        .await
-        .map_err(|error| {
-            log::error!("[report] the upload task did not run: {error}");
-            UploadFailure::key(hub::UPLOAD_PREPARE_FAILED)
-        })?
+    tauri::async_runtime::spawn_blocking(move || {
+        upload_report(&session, &permit, &endpoint, request)
+    })
+    .await
+    .map_err(|error| {
+        log::error!("[report] the upload task did not run: {error}");
+        UploadFailure::key(hub::UPLOAD_PREPARE_FAILED)
+    })?
 }
 
 #[tauri::command]
@@ -771,6 +801,8 @@ mod tests {
         assert_eq!(json["build_date"], "20261130");
         assert_eq!(json["display_version"], "0.3.0-nightly.20261130+abc1234");
     }
+    use crate::application::online::ONLINE_OFF_ERROR;
+    use crate::report::http::GatedTransport;
     use chrono::{TimeZone, Utc};
     use db::save_manager::SaveManager;
     use domain::manager::Manager;
@@ -844,13 +876,100 @@ mod tests {
         UploadFailure::key(key)
     }
 
+    /// The hub as the player changes their mind: online features go off while the config is
+    /// being fetched, when `turns_offline_on_get` is set.
+    struct HubWhileThePlayerChooses<'a> {
+        hub: CannedHub,
+        gets: std::cell::Cell<usize>,
+        online: &'a std::cell::Cell<bool>,
+        turns_offline_on_get: bool,
+    }
+
+    impl Transport for HubWhileThePlayerChooses<'_> {
+        fn get(&self, url: &str) -> Result<hub::HubResponse, hub::TransportFailure> {
+            self.gets.set(self.gets.get() + 1);
+            if self.turns_offline_on_get {
+                self.online.set(false);
+            }
+            self.hub.get(url)
+        }
+
+        fn post_multipart(
+            &self,
+            url: &str,
+            game_version: &str,
+            content_type: &str,
+            body: Vec<u8>,
+        ) -> Result<hub::HubResponse, hub::TransportFailure> {
+            self.hub
+                .post_multipart(url, game_version, content_type, body)
+        }
+    }
+
+    /// Given an upload under way, its config already being fetched
+    /// When the player turns online features off before the report is posted
+    /// Then nothing is posted, nothing is recorded, and the upload ends with the offline key.
+    #[test]
+    fn an_upload_stops_when_online_features_go_off_before_it_is_sent() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let reports = history::reports_file_in(dir.path());
+        let online = std::cell::Cell::new(true);
+        let hub = HubWhileThePlayerChooses {
+            hub: CannedHub::answering(201, r#"{"reference":"OFM-7K2QX9DM"}"#),
+            gets: std::cell::Cell::new(0),
+            online: &online,
+            turns_offline_on_get: true,
+        };
+        let permit = ensure_online(true).expect("a permit while on");
+        let still_online = || online.get();
+
+        let outcome = send_and_record(
+            &GatedTransport::over(&hub, &permit, &still_online),
+            &test_endpoint(),
+            &small_parts(dir.path()),
+            true,
+            Some(&reports),
+            "2026-12-02T12:00:00+00:00".to_owned(),
+            "build-1",
+        );
+
+        assert_eq!(outcome, Err(key(ONLINE_OFF_ERROR)));
+        assert_eq!(hub.hub.posts.get(), 0, "the report was posted");
+        assert!(history::load(&reports).is_empty());
+    }
+
+    /// Given a permit taken while online features were on
+    /// When the player has turned them off before the config is fetched
+    /// Then the config is never asked for, and the answer is the offline key.
+    #[test]
+    fn the_config_is_not_fetched_once_online_features_went_off() {
+        let online = std::cell::Cell::new(true);
+        let hub = HubWhileThePlayerChooses {
+            hub: CannedHub::answering(201, "{}"),
+            gets: std::cell::Cell::new(0),
+            online: &online,
+            turns_offline_on_get: false,
+        };
+        let permit = ensure_online(true).expect("a permit while on");
+        online.set(false);
+        let still_online = || online.get();
+
+        let fetched = hub::fetch_config(
+            &GatedTransport::over(&hub, &permit, &still_online),
+            &test_endpoint(),
+        );
+
+        assert_eq!(fetched.map(|_| ()), Err(key(ONLINE_OFF_ERROR)));
+        assert_eq!(hub.gets.get(), 0, "the config was asked for");
+    }
+
     /// Given a player who has not ticked the consent box,
     /// when an upload is requested — even with an endpoint configured,
     /// then it is refused before anything is built or sent.
     #[test]
     fn an_upload_without_consent_is_refused() {
         assert_eq!(
-            upload_preconditions(false, Some(test_endpoint())),
+            upload_preconditions(ensure_online(true), false, Some(test_endpoint())).map(|_| ()),
             Err(key(hub::UPLOAD_CONSENT_REQUIRED))
         );
     }
@@ -861,13 +980,59 @@ mod tests {
     #[test]
     fn an_upload_with_no_endpoint_is_refused() {
         assert_eq!(
-            upload_preconditions(true, None),
+            upload_preconditions(ensure_online(true), true, None).map(|_| ()),
             Err(key(hub::UPLOAD_NOT_CONFIGURED))
         );
         assert_eq!(
-            upload_preconditions(true, Some(test_endpoint())),
+            upload_preconditions(ensure_online(true), true, Some(test_endpoint()))
+                .map(|(_, endpoint)| endpoint),
             Ok(test_endpoint())
         );
+    }
+
+    /// Given a player who has not turned online features on, who ticked consent and has an
+    /// endpoint
+    /// When an upload is requested
+    /// Then it is refused as offline before anything is built or sent.
+    #[test]
+    fn an_upload_with_online_features_off_is_refused() {
+        assert_eq!(
+            upload_preconditions(ensure_online(false), true, Some(test_endpoint())).map(|_| ()),
+            Err(key(ONLINE_OFF_ERROR))
+        );
+    }
+
+    /// Given online features off
+    /// When the report dialog asks whether OFMHub takes reports
+    /// Then the answer is no, and the hub's config is never fetched.
+    #[test]
+    fn the_report_config_is_not_fetched_while_offline() {
+        let fetched = std::cell::Cell::new(false);
+
+        let available = upload_available(ensure_online(false), Some(test_endpoint()), |_, _| {
+            fetched.set(true);
+            true
+        });
+
+        assert!(!available);
+        assert!(!fetched.get());
+    }
+
+    /// Given online features on
+    /// When the report dialog asks whether OFMHub takes reports
+    /// Then the hub's config is fetched and its answer used.
+    #[test]
+    fn the_report_config_is_fetched_once_online() {
+        assert!(upload_available(
+            ensure_online(true),
+            Some(test_endpoint()),
+            |_, _| true
+        ));
+        assert!(!upload_available(
+            ensure_online(true),
+            Some(test_endpoint()),
+            |_, _| false
+        ));
     }
 
     /// Given a bundle that could not be written for an upload,
