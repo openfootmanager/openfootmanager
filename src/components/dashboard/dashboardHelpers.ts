@@ -228,7 +228,9 @@ export function getDashboardAlerts(
     }
   }
 
-  if (hasMatchToday && savedStartingXi.length > 0 && healthyXiCount < 11) {
+  // As for the incomplete-eleven warning above: judged on the backend's eleven, never on the saved
+  // players alone.
+  if (lineup && hasMatchToday && savedStartingXi.length > 0 && healthyXiCount < 11) {
     alerts.push({
       id: "matchxi",
       text: t("dashboard.alerts.matchTodayStartingXi"),

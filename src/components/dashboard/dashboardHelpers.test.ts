@@ -449,6 +449,30 @@ describe("dashboardHelpers", (): void => {
   });
 
   /**
+   * Given the same ten fit players in the saved eleven and a loaded lineup that tops it up with the
+   *       injured eleventh, and a match today
+   * When the dashboard alerts are built
+   * Then the match-day warning about the starting eleven is raised too.
+   */
+  it("warns on match day when the side that plays is not fully fit", (): void => {
+    const fit = Array.from({ length: 10 }, (_, n) => createPlayer({ id: `f${n}`, condition: 90 }));
+    const hurt = createPlayer({
+      id: "hurt",
+      condition: 90,
+      injury: { name: "Hamstring", days_remaining: 5 },
+    });
+    const gameState = createGameState({
+      teams: [createTeam({ starting_xi_ids: fit.map((player) => player.id) })],
+      players: [...fit, hurt],
+    });
+    const lineup = lineupOf([...fit.map((player) => player.id), "hurt"]);
+
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, null, null, lineup);
+
+    expect(alerts.map((alert) => alert.id)).toContain("matchxi");
+  });
+
+  /**
    * Given a squad with exhausted players on the injured list, for which the backend counts five
    *       exhausted (below 40) but only one critical (below 25)
    * When the dashboard alerts are built

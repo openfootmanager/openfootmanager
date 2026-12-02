@@ -165,7 +165,9 @@ describe("PlayerProfileActionsMenu", () => {
 
   it("shows contract, market and squad actions for the manager's own player", () => {
     const player = buildPlayer();
-    const props = baseProps(player, buildGameState([player]));
+    const game = buildGameState([player]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = [player.id];
+    const props = baseProps(player, game);
 
     render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
     openMenu();
@@ -175,7 +177,7 @@ describe("PlayerProfileActionsMenu", () => {
     expect(screen.getByText("playerProfile.terminateContract")).toBeInTheDocument();
     expect(screen.getByText("squad.addToTransferList")).toBeInTheDocument();
     expect(screen.getByText("squad.addToLoanList")).toBeInTheDocument();
-    // sole available player is auto-slotted into the XI
+    // the saved eleven names him, so he is in it
     expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
   });
 
