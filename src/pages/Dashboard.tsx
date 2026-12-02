@@ -117,7 +117,8 @@ export default function Dashboard({
   } = useGameStore();
   const { t } = useTranslation();
   // The club's slots as the backend has them, shared with every other screen that asks.
-  const clubLineup = useClubLineup(gameState).lineup;
+  const clubLineupAnswer = useClubLineup(gameState);
+  const clubLineup = clubLineupAnswer.lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -536,6 +537,7 @@ export default function Dashboard({
     currentFinanceVerdict,
     squadFitness,
     clubLineup,
+    clubLineupAnswer.failed,
   );
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]

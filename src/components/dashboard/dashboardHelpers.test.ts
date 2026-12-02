@@ -600,41 +600,116 @@ describe("dashboardHelpers", (): void => {
     expect(alerts.map((alert) => alert.id)).toContain("finance_crisis");
   });
 
+  /** Eleven healthy players, and a team whose saved eleven names only the first eight. */
+  const partialSavedEleven = () => {
+    const positions = [
+      "Goalkeeper",
+      "Defender",
+      "Defender",
+      "Defender",
+      "Defender",
+      "Midfielder",
+      "Midfielder",
+      "Midfielder",
+      "Midfielder",
+      "Forward",
+      "Forward",
+    ];
+    const roster = positions.map((position, index) =>
+      createPlayer({ id: `p${index + 1}`, position, natural_position: position }),
+    );
+    const team = createTeam({ starting_xi_ids: roster.slice(0, 8).map((player) => player.id) });
+    return { roster, gameState: createGameState({ teams: [team], players: roster }) };
+  };
+
   /**
    * Given a healthy squad of eleven and a saved eleven of only eight, with the backend's lineup
-   *       not answered yet
+   *       still pending (neither answered nor failed), and a match today
    * When the alerts are built
-   * Then the eleven is not called incomplete: before the lineup answers only the saved eight are
-   *      drawn, so a short count is not a short eleven. Nobody is picked here to make it eleven.
+   * Then the saved eleven is judged, as it was before the lineup was asked for: the incomplete-eleven
+   *      and match-day warnings are raised, and nothing says the lineup could not be checked.
    */
-  it("does not warn about an incomplete Starting XI when a healthy roster can normalize a partial saved lineup", (): void => {
-    const roster = [
-      createPlayer({ id: "p1", position: "Goalkeeper", natural_position: "Goalkeeper" }),
-      createPlayer({ id: "p2", position: "Defender", natural_position: "Defender" }),
-      createPlayer({ id: "p3", position: "Defender", natural_position: "Defender" }),
-      createPlayer({ id: "p4", position: "Defender", natural_position: "Defender" }),
-      createPlayer({ id: "p5", position: "Defender", natural_position: "Defender" }),
-      createPlayer({ id: "p6", position: "Midfielder", natural_position: "Midfielder" }),
-      createPlayer({ id: "p7", position: "Midfielder", natural_position: "Midfielder" }),
-      createPlayer({ id: "p8", position: "Midfielder", natural_position: "Midfielder" }),
-      createPlayer({ id: "p9", position: "Midfielder", natural_position: "Midfielder" }),
-      createPlayer({ id: "p10", position: "Forward", natural_position: "Forward" }),
-      createPlayer({ id: "p11", position: "Forward", natural_position: "Forward" }),
-    ];
-    const team = createTeam({
-      starting_xi_ids: ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"],
-    });
-    const gameState = createGameState({
-      teams: [team],
-      players: roster,
-    });
+  it("judges the saved eleven while the backend's lineup is pending", (): void => {
+    const { gameState } = partialSavedEleven();
 
     const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert);
     const alertIds = alerts.map((alert) => alert.id);
 
+    expect(alertIds).toContain("xi");
+    expect(alertIds).toContain("matchxi");
+    expect(alertIds).not.toContain("lineup_unavailable");
+  });
+
+  /**
+   * Given the same partial saved eleven, and the request for the backend's lineup has failed
+   * When the alerts are built on a match day
+   * Then the dashboard says the lineup could not be checked, and raises neither eleven warning
+   *      (nothing is judged on a count it knows is not the side that plays).
+   */
+  it("says the lineup could not be checked when the request has failed", (): void => {
+    const { gameState } = partialSavedEleven();
+
+    const alerts = getDashboardAlerts(
+      gameState,
+      true,
+      translateDashboardAlert,
+      null,
+      null,
+      null,
+      true,
+    );
+    const alertIds = alerts.map((alert) => alert.id);
+
+    expect(alertIds).toContain("lineup_unavailable");
     expect(alertIds).not.toContain("xi");
     expect(alertIds).not.toContain("matchxi");
-    expect(alertIds).not.toContain("injured_xi");
+  });
+
+  /**
+   * Given a saved eleven that names an injured starter, and the request for the lineup has failed
+   * When the alerts are built
+   * Then the injured-starter warning is still raised: it reads the saved eleven, not the lineup.
+   */
+  it("keeps the injured-starter warning when the lineup request has failed", (): void => {
+    const hurt = createPlayer({ id: "hurt", injury: { name: "Hamstring", days_remaining: 5 } });
+    const gameState = createGameState({
+      teams: [createTeam({ starting_xi_ids: ["hurt"] })],
+      players: [hurt],
+    });
+
+    const alerts = getDashboardAlerts(
+      gameState,
+      false,
+      translateDashboardAlert,
+      null,
+      null,
+      null,
+      true,
+    );
+
+    expect(alerts.map((alert) => alert.id)).toContain("injured_xi");
+  });
+
+  /**
+   * Given a failed attempt the loader has since recovered from (the lineup has answered)
+   * When the alerts are built
+   * Then nothing says the lineup could not be checked: the answer replaces the warning.
+   */
+  it("drops the could-not-check alert once the lineup has answered", (): void => {
+    const { roster, gameState } = partialSavedEleven();
+    const lineup = lineupOf(roster.map((player) => player.id));
+
+    const alerts = getDashboardAlerts(
+      gameState,
+      false,
+      translateDashboardAlert,
+      null,
+      null,
+      lineup,
+      true,
+    );
+
+    expect(alerts.map((alert) => alert.id)).not.toContain("lineup_unavailable");
   });
 
   /**
