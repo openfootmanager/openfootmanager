@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::league::{
     CompetitionRules, CompetitionScope, CompetitionState, CompetitionType, GroupState,
     KnockoutRoundState, StandingEntry,
@@ -8,44 +9,38 @@ use rusqlite::{Connection, params};
 const GAME_PERSISTENCE_LOAD_ERROR: &str = "be.error.gamePersistence.loadFailed";
 const GAME_PERSISTENCE_WRITE_ERROR: &str = "be.error.gamePersistence.writeFailed";
 
+stored_enum!(CompetitionType {
+    League => "League",
+    Cup => "Cup",
+    ContinentalClub => "ContinentalClub",
+    InternationalClub => "InternationalClub",
+    InternationalNation => "InternationalNation",
+    FriendlyCup => "FriendlyCup",
+});
+
+stored_enum!(CompetitionScope {
+    Domestic => "Domestic",
+    Regional => "Regional",
+    Continental => "Continental",
+    International => "International",
+});
+
 fn competition_type_to_string(kind: &CompetitionType) -> &'static str {
-    match kind {
-        CompetitionType::League => "League",
-        CompetitionType::Cup => "Cup",
-        CompetitionType::ContinentalClub => "ContinentalClub",
-        CompetitionType::InternationalClub => "InternationalClub",
-        CompetitionType::InternationalNation => "InternationalNation",
-        CompetitionType::FriendlyCup => "FriendlyCup",
-    }
+    kind.stored()
 }
 
 fn competition_scope_to_string(scope: &CompetitionScope) -> &'static str {
-    match scope {
-        CompetitionScope::Domestic => "Domestic",
-        CompetitionScope::Regional => "Regional",
-        CompetitionScope::Continental => "Continental",
-        CompetitionScope::International => "International",
-    }
+    scope.stored()
 }
 
+/// A name no variant has loads as a league.
 fn parse_competition_type(value: &str) -> CompetitionType {
-    match value {
-        "Cup" => CompetitionType::Cup,
-        "ContinentalClub" => CompetitionType::ContinentalClub,
-        "InternationalClub" => CompetitionType::InternationalClub,
-        "InternationalNation" => CompetitionType::InternationalNation,
-        "FriendlyCup" => CompetitionType::FriendlyCup,
-        _ => CompetitionType::League,
-    }
+    CompetitionType::from_stored(value).unwrap_or(CompetitionType::League)
 }
 
+/// A name no variant has loads as a domestic competition.
 fn parse_competition_scope(value: &str) -> CompetitionScope {
-    match value {
-        "Regional" => CompetitionScope::Regional,
-        "Continental" => CompetitionScope::Continental,
-        "International" => CompetitionScope::International,
-        _ => CompetitionScope::Domestic,
-    }
+    CompetitionScope::from_stored(value).unwrap_or(CompetitionScope::Domestic)
 }
 
 pub fn replace_competitions(
@@ -233,6 +228,21 @@ pub(crate) fn needs_calendar_backfill(conn: &Connection) -> Result<bool, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_competition_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(
+            parse_competition_type("NoSuchType"),
+            CompetitionType::League
+        );
+        assert_eq!(
+            parse_competition_scope("NoSuchScope"),
+            CompetitionScope::Domestic
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::league::League;
 
