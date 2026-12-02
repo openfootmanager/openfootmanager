@@ -121,6 +121,297 @@ fn prune_old_snapshots(db_path: &Path, keep: usize) {
     }
 }
 
+/// The ordered upgrade and repair stages a loaded save runs before it is returned.
+///
+/// The order is load-bearing; each stage carries its own comment, and the ordering constraints
+/// that span stages are stated where the later stage depends on the earlier one.
+fn apply_load_upgrades(
+    db: &GameDatabase,
+    game: &mut Game,
+    save_id: &str,
+    meta: Option<&meta_repo::GameMeta>,
+    save_format_version: u32,
+) -> Result<bool, String> {
+    let mut needs_resave =
+        crate::repositories::competition_repo::needs_calendar_backfill(db.conn())?;
+    needs_resave |= apply_save_format_upgrades(game, save_id, save_format_version);
+    needs_resave |= backfill_lost_sent_ledger(db, game, save_id, meta, save_format_version);
+    needs_resave |= repair_legacy_roster_and_managers(game);
+    needs_resave |= upgrade_identities_and_finances(db, game, save_format_version)?;
+    needs_resave |= backfill_derived_player_facts(game, save_id);
+    needs_resave |= repair_academies_and_calendar(game, save_id);
+    announce_set_aside_cells(db, game);
+    if league_repo::needs_cleanup(
+        db.conn(),
+        game.league.as_ref().map(|league| league.id.as_str()),
+    )? {
+        needs_resave = true;
+    }
+    Ok(needs_resave)
+}
+
+/// Seed what a save written under an older format needs, and flag the resave that restamps it.
+fn apply_save_format_upgrades(game: &mut Game, save_id: &str, save_format_version: u32) -> bool {
+    if save_format_version >= meta_repo::CURRENT_SAVE_FORMAT_VERSION {
+        return false;
+    }
+    info!(
+        "[save_manager] upgrading save {} from format {} to {}",
+        save_id,
+        save_format_version,
+        meta_repo::CURRENT_SAVE_FORMAT_VERSION
+    );
+    if save_format_version < 4 {
+        let seeded = ofm_core::transfers::seed_opening_ai_loan_market(game);
+        info!(
+            "[save_manager] seeded {} opening AI loan listings for save {}",
+            seeded, save_id
+        );
+    }
+    if save_format_version < 5 {
+        // Adopt the inbox of a save written before the sent-ledger, or
+        // the first advance re-announces everything still in it. Gated on
+        // the format version rather than on the ledger being empty: a
+        // career started from an existing save legitimately has an empty
+        // ledger and a populated \`world_history\`, and seeding that would
+        // suppress every World Cup the *previous* career had seen.
+        ofm_core::inbox::seed_ledger_from_save(game);
+    }
+    if save_format_version < 7 {
+        // A save from before games had a seed. Derived from the save's own
+        // id rather than drawn, so the same old save is the same game
+        // every time it is opened; the resave below keeps it from then on.
+        game.seed = ofm_core::seed::seed_for_unseeded_save(save_id);
+    }
+    if save_format_version < 8 {
+        // A career already in progress keeps the World Cup draws it was promised; only
+        // a new game is drawn from its seed.
+        game.legacy_world_cup_draw = true;
+    }
+    true
+}
+
+/// Rebuild a sent-ledger that had a value and lost it, before any repair sends a message.
+fn backfill_lost_sent_ledger(
+    db: &GameDatabase,
+    game: &mut Game,
+    save_id: &str,
+    meta: Option<&meta_repo::GameMeta>,
+    save_format_version: u32,
+) -> bool {
+    // A save that had a sent-ledger and lost it (its cell did not read: \`read_game\` loaded it
+    // empty and kept the cell). Left empty, the next advance would announce again everything it
+    // held, so it is rebuilt from the inbox, and saved now so later loads read the rebuilt one.
+    // A pre-v5 save was seeded above. Before the repairs below, which may send messages and
+    // are deduped by this ledger.
+    let ledger_lost = save_format_version >= 5
+        && meta.is_some_and(|meta| {
+            crate::json_column::try_read::<std::collections::BTreeSet<String>>(
+                db.conn(),
+                crate::json_column::Cell::new("game_meta", "singleton", "emitted_events_json"),
+                &meta.emitted_events_json,
+            )
+            .is_none()
+        });
+    if !ledger_lost {
+        return false;
+    }
+    log::warn!(
+        "[save_manager] the sent-ledger of save {save_id} did not read; rebuilt from its mail"
+    );
+    ofm_core::inbox::rebuild_lost_ledger(game);
+    true
+}
+
+/// Retirees used to stay on the roster flagged retired (saves below format 9), and managers were
+/// seeded later than some saves; archive and seed both so the roster and dugouts are complete.
+fn repair_legacy_roster_and_managers(game: &mut Game) -> bool {
+    let mut needs_resave = false;
+    // Whatever the format version, one found on the roster is archived, so the roster only ever
+    // holds people who play; the resave deletes the old active rows.
+    if ofm_core::retirees::archive_legacy_retirees(game) > 0 {
+        needs_resave = true;
+    }
+    let manager_count_before = game.managers.len();
+    let assigned_manager_count_before = game
+        .teams
+        .iter()
+        .filter(|team| team.manager_id.is_some())
+        .count();
+
+    ofm_core::ai_hiring::seed_ai_managers(game);
+    if game.managers.len() != manager_count_before
+        || game
+            .teams
+            .iter()
+            .filter(|team| team.manager_id.is_some())
+            .count()
+            != assigned_manager_count_before
+    {
+        needs_resave = true;
+    }
+
+    needs_resave |= canonicalize_game_starting_xi_ids(game);
+    needs_resave
+}
+
+/// Backfill the identity and finance facts a save written before them cannot carry.
+fn upgrade_identities_and_finances(
+    db: &GameDatabase,
+    game: &mut Game,
+    save_format_version: u32,
+) -> Result<bool, String> {
+    let mut needs_resave = false;
+
+    let missing_weak_foot = db.needs_weak_foot_backfill()?;
+    let identity_changed = if missing_weak_foot {
+        player_identity::backfill_game_player_weak_feet(game)
+    } else {
+        player_identity::upgrade_loaded_player_identities(game)
+    };
+    if identity_changed || missing_weak_foot {
+        needs_resave = true;
+    }
+
+    if ofm_core::football_identity::upgrade_game_football_identities(game) {
+        needs_resave = true;
+    }
+
+    if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game.teams) {
+        needs_resave = true;
+    }
+
+    if ofm_core::finances::backfill_opening_balances(game) {
+        needs_resave = true;
+    }
+
+    if ofm_core::generator::backfill_zero_staff_wages(game) {
+        needs_resave = true;
+    }
+
+    if save_format_version < 6 && ofm_core::finances::apply_weekly_unit_runway_floor(game) {
+        needs_resave = true;
+    }
+
+    Ok(needs_resave)
+}
+
+/// Backfill OVR/potential and re-judge the wonderkid tag on the game clock's date.
+fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
+    let mut needs_resave = false;
+
+    // Backfill OVR/potential for players from older saves that don't have them yet.
+    // Ages are reckoned on the game clock's date.
+    let today = game.clock.current_date.date_naive();
+    let backfill_count = game.players.iter().filter(|p| p.ovr == 0).count();
+    if backfill_count > 0 {
+        for player in game.players.iter_mut() {
+            if player.ovr == 0 {
+                refresh_player_derived(player, today);
+            }
+        }
+        info!(
+            "[save_manager] backfilled OVR/potential for {} players in save {}",
+            backfill_count, save_id
+        );
+        needs_resave = true;
+    }
+
+    // The wonderkid tag is a rule, not a stored fact: apply the current rule to every player,
+    // so a save written under an older one is judged by this one.
+    let retagged = game
+        .players
+        .iter_mut()
+        .map(|player| reconcile_wonderkid_trait(player, today))
+        .filter(|changed| *changed)
+        .count();
+    if retagged > 0 {
+        info!(
+            "[save_manager] re-judged the wonderkid tag for {} players in save {}",
+            retagged, save_id
+        );
+        needs_resave = true;
+    }
+
+    needs_resave
+}
+
+/// Repair the academies, rollover day and squads, then the fixtures that repair leaves stranded.
+fn repair_academies_and_calendar(game: &mut Game, save_id: &str) -> bool {
+    let mut needs_resave = false;
+
+    if generator::repair_opening_youth_academies(game) {
+        info!(
+            "[save_manager] backfilled opening youth academy players for save {}",
+            save_id
+        );
+        needs_resave = true;
+    }
+
+    // A save from before the rollover day was kept would call every scout report current until
+    // its next season end; the day comes from its last league season instead. Once: the day is
+    // then saved.
+    if ofm_core::end_of_season::backfill_last_season_rollover(game) {
+        info!("[save_manager] backfilled the last season rollover day for save {save_id}");
+        needs_resave = true;
+    }
+
+    // A save written before the squad floor was enforced can open with
+    // clubs already short of it. Before the stranded-fixture repair below:
+    // that one scores fixtures from the squads, so it reads them repaired.
+    if ofm_core::squad_floor::repair_squads_on_load(game) {
+        info!("[save_manager] brought short squads up to the floor in save {save_id}");
+        needs_resave = true;
+    }
+
+    // LAST of the data backfills, and that ordering is load-bearing. The repair resolves a
+    // stranded fixture from club strength, which is the average stored \`ovr\` of the best XI — so
+    // running it before the OVR backfill above scores a pre-OVR save's clubs at zero, and the
+    // resave makes those results permanent. Every rating the scoreline reads must already be
+    // there, the youth academies included.
+    //
+    // Unconditional, not gated on the save format: "no fixture stays Scheduled in the past" is
+    // an invariant, not a one-time migration, so this also heals a future regression of the
+    // class #608 was. Idempotent, so a load that finds nothing does not resave.
+    let repaired_fixtures = ofm_core::catchup::repair_stranded_fixtures(game);
+    if repaired_fixtures > 0 {
+        info!(
+            "[save_manager] repaired {} fixture(s) left scheduled in the past for save {}",
+            repaired_fixtures, save_id
+        );
+        needs_resave = true;
+    }
+
+    // After the stranded fixtures are resolved, so that what remains unplayed is the calendar
+    // from here on. Matches inside the rest window, or on an international window, move to the
+    // earliest legal day; each is recorded as postponed and the user is told once. Idempotent.
+    let repaired_calendar = ofm_core::calendar_repair::repair_loaded_calendar(game);
+    if repaired_calendar > 0 {
+        info!(
+            "[save_manager] moved {} clashing fixture(s) for save {}",
+            repaired_calendar, save_id
+        );
+        needs_resave = true;
+    }
+
+    needs_resave
+}
+
+/// Tell the player once about data the loader had to set aside, after every repair has run.
+fn announce_set_aside_cells(db: &GameDatabase, game: &mut Game) {
+    // After the rebuild of a lost sent-ledger above, the version seeding and every repair, so
+    // the notice is judged against the finished ledger. (Sent before the rebuild, it would be
+    // deduped the same way, since the rebuild adopts the inbox the notice is in; after is
+    // simply the order that needs no such argument.) Not a reason to resave: the next save
+    // keeps the notice, and a load that is never saved tells the player again, since they
+    // never kept it.
+    let kept_cells = crate::json_column::unreadable_cells(db.conn()).unwrap_or_else(|error| {
+        log::warn!("[save_manager] could not count the save's set-aside cells: {error}");
+        Vec::new()
+    });
+    ofm_core::save_notice::announce_set_aside_data(game, kept_cells.len());
+}
+
 impl SaveManager {
     /// Initialize the SaveManager without blocking startup on a missing save index.
     pub fn init(saves_dir: &Path) -> Result<Self, String> {
@@ -521,236 +812,14 @@ impl SaveManager {
         let db = GameDatabase::open_save(&db_path).map_err(|error| error.i18n_key())?;
         let mut game = GamePersistenceReader::read_game(&db)
             .map_err(|_| crate::save_load_error::SaveLoadError::MissingData.i18n_key())?;
-        let mut needs_resave =
-            crate::repositories::competition_repo::needs_calendar_backfill(db.conn())?;
 
         // Save-format gate: reject saves from a newer build whose format this
         // build can't understand, and flag older saves so the migrations below
         // are restamped at the current format on resave.
         let meta = meta_repo::load_meta(db.conn())?;
         let save_format_version = readable_save_format(meta.as_ref())?;
-        if save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION {
-            info!(
-                "[save_manager] upgrading save {} from format {} to {}",
-                save_id,
-                save_format_version,
-                meta_repo::CURRENT_SAVE_FORMAT_VERSION
-            );
-            if save_format_version < 4 {
-                let seeded = ofm_core::transfers::seed_opening_ai_loan_market(&mut game);
-                info!(
-                    "[save_manager] seeded {} opening AI loan listings for save {}",
-                    seeded, save_id
-                );
-            }
-            if save_format_version < 5 {
-                // Adopt the inbox of a save written before the sent-ledger, or
-                // the first advance re-announces everything still in it. Gated on
-                // the format version rather than on the ledger being empty: a
-                // career started from an existing save legitimately has an empty
-                // ledger and a populated `world_history`, and seeding that would
-                // suppress every World Cup the *previous* career had seen.
-                ofm_core::inbox::seed_ledger_from_save(&mut game);
-            }
-            if save_format_version < 7 {
-                // A save from before games had a seed. Derived from the save's own
-                // id rather than drawn, so the same old save is the same game
-                // every time it is opened; the resave below keeps it from then on.
-                game.seed = ofm_core::seed::seed_for_unseeded_save(save_id);
-            }
-            if save_format_version < 8 {
-                // A career already in progress keeps the World Cup draws it was promised; only
-                // a new game is drawn from its seed.
-                game.legacy_world_cup_draw = true;
-            }
-            needs_resave = true;
-        }
-        // A save that had a sent-ledger and lost it (its cell did not read: `read_game` loaded it
-        // empty and kept the cell). Left empty, the next advance would announce again everything it
-        // held, so it is rebuilt from the inbox, and saved now so later loads read the rebuilt one.
-        // A pre-v5 save was seeded above. Before the repairs below, which may send messages and
-        // are deduped by this ledger.
-        let ledger_lost = save_format_version >= 5
-            && meta.as_ref().is_some_and(|meta| {
-                crate::json_column::try_read::<std::collections::BTreeSet<String>>(
-                    db.conn(),
-                    crate::json_column::Cell::new("game_meta", "singleton", "emitted_events_json"),
-                    &meta.emitted_events_json,
-                )
-                .is_none()
-            });
-        if ledger_lost {
-            log::warn!(
-                "[save_manager] the sent-ledger of save {save_id} did not read; rebuilt from its mail"
-            );
-            ofm_core::inbox::rebuild_lost_ledger(&mut game);
-            needs_resave = true;
-        }
-        // Retirees used to stay on the roster flagged retired (saves below format 9). Whatever the
-        // version, one found there is archived, so the roster only ever holds people who play;
-        // the resave deletes the old active rows.
-        if ofm_core::retirees::archive_legacy_retirees(&mut game) > 0 {
-            needs_resave = true;
-        }
-        let manager_count_before = game.managers.len();
-        let assigned_manager_count_before = game
-            .teams
-            .iter()
-            .filter(|team| team.manager_id.is_some())
-            .count();
-
-        ofm_core::ai_hiring::seed_ai_managers(&mut game);
-        if game.managers.len() != manager_count_before
-            || game
-                .teams
-                .iter()
-                .filter(|team| team.manager_id.is_some())
-                .count()
-                != assigned_manager_count_before
-        {
-            needs_resave = true;
-        }
-
-        if canonicalize_game_starting_xi_ids(&mut game) {
-            needs_resave = true;
-        }
-
-        let missing_weak_foot = db.needs_weak_foot_backfill()?;
-        let identity_changed = if missing_weak_foot {
-            player_identity::backfill_game_player_weak_feet(&mut game)
-        } else {
-            player_identity::upgrade_loaded_player_identities(&mut game)
-        };
-        if identity_changed || missing_weak_foot {
-            needs_resave = true;
-        }
-
-        if ofm_core::football_identity::upgrade_game_football_identities(&mut game) {
-            needs_resave = true;
-        }
-
-        if ofm_core::player_rating::drop_unplayable_slot_moves(&mut game.teams) {
-            needs_resave = true;
-        }
-
-        if ofm_core::finances::backfill_opening_balances(&mut game) {
-            needs_resave = true;
-        }
-
-        if ofm_core::generator::backfill_zero_staff_wages(&mut game) {
-            needs_resave = true;
-        }
-
-        if save_format_version < 6 && ofm_core::finances::apply_weekly_unit_runway_floor(&mut game)
-        {
-            needs_resave = true;
-        }
-
-        // Backfill OVR/potential for players from older saves that don't have them yet.
-        // Ages are reckoned on the game clock's date.
-        let today = game.clock.current_date.date_naive();
-        let backfill_count = game.players.iter().filter(|p| p.ovr == 0).count();
-        if backfill_count > 0 {
-            for player in game.players.iter_mut() {
-                if player.ovr == 0 {
-                    refresh_player_derived(player, today);
-                }
-            }
-            info!(
-                "[save_manager] backfilled OVR/potential for {} players in save {}",
-                backfill_count, save_id
-            );
-            needs_resave = true;
-        }
-
-        // The wonderkid tag is a rule, not a stored fact: apply the current rule to every player,
-        // so a save written under an older one is judged by this one.
-        let retagged = game
-            .players
-            .iter_mut()
-            .map(|player| reconcile_wonderkid_trait(player, today))
-            .filter(|changed| *changed)
-            .count();
-        if retagged > 0 {
-            info!(
-                "[save_manager] re-judged the wonderkid tag for {} players in save {}",
-                retagged, save_id
-            );
-            needs_resave = true;
-        }
-
-        if generator::repair_opening_youth_academies(&mut game) {
-            info!(
-                "[save_manager] backfilled opening youth academy players for save {}",
-                save_id
-            );
-            needs_resave = true;
-        }
-
-        // A save from before the rollover day was kept would call every scout report current until
-        // its next season end; the day comes from its last league season instead. Once: the day is
-        // then saved.
-        if ofm_core::end_of_season::backfill_last_season_rollover(&mut game) {
-            info!("[save_manager] backfilled the last season rollover day for save {save_id}");
-            needs_resave = true;
-        }
-
-        // A save written before the squad floor was enforced can open with
-        // clubs already short of it. Before the stranded-fixture repair below:
-        // that one scores fixtures from the squads, so it reads them repaired.
-        if ofm_core::squad_floor::repair_squads_on_load(&mut game) {
-            info!("[save_manager] brought short squads up to the floor in save {save_id}");
-            needs_resave = true;
-        }
-
-        // LAST of the data backfills, and that ordering is load-bearing. The repair resolves a
-        // stranded fixture from club strength, which is the average stored `ovr` of the best XI — so
-        // running it before the OVR backfill above scores a pre-OVR save's clubs at zero, and the
-        // resave makes those results permanent. Every rating the scoreline reads must already be
-        // there, the youth academies included.
-        //
-        // Unconditional, not gated on the save format: "no fixture stays Scheduled in the past" is
-        // an invariant, not a one-time migration, so this also heals a future regression of the
-        // class #608 was. Idempotent, so a load that finds nothing does not resave.
-        let repaired_fixtures = ofm_core::catchup::repair_stranded_fixtures(&mut game);
-        if repaired_fixtures > 0 {
-            info!(
-                "[save_manager] repaired {} fixture(s) left scheduled in the past for save {}",
-                repaired_fixtures, save_id
-            );
-            needs_resave = true;
-        }
-
-        // After the stranded fixtures are resolved, so that what remains unplayed is the calendar
-        // from here on. Matches inside the rest window, or on an international window, move to the
-        // earliest legal day; each is recorded as postponed and the user is told once. Idempotent.
-        let repaired_calendar = ofm_core::calendar_repair::repair_loaded_calendar(&mut game);
-        if repaired_calendar > 0 {
-            info!(
-                "[save_manager] moved {} clashing fixture(s) for save {}",
-                repaired_calendar, save_id
-            );
-            needs_resave = true;
-        }
-
-        // After the rebuild of a lost sent-ledger above, the version seeding and every repair, so
-        // the notice is judged against the finished ledger. (Sent before the rebuild, it would be
-        // deduped the same way, since the rebuild adopts the inbox the notice is in; after is
-        // simply the order that needs no such argument.) Not a reason to resave: the next save
-        // keeps the notice, and a load that is never saved tells the player again, since they
-        // never kept it.
-        let kept_cells = crate::json_column::unreadable_cells(db.conn()).unwrap_or_else(|error| {
-            log::warn!("[save_manager] could not count the save's set-aside cells: {error}");
-            Vec::new()
-        });
-        ofm_core::save_notice::announce_set_aside_data(&mut game, kept_cells.len());
-
-        if league_repo::needs_cleanup(
-            db.conn(),
-            game.league.as_ref().map(|league| league.id.as_str()),
-        )? {
-            needs_resave = true;
-        }
+        let needs_resave =
+            apply_load_upgrades(&db, &mut game, save_id, meta.as_ref(), save_format_version)?;
 
         drop(db);
 
