@@ -1926,6 +1926,33 @@ fn build_round_summary_picks_biggest_overall_gap_upset() {
     assert!(upset.strength_gap > 0.0);
 }
 
+/// Given the round where Leaders FC (rated 90) lost 0-1 to Underdogs FC (rated 50), with every
+///       Leaders FC player exhausted (condition 20) after the match
+/// When the round summary is built
+/// Then the result is still the upset of the round, Leaders FC the favourite: who was stronger is
+///      a judgement of the squads (Club OVR), and tired legs do not make the better squad the
+///      underdog
+#[test]
+fn a_tired_favourite_beaten_by_a_weaker_squad_is_still_an_upset() {
+    let mut game = make_round_summary_game();
+    for player in game
+        .players
+        .iter_mut()
+        .filter(|player| player.team_id.as_deref() == Some("team1"))
+    {
+        player.condition = 20;
+    }
+
+    let summary =
+        turn::build_round_summary(&game, &round_context(7)).expect("expected round summary");
+
+    let upset = summary
+        .notable_upset
+        .expect("the tired favourite's defeat is an upset");
+    assert_eq!(upset.fixture_id, "fix1");
+    assert_eq!(upset.favorite_team_id, "team1");
+}
+
 #[test]
 fn build_round_summary_detects_a_penalty_decided_upset() {
     let mut game = make_round_summary_game();

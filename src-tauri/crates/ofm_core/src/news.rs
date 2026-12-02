@@ -293,8 +293,7 @@ pub struct PreviewDivision<'a> {
     pub phase: Option<&'a str>,
 }
 
-/// A club in the race a preview describes, with its strength under the game's one rule
-/// (`catchup::club_strength`: the side it would field).
+/// A club in the race a preview describes, with its Club OVR at full strength (`club_rating`).
 pub struct PreviewClub {
     pub name: String,
     pub strength: f64,
