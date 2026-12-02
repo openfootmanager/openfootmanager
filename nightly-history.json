@@ -1,7 +1,185 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T13:49:36.329Z",
+  "updatedAt": "2026-12-02T12:04:56.058Z",
   "builds": [
+    {
+      "schemaVersion": 1,
+      "product": "Openfoot Manager",
+      "repository": "openfootmanager/openfootmanager",
+      "tag": "nightly-20261202-b8f6848",
+      "version": "0.3.0-nightly.20261202+b8f6848",
+      "commit": "b8f6848d83ed036b2da11f8a35422165ac038672",
+      "prerelease": true,
+      "publishedAt": "2026-12-02T12:04:17Z",
+      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261202+b8f6848",
+      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261202-b8f6848",
+      "assets": [
+        {
+          "id": 822043215,
+          "name": "Openfoot.Manager.Nightly_0.3.0_aarch64.AppImage",
+          "label": "Openfoot Manager Nightly_0.3.0_aarch64.AppImage",
+          "size": 90040840,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_aarch64.AppImage",
+          "sha256": "6af23e3289b605b019d38951e11996db1450439927f6fac9731e7e0023c7cd55",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 822043091,
+          "name": "Openfoot.Manager.Nightly_0.3.0_arm64.deb",
+          "label": "Openfoot Manager Nightly_0.3.0_arm64.deb",
+          "size": 14596182,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_arm64.deb",
+          "sha256": "9bffacf3b49b0e2bc72b58d40b4396531270e5315c98c746d3223b9ec973f8c1",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 822043175,
+          "name": "Openfoot.Manager.Nightly-0.3.0-1.aarch64.rpm",
+          "label": "Openfoot Manager Nightly-0.3.0-1.aarch64.rpm",
+          "size": 14600116,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly-0.3.0-1.aarch64.rpm",
+          "sha256": "3f16117dc69c62b0900e90e31cc3155fc6df6f9be5cbccacfac94803b5d3ed57",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 822034127,
+          "name": "Openfoot.Manager.Nightly_0.3.0_amd64.AppImage",
+          "label": "Openfoot Manager Nightly_0.3.0_amd64.AppImage",
+          "size": 92596728,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_amd64.AppImage",
+          "sha256": "035e6b6150b3b254369792b263d4017aa5ce0a5d0937b89d013c8b35d8cbc569",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 822033998,
+          "name": "Openfoot.Manager.Nightly_0.3.0_amd64.deb",
+          "label": "Openfoot Manager Nightly_0.3.0_amd64.deb",
+          "size": 15223842,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_amd64.deb",
+          "sha256": "f23cbf3468b3cf9fb2b383fac2e10b0f3de74aee64503e0b77392febf88e3a98",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 822034071,
+          "name": "Openfoot.Manager.Nightly-0.3.0-1.x86_64.rpm",
+          "label": "Openfoot Manager Nightly-0.3.0-1.x86_64.rpm",
+          "size": 15223259,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly-0.3.0-1.x86_64.rpm",
+          "sha256": "d2e6b5dd65e9d0736d3367f3c38e01f58781d16aade5da0fe4a0bf7e4a1ca0c1",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 822056840,
+          "name": "Openfoot.Manager.Nightly_0.3.0_aarch64.dmg",
+          "label": "Openfoot Manager Nightly_0.3.0_aarch64.dmg",
+          "size": 13311599,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_aarch64.dmg",
+          "sha256": "7889c01d11793653d0b3e2a4cdffb859c2a0dd860431088a3ec7022633049c08",
+          "platform": "macos",
+          "arch": "arm64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 822060337,
+          "name": "Openfoot.Manager.Nightly_0.3.0_x64.dmg",
+          "label": "Openfoot Manager Nightly_0.3.0_x64.dmg",
+          "size": 14574070,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_x64.dmg",
+          "sha256": "a10bc7e09cf3df98ece6c22f1a851332e96686eed8a87a76568e2cf92cf3bbc7",
+          "platform": "macos",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 822061515,
+          "name": "Openfoot.Manager.Nightly_0.3.0_x64_en-US.msi",
+          "label": "Openfoot Manager Nightly_0.3.0_x64_en-US.msi",
+          "size": 14204928,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_x64_en-US.msi",
+          "sha256": "ec858ae7059e88fce87eccf6c518c4a3217070be403af5900605f6ce756b5f2a",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".msi"
+        },
+        {
+          "id": 822061610,
+          "name": "Openfoot.Manager.Nightly_0.3.0_x64-setup.exe",
+          "label": "Openfoot Manager Nightly_0.3.0_x64-setup.exe",
+          "size": 10691165,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/Openfoot.Manager.Nightly_0.3.0_x64-setup.exe",
+          "sha256": "053a37defc96ceda9ec186fb4240758c018350a24bee53f492f2f4609c750d37",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".exe"
+        }
+      ],
+      "previousTag": "nightly-20261201-e128a84",
+      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261201-e128a84...nightly-20261202-b8f6848",
+      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261202-b8f6848/nightly-checksums.txt",
+      "commitCount": 7,
+      "commits": [
+        {
+          "sha": "d739c15c2",
+          "subject": "test(saves): a Settings copy reports a too-new save as not copied, and explains a copy that failed"
+        },
+        {
+          "sha": "184c73db5",
+          "subject": "fix(ui): a repeat copy from Settings lists careers already here apart from the ones copied"
+        },
+        {
+          "sha": "1f84995db",
+          "subject": "test(saves): a Settings copy records no answer, and lists careers already here apart"
+        },
+        {
+          "sha": "fd8c45f5e",
+          "subject": "feat(ui): Settings offers the stable-save copy again on the nightly"
+        },
+        {
+          "sha": "02f8322f6",
+          "subject": "test(ui): Settings offers the stable-save copy again on the nightly"
+        },
+        {
+          "sha": "638c78bff",
+          "subject": "feat(saves): Settings offers the stable-save copy again on the nightly"
+        },
+        {
+          "sha": "3776afd8f",
+          "subject": "test(saves): Settings offers the stable-save copy again on the nightly"
+        }
+      ]
+    },
     {
       "schemaVersion": 1,
       "product": "Openfoot Manager",
@@ -6684,292 +6862,6 @@
         {
           "sha": "caa331797",
           "subject": "style(profile): the dialogs, banners, scout button and stat tile use the role tokens"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "product": "Openfoot Manager",
-      "repository": "openfootmanager/openfootmanager",
-      "tag": "nightly-20261111-9ffc527",
-      "version": "0.3.0-nightly.20261111+9ffc527",
-      "commit": "9ffc52796d84a99b1f3c1ebcc136d8956763fcfb",
-      "prerelease": true,
-      "publishedAt": "2026-11-11T06:38:20Z",
-      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261111+9ffc527",
-      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261111-9ffc527",
-      "assets": [
-        {
-          "id": 734419810,
-          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
-          "size": 89774600,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "sha256": "7c7ea6330d4d019df8b40b918aeb33eb9c99eef60911f0040032b78efbcad2e9",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 734419668,
-          "name": "Openfoot.Manager_0.3.0_arm64.deb",
-          "label": "Openfoot Manager_0.3.0_arm64.deb",
-          "size": 14279762,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_arm64.deb",
-          "sha256": "32c65950ad1f6066a2ff6b2d5d0ab9296e9c482d3e23e2789657e86882913030",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 734419764,
-          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
-          "size": 14281323,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "sha256": "ab9fa7a3d9a9cb3209d412d705e7e308dd474e4ecb51e28d036384ab38a342ef",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 734418103,
-          "name": "Openfoot.Manager_0.3.0_amd64.AppImage",
-          "label": "Openfoot Manager_0.3.0_amd64.AppImage",
-          "size": 92322296,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_amd64.AppImage",
-          "sha256": "31cc1151237ade609e3b6f8ccde8bce3d7222cef955856d4daad9442f4f388f8",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 734417995,
-          "name": "Openfoot.Manager_0.3.0_amd64.deb",
-          "label": "Openfoot Manager_0.3.0_amd64.deb",
-          "size": 14891460,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_amd64.deb",
-          "sha256": "4c7ae644aa4bb6d7160baa3613cec8a3dbb0bc0a2b83043afeae72882a2e32a4",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 734418055,
-          "name": "Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.x86_64.rpm",
-          "size": 14892380,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "sha256": "28f60cf8a72b3c1b2fc093b4b03f49fdae2fe4ee323a5738690111f83a92a0b4",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 734426533,
-          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
-          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
-          "size": 13107014,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_aarch64.dmg",
-          "sha256": "66f36e52877c59fa1fd4870b817e5890b4d86cd186d401ebc674f7b42db72bf8",
-          "platform": "macos",
-          "arch": "arm64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 734438370,
-          "name": "Openfoot.Manager_0.3.0_x64.dmg",
-          "label": "Openfoot Manager_0.3.0_x64.dmg",
-          "size": 14319354,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_x64.dmg",
-          "sha256": "7db50c29b97c698696df2bd81fe5d3d5fdf97a640587a9dfe54b63cfcd573c43",
-          "platform": "macos",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 734441860,
-          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
-          "size": 13967360,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "sha256": "463298acf382e2243181987987e7ef8aeaca69153c5ca2f055347d83925e6575",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".msi"
-        },
-        {
-          "id": 734441908,
-          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
-          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
-          "size": 10515880,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/Openfoot.Manager_0.3.0_x64-setup.exe",
-          "sha256": "c1bdc8a23f52914fa50cd7dffad8fa3819a4e03c950b548ba8878191073115c4",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".exe"
-        }
-      ],
-      "previousTag": "nightly-20261111-0d7e3bc",
-      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261111-0d7e3bc...nightly-20261111-9ffc527",
-      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-9ffc527/nightly-checksums.txt",
-      "commitCount": 34,
-      "commits": [
-        {
-          "sha": "a5a6a1eaa",
-          "subject": "refactor(profile): the tabs take the date and the dialogs the teams, not the whole game (#1366)"
-        },
-        {
-          "sha": "34097953e",
-          "subject": "test(world-editor): the old-project reopen test waits for the home's rows; a pending retry with no recents still says the library failed"
-        },
-        {
-          "sha": "f93adf7e9",
-          "subject": "test(profile): the role-change characterization checks the chosen role"
-        },
-        {
-          "sha": "0e4d324a6",
-          "subject": "fix(transfers): keep buyer counteroffers within their exact ceiling"
-        },
-        {
-          "sha": "a9f5429db",
-          "subject": "refactor(profile): split the PlayerProfile shell into hooks and tab composition (#1366)"
-        },
-        {
-          "sha": "7e8bf0fe1",
-          "subject": "refactor(contracts): keep missing renewal terms explicit"
-        },
-        {
-          "sha": "fbfc8867f",
-          "subject": "test(profile): characterize the role change and the free-agent dialog before splitting the shell (#1366)"
-        },
-        {
-          "sha": "72f0348f2",
-          "subject": "test(transfers): accept counters within non-multiple reserved budgets"
-        },
-        {
-          "sha": "51ba64b28",
-          "subject": "fix(contracts): require renewals to extend the current deal"
-        },
-        {
-          "sha": "92c271fc9",
-          "subject": "fix(world-editor): a pending retry keeps the recent projects listed; an unreadable library is not called empty"
-        },
-        {
-          "sha": "df40c46c4",
-          "subject": "test(contracts): cover legacy dates and stalled renewal batches"
-        },
-        {
-          "sha": "986329397",
-          "subject": "test(contracts): refuse renewals that do not extend the deal"
-        },
-        {
-          "sha": "07e686118",
-          "subject": "fix(finances): refresh reserved fees after career updates"
-        },
-        {
-          "sha": "dd21056f9",
-          "subject": "test(finances): refresh commitments after slim career updates"
-        },
-        {
-          "sha": "fd2855938",
-          "subject": "fix(transfers): explain missed-window cancellations to both clubs"
-        },
-        {
-          "sha": "18c88ce22",
-          "subject": "refactor(transfers): separate market and loan purchase stages"
-        },
-        {
-          "sha": "5fa3d6233",
-          "subject": "refactor(finances): split views and faithful test fixtures"
-        },
-        {
-          "sha": "00680bf17",
-          "subject": "test(contracts): correct renewal scenario comments"
-        },
-        {
-          "sha": "f5f714cf1",
-          "subject": "test(transfers): require missed-window cancellation notices"
-        },
-        {
-          "sha": "cf9243904",
-          "subject": "fix(world-editor): the home's table keeps its way in in view: Clubs folds too, and the layout check sees a table that scrolls"
-        },
-        {
-          "sha": "13fc71049",
-          "subject": "fix(finances): remove unused overview formatting import"
-        },
-        {
-          "sha": "ad7bae1ce",
-          "subject": "test(contracts): document signing and persistence scenarios"
-        },
-        {
-          "sha": "c553e7d48",
-          "subject": "fix(transfers): keep agreed fees out of available budget"
-        },
-        {
-          "sha": "4b3105d36",
-          "subject": "fix(contracts): end new player contracts on 30 June"
-        },
-        {
-          "sha": "d41196f60",
-          "subject": "fix(world-editor): the world's name is never squeezed to a letter a line; Kind folds with the details"
-        },
-        {
-          "sha": "74e925514",
-          "subject": "test(contracts): require new contracts to end on 30 June"
-        },
-        {
-          "sha": "ee4a63fe3",
-          "subject": "test(transfers): cover budget committed by agreed deals"
-        },
-        {
-          "sha": "cf5e2f1eb",
-          "subject": "fix(world-editor): the way back out stays in the window; only the examples scroll"
-        },
-        {
-          "sha": "e54a2312c",
-          "subject": "feat(world-editor): the library's failure keeps the recent projects openable; a headless harness page for the home"
-        },
-        {
-          "sha": "4dfe91f01",
-          "subject": "test(world-editor): the unreadable reason test mocks the backend resolver and asserts its line"
-        },
-        {
-          "sha": "4d2775172",
-          "subject": "test(world-editor): an unreadable project's reason is a visible line under its folder"
-        },
-        {
-          "sha": "14899e6a2",
-          "subject": "test(world-editor): the home test's i18n mock carries initReactI18next, which the backend resolver imports"
-        },
-        {
-          "sha": "18c62b05f",
-          "subject": "fix(world-editor): the library's reasons are visible, the sidebar scrolls itself, and the old home's strings are gone"
-        },
-        {
-          "sha": "3a80f8336",
-          "subject": "feat(world-editor): the home is a sidebar and a library of your worlds"
         }
       ]
     }
