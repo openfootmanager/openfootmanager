@@ -444,8 +444,9 @@ pub async fn report_upload_available(app_handle: tauri::AppHandle) -> bool {
         &app_handle,
     ));
     tauri::async_runtime::spawn_blocking(move || {
+        let still_online = || crate::commands::settings::online_features_enabled(&app_handle);
         upload_available(online, hub_endpoint(), |permit, endpoint| {
-            hub::fetch_config(UreqTransport::shared(permit), endpoint).is_ok()
+            hub::fetch_config(&UreqTransport::gated(permit, &still_online), endpoint).is_ok()
         })
     })
     .await
@@ -658,8 +659,10 @@ fn upload_report(
         .app_data_dir()
         .ok()
         .map(|dir| history::reports_file_in(&dir));
+    // Re-read before each request: the player may turn online features off while this runs.
+    let still_online = || crate::commands::settings::online_features_enabled(&session.app_handle);
     let outcome = send_and_record(
-        UreqTransport::shared(permit),
+        &UreqTransport::gated(permit, &still_online),
         endpoint,
         &parts,
         request.include_save,
@@ -799,6 +802,7 @@ mod tests {
         assert_eq!(json["display_version"], "0.3.0-nightly.20261130+abc1234");
     }
     use crate::application::online::ONLINE_OFF_ERROR;
+    use crate::report::http::GatedTransport;
     use chrono::{TimeZone, Utc};
     use db::save_manager::SaveManager;
     use domain::manager::Manager;
@@ -870,6 +874,93 @@ mod tests {
 
     fn key(key: &str) -> UploadFailure {
         UploadFailure::key(key)
+    }
+
+    /// The hub as the player changes their mind: online features go off while the config is
+    /// being fetched, when `turns_offline_on_get` is set.
+    struct HubWhileThePlayerChooses<'a> {
+        hub: CannedHub,
+        gets: std::cell::Cell<usize>,
+        online: &'a std::cell::Cell<bool>,
+        turns_offline_on_get: bool,
+    }
+
+    impl Transport for HubWhileThePlayerChooses<'_> {
+        fn get(&self, url: &str) -> Result<hub::HubResponse, hub::TransportFailure> {
+            self.gets.set(self.gets.get() + 1);
+            if self.turns_offline_on_get {
+                self.online.set(false);
+            }
+            self.hub.get(url)
+        }
+
+        fn post_multipart(
+            &self,
+            url: &str,
+            game_version: &str,
+            content_type: &str,
+            body: Vec<u8>,
+        ) -> Result<hub::HubResponse, hub::TransportFailure> {
+            self.hub
+                .post_multipart(url, game_version, content_type, body)
+        }
+    }
+
+    /// Given an upload under way, its config already being fetched
+    /// When the player turns online features off before the report is posted
+    /// Then nothing is posted, nothing is recorded, and the upload ends with the offline key.
+    #[test]
+    fn an_upload_stops_when_online_features_go_off_before_it_is_sent() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let reports = history::reports_file_in(dir.path());
+        let online = std::cell::Cell::new(true);
+        let hub = HubWhileThePlayerChooses {
+            hub: CannedHub::answering(201, r#"{"reference":"OFM-7K2QX9DM"}"#),
+            gets: std::cell::Cell::new(0),
+            online: &online,
+            turns_offline_on_get: true,
+        };
+        let permit = ensure_online(true).expect("a permit while on");
+        let still_online = || online.get();
+
+        let outcome = send_and_record(
+            &GatedTransport::over(&hub, &permit, &still_online),
+            &test_endpoint(),
+            &small_parts(dir.path()),
+            true,
+            Some(&reports),
+            "2026-12-02T12:00:00+00:00".to_owned(),
+            "build-1",
+        );
+
+        assert_eq!(outcome, Err(key(ONLINE_OFF_ERROR)));
+        assert_eq!(hub.hub.posts.get(), 0, "the report was posted");
+        assert!(history::load(&reports).is_empty());
+    }
+
+    /// Given a permit taken while online features were on
+    /// When the player has turned them off before the config is fetched
+    /// Then the config is never asked for, and the answer is the offline key.
+    #[test]
+    fn the_config_is_not_fetched_once_online_features_went_off() {
+        let online = std::cell::Cell::new(true);
+        let hub = HubWhileThePlayerChooses {
+            hub: CannedHub::answering(201, "{}"),
+            gets: std::cell::Cell::new(0),
+            online: &online,
+            turns_offline_on_get: false,
+        };
+        let permit = ensure_online(true).expect("a permit while on");
+        online.set(false);
+        let still_online = || online.get();
+
+        let fetched = hub::fetch_config(
+            &GatedTransport::over(&hub, &permit, &still_online),
+            &test_endpoint(),
+        );
+
+        assert_eq!(fetched.map(|_| ()), Err(key(ONLINE_OFF_ERROR)));
+        assert_eq!(hub.gets.get(), 0, "the config was asked for");
     }
 
     /// Given a player who has not ticked the consent box,

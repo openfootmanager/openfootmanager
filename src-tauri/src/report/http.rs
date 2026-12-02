@@ -22,8 +22,16 @@ pub struct UreqTransport {
 
 impl UreqTransport {
     /// The client, for a caller that holds a permit: the network is reached only with online
-    /// features on (`application::online`).
-    pub fn shared(_permit: &OnlinePermit) -> &'static Self {
+    /// features on (`application::online`). `still_online` reads the saved setting again before
+    /// each request, so work already under way stops when the player turns online features off.
+    pub fn gated<'a>(
+        permit: &OnlinePermit,
+        still_online: &'a dyn Fn() -> bool,
+    ) -> GatedTransport<'a> {
+        GatedTransport::over(Self::shared(), permit, still_online)
+    }
+
+    fn shared() -> &'static Self {
         static SHARED: OnceLock<UreqTransport> = OnceLock::new();
         SHARED.get_or_init(|| Self::with_proxy(ureq::Proxy::try_from_env()))
     }
@@ -40,6 +48,43 @@ impl UreqTransport {
             .build()
             .into();
         Self { agent }
+    }
+}
+
+/// A transport that asks, before every request, whether online features are still on.
+pub struct GatedTransport<'a> {
+    client: &'a dyn Transport,
+    still_online: &'a dyn Fn() -> bool,
+}
+
+impl<'a> GatedTransport<'a> {
+    /// `client` behind the gate. Takes a permit, so nothing builds one without `ensure_online`.
+    pub(crate) fn over(
+        client: &'a dyn Transport,
+        _permit: &OnlinePermit,
+        still_online: &'a dyn Fn() -> bool,
+    ) -> Self {
+        Self {
+            client,
+            still_online,
+        }
+    }
+}
+
+impl Transport for GatedTransport<'_> {
+    fn get(&self, url: &str) -> Result<HubResponse, TransportFailure> {
+        self.client.get(url)
+    }
+
+    fn post_multipart(
+        &self,
+        url: &str,
+        game_version: &str,
+        content_type: &str,
+        body: Vec<u8>,
+    ) -> Result<HubResponse, TransportFailure> {
+        self.client
+            .post_multipart(url, game_version, content_type, body)
     }
 }
 
