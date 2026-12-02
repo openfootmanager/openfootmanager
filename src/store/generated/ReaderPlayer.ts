@@ -28,4 +28,9 @@ attributes: PlayerAttributes | null, condition: number, morale: number, fitness:
 /**
  * None when the club does not know him.
  */
-ovr: number | null, potential: number, market_value: number, stats: PlayerSeasonStats, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<PlayerMovementEntry>, wage: number, contract_start: string | null, contract_end: string | null, };
+ovr: number | null, potential: number, market_value: number, stats: PlayerSeasonStats, 
+/**
+ * This season's league matches, keyed by the competition where they were played.
+ * Transfers preserve the entries; each division ranks only its own matches.
+ */
+league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<PlayerMovementEntry>, wage: number, contract_start: string | null, contract_end: string | null, };

@@ -29,6 +29,7 @@
 //! A `Player` serialized outside `Game` is written as he is: those paths still build their copy
 //! with `without_potential`, as above.
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use domain::contract_ledger::MovementLedger;
@@ -172,6 +173,9 @@ pub struct ReaderPlayer {
     pub potential: u8,
     pub market_value: u64,
     pub stats: PlayerSeasonStats,
+    /// This season's league matches, keyed by the competition where they were played.
+    /// Transfers preserve the entries; each division ranks only its own matches.
+    pub league_stats_by_competition: BTreeMap<String, PlayerSeasonStats>,
     pub career: Vec<CareerEntry>,
     #[serde(flatten)]
     pub movement_history: MovementLedger,
@@ -219,7 +223,10 @@ impl ReaderPlayer {
             potential,
             market_value,
             stats,
+            league_stats_by_competition,
             career,
+            // Saved in its own column and never serialized (`#[serde(skip)]`): the wire carries none.
+            season_stints: _,
             movement_history,
             training_focus,
             transfer_listed,
@@ -257,6 +264,7 @@ impl ReaderPlayer {
             potential,
             market_value,
             stats,
+            league_stats_by_competition,
             career,
             movement_history,
             training_focus,
