@@ -77,6 +77,10 @@ export function shouldBuild(releases, sha, commitOf) {
     : { build: true, reason: `develop moved since ${newest.tag_name}` };
 }
 
+export function nightlyTagProblem() {
+  return null;
+}
+
 // ---- GitHub, through gh -------------------------------------------------------------------------
 
 const isNotFound = (error) => /HTTP 404/.test(`${error.stderr ?? ""}${error.message ?? ""}`);

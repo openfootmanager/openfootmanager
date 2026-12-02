@@ -10,6 +10,7 @@ import {
   discardDraft,
   MAX_AUTOMATIC_DELETIONS,
   missingPlatforms,
+  nightlyTagProblem,
   publishDraft,
   retentionPlan,
   runRetention,
@@ -294,11 +295,28 @@ describe("the one draft every platform uploads to", () => {
     expect(state.releases).toHaveLength(1);
   });
 
-  /** Given an override tag outside the namespace with no release yet, when the draft is created, then it is created. */
-  it("creates a draft for a new override tag", () => {
+  /**
+   * Given an override tag outside the nightly-<date>-<sha> namespace and no release for it, when
+   * the draft is created, then it is refused: a failed run could not discard such a draft.
+   */
+  it("refuses a tag outside the nightly namespace even with no draft", () => {
     const { gh, state } = fakeGh([]);
-    const id = createDraft(gh, { ...request, tag: "nightly/retry+build.1" });
-    expect(state.releases.map((entry) => entry.id)).toEqual([id]);
+    expect(() => createDraft(gh, { ...request, tag: "nightly/retry+build.1" })).toThrow(
+      /nightly-<date>-<sha>/,
+    );
+    expect(state.releases).toEqual([]);
+  });
+
+  /**
+   * Given a nightly tag naming another commit than the one being built, when the draft is
+   * created, then it is refused: the schedule and the history read the tag as that commit.
+   */
+  it("refuses a tag that names another commit", () => {
+    const { gh, state } = fakeGh([]);
+    expect(() => createDraft(gh, { ...request, tag: "nightly-20261202-abc1234" })).toThrow(
+      /abc1234/,
+    );
+    expect(state.releases).toEqual([]);
   });
 
   /** Given a draft, when a platform is about to upload, then it may. */
@@ -372,7 +390,40 @@ describe("discarding an unfinished nightly", () => {
   });
 });
 
+describe("which tag a nightly may carry", () => {
+  const sha = "0fcbbeed9609c65db2117c25c3ba84b189179d20";
+
+  /** Given the tag the workflow makes for this commit, when it is checked, then it is accepted. */
+  it("accepts nightly-<date>-<this commit>", () => {
+    expect(nightlyTagProblem("nightly-20261202-0fcbbee", sha)).toBeNull();
+  });
+
+  /**
+   * Given a manual override outside the nightly namespace, when it is checked, then it is refused
+   * and the message names the form it must take.
+   */
+  it("refuses a tag outside the nightly namespace", () => {
+    expect(nightlyTagProblem("nightly/retry+build.1", sha)).toMatch(/nightly-<date>-<sha>/);
+  });
+
+  /**
+   * Given a manual override whose sha is not the commit being built, when it is checked, then it is
+   * refused, naming both commits.
+   */
+  it("refuses a tag whose sha is not the commit being built", () => {
+    const problem = nightlyTagProblem("nightly-20261202-abc1234", sha);
+    expect(problem).toMatch(/abc1234/);
+    expect(problem).toMatch(/0fcbbee/);
+  });
+
+  /** Given the full sha in place of its first seven characters, when it is checked, then it is refused. */
+  it("refuses a sha longer than the seven characters the workflow writes", () => {
+    expect(nightlyTagProblem(`nightly-20261202-${sha}`, sha)).not.toBeNull();
+  });
+});
+
 describe("keeping the last 30 nightlies", () => {
+  /** Given the website's nightly history, when retention keeps nightlies, then it keeps as many as the history lists. */
   it("keeps as many nightlies as the website's history lists", () => {
     expect(KEEP).toBe(30);
   });

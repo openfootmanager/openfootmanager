@@ -43,6 +43,10 @@ exit "$FIXTURE_EXIT"
     mkdirSync(join(directory, "scripts"));
     mkdirSync(join(directory, "src-tauri"));
     copyFileSync("scripts/check-release-state.sh", join(directory, "scripts/check-release-state.sh"));
+    mkdirSync(join(directory, ".github/scripts"), { recursive: true });
+    for (const script of ["nightly-releases.mjs", "update-nightly-history.mjs"]) {
+      copyFileSync(`.github/scripts/${script}`, join(directory, ".github/scripts", script));
+    }
     const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
     if ("version" in options) config.version = options.version;
     writeFileSync(join(directory, "src-tauri/tauri.conf.json"), JSON.stringify(config));
@@ -147,10 +151,28 @@ test("a newline override cannot inject a stable tag into nightly metadata output
 
 // Given a valid exact override, when preparation checks it, then the same value reaches action and finalization.
 test("nightly metadata preserves a valid exact override after validation", () => {
-  const tag = "nightly/retry+build.1";
+  const tag = "nightly-20261202-abc1234";
   const result = checkRelease(200, '{"draft":true}', 0, { releaseTag: tag, metadata: true });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.output.startsWith(`tag=${tag}\n`));
+});
+
+// Given a manual override outside nightly-<date>-<sha>, when preparation runs, then it is refused
+// before any output: a failed run could not discard its draft.
+test("nightly preparation refuses an override outside the nightly namespace", () => {
+  const result = checkRelease(404, '{"message":"Not Found"}', 1, { releaseTag: "nightly/retry+build.1", metadata: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /nightly-<date>-<sha>/);
+  assert.equal(result.output, "");
+});
+
+// Given a manual override naming another commit than the one being built, when preparation runs,
+// then it is refused before any output: the schedule and the history read the tag as that commit.
+test("nightly preparation refuses an override naming another commit", () => {
+  const result = checkRelease(404, '{"message":"Not Found"}', 1, { releaseTag: "nightly-20261202-def5678", metadata: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /def5678/);
+  assert.equal(result.output, "");
 });
 
 // Given action aliases that select a different release, when guarded, then no misleading tag lookup is allowed.
