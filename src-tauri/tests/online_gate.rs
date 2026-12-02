@@ -64,6 +64,19 @@ fn shipped_dependencies(manifest: &str) -> Vec<String> {
     names
 }
 
+/// The crate names a manifest on disk declares under any non-dev dependency table.
+fn shipped_dependencies_at(manifest: &Path) -> Vec<String> {
+    shipped_dependencies(&std::fs::read_to_string(manifest).expect("manifest reads"))
+}
+
+/// A source file's path below the app's folder, spelled the same on every platform.
+fn source_name(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
 fn rust_files_under(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("a source folder lists") {
         let path = entry.expect("an entry").path();
@@ -81,8 +94,7 @@ fn rust_files_under(dir: &Path, found: &mut Vec<PathBuf>) {
 #[test]
 fn only_the_gated_client_can_reach_the_network() {
     for manifest in SHIPPED_MANIFESTS {
-        let text = std::fs::read_to_string(manifest_dir().join(manifest)).expect("manifest reads");
-        for dependency in shipped_dependencies(&text) {
+        for dependency in shipped_dependencies_at(&manifest_dir().join(manifest)) {
             if NETWORK_CRATES.contains(&dependency.as_str()) {
                 assert!(
                     ALLOWED.contains(&(manifest, dependency.as_str())),
@@ -109,32 +121,114 @@ fn only_the_gated_module_uses_the_http_client() {
                 .expect("a source file reads")
                 .contains("ureq::")
         })
-        .map(|path| {
-            path.strip_prefix(manifest_dir())
-                .unwrap_or(path)
-                .display()
-                .to_string()
-        })
+        .map(|path| source_name(path, manifest_dir()))
         .collect();
 
     assert_eq!(users, vec!["src/report/http.rs".to_owned()]);
 }
 
-/// Given the parser above
-/// When it reads a manifest that slips a network crate into a target-specific table
-/// Then it finds it, and does not count dev-dependencies.
+/// A throwaway crate holding `manifest`, so the reader is tested on a real manifest file.
+fn fixture_crate(name: &str, manifest: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("ofm-online-gate-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).expect("fixture folder");
+    std::fs::write(dir.join("src/lib.rs"), "").expect("fixture lib");
+    let path = dir.join("Cargo.toml");
+    std::fs::write(&path, manifest).expect("fixture manifest");
+    path
+}
+
+fn sorted(mut names: Vec<String>) -> Vec<String> {
+    names.sort();
+    names
+}
+
+const FIXTURE_PACKAGE: &str = r#"[package]
+name = "fixture"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+"#;
+
+/// Given a manifest that slips a network crate into a target-specific table
+/// When the reader reads it
+/// Then it finds it, and does not count dev- or build-dependencies.
 #[test]
-fn the_manifest_reader_finds_every_shipped_dependency() {
-    let manifest = r#"
+fn the_manifest_reader_finds_a_target_specific_dependency() {
+    let manifest = fixture_crate(
+        "target",
+        &format!(
+            r#"{FIXTURE_PACKAGE}
 [dependencies]
 serde = "1"
 
 [target.'cfg(windows)'.dependencies]
-reqwest = { version = "0.13" }
+reqwest = {{ version = "0.13" }}
 
 [dev-dependencies]
 hyper = "1"
-"#;
 
-    assert_eq!(shipped_dependencies(manifest), vec!["serde", "reqwest"]);
+[build-dependencies]
+curl = "0.4"
+"#
+        ),
+    );
+
+    assert_eq!(
+        sorted(shipped_dependencies_at(&manifest)),
+        vec!["reqwest", "serde"]
+    );
+}
+
+/// Given a manifest that declares a network crate as a dotted table, `[dependencies.hyper]`
+/// When the reader reads it
+/// Then it finds `hyper`, which a line match on `dependencies]` misses.
+#[test]
+fn the_manifest_reader_finds_a_dotted_dependency_table() {
+    let manifest = fixture_crate(
+        "dotted",
+        &format!(
+            r#"{FIXTURE_PACKAGE}
+[dependencies]
+serde = "1"
+
+[dependencies.hyper]
+version = "1"
+"#
+        ),
+    );
+
+    assert_eq!(
+        sorted(shipped_dependencies_at(&manifest)),
+        vec!["hyper", "serde"]
+    );
+}
+
+/// Given a manifest that renames a network crate, `http_client = { package = "reqwest" }`
+/// When the reader reads it
+/// Then it reports the crate, `reqwest`, not the alias the code imports it under.
+#[test]
+fn the_manifest_reader_sees_through_a_rename() {
+    let manifest = fixture_crate(
+        "rename",
+        &format!(
+            r#"{FIXTURE_PACKAGE}
+[dependencies]
+http_client = {{ package = "reqwest", version = "0.13" }}
+"#
+        ),
+    );
+
+    assert_eq!(shipped_dependencies_at(&manifest), vec!["reqwest"]);
+}
+
+/// Given a source file found on Windows, whose path is spelled with backslashes
+/// When it is named for the check above
+/// Then it reads `src/report/http.rs`, as on every other platform.
+#[test]
+fn a_source_path_is_named_with_forward_slashes() {
+    let root = Path::new("app");
+    let found = root.join("src\\report\\http.rs");
+
+    assert_eq!(source_name(&found, root), "src/report/http.rs");
 }

@@ -109,4 +109,32 @@ describe("ReportBugModal with online features off", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "reportBug.turnOnline" })).toBeNull();
   });
+
+  /**
+   * Given a keyboard player on the preview, with the focus on "turn on online features"
+   * When they activate it, and the button goes away
+   * Then the focus lands on the dialog's heading rather than nowhere, and moves to the consent box
+   * once OFMHub says it takes reports, so the next key press continues where the dialog went on.
+   */
+  it("keeps the keyboard focus in the dialog and moves it to the consent box", async () => {
+    let hubAnswers: (available: boolean) => void = () => {};
+    reportUploadAvailable.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        hubAnswers = resolve;
+      }),
+    );
+    await reachPreview();
+    const turnOnline = screen.getByRole("button", { name: "reportBug.turnOnline" });
+    turnOnline.focus();
+
+    await act(async () => {
+      fireEvent.click(turnOnline);
+    });
+
+    expect(screen.getByRole("heading", { name: "reportBug.previewTitle" })).toHaveFocus();
+    await act(async () => {
+      hubAnswers(true);
+    });
+    expect(await screen.findByRole("checkbox", { name: /reportBug\.consentLabel/ })).toHaveFocus();
+  });
 });
