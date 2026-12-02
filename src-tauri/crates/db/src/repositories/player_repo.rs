@@ -1295,9 +1295,9 @@ mod tests {
                 closed.rated_appearances,
                 closed.rating_milli
             ),
-            (900, 8, 52_000)
+            (Some(900), 8, 52_000)
         );
-        assert_eq!(stored.season_stints.stats_at_arrival.minutes, 900);
+        assert_eq!(stored.season_stints.stats_at_arrival.minutes, Some(900));
         assert_eq!(stored.season_stints, player.season_stints);
     }
 

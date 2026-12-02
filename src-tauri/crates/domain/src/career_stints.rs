@@ -22,15 +22,16 @@ fn day_of(date: &str) -> Option<String> {
 /// What a career row carries of a spell at a club: appearances, goals and assists, and the
 /// minutes and ratings its snapshot is made of.
 ///
-/// A tally kept before the minutes and ratings were (an older release's save) reads them as 0,
-/// and a spell with appearances and no minutes is one that did not record them.
+/// A tally kept before the minutes were (an older release's save) has none: `minutes` is `None`,
+/// which is not `Some(0)`, the spell of a player brought on and taken off in the same minute.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StintTally {
     pub appearances: u32,
     pub goals: u32,
     pub assists: u32,
-    pub minutes: u32,
+    /// `None` when the tally did not record them.
+    pub minutes: Option<u32>,
     /// The matches that were rated (`PlayerSeasonStats::rated_appearances`).
     pub rated_appearances: u32,
     /// Their ratings added up, in thousandths of a point: a whole number, so a tally stays `Eq`
@@ -79,7 +80,7 @@ impl StintTally {
             appearances: stats.appearances,
             goals: stats.goals,
             assists: stats.assists,
-            minutes: stats.minutes_played,
+            minutes: Some(stats.minutes_played),
             rated_appearances: stats.rated_appearances,
             // A rating is never negative; the cast cannot truncate a value this size.
             rating_milli: (rating_total.max(0.0) * 1000.0).round() as u64,
@@ -93,12 +94,22 @@ impl StintTally {
             appearances: self.appearances.saturating_sub(earlier.appearances),
             goals: self.goals.saturating_sub(earlier.goals),
             assists: self.assists.saturating_sub(earlier.assists),
-            minutes: self.minutes.saturating_sub(earlier.minutes),
+            minutes: self
+                .minutes
+                .zip(earlier.minutes_at_baseline())
+                .map(|(now, then)| now.saturating_sub(then)),
             rated_appearances: self
                 .rated_appearances
                 .saturating_sub(earlier.rated_appearances),
             rating_milli: self.rating_milli.saturating_sub(earlier.rating_milli),
         }
+    }
+
+    /// The minutes a baseline stands for: the ones it kept, or none played when it had no
+    /// appearance (the start of a season, whose tally is all zeros). `None` for a baseline with
+    /// appearances and no minutes, one an older release kept.
+    fn minutes_at_baseline(self) -> Option<u32> {
+        self.minutes.or((self.appearances == 0).then_some(0))
     }
 
     /// The average of the ratings of the matches that were rated; `None` when none was.
@@ -158,7 +169,7 @@ impl SeasonStints {
         // Minutes and ratings are kept only when every spell of the season recorded them: a
         // spell an older release closed has none, and the rows of a season that is part
         // known would say less than it was.
-        let recorded = spells.iter().all(|spell| spell.tally.minutes > 0);
+        let recorded = spells.iter().all(|spell| spell.tally.minutes.is_some());
         spells
             .into_iter()
             .map(|stint| CareerEntry {
@@ -175,7 +186,7 @@ impl SeasonStints {
                 season_began_on: None,
                 ovr: None,
                 potential: None,
-                minutes: recorded.then_some(stint.tally.minutes),
+                minutes: if recorded { stint.tally.minutes } else { None },
                 average_rating: if recorded {
                     stint.tally.average_rating()
                 } else {
@@ -311,6 +322,36 @@ mod tests {
         assert!(
             rows.iter()
                 .all(|entry| entry.minutes.is_none() && entry.average_rating.is_none())
+        );
+    }
+
+    /// Given a player who came on and was taken off in the same minute (an appearance, no
+    ///       minutes), and one at a club in a season with no baseline from an older release
+    /// When the season's row is read
+    /// Then the minutes are a recorded 0, not missing: the row has `Some(0)`
+    #[test]
+    fn an_appearance_of_no_minutes_is_a_recorded_season() {
+        let stints = SeasonStints::default();
+
+        let rows = stints.career_entries(2026, &played(1, 0, 0, 0.0), "club", "Club FC");
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].minutes, Some(0));
+    }
+
+    /// Given a player who moved after an appearance of no minutes, then played 90 at the next club
+    /// When the season's rows are read
+    /// Then the first club's row has `Some(0)` and the second `Some(90)`: neither is missing
+    #[test]
+    fn a_split_season_with_a_spell_of_no_minutes_keeps_both_rows_recorded() {
+        let mut stints = SeasonStints::default();
+        stints.close(&played(1, 0, 0, 0.0), "first", "First FC", "2026-09-01");
+
+        let rows = stints.career_entries(2026, &played(3, 90, 0, 0.0), "second", "Second FC");
+
+        assert_eq!(
+            rows.iter().map(|entry| entry.minutes).collect::<Vec<_>>(),
+            vec![Some(0), Some(90)]
         );
     }
 

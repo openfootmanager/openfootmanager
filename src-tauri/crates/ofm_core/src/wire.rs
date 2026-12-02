@@ -144,6 +144,18 @@ pub(crate) fn players_for_reader<S: Serializer>(
     seq.end()
 }
 
+/// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club
+/// knows the player's rating now (`player_knowledge::knows_rating`). A stranger's old ratings
+/// would otherwise give his rating away.
+fn career_as_the_club_may_see_it(mut career: Vec<CareerEntry>, knows: bool) -> Vec<CareerEntry> {
+    if !knows {
+        for season in &mut career {
+            season.ovr = None;
+        }
+    }
+    career
+}
+
 /// A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
 /// attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
 /// one in its division), and his potential as 0 ([`without_potential`]).
@@ -269,7 +281,7 @@ impl ReaderPlayer {
             market_value,
             stats,
             league_stats_by_competition,
-            career,
+            career: career_as_the_club_may_see_it(career, knows),
             movement_history,
             training_focus,
             transfer_listed,
@@ -392,7 +404,8 @@ mod tests {
         // A recorded season, its potential the game's record: no reader receives that either.
         player.career = vec![domain::player::CareerEntry {
             season: 2025,
-            ovr: Some(60),
+            // A rating of his own, as the rows beside his are: nonzero and different for each.
+            ovr: Some(potential - 30),
             potential: Some(potential),
             ..Default::default()
         }];
@@ -470,7 +483,7 @@ mod tests {
                 .all(|season| season.get("potential").is_none()),
             "no season's record carries his potential: {seasons:?}"
         );
-        assert_eq!(seasons[0]["ovr"], 60, "his season's rating does");
+        assert_eq!(seasons[0]["ovr"], 58, "his season's rating does");
         assert_eq!(value["scouted_players"][0]["potential"]["low"], 75);
     }
 
@@ -641,6 +654,40 @@ mod tests {
                 &serde_json::Value::Null
             ]
         );
+    }
+
+    /// Given the manager's own player, a rival in his division and one in another, each with a
+    ///       season's rating on record (58, 52 and 49)
+    /// When the game is serialized for the club
+    /// Then the own player's and the division rival's seasons keep their ratings, and the other
+    ///      division's player's has none: an old rating would tell his rating now
+    #[test]
+    fn a_strangers_old_season_ratings_are_not_sent_and_the_clubs_players_are() {
+        let mut game = world();
+        game.competitions = vec![
+            domain::league::League::new(
+                "division-one".to_string(),
+                "division-one".to_string(),
+                2026,
+                &["mine".to_string(), "rival".to_string()],
+            ),
+            domain::league::League::new(
+                "division-two".to_string(),
+                "division-two".to_string(),
+                2026,
+                &["faraway".to_string(), "other".to_string()],
+            ),
+        ];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let seasons: Vec<Option<u64>> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| player["career"][0]["ovr"].as_u64())
+            .collect();
+        assert_eq!(seasons, vec![Some(58), Some(52), None]);
     }
 
     /// Given a player the club knows as a division rival, and the same player unknown
