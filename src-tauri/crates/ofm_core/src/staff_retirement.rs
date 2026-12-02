@@ -146,7 +146,7 @@ pub fn apply_staff_retirement(game: &mut Game, date: NaiveDate, season: u32) -> 
         .filter(|staff| !is_standing_in(game, staff))
         // The player's own staff go only once their notice has been sent.
         .filter(|staff| {
-            !belongs_to_user(*staff)
+            !belongs_to_user(staff)
                 || crate::inbox::already_emitted(game, &notice_id(season, &staff.id))
         })
         .map(|staff| staff.id.clone())
