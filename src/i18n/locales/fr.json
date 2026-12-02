@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "Match aujourd'hui ! Définissez votre onze de départ",
       "financeCrisis": "Finances critiques — solde {{balance}}, autonomie {{weeks}} semaine(s)",
       "financeRunway": "Autonomie de trésorerie réduite à {{count}} semaine(s)",
-      "wagePressure": "Masse salariale à {{percent}}% du budget"
+      "wagePressure": "Masse salariale à {{percent}}% du budget",
+      "lineupUnavailable": "Impossible de vérifier la composition — réessayez dans un instant"
     },
     "unemployedBanner": "Vous êtes actuellement sans club. Des offres d'emploi pourraient arriver dans votre boîte de réception.",
     "digestAdvancing": "Avancement...",

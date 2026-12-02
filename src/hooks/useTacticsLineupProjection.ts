@@ -13,6 +13,12 @@ export interface TacticsLineupAnswer {
    * that is not a lineup (a screen test's stand-in), which names no side.
    */
   lineup: TacticsLineup | null;
+  /**
+   * True while the request for the club as it stands now has failed and no answer has arrived (it
+   * is asked again on its own). A screen that must not read a missing answer as "all is well" says
+   * so instead of waiting in silence.
+   */
+  failed: boolean;
 }
 
 const loader = createSharedLoader<TacticsLineup | null>(
@@ -81,15 +87,27 @@ export function useTacticsLineupProjection(revision: string): TacticsLineupAnswe
       return cached === undefined ? null : { revision, lineup: cached };
     },
   );
+  const [failedRevision, setFailedRevision] = useState<string | null>(null);
 
   useEffect(() => {
     if (revision === "") return undefined;
-    return loader.subscribe(revision, (lineup) => setAnswer({ revision, lineup }));
+    return loader.subscribe(
+      revision,
+      (lineup) => setAnswer({ revision, lineup }),
+      () => setFailedRevision(revision),
+    );
   }, [revision]);
 
   // An answer for an earlier revision is not the club as it stands: not loaded until the new one lands.
   const current = answer?.revision === revision ? answer : null;
-  return useMemo(() => ({ loaded: current !== null, lineup: current?.lineup ?? null }), [current]);
+  return useMemo(
+    () => ({
+      loaded: current !== null,
+      lineup: current?.lineup ?? null,
+      failed: current === null && failedRevision === revision,
+    }),
+    [current, failedRevision, revision],
+  );
 }
 
 /**

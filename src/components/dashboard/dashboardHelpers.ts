@@ -1,12 +1,11 @@
 import type { SquadFitness } from "../../services/squadService";
-import type { PositionTable } from "../../lib/positionTable";
 import type { FixtureData, GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
 import { getActiveCompetitions } from "../../lib/helpers";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
-import { buildStartingXIIds, type LineupPositions } from "../squad/SquadTab.helpers";
+import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
 
 export interface DashboardAlert {
@@ -113,12 +112,12 @@ export function getDashboardSearchResults(
 
 export function getDashboardAlerts(
   gameState: GameStateData,
-  positionTable: PositionTable,
   hasMatchToday: boolean,
   t: DashboardAlertTranslator,
   financeSnapshot?: DashboardFinanceVerdict | null,
   fitness?: SquadFitness | null,
   lineup?: LineupPositions | null,
+  lineupFailed = false,
 ): DashboardAlert[] {
   const alerts: DashboardAlert[] = [];
   const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
@@ -133,16 +132,11 @@ export function getDashboardAlerts(
       isMessageVisible(message.date, gameState.clock?.current_date)
     );
   }).length;
+  // A failed request with no answer: nothing about the eleven can be judged.
+  const lineupUnavailable = lineupFailed && !lineup;
   const savedStartingXi = myTeam?.starting_xi_ids ?? [];
   const effectiveStartingXi = myTeam
-    ? buildStartingXIIds(
-        roster,
-        savedStartingXi,
-        myTeam.formation,
-        positionTable,
-        undefined,
-        lineup,
-      )
+    ? startingXiIdsOf(lineup, myTeam.formation, savedStartingXi, roster)
     : [];
   const xiPlayersOnRoster = effectiveStartingXi.filter((playerId) => {
     return roster.some((player) => player.id === playerId);
@@ -179,7 +173,14 @@ export function getDashboardAlerts(
       });
     }
 
-    if (healthyXiCount < 11 && injuredInXiCount === 0 && roster.length >= 11) {
+    // While the lineup is pending the saved eleven is what there is to judge; once it has answered
+    // the backend's eleven replaces it. A request that has failed judges nothing (see below).
+    if (
+      !lineupUnavailable &&
+      healthyXiCount < 11 &&
+      injuredInXiCount === 0 &&
+      roster.length >= 11
+    ) {
       alerts.push({
         id: "xi",
         text: t("dashboard.alerts.incompleteStartingXi"),
@@ -187,6 +188,17 @@ export function getDashboardAlerts(
         severity: "warn",
       });
     }
+  }
+
+  // The eleven the match fields is the backend's: when it cannot be had, say that the check was not
+  // made rather than let the absence of a warning read as a clear dashboard.
+  if (lineupUnavailable) {
+    alerts.push({
+      id: "lineup_unavailable",
+      text: t("dashboard.alerts.lineupUnavailable"),
+      tab: "Squad",
+      severity: "warn",
+    });
   }
 
   if (urgentUnreadCount > 0) {
@@ -235,7 +247,7 @@ export function getDashboardAlerts(
     }
   }
 
-  if (hasMatchToday && savedStartingXi.length > 0 && healthyXiCount < 11) {
+  if (!lineupUnavailable && hasMatchToday && savedStartingXi.length > 0 && healthyXiCount < 11) {
     alerts.push({
       id: "matchxi",
       text: t("dashboard.alerts.matchTodayStartingXi"),

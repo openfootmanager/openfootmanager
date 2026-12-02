@@ -323,71 +323,37 @@ export function comparePlayersForSlot(
   );
 }
 
-export function buildStartingXIIds(
-  available: PlayerData[],
-  savedIds: string[],
+/**
+ * What stands in a starting-eleven slot nobody fills before the backend has answered (its saved
+ * starter has left the pool): no player id, so the slot draws empty and every later starter keeps
+ * the slot he was saved in.
+ */
+export const EMPTY_XI_SLOT = "";
+
+/**
+ * Who starts, as a screen draws it. The backend's lineup is the eleven the match fields, so once it
+ * has answered for this formation it is shown as it is. Until then the saved eleven stands in (the
+ * players still in `pool`, each in the slot he was saved in): nobody is picked to fill a slot here,
+ * because who fills it is a rule the backend owns. A slot no saved starter fills is `EMPTY_XI_SLOT`.
+ */
+export function startingXiIdsOf(
+  lineup: LineupPositions | null | undefined,
   formation: string,
-  positionTable: PositionTable,
-  familiarity?: FamiliarityTable,
-  lineup?: LineupPositions | null,
+  savedIds: ReadonlyArray<string>,
+  pool: ReadonlyArray<{ id: string }>,
 ): string[] {
-  // Who starts is the backend's (its lineup is the eleven the match fields): once it has answered
-  // for this formation it is shown as it is, not picked a second time here.
   if (lineup?.formation === formation && lineup.eleven && lineup.eleven.length > 0) {
     return lineup.eleven.map((slot) => slot.player_id);
   }
-  const slotPositions = slotPositionsOf(formation, lineup);
-  const byId = new Map(available.map((player) => [player.id, player]));
-  const validSavedIds: string[] = [];
-  const used = new Set<string>();
-
-  for (const id of savedIds) {
-    const player = byId.get(id);
-    if (player && !used.has(id)) {
-      validSavedIds.push(id);
-      used.add(id);
-    }
-  }
-
-  // Until the backend's grade arrives every player ties on fit and rating alone would fill each
-  // slot (an outfielder in goal), then the XI would reorder. The saved ids are all that is drawn
-  // until it does; the rest is filled once it can be done properly.
-  if (familiarity && !familiarity.loaded) return validSavedIds.slice(0, 11);
-
-  if (validSavedIds.length >= 8) {
-    const xi = [...validSavedIds];
-    while (xi.length < 11) {
-      const slotPosition = slotPositions[xi.length];
-      const candidates = available.filter((player) => !used.has(player.id));
-      const bestPlayer = candidates.sort((a, b) =>
-        comparePlayersForSlot(a, b, slotPosition, positionTable, familiarity),
-      )[0];
-
-      if (!bestPlayer) break;
-      xi.push(bestPlayer.id);
-      used.add(bestPlayer.id);
-    }
-    return xi.slice(0, 11);
-  }
-
-  // Too few saved players to keep: the XI is rebuilt from the whole pool, so the ids reserved above
-  // for the kept ones are released. Left reserved, they were barred from the rebuild in any squad,
-  // and a small one came up short (nine of eleven from twelve with three saved).
-  used.clear();
-  const xi: string[] = [];
-  slotPositions.slice(0, 11).forEach((slotPosition) => {
-    const candidates = available.filter((player) => !used.has(player.id));
-    const bestPlayer = candidates.sort((a, b) =>
-      comparePlayersForSlot(a, b, slotPosition, positionTable, familiarity),
-    )[0];
-
-    if (bestPlayer) {
-      xi.push(bestPlayer.id);
-      used.add(bestPlayer.id);
-    }
+  const inPool = new Set(pool.map((player) => player.id));
+  const drawn = new Set<string>();
+  // Slot by slot, as saved: a starter who has left the pool, or who is named twice, leaves his slot
+  // empty rather than shifting the rest up (a defender would stand in goal).
+  return savedIds.slice(0, 11).map((id) => {
+    if (!inPool.has(id) || drawn.has(id)) return EMPTY_XI_SLOT;
+    drawn.add(id);
+    return id;
   });
-
-  return xi;
 }
 
 export function buildPitchSlotRows(

@@ -4,7 +4,6 @@ import type { PlayerData } from "../../store/gameStore";
 import { cannedPositionTable } from "../../test-utils/positionTable";
 import {
   buildAssignBestFitSlot,
-  buildStartingXIIds,
   buildDemoteFromStartingXi,
   buildPitchRows,
   buildPromoteToStartingXi,
@@ -228,46 +227,6 @@ describe("the club's slots, from the backend's lineup", () => {
 
     expect(without?.[8]).toBe("b_rm");
     expect(withMove?.[8]).toBe("b_dm");
-  });
-
-  /**
-   * Given fewer than eight saved starters (the eleven is rebuilt), a squad of eleven natural
-   *       starters and a spare natural defensive midfielder, slot 6 moved to defensive midfield,
-   *       and the backend's lineup naming the eleven it fields (the centre midfielder stays)
-   * When the eleven is built for the screen
-   * Then it is the backend's eleven, not a second pick of ours (which, from the same moved slots
-   *      alone, puts the spare defensive midfielder in the moved slot).
-   */
-  it("shows the eleven the backend fields when it has answered, whoever the local pick prefers", () => {
-    const starters = FOUR_FOUR_TWO.map((position, index) => natural(`p${index}`, position));
-    const spare = natural("spare_dm", "DefensiveMidfielder");
-    const players = [...starters, spare];
-    const fielded = starters.map((player) => player.id);
-    const slotsOnly = lineupWithSlotMoved(6, "DefensiveMidfielder");
-    const lineup: LineupPositions = {
-      ...slotsOnly,
-      eleven: fielded.map((player_id) => ({ player_id })),
-    };
-
-    const localPick = buildStartingXIIds(
-      players,
-      [],
-      "4-4-2",
-      cannedPositionTable(),
-      undefined,
-      slotsOnly,
-    );
-    const withLineup = buildStartingXIIds(
-      players,
-      [],
-      "4-4-2",
-      cannedPositionTable(),
-      undefined,
-      lineup,
-    );
-
-    expect(localPick[6]).toBe("spare_dm");
-    expect(withLineup).toEqual(fielded);
   });
 
   /**

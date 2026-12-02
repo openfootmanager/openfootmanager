@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "今天有比赛！请设置首发 11 人",
       "financeCrisis": "财务告急——余额 {{balance}}，现金续航 {{weeks}} 周",
       "financeRunway": "现金续航仅剩 {{count}} 周",
-      "wagePressure": "工资支出已达预算的 {{percent}}%"
+      "wagePressure": "工资支出已达预算的 {{percent}}%",
+      "lineupUnavailable": "无法检查阵容 — 请稍后重试"
     },
     "unemployedBanner": "您目前没有俱乐部。工作邀请可能会送达您的收件箱。",
     "digestAdvancing": "推进中...",

@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "Jogo hoje! Define o teu onze inicial",
       "financeCrisis": "Finanças críticas — saldo {{balance}}, autonomia {{weeks}} semana(s)",
       "financeRunway": "Autonomia de caixa reduzida para {{count}} semana(s)",
-      "wagePressure": "Massa salarial em {{percent}}% do orçamento"
+      "wagePressure": "Massa salarial em {{percent}}% do orçamento",
+      "lineupUnavailable": "Não foi possível verificar a equipa — tenta novamente daqui a pouco"
     },
     "unemployedBanner": "Você está atualmente sem clube. Ofertas de emprego podem chegar na sua caixa de entrada.",
     "digestAdvancing": "A avançar...",
