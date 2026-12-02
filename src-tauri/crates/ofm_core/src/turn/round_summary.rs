@@ -183,9 +183,11 @@ fn build_notable_upset(game: &Game, fixtures: &[&Fixture]) -> Option<NotableUpse
                 return None;
             }
 
-            // The one team-strength rule, which the scoreline is drawn from too.
-            let home_strength = crate::catchup::club_strength(game, &fixture.home_team_id, None);
-            let away_strength = crate::catchup::club_strength(game, &fixture.away_team_id, None);
+            // Who was the favourite is a judgement of the clubs, so it reads Club OVR with the
+            // players available today. An unrated club makes no headline.
+            let today = crate::club_rating::Availability::Today;
+            let home_strength = crate::club_rating::club_ovr(game, &fixture.home_team_id, today)?;
+            let away_strength = crate::club_rating::club_ovr(game, &fixture.away_team_id, today)?;
 
             let (
                 favorite_team_id,

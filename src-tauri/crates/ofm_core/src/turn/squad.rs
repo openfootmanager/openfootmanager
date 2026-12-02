@@ -585,6 +585,25 @@ fn judgement_noise(seed: u64, player_id: &str) -> f64 {
     unit * 2.0 - 1.0
 }
 
+/// The first-choice eleven a club fields from its match-day pool `eligible` when nobody is tired:
+/// the best eleven of its healthy players, with the walking wounded called up only for the slots
+/// no healthy player fills ([`fill_from_the_treatment_room`], the rule kick-off applies). The
+/// board's Club OVR for one match reads it (`club_rating`), so an injured player never displaces a
+/// healthy one there either.
+pub(crate) fn first_choice_eleven_fielded<'a>(
+    eligible: &[&'a domain::player::Player],
+    formation: &str,
+) -> Vec<&'a domain::player::Player> {
+    let healthy: Vec<&domain::player::Player> = eligible
+        .iter()
+        .copied()
+        .filter(|player| player.injury.is_none())
+        .collect();
+    let mut eleven = first_choice_eleven(&healthy, formation);
+    fill_from_the_treatment_room(eligible, &formation_slots(formation), &mut eleven);
+    eleven
+}
+
 /// The eleven a club would pick if nobody were tired: for each formation slot in
 /// turn, the best condition-free positional fit not already chosen, returned in
 /// slot order.

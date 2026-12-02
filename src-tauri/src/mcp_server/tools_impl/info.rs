@@ -1285,11 +1285,11 @@ mod info_news_tests {
                 &[
                     ofm_core::news::PreviewClub {
                         name: "North".to_string(),
-                        strength: 70.0,
+                        strength: Some(70.0),
                     },
                     ofm_core::news::PreviewClub {
                         name: "South".to_string(),
-                        strength: 65.0,
+                        strength: Some(65.0),
                     },
                 ],
                 "2026-02-14",

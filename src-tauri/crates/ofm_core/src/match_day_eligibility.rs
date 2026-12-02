@@ -117,10 +117,22 @@ pub(crate) fn match_day_eligible_players<'a>(
 /// shortage. In a crisis the treatment room remains available to complete an XI.
 /// Call-ups never change the player's squad role. `club` is one club's players.
 pub(crate) fn eligible_among<'a>(club: &[&'a Player]) -> Vec<&'a Player> {
+    pool_among(club, |p| p.injury.is_none())
+}
+
+/// The pool [`eligible_among`] would give with every injury healed: who a club can call on over a
+/// season rather than on one day. The board's Club OVR reads it, so a star out for a fortnight in
+/// August does not lower what the club is expected to do all year (`club_rating`).
+pub(crate) fn full_strength_among<'a>(club: &[&'a Player]) -> Vec<&'a Player> {
+    pool_among(club, |_| true)
+}
+
+/// The match-day pool of `club`, counting a player as fit when `fit` says so.
+fn pool_among<'a>(club: &[&'a Player], fit: impl Fn(&Player) -> bool) -> Vec<&'a Player> {
     let (mut eligible, mut youth): (Vec<_>, Vec<_>) = club
         .iter()
         .copied()
-        .filter(|p| p.injury.is_none())
+        .filter(|p| fit(p))
         .partition(|p| p.squad_role == SquadRole::Senior);
     youth.sort_by(|left, right| {
         natural_ovr(right)
@@ -141,7 +153,7 @@ pub(crate) fn eligible_among<'a>(club: &[&'a Player]) -> Vec<&'a Player> {
     // The builder can field injured youth only when a healthy eleven is impossible.
     // Projecting them too ensures that no emergency call-up is invisible in training.
     if eligible.len() < 11 {
-        eligible.extend(club.iter().copied().filter(|p| p.injury.is_some()));
+        eligible.extend(club.iter().copied().filter(|p| !fit(p)));
     }
     eligible
 }
