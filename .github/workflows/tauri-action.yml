@@ -93,6 +93,40 @@ jobs:
         # If you don't have `beforeBuildCommand` configured you may want to build your frontend here too.
         run: npm ci
 
+      # The Windows bundler downloads WiX and NSIS into %LOCALAPPDATA%\tauri, and the runner starts
+      # with that folder empty, so every run downloaded both, in one unauthenticated attempt. On
+      # 1 Dec 2026 the NSIS download came back as something other than the zip twice ("hash
+      # mismatch of downloaded file") and those nightlies shipped without Windows. The folder is
+      # now kept between runs, keyed on the Tauri CLI version (which decides the tool versions),
+      # so a warm run downloads neither. On a miss, the tested script fetches them authenticated,
+      # retried and hash-checked; if it fails anyway, the bundler downloads them as before.
+      # actions/cache saves only after a successful job, so a bad folder is never kept.
+      - name: Read the Tauri CLI version (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: tauri_cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('@tauri-apps/cli/package.json').version")"
+          [ -n "$version" ]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Windows bundler's tools (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: bundler_tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-bundler-tools-windows-${{ steps.tauri_cli.outputs.version }}
+
+      - name: Fetch the Windows bundler's tools (windows only, on a cache miss)
+        if: matrix.platform == 'windows-latest' && steps.bundler_tools.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/fetch-windows-bundler-tools.sh "$HOME/AppData/Local/tauri"
+
       # #1487: the build date bug reports and crash records carry. A stable release's version is
       # its bare semver, so the date only says when this platform was built. Placed above the release
       # recheck, which must stay the step right before tauri-action (check-stable-release.test.sh).
