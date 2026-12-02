@@ -73,7 +73,7 @@ function publishedNightlies(count) {
  * A fake `gh` backed by a list of releases: it answers the calls the module makes and records
  * every one. Deleting a release removes it, so a second lookup sees 404 as GitHub would.
  */
-function fakeGh(releases, { tags = [] } = {}) {
+function fakeGh(releases, { tags = [], vanished = [] } = {}) {
   const state = {
     releases: releases.map((entry) => ({ ...entry })),
     tags: new Set(tags),
@@ -101,6 +101,8 @@ function fakeGh(releases, { tags = [] } = {}) {
       const found = state.releases.find((entry) => entry.id === Number(byId[1]));
       if (!found) throw notFound();
       if (method === "GET") return JSON.stringify(found);
+      // Listed, but deleted by someone else before this call reached it.
+      if (method === "DELETE" && vanished.includes(found.id)) throw notFound();
       if (method === "DELETE") {
         state.releases = state.releases.filter((entry) => entry !== found);
         return "";
@@ -167,20 +169,38 @@ describe("which installers a nightly needs", () => {
 
 describe("whether the scheduled nightly builds", () => {
   const published = release({ tag: "nightly-20261201-e128a84", day: 1 });
+  const A = "e128a84b058700b358404526cac176d15778f222";
+  const B = "0fcbbeed9609c65db2117c25c3ba84b189179d20";
+  /** The commit each tag points at, as the git refs API answers; null when it cannot be read. */
+  const tagsAt = (commits) => (tag) => commits[tag] ?? null;
 
-  /** Given the newest published nightly was built from this commit, when the schedule fires, then nothing is built. */
+  /** Given the newest published nightly's tag points at this commit, when the schedule fires, then nothing is built. */
   it("skips when develop has not moved since the last published nightly", () => {
-    expect(shouldBuild([published], "e128a84b0000000000000000000000000000000").build).toBe(false);
+    expect(shouldBuild([published], A, tagsAt({ [published.tag_name]: A })).build).toBe(false);
   });
 
   /** Given develop moved past the newest published nightly, when the schedule fires, then it builds. */
   it("builds when develop moved", () => {
-    expect(shouldBuild([published], "0fcbbeed0000000000000000000000000000000").build).toBe(true);
+    expect(shouldBuild([published], B, tagsAt({ [published.tag_name]: A })).build).toBe(true);
   });
 
   /** Given no published nightly at all, when the schedule fires, then it builds. */
   it("builds when there is no published nightly", () => {
-    expect(shouldBuild([], "0fcbbeed0000000000000000000000000000000").build).toBe(true);
+    expect(shouldBuild([], B, tagsAt({})).build).toBe(true);
+  });
+
+  /**
+   * Given a manual override that named its tag after develop's commit A but built commit B, when
+   * the schedule fires at A, then it builds: what the tag points at decides, not its name.
+   */
+  it("compares with the commit the tag points at, not the sha in its name", () => {
+    const override = release({ tag: `nightly-20261202-${A.slice(0, 7)}`, day: 2 });
+    expect(shouldBuild([override], A, tagsAt({ [override.tag_name]: B })).build).toBe(true);
+  });
+
+  /** Given the newest nightly's tag cannot be read, when the schedule fires, then it builds rather than skip a night on a guess. */
+  it("builds when the newest nightly's commit cannot be read", () => {
+    expect(shouldBuild([published], A, tagsAt({})).build).toBe(true);
   });
 
   /**
@@ -189,14 +209,19 @@ describe("whether the scheduled nightly builds", () => {
    * newest *published* nightly counts, so it builds.
    */
   it("compares with the newest published nightly only", () => {
-    const sha = "c5abe700000000000000000000000000000000000";
     const releases = [
       release({ tag: "nightly-20261120-c5abe70", day: 20 }),
       release({ tag: "nightly-20261201-e128a84", day: 21 }),
       release({ tag: "nightly-20261202-c5abe70", draft: true, day: 22 }),
       release({ tag: "v0.2.0", day: 23 }),
     ];
-    expect(shouldBuild(releases, sha).build).toBe(true);
+    const commits = {
+      "nightly-20261120-c5abe70": B,
+      "nightly-20261201-e128a84": A,
+      "nightly-20261202-c5abe70": B,
+      "v0.2.0": B,
+    };
+    expect(shouldBuild(releases, B, tagsAt(commits)).build).toBe(true);
   });
 });
 
@@ -240,6 +265,40 @@ describe("the one draft every platform uploads to", () => {
     expect(() => createDraft(gh, request)).toThrow(/already published/);
     expect(deletes(state.calls)).toEqual([]);
     expect(state.releases).toHaveLength(1);
+  });
+
+  /**
+   * Given a stable v0.4.0 draft with its installers and notes, when a nightly run is dispatched
+   * with release_tag=v0.4.0, then it is refused and that draft survives untouched: a stable tag
+   * is built by the stable workflow, and only the nightly namespace has drafts replaced.
+   */
+  it("refuses a stable tag and never touches its draft", () => {
+    const stable = { ...release({ tag: "v0.4.0", draft: true }), body: "0.4.0 release notes" };
+    const { gh, state } = fakeGh([stable]);
+    expect(() => createDraft(gh, { ...request, tag: "v0.4.0" })).toThrow(/stable/);
+    expect(deletes(state.calls)).toEqual([]);
+    expect(state.releases).toEqual([stable]);
+  });
+
+  /**
+   * Given a draft for an override tag outside the nightly-<date>-<sha> namespace, when the draft
+   * is created, then it refuses rather than delete a release nothing says belongs to the nightly.
+   */
+  it("never replaces a draft outside the nightly namespace", () => {
+    const other = release({ tag: "nightly/retry+build.1", draft: true });
+    const { gh, state } = fakeGh([other]);
+    expect(() => createDraft(gh, { ...request, tag: "nightly/retry+build.1" })).toThrow(
+      /nightly-<date>-<sha>/,
+    );
+    expect(deletes(state.calls)).toEqual([]);
+    expect(state.releases).toHaveLength(1);
+  });
+
+  /** Given an override tag outside the namespace with no release yet, when the draft is created, then it is created. */
+  it("creates a draft for a new override tag", () => {
+    const { gh, state } = fakeGh([]);
+    const id = createDraft(gh, { ...request, tag: "nightly/retry+build.1" });
+    expect(state.releases.map((entry) => entry.id)).toEqual([id]);
   });
 
   /** Given a draft, when a platform is about to upload, then it may. */
@@ -358,6 +417,25 @@ describe("keeping the last 30 nightlies", () => {
     expect(outcome.deleted).toEqual([nightlies[KEEP].tag_name, nightlies[KEEP + 1].tag_name]);
     expect(state.tags.has(nightlies[KEEP].tag_name)).toBe(false);
     expect(state.releases).toHaveLength(KEEP);
+  });
+});
+
+describe("a release deleted by someone else meanwhile", () => {
+  /**
+   * Given a nightly listed over the limit that someone deleted before retention reached it, and
+   * its tag since reused by a rebuild, when retention deletes it, then the release is already gone
+   * and its tag is left: a tag goes only with the release this run removed.
+   */
+  it("leaves the tag of a release this run did not remove", () => {
+    const nightlies = publishedNightlies(KEEP + 1);
+    const oldest = nightlies[KEEP];
+    const { gh, state } = fakeGh(nightlies, {
+      tags: nightlies.map((entry) => entry.tag_name),
+      vanished: [oldest.id],
+    });
+    const outcome = runRetention(gh, REPO);
+    expect(outcome.deleted).toEqual([]);
+    expect(state.tags.has(oldest.tag_name)).toBe(true);
   });
 });
 
@@ -511,5 +589,32 @@ describe("the one-time clean-up", () => {
     const again = applyCleanup(gh, REPO, plan);
     expect(again.deleted).toEqual([]);
     expect(again.gone).toHaveLength(plan.deletions.length);
+  });
+
+  /**
+   * Given a plan applied once, and the same tag then rebuilt as a new published release (a new
+   * id), when the plan is applied again, then the planned id is gone and nothing else is touched:
+   * not the new release, and not the tag it now owns.
+   */
+  it("leaves a rebuilt release and its tag alone on a repeat apply", () => {
+    const w = world();
+    const plan = cleanupPlan(all(w), { now });
+    const { gh, state } = fakeGh(all(w), {
+      tags: all(w)
+        .filter((entry) => !entry.draft)
+        .map((entry) => entry.tag_name),
+    });
+    applyCleanup(gh, REPO, plan);
+    const rebuilt = release({ tag: w.incomplete.tag_name, day: 12 });
+    state.releases.push(rebuilt);
+    state.tags.add(rebuilt.tag_name);
+    const before = state.calls.length;
+
+    const again = applyCleanup(gh, REPO, plan);
+
+    expect(deletes(state.calls.slice(before))).toEqual([]);
+    expect(state.tags.has(rebuilt.tag_name)).toBe(true);
+    expect(state.releases).toContain(rebuilt);
+    expect(again.gone.map((entry) => entry.id)).toContain(w.incomplete.id);
   });
 });
