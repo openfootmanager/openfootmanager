@@ -121,7 +121,7 @@ export default function ClubsTable({
     },
     {
       key: "squad",
-      header: t("teamSelect.squad"),
+      header: t("clubRating.label"),
       numeric: true,
       sortable: true,
       cell: (team) => {

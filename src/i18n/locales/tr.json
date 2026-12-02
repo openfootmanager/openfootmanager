@@ -237,7 +237,6 @@
     "noLeague": "Henüz lig verisi yok.",
     "squadOverview": "Kadro Özeti",
     "avgCondition": "Ort. Kondisyon",
-    "avgOvr": "Ort. OVR",
     "exhaustedPlayers": "{{count}} oyuncu bitkin",
     "recentResults": "Son Sonuçlar",
     "noMatches": "Henüz maç oynanmadı.",
@@ -354,9 +353,7 @@
       "founded": "{{year}} yılında kuruldu"
     },
     "reputation": "İtibar",
-    "squad": "Kadro",
     "finances": "Finans",
-    "avgOvr": "Ort. OVR",
     "seats": "{{name}} - {{capacity}} koltuk",
     "repWorldClass": "Dünya Klasiği",
     "repStrong": "Güçlü",
@@ -698,7 +695,6 @@
     "reputation": "İtibar",
     "squad": "Kadro",
     "finances": "Finans",
-    "avgOvr": "Ort. OVR",
     "worldClass": "Dünya klası",
     "strong": "Güçlü",
     "average": "Orta",
@@ -1623,7 +1619,6 @@
     "otherClubs": "Diğer kulüpler",
     "yourTeam": "Takımın",
     "squad": "Kadro",
-    "avgOvr": "Ort. OVR",
     "manager": "Menajer",
     "rep": "İtb",
     "est": "Kur."
@@ -4795,5 +4790,8 @@
     "settingsTitle": "Kararlı sürümden kariyer kopyala",
     "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
     "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
+  },
+  "clubRating": {
+    "label": "Kulüp OVR"
   }
 }

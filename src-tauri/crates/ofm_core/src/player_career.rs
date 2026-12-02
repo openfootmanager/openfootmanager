@@ -1329,6 +1329,7 @@ mod tests {
                 appearances: 20,
                 goals: 5,
                 assists: 2,
+                ..Default::default()
             },
             closed: vec![ClosedStint {
                 team_id: "south".to_string(),
@@ -1337,6 +1338,7 @@ mod tests {
                     appearances: 20,
                     goals: 5,
                     assists: 2,
+                    ..Default::default()
                 },
                 ..Default::default()
             }],

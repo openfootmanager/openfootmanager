@@ -78,7 +78,7 @@ function buildGameState(): GameStateData {
 function clubFacts(teamId: string, competitionIds: string[], overrides = {}) {
   return {
     team_id: teamId,
-    average_rating: 73,
+    club_ovr: 73,
     players: [{ player_id: "p1", ovr: 77 }],
     stadium_name: "Ground",
     stadium_capacity: 20_000,

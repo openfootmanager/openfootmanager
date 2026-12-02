@@ -230,6 +230,12 @@ export interface CareerEntry {
   from?: string | null;
   until?: string | null;
   season_began_on?: string | null;
+  /** How he stood at the season's end, kept for a club he appeared for. Left out when not recorded (a row from before they were kept, a package's, a generated past season). A reader never receives `potential`. */
+  ovr?: number | null;
+  potential?: number | null;
+  /** The minutes and the average match rating at this club that season. */
+  minutes?: number | null;
+  average_rating?: number | null;
 }
 
 export type PlayerMovementKind =

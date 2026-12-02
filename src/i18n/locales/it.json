@@ -237,7 +237,6 @@
     "noLeague": "Nessun dato di campionato per ora.",
     "squadOverview": "Panoramica rosa",
     "avgCondition": "Condizione media",
-    "avgOvr": "OVR medio",
     "exhaustedPlayers": "{{count}} giocatore/i esausto/i",
     "recentResults": "Risultati recenti",
     "noMatches": "Nessuna partita ancora giocata.",
@@ -373,9 +372,7 @@
       "founded": "fondato nel {{year}}"
     },
     "reputation": "Reputazione",
-    "squad": "Rosa",
     "finances": "Finanze",
-    "avgOvr": "OVR medio",
     "seats": "{{name}} — {{capacity}} posti",
     "repWorldClass": "Di livello mondiale",
     "repStrong": "Forte",
@@ -717,7 +714,6 @@
     "reputation": "Reputazione",
     "squad": "Rosa",
     "finances": "Finanze",
-    "avgOvr": "OVR medio",
     "worldClass": "Di livello mondiale",
     "strong": "Forte",
     "average": "Media",
@@ -1642,7 +1638,6 @@
     "otherClubs": "Altri club",
     "yourTeam": "La tua squadra",
     "squad": "Rosa",
-    "avgOvr": "OVR medio",
     "manager": "Allenatore",
     "rep": "Rep.",
     "est": "Fond."
@@ -4795,5 +4790,8 @@
     "settingsTitle": "Copia carriere dalla versione stabile",
     "settingsBody": "Queste carriere della versione stabile possono essere copiate in questa versione nightly. I salvataggi della versione stabile restano esattamente dove sono.",
     "nothingToCopy": "La versione stabile non ha carriere che questa versione possa usare."
+  },
+  "clubRating": {
+    "label": "OVR del club"
   }
 }

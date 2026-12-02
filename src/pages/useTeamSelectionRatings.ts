@@ -38,8 +38,7 @@ export function useTeamSelectionRatings(gameState: GameStateData | null) {
   return {
     /** A club's facts and rated squad as the backend gives them; undefined until it answers. */
     clubRatings: (teamId: string): ClubSquadRatings | undefined => ratingsByClub.get(teamId),
-    /** The club's average as the backend rates it; null until it answers. */
-    getTeamAvgOvr: (teamId: string): number | null =>
-      ratingsByClub.get(teamId)?.average_rating ?? null,
+    /** The club's Club OVR as the backend rates it; null until it answers, or when unrated. */
+    getTeamAvgOvr: (teamId: string): number | null => ratingsByClub.get(teamId)?.club_ovr ?? null,
   };
 }

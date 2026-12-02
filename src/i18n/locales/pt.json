@@ -237,7 +237,6 @@
     "noLeague": "Sem dados de liga ainda.",
     "squadOverview": "Resumo do Plantel",
     "avgCondition": "Condição Média",
-    "avgOvr": "Média OVR",
     "exhaustedPlayers": "{{count}} jogador(es) exausto(s)",
     "recentResults": "Resultados Recentes",
     "noMatches": "Nenhum jogo disputado ainda.",
@@ -354,9 +353,7 @@
       "founded": "fundado em {{year}}"
     },
     "reputation": "Reputação",
-    "squad": "Plantel",
     "finances": "Finanças",
-    "avgOvr": "Média OVR",
     "seats": "{{name}} — {{capacity}} lugares",
     "repWorldClass": "Classe Mundial",
     "repStrong": "Forte",
@@ -698,7 +695,6 @@
     "reputation": "Reputação",
     "squad": "Plantel",
     "finances": "Finanças",
-    "avgOvr": "Média OVR",
     "worldClass": "Classe Mundial",
     "strong": "Forte",
     "average": "Médio",
@@ -1623,7 +1619,6 @@
     "otherClubs": "Outros clubes",
     "yourTeam": "A Tua Equipa",
     "squad": "Plantel",
-    "avgOvr": "Média OVR",
     "manager": "Treinador",
     "rep": "Rep.",
     "est": "Fund."
@@ -4795,5 +4790,8 @@
     "settingsTitle": "Copiar carreiras da versão estável",
     "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os jogos guardados da versão estável ficam exatamente onde estão.",
     "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
+  },
+  "clubRating": {
+    "label": "OVR do clube"
   }
 }

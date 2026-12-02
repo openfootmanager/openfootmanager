@@ -1,4 +1,5 @@
 import { useSquadFitness } from "../../hooks/useSquadFitness";
+import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
 import { Card, CardHeader, CardBody, Badge } from "../ui";
 import { formatDateShort, getUserCompetition } from "../../lib/helpers";
@@ -79,7 +80,9 @@ export default function HomeTab({
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
-  const { avgOvr, coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  // The backend's Club OVR (`club_rating`), the same number the club's card shows.
+  const clubOvr = useClubOvr(myTeam?.id ?? null, clubOvrRevision(gameState, myTeam?.id ?? null));
   // Fitness is the backend's: injured players are not in the squad that can play.
   const fitness = useSquadFitness(gameState);
   const avgCondition =
@@ -263,7 +266,7 @@ export default function HomeTab({
             <HomeSquadOverviewCard
               avgCondition={avgCondition}
               avgConditionTone={avgConditionTone}
-              avgOvr={avgOvr}
+              clubOvr={clubOvr}
               exhaustedCount={exhaustedCount}
               scheduleIcon={schedIcons.icon}
               scheduleColorClass={schedIcons.color}
