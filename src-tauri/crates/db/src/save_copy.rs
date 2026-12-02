@@ -53,8 +53,9 @@ pub struct SaveCopyPlan {
     pub copyable: Vec<SaveCopyCandidate>,
     /// Written by a newer build. Left where they are.
     pub newer: Vec<SaveCopyCandidate>,
-    /// Not a save any build can read. Left where they are.
-    pub unreadable: Vec<SaveCopyCandidate>,
+    /// Not a save this build can read, each with the reason (a `be.error.*` key), so the player
+    /// is told why before choosing. Left where they are.
+    pub unreadable: Vec<SaveCopyFailure>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -104,7 +105,10 @@ pub fn plan_save_copy(source_saves_dir: &Path) -> SaveCopyPlan {
                 plan.copyable.push(candidate);
             }
             Some(version) if version > MIGRATION_COUNT as i64 => plan.newer.push(candidate),
-            _ => plan.unreadable.push(candidate),
+            _ => plan.unreadable.push(SaveCopyFailure {
+                save: candidate,
+                error: UNREADABLE_ERROR.to_string(),
+            }),
         }
     }
     plan
@@ -116,14 +120,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source_saves_dir: &Path) -> Sa
     let plan = plan_save_copy(source_saves_dir);
     let mut report = SaveCopyReport {
         newer: plan.newer,
-        failed: plan
-            .unreadable
-            .into_iter()
-            .map(|save| SaveCopyFailure {
-                save,
-                error: UNREADABLE_ERROR.to_string(),
-            })
-            .collect(),
+        failed: plan.unreadable,
         ..SaveCopyReport::default()
     };
     if let Err(error) = manager.reread_index_before_adopting() {
@@ -488,6 +485,14 @@ mod tests {
         saves.iter().map(|save| save.db_filename.as_str()).collect()
     }
 
+    /// Each save left behind, by file name, with the reason given for it.
+    fn refusals(failures: &[SaveCopyFailure]) -> Vec<(&str, &str)> {
+        failures
+            .iter()
+            .map(|failure| (failure.save.db_filename.as_str(), failure.error.as_str()))
+            .collect()
+    }
+
     /// Every file in a folder with its bytes and modification time, plus the folder's own mtime.
     fn snapshot(dir: &Path) -> (BTreeMap<String, (Vec<u8>, SystemTime)>, SystemTime) {
         let files = fs::read_dir(dir)
@@ -523,7 +528,7 @@ mod tests {
 
     /// Given a `.db` file that is not an SQLite database, and one cut short inside the header,
     /// when the copy is planned,
-    /// then both are listed as unreadable and neither as copyable.
+    /// then both are listed as unreadable, each with that reason, and neither as copyable.
     #[test]
     fn plan_lists_files_that_are_not_sqlite_as_unreadable() {
         let source = tempfile::tempdir().unwrap();
@@ -533,7 +538,13 @@ mod tests {
         let plan = plan_save_copy(source.path());
 
         assert!(plan.copyable.is_empty());
-        assert_eq!(filenames(&plan.unreadable), vec!["notes.db", "short.db"]);
+        assert_eq!(
+            refusals(&plan.unreadable),
+            vec![
+                ("notes.db", UNREADABLE_ERROR),
+                ("short.db", UNREADABLE_ERROR)
+            ]
+        );
     }
 
     /// Given a stable folder with an index, and a save file the index does not list,

@@ -93,13 +93,18 @@ describe("StableSaveCopyPrompt", () => {
    * Given a stable folder that also holds a career from a newer version and a file that is not
    * a save,
    * when the offer opens,
-   * then those two are listed apart, as left where they are.
+   * then those two are listed apart, as left where they are, the file with why it is left.
    */
   it("lists saves it will leave behind apart from the ones it will copy", async () => {
     stableSaveCopyOffer.mockResolvedValue({
       ...OFFER,
       newer: [save("From The Future")],
-      unreadable: [save("broken", { manager_name: "", team_name: "" })],
+      unreadable: [
+        {
+          save: save("broken", { manager_name: "", team_name: "" }),
+          error: "be.error.saveCopy.unreadable",
+        },
+      ],
     });
 
     const dialog = await openOffer();
@@ -112,6 +117,7 @@ describe("StableSaveCopyPrompt", () => {
       name: "stableSaveCopy.unreadableHeading",
     });
     expect(unreadable).toHaveTextContent("broken");
+    expect(unreadable).toHaveTextContent("resolved:be.error.saveCopy.unreadable");
   });
 
   /**

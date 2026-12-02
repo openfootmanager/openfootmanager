@@ -237,7 +237,7 @@ function OfferDetails({
       </div>
       <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={offer.newer} />
-      <SaveList heading={t("stableSaveCopy.unreadableHeading")} saves={offer.unreadable} />
+      <FailureList heading={t("stableSaveCopy.unreadableHeading")} failures={offer.unreadable} />
     </>
   );
 }
