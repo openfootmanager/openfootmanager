@@ -1,0 +1,394 @@
+//! An AI club that has lost a member of staff hires another (the AI staff management plan, slice 3).
+//!
+//! Staff retire at a season's end (`staff_retirement`), so a club can be left without a coach,
+//! physio, scout or assistant. On its weekly review day, and for every club at a season's end, an
+//! AI club that has no one in a role hires the best candidate on the market it can attract
+//! (`staff_signing`: its reputation caps the tier) and pay (`contract_wage_policy`: the same wage
+//! rule the player's own hire meets). It hires only into an empty role, never replaces a member it
+//! has, and never touches the player's club: the player fills their own vacancies.
+//!
+//! The assistant who stands in as an AI club's interim manager keeps his staff record
+//! (`ai_hiring`), so his club is not missing an assistant and hires none.
+//!
+//! No chance is rolled: of the candidates a club may sign and afford, the best rated is hired, so
+//! the same world fills the same vacancies. Clubs go in order of reputation, the best first, as the
+//! tier cap already ranks them; a candidate is hired once.
+
+use crate::game::Game;
+
+/// Run every AI club's staff review that falls on this weekday.
+pub(crate) fn apply_ai_staff_hiring(game: &mut Game, weekday_num: u32) {
+    let _ = (game, weekday_num);
+}
+
+/// Every AI club reviews its staff at once, whatever its review day.
+pub(crate) fn hire_for_every_ai_club(game: &mut Game) {
+    let _ = game;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::GameClock;
+    use chrono::{TimeZone, Utc};
+    use domain::manager::Manager;
+    use domain::staff::{Staff, StaffAttributes, StaffRole};
+    use domain::team::Team;
+
+    fn club(id: &str, reputation: u32, wage_budget: i64) -> Team {
+        let mut team = Team::new(
+            id.to_string(),
+            id.to_string(),
+            id.to_string(),
+            "England".to_string(),
+            "City".to_string(),
+            "Ground".to_string(),
+            10_000,
+        );
+        team.reputation = reputation;
+        team.wage_budget = wage_budget;
+        team
+    }
+
+    /// A member of staff rated `rating` in his role, paid `wage` a week, at `club_id` or on the
+    /// market. Coaches are rated by coaching, physios by physiotherapy, scouts by the mean of the
+    /// two judging attributes, assistants by the blend `staff_rating` reads.
+    fn member(id: &str, role: StaffRole, rating: u8, wage: u32, club_id: Option<&str>) -> Staff {
+        let mut staff = Staff::new(
+            id.to_string(),
+            "Sam".to_string(),
+            format!("Staff {id}"),
+            "1985-01-01".to_string(),
+            role,
+            StaffAttributes {
+                coaching: rating,
+                judging_ability: rating,
+                judging_potential: rating,
+                physiotherapy: rating,
+            },
+        );
+        staff.wage = wage;
+        staff.team_id = club_id.map(str::to_string);
+        staff
+    }
+
+    /// The staff of a club that needs nothing: one of each role.
+    fn full_staff(club_id: &str) -> Vec<Staff> {
+        StaffRole::ALL
+            .iter()
+            .map(|role| {
+                member(
+                    &format!("{club_id}-{role:?}"),
+                    role.clone(),
+                    60,
+                    100,
+                    Some(club_id),
+                )
+            })
+            .collect()
+    }
+
+    /// Three clubs: the player's "user", the best AI club "top" (reputation 900) and the lowest
+    /// "low" (100). Of three clubs one is in the top tenth (it can sign S) and two in the top two
+    /// in five (A), so "low" can sign tier B and below only.
+    fn game_of(staff: Vec<Staff>) -> Game {
+        let clock = GameClock::new(Utc.with_ymd_and_hms(2030, 10, 1, 12, 0, 0).unwrap());
+        let mut manager = Manager::new(
+            "mgr".to_string(),
+            "Una".to_string(),
+            "User".to_string(),
+            "1980-01-01".to_string(),
+            "England".to_string(),
+        );
+        manager.hire("user".to_string());
+        Game::new(
+            clock,
+            manager,
+            vec![
+                club("user", 500, 1_000_000),
+                club("top", 900, 1_000_000),
+                club("low", 100, 1_000_000),
+            ],
+            vec![],
+            staff,
+            vec![],
+        )
+    }
+
+    fn holder_of<'a>(game: &'a Game, id: &str) -> Option<&'a str> {
+        game.staff
+            .iter()
+            .find(|staff| staff.id == id)
+            .and_then(|staff| staff.team_id.as_deref())
+    }
+
+    /// Given the club "low" without a coach, and three coaches on the market rated 60, 72 and 68
+    /// When every AI club reviews its staff
+    /// Then it hires the best rated of them, and the other two stay on the market.
+    #[test]
+    fn a_club_without_a_coach_hires_the_best_one_it_may_sign() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        staff.extend(
+            full_staff("low")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("c60", StaffRole::Coach, 60, 100, None));
+        staff.push(member("c72", StaffRole::Coach, 72, 100, None));
+        staff.push(member("c68", StaffRole::Coach, 68, 100, None));
+        let mut game = game_of(staff);
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "c72"), Some("low"));
+        assert_eq!(holder_of(&game, "c60"), None);
+        assert_eq!(holder_of(&game, "c68"), None);
+    }
+
+    /// Given every club fully staffed, and better staff on the market
+    /// When every AI club reviews its staff
+    /// Then nobody moves: a club never replaces a member it has.
+    #[test]
+    fn a_club_with_every_role_filled_hires_nobody() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("low"));
+        staff.extend(full_staff("user"));
+        staff.push(member("better", StaffRole::Coach, 70, 100, None));
+        let mut game = game_of(staff);
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "better"), None);
+        assert_eq!(
+            game.staff.iter().filter(|s| s.team_id.is_some()).count(),
+            12
+        );
+    }
+
+    /// Given "low", which cannot sign the top tiers, without a coach, and an S-tier coach (95) and
+    ///       a B-tier one (76) on the market
+    /// When every AI club reviews its staff
+    /// Then it hires the B-tier one: the best it may sign, not the best there is.
+    #[test]
+    fn a_club_hires_within_the_tier_its_reputation_reaches() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        staff.extend(
+            full_staff("low")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("s-tier", StaffRole::Coach, 95, 100, None));
+        staff.push(member("b-tier", StaffRole::Coach, 76, 100, None));
+        let mut game = game_of(staff);
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "b-tier"), Some("low"));
+        assert_eq!(holder_of(&game, "s-tier"), None);
+    }
+
+    /// Given the best club "top" and "low" both without a coach, and one S-tier coach (95) and one
+    ///       B-tier coach (76) on the market
+    /// When every AI club reviews its staff
+    /// Then "top" takes the S-tier coach and "low" the B-tier one, and nobody is hired twice.
+    #[test]
+    fn the_better_club_picks_first_and_a_candidate_is_hired_once() {
+        let mut staff = full_staff("user");
+        for club_id in ["top", "low"] {
+            staff.extend(
+                full_staff(club_id)
+                    .into_iter()
+                    .filter(|member| member.role != StaffRole::Coach),
+            );
+        }
+        staff.push(member("s-tier", StaffRole::Coach, 95, 100, None));
+        staff.push(member("b-tier", StaffRole::Coach, 76, 100, None));
+        let mut game = game_of(staff);
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "s-tier"), Some("top"));
+        assert_eq!(holder_of(&game, "b-tier"), Some("low"));
+    }
+
+    /// Given "low" without a coach, a wage budget its bill already fills, and one coach asking for
+    ///       a wage the board's cap would not allow, one asking for little
+    /// When every AI club reviews its staff
+    /// Then it hires the one it can pay.
+    #[test]
+    fn a_club_does_not_hire_a_wage_its_board_would_refuse() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        staff.extend(
+            full_staff("low")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("dear", StaffRole::Coach, 74, 500_000, None));
+        staff.push(member("cheap", StaffRole::Coach, 60, 100, None));
+        let mut game = game_of(staff);
+        game.teams[2].wage_budget = 1_000;
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "cheap"), Some("low"));
+        assert_eq!(holder_of(&game, "dear"), None);
+    }
+
+    /// Given "low" without a coach and only coaches it cannot pay
+    /// When every AI club reviews its staff
+    /// Then the role stays empty: no one is hired past the board's cap.
+    #[test]
+    fn a_club_that_can_pay_nobody_stays_without_the_role() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        staff.extend(
+            full_staff("low")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("dear", StaffRole::Coach, 74, 500_000, None));
+        let mut game = game_of(staff);
+        game.teams[2].wage_budget = 1_000;
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "dear"), None);
+    }
+
+    /// Given the player's own club without a coach, and a coach on the market
+    /// When every AI club reviews its staff
+    /// Then the player's club is left alone: its vacancy is the player's to fill.
+    #[test]
+    fn the_players_club_is_never_hired_for() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("low"));
+        staff.extend(
+            full_staff("user")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("free", StaffRole::Coach, 70, 100, None));
+        let mut game = game_of(staff);
+
+        hire_for_every_ai_club(&mut game);
+
+        assert_eq!(holder_of(&game, "free"), None);
+    }
+
+    /// Given "low" without a coach, a coach on the market, and a weekday that is not its review day
+    /// When the weekly review runs
+    /// Then nobody is hired; on its own review day it hires him.
+    #[test]
+    fn the_weekly_review_hires_only_for_the_clubs_whose_day_it_is() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        staff.extend(
+            full_staff("low")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("free", StaffRole::Coach, 70, 100, None));
+        let mut game = game_of(staff);
+        let own_day = crate::ai_tactics::review_weekday("low");
+
+        apply_ai_staff_hiring(&mut game, (own_day + 1) % 7);
+        assert_eq!(holder_of(&game, "free"), None);
+
+        apply_ai_staff_hiring(&mut game, own_day);
+        assert_eq!(holder_of(&game, "free"), Some("low"));
+    }
+
+    /// Given "low" without any staff, and a candidate of each role on the market
+    /// When every AI club reviews its staff
+    /// Then it hires one of each role, each into his own.
+    #[test]
+    fn a_club_without_staff_fills_every_role() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        for role in StaffRole::ALL {
+            staff.push(member(&format!("free-{role:?}"), role, 60, 100, None));
+        }
+        let mut game = game_of(staff);
+
+        hire_for_every_ai_club(&mut game);
+
+        for role in StaffRole::ALL {
+            assert_eq!(holder_of(&game, &format!("free-{role:?}")), Some("low"));
+        }
+    }
+
+    /// Given a world with two clubs short of staff and a market to choose from
+    /// When the review is run on two copies of it
+    /// Then both copies make the same hires.
+    #[test]
+    fn the_same_world_makes_the_same_hires() {
+        let build = || {
+            let mut staff = full_staff("user");
+            for club_id in ["top", "low"] {
+                staff.extend(
+                    full_staff(club_id)
+                        .into_iter()
+                        .filter(|member| member.role != StaffRole::Physio),
+                );
+            }
+            for n in 0..6 {
+                staff.push(member(
+                    &format!("p{n}"),
+                    StaffRole::Physio,
+                    60 + n,
+                    100,
+                    None,
+                ));
+            }
+            game_of(staff)
+        };
+        let (mut first, mut second) = (build(), build());
+
+        hire_for_every_ai_club(&mut first);
+        hire_for_every_ai_club(&mut second);
+
+        let hired = |game: &Game| -> Vec<Option<String>> {
+            game.staff.iter().map(|s| s.team_id.clone()).collect()
+        };
+        assert_eq!(hired(&first), hired(&second));
+        assert!(
+            first
+                .staff
+                .iter()
+                .filter(|s| s.id.starts_with('p'))
+                .any(|s| s.team_id.is_some())
+        );
+    }
+
+    /// Given "low" without a coach, a coach on the market, and the review day of "low"
+    /// When the game processes that day
+    /// Then the daily loop has run the review: "low" has the coach.
+    #[test]
+    fn the_daily_loop_runs_the_weekly_review() {
+        let mut staff = full_staff("top");
+        staff.extend(full_staff("user"));
+        staff.extend(
+            full_staff("low")
+                .into_iter()
+                .filter(|member| member.role != StaffRole::Coach),
+        );
+        staff.push(member("free", StaffRole::Coach, 70, 100, None));
+        let mut game = game_of(staff);
+        let own_day = crate::ai_tactics::review_weekday("low");
+        for _ in 0..7 {
+            let weekday =
+                chrono::Datelike::weekday(&game.clock.current_date).num_days_from_monday();
+            if weekday == own_day {
+                break;
+            }
+            game.clock.current_date = game.clock.current_date + chrono::Duration::days(1);
+        }
+
+        crate::turn::process_day(&mut game);
+
+        assert_eq!(holder_of(&game, "free"), Some("low"));
+    }
+}

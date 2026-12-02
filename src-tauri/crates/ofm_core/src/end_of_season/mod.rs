@@ -2365,6 +2365,56 @@ mod tests {
         assert!(game.staff.iter().all(|staff| staff.id != "old-coach"));
     }
 
+    /// Given an AI club whose only coach is 80, and a younger coach on the market
+    /// When the season's squad turnover runs
+    /// Then the old coach has retired and the club has the market's coach in his place the same
+    ///      day: it does not wait a week for its review.
+    #[test]
+    fn the_season_end_fills_the_post_a_retirement_left() {
+        let mut game = calendar_game(at(2030, 6, 30));
+        let mut ai_club = domain::team::Team::new(
+            "ai".into(),
+            "AI FC".into(),
+            "AI".into(),
+            "ENG".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        );
+        ai_club.wage_budget = 1_000_000;
+        game.teams.push(ai_club);
+        let coach = |id: &str, born: &str, club: Option<&str>| {
+            let mut staff = Staff::new(
+                id.into(),
+                "Some".into(),
+                id.into(),
+                born.into(),
+                StaffRole::Coach,
+                StaffAttributes {
+                    coaching: 60,
+                    judging_ability: 50,
+                    judging_potential: 50,
+                    physiotherapy: 50,
+                },
+            );
+            staff.wage = 100;
+            staff.team_id = club.map(str::to_string);
+            staff
+        };
+        game.staff.push(coach("old", "1950-01-01", Some("ai")));
+        game.staff.push(coach("young", "1990-01-01", None));
+
+        apply_season_end_squad_turnover(
+            &mut game,
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            2030,
+        );
+
+        assert!(game.staff.iter().all(|staff| staff.id != "old"));
+        let young = game.staff.iter().find(|staff| staff.id == "young").unwrap();
+        assert_eq!(young.team_id.as_deref(), Some("ai"));
+    }
+
     /// Given a season that ends on 30 May 2027
     /// When its squad turnover runs, and every player ages and develops
     /// Then the game keeps that day as its last rollover, so a scout's report from before it reads
