@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use domain::staff::{Staff, StaffRole};
 use domain::team::Team;
 use ofm_core::end_of_season::EndOfSeasonSummary;
@@ -42,6 +43,43 @@ pub struct RoleChurn {
     pub market_max: usize,
     /// Days a club went without a member of this role, summed over clubs.
     pub vacant_club_days: usize,
+}
+
+/// Who is at a club at a season's end, in one role, and how old they are (on the rollover day).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RoleAges {
+    /// Members of the role attached to a club.
+    pub at_clubs: usize,
+    /// The sum of their ages, so a mean can be read without a float in the record.
+    pub age_total: i64,
+    /// How many are 60 or older: the ages from which staff may retire.
+    pub aged_60_or_more: usize,
+    /// The oldest, 0 when nobody is at a club.
+    pub oldest: i32,
+}
+
+impl RoleAges {
+    /// The mean age of the role's club staff, 0 when nobody is at a club.
+    pub fn mean_age(&self) -> f64 {
+        if self.at_clubs == 0 {
+            return 0.0;
+        }
+        self.age_total as f64 / self.at_clubs as f64
+    }
+}
+
+/// The age profile of the staff at clubs on `on`, one entry per role in `ROLES` order.
+pub fn age_profile(staff: &[Staff], on: NaiveDate) -> [RoleAges; 4] {
+    let mut profile: [RoleAges; 4] = std::array::from_fn(|_| RoleAges::default());
+    for member in staff.iter().filter(|member| member.team_id.is_some()) {
+        let ages = &mut profile[role_index(&member.role)];
+        let age = domain::age::age_on_or_unknown(on, &member.date_of_birth);
+        ages.at_clubs += 1;
+        ages.age_total += i64::from(age);
+        ages.aged_60_or_more += usize::from(age >= 60);
+        ages.oldest = ages.oldest.max(age);
+    }
+    profile
 }
 
 /// Where a staff member was the last time the world was looked at.
@@ -139,6 +177,8 @@ fn empty_season() -> [RoleChurn; 4] {
 /// Each completed season's churn, in order, one entry per role in `ROLES` order.
 pub struct StaffChurnLog {
     pub seasons: Vec<[RoleChurn; 4]>,
+    /// Each completed season's age profile at its rollover, in the same order.
+    pub ages: Vec<[RoleAges; 4]>,
     current: [RoleChurn; 4],
     last_seen: Option<HashMap<String, Seen>>,
 }
@@ -148,6 +188,7 @@ impl StaffChurnLog {
     pub fn starting_from(game: &Game) -> Self {
         Self {
             seasons: Vec::new(),
+            ages: Vec::new(),
             current: empty_season(),
             last_seen: Some(snapshot(&game.staff)),
         }
@@ -178,6 +219,10 @@ impl SeasonObserver for StaffChurnLog {
             }
         }
         self.seasons.push(finished);
+        self.ages.push(age_profile(
+            &game.staff,
+            game.clock.current_date.date_naive(),
+        ));
     }
 }
 
@@ -307,5 +352,38 @@ mod tests {
 
         assert_eq!(coach(&season).vacant_club_days, 1);
         assert_eq!(season[role_index(&StaffRole::Physio)].vacant_club_days, 2);
+    }
+
+    /// Given a coach of 61 and one of 45 at clubs, a physio of 70 on the market, and a scout of 30
+    /// When the age profile is taken
+    /// Then each role counts only its club staff, with their mean and oldest age and how many are
+    ///      sixty or more; a role nobody holds reads zero.
+    #[test]
+    fn the_age_profile_counts_club_staff_by_role_and_age() {
+        let on = NaiveDate::from_ymd_opt(2030, 6, 30).unwrap();
+        let born = |year: i32, mut staff: Staff| {
+            staff.date_of_birth = format!("{year}-01-01");
+            staff
+        };
+        let staff = [
+            born(1969, member("old", StaffRole::Coach, Some("a"))),
+            born(1985, member("young", StaffRole::Coach, Some("a"))),
+            born(1960, member("market", StaffRole::Physio, None)),
+            born(2000, member("scout", StaffRole::Scout, Some("b"))),
+        ];
+
+        let profile = age_profile(&staff, on);
+
+        let coach = &profile[role_index(&StaffRole::Coach)];
+        assert_eq!(coach.at_clubs, 2);
+        assert_eq!(coach.age_total, 61 + 45);
+        assert_eq!(coach.aged_60_or_more, 1);
+        assert_eq!(coach.oldest, 61);
+        assert_eq!(profile[role_index(&StaffRole::Physio)], RoleAges::default());
+        assert_eq!(profile[role_index(&StaffRole::Scout)].oldest, 30);
+        assert_eq!(
+            profile[role_index(&StaffRole::AssistantManager)].mean_age(),
+            0.0
+        );
     }
 }
