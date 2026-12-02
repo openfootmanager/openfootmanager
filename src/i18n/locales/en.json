@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "Match today! Set your starting XI",
       "financeCrisis": "Finances critical — balance {{balance}}, runway {{weeks}} week(s)",
       "financeRunway": "Cash runway down to {{count}} week(s)",
-      "wagePressure": "Wage bill at {{percent}}% of budget"
+      "wagePressure": "Wage bill at {{percent}}% of budget",
+      "lineupUnavailable": "Couldn't check your lineup — try again shortly"
     },
     "unemployedBanner": "You are currently without a club. Job offers may arrive in your inbox.",
     "digestAdvancing": "Advancing...",

@@ -165,7 +165,9 @@ describe("PlayerProfileActionsMenu", () => {
 
   it("shows contract, market and squad actions for the manager's own player", () => {
     const player = buildPlayer();
-    const props = baseProps(player, buildGameState([player]));
+    const game = buildGameState([player]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = [player.id];
+    const props = baseProps(player, game);
 
     render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
     openMenu();
@@ -175,8 +177,44 @@ describe("PlayerProfileActionsMenu", () => {
     expect(screen.getByText("playerProfile.terminateContract")).toBeInTheDocument();
     expect(screen.getByText("squad.addToTransferList")).toBeInTheDocument();
     expect(screen.getByText("squad.addToLoanList")).toBeInTheDocument();
-    // sole available player is auto-slotted into the XI
-    expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
+    // the saved eleven names him, so he is in it
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given the manager's own player, whom the saved eleven does not name but the backend's lineup
+   *       fields
+   * When the menu is opened once the lineup has answered
+   * Then it offers "Send to bench": who starts is the backend's eleven, not the saved one.
+   */
+  it("reads who starts from the backend's lineup, not from the saved eleven", async () => {
+    const player = buildPlayer();
+    const game = buildGameState([player]);
+    const team = game.teams[0] as { formation: string; starting_xi_ids: string[] };
+    team.formation = "3-5-2";
+    team.starting_xi_ids = [];
+    vi.mocked(getTacticsLineup).mockResolvedValue({
+      formation: "3-5-2",
+      eleven: [
+        {
+          position: "Striker",
+          player_id: player.id,
+          role: "Standard",
+          familiarity: "natural",
+          can_become: ["Striker"],
+        },
+      ],
+      slot_positions: ["Striker"],
+      substitutes: [],
+      reserves: [],
+    });
+
+    render(<PlayerProfileActionsMenu {...baseProps(player, game)} isManagerOwnedProfile />);
+    await act(async () => {});
+    openMenu();
+
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "squad.makeStarter" })).not.toBeInTheDocument();
   });
 
   /**
