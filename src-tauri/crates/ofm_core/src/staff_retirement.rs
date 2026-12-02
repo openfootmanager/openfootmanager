@@ -539,4 +539,99 @@ mod tests {
 
         assert!(game.messages.is_empty());
     }
+
+    /// Given a legacy save whose season labels count from 1, and a coach of the player's club who is
+    ///       69 now and certain to retire the next summer
+    /// When the notice is given at the rollover labelled season 1, and the next rollover is
+    ///      labelled 2026 (the calendar edition a legacy season is renumbered to, `next_edition`)
+    /// Then he retires at that next rollover, and the player is not told of him a second time.
+    #[test]
+    fn a_legacy_save_renumbering_its_season_does_not_lose_the_notice() {
+        let mut game = game_of(
+            vec![member("coach", StaffRole::Coach, 1961, Some("mine"))],
+            Some("mine"),
+        );
+        let next_summer = NaiveDate::from_ymd_opt(2031, 6, 30).unwrap();
+
+        apply_staff_retirement(&mut game, rollover_day(), 1);
+        assert_eq!(game.messages.len(), 1);
+        let left = apply_staff_retirement(&mut game, next_summer, 2026);
+
+        assert_eq!(left, 1);
+        assert!(game.staff.is_empty());
+        assert_eq!(game.messages.len(), 1);
+    }
+
+    /// The ids of the coaches that left `game` between the clone `before` and now.
+    fn retired_ids(before: &Game, game: &Game) -> Vec<String> {
+        before
+            .staff
+            .iter()
+            .filter(|staff| !game.staff.iter().any(|kept| kept.id == staff.id))
+            .map(|staff| staff.id.clone())
+            .collect()
+    }
+
+    /// Two hundred coaches of an AI club, all born in `born_year`.
+    fn two_hundred_coaches(born_year: i32) -> Vec<Staff> {
+        (0..200)
+            .map(|n| member(&format!("m{n}"), StaffRole::Coach, born_year, Some("ai")))
+            .collect()
+    }
+
+    /// Given two hundred coaches who are 61 (an 11% chance each)
+    /// When the season ends
+    /// Then some retire and most stay: far from nobody and far from everybody, so neither "nobody
+    ///      rolls" nor "everyone eligible retires" passes.
+    #[test]
+    fn at_a_non_certain_age_some_retire_and_most_stay() {
+        let mut game = game_of(two_hundred_coaches(1969), Some("mine"));
+
+        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+
+        assert!((5..=50).contains(&left), "{left} of 200 retired at 61");
+        assert_eq!(game.staff.len(), 200 - left);
+    }
+
+    /// Given the same two hundred coaches of 61 in two worlds with different seeds
+    /// When the season ends in each
+    /// Then not the same coaches retire: the roll is the world's seed.
+    #[test]
+    fn a_different_world_seed_retires_different_people() {
+        let mut first = game_of(two_hundred_coaches(1969), Some("mine"));
+        let mut second = game_of(two_hundred_coaches(1969), Some("mine"));
+        first.seed = 1;
+        second.seed = 2;
+        let (before_first, before_second) = (first.clone(), second.clone());
+
+        apply_staff_retirement(&mut first, rollover_day(), SEASON);
+        apply_staff_retirement(&mut second, rollover_day(), SEASON);
+
+        assert_ne!(
+            retired_ids(&before_first, &first),
+            retired_ids(&before_second, &second)
+        );
+    }
+
+    /// Given the same two hundred coaches, 61 at each of two successive rollovers
+    /// When each season ends
+    /// Then not the same coaches retire: the roll is the season's.
+    #[test]
+    fn a_different_season_retires_different_people() {
+        let mut this_year = game_of(two_hundred_coaches(1969), Some("mine"));
+        let mut next_year = game_of(two_hundred_coaches(1970), Some("mine"));
+        let (before_this, before_next) = (this_year.clone(), next_year.clone());
+
+        apply_staff_retirement(&mut this_year, rollover_day(), SEASON);
+        apply_staff_retirement(
+            &mut next_year,
+            NaiveDate::from_ymd_opt(2031, 6, 30).unwrap(),
+            SEASON + 1,
+        );
+
+        assert_ne!(
+            retired_ids(&before_this, &this_year),
+            retired_ids(&before_next, &next_year)
+        );
+    }
 }
