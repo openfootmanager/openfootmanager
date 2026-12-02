@@ -3935,6 +3935,10 @@
       "savedDataSetAside": {
         "subject": "Alguns dados salvos foram separados",
         "body": "Uma parte deste jogo salvo não pôde ser lida ao carregar. Ela foi separada em vez de perdida, e sua carreira continua. Se algo parecer estar faltando, um relatório de bug ({{settings}} → {{reportBug}}, com o jogo salvo anexado) nos permite investigar."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} vai se aposentar no fim da próxima temporada",
+        "body": "{{name}} ({{role}}) vai se aposentar no fim da próxima temporada. Vale começar a procurar um substituto com antecedência."
       }
     },
     "news": {

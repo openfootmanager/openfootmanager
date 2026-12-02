@@ -10,16 +10,23 @@
 //! notice has been sent (it is in the ledger, `Game::emitted_events`, which a save keeps): a
 //! member hired after the notices went out, or who is already old in a save from before this
 //! rule, is announced at the next rollover and leaves a season later, never without notice.
-//! AI clubs and the market take no notice. A vacancy an AI club is left with is filled by its
-//! own review (`ai_staff_hiring`).
+//! AI clubs and the market take no notice. A vacancy an AI club is left with is filled by the
+//! hiring review that goes with this rule.
 //!
 //! The assistant who is standing in as an AI club's interim manager is never retired here: the
 //! stand-in is covering a post, and who covers it is the manager rules' to decide (#1164).
 
-use chrono::NaiveDate;
-use domain::staff::Staff;
+use std::collections::HashSet;
+
+use chrono::{Datelike, NaiveDate};
+use domain::message::{
+    ActionType, InboxMessage, MessageAction, MessageCategory, MessageContext, MessagePriority,
+};
+use domain::staff::{Staff, StaffRole};
+use rand::RngExt;
 
 use crate::game::Game;
+use crate::seed::rng_for_seed;
 
 /// The age from which a member of staff may retire.
 pub const FIRST_RETIREMENT_AGE: i32 = 60;
@@ -28,14 +35,54 @@ pub const CERTAIN_RETIREMENT_AGE: i32 = 70;
 
 /// The chance, in percent, that a member of staff of `age` retires at a season's end: nothing below
 /// 60, rising to certain at 70 (8% at 60, 15% at 62, 25% at 64, 40% at 66, 60% at 68).
-pub fn retirement_chance_percent(_age: i32) -> u32 {
-    0
+pub fn retirement_chance_percent(age: i32) -> u32 {
+    match age {
+        ..=59 => 0,
+        60 => 8,
+        61 => 11,
+        62 => 15,
+        63 => 20,
+        64 => 25,
+        65 => 32,
+        66 => 40,
+        67 => 50,
+        68 => 60,
+        69 => 80,
+        _ => 100,
+    }
 }
 
-/// Whether `staff` is the assistant standing in as the interim manager of his own club.
+/// How old `staff` is in the season of `year`, reckoned on 1 July as the game reckons a season's
+/// ages; a birth date that cannot be read reads as 30, which retires nobody.
+fn age_in_season(staff: &Staff, year: i32) -> i32 {
+    domain::age::age_on_or_unknown(domain::age::season_midpoint(year), &staff.date_of_birth)
+}
+
+/// Whether `staff` retires at the end of `season` (the one whose rollover falls in `year`).
+fn retires_at_the_end_of(world_seed: u64, staff: &Staff, season: u32, year: i32) -> bool {
+    let chance = retirement_chance_percent(age_in_season(staff, year));
+    if chance == 0 {
+        return false;
+    }
+    let tag = format!("staff-retirement/{}", staff.id);
+    let mut rng = rng_for_seed(world_seed, &tag, &season.to_string());
+    rng.random_range(0..100u32) < chance
+}
+
+/// Whether `staff` is the assistant standing in as the interim manager of his own club: the
+/// stand-in keeps his staff record and is the same person (name and birth date) as the manager.
 fn is_standing_in(game: &Game, staff: &Staff) -> bool {
-    let _ = (game, staff);
-    false
+    let Some(club) = staff.team_id.as_deref() else {
+        return false;
+    };
+    staff.role == StaffRole::AssistantManager
+        && game.managers.iter().any(|manager| {
+            manager.interim
+                && manager.team_id.as_deref() == Some(club)
+                && manager.first_name == staff.first_name
+                && manager.last_name == staff.last_name
+                && manager.date_of_birth == staff.date_of_birth
+        })
 }
 
 /// The id of the notice that `staff_id`, of the player's club, retires at the end of `season`.
@@ -43,11 +90,82 @@ fn notice_id(season: u32, staff_id: &str) -> String {
     format!("staff_retiring_{season}_{staff_id}")
 }
 
+/// The letter telling the player that `staff` retires at the end of next season.
+fn notice(staff: &Staff, club_id: &str, leaves_after: u32, date: &str) -> InboxMessage {
+    let name = if staff.display_name.is_empty() {
+        format!("{} {}", staff.first_name, staff.last_name)
+    } else {
+        staff.display_name.clone()
+    };
+    let mut params = std::collections::HashMap::new();
+    params.insert("name".to_string(), name);
+    params.insert("role".to_string(), format!("staff.roles.{:?}", staff.role));
+    InboxMessage::new(
+        notice_id(leaves_after, &staff.id),
+        String::new(),
+        String::new(),
+        String::new(),
+        date.to_string(),
+    )
+    .with_category(MessageCategory::System)
+    .with_priority(MessagePriority::Normal)
+    .with_sender_role("")
+    .with_action(MessageAction {
+        id: "view_staff".to_string(),
+        label: String::new(),
+        action_type: ActionType::NavigateTo {
+            route: "/dashboard?tab=Staff".to_string(),
+        },
+        resolved: false,
+        label_key: Some("be.msg.staffAdvice.actionView".to_string()),
+    })
+    .with_context(MessageContext {
+        team_id: Some(club_id.to_string()),
+        ..Default::default()
+    })
+    .with_i18n(
+        "be.msg.staffRetiring.subject",
+        "be.msg.staffRetiring.body",
+        params,
+    )
+    .with_sender_i18n("be.sender.directorOfFootball", "be.role.directorOfFootball")
+}
+
 /// Retires the staff whose season this is, and tells the player whose staff retire next season.
 /// Returns how many left the game. Run at the rollover, `date` being its day and `season` its season.
 pub fn apply_staff_retirement(game: &mut Game, date: NaiveDate, season: u32) -> usize {
-    let _ = (game, date, season);
-    0
+    let year = date.year();
+    let seed = game.seed;
+    let user_club = game.manager.team_id.clone();
+    let belongs_to_user = |staff: &Staff| user_club.is_some() && staff.team_id == user_club;
+
+    let leaving: HashSet<String> = game
+        .staff
+        .iter()
+        .filter(|staff| retires_at_the_end_of(seed, staff, season, year))
+        .filter(|staff| !is_standing_in(game, staff))
+        // The player's own staff go only once their notice has been sent.
+        .filter(|staff| {
+            !belongs_to_user(*staff)
+                || crate::inbox::already_emitted(game, &notice_id(season, &staff.id))
+        })
+        .map(|staff| staff.id.clone())
+        .collect();
+    game.staff.retain(|staff| !leaving.contains(&staff.id));
+
+    if let Some(club_id) = user_club.as_deref() {
+        let today = date.format("%Y-%m-%d").to_string();
+        let letters: Vec<InboxMessage> = game
+            .staff
+            .iter()
+            .filter(|staff| staff.team_id.as_deref() == Some(club_id))
+            .filter(|staff| retires_at_the_end_of(seed, staff, season + 1, year + 1))
+            .filter(|staff| !is_standing_in(game, staff))
+            .map(|staff| notice(staff, club_id, season + 1, &today))
+            .collect();
+        crate::inbox::emit_all(game, letters);
+    }
+    leaving.len()
 }
 
 #[cfg(test)]

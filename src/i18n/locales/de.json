@@ -3935,6 +3935,10 @@
       "savedDataSetAside": {
         "subject": "Einige gespeicherte Daten wurden beiseitegelegt",
         "body": "Ein Teil dieses Spielstands konnte beim Laden nicht gelesen werden. Er wurde beiseitegelegt statt verloren, und Ihre Karriere geht weiter. Falls etwas fehlt, hilft uns ein Fehlerbericht ({{settings}} → {{reportBug}}, mit angehängtem Spielstand), der Sache nachzugehen."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} hört am Ende der nächsten Saison auf",
+        "body": "{{name}} ({{role}}) hört am Ende der nächsten Saison auf. Es lohnt sich, rechtzeitig einen Ersatz zu suchen."
       }
     },
     "news": {

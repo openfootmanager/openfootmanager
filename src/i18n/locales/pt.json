@@ -3935,6 +3935,10 @@
       "savedDataSetAside": {
         "subject": "Alguns dados guardados foram postos de parte",
         "body": "Uma parte deste jogo guardado não pôde ser lida ao carregar. Foi posta de parte em vez de se perder, e a sua carreira continua. Se faltar alguma coisa, um relatório de erro ({{settings}} → {{reportBug}}, com o jogo guardado em anexo) permite-nos analisá-lo."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} reforma-se no final da próxima época",
+        "body": "{{name}} ({{role}}) reforma-se no final da próxima época. Convém procurar um substituto com tempo."
       }
     },
     "news": {

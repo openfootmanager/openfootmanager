@@ -3935,6 +3935,10 @@
       "savedDataSetAside": {
         "subject": "Des données de sauvegarde ont été mises de côté",
         "body": "Une partie de cette sauvegarde n'a pas pu être lue au chargement. Elle a été mise de côté plutôt que perdue, et votre carrière continue. S'il semble manquer quelque chose, un rapport de bug ({{settings}} → {{reportBug}}, sauvegarde jointe) nous permettra de l'examiner."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} prendra sa retraite à la fin de la saison prochaine",
+        "body": "{{name}} ({{role}}) prendra sa retraite à la fin de la saison prochaine. Mieux vaut préparer son remplacement à temps."
       }
     },
     "news": {

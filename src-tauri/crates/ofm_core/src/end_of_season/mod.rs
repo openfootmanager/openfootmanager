@@ -873,7 +873,7 @@ fn notify_user_division_change(
 
 /// Process end-of-season: record history, compute awards, reset stats, generate next season.
 /// Returns a summary struct for the frontend to display.
-/// What a season's end does to squads: players age and some retire, every AI
+/// What a season's end does to squads: players age and some retire, staff age out too, every AI
 /// club rebuilds before the new season rather than on its next review day — a
 /// summer's retirements can take several players from one club at once — and
 /// then every club takes its youth intake. The intake comes last so the rebuild
@@ -881,6 +881,7 @@ fn notify_user_division_change(
 /// rating, and nothing else would stop a fifteen-year-old being picked.
 pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
     crate::aging::apply_seasonal_aging(game, date, season);
+    crate::staff_retirement::apply_staff_retirement(game, date, season);
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);

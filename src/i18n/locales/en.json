@@ -3935,6 +3935,10 @@
       "savedDataSetAside": {
         "subject": "Some saved data was set aside",
         "body": "Part of this save couldn't be read when it loaded. It has been set aside rather than lost, and your career carries on. If something looks missing, a bug report ({{settings}} → {{reportBug}}, with the save attached) lets us look at it."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} will retire at the end of next season",
+        "body": "{{name}} ({{role}}) retires at the end of next season. It is worth looking for a replacement in good time."
       }
     },
     "news": {
