@@ -1795,4 +1795,60 @@ mod tests {
             .collect();
         assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
     }
+
+    /// Given a stable save whose header could not be read just then (permission denied while
+    /// the player answered, say),
+    /// when the copy is planned,
+    /// then it is left behind for now with an error a later attempt may not meet, not as
+    /// unreadable for good: that would close the first-launch offer for a career that never came.
+    #[test]
+    fn a_save_that_cannot_be_read_just_now_stays_retryable() {
+        let mut plan = SaveCopyPlan::default();
+        let save = describe(Path::new("career.db"), None);
+
+        sort_into(
+            &mut plan,
+            save,
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        );
+
+        assert_eq!(
+            refusals(&plan.unreadable),
+            vec![("career.db", COPY_FAILED_ERROR)]
+        );
+        assert!(!plan.unreadable[0].is_permanent());
+    }
+
+    /// Given the stable build writing to a save while it is copied, in place, so that the file
+    /// keeps its length, and its modification time ends where it was (a coarse clock, or two
+    /// writes within one tick),
+    /// when the copy is checked against the source,
+    /// then it is not a clean copy: SQLite's change counter moved.
+    #[test]
+    fn a_write_that_keeps_the_length_and_time_is_not_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE written (x INTEGER); INSERT INTO written VALUES (1);")
+            .unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let before = fingerprint(&path);
+
+        conn.execute("UPDATE written SET x = 2", []).unwrap();
+        drop(conn);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(
+            stamp(&path),
+            before.save,
+            "the write changed the length or time"
+        );
+
+        assert!(!copied_cleanly(before, &path));
+    }
 }
