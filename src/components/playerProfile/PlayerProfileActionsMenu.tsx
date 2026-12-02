@@ -20,7 +20,7 @@ import {
 import {
   buildDemoteFromStartingXi,
   buildPromoteToStartingXi,
-  buildStartingXIIds,
+  startingXiIdsOf,
 } from "../squad/SquadTab.helpers";
 import {
   canDelegateToYouthAcademy,
@@ -130,13 +130,11 @@ export default function PlayerProfileActionsMenu({
     // strict pool above feeds a lineup change.
     const drawable = roster.filter((candidate) => !isRuledOutOfMatchDay(candidate));
     const formation = managerTeam.formation || "4-4-2";
-    const startingXiIds = buildStartingXIIds(
-      drawable,
-      managerTeam.starting_xi_ids ?? [],
-      formation,
-      positionTable,
-      undefined,
+    const startingXiIds = startingXiIdsOf(
       backendLineup,
+      formation,
+      managerTeam.starting_xi_ids ?? [],
+      drawable,
     );
     const inXI = startingXiIds.includes(player.id);
     const playersById = new Map(available.map((candidate) => [candidate.id, candidate]));

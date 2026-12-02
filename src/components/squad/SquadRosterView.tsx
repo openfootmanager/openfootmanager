@@ -24,16 +24,17 @@ import {
   buildActivePositionMap,
   buildRoleCoverageSummary,
   buildDemoteFromStartingXi,
+  EMPTY_XI_SLOT,
   getBestRoleForFormation,
   getCurrentPosition,
   buildPitchRows,
   buildPitchSlotRows,
   buildPromoteToStartingXi,
-  buildStartingXIIds,
   getPreferredPositions,
   getSquadTacticalFit,
   lineupReady,
   isPlayerOutOfPosition,
+  startingXiIdsOf,
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "./SquadTab.helpers";
@@ -142,16 +143,8 @@ export default function SquadRosterView({
   const activePlayStyle = team.play_style || "Balanced";
   const currentPreset = findTacticsPresetBySetup(formation, activePlayStyle);
   const startingXiIds = useMemo(
-    () =>
-      buildStartingXIIds(
-        drawable,
-        team.starting_xi_ids || [],
-        formation,
-        positionTable,
-        familiarity,
-        backendLineup,
-      ),
-    [drawable, team.starting_xi_ids, formation, positionTable, familiarity, backendLineup],
+    () => startingXiIdsOf(backendLineup, formation, team.starting_xi_ids || [], drawable),
+    [drawable, team.starting_xi_ids, formation, backendLineup],
   );
   const pitchSlotRows = buildPitchSlotRows(
     buildPitchRows(formation, backendLineup),
@@ -317,7 +310,7 @@ export default function SquadRosterView({
 
   const hasActiveFilters =
     playerSearch.trim().length > 0 || positionFilter !== "All" || statusFilter !== "all";
-  const starterCount = startingXiIds.length;
+  const starterCount = startingXiIds.filter((id) => id !== EMPTY_XI_SLOT).length;
   const benchCount = Math.max(roster.length - starterCount, 0);
   const naturalFitCount = roster.filter((player) => getTacticalFit(player) === "natural").length;
   const outOfPositionCount = roster.filter((player) => isOutOfPosition(player)).length;
