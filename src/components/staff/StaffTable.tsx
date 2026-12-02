@@ -200,7 +200,10 @@ export default function StaffTable({ label, rows, menuItemsFor }: StaffTableProp
               className="text-body leading-none"
             />
             {row.refusal ? (
-              <span className="text-caption font-semibold text-danger">
+              <span
+                className="text-caption font-semibold text-danger"
+                title={resolveTranslatedErrorMessage(row.refusal)}
+              >
                 {t("staff.outOfReach")}
                 <span className="sr-only">: {resolveTranslatedErrorMessage(row.refusal)}</span>
               </span>

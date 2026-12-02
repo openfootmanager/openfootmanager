@@ -84,12 +84,12 @@ describe("StaffTab and the best tier a club's reputation can sign", () => {
 
     const starCard = screen.getByTestId("staff-card-star");
     expect(starCard).toHaveTextContent(S_TIER_REASON);
-    const starHire = within(starCard).getByTitle("Hire staff");
+    const starHire = within(starCard).getByTitle("Hire staff member");
     expect(starHire).toBeDisabled();
     fireEvent.click(starHire);
     expect(invokeMock).not.toHaveBeenCalledWith("hire_staff", expect.anything());
     expect(
-      within(screen.getByTestId("staff-card-journeyman")).getByTitle("Hire staff"),
+      within(screen.getByTestId("staff-card-journeyman")).getByTitle("Hire staff member"),
     ).toBeEnabled();
   });
 
@@ -113,12 +113,12 @@ describe("StaffTab and the best tier a club's reputation can sign", () => {
     expect(badge.closest("[title]")).toHaveAttribute("title", S_TIER_REASON);
     fireEvent.click(screen.getByRole("button", { name: "Staff actions for Sam Star" }));
     expect(
-      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Hire staff" }),
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Hire staff member" }),
     ).toBeDisabled();
     fireEvent.keyDown(document.body, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Staff actions for Jo Journeyman" }));
     expect(
-      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Hire staff" }),
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Hire staff member" }),
     ).toBeEnabled();
   });
 
@@ -133,13 +133,17 @@ describe("StaffTab and the best tier a club's reputation can sign", () => {
     setListView("cards");
     const market = renderMarket(1);
     fireEvent.click(await screen.findByRole("button", { name: /Available \(2\)/i }));
-    expect(within(screen.getByTestId("staff-card-star")).getByTitle("Hire staff")).toBeDisabled();
+    expect(
+      within(screen.getByTestId("staff-card-star")).getByTitle("Hire staff member"),
+    ).toBeDisabled();
 
     outOfReach = {};
     market.rerenderAt(2);
 
     await waitFor(() =>
-      expect(within(screen.getByTestId("staff-card-star")).getByTitle("Hire staff")).toBeEnabled(),
+      expect(
+        within(screen.getByTestId("staff-card-star")).getByTitle("Hire staff member"),
+      ).toBeEnabled(),
     );
     expect(screen.getByTestId("staff-card-star")).not.toHaveTextContent(S_TIER_REASON);
   });

@@ -79,7 +79,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
         if (refresh === latestRefresh.current) setFetchedStaff(slice);
       })
       .catch(() => {});
-  }, [teamId]);
+    // Each accepted game revision asks again: who a club may sign follows its reputation rank, which
+    // moves with the game (a season advanced elsewhere), and the cached slice would keep the old answer.
+  }, [teamId, gameState?.revision]);
 
   const openScoutingWorkflowLabel = t("staff.openScoutingWorkflow");
 
@@ -377,7 +379,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                         </p>
 
                         {view === "available" && staff.refusal ? (
-                          <p className="mt-2 text-xs font-medium text-danger">
+                          <p className="mt-2 text-caption font-medium text-danger">
                             {resolveTranslatedErrorMessage(staff.refusal)}
                           </p>
                         ) : null}
