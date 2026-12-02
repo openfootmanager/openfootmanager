@@ -107,20 +107,120 @@ fn the_stable_release_readies_the_windows_bundler_tools() {
     assert_windows_bundler_tools_are_ready("tauri-action.yml", "publish-tauri");
 }
 
-/// Given a nightly run whose platforms did not all finish (one failed, a newer push cancelled the
-/// run, or the published set was found incomplete)
+const NIGHTLY: &str = "nightly-tauri-action.yml";
+const RELEASES_SCRIPT: &str = ".github/scripts/nightly-releases.mjs";
+
+/// The `run` of the job's step that calls `nightly-releases.mjs <command>`.
+fn releases_command<'a>(workflow: &'a Value, job: &str, command: &str) -> &'a Value {
+    let call = format!("{RELEASES_SCRIPT} {command}");
+    job_steps(workflow, job)
+        .iter()
+        .find(|step| text(&step["run"]).contains(&call))
+        .unwrap_or_else(|| panic!("job {job} runs `{call}`"))
+}
+
+/// Given the maintainer's 2 Dec 2026 ruling (one nightly a day, and only when develop moved)
+/// When the nightly workflow's triggers are read
+/// Then it runs at 03:00 UTC and on demand, never on a push, and never cancels a running build.
+#[test]
+fn the_nightly_builds_once_a_day() {
+    let workflow = parsed(NIGHTLY);
+    let on = &workflow["on"];
+
+    assert_eq!(text(&on["schedule"][0]["cron"]), "0 3 * * *");
+    assert!(
+        on.get("workflow_dispatch").is_some(),
+        "kept for manual runs"
+    );
+    assert!(on.get("push").is_none(), "no build per push");
+    assert_eq!(
+        workflow["concurrency"]["cancel-in-progress"].as_bool(),
+        Some(false)
+    );
+}
+
+/// Given the scheduled run
+/// When develop has not moved since the last published nightly
+/// Then prepare-nightly says so through the tested script and nothing downstream runs; a
+///      manual run always builds.
+#[test]
+fn the_schedule_builds_only_when_develop_moved() {
+    let workflow = parsed(NIGHTLY);
+    let step = releases_command(&workflow, "prepare-nightly", "should-build");
+
+    assert!(text(&step["if"]).contains("github.event_name == 'schedule'"));
+    let build = text(&workflow["jobs"]["prepare-nightly"]["outputs"]["build"]);
+    assert!(
+        build.contains("steps.should_build.outputs.build"),
+        "{build}"
+    );
+    assert!(build.contains("'true'"), "{build}");
+    assert!(text(&workflow["jobs"]["verify"]["if"])
+        .contains("needs.prepare-nightly.outputs.build == 'true'"));
+}
+
+/// Given the matrix legs finishing at the same moment
+/// When each uploads its installers
+/// Then each uploads to the one draft made before any leg started, by id: tauri-action gets only
+///      that releaseId (with no tagName it can never create a release, tauri-action v1.0.0
+///      src/index.ts), and each leg first checks the release is still a draft.
+#[test]
+fn every_platform_uploads_to_the_one_draft() {
+    let workflow = parsed(NIGHTLY);
+    let draft = &workflow["jobs"]["create-nightly-draft"];
+    assert_eq!(needs(draft), vec!["prepare-nightly", "verify"]);
+    let create = releases_command(&workflow, "create-nightly-draft", "create-draft");
+    assert_eq!(text(&create["id"]), "draft");
+    assert_eq!(
+        text(&draft["outputs"]["release_id"]),
+        "${{ steps.draft.outputs.release_id }}"
+    );
+
+    let publish = &workflow["jobs"]["publish-tauri-nightly"];
+    assert_eq!(
+        needs(publish),
+        vec!["prepare-nightly", "create-nightly-draft"]
+    );
+    let steps = job_steps(&workflow, "publish-tauri-nightly");
+    let action = position(steps, "runs tauri-action", |step| {
+        text(&step["uses"]).starts_with("tauri-apps/tauri-action@")
+    });
+    let inputs = &steps[action]["with"];
+    assert_eq!(
+        text(&inputs["releaseId"]),
+        "${{ needs.create-nightly-draft.outputs.release_id }}"
+    );
+    for creating in [
+        "tagName",
+        "releaseName",
+        "releaseBody",
+        "releaseDraft",
+        "prerelease",
+    ] {
+        assert!(
+            inputs.get(creating).is_none(),
+            "tauri-action must not get `{creating}`"
+        );
+    }
+    let check = position(steps, "checks the draft", |step| {
+        text(&step["run"]).contains(&format!("{RELEASES_SCRIPT} assert-draft"))
+    });
+    assert!(check < action, "the draft is checked before uploading");
+}
+
+/// Given a run whose release did not finish (a platform failed, the run was cancelled, or the
+/// published set was found incomplete)
 /// When the workflow ends
-/// Then a job deletes that run's draft through the tested script, and only then: never after
-///      success, and never without the prepared tag.
+/// Then its draft is discarded by id through the tested script, and only then.
 #[test]
 fn an_unfinished_nightly_discards_its_draft() {
-    let workflow = parsed("nightly-tauri-action.yml");
+    let workflow = parsed(NIGHTLY);
     let job = &workflow["jobs"]["discard-unfinished-nightly"];
 
     assert_eq!(
         needs(job),
         vec![
-            "prepare-nightly",
+            "create-nightly-draft",
             "publish-tauri-nightly",
             "finalize-nightly"
         ]
@@ -128,40 +228,47 @@ fn an_unfinished_nightly_discards_its_draft() {
     let condition = text(&job["if"]);
     for part in [
         "always()",
-        "needs.prepare-nightly.result == 'success'",
+        "needs.create-nightly-draft.result == 'success'",
         "needs.publish-tauri-nightly.result == 'failure'",
         "needs.publish-tauri-nightly.result == 'cancelled'",
         "needs.finalize-nightly.result == 'failure'",
+        "needs.finalize-nightly.result == 'cancelled'",
     ] {
         assert!(condition.contains(part), "missing `{part}` in: {condition}");
     }
-    let step = job_steps(&workflow, "discard-unfinished-nightly")
-        .iter()
-        .find(|step| text(&step["run"]).contains("scripts/discard-unfinished-nightly.sh"))
-        .expect("a step runs the tested cleanup script");
-    assert_eq!(
-        text(&step["env"]["RELEASE_TAG"]),
-        "${{ needs.prepare-nightly.outputs.tag }}"
+    let step = releases_command(&workflow, "discard-unfinished-nightly", "discard");
+    assert!(text(&step["run"]).contains("needs.create-nightly-draft.outputs.release_id"));
+}
+
+/// Given a draft every leg reported done
+/// When finalize-nightly runs
+/// Then it publishes that release by id through the tested script, which refuses unless every
+///      platform's installers are on it.
+#[test]
+fn a_nightly_is_published_only_with_every_platform() {
+    let workflow = parsed(NIGHTLY);
+    let job = &workflow["jobs"]["finalize-nightly"];
+
+    assert!(needs(job).contains(&"create-nightly-draft"));
+    let step = releases_command(&workflow, "finalize-nightly", "publish");
+    assert!(text(&step["run"]).contains("needs.create-nightly-draft.outputs.release_id"));
+    let steps = job_steps(&workflow, "finalize-nightly");
+    assert!(
+        !steps
+            .iter()
+            .any(|step| text(&step["run"]).contains("gh release edit")),
+        "nothing publishes by tag: a tag can name more than one release"
     );
 }
 
-/// Given a nightly whose earlier draft was discarded and whose failed platform was then re-run
-/// alone ("Re-run failed jobs" reuses the legs that passed)
-/// When finalize-nightly runs
-/// Then it checks that every platform's assets are on the release before it publishes, so a
-///      Windows-only release is never made public.
+/// Given a nightly just published
+/// When the run ends
+/// Then retention keeps the newest 30 through the tested script.
 #[test]
-fn a_nightly_is_published_only_with_every_platform() {
-    let workflow = parsed("nightly-tauri-action.yml");
-    let steps = job_steps(&workflow, "finalize-nightly");
-    let publish = position(steps, "publishes the release", |step| {
-        text(&step["run"]).contains("--draft=false")
-    });
-    let run = text(&steps[publish]["run"]);
-    let check = run
-        .find("scripts/check-nightly-assets.sh")
-        .expect("the asset check runs in the publishing step");
-    let edit = run.find("gh release edit").expect("the publish command");
+fn the_newest_30_nightlies_are_kept() {
+    let workflow = parsed(NIGHTLY);
+    let job = &workflow["jobs"]["nightly-retention"];
 
-    assert!(check < edit, "the assets are checked before publishing");
+    assert_eq!(needs(job), vec!["finalize-nightly"]);
+    releases_command(&workflow, "nightly-retention", "retention");
 }

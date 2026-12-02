@@ -22,7 +22,7 @@ import { pathToFileURL } from "node:url";
 export const KEEP = 30;
 export const MAX_COMMITS = 100;
 const MAX_SUBJECT_LENGTH = 200;
-const NIGHTLY_TAG = /^nightly-\d{8}-[0-9a-f]{7,40}$/;
+export const NIGHTLY_TAG = /^nightly-\d{8}-[0-9a-f]{7,40}$/;
 
 /** The real repository, through the git CLI. Tests pass their own. */
 export const gitCli = {
