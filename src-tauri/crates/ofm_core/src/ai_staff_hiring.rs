@@ -31,8 +31,9 @@ use crate::staff_tier::staff_tier;
 /// as the player, but in a 20-season run (`season-harness`, `measure_staff_churn`) AI clubs' wage
 /// bills already stand 1.2 to 2 times their wage budgets from season 2 on (#1535), so a club held
 /// to the cap never refilled a retired post (0.45 staff a club by season 20; a staff wage is about
-/// 1% of such a bill). Removing the exemption is this one line: delete the constant, or set it to
-/// `false`, once AI wage bills sit inside their budgets.
+/// 1% of such a bill). Removing the exemption is this one line: set the constant to `false` (the
+/// cap then applies, as the `without_the_exemption_*` tests show), once AI wage bills sit inside
+/// their budgets.
 const AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP: bool = true;
 
 /// Run every AI club's staff review that falls on this weekday.

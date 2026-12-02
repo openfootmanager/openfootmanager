@@ -2,8 +2,13 @@
 //!
 //! At each season's end every member of staff, at a club or on the market, may retire: never
 //! before 60, with a chance that rises with age, certainly by 70. Who goes is a seeded roll of the
-//! world seed, the member and the season, never of the day's draws, so the same world retires the
-//! same people and the roll for a coming season can be read a season ahead.
+//! world seed, the member and the year of the rollover, never of the day's draws, so the same
+//! world retires the same people and the roll for the coming rollover can be read a year ahead.
+//!
+//! The roll and the notice go by the calendar year of the rollover, not by the competition's
+//! season label: a legacy save counts its seasons from 1 and renumbers them to calendar years at
+//! its next rollover (`next_edition`), so a label read now is not the label the next rollover
+//! carries, while the date's year is.
 //!
 //! That is how the player's own staff get their notice. A member of the player's club who will
 //! retire at the end of next season is announced in the inbox now, and he leaves only once that
@@ -29,13 +34,15 @@ use crate::game::Game;
 use crate::seed::rng_for_seed;
 
 /// The age from which a member of staff may retire.
-pub const FIRST_RETIREMENT_AGE: i32 = 60;
+#[cfg(test)]
+const FIRST_RETIREMENT_AGE: i32 = 60;
 /// The age by which every member of staff has retired.
-pub const CERTAIN_RETIREMENT_AGE: i32 = 70;
+#[cfg(test)]
+const CERTAIN_RETIREMENT_AGE: i32 = 70;
 
 /// The chance, in percent, that a member of staff of `age` retires at a season's end: nothing below
 /// 60, rising to certain at 70 (8% at 60, 15% at 62, 25% at 64, 40% at 66, 60% at 68).
-pub fn retirement_chance_percent(age: i32) -> u32 {
+fn retirement_chance_percent(age: i32) -> u32 {
     match age {
         ..=59 => 0,
         60 => 8,
@@ -58,14 +65,14 @@ fn age_in_season(staff: &Staff, year: i32) -> i32 {
     domain::age::age_on_or_unknown(domain::age::season_midpoint(year), &staff.date_of_birth)
 }
 
-/// Whether `staff` retires at the end of `season` (the one whose rollover falls in `year`).
-fn retires_at_the_end_of(world_seed: u64, staff: &Staff, season: u32, year: i32) -> bool {
+/// Whether `staff` retires at the rollover of `year`.
+fn retires_at_the_end_of(world_seed: u64, staff: &Staff, year: i32) -> bool {
     let chance = retirement_chance_percent(age_in_season(staff, year));
     if chance == 0 {
         return false;
     }
     let tag = format!("staff-retirement/{}", staff.id);
-    let mut rng = rng_for_seed(world_seed, &tag, &season.to_string());
+    let mut rng = rng_for_seed(world_seed, &tag, &year.to_string());
     rng.random_range(0..100u32) < chance
 }
 
@@ -85,13 +92,13 @@ fn is_standing_in(game: &Game, staff: &Staff) -> bool {
         })
 }
 
-/// The id of the notice that `staff_id`, of the player's club, retires at the end of `season`.
-fn notice_id(season: u32, staff_id: &str) -> String {
-    format!("staff_retiring_{season}_{staff_id}")
+/// The id of the notice that `staff_id`, of the player's club, retires at the rollover of `year`.
+fn notice_id(year: i32, staff_id: &str) -> String {
+    format!("staff_retiring_{year}_{staff_id}")
 }
 
 /// The letter telling the player that `staff` retires at the end of next season.
-fn notice(staff: &Staff, club_id: &str, leaves_after: u32, date: &str) -> InboxMessage {
+fn notice(staff: &Staff, club_id: &str, leaves_in: i32, date: &str) -> InboxMessage {
     let name = if staff.display_name.is_empty() {
         format!("{} {}", staff.first_name, staff.last_name)
     } else {
@@ -101,7 +108,7 @@ fn notice(staff: &Staff, club_id: &str, leaves_after: u32, date: &str) -> InboxM
     params.insert("name".to_string(), name);
     params.insert("role".to_string(), format!("staff.roles.{:?}", staff.role));
     InboxMessage::new(
-        notice_id(leaves_after, &staff.id),
+        notice_id(leaves_in, &staff.id),
         String::new(),
         String::new(),
         String::new(),
@@ -131,9 +138,9 @@ fn notice(staff: &Staff, club_id: &str, leaves_after: u32, date: &str) -> InboxM
     .with_sender_i18n("be.sender.directorOfFootball", "be.role.directorOfFootball")
 }
 
-/// Retires the staff whose season this is, and tells the player whose staff retire next season.
-/// Returns how many left the game. Run at the rollover, `date` being its day and `season` its season.
-pub fn apply_staff_retirement(game: &mut Game, date: NaiveDate, season: u32) -> usize {
+/// Retires the staff whose year this is, and tells the player whose staff retire at the next
+/// rollover. Returns how many left the game. Run at the rollover, `date` being its day.
+pub(crate) fn apply_staff_retirement(game: &mut Game, date: NaiveDate) -> usize {
     let year = date.year();
     let seed = game.seed;
     let user_club = game.manager.team_id.clone();
@@ -142,12 +149,12 @@ pub fn apply_staff_retirement(game: &mut Game, date: NaiveDate, season: u32) -> 
     let leaving: HashSet<String> = game
         .staff
         .iter()
-        .filter(|staff| retires_at_the_end_of(seed, staff, season, year))
+        .filter(|staff| retires_at_the_end_of(seed, staff, year))
         .filter(|staff| !is_standing_in(game, staff))
         // The player's own staff go only once their notice has been sent.
         .filter(|staff| {
             !belongs_to_user(staff)
-                || crate::inbox::already_emitted(game, &notice_id(season, &staff.id))
+                || crate::inbox::already_emitted(game, &notice_id(year, &staff.id))
         })
         .map(|staff| staff.id.clone())
         .collect();
@@ -159,9 +166,9 @@ pub fn apply_staff_retirement(game: &mut Game, date: NaiveDate, season: u32) -> 
             .staff
             .iter()
             .filter(|staff| staff.team_id.as_deref() == Some(club_id))
-            .filter(|staff| retires_at_the_end_of(seed, staff, season + 1, year + 1))
+            .filter(|staff| retires_at_the_end_of(seed, staff, year + 1))
             .filter(|staff| !is_standing_in(game, staff))
-            .map(|staff| notice(staff, club_id, season + 1, &today))
+            .map(|staff| notice(staff, club_id, year + 1, &today))
             .collect();
         crate::inbox::emit_all(game, letters);
     }
@@ -176,8 +183,6 @@ mod tests {
     use domain::manager::Manager;
     use domain::staff::{StaffAttributes, StaffRole};
     use domain::team::Team;
-
-    const SEASON: u32 = 2030;
 
     fn rollover_day() -> NaiveDate {
         NaiveDate::from_ymd_opt(2030, 6, 30).unwrap()
@@ -276,7 +281,7 @@ mod tests {
             Some("mine"),
         );
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(left, 1);
         assert_eq!(staff_ids(&game), vec!["young"]);
@@ -292,7 +297,7 @@ mod tests {
             Some("mine"),
         );
 
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        apply_staff_retirement(&mut game, rollover_day());
 
         assert!(game.staff.is_empty());
     }
@@ -307,7 +312,7 @@ mod tests {
             .collect();
         let mut game = game_of(staff, Some("mine"));
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(left, 0);
         assert_eq!(game.staff.len(), 100);
@@ -328,7 +333,7 @@ mod tests {
             Some("mine"),
         );
 
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(staff_ids(&game), vec!["unreadable"]);
     }
@@ -356,8 +361,8 @@ mod tests {
         };
         let (mut first, mut second) = (build(), build());
 
-        let left = apply_staff_retirement(&mut first, rollover_day(), SEASON);
-        apply_staff_retirement(&mut second, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut first, rollover_day());
+        apply_staff_retirement(&mut second, rollover_day());
 
         assert!(left > 0);
         assert_eq!(staff_ids(&first), staff_ids(&second));
@@ -389,7 +394,7 @@ mod tests {
         );
         game.managers.push(stand_in);
 
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(staff_ids(&game), vec!["asst"]);
     }
@@ -406,7 +411,7 @@ mod tests {
             Some("mine"),
         );
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(left, 0);
         assert_eq!(staff_ids(&game), vec!["coach"]);
@@ -446,7 +451,7 @@ mod tests {
         game.emitted_events
             .insert("staff_retiring_2030_coach".to_string());
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(left, 1);
         assert!(game.staff.is_empty());
@@ -464,7 +469,7 @@ mod tests {
             Some("mine"),
         );
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(left, 0);
         assert_eq!(staff_ids(&game), vec!["coach"]);
@@ -483,7 +488,7 @@ mod tests {
         game.emitted_events
             .insert("staff_retiring_2030_coach".to_string());
 
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        apply_staff_retirement(&mut game, rollover_day());
 
         assert!(game.staff.is_empty());
     }
@@ -498,8 +503,8 @@ mod tests {
             Some("mine"),
         );
 
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        apply_staff_retirement(&mut game, rollover_day());
+        apply_staff_retirement(&mut game, rollover_day());
 
         let notices = game
             .messages
@@ -519,7 +524,7 @@ mod tests {
             None,
         );
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert_eq!(left, 1);
         assert!(game.messages.is_empty());
@@ -535,7 +540,7 @@ mod tests {
             Some("mine"),
         );
 
-        apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        apply_staff_retirement(&mut game, rollover_day());
 
         assert!(game.messages.is_empty());
     }
@@ -544,7 +549,8 @@ mod tests {
     ///       69 now and certain to retire the next summer
     /// When the notice is given at the rollover labelled season 1, and the next rollover is
     ///      labelled 2026 (the calendar edition a legacy season is renumbered to, `next_edition`)
-    /// Then he retires at that next rollover, and the player is not told of him a second time.
+    /// Then he retires at that next rollover, and the player is not told of him a second time: the
+    ///      roll and the notice go by the rollover's year, which the label does not change.
     #[test]
     fn a_legacy_save_renumbering_its_season_does_not_lose_the_notice() {
         let mut game = game_of(
@@ -553,9 +559,9 @@ mod tests {
         );
         let next_summer = NaiveDate::from_ymd_opt(2031, 6, 30).unwrap();
 
-        apply_staff_retirement(&mut game, rollover_day(), 1);
+        apply_staff_retirement(&mut game, rollover_day());
         assert_eq!(game.messages.len(), 1);
-        let left = apply_staff_retirement(&mut game, next_summer, 2026);
+        let left = apply_staff_retirement(&mut game, next_summer);
 
         assert_eq!(left, 1);
         assert!(game.staff.is_empty());
@@ -587,7 +593,7 @@ mod tests {
     fn at_a_non_certain_age_some_retire_and_most_stay() {
         let mut game = game_of(two_hundred_coaches(1969), Some("mine"));
 
-        let left = apply_staff_retirement(&mut game, rollover_day(), SEASON);
+        let left = apply_staff_retirement(&mut game, rollover_day());
 
         assert!((5..=50).contains(&left), "{left} of 200 retired at 61");
         assert_eq!(game.staff.len(), 200 - left);
@@ -604,8 +610,8 @@ mod tests {
         second.seed = 2;
         let (before_first, before_second) = (first.clone(), second.clone());
 
-        apply_staff_retirement(&mut first, rollover_day(), SEASON);
-        apply_staff_retirement(&mut second, rollover_day(), SEASON);
+        apply_staff_retirement(&mut first, rollover_day());
+        apply_staff_retirement(&mut second, rollover_day());
 
         assert_ne!(
             retired_ids(&before_first, &first),
@@ -622,11 +628,10 @@ mod tests {
         let mut next_year = game_of(two_hundred_coaches(1970), Some("mine"));
         let (before_this, before_next) = (this_year.clone(), next_year.clone());
 
-        apply_staff_retirement(&mut this_year, rollover_day(), SEASON);
+        apply_staff_retirement(&mut this_year, rollover_day());
         apply_staff_retirement(
             &mut next_year,
             NaiveDate::from_ymd_opt(2031, 6, 30).unwrap(),
-            SEASON + 1,
         );
 
         assert_ne!(
