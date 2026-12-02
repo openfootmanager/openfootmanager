@@ -2324,6 +2324,46 @@ mod tests {
         );
     }
 
+    /// Given a coach of 80 at a club and the season's end on 30 June 2030
+    /// When the season's squad turnover runs
+    /// Then he has retired, as part of that turnover: the rollover is where staff age out.
+    #[test]
+    fn the_season_end_retires_the_staff_who_are_due() {
+        let mut game = calendar_game(at(2030, 6, 30));
+        game.teams.push(domain::team::Team::new(
+            "ai".into(),
+            "AI FC".into(),
+            "AI".into(),
+            "ENG".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        ));
+        let mut coach = Staff::new(
+            "old-coach".into(),
+            "Old".into(),
+            "Coach".into(),
+            "1950-01-01".into(),
+            StaffRole::Coach,
+            StaffAttributes {
+                coaching: 50,
+                judging_ability: 50,
+                judging_potential: 50,
+                physiotherapy: 50,
+            },
+        );
+        coach.team_id = Some("ai".into());
+        game.staff.push(coach);
+
+        apply_season_end_squad_turnover(
+            &mut game,
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            2030,
+        );
+
+        assert!(game.staff.iter().all(|staff| staff.id != "old-coach"));
+    }
+
     /// Given a season that ends on 30 May 2027
     /// When its squad turnover runs, and every player ages and develops
     /// Then the game keeps that day as its last rollover, so a scout's report from before it reads
