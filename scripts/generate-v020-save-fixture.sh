@@ -93,13 +93,15 @@ Written by v0.2.0's own code; do not edit by hand. Regenerate with
 - Script version: $SCRIPT_VERSION
 - Toolchain: $(rustc --version)
 
-Reproducible from the seed up to wall-clock times: the save's created and last-played stamps (in
-\`save_index.json\` and the database's \`game_meta\`), and the index checksum that covers them. The
-script sorts v0.2.0's name-pool keys, which v0.2.0 reads in a per-process random HashMap order.
+Reproducible from the seed: every row of the database and every value in \`facts.json\` come out
+the same. What differs between runs is wall-clock time (the save's created and last-played stamps
+in \`save_index.json\` and the database's \`game_meta\`, and the index checksum over them) and the
+order v0.2.0 inserts \`player_match_stats\` rows in, not the rows. The script sorts v0.2.0's
+name-pool keys, which v0.2.0 reads in a per-process random HashMap order.
 
 \`saves/\` is the saves folder v0.2.0 left: the save database and \`save_index.json\`. The career
 is synthetic: a generated world, a manager called Fixture Manager born 1 Jan 1980, and the club
-with the lowest id in the league, played through its first competitive match. \`facts.json\` is
+with the lowest id, played through its first league match. \`facts.json\` is
 what v0.2.0 reported about it when it wrote it. \`Cargo.lock\` is the dependency resolution
 v0.2.0 was built with (the tag has none).
 NOTE
