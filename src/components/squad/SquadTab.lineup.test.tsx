@@ -266,7 +266,7 @@ describe("SquadTab lineup changes and the club's slots", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "common.status" }));
     fireEvent.click(screen.getByRole("option", { name: "preMatch.startingXI" }));
 
-    expect(screen.getByText("Bench DM")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Bench DM")).toBeInTheDocument());
     expect(screen.queryByText("F2")).not.toBeInTheDocument();
     expect(screen.getByText("GK1")).toBeInTheDocument();
   });
