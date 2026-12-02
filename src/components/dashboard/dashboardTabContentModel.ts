@@ -1,5 +1,10 @@
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
-import type { SquadListSortState } from "../squad/SquadRosterView.state";
+import {
+  DEFAULT_SQUAD_LIST_SORT_STATE,
+  DEFAULT_SQUAD_ROSTER_FILTERS,
+  type SquadListSortState,
+  type SquadRosterFilters,
+} from "../squad/SquadRosterView.state";
 import type { DashboardNavigateContext } from "./dashboardProfileNavigation";
 
 export interface DashboardTabContentHandlers {
@@ -8,6 +13,19 @@ export interface DashboardTabContentHandlers {
   onGameUpdate: (state: GameStateData) => void;
   onNavigate: (tab: string, context?: DashboardNavigateContext) => void;
   onSquadListSortChange?: (sortState: SquadListSortState) => void;
+  onSquadListFiltersChange?: (filters: SquadRosterFilters) => void;
+}
+
+/**
+ * The tabs that fill the workspace rather than scroll in it: the page never scrolls for them, and
+ * their own regions do (layout rule 1's exception; the maintainer's ruling of 4 Nov 2026 for
+ * Tactics, whose table, instructions and pitch each scroll inside themselves).
+ */
+const TABS_THAT_FILL_THE_WORKSPACE: ReadonlySet<string> = new Set(["Tactics"]);
+
+/** Whether `tab` fills the workspace instead of scrolling in it. */
+export function tabFillsWorkspace(tab: string): boolean {
+  return TABS_THAT_FILL_THE_WORKSPACE.has(tab);
 }
 
 export interface DashboardTabContentModel {
@@ -16,6 +34,7 @@ export interface DashboardTabContentModel {
   seasonComplete: boolean;
   visitedOnboardingTabs: ReadonlySet<string>;
   squadListSortState: SquadListSortState;
+  squadListFilters: SquadRosterFilters;
   initialMessageId: string | null;
   managerId: string;
   handlers: DashboardTabContentHandlers;
@@ -27,6 +46,7 @@ interface CreateDashboardTabContentModelArgs {
   seasonComplete: boolean;
   visitedOnboardingTabs: ReadonlySet<string>;
   squadListSortState?: SquadListSortState;
+  squadListFilters?: SquadRosterFilters;
   initialMessageId: string | null;
   handlers: DashboardTabContentHandlers;
 }
@@ -39,10 +59,8 @@ export function createDashboardTabContentModel(
     gameState: args.gameState,
     seasonComplete: args.seasonComplete,
     visitedOnboardingTabs: args.visitedOnboardingTabs,
-    squadListSortState: args.squadListSortState ?? {
-      sortKey: "pos",
-      sortDir: "asc",
-    },
+    squadListSortState: args.squadListSortState ?? DEFAULT_SQUAD_LIST_SORT_STATE,
+    squadListFilters: args.squadListFilters ?? DEFAULT_SQUAD_ROSTER_FILTERS,
     initialMessageId: args.initialMessageId,
     managerId: args.gameState.manager.id,
     handlers: args.handlers,

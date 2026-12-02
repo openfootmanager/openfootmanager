@@ -94,6 +94,16 @@ All optional, all nullable. Unknown keys are ignored.
 | `webview_version` | string | 64 chars |
 | `diagnostics` | object | 64 KiB once re-encoded as JSON |
 
+`diagnostics` is stored as the client sends it. Since #1487 the game's includes its build beside
+`app_version` (the semver): `channel` (`stable`, `nightly` or `dev`), `commit` (seven characters,
+or `null`), `build_date` (`YYYYMMDD`, or `null`) and `display_version`
+(`0.3.0-nightly.20261130+abc1234` for a nightly, the bare semver for a stable release). The crash
+record in the bundle carries the same four fields.
+
+`X-OFM-Version` is the display version when this rule accepts it, else the display version without
+its `+commit`, else the semver. A nightly therefore sends `0.3.0-nightly.20261130`: its full display
+version's suffix is 24 characters, over the 17 allowed. The commit is in `diagnostics`.
+
 #### `bundle` rules
 
 The server checks these with the bundle already uploaded. Any violation → 422 `invalid`, with the

@@ -2,12 +2,13 @@ import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { useTranslation } from "react-i18next";
 import type { PlayerData } from "../../store/gameStore";
-import { Button, Card, CountryFlag } from "../ui";
+import { Button, CountryFlag } from "../ui";
 import { Eye, GitCompareArrows, X } from "lucide-react";
 import { calcAge, getPlayerOvr } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PositionTable } from "../../lib/positionTable";
 import PlayerPositionBadge from "../PlayerPositionBadge";
+import type { SwapBlockedReason } from "./swapBlockedReason";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 
 const ATTRIBUTE_GROUPS: {
@@ -40,8 +41,13 @@ const ATTRIBUTE_GROUPS: {
   },
 ];
 
+/** The id of the inspector's heading, which names the dialog the panel is drawn in. */
+export const TACTICS_INSPECTOR_TITLE_ID = "tactics-inspector-title";
+
 interface TacticsPlayerFocusPanelProps {
   canConfirmSwap: boolean;
+  /** Why Confirm swap is off, when there is a reason to tell the manager. */
+  swapBlockedReason?: SwapBlockedReason | null;
   comparePlayer: PlayerData | null;
   onClose?: () => void;
   onConfirmSwap: () => void;
@@ -134,13 +140,30 @@ function SinglePlayerAttributes({ player }: { player: PlayerData }) {
   );
 }
 
+const SWAP_REASON_ID = "tactics-swap-reason";
+
+/** The sentence for a reason, naming the bench player it is about. */
+function swapReasonText(
+  reason: SwapBlockedReason,
+  players: PlayerData[],
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  if (reason.kind === "unchanged") return t("tactics.swapBlocked.unchanged");
+  const name = players.find((player) => player.id === reason.playerId)?.match_name ?? "";
+  return reason.kind === "unavailable"
+    ? t("tactics.swapBlocked.unavailable", { name })
+    : t("tactics.swapBlocked.unchecked", { name });
+}
+
 function CompareAttributes({
   canConfirmSwap,
+  swapBlockedReason,
   comparePlayer,
   onConfirmSwap,
   selectedPlayer,
 }: {
   canConfirmSwap: boolean;
+  swapBlockedReason: SwapBlockedReason | null;
   comparePlayer: PlayerData;
   onConfirmSwap: () => void;
   selectedPlayer: PlayerData;
@@ -159,10 +182,22 @@ function CompareAttributes({
         <PlayerSummary label={t("tactics.comparePlayer")} player={comparePlayer} />
       </div>
       <div className="flex flex-col gap-3 rounded-xl border border-gray-200 dark:border-navy-600 bg-gray-50 dark:bg-navy-800/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {t("tactics.compareSelectionHint")}
-        </p>
-        <Button type="button" size="sm" onClick={onConfirmSwap} disabled={!canConfirmSwap}>
+        {swapBlockedReason && !canConfirmSwap ? (
+          <p id={SWAP_REASON_ID} className="text-sm text-gray-600 dark:text-gray-300">
+            {swapReasonText(swapBlockedReason, [selectedPlayer, comparePlayer], t)}
+          </p>
+        ) : (
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {t("tactics.compareSelectionHint")}
+          </p>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          onClick={onConfirmSwap}
+          disabled={!canConfirmSwap}
+          aria-describedby={swapBlockedReason && !canConfirmSwap ? SWAP_REASON_ID : undefined}
+        >
           {t("tactics.confirmSwap")}
         </Button>
       </div>
@@ -233,6 +268,7 @@ function CompareAttributes({
 
 export default function TacticsPlayerFocusPanel({
   canConfirmSwap,
+  swapBlockedReason = null,
   comparePlayer,
   onClose,
   onConfirmSwap,
@@ -240,11 +276,16 @@ export default function TacticsPlayerFocusPanel({
 }: TacticsPlayerFocusPanelProps) {
   const { t } = useTranslation();
 
+  // No Card of its own: the comparison is drawn inside ui/Dialog, whose panel is the surface,
+  // border and shadow, so a Card here drew a second border inside the first.
   return (
-    <Card>
+    <div>
       <div className="p-4 border-b border-gray-100 dark:border-navy-600 bg-linear-to-r from-navy-700 to-navy-800 rounded-t-xl">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-heading font-bold text-white uppercase tracking-wide flex items-center gap-2">
+          <h3
+            id={TACTICS_INSPECTOR_TITLE_ID}
+            className="text-sm font-heading font-bold text-white uppercase tracking-wide flex items-center gap-2"
+          >
             <Eye className="w-4 h-4 text-accent-400" />
             {t("tactics.inspector")}
           </h3>
@@ -252,7 +293,8 @@ export default function TacticsPlayerFocusPanel({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label={t("common.close")}
+              className="rounded-lg p-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <X className="h-4 w-4" />
             </button>
@@ -264,6 +306,7 @@ export default function TacticsPlayerFocusPanel({
           comparePlayer ? (
             <CompareAttributes
               canConfirmSwap={canConfirmSwap}
+              swapBlockedReason={swapBlockedReason}
               comparePlayer={comparePlayer}
               onConfirmSwap={onConfirmSwap}
               selectedPlayer={selectedPlayer}
@@ -292,6 +335,6 @@ export default function TacticsPlayerFocusPanel({
           </div>
         )}
       </div>
-    </Card>
+    </div>
   );
 }

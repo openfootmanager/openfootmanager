@@ -1,9 +1,12 @@
 pub mod game_database;
 pub mod game_persistence;
+pub mod json_column;
+mod league_stats_upgrade;
 pub mod legacy_migration;
 pub mod manager_profile;
 pub mod migrations;
 pub mod repositories;
+pub mod save_copy;
 pub mod save_index;
 pub mod save_index_manager;
 pub mod save_load_error;

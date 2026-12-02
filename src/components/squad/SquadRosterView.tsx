@@ -7,10 +7,14 @@ import type {
   PlayerSelectionOptions,
   TeamData,
 } from "../../store/gameStore";
-import { Badge, Card, DataTable, PositionBadges, Select } from "../ui";
+import { Badge, Card, DataTable, PositionBadges, Select, ViewSwitch } from "../ui";
 import { MoreVertical, Users } from "lucide-react";
-import { calcAge, getPlayerOvr } from "../../lib/helpers";
-import { isFirstTeamSquadPlayer, isMatchDayEligible } from "../../lib/playerSquad";
+import { getPlayerOvr } from "../../lib/helpers";
+import {
+  isFirstTeamSquadPlayer,
+  isMatchDayEligible,
+  isRuledOutOfMatchDay,
+} from "../../lib/playerSquad";
 import { useTranslation } from "react-i18next";
 import ContextMenu, { type ContextMenuHandle } from "../ContextMenu";
 import { clearContractExitIntent, setContractExitIntent } from "../../services/contractService";
@@ -28,63 +32,75 @@ import {
   buildStartingXIIds,
   getPreferredPositions,
   getSquadTacticalFit,
+  lineupReady,
   isPlayerOutOfPosition,
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "./SquadTab.helpers";
-import {
-  CORE_POSITIONS,
-  naturalPositionOf,
-  normalisePosition,
-  positionGroupRank,
-  positionSortRank,
-} from "../../lib/positions";
+import { useFamiliarity } from "../../hooks/useFamiliarity";
+import { usePositionTable } from "../../hooks/usePositionGroups";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
 import { SquadNameAside, squadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
+  SQUAD_FIT_STATUS_OPTIONS,
+  type FilterScope,
   type SquadListSortKey,
   type SquadListSortState,
+  type SquadRosterFilterControl,
+  useSquadRosterFilters,
 } from "./SquadRosterView.state";
+import { useListView } from "../../hooks/useListView";
+import { contextMenuPoint } from "../../lib/contextMenuPoint";
+import type { DeployedPosition } from "./SquadCardGrid";
+import SquadCardsView from "./SquadCardsView";
+import { sortSquadRoster } from "./SquadRosterView.sort";
 
 interface SquadRosterViewProps {
+  /** The game the club's lineup is asked for: the one every screen derives its revision from. */
+  gameState: GameStateData | null | undefined;
   players: PlayerData[];
+  /** The squad's eligibility is the backend's for the current revision, not the previous one's. */
+  squadAnswered: boolean;
   team: TeamData;
   clockDate: string;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
   onMutationComplete?: (g: GameStateData) => void;
   sortState?: SquadListSortState;
   onSortStateChange?: (sortState: SquadListSortState) => void;
+  filterControl?: SquadRosterFilterControl;
 }
 
-type FilterScope =
-  | "all"
-  | "xi"
-  | "bench"
-  | "naturalFit"
-  | "needsCover"
-  | "outOfPosition"
-  | "injured";
-
 export default function SquadRosterView({
+  gameState,
   players,
+  squadAnswered,
   team,
   clockDate,
   onSelectPlayer,
   onMutationComplete,
   sortState,
   onSortStateChange,
+  filterControl,
 }: SquadRosterViewProps) {
   const tierOf = useRatingTiers();
   const { t, i18n } = useTranslation();
-  const [playerSearch, setPlayerSearch] = useState("");
+  const [view, setView] = useListView();
+  const {
+    playerSearch,
+    positionFilter,
+    statusFilter,
+    setPlayerSearch,
+    setPositionFilter,
+    setStatusFilter,
+    clearFilters,
+  } = useSquadRosterFilters(filterControl);
   // Ties each visible filter label to its control, so the control is announced by that label.
   const searchInputId = useId();
   const positionFilterId = useId();
   const statusFilterId = useId();
-  const [positionFilter, setPositionFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState<FilterScope>("all");
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
     DEFAULT_SQUAD_LIST_SORT_STATE,
   );
@@ -93,11 +109,24 @@ export default function SquadRosterView({
   const menuRefs = useRef<Map<string, ContextMenuHandle>>(new Map());
   const [openMenuPlayerId, setOpenMenuPlayerId] = useState<string | null>(null);
 
+  const positionTable = usePositionTable();
+  const familiarity = useFamiliarity();
+  // The club's slots as the backend has them (a moved slot as moved): the one lineup the dashboard,
+  // the profile menu and Tactics share. Until it answers the formation's own positions stand.
+  const lineupAnswer = useClubLineup(gameState);
+  const backendLineup = lineupAnswer.lineup;
+  // One flag for grading and for changing a lineup: the table, the familiarity and the squad's
+  // answer for this revision.
+  const canGradeLineup = lineupReady(positionTable, familiarity) && squadAnswered;
+  // A change to the lineup is worked out from the club's slots, so it also waits for the backend's
+  // lineup (grading and display may use the formation's own positions meanwhile): a moved slot would
+  // otherwise be filled as if it were unmoved.
+  const canChangeLineup = canGradeLineup && lineupAnswer.loaded;
   const roster = players
     .filter((player) => isFirstTeamSquadPlayer(player))
     .sort(
       (a, b) =>
-        positionGroupRank(a.position) - positionGroupRank(b.position) ||
+        positionTable.lineRankOf(a.position) - positionTable.lineRankOf(b.position) ||
         getPlayerOvr(b) - getPlayerOvr(a),
     );
 
@@ -105,19 +134,43 @@ export default function SquadRosterView({
   const riskLevelOf = useContractRiskLevels(roster, clockDate);
 
   const available = roster.filter(isMatchDayEligible);
+  // The saved XI is drawn from everyone the backend has not ruled out: before get_squad answers no
+  // player carries a verdict (so `available` is empty) and the XI would not be drawn at all. Only
+  // display reads this pool; a lineup action keeps the strict `available`.
+  const drawable = roster.filter((player) => !isRuledOutOfMatchDay(player));
   const formation = team.formation || "4-4-2";
   const activePlayStyle = team.play_style || "Balanced";
   const currentPreset = findTacticsPresetBySetup(formation, activePlayStyle);
   const startingXiIds = useMemo(
-    () => buildStartingXIIds(available, team.starting_xi_ids || [], formation),
-    [available, team.starting_xi_ids, formation],
+    () =>
+      buildStartingXIIds(
+        drawable,
+        team.starting_xi_ids || [],
+        formation,
+        positionTable,
+        familiarity,
+        backendLineup,
+      ),
+    [drawable, team.starting_xi_ids, formation, positionTable, familiarity, backendLineup],
   );
-  const pitchSlotRows = buildPitchSlotRows(buildPitchRows(formation), startingXiIds, playersById);
+  const pitchSlotRows = buildPitchSlotRows(
+    buildPitchRows(formation, backendLineup),
+    startingXiIds,
+    playersById,
+  );
   const xiActivePosition = buildActivePositionMap(pitchSlotRows);
   const xiIds = useMemo(() => new Set(startingXiIds), [startingXiIds]);
   const roleCoverage = useMemo(
-    () => buildRoleCoverageSummary(available, startingXiIds, formation),
-    [available, startingXiIds, formation],
+    () =>
+      buildRoleCoverageSummary(
+        drawable,
+        startingXiIds,
+        formation,
+        positionTable,
+        familiarity,
+        backendLineup,
+      ),
+    [drawable, startingXiIds, formation, positionTable, familiarity, backendLineup],
   );
   const rolesNeedingCover = useMemo(
     () =>
@@ -162,17 +215,36 @@ export default function SquadRosterView({
   const isOutOfPosition = (player: PlayerData): boolean => {
     return (
       xiIds.has(player.id) &&
-      isPlayerOutOfPosition(player, getCurrentPosition(player, xiActivePosition))
+      isPlayerOutOfPosition(
+        player,
+        getCurrentPosition(player, xiActivePosition),
+        positionTable,
+        familiarity,
+      )
     );
   };
 
   const getTacticalFit = (player: PlayerData) => {
-    return getSquadTacticalFit(player, getCurrentPosition(player, xiActivePosition));
+    return getSquadTacticalFit(
+      player,
+      getCurrentPosition(player, xiActivePosition),
+      positionTable,
+      familiarity,
+    );
   };
+
+  /** A starter's slot and how it suits him, as his row's badge and his card both say it. */
+  const deployedPositionOf = (player: PlayerData): DeployedPosition | null =>
+    xiIds.has(player.id)
+      ? {
+          position: getCurrentPosition(player, xiActivePosition),
+          familiarity: getTacticalFit(player),
+        }
+      : null;
 
   const matchesFilters = (player: PlayerData): boolean => {
     const inXI = xiIds.has(player.id);
-    const currentPos = normalisePosition(getCurrentPosition(player, xiActivePosition));
+    const currentPos = positionTable.groupOf(getCurrentPosition(player, xiActivePosition));
     const preferredPositions = getPreferredPositions(player);
     const search = playerSearch.trim().toLowerCase();
 
@@ -205,7 +277,9 @@ export default function SquadRosterView({
       case "naturalFit":
         return getTacticalFit(player) === "natural";
       case "needsCover":
-        return rolesNeedingCover.has(getBestRoleForFormation(player, formation));
+        return rolesNeedingCover.has(
+          getBestRoleForFormation(player, formation, positionTable, backendLineup),
+        );
       case "outOfPosition":
         return isOutOfPosition(player);
       case "injured":
@@ -218,50 +292,18 @@ export default function SquadRosterView({
   const filteredRoster = useMemo(() => {
     const list = roster.filter((player) => matchesFilters(player));
 
-    // Contract-remaining rank for sorting: sooner-expiring first when asc.
-    // Missing contract_end sorts last.
-    const contractRank = (player: PlayerData): string => player.contract_end ?? "9999-99-99";
-
-    const sorted = [...list].sort((a, b) => {
-      switch (sortKey) {
-        case "jersey":
-          return (a.jersey_number ?? 999) - (b.jersey_number ?? 999);
-        case "name":
-          return a.full_name.localeCompare(b.full_name);
-        case "pos": {
-          // XI-first, then football-canonical natural_position order, then
-          // OVR desc. This is the default landing view: starters cluster on
-          // top, sorted by where they play; strongest at each slot rises.
-          const aXi = xiIds.has(a.id) ? 0 : 1;
-          const bXi = xiIds.has(b.id) ? 0 : 1;
-          if (aXi !== bXi) return aXi - bXi;
-
-          const aRank = positionSortRank(naturalPositionOf(a));
-          const bRank = positionSortRank(naturalPositionOf(b));
-          if (aRank !== bRank) return aRank - bRank;
-
-          return getPlayerOvr(b) - getPlayerOvr(a);
-        }
-        case "age":
-          return calcAge(a.date_of_birth) - calcAge(b.date_of_birth);
-        case "condition":
-          return a.condition - b.condition;
-        case "morale":
-          return a.morale - b.morale;
-        case "ovr":
-          return getPlayerOvr(a) - getPlayerOvr(b);
-        case "contract":
-          return contractRank(a).localeCompare(contractRank(b));
-        default:
-          return 0;
-      }
-    });
-
-    return sortDir === "desc" ? sorted.reverse() : sorted;
+    return sortSquadRoster(
+      list,
+      { sortKey, sortDir },
+      { isStarter: (player) => xiIds.has(player.id), positionRankOf: positionTable.rankOf },
+      i18n.language,
+    );
   }, [
     formation,
+    i18n.language,
     playerSearch,
     positionFilter,
+    positionTable,
     roleCoverage,
     roster,
     sortDir,
@@ -289,6 +331,10 @@ export default function SquadRosterView({
   };
 
   const persistStartingXi = async (playerIds: string[]): Promise<void> => {
+    // Nothing is saved from a lineup worked out before the table and the familiarity have loaded
+    // or from a squad the backend has not answered for this revision (its eligibility is the
+    // last one's).
+    if (!canChangeLineup) return;
     const updated = await setStartingXi(playerIds);
     completeMutation(updated);
   };
@@ -318,8 +364,24 @@ export default function SquadRosterView({
   ): Promise<void> => {
     const nextXiIds =
       action === "promote"
-        ? buildPromoteToStartingXi(startingXiIds, playersById, formation, playerId)
-        : buildDemoteFromStartingXi(startingXiIds, available, formation, playerId);
+        ? buildPromoteToStartingXi(
+            startingXiIds,
+            playersById,
+            formation,
+            playerId,
+            positionTable,
+            familiarity,
+            backendLineup,
+          )
+        : buildDemoteFromStartingXi(
+            startingXiIds,
+            available,
+            formation,
+            playerId,
+            positionTable,
+            familiarity,
+            backendLineup,
+          );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
       return;
@@ -334,7 +396,7 @@ export default function SquadRosterView({
 
   const renderPreferredPositionMeta = (player: PlayerData) => {
     const [natural, ...alternates] = getPreferredPositions(player);
-    const inXI = xiIds.has(player.id);
+    const deployed = deployedPositionOf(player);
     return (
       <PositionBadges
         // Table C: one line of up to three, the deployed position kept, the rest as "+n".
@@ -342,8 +404,8 @@ export default function SquadRosterView({
         oneLine
         natural={natural}
         alternates={alternates}
-        deployed={inXI ? getCurrentPosition(player, xiActivePosition) : undefined}
-        familiarity={inXI ? getTacticalFit(player) : undefined}
+        deployed={deployed?.position}
+        familiarity={deployed?.familiarity ?? undefined}
         describe={(position) => ({
           label: translatePositionAbbreviation(t, position),
           name: translatePositionLabel(t, position),
@@ -368,6 +430,7 @@ export default function SquadRosterView({
     contractActionPending: contractActionPlayerId === player.id,
     onSelectPlayer,
     onMutationComplete: completeMutation,
+    lineupReady: canChangeLineup,
     updateSquadPlanning,
     updateContractExitIntent,
     onActionError: (error: unknown) => setContractActionError(resolveBackendError(error)),
@@ -376,7 +439,7 @@ export default function SquadRosterView({
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_220px_220px_auto] gap-3 items-end">
+        <div className="p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_220px_220px_auto_auto] gap-3 items-end">
           <div>
             <label
               htmlFor={searchInputId}
@@ -407,7 +470,7 @@ export default function SquadRosterView({
               fullWidth
             >
               <option value="All">{t("common.all")}</option>
-              {CORE_POSITIONS.map((position) => (
+              {positionTable.lines().map((position) => (
                 <option key={position} value={position}>
                   {translatePositionAbbreviation(t, position)}
                 </option>
@@ -430,19 +493,20 @@ export default function SquadRosterView({
               <option value="all">{t("common.allPlayers")}</option>
               <option value="xi">{t("preMatch.startingXI")}</option>
               <option value="bench">{t("preMatch.substitutes")}</option>
-              <option value="naturalFit">{t("squad.naturalFit")}</option>
-              <option value="needsCover">{t("squad.needsCover")}</option>
-              <option value="outOfPosition">{t("squad.outOfPosition")}</option>
+              {/* Keep a retained fit choice visible while grading is unavailable. */}
+              {SQUAD_FIT_STATUS_OPTIONS.filter(
+                ([value]) => canGradeLineup || value === statusFilter,
+              ).map(([value, label]) => (
+                <option key={value} value={value} disabled={!canGradeLineup}>
+                  {t(label)}
+                </option>
+              ))}
               <option value="injured">{t("common.injured")}</option>
             </Select>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setPlayerSearch("");
-              setPositionFilter("All");
-              setStatusFilter("all");
-            }}
+            onClick={clearFilters}
             disabled={!hasActiveFilters}
             className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
               hasActiveFilters
@@ -452,6 +516,7 @@ export default function SquadRosterView({
           >
             {t("common.clear")}
           </button>
+          <ViewSwitch value={view} onChange={setView} />
         </div>
         <div className="px-4 pb-4 flex flex-wrap gap-2">
           <Badge variant="primary" size="sm">
@@ -460,15 +525,22 @@ export default function SquadRosterView({
           <Badge variant="neutral" size="sm">
             {benchCount} {t("squad.benchOption")}
           </Badge>
-          <Badge variant="success" size="sm">
-            {naturalFitCount} {t("squad.naturalFit")}
-          </Badge>
-          <Badge variant={thinCoverageCount > 0 ? "accent" : "success"} size="sm">
-            {thinCoverageCount} {t("squad.needsCover")}
-          </Badge>
-          <Badge variant={outOfPositionCount > 0 ? "danger" : "success"} size="sm">
-            {outOfPositionCount} {t("squad.outOfPosition")}
-          </Badge>
+          {canGradeLineup ? (
+            <Badge variant="success" size="sm">
+              {naturalFitCount} {t("squad.naturalFit")}
+            </Badge>
+          ) : null}
+          {/* Coverage counts natural starters by the backend's grade: nothing is claimed before it. */}
+          {canGradeLineup ? (
+            <Badge variant={thinCoverageCount > 0 ? "accent" : "success"} size="sm">
+              {thinCoverageCount} {t("squad.needsCover")}
+            </Badge>
+          ) : null}
+          {canGradeLineup ? (
+            <Badge variant={outOfPositionCount > 0 ? "danger" : "success"} size="sm">
+              {outOfPositionCount} {t("squad.outOfPosition")}
+            </Badge>
+          ) : null}
           <Badge variant={injuredCount > 0 ? "danger" : "neutral"} size="sm">
             {injuredCount} {t("common.injured")}
           </Badge>
@@ -476,6 +548,12 @@ export default function SquadRosterView({
             {filteredRoster.length} {t("squad.playersLabel")}
           </Badge>
         </div>
+        {/* Why the lineup actions are disabled, so they are not silent. */}
+        {canGradeLineup ? null : (
+          <p role="status" className="px-4 pb-4 text-caption text-fg-muted">
+            {t("common.lineupLoading")}
+          </p>
+        )}
       </Card>
 
       <Card>
@@ -493,113 +571,124 @@ export default function SquadRosterView({
               ? t(`tactics.presetNames.${currentPreset.id}`, currentPreset.id)
               : t(`common.playStyles.${activePlayStyle}`, activePlayStyle)}
           </p>
-          <div className="mt-3 flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-heading font-bold uppercase tracking-wider text-gray-300">
-                {t("squad.coverageTitle")}
-              </span>
-              <Badge variant={thinCoverageCount > 0 ? "danger" : "success"} size="sm">
-                {thinCoverageCount > 0
-                  ? t("squad.coverageNeedsAttention", {
-                      count: thinCoverageCount,
-                    })
-                  : t("squad.coverageStable")}
-              </Badge>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {roleCoverage.map((coverage) => (
-                <Badge
-                  key={coverage.role}
-                  variant={
-                    coverage.status === "covered"
-                      ? "success"
-                      : coverage.status === "thin"
-                        ? "accent"
-                        : "danger"
-                  }
-                  size="sm"
-                  className="gap-1"
-                >
-                  <span>{translatePositionAbbreviation(t, coverage.role)}</span>
-                  <span>
-                    {t("squad.coverageBadge", {
-                      starters: coverage.naturalStarters,
-                      required: coverage.requiredSlots,
-                      bench: coverage.benchOptions,
-                    })}
-                  </span>
+          {canGradeLineup ? (
+            <div className="mt-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-heading font-bold uppercase tracking-wider text-gray-300">
+                  {t("squad.coverageTitle")}
+                </span>
+                <Badge variant={thinCoverageCount > 0 ? "danger" : "success"} size="sm">
+                  {thinCoverageCount > 0
+                    ? t("squad.coverageNeedsAttention", {
+                        count: thinCoverageCount,
+                      })
+                    : t("squad.coverageStable")}
                 </Badge>
-              ))}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {roleCoverage.map((coverage) => (
+                  <Badge
+                    key={coverage.role}
+                    variant={
+                      coverage.status === "covered"
+                        ? "success"
+                        : coverage.status === "thin"
+                          ? "accent"
+                          : "danger"
+                    }
+                    size="sm"
+                    className="gap-1"
+                  >
+                    <span>{translatePositionAbbreviation(t, coverage.role)}</span>
+                    <span>
+                      {t("squad.coverageBadge", {
+                        starters: coverage.naturalStarters,
+                        required: coverage.requiredSlots,
+                        bench: coverage.benchOptions,
+                      })}
+                    </span>
+                  </Badge>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
-        <DataTable
-          label={t("squad.title", { team: team.name })}
-          columns={columns}
-          rows={filteredRoster}
-          rowKey={(player) => player.id}
-          rowName={(player) => player.match_name}
-          sort={{ key: sortKey, direction: sortDir }}
-          onSortChange={(key) => toggleSort(key as SquadListSortKey)}
-          onOpen={(player) => onSelectPlayer(player.id)}
-          rowAccent={(player) =>
-            xiIds.has(player.id) ? "selected" : isMatchDayEligible(player) ? null : "danger"
-          }
-          onRowContextMenu={(player, event) => {
-            // The Menu key and Shift+F10 send a right-click at 0,0: open it at the row instead.
-            const fromKeyboard = event.clientX === 0 && event.clientY === 0;
-            const rect = event.currentTarget.getBoundingClientRect();
-            menuRefs.current
-              .get(player.id)
-              ?.open(
-                fromKeyboard ? rect.left : event.clientX,
-                fromKeyboard ? rect.bottom : event.clientY,
-              );
-          }}
-          primaryAside={(player) => (
-            <SquadNameAside player={player} starting={xiIds.has(player.id)} t={t} />
-          )}
-          rowAction={{
-            header: t("common.actions"),
-            cell: (player) => (
-              <ContextMenu
-                items={squadRowMenuItems(player, menuContextFor(player))}
-                ref={(handle) => {
-                  if (handle) menuRefs.current.set(player.id, handle);
-                  else menuRefs.current.delete(player.id);
-                }}
-                onOpenChange={(open) => {
-                  setOpenMenuPlayerId((prev) => {
-                    if (open) return player.id;
-                    return prev === player.id ? null : prev;
-                  });
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    menuRefs.current.get(player.id)?.open(rect.left, rect.bottom + 4);
+        {view === "cards" ? (
+          <SquadCardsView
+            players={filteredRoster}
+            teamName={team.name}
+            kit={team.colors}
+            isStarter={(player) => xiIds.has(player.id)}
+            deployedPositionOf={deployedPositionOf}
+            riskLevelOf={riskLevelOf}
+            menuItemsFor={(player) => squadRowMenuItems(player, menuContextFor(player))}
+            onSelectPlayer={onSelectPlayer}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={toggleSort}
+          />
+        ) : (
+          <DataTable
+            label={t("squad.title", { team: team.name })}
+            columns={columns}
+            rows={filteredRoster}
+            rowKey={(player) => player.id}
+            rowName={(player) => player.match_name}
+            sort={{ key: sortKey, direction: sortDir }}
+            onSortChange={(key) => toggleSort(key as SquadListSortKey)}
+            onOpen={(player) => onSelectPlayer(player.id)}
+            rowAccent={(player) =>
+              xiIds.has(player.id) ? "selected" : isRuledOutOfMatchDay(player) ? "danger" : null
+            }
+            onRowContextMenu={(player, event) => {
+              const point = contextMenuPoint(event, event.currentTarget);
+              menuRefs.current.get(player.id)?.open(point.x, point.y);
+            }}
+            primaryAside={(player) => (
+              <SquadNameAside player={player} starting={xiIds.has(player.id)} t={t} />
+            )}
+            rowAction={{
+              header: t("common.actions"),
+              cell: (player) => (
+                <ContextMenu
+                  items={squadRowMenuItems(player, menuContextFor(player))}
+                  ref={(handle) => {
+                    if (handle) menuRefs.current.set(player.id, handle);
+                    else menuRefs.current.delete(player.id);
                   }}
-                  aria-label={t("common.playerActions", { name: player.match_name })}
-                  aria-haspopup="menu"
-                  aria-expanded={openMenuPlayerId === player.id}
-                  className="relative rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                  onOpenChange={(open) => {
+                    setOpenMenuPlayerId((prev) => {
+                      if (open) return player.id;
+                      return prev === player.id ? null : prev;
+                    });
+                  }}
                 >
-                  <MoreVertical className="h-4 w-4" />
-                  {player.injury || riskLevelOf(player.id) !== "stable" ? (
-                    // Decoration: the injury and the contract stage are said in words in the row.
-                    <span
-                      aria-hidden="true"
-                      className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-warning-solid"
-                    />
-                  ) : null}
-                </button>
-              </ContextMenu>
-            ),
-          }}
-          empty={t("squad.noPlayers")}
-        />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      menuRefs.current.get(player.id)?.open(rect.left, rect.bottom + 4);
+                    }}
+                    aria-label={t("common.playerActions", { name: player.match_name })}
+                    aria-haspopup="menu"
+                    aria-expanded={openMenuPlayerId === player.id}
+                    className="relative rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                    {player.injury || riskLevelOf(player.id) !== "stable" ? (
+                      // Decoration: the injury and the contract stage are said in words in the row.
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-warning-solid"
+                      />
+                    ) : null}
+                  </button>
+                </ContextMenu>
+              ),
+            }}
+            empty={t("squad.noPlayers")}
+          />
+        )}
       </Card>
 
       {contractActionError ? (

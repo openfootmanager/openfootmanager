@@ -3,7 +3,6 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { formatAppVersion } from "../../lib/appVersion";
 import { buildBugReportUrl } from "../../lib/issueUrl";
 import { logError } from "../../lib/logger";
 import {
@@ -19,6 +18,7 @@ import {
 import { resolveBackendError } from "../../utils/backendI18n";
 import {
   type ReportDraft,
+  describeBuild,
   describeContext,
   describeMachine,
   describeResolution,
@@ -69,7 +69,7 @@ async function openIssueForm(
       expected,
       steps,
       gameContext,
-      appVersion: formatAppVersion(),
+      appVersion: describeBuild(diagnostics),
       os: describeMachine(diagnostics),
       resolution: describeResolution(window.screen),
     }),

@@ -35,6 +35,11 @@ pub type CatalogEntry = (
 );
 
 pub const CATALOG: &[CatalogEntry] = &[
+    (
+        "club_reallocate_board_envelopes",
+        &[("wage_delta_weekly", "integer")],
+        &["wage_delta_weekly"],
+    ),
     ("club_request_board_support", &[], &[]),
     ("club_request_marketing", &[], &[]),
     ("club_request_sponsor_pitch", &[], &[]),
@@ -200,11 +205,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         &["mode"],
     ),
     ("match_step", &[("minutes", "integer")], &["minutes"]),
-    (
-        "match_team_talk",
-        &[("context", "string"), ("tone", "string")],
-        &["context", "tone"],
-    ),
+    ("match_team_talk", &[("tone", "string")], &["tone"]),
     ("ping", &[], &[]),
     ("scout_get_reports", &[], &[]),
     (
@@ -367,6 +368,16 @@ fn object<const N: usize>(entries: [(&str, Option<Value>); N]) -> Value {
 }
 
 impl Client {
+    pub fn club_reallocate_board_envelopes(
+        &self,
+        wage_delta_weekly: i64,
+    ) -> Reply<club::BoardEnvelopesReallocated> {
+        self.call(
+            "club_reallocate_board_envelopes",
+            object([("wage_delta_weekly", Some(json!(wage_delta_weekly)))]),
+        )
+    }
+
     pub fn club_request_board_support(&self) -> Reply<club::BoardSupport> {
         self.call("club_request_board_support", object([]))
     }
@@ -771,14 +782,8 @@ impl Client {
         self.call("match_step", object([("minutes", Some(json!(minutes)))]))
     }
 
-    pub fn match_team_talk(&self, context: &str, tone: &str) -> Reply<live_match::TeamTalkApplied> {
-        self.call(
-            "match_team_talk",
-            object([
-                ("context", Some(json!(context))),
-                ("tone", Some(json!(tone))),
-            ]),
-        )
+    pub fn match_team_talk(&self, tone: &str) -> Reply<live_match::TeamTalkApplied> {
+        self.call("match_team_talk", object([("tone", Some(json!(tone)))]))
     }
 
     pub fn ping(&self) -> Reply<help::Pong> {

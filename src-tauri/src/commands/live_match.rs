@@ -20,7 +20,10 @@ use crate::application::press_conference::{
 use crate::application::team_talk::apply_team_talk as apply_team_talk_service;
 use crate::commands::util::user_team_id;
 use ofm_core::game::Game;
-use ofm_core::state::{Career, StateManager};
+use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
+use ofm_core::team_talk_moment::{
+    interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct PressConferenceAnswer {
@@ -173,34 +176,138 @@ pub fn finish_live_match(
 
 /// Apply a team talk and return per-player morale changes.
 /// tone: "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed"
-/// context: "winning" | "losing" | "drawing"
+///
+/// The context (winning, losing, drawing) is the game's to say, from the score: it is not asked
+/// for, so a caller cannot choose the one its talk reads best in.
 #[tauri::command]
 pub fn apply_team_talk(
     state: State<'_, Arc<StateManager>>,
     tone: String,
-    context: String,
     career_token: u64,
 ) -> Result<Vec<serde_json::Value>, String> {
-    info!("[cmd] apply_team_talk: tone={}, context={}", tone, context);
-    apply_team_talk_on(&state, Career::Token(career_token), &tone, &context)
+    info!("[cmd] apply_team_talk: tone={}", tone);
+    let talk = apply_team_talk_on(&state, Career::Token(career_token), &tone)?;
+    info!("[cmd] apply_team_talk: context={}", talk.context);
+    Ok(talk.changes)
 }
 
-/// Applies a team talk to the career `career` names and returns the morale changes; refused if
-/// another career is active. The command and the MCP tool share it.
+/// A team talk as the game gave it.
+pub struct TeamTalkOutcome {
+    /// How the match stood for the user's side when the talk was given.
+    pub context: &'static str,
+    /// Each player's morale change.
+    pub changes: Vec<serde_json::Value>,
+}
+
+/// Applies a team talk to the career `career` names; refused if another career is active, if no
+/// moment the screen offers a talk in is under way, or if that moment's talk was given. The
+/// command and the MCP tool share it.
 pub fn apply_team_talk_on(
     state: &StateManager,
     career: Career,
     tone: &str,
-    context: &str,
-) -> Result<Vec<serde_json::Value>, String> {
+) -> Result<TeamTalkOutcome, String> {
+    // The lifecycle lock a career install holds, across reading the moment, claiming it and
+    // writing the morale: an install clears the claimed moments, so one that landed between two
+    // talks would let both give the old career's half-time talk.
+    let _operation = crate::application::live_session::operation();
+    let (moment, career) = team_talk_moment_of(state, career)?;
+    give_team_talk_at(state, career, &moment, tone)
+}
+
+/// Gives the talk of `moment`, claimed first so two callers at the same moment cannot both pass
+/// the check, and given back if the talk then fails, so a refused talk does not use it up.
+fn give_team_talk_at(
+    state: &StateManager,
+    career: Career,
+    moment: &TeamTalkMoment,
+    tone: &str,
+) -> Result<TeamTalkOutcome, String> {
+    if !state.claim_team_talk_moment(&moment.key) {
+        return Err(ALREADY_GIVEN_ERROR.to_string());
+    }
     // apply_team_talk validates (team assigned) before mutating morale.
     let phase = live_phase_tag(state);
-    state
+    let talk = state
         .update_game_for(career, |game| {
-            let seed = team_talk_seed_in_phase(game, tone, context, &phase);
-            apply_team_talk_internal(game, tone, context, seed)
+            let seed = team_talk_seed_in_phase(game, tone, moment.context, &phase);
+            apply_team_talk_internal(game, tone, moment.context, seed)
         })
-        .and_then(|talk| talk)
+        .and_then(|talk| talk);
+    match talk {
+        Ok(changes) => {
+            hand_morale_to_the_match(state, career, &changes);
+            Ok(TeamTalkOutcome {
+                context: moment.context,
+                changes,
+            })
+        }
+        Err(error) => {
+            state.release_team_talk_moment(&moment.key);
+            Err(error)
+        }
+    }
+}
+
+/// A talk's change of mood reaches the match in play: each player the talk moved plays the rest
+/// of it at the factor his new morale gives (`LiveMatchSession::refit_morale`). The game's lock
+/// is released by now and the session's is taken on its own, never both at once. A match of
+/// another career, or none (the talk after a match that is over), takes nothing.
+fn hand_morale_to_the_match(state: &StateManager, career: Career, changes: &[serde_json::Value]) {
+    let morales: Vec<(String, u8)> = changes
+        .iter()
+        .filter_map(|change| {
+            let id = change.get("player_id")?.as_str()?;
+            let morale = u8::try_from(change.get("new_morale")?.as_u64()?).ok()?;
+            Some((id.to_string(), morale))
+        })
+        .collect();
+    state.with_live_match(|session| {
+        if career.check_token(session.career_token).is_ok() {
+            session.refit_morale(&morales);
+        }
+    });
+}
+
+/// The moment a team talk would be given in now, how the match stands, and the career it was read
+/// for. A live match decides the moment by its phase, and with none, the user's match just played
+/// does. The game and the live match are each looked at in turn, never both held, so the talk
+/// has to be given for the career read here (`Career::Token`), not for whichever is active by
+/// then: the screen can install another career in between.
+fn team_talk_moment_of(
+    state: &StateManager,
+    career: Career,
+) -> Result<(TeamTalkMoment, Career), String> {
+    let (token, after_match) = state
+        .get_game(|game| {
+            career
+                .check(game)
+                .map(|()| (game.career_token, post_match_moment(game)))
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME_ERROR.to_string()))?;
+    let read_for = Career::Token(token);
+    let live = state.with_live_match(|session| {
+        read_for.check_token(session.career_token)?;
+        let Some(side) = session.user_side else {
+            return Err(NOT_AT_A_BREAK_ERROR.to_string());
+        };
+        let snapshot = session.match_state.snapshot();
+        interval_moment(
+            &session.fixture_id,
+            session.match_state.phase(),
+            side,
+            snapshot.home_score,
+            snapshot.away_score,
+        )
+        .map_err(str::to_string)
+    });
+    let mut moment = match live {
+        Some(moment) => moment,
+        None => after_match.ok_or_else(|| NOT_AT_A_BREAK_ERROR.to_string()),
+    }?;
+    // The career is part of the moment, so a used moment of one career is never read as another's.
+    moment.key = format!("{token}/{}", moment.key);
+    Ok((moment, read_for))
 }
 
 /// Process press conference answers: generate news article, affect squad morale.
@@ -581,6 +688,518 @@ mod tests {
         game
     }
 
+    /// The user's 4-4-2 for the waiting-match tests: team1's squad made natural players of the
+    /// formation's own positions, saved in slot order (slot 6 is "t1_mid1", a centre midfielder),
+    /// its match waiting at kick-off in the state, as the screen holds it.
+    fn waiting_match_of_a_natural_442() -> StateManager {
+        let mut game = make_game_with_round();
+        let naturals = [
+            ("t1_gk", Position::Goalkeeper),
+            ("t1_def0", Position::LeftBack),
+            ("t1_def1", Position::CenterBack),
+            ("t1_def2", Position::CenterBack),
+            ("t1_def3", Position::RightBack),
+            ("t1_mid0", Position::LeftMidfielder),
+            ("t1_mid1", Position::CentralMidfielder),
+            ("t1_mid2", Position::CentralMidfielder),
+            ("t1_mid3", Position::RightMidfielder),
+            ("t1_fwd0", Position::Striker),
+            ("t1_fwd1", Position::Striker),
+        ];
+        let mut bench_cm = make_player(
+            "t1_bench_cm",
+            "t1 Bench CM",
+            "team1",
+            Position::CentralMidfielder,
+        );
+        bench_cm.natural_position = Position::CentralMidfielder;
+        game.players.push(bench_cm);
+        for (id, natural) in &naturals {
+            let player = game.players.iter_mut().find(|p| p.id == *id).unwrap();
+            player.position = natural.to_group_position();
+            player.natural_position = natural.clone();
+        }
+        let team = game.teams.iter_mut().find(|t| t.id == "team1").unwrap();
+        team.formation = "4-4-2".to_string();
+        team.starting_xi_ids = naturals.iter().map(|(id, _)| id.to_string()).collect();
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, false).unwrap();
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        state
+    }
+
+    /// The midfield familiarity the waiting match carries for `player_id`.
+    fn waiting_midfield_familiarity(state: &StateManager, player_id: &str) -> f64 {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .map(|player| player.line_familiarity[2])
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    /// The role the waiting match plays `player_id` at.
+    fn waiting_role(state: &StateManager, player_id: &str) -> engine::PlayerRole {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .map(|player| player.role)
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    /// A centre midfielder playing defensive midfield "can play" it.
+    const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+
+    /// Given the user's match waiting at kick-off
+    /// When the manager moves the slot of a centre midfielder to defensive midfield through the
+    ///      command, and then gives him an anchor man's role
+    /// Then the saved team has the moved slot, the waiting match carries his "can play" familiarity
+    ///      there, and it takes the anchor man role only the moved slot admits.
+    #[test]
+    fn moving_a_slot_reaches_the_waiting_match_through_the_command() {
+        let state = waiting_match_of_a_natural_442();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .expect("the slot moves");
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("the moved slot admits the role");
+
+        let saved = state
+            .get_game(|game| ofm_core::player_rating::team_slots(&game.teams[0])[6].clone())
+            .unwrap();
+        assert_eq!(saved, Position::DefensiveMidfielder);
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, slot 6 moved to defensive midfield, a natural
+    ///       centre midfielder from the bench swapped into it in the match, and an anchor man role
+    ///       given to him (valid at the slot he plays in the match)
+    /// When the manager moves an unrelated slot (left back to left wing-back)
+    /// Then his role stays, saved and in the match: the move only judges the roles of the slot it
+    ///      moves, not the whole saved team (where he is still a substitute).
+    #[test]
+    fn moving_an_unrelated_slot_keeps_a_role_given_for_the_waiting_matchs_deployment() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::PreMatchSwap {
+                    side: engine::Side::Home,
+                    player_off_id: "t1_mid1".to_string(),
+                    player_on_id: "t1_bench_cm".to_string(),
+                })
+            })
+            .unwrap()
+            .expect("the swap is valid");
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_bench_cm".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("the waiting match's slot admits the role");
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            1,
+            "LeftWingBack",
+        )
+        .unwrap();
+
+        let role = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_bench_cm").cloned())
+            .unwrap();
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert_eq!(
+            waiting_role(&state, "t1_bench_cm"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, a starter with a box-to-box role saved, and his role
+    ///       changed in the match since (to a mezzala: the match's own change, not saved)
+    /// When the manager moves an unrelated slot (left back to left wing-back)
+    /// Then his role in the match stays a mezzala: a slot move hands the match only the moved
+    ///      slot's starter, not every saved role (which would put his box-to-box back).
+    #[test]
+    fn moving_a_slot_leaves_a_role_changed_in_the_match_alone() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid2".to_string(),
+            Some("BoxToBox".to_string()),
+        )
+        .expect("a central midfielder may play box to box");
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: "t1_mid2".to_string(),
+                    role: engine::PlayerRole::Mezzala,
+                })
+            })
+            .unwrap()
+            .expect("a central midfielder may play mezzala");
+        assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            1,
+            "LeftWingBack",
+        )
+        .unwrap();
+
+        assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
+    }
+
+    /// Gives the waiting match's players a swap each, in order: (taken off, put on).
+    fn swap_in_the_waiting_match(state: &StateManager, swaps: &[(&str, &str)]) {
+        for (off, on) in swaps {
+            state
+                .with_live_match(|session| {
+                    session.apply_command(engine::MatchCommand::PreMatchSwap {
+                        side: engine::Side::Home,
+                        player_off_id: off.to_string(),
+                        player_on_id: on.to_string(),
+                    })
+                })
+                .unwrap()
+                .expect("the swap is valid");
+        }
+    }
+
+    /// Given the user's match waiting at kick-off, the saved starter of slot 6 with a box-to-box role
+    ///       saved, swapped into match slot 7, and his role changed in the match to a mezzala
+    /// When the manager moves slot 6 to defensive midfield (which still admits a box-to-box)
+    /// Then his saved role stays and so does his mezzala in the match: the move removed nothing of
+    ///      his, so there is nothing to hand the match for him.
+    #[test]
+    fn moving_his_saved_slot_leaves_a_role_changed_in_the_match_for_the_swapped_starter_himself() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("BoxToBox".to_string()),
+        )
+        .expect("a central midfielder may play box to box");
+        swap_in_the_waiting_match(
+            &state,
+            &[("t1_mid1", "t1_bench_cm"), ("t1_mid2", "t1_mid1")],
+        );
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: "t1_mid1".to_string(),
+                    role: engine::PlayerRole::Mezzala,
+                })
+            })
+            .unwrap()
+            .expect("a midfielder may play mezzala");
+        assert_eq!(waiting_role(&state, "t1_mid1"), engine::PlayerRole::Mezzala);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+
+        let saved = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(saved, Some(domain::team::PlayerRole::BoxToBox));
+        assert_eq!(waiting_role(&state, "t1_mid1"), engine::PlayerRole::Mezzala);
+    }
+
+    /// Given the user's match waiting at kick-off, saved slot 6 at defensive midfield with an anchor
+    ///       man saved for its starter, who is swapped into match slot 4, and the match's shape
+    ///       changed to 3-5-2 (slot 4 is a midfield slot of a 3-5-2, a right-back slot of the saved
+    ///       4-4-2; the saved team still plays 4-4-2)
+    /// When the manager chooses defensive midfield for saved slot 6 again
+    /// Then his saved role stays: the move does not reach a match of another shape, so it is judged
+    ///      at the saved slot (which admits it), not at match slot 4 of the saved team's slots.
+    #[test]
+    fn moving_a_slot_judges_at_the_saved_slot_when_the_waiting_match_has_another_shape() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("a defensive-midfield slot admits an anchor man");
+        swap_in_the_waiting_match(
+            &state,
+            &[("t1_mid1", "t1_bench_cm"), ("t1_def3", "t1_mid1")],
+        );
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::ChangeFormation {
+                    side: engine::Side::Home,
+                    formation: "3-5-2".to_string(),
+                })
+            })
+            .unwrap()
+            .expect("the match may change shape before kick-off");
+        let shape = state
+            .with_live_match(|session| session.snapshot().home_team.formation.clone())
+            .unwrap();
+        assert_eq!(shape, "3-5-2", "the match plays the new shape");
+        let before = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(
+            before,
+            Some(domain::team::PlayerRole::AnchorMan),
+            "the role is saved before the move"
+        );
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+
+        let saved = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(saved, Some(domain::team::PlayerRole::AnchorMan));
+    }
+
+    /// Given the user's match waiting at kick-off, slots 6 and 7 moved to defensive midfield, an
+    ///       anchor man role given to the saved starter of slot 6, and a swap in the match that
+    ///       puts him into match slot 7 (he is taken off, and put on for the starter of slot 7)
+    /// When the manager moves slot 6 back to central midfield
+    /// Then his role stays, saved and in the match: it is judged where he plays in the match
+    ///      (slot 7, which still admits it), not at the saved slot he no longer fills.
+    #[test]
+    fn moving_a_slot_judges_the_starter_where_he_plays_in_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        for slot in [6, 7] {
+            crate::commands::squad::set_slot_position_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                slot,
+                "DefensiveMidfielder",
+            )
+            .unwrap();
+        }
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .unwrap();
+        for (off, on) in [("t1_mid1", "t1_bench_cm"), ("t1_mid2", "t1_mid1")] {
+            state
+                .with_live_match(|session| {
+                    session.apply_command(engine::MatchCommand::PreMatchSwap {
+                        side: engine::Side::Home,
+                        player_off_id: off.to_string(),
+                        player_on_id: on.to_string(),
+                    })
+                })
+                .unwrap()
+                .expect("the swap is valid");
+        }
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "CentralMidfielder",
+        )
+        .unwrap();
+
+        let role = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, a tactic saved with slot 6 unmoved, and the slot
+    ///       since moved to defensive midfield
+    /// When the saved tactic is applied
+    /// Then the move is gone from the team and from the waiting match: it is back at "natural".
+    #[test]
+    fn applying_a_tactic_that_clears_a_move_reaches_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        let draft = domain::custom_tactic::CustomTactic {
+            id: "plain".to_string(),
+            name: "Plain".to_string(),
+            description: String::new(),
+            formation: "4-4-2".to_string(),
+            play_style: "Balanced".to_string(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &draft,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "plain",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+
+        let moved = state
+            .get_game(|game| game.teams[0].slot_positions.clone())
+            .unwrap();
+        assert!(moved.is_empty());
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+    }
+
+    /// Given the user's match waiting at kick-off, a tactic saved with slot 6 moved to defensive
+    ///       midfield and an anchor man there, and the slot since moved back
+    /// When the saved tactic is applied
+    /// Then the move and the anchor man come back, in the team and in the waiting match (a match
+    ///      built after the manager moved the slot back, so it never held the role).
+    #[test]
+    fn applying_a_tactic_that_restores_a_move_reaches_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .unwrap();
+        let draft = domain::custom_tactic::CustomTactic {
+            id: "holding".to_string(),
+            name: "Holding".to_string(),
+            description: String::new(),
+            formation: "4-4-2".to_string(),
+            play_style: "Balanced".to_string(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &draft,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "CentralMidfielder",
+        )
+        .unwrap();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::Standard
+        );
+        // A match built now, with no history of the role the manager once gave him: the tactic's
+        // role reaches a match that never held it.
+        let rebuilt = state
+            .get_game(|game| {
+                live_match_manager::create_live_match(game, 0, MatchMode::Live, false).unwrap()
+            })
+            .unwrap();
+        state.set_live_match(rebuilt);
+
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "holding",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+
+        let (slot, role) = state
+            .get_game(|game| {
+                (
+                    ofm_core::player_rating::team_slots(&game.teams[0])[6].clone(),
+                    game.teams[0].player_roles.get("t1_mid1").cloned(),
+                )
+            })
+            .unwrap();
+        assert_eq!(slot, Position::DefensiveMidfielder);
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
     fn delta_for(results: &[serde_json::Value], player_id: &str) -> i64 {
         results
             .iter()
@@ -940,7 +1559,6 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.user_side = None;
         session.run_to_completion();
 
         state.set_game(game);
@@ -1010,7 +1628,6 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.user_side = None;
         session.run_to_completion();
 
         state.set_game(game);
@@ -1064,7 +1681,6 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.user_side = None;
         // Step only a few minutes — nowhere near full time.
         session.step_many(5);
         assert!(!session.is_finished());
@@ -1095,27 +1711,23 @@ mod tests {
     /// then the fixture ends as a draw without extra time or a shootout.
     #[test]
     fn a_drawn_league_match_ignores_a_callers_extra_time_request() {
-        let state = StateManager::new();
-        let mut game = make_game_with_round();
-        game.seed = 1;
-        state.set_game(game);
-        super::start_live_match_internal(
-            &state,
-            ofm_core::state::Career::Active,
-            0,
-            "spectator",
-            true,
-            Some("league1"),
-            Some("fix1"),
-        )
-        .expect("start league fixture");
-        let mut session = state.take_live_match().unwrap();
-        advance_to_regulation_end(&mut session);
-        let regulation = session.snapshot();
-        assert_eq!(
-            regulation.home_score, regulation.away_score,
-            "seeded regulation draw"
-        );
+        let mut session = level_at_regulation_full_time(|seed| {
+            let state = StateManager::new();
+            let mut game = make_game_with_round();
+            game.seed = seed;
+            state.set_game(game);
+            super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                "spectator",
+                true,
+                Some("league1"),
+                Some("fix1"),
+            )
+            .expect("start league fixture");
+            state.take_live_match().unwrap()
+        });
         let remainder = session.run_to_completion();
         assert!(
             remainder
@@ -1125,6 +1737,23 @@ mod tests {
         );
         assert_eq!(session.snapshot().home_score, session.snapshot().away_score);
         assert!(session.snapshot().penalty_shootout.is_none());
+    }
+
+    /// The fixture `start` kicks off for a game seed, at regulation full time, for the first seed
+    /// in 1..=200 where it is level then. The scenario is a draw, not any one seed: a change to
+    /// how often the engine scores moves which seeds draw (#1132 did).
+    fn level_at_regulation_full_time(
+        start: impl Fn(u64) -> live_match_manager::LiveMatchSession,
+    ) -> live_match_manager::LiveMatchSession {
+        for seed in 1..=200 {
+            let mut session = start(seed);
+            advance_to_regulation_end(&mut session);
+            let regulation = session.snapshot();
+            if regulation.home_score == regulation.away_score {
+                return session;
+            }
+        }
+        panic!("no seed in 1..=200 is level at regulation full time");
     }
 
     fn advance_to_regulation_end(session: &mut live_match_manager::LiveMatchSession) {
@@ -1142,27 +1771,28 @@ mod tests {
     /// then its regulation draw continues to extra time and yields one winner in that cup.
     #[test]
     fn a_knockout_draw_uses_its_own_competition_despite_a_callers_flag() {
-        let state = StateManager::new();
-        let mut game = make_game_with_round();
-        game.seed = 1;
-        let mut cup = make_knockout_cup("2025-06-15");
-        cup.fixtures[0].away_team_id = "team2".to_string();
-        game.competitions.push(cup);
-        state.set_game(game);
-        super::start_live_match_internal(
-            &state,
-            ofm_core::state::Career::Active,
-            1,
-            "spectator",
-            false,
-            Some("cup1"),
-            Some("cupfix1"),
-        )
-        .expect("stable identity selects the cup, not the raw league index");
-        let mut session = state.take_live_match().unwrap();
+        let mut session = level_at_regulation_full_time(|seed| {
+            let state = StateManager::new();
+            let mut game = make_game_with_round();
+            game.seed = seed;
+            let mut cup = make_knockout_cup("2025-06-15");
+            cup.fixtures[0].away_team_id = "team2".to_string();
+            game.competitions.push(cup);
+            state.set_game(game);
+            super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                1,
+                "spectator",
+                false,
+                Some("cup1"),
+                Some("cupfix1"),
+            )
+            .expect("stable identity selects the cup, not the raw league index");
+            state.take_live_match().unwrap()
+        });
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
-        advance_to_regulation_end(&mut session);
         assert_eq!(session.snapshot().home_score, session.snapshot().away_score);
         let remainder = session.run_to_completion();
         assert!(
@@ -1594,10 +2224,34 @@ mod tests {
     // domestic league — writing the cup result onto an unrelated league
     // fixture (or panicking on an out-of-range index) while the real cup
     // fixture stayed Scheduled and the bracket stalled.
+    /// Given the watched cup tie and a separate league round with no shared clubs, When the
+    /// live result is applied, Then each competition keeps its own results, table and digest.
     #[test]
     fn finish_live_match_applies_cup_result_to_the_cup_competition() {
         let state = StateManager::new();
         let mut game = make_game_with_round();
+        // Keep the league's same-day digest coverage without asking the cup clubs to play twice.
+        for (id, name, prefix) in [
+            ("team5", "Fifth FC", "t5"),
+            ("team6", "Sixth FC", "t6"),
+            ("team7", "Seventh FC", "t7"),
+            ("team8", "Eighth FC", "t8"),
+        ] {
+            game.teams.push(make_team(id, name));
+            game.players.extend(make_squad(id, prefix));
+            game.competitions[0]
+                .standings
+                .push(StandingEntry::new(id.to_string()));
+        }
+        game.competitions[0].participant_ids = game.teams.iter().map(|t| t.id.clone()).collect();
+        for (fixture, (home, away)) in game.competitions[0]
+            .fixtures
+            .iter_mut()
+            .zip([("team5", "team6"), ("team7", "team8")])
+        {
+            fixture.home_team_id = home.into();
+            fixture.away_team_id = away.into();
+        }
         let mut cup = make_knockout_cup("2025-06-15");
         // A cup round is numbered independently of the league's. Keeping them different is what
         // lets this test tell apart "the digest used the league's round context" from "it used
@@ -1611,7 +2265,6 @@ mod tests {
         game.league = Some(cup);
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
-        session.user_side = None;
         session.run_to_completion();
         assert_eq!(session.competition_id, "cup1");
 
@@ -1639,9 +2292,8 @@ mod tests {
         );
         assert!(cup.knockout_rounds[0].completed, "cup bracket advances");
 
-        // This league fixture is due the same day as the cup tie, so asserting it stayed
-        // Scheduled was also asserting #608's bug. The index-collision guard is now the pair
-        // above plus the standings count below: a leaked cup result gives a club two games.
+        // The separate league round must still play. The cup clubs have no league fixture here,
+        // so their table rows also discriminate a cup report leaking into the league.
         let league = response
             .game
             .competitions
@@ -1658,9 +2310,11 @@ mod tests {
             "the league fixture gets its own result"
         );
         assert!(
-            league.standings.iter().all(|entry| entry.played == 1),
-            "the league had two fixtures today and four clubs, so each plays exactly once; \
-             a cup result leaking into the league table would give one of them two"
+            league.standings.iter().all(|entry| entry.played
+                == u32::from(
+                    ["team5", "team6", "team7", "team8"].contains(&entry.team_id.as_str())
+                )),
+            "only the four league-round clubs get one league appearance; the cup clubs get none"
         );
 
         // The summary is built after the day's sweep, so it describes the round the response is
@@ -1717,7 +2371,6 @@ mod tests {
         game.competitions = Vec::new();
         let mut session =
             live_match_manager::create_live_match(&game, 1, MatchMode::Instant, false).unwrap();
-        session.user_side = None;
         session.run_to_completion();
 
         // The stored index no longer exists.
@@ -1940,6 +2593,71 @@ mod live_session_tests {
         game
     }
 
+    /// Given the user's live match at minute 30, every one of the user's starters worn down to a
+    /// condition the AI replaces at once, and five fresh players on the bench,
+    /// When the match is finished early (MCP `match_finish`),
+    /// Then the rest of it is played with the AI managing the user's side: substitutes come on,
+    /// as they would in a delegated match (#1231).
+    #[test]
+    fn finishing_a_live_match_early_has_the_ai_manage_the_users_side() {
+        let state = StateManager::new();
+        let mut game = make_game_with_matchday();
+        for player in game
+            .players
+            .iter_mut()
+            .filter(|player| player.team_id.as_deref() == Some("team1"))
+        {
+            player.condition = 30;
+        }
+        // The fixture's team1 is exactly its eleven: give it a fresh bench to bring on.
+        for (n, position) in [
+            Position::Goalkeeper,
+            Position::Defender,
+            Position::Midfielder,
+            Position::Midfielder,
+            Position::Forward,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            game.players.push(make_player(
+                &format!("bench{n}"),
+                &format!("Bench {n}"),
+                "team1",
+                position,
+            ));
+        }
+        state.set_game(game);
+        live_match::start_live_match_with_identity(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).unwrap();
+
+        live_match::finish_live_match(&state, ofm_core::state::Career::Active).unwrap();
+
+        let played = state
+            .get_game(|game| {
+                game.players
+                    .iter()
+                    .filter(|player| {
+                        player.team_id.as_deref() == Some("team1") && player.stats.appearances > 0
+                    })
+                    .count()
+            })
+            .unwrap();
+        assert!(
+            played > 11,
+            "only {played} of the user's players appeared: nobody managed their side after the finish"
+        );
+    }
+
     fn state_at_minute_thirty() -> StateManager {
         let state = StateManager::new();
         state.set_game(make_game_with_matchday());
@@ -2034,7 +2752,7 @@ mod live_session_tests {
     /// Given a game in career 3 and a screen holding career 5's token
     /// When a team talk and a press conference arrive
     /// Then both are refused with the career-changed key and the game is untouched; the right
-    ///      token reaches the team talk and applies it.
+    ///      token is not refused for its career.
     #[test]
     fn a_team_talk_and_a_press_conference_for_a_replaced_career_are_refused() {
         use ofm_core::state::Career;
@@ -2042,14 +2760,12 @@ mod live_session_tests {
         let mut game = make_game_with_matchday();
         game.career_token = 3;
         state.set_game(game);
-        let game_json = |state: &StateManager| {
-            serde_json::to_value(state.get_game(|g| g.clone()).unwrap()).unwrap()
-        };
+        let game_json = crate::commands::game_json::active_game_json;
         let before = game_json(&state);
         let key = Some("be.error.careerChanged".to_string());
 
         assert_eq!(
-            super::apply_team_talk_on(&state, Career::Token(5), "calm", "drawing").err(),
+            super::apply_team_talk_on(&state, Career::Token(5), "calm").err(),
             key
         );
         assert_eq!(
@@ -2058,11 +2774,275 @@ mod live_session_tests {
         );
 
         assert_eq!(game_json(&state), before);
-        assert!(super::apply_team_talk_on(&state, Career::Token(3), "calm", "drawing").is_ok());
+        assert_ne!(
+            super::apply_team_talk_on(&state, Career::Token(3), "calm").err(),
+            key,
+            "the right token reaches the team talk itself"
+        );
         assert_ne!(
             super::submit_press_conference_on(&state, Career::Token(3), &[]).err(),
             key,
             "the right token reaches the press conference itself"
+        );
+    }
+
+    /// A live match the user plays, stepped on to half-time (the step stops there for the talk).
+    fn state_at_half_time() -> StateManager {
+        let state = StateManager::new();
+        state.set_game(make_game_with_matchday());
+        live_match::start_live_match_with_identity(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        live_match::step_live_match(&state, ofm_core::state::Career::Active, 60).unwrap();
+        let snapshot = live_match::get_match_snapshot(&state).unwrap();
+        assert_eq!(
+            format!("{:?}", snapshot.phase),
+            "HalfTime",
+            "the helper reached the interval"
+        );
+        state
+    }
+
+    fn squad_morale(state: &StateManager) -> Vec<(String, u8)> {
+        state
+            .get_game(|game| {
+                game.players
+                    .iter()
+                    .map(|player| (player.id.clone(), player.morale))
+                    .collect()
+            })
+            .unwrap()
+    }
+
+    /// Given a game with a match scheduled today but not begun
+    /// When a team talk is given
+    /// Then it is refused as not at a break, and no player's morale moves (#1194: an agent could
+    ///      talk on any day with no match at all)
+    #[test]
+    fn a_team_talk_with_no_match_to_talk_about_is_refused_and_moves_no_morale() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_matchday());
+        let before = squad_morale(&state);
+
+        let result = super::apply_team_talk_on(&state, ofm_core::state::Career::Active, "calm");
+
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.teamTalk.notAtABreak")
+        );
+        assert_eq!(squad_morale(&state), before);
+    }
+
+    /// A live match the user plays, stepped thirty minutes into the first half.
+    fn state_in_the_first_half_as_manager() -> StateManager {
+        let state = StateManager::new();
+        state.set_game(make_game_with_matchday());
+        live_match::start_live_match_with_identity(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).unwrap();
+        let snapshot = live_match::get_match_snapshot(&state).unwrap();
+        assert_eq!(format!("{:?}", snapshot.phase), "FirstHalf");
+        assert!(state
+            .with_live_match(|session| session.user_side)
+            .unwrap()
+            .is_some());
+        state
+    }
+
+    /// Given a live match the user manages, in its first half
+    /// When a team talk is given
+    /// Then it is refused as not at a break (the phase decides, not who is watching) and no morale
+    ///      moves: the screen offers none until half-time
+    #[test]
+    fn a_team_talk_mid_half_is_refused_and_moves_no_morale() {
+        let state = state_in_the_first_half_as_manager();
+        let before = squad_morale(&state);
+
+        let result = super::apply_team_talk_on(&state, ofm_core::state::Career::Active, "calm");
+
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.teamTalk.notAtABreak")
+        );
+        assert_eq!(squad_morale(&state), before);
+    }
+
+    /// Given a match the user is only watching, at minute thirty
+    /// When a team talk is given
+    /// Then it is refused: there is no side to talk to, and no morale moves
+    #[test]
+    fn a_team_talk_while_spectating_is_refused_and_moves_no_morale() {
+        let state = state_at_minute_thirty();
+        let before = squad_morale(&state);
+
+        let result = super::apply_team_talk_on(&state, ofm_core::state::Career::Active, "calm");
+
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.teamTalk.notAtABreak")
+        );
+        assert_eq!(squad_morale(&state), before);
+    }
+
+    /// Given a match at half-time and every player's morale at 50, clear of both ends of the scale
+    /// When a talk is given through the shared seam
+    /// Then the reactions are listed and each is the morale the game now holds, and some moved
+    #[test]
+    fn an_accepted_team_talk_moves_morale_and_reports_what_it_moved() {
+        let state = state_at_half_time();
+        state
+            .update_game(|game| {
+                game.players
+                    .iter_mut()
+                    .for_each(|player| player.morale = 50)
+            })
+            .unwrap();
+        let before = squad_morale(&state);
+
+        let expected_context = context_for_the_score(&state);
+        let talk =
+            super::apply_team_talk_on(&state, ofm_core::state::Career::Active, "motivational")
+                .unwrap();
+
+        let after = squad_morale(&state);
+        assert!(!talk.changes.is_empty(), "no reactions were reported");
+        assert_ne!(after, before, "no player's morale moved");
+        for change in &talk.changes {
+            let id = change["player_id"].as_str().unwrap();
+            let now = after.iter().find(|(player, _)| player == id).unwrap().1;
+            assert_eq!(change["new_morale"].as_u64(), Some(u64::from(now)));
+        }
+        // Each squad member remembers the talk under the context the score gave, so a wrong
+        // context argument would be remembered as another talk.
+        let remembered: Vec<String> = state
+            .get_game(|game| {
+                game.players
+                    .iter()
+                    .filter(|player| player.team_id.as_deref() == Some("team1"))
+                    .filter_map(|player| player.morale_core.recent_treatment.clone())
+                    .map(|memory| memory.action_key)
+                    .collect()
+            })
+            .unwrap();
+        assert!(!remembered.is_empty(), "no squad member remembers the talk");
+        assert!(
+            remembered
+                .iter()
+                .all(|key| *key == format!("team_talk:motivational:{expected_context}")),
+            "{remembered:?} does not match the context {expected_context}"
+        );
+    }
+
+    /// Given the moment read for one career, and another career installed before the talk is
+    ///       given (the screen can start a new game between the two)
+    /// When the talk is given at the moment read
+    /// Then it is refused as a changed career, and the new career's morale does not move
+    #[test]
+    fn a_career_swapped_in_before_the_talk_is_given_is_refused() {
+        let state = state_at_half_time();
+        let (moment, career) =
+            super::team_talk_moment_of(&state, ofm_core::state::Career::Active).unwrap();
+        let mut other = make_game_with_matchday();
+        other.career_token = 9;
+        state.set_game(other);
+        let before = squad_morale(&state);
+
+        let result = super::give_team_talk_at(&state, career, &moment, "motivational");
+
+        assert_eq!(result.err().as_deref(), Some("be.error.careerChanged"));
+        assert_eq!(squad_morale(&state), before);
+    }
+
+    /// Given a match at half-time
+    /// When the manager gives a talk, then another with a different tone (as an agent could, to
+    ///      get round the damping a repeated talk gets)
+    /// Then the first is applied and the second refused as already given, with every player's
+    ///      morale as the first left it
+    #[test]
+    fn a_second_team_talk_in_the_same_half_time_is_refused() {
+        let state = state_at_half_time();
+        let career = ofm_core::state::Career::Active;
+
+        let first = super::apply_team_talk_on(&state, career, "motivational");
+        let after_first = squad_morale(&state);
+        let second = super::apply_team_talk_on(&state, career, "aggressive");
+
+        assert!(first.is_ok(), "{:?}", first.err());
+        assert_eq!(
+            second.err().as_deref(),
+            Some("be.error.teamTalk.alreadyGiven")
+        );
+        assert_eq!(squad_morale(&state), after_first);
+    }
+
+    /// How the half-time score stands for the user's side, worked out here and not by the code
+    /// under test.
+    fn context_for_the_score(state: &StateManager) -> &'static str {
+        let snapshot = live_match::get_match_snapshot(state).unwrap();
+        let side = state
+            .with_live_match(|session| session.user_side)
+            .unwrap()
+            .unwrap();
+        let (mine, theirs) = if side == engine::Side::Home {
+            (snapshot.home_score, snapshot.away_score)
+        } else {
+            (snapshot.away_score, snapshot.home_score)
+        };
+        match mine.cmp(&theirs) {
+            std::cmp::Ordering::Greater => "winning",
+            std::cmp::Ordering::Less => "losing",
+            std::cmp::Ordering::Equal => "drawing",
+        }
+    }
+
+    /// Given a match at half-time, with whatever score it has
+    /// When a team talk is given
+    /// Then its context is the user's side's view of that score: the caller no longer chooses it
+    #[test]
+    fn the_team_talk_context_comes_from_the_score() {
+        let state = state_at_half_time();
+        let expected = context_for_the_score(&state);
+
+        let talk =
+            super::apply_team_talk_on(&state, ofm_core::state::Career::Active, "calm").unwrap();
+
+        assert_eq!(talk.context, expected);
+    }
+
+    /// Given a match whose half-time talk was given, and which is then finished (the screen's
+    ///       post-match tab comes after the match is cleared)
+    /// When a post-match talk is given, then another
+    /// Then the first is allowed (a different moment from half-time) and the second refused
+    #[test]
+    fn the_post_match_team_talk_is_allowed_once_after_the_half_time_one() {
+        let state = state_at_half_time();
+        let career = ofm_core::state::Career::Active;
+        super::apply_team_talk_on(&state, career, "calm").unwrap();
+        live_match::step_live_match(&state, career, 120).unwrap();
+        live_match::finish_live_match(&state, career).unwrap();
+
+        let post_match = super::apply_team_talk_on(&state, career, "praise");
+        let again = super::apply_team_talk_on(&state, career, "praise");
+
+        assert!(post_match.is_ok(), "{:?}", post_match.err());
+        assert_eq!(
+            again.err().as_deref(),
+            Some("be.error.teamTalk.alreadyGiven")
         );
     }
 
@@ -2093,7 +3073,7 @@ mod live_session_tests {
 
     fn checkpoint(state: &StateManager) -> Value {
         serde_json::json!({
-            "game": state.get_game(|game| serde_json::to_value(game).unwrap()),
+            "game": state.get_game(crate::commands::game_json::game_json),
             "stats": state.get_stats_state(|stats| serde_json::to_value(stats).unwrap()),
             "snapshot": live_match::get_match_snapshot(state).unwrap(),
             "identity": state.with_live_match(|session| (session.competition_id.clone(), session.fixture_id.clone(), session.fixture_index)),
@@ -2292,9 +3272,7 @@ mod live_session_tests {
         );
         state.update_game(|game| game.teams[0].finance += 1234);
         util::persist_active_game(&state, &mut saves, ofm_core::state::Career::Active).unwrap();
-        let expected = state
-            .get_game(|game| serde_json::to_value(game).unwrap())
-            .unwrap();
+        let expected = crate::commands::game_json::active_game_json(&state);
         assert_eq!(
             live_match::finish_live_match(&state, ofm_core::state::Career::Active)
                 .err()
@@ -2302,9 +3280,7 @@ mod live_session_tests {
             Some("be.error.noActiveLiveMatch")
         );
         assert_eq!(
-            state
-                .get_game(|game| serde_json::to_value(game).unwrap())
-                .unwrap(),
+            crate::commands::game_json::active_game_json(&state),
             expected
         );
         drop(saves);
@@ -2376,6 +3352,118 @@ mod live_session_tests {
             "career replacement must wait for the current start/finish/save/advance operation"
         );
     }
+    /// Given a career install in progress (it holds the lifecycle lock, and has replaced the game
+    ///       by the time it lets go)
+    /// When a team talk is asked for at the old career's half-time meanwhile
+    /// Then the talk is seen reaching the lock and does not return while it is held, and once the
+    ///      install lands it reads the new career, so it can neither give the old career's moment
+    ///      nor move any morale: the moment, its claim and the morale write are one step under the
+    ///      lock, not interleaved with a replacement
+    #[test]
+    fn a_team_talk_waits_for_a_career_install_in_progress() {
+        let state = std::sync::Arc::new(state_at_half_time());
+        let install = crate::application::live_session::operation();
+        let (attempt_tx, attempt_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let asker = state.clone();
+        let handle = std::thread::spawn(move || {
+            crate::application::live_session::GATE_ATTEMPT
+                .with(|hook| *hook.borrow_mut() = Some(attempt_tx));
+            let result =
+                super::apply_team_talk_on(&asker, ofm_core::state::Career::Active, "motivational");
+            done_tx.send(result.map(|_| ())).unwrap();
+        });
+        let reached_the_lock = attempt_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok();
+        let returned_while_held = done_rx
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_ok();
+        // The install lands: the live match goes, the new career is set.
+        drop(state.take_live_match());
+        let mut other = make_game_with_matchday();
+        other.career_token = 9;
+        state.set_game(other);
+        let new_career_morale = squad_morale(&state);
+        drop(install);
+        let result = done_rx.recv_timeout(std::time::Duration::from_secs(5));
+        handle.join().unwrap();
+
+        assert!(reached_the_lock, "the talk never took the lifecycle lock");
+        assert!(
+            !returned_while_held,
+            "the talk returned while an install held the lock"
+        );
+        assert_eq!(
+            result.unwrap().err().as_deref(),
+            Some("be.error.teamTalk.notAtABreak")
+        );
+        assert_eq!(squad_morale(&state), new_career_morale);
+    }
+
+    /// A step out of the interval `interval` is asked for while the lifecycle lock is held, as it is
+    /// by a team talk in flight (which reads the moment, writes the morale and hands it to the match
+    /// under that lock): the step is seen reaching the lock, does not return while it is held, leaves
+    /// the match in the interval, and once the lock is let go starts the next half (#1213).
+    fn assert_a_step_out_of_an_interval_waits_for_the_lock(interval: engine::MatchPhase) {
+        let state = std::sync::Arc::new(state_at_half_time());
+        if interval != engine::MatchPhase::HalfTime {
+            state
+                .with_live_match(|session| session.match_state.test_set_phase(interval))
+                .unwrap();
+        }
+        let talk = crate::application::live_session::operation();
+        let (attempt_tx, attempt_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let stepper = state.clone();
+        let handle = std::thread::spawn(move || {
+            crate::application::live_session::GATE_ATTEMPT
+                .with(|hook| *hook.borrow_mut() = Some(attempt_tx));
+            let result = live_match::step_live_match(&stepper, ofm_core::state::Career::Active, 1);
+            done_tx.send(result.map(|_| ())).unwrap();
+        });
+        let reached_the_lock = attempt_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok();
+        let returned_while_held = done_rx
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_ok();
+        let phase_while_held = state
+            .with_live_match(|session| session.match_state.phase())
+            .unwrap();
+        drop(talk);
+        let result = done_rx.recv_timeout(std::time::Duration::from_secs(5));
+        handle.join().unwrap();
+        let phase_after = state
+            .with_live_match(|session| session.match_state.phase())
+            .unwrap();
+
+        assert!(reached_the_lock, "the step never took the lifecycle lock");
+        assert!(
+            !returned_while_held,
+            "the step returned while a talk held the lock"
+        );
+        assert_eq!(phase_while_held, interval);
+        assert!(result.unwrap().is_ok());
+        assert_ne!(phase_after, interval, "the step ran after the lock");
+    }
+
+    /// Given a match at half-time and the lifecycle lock held (a team talk in flight)
+    /// When a step that would start the second half is asked for meanwhile
+    /// Then it waits for the lock and the match stays at half-time until it is let go
+    #[test]
+    fn a_step_out_of_half_time_waits_for_a_team_talk_in_flight() {
+        assert_a_step_out_of_an_interval_waits_for_the_lock(engine::MatchPhase::HalfTime);
+    }
+
+    /// Given a match at the extra-time interval and the lifecycle lock held (a team talk in flight)
+    /// When a step that would start the second half of extra time is asked for meanwhile
+    /// Then it waits for the lock and the match stays at the interval until it is let go
+    #[test]
+    fn a_step_out_of_the_extra_time_interval_waits_for_a_team_talk_in_flight() {
+        assert_a_step_out_of_an_interval_waits_for_the_lock(engine::MatchPhase::ExtraTimeHalfTime);
+    }
+
     /// Given an idle saved career with changed finances, when returning to the menu,
     /// then the changes reach a fresh save reader before the active state is cleared.
     #[test]
@@ -2408,17 +3496,13 @@ mod live_session_tests {
         let state = StateManager::new();
         state.set_game(make_game_with_matchday());
         state.set_save_id("missing-save".to_string());
-        let expected = state
-            .get_game(|game| serde_json::to_value(game).unwrap())
-            .unwrap();
+        let expected = crate::commands::game_json::active_game_json(&state);
         let directory = save_directory();
         let path = directory.path();
         let mut saves = db::save_manager::SaveManager::init(path).unwrap();
         assert!(crate::application::saving::exit_to_menu(&state, &mut saves).is_err());
         assert_eq!(
-            state
-                .get_game(|game| serde_json::to_value(game).unwrap())
-                .unwrap(),
+            crate::commands::game_json::active_game_json(&state),
             expected
         );
         assert_eq!(state.get_save_id().as_deref(), Some("missing-save"));
@@ -2570,5 +3654,112 @@ mod live_session_tests {
             Some(KEY)
         );
         assert_eq!(checkpoint(&state), before);
+    }
+
+    /// Each player's morale factor in the match (the engine's copy, not the game's), by id.
+    type SideFactors = Vec<(String, f64)>;
+
+    /// The match's morale factors for the user's side and for the opponent's.
+    fn match_morale_factors(state: &StateManager) -> (SideFactors, SideFactors) {
+        state
+            .with_live_match(|session| {
+                let factors = |side| {
+                    session
+                        .match_state
+                        .team(side)
+                        .players
+                        .iter()
+                        .map(|player| (player.id.clone(), player.morale_factor))
+                        .collect::<Vec<_>>()
+                };
+                let user = session.user_side.expect("the user manages this match");
+                let other = match user {
+                    engine::Side::Home => engine::Side::Away,
+                    engine::Side::Away => engine::Side::Home,
+                };
+                (factors(user), factors(other))
+            })
+            .expect("a live match")
+    }
+
+    /// A live match the user plays at half-time, every player of every club at morale 50 from
+    /// kick-off, so each starts it at exactly the neutral factor.
+    fn state_at_half_time_with_every_player_at_morale_fifty() -> StateManager {
+        let state = StateManager::new();
+        let mut game = make_game_with_matchday();
+        game.players
+            .iter_mut()
+            .for_each(|player| player.morale = 50);
+        state.set_game(game);
+        live_match::start_live_match_with_identity(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        live_match::step_live_match(&state, ofm_core::state::Career::Active, 60).unwrap();
+        let snapshot = live_match::get_match_snapshot(&state).unwrap();
+        assert_eq!(format!("{:?}", snapshot.phase), "HalfTime");
+        state
+    }
+
+    /// Given a match at half-time that every player began at morale 50 (the neutral factor, 1)
+    /// When a half-time talk is given through the shared seam (the command and the MCP tool)
+    /// Then each of the user's players in the match plays the second half at exactly the factor
+    ///      his new morale gives (the approved table), the morales the talk left them at are not all
+    ///      one value, and the opponent's players are untouched (#1213)
+    #[test]
+    fn a_half_time_talk_reaches_the_second_half() {
+        let state = state_at_half_time_with_every_player_at_morale_fifty();
+        let (before, _) = match_morale_factors(&state);
+        assert!(
+            before.iter().all(|(_, factor)| *factor == 1.0),
+            "the match began neutral"
+        );
+        let (_, opponent_before) = match_morale_factors(&state);
+
+        let talk =
+            super::apply_team_talk_on(&state, ofm_core::state::Career::Active, "motivational")
+                .unwrap();
+
+        let (user, opponent_after) = match_morale_factors(&state);
+        assert_eq!(
+            opponent_after, opponent_before,
+            "the opponent heard nothing"
+        );
+        let mut checked = 0;
+        let mut distinct_morales = std::collections::BTreeSet::new();
+        for change in &talk.changes {
+            let id = change["player_id"].as_str().unwrap();
+            let now = change["new_morale"].as_u64().unwrap();
+            let Some((_, factor)) = user.iter().find(|(player, _)| player == id) else {
+                continue; // a squad member who is not in the match
+            };
+            checked += 1;
+            distinct_morales.insert(now);
+            // The approved table, written out here as the oracle: 1 + 0.03 * (morale - 50) / 50.
+            let expected = 1.0 + 0.03 * (now as f64 - 50.0) / 50.0;
+            assert!(
+                (*factor - expected).abs() < 1e-12,
+                "{id}: morale {now} should give {expected}, the match has {factor}"
+            );
+        }
+        assert!(
+            checked >= 11,
+            "only {checked} of the match's players were checked"
+        );
+        assert!(
+            distinct_morales.len() >= 2,
+            "the talk left every player at one morale ({distinct_morales:?}), so a hand-over that \
+             wrote the same value for all would pass"
+        );
+        assert!(
+            user.iter().any(|(_, factor)| *factor != 1.0),
+            "the talk moved no factor in the match"
+        );
     }
 }

@@ -1,287 +1,102 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type GameStateData, useGameStore } from "../../store/gameStore";
-import {
-  type CustomTactic,
-  deleteCustomTactic,
-  legacyTacticsImportPending,
-  listCustomTactics,
-  markLegacyTacticsImported,
-  saveCustomTactic,
-} from "../../services/customTacticsService";
-import { getTacticsBlueprintStatus } from "../../services/squadService";
-import {
-  TACTICS_PRESETS,
-  findTacticsPresetBySetup,
-  type TacticsPresetDefinition,
-} from "./TacticsTab.helpers";
-import {
-  importLegacyTactics,
-  toCustomTactic,
-  toLibraryEntries,
-} from "./TacticsCustomTactics.helpers";
-import type { TacticsLibraryEntry } from "./TacticsCommandBar";
+import type { GameStateData } from "../../store/gameStore";
+import { deleteCustomTactic, renameCustomTactic } from "../../services/customTacticsService";
+import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
+import type { TacticsPresetDefinition } from "./TacticsTab.helpers";
+import type { TacticsLibraryEntry } from "./TacticPicker";
+import { useApplyTactic } from "./useApplyTactic";
+import { useBlueprintModified } from "./useBlueprintModified";
+import { useCustomTacticStore } from "./useCustomTacticStore";
+import { useTacticSelection } from "./useTacticSelection";
 
 interface UseTacticsLibraryArgs {
   gameState: GameStateData | null;
   formation: string;
   activePlayStyle: string;
   initialPreset: TacticsPresetDefinition | null;
-  onFormationChange: (nextFormation: string) => Promise<boolean>;
-  onPlayStyleChange: (playStyle: string) => Promise<boolean>;
   onApplyPreset: (formation: string, playStyle: string) => Promise<boolean>;
+  /** A preset's formation and play style only: the manager's own instructions stay as they are. */
+  onKeepInstructions: (formation: string, playStyle: string) => Promise<boolean>;
+  onGameUpdate: (game: GameStateData) => void;
+  /** A write the backend refused: the screen tells the manager it did not save. */
+  onWriteError: (error: unknown) => void;
+  /** A custom-tactic save or delete the backend accepted: the screen drops an earlier alert. */
+  onWriteSaved: () => void;
 }
 
+/**
+ * The Tactics screen's tactic library: the presets and the career's saved tactics, which one is active
+ * and whether it has been changed, and what the manager can do with it (apply, make, duplicate, save,
+ * rename, delete, reset). The work is split by responsibility: the saved tactics and their writes
+ * (`useCustomTacticStore`), the dials' verdict (`useBlueprintModified`), the selection and its dirty
+ * state (`useTacticSelection`), and applying a tactic (`useApplyTactic`). The hooks are called in the
+ * order their effects must run in: the verdict, the first load, then the selection's.
+ */
 export function useTacticsLibrary({
   gameState,
   formation,
   activePlayStyle,
   initialPreset,
-  onFormationChange,
-  onPlayStyleChange,
   onApplyPreset,
+  onKeepInstructions,
+  onGameUpdate,
+  onWriteError,
+  onWriteSaved,
 }: UseTacticsLibraryArgs) {
   const { t } = useTranslation();
-  // The library is the career's, kept in the save: it follows a change of club and a reload. It
-  // starts empty and is filled from the save (and from an old browser library, once) below.
-  const [customTactics, setCustomTactics] = useState<TacticsLibraryEntry[]>([]);
-  const [activeTacticId, setActiveTacticId] = useState<string | null>(
-    initialPreset ? `preset:${initialPreset.id}` : null,
-  );
-  const [draftTacticName, setDraftTacticName] = useState(
-    initialPreset?.id
-      ? t(`tactics.presetNames.${initialPreset.id}`, initialPreset.id)
-      : t("tactics.customTactic"),
-  );
-  const [presetAnchorId, setPresetAnchorId] = useState<string | null>(initialPreset?.id ?? null);
-  const managerId = gameState?.manager.id ?? null;
-  // Handed back with every write so the backend can refuse one meant for another career.
-  const careerToken = gameState?.career_token ?? 0;
-  const careerStartDate = gameState?.clock.start_date ?? null;
-
-  // Whether the phase dials still equal the style's blueprint is the backend's rule (`blueprint_for`);
-  // it is asked again whenever the dials or the style change.
-  const [blueprintModified, setBlueprintModified] = useState(false);
   const userTeam = gameState?.teams.find((team) => team.id === gameState.manager.team_id);
-  const blueprintKey = `${activePlayStyle}|${JSON.stringify(userTeam?.tactics_phase ?? null)}`;
-
-  const hasClub = Boolean(userTeam);
-
-  useEffect(() => {
-    // No game or no club has no blueprint to ask about.
-    if (!hasClub) {
-      setBlueprintModified(false);
-      return;
-    }
-
-    let cancelled = false;
-    getTacticsBlueprintStatus()
-      .then(({ modified }) => {
-        if (!cancelled) setBlueprintModified(modified);
-      })
-      .catch(() => {
-        if (!cancelled) setBlueprintModified(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [blueprintKey, hasClub]);
-
-  // Everything that talks to the save about the library runs one step at a time, in the order it
-  // was asked: the first load, the import of an old browser library, and every save. Replies from
-  // overlapping calls are not promised to arrive in order, and a load that began before a save must
-  // not put its older list over the save's newer one. Each step's reply is the whole list, so the
-  // last step to finish is the library as the save has it.
-  const savesInOrder = useRef<Promise<void>>(Promise.resolve());
-  // The commands act on whichever game is active, and carry no career with them. A step still
-  // waiting in the queue when the career changes (another game loaded or the game left) would
-  // write one career's tactic into the next, so each step remembers the store's career epoch it
-  // was asked in and does nothing once that is no longer the current one. Leaving this screen
-  // while the same career stays open changes nothing: the step is still that career's.
-  const careerEpoch = useGameStore((state) => state.careerEpoch);
-
-  useEffect(() => {
-    if (!managerId || !careerStartDate) return;
-
-    const askedIn = useGameStore.getState().careerEpoch;
-    const stale = () => useGameStore.getState().careerEpoch !== askedIn;
-    savesInOrder.current = savesInOrder.current
-      .then(async () => {
-        if (stale()) return;
-        let tactics = await listCustomTactics();
-        // Once per career: the save records that the old browser library was copied in, so a
-        // tactic the player has since deleted is not copied back from the browser's key.
-        if (await legacyTacticsImportPending()) {
-          const imported = await importLegacyTactics(
-            managerId,
-            careerStartDate,
-            tactics,
-            async (tactic) => {
-              if (stale()) throw new Error("the career changed");
-              return saveCustomTactic(tactic, careerToken);
-            },
-          );
-          tactics = imported.tactics;
-          if (imported.complete && !stale()) await markLegacyTacticsImported(careerToken);
-        }
-        if (!stale()) setCustomTactics(toLibraryEntries(tactics));
-      })
-      .catch(() => {});
-  }, [managerId, careerStartDate, careerEpoch, careerToken]);
-
-  // The screen answers at once; the save's own list then replaces it, or, if the save refused the
-  // change (a shape the game cannot lay out, an id that is already gone), puts the library back as
-  // the save has it.
-  function changeSave(change: () => Promise<CustomTactic[]>): void {
-    const askedIn = useGameStore.getState().careerEpoch;
-    const stale = () => useGameStore.getState().careerEpoch !== askedIn;
-    savesInOrder.current = savesInOrder.current
-      .then(() => (stale() ? null : change().catch(() => listCustomTactics())))
-      .then((saved) => {
-        if (saved && !stale()) setCustomTactics(toLibraryEntries(saved));
-      })
-      .catch(() => {});
-  }
-
-  function persistTactic(tactic: TacticsLibraryEntry): void {
-    changeSave(() => saveCustomTactic(toCustomTactic(tactic), careerToken));
-  }
-
-  const matchedPreset = findTacticsPresetBySetup(formation, activePlayStyle);
-  const anchoredPreset = presetAnchorId
-    ? (TACTICS_PRESETS.find((preset) => preset.id === presetAnchorId) ?? null)
-    : null;
-  const isPresetDirty = Boolean(
-    anchoredPreset &&
-      (formation !== anchoredPreset.formation || activePlayStyle !== anchoredPreset.playStyle),
-  );
-  const translatedPresetLibrary = useMemo<TacticsLibraryEntry[]>(
-    () =>
-      TACTICS_PRESETS.map((preset) => ({
-        description: t(preset.descriptionKey),
-        formation: preset.formation,
-        id: `preset:${preset.id}`,
-        name: t(`tactics.presetNames.${preset.id}`, preset.id),
-        playStyle: preset.playStyle,
-        sourcePresetName: null,
-        type: "preset",
-      })),
-    [t],
-  );
-  const tacticLibrary = useMemo(
-    () => [...customTactics, ...translatedPresetLibrary],
-    [customTactics, translatedPresetLibrary],
-  );
-  const currentSetupFallbackTactic = useMemo<TacticsLibraryEntry>(
-    () => ({
-      description: t("tactics.customTacticDescription"),
-      formation,
-      id: "current:setup",
-      name: t("tactics.customTactic"),
-      playStyle: activePlayStyle,
-      sourcePresetName: null,
-      type: "custom",
-    }),
-    [activePlayStyle, formation, t],
-  );
-  const activeTactic =
-    tacticLibrary.find((entry) => entry.id === activeTacticId) ??
-    translatedPresetLibrary.find((entry) => entry.id === `preset:${matchedPreset?.id}`) ??
-    currentSetupFallbackTactic;
-  const isActiveCustomTactic = activeTactic?.type === "custom";
-  const isActiveTacticDirty = Boolean(
-    activeTactic &&
-      (formation !== activeTactic.formation ||
-        activePlayStyle !== activeTactic.playStyle ||
-        (isActiveCustomTactic &&
-          draftTacticName.trim().length > 0 &&
-          draftTacticName.trim() !== activeTactic.name)),
-  );
-  // A custom tactic saves formation, style and name only, so its dials are not part of what could
-  // be "unsaved"; a preset is also its blueprint, so tuned dials make it differ from the preset.
-  const isCommandBarDirty = isActiveCustomTactic
-    ? isActiveTacticDirty
-    : isActiveTacticDirty || isPresetDirty || blueprintModified;
-
-  useEffect(() => {
-    if (!matchedPreset) {
-      return;
-    }
-
-    if (matchedPreset.id !== presetAnchorId) {
-      setPresetAnchorId(matchedPreset.id);
-    }
-
-    const nextActivePresetId = `preset:${matchedPreset.id}`;
-    setActiveTacticId((current) =>
-      tacticLibrary.find((entry) => entry.id === current)?.type === "custom" ||
-      current === nextActivePresetId
-        ? current
-        : nextActivePresetId,
-    );
-  }, [matchedPreset, presetAnchorId, tacticLibrary]);
-
-  useEffect(() => {
-    if (!activeTactic) {
-      return;
-    }
-
-    const nextName =
-      activeTactic.type === "custom"
-        ? activeTactic.name
-        : t(`tactics.presetNames.${activeTactic.id.replace("preset:", "")}`);
-    setDraftTacticName(nextName);
-  }, [activeTactic?.id, activeTactic?.name, activeTactic?.type, t]);
-
-  function createCustomTacticEntry(
-    overrides: Partial<TacticsLibraryEntry> = {},
-  ): TacticsLibraryEntry {
-    const customCount = customTactics.length + 1;
-    const sourcePresetName = matchedPreset
-      ? t(`tactics.presetNames.${matchedPreset.id}`, matchedPreset.id)
-      : null;
-
-    return {
-      description: overrides.description ?? t("tactics.customTacticDescription"),
-      formation: overrides.formation ?? formation,
-      id: overrides.id ?? `custom:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: overrides.name ?? t("tactics.customTacticNumber", { count: customCount }),
-      playStyle: overrides.playStyle ?? activePlayStyle,
-      sourcePresetName:
-        overrides.sourcePresetName === undefined ? sourcePresetName : overrides.sourcePresetName,
-      type: "custom",
-    };
-  }
-
-  async function applyFormationAndStyle(nextTactic: TacticsLibraryEntry): Promise<boolean> {
-    if (formation !== nextTactic.formation && !(await onFormationChange(nextTactic.formation))) {
-      return false;
-    }
-
-    return activePlayStyle === nextTactic.playStyle || onPlayStyleChange(nextTactic.playStyle);
-  }
-
-  async function applyTacticSelection(nextTactic: TacticsLibraryEntry): Promise<void> {
-    const isPreset = nextTactic.type === "preset";
-
-    // A preset is a whole setup: the backend sets its formation, play style and
-    // phase blueprint together (#365). Custom tactics only carry a formation and
-    // style, so they keep the separate calls and leave the manager's dials alone.
-    const didApply = isPreset
-      ? await onApplyPreset(nextTactic.formation, nextTactic.playStyle)
-      : await applyFormationAndStyle(nextTactic);
-    if (!didApply) {
-      return;
-    }
-
-    setActiveTacticId(nextTactic.id);
-    setDraftTacticName(nextTactic.name);
-
-    if (isPreset) {
-      setPresetAnchorId(nextTactic.id.replace("preset:", ""));
-    }
-  }
+  const blueprintModified = useBlueprintModified(activePlayStyle, userTeam);
+  const {
+    customTactics,
+    setCustomTactics,
+    latestCustomTactics,
+    libraryLoaded,
+    changeSave,
+    persistTactic,
+    careerToken,
+  } = useCustomTacticStore({
+    managerId: gameState?.manager.id ?? null,
+    careerStartDate: gameState?.clock.start_date ?? null,
+    careerToken: gameState?.career_token ?? 0,
+    onWriteError,
+    onWriteSaved,
+  });
+  const {
+    translatedPresetLibrary,
+    tacticLibrary,
+    activeTactic,
+    isActiveCustomTactic,
+    isActiveTacticDirty,
+    isPresetDirty,
+    isCommandBarDirty,
+    isDeletePending,
+    draftTacticName,
+    setActiveTacticId,
+    beginPendingDelete,
+    setDraftTacticName,
+    presetAnchorId,
+    setPresetAnchorId,
+    createCustomTacticEntry,
+  } = useTacticSelection({
+    customTactics,
+    formation,
+    activePlayStyle,
+    initialPreset,
+    userTeam,
+    blueprintModified,
+  });
+  const { applyTacticSelection, runAfterApplies, isApplying } = useApplyTactic({
+    onApplyPreset,
+    onKeepInstructions,
+    onGameUpdate,
+    onWriteError,
+    careerToken,
+    latestCustomTactics,
+    setActiveTacticId,
+    setDraftTacticName,
+    setPresetAnchorId,
+  });
 
   function handleCreateCustomTactic(): void {
     const nextTactic = createCustomTacticEntry();
@@ -312,6 +127,8 @@ export function useTacticsLibrary({
   // stands in when nothing else matches.
   const canDeleteTactic =
     isActiveCustomTactic && customTactics.some((entry) => entry.id === activeTactic.id);
+  // The same tactics can be renamed: a preset's name is the game's, and the unsaved setup has none.
+  const canRenameTactic = canDeleteTactic;
 
   // The team keeps the formation and play style it has. With the tactic gone from the library the
   // setup shown falls back to the preset it matches, or to the current setup, applying nothing.
@@ -319,11 +136,32 @@ export function useTacticsLibrary({
     if (!canDeleteTactic) return;
 
     const { id } = activeTactic;
+    const endPendingDelete = beginPendingDelete(activeTactic);
     setCustomTactics((current) => current.filter((entry) => entry.id !== id));
-    changeSave(() => deleteCustomTactic(id.trim(), careerToken));
+    // The save's own ownership of the delete (`{ id }`, #1444) is kept; what the screen adds is the
+    // end of the pending delete once the save has answered.
+    void changeSave(() => deleteCustomTactic(id.trim(), careerToken), undefined, { id }).then(
+      endPendingDelete,
+    );
   }
 
-  function handleSaveTactic(): void {
+  // Renames the saved tactic `id` (the one the dialog was opened for, which may no longer be the
+  // active one) through the same queue as every other library write. Unlike a delete the screen waits
+  // for the save's answer: it resolves null once the save accepted the name (or the career is no
+  // longer the open one), or the reason it refused (an empty name, one too long, a tactic that is
+  // gone), in the player's language, for the dialog that asked to show.
+  async function handleRenameTactic(id: string, name: string): Promise<string | null> {
+    let reason: string | null = null;
+    await changeSave(
+      () => renameCustomTactic(id.trim(), name, careerToken),
+      (error) => {
+        reason = resolveTranslatedErrorMessage(error);
+      },
+    );
+    return reason;
+  }
+
+  function handleSaveTactic(): Promise<boolean> {
     const nextName = draftTacticName.trim() || t("tactics.customTactic");
 
     if (
@@ -341,8 +179,7 @@ export function useTacticsLibrary({
       setCustomTactics((current) =>
         current.map((entry) => (entry.id === activeTactic.id ? updated : entry)),
       );
-      persistTactic(updated);
-      return;
+      return persistTactic(updated);
     }
 
     const nextTactic = createCustomTacticEntry({
@@ -354,9 +191,10 @@ export function useTacticsLibrary({
     });
 
     setCustomTactics((current) => [nextTactic, ...current]);
-    persistTactic(nextTactic);
+    const saved = persistTactic(nextTactic);
     setActiveTacticId(nextTactic.id);
     setDraftTacticName(nextTactic.name);
+    return saved;
   }
 
   // What Reset goes back to: a preset applies as a whole (formation, style and phase blueprint, the
@@ -384,15 +222,22 @@ export function useTacticsLibrary({
 
   return {
     activeTactic,
+    libraryLoaded,
     tacticLibrary,
     isCommandBarDirty,
     canResetTactic,
     handleResetTactic,
     applyTacticSelection,
+    runAfterApplies,
+    // A tactic write is out (an apply, or a delete the save has not answered): the bar offers no second
+    // change of the tactic until it has landed.
+    isTacticWriteOut: isApplying || isDeletePending,
     handleCreateCustomTactic,
     handleDuplicateTactic,
     handleSaveTactic,
     canDeleteTactic,
     handleDeleteTactic,
+    canRenameTactic,
+    handleRenameTactic,
   };
 }

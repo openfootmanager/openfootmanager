@@ -101,7 +101,7 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-91 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+92 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
 > **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
 
@@ -135,14 +135,14 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `info_team_match_history` | Match-by-match results for a team |
 | `info_finances` | Financial overview: wage spend, budget, projected net, debt status |
 | `info_finance_snapshot` | Detailed financial snapshot with all health metrics, for the manager's own club only (`team_id` may be left out or name the own club; another club's finances are refused) |
-| `info_news` | Recent news articles |
+| `info_news` | Recent news articles: headline, body and source, in English. A roundup's structured results come in `details` |
 
 ### Time (3 tools)
 
 | Tool | Description |
 |------|-------------|
 | `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them, and the squad, contract or other problem has to be resolved first, as on the screen. |
-| `time_skip_to_match_day` | Fast-forward day-by-day until next fixture. Use `time_advance` to then play the match. Stops with a `blocked` outcome, listing the blockers, before it starts if one stands and after any day that brings one. |
+| `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
 | `time_check_blockers` | What stops time, from the game's own blocker check (`application::time_blockers`, the list and severities the UI uses; informational items such as unread urgent mail are left out): each blocker has an `id` (`injured_xi`, `incomplete_xi`, `squad_size_crisis`, `planned_contract_exit_crisis`, `key_contract_risk`, `contract_wage_risk`), a `severity`, the `tab` that resolves it and its `params`, plus `live_match_in_progress`. |
 
 ### Squad (7 tools)
@@ -151,7 +151,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 |------|-------------|
 | `squad_get` | Full squad listing with player IDs, positions, OVR, condition, morale, wages, contract end, starting XI markers |
 | `squad_set_formation` | Change formation (e.g. `4-4-2`, `4-3-3`). Outfield positions are reassigned by defending ability. |
-| `squad_set_starting_xi` | Set the starting eleven by player IDs (must be exactly 11) |
+| `squad_set_starting_xi` | Set the starting eleven by player IDs: exactly 11 distinct players of your club who are match-day eligible (the whole eligible pool if the club has fewer than 11). Refused with `be.error.startingXiPlayerNotEligible`, `…DuplicatePlayer` or `…WrongSize`, and nothing is saved |
 | `squad_set_play_style` | Change play style: `Attacking`, `Defensive`, `Possession`, `Counter`, `HighPress`, `Balanced` |
 | `squad_set_match_roles` | Assign captain, penalty taker, free kick taker, corner taker by player ID |
 | `squad_auto_set_pieces` | Auto-assign best set-piece takers based on attributes |
@@ -187,34 +187,35 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 |------|-------------|
 | `contract_propose_renewal` | Propose contract renewal. Returns negotiation feedback with suggested wage/years. |
 | `contract_delegate_renewals` | Delegate renewals to assistant with budget constraints |
-| `contract_preview_renewal` | Preview renewal financial impact |
+| `contract_preview_renewal` | Preview renewal financial impact: wage bills, cash runway, and whether wage policy allows the offer |
 | `contract_set_exit_intent` | Mark a contract to expire (let player leave on free transfer) |
 | `contract_clear_exit_intent` | Remove exit intent from a contract |
-| `contract_preview_termination` | Preview cost of terminating a contract |
+| `contract_preview_termination` | Preview the severance cost of terminating a contract and the squad-safety report; `squad_floor_refusal` carries the error `contract_terminate` would be refused with when the release would break the squad floor |
 | `contract_terminate` | Terminate a contract immediately (costs compensation) |
 
 ### Inbox (7 tools)
 
 | Tool | Description |
 |------|-------------|
-| `inbox_get_messages` | List messages with optional category and read-status filters |
+| `inbox_get_messages` | List messages with optional category and read-status filters: subject, body and sender in English, and each message's actions with the action and option ids `inbox_resolve_action` takes |
 | `inbox_get_archived` | Read mail older than 180 days, newest first, a page at a time (`before_date`/`before_id` continue) |
 | `inbox_mark_read` | Mark a message as read |
 | `inbox_mark_all_read` | Mark all messages as read |
 | `inbox_delete` | Delete a message |
 | `inbox_clear_old` | Clear old/processed messages |
-| `inbox_resolve_action` | Resolve a message action (job offers, scout reports, events) |
+| `inbox_resolve_action` | Resolve a message action (job offers, scout reports, events); `message_id`, `action_id` and `option_id` are the ids `inbox_get_messages` lists; an action answers once, a second answer is refused with `be.error.actionAlreadyResolved`, and a message that is not there (or not visible yet, answered the same way so an agent learns nothing of future mail) or an action it lacks with `be.error.actionNotFound`; a choice resolved without one of its offered options (none, or one it does not offer) is refused with `be.error.actionOptionRequired` and stays pending |
 
-### Club & Staff (7 tools)
+### Club & Staff (8 tools)
 
 | Tool | Description |
 |------|-------------|
 | `club_upgrade_facility` | Upgrade a facility level |
 | `club_request_board_support` | Request financial support from the board |
+| `club_reallocate_board_envelopes` | Move weekly wage permission against the transfer limit without posting cash |
 | `club_request_marketing` | Request a marketing campaign for revenue |
 | `club_request_sponsor_pitch` | Request a new sponsor pitch |
 | `staff_get` | List all staff (your team + available unattached) |
-| `staff_hire` | Hire an unattached staff member (triggers staff market rotation) |
+| `staff_hire` | Hire an unattached staff member (the market refills a role the hire leaves below half its size; its monthly turnover is not moved) |
 | `staff_release` | Release a staff member from your team |
 
 ### Scouting (5 tools)
@@ -231,7 +232,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 
 | Tool | Description |
 |------|-------------|
-| `season_check_complete` | Check if the current season is finished |
+| `season_check_complete` | Check if the current season is finished, by the rule `season_advance` follows (`end_of_season::is_season_complete`): `complete`, `in_progress` with the league fixtures left in the user's tables, `other_divisions_still_playing` (his tables are played out but another division of his country is not), or `no_league` |
 | `season_advance` | Roll over a completed season through the same command as the UI, returning its summary and any dismissal. Refuses an incomplete season; use `time_advance` for a day. |
 | `season_get_awards` | View end-of-season awards (Golden Boot, Player of the Year, etc.) |
 
@@ -250,7 +251,7 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 | `game_list_saves` | List all saved games with manager name and date |
 | `game_delete_save` | Permanently delete a saved game |
 | `game_list_world_databases` | List available world databases (built-in random + user JSON files) |
-| `game_is_finished` | Check if the current game/season is finished |
+| `game_is_finished` | Check if the current game/season is finished: `manager_fired`, `all_fixtures_completed`, `in_progress`, `other_divisions_still_playing` or `no_league_yet`, read the same way as `season_check_complete` |
 
 ### Live Match (8 tools)
 
@@ -260,11 +261,11 @@ These tools allow agents to play matches interactively instead of delegating the
 |------|-------------|
 | `match_start` | Start a live match (live, spectator, instant). Paired `competition_id` + `fixture_id` select an exact fixture, including a cup, without requiring an index; otherwise `fixture_index` is required and selects the current league mirror. Extra time follows fixture rules; `allows_extra_time` is ignored. |
 | `match_step` | Advance the live match by N minutes |
-| `match_command` | Apply a tactical command (substitution, formation change, etc.) |
+| `match_command` | Apply a tactical command (substitution, formation change, etc.) for your own side only: a command naming the other side, or given in a match you are not playing in, is refused with `be.error.liveMatch.notYourSide` |
 | `match_snapshot` | Get current match state without advancing time; during a shootout, your own side's kicking order (never the opponent's) |
 | `match_set_shootout_order` | Set your side's penalty shootout order: all your eligible players, reordered, once the shootout has started and before its first kick. A multi-minute `match_step` stops when the shootout starts, so there is always a chance to set it |
-| `match_finish` | Finish the match, apply results, and clean up |
-| `match_team_talk` | Apply a team talk (half-time or full-time) affecting player morale |
+| `match_finish` | Finish the match, apply results, and clean up. A match not yet over is simulated to the end, with the AI managing your side too |
+| `match_team_talk` | Give a team talk (`tone` only) at half-time, half-time of extra time or right after the match, once per moment: the game reads the score for your side and reports the context it used. Refused at any other time, and for a second talk in the same moment |
 | `match_press_conference` | Submit press conference answers affecting squad morale |
 
 ### Jobs (2 tools)
@@ -340,7 +341,9 @@ done
 
 Each instance gets its own port (3001–3008) and its own game state. Agents diverge only through their decisions.
 
-**Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers.
+**Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers. The nightly build already has its own (`com.sturdyrobot.openfootmanager.nightly`, see `docs/SAVE_SYSTEM_DESIGN.md`), so a nightly and a stable instance never share saves.
+
+**Note on single instance**: a normal GUI launch is single-instance (a second launch exits and focuses the running window, #1486), but a launch that passes `--mcp-port` is not guarded, so the instances above run side by side. For the same reason an MCP instance without its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME` is not protected from a GUI instance writing the same saves.
 
 ---
 

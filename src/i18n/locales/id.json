@@ -102,7 +102,6 @@
       "option": "{{count}} musim",
       "recommended": "Direkomendasikan"
     },
-    "installedPackages": "Paket Terpasang",
     "installPackage": "Pasang Paket (.ofm)",
     "noInstalledPackages": "Belum ada paket yang terpasang",
     "removePackage": "Hapus",
@@ -303,6 +302,56 @@
     "subtitle": "Pilih tim yang ingin dikelola",
     "confirming": "Mengonfirmasi...",
     "manage": "Kelola {{name}}",
+    "steps": {
+      "label": "Langkah karier baru",
+      "manager": "Manajer",
+      "world": "Dunia",
+      "generation": "Pembuatan",
+      "club": "Klub",
+      "done": "selesai"
+    },
+    "back": "Kembali ke pembuatan dunia",
+    "simulation": "Simulasi",
+    "manageNone": "Kelola",
+    "scope": {
+      "title": "Apa yang disimulasikan dunia",
+      "subtitle": "Pilih wilayah dan kompetisi yang disimulasikan penuh oleh game. Semakin banyak, semakin lama setiap harinya.",
+      "sectionStart": "1 · Tempat kamu mulai",
+      "sectionRegions": "2 · Wilayah yang disimulasikan",
+      "sectionCompetitions": "3 · Kompetisi",
+      "regionMeta": "{{countries}} · {{clubs}} klub",
+      "simulate": "Simulasikan {{name}}",
+      "needs": "Butuh {{regions}}",
+      "add": "Tambah {{regions}}",
+      "groupCount": "{{on}} dari {{total}}",
+      "groupSimulated": "{{on}} dari {{total}} disimulasikan",
+      "needOne": "Aktifkan setidaknya satu kompetisi.",
+      "summary": "{{regions}} wilayah · {{competitions}} kompetisi disimulasikan",
+      "clubs": "{{clubs}} klub di wilayah yang disimulasikan",
+      "apply": "Terapkan"
+    },
+    "rail": {
+      "label": "Negara dan liga",
+      "countries": "Negara"
+    },
+    "table": {
+      "label": "Klub",
+      "club": "Klub",
+      "transfers": "Transfer",
+      "wages": "Gaji / minggu",
+      "stadium": "Stadion"
+    },
+    "card": {
+      "label": "Klub terpilih",
+      "emptyTitle": "Belum ada klub terpilih",
+      "emptyHint": "Pilih klub dari daftar untuk melihat skuad, anggaran, dan target manajemen.",
+      "boardExpects": "Target manajemen",
+      "transferBudget": "Anggaran transfer",
+      "wageBudget": "Anggaran gaji",
+      "balance": "Saldo",
+      "stadium": "Stadion",
+      "founded": "didirikan {{year}}"
+    },
     "reputation": "Reputasi",
     "squad": "Skuad",
     "finances": "Keuangan",
@@ -312,21 +361,22 @@
     "repStrong": "Kuat",
     "repAverage": "Cukup",
     "repDeveloping": "Berkembang",
+    "expectations": {
+      "title": "Bersaing memperebutkan gelar",
+      "continental": "Mengejar kompetisi antarklub benua",
+      "topHalf": "Separuh atas klasemen",
+      "midTable": "Papan tengah",
+      "survival": "Hindari degradasi"
+    },
     "failedToSelectTeam": "Gagal memilih tim: {{error}}",
     "homeRegion": "Wilayah Asal",
     "homeCountry": "Negara Asal",
-    "allCountries": "Semua negara",
-    "simulationScope": "Cakupan Simulasi",
     "otherClubs": "Klub lainnya",
     "searchClubs": "Cari klub…",
     "clubCount": "{{n}} klub",
     "noClubsMatch": "Tidak ada klub yang cocok dengan pencarian.",
-    "simulatedRegions": "Wilayah yang Disimulasikan",
-    "simulatedCompetitions": "Kompetisi yang Disimulasikan",
     "homeBadge": "Asal",
-    "yourClub": "klub kamu",
     "yourClubBadge": "Klub Kamu",
-    "requiresRegions": "Membutuhkan {{regions}}",
     "selectedClub": "Klub Terpilih",
     "formation": "Formasi",
     "overall": "Keseluruhan",
@@ -337,7 +387,6 @@
     "clubCompetitionsAlwaysSimulated": "Kompetisi klub kamu selalu disimulasikan, meskipun wilayah atau turnamen lain dimatikan.",
     "selectClubPrompt": "Pilih klub untuk memeriksa skuad dan kompetisinya.",
     "playersCount": "{{count}} pemain",
-    "scopeSummary": "{{regionsCount}} wilayah dan {{competitionsCount}} kompetisi yang disimulasikan akan dimuat.",
     "regionLabels": {
       "north-america": "Amerika Utara",
       "central-america": "Amerika Tengah",
@@ -360,13 +409,6 @@
       "InternationalClub": "Klub Internasional",
       "InternationalNation": "Tim Nasional Internasional",
       "FriendlyCup": "Piala Persahabatan"
-    },
-    "scopeMessages": {
-      "homeRegionAlwaysActive": "Wilayah yang dapat dimainkan selalu aktif.",
-      "regionRequiredByCompetition": "{{competition}} bagian dari jadwal {{club}}, jadi {{region}} harus tetap aktif.",
-      "regionRemovedDisablesCompetitions": "{{region}} dihapus dari cakupan simulasi, sehingga kompetisi yang bergantung padanya ikut dimatikan.",
-      "clubCompetitionLocked": "{{competition}} ada di jadwal {{club}} dan akan selalu disimulasikan.",
-      "autoEnabledRegions": "{{competition}} membutuhkan {{regions}}, sehingga wilayah tersebut diaktifkan secara otomatis."
     }
   },
   "youthAcademy": {
@@ -402,6 +444,12 @@
       "B": "B"
     },
     "ordinal": {
+      "place": {
+        "one": "ke-{{n}}",
+        "two": "ke-{{n}}",
+        "few": "ke-{{n}}",
+        "other": "ke-{{n}}"
+      },
       "one": "ke-{{n}}",
       "two": "ke-{{n}}",
       "few": "ke-{{n}}",
@@ -419,13 +467,18 @@
     "listViewTable": "Tabel",
     "listViewCards": "Kartu",
     "noResults": "Tidak ada hasil ditemukan.",
-    "place": {
-      "1": "ke-1",
-      "2": "ke-2",
-      "3": "ke-3",
-      "other": "ke-{{n}}"
-    },
     "pts": "Poin",
+    "playedFull": "Main",
+    "wonFull": "Menang",
+    "drawnFull": "Seri",
+    "lostFull": "Kalah",
+    "ptsFull": "Poin",
+    "recentForm": "Performa terkini",
+    "formResult": {
+      "W": "M",
+      "D": "S",
+      "L": "K"
+    },
     "played": "M",
     "won": "M",
     "drawn": "S",
@@ -627,7 +680,14 @@
     "listView": "Daftar",
     "radarView": "Radar",
     "competition": "Kompetisi",
-    "confirmDelete": "Konfirmasi penghapusan"
+    "confirmDelete": "Konfirmasi penghapusan",
+    "firstPage": "Halaman pertama",
+    "previousPage": "Halaman sebelumnya",
+    "nextPage": "Halaman berikutnya",
+    "lastPage": "Halaman terakhir",
+    "sortBy": "Urutkan berdasarkan",
+    "sortAscending": "Naik",
+    "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia."
   },
   "teamSelection": {
     "title": "Pilih Klub",
@@ -677,6 +737,7 @@
     "coverageBadge": "XI {{starters}}/{{required}} · Cadangan {{bench}}",
     "bestRole": "Peran terbaik",
     "startingXi": "Starting XI",
+    "notMatchDayEligible": "Tidak tersedia untuk dipilih",
     "starter": "Starter",
     "benchOption": "Cadangan",
     "naturalFit": "Posisi alami",
@@ -697,7 +758,6 @@
     "pitchTokenConditionOnly": "Kondisi {{condition}}%",
     "dragHint": "Seret pemain cadangan ke lapangan atau tukar starter antar slot.",
     "benchDragHint": "Gunakan daftar cadangan untuk menyeret pemain langsung ke lapangan.",
-    "dropPlayerHere": "Letakkan pemain di sini",
     "dragToPitch": "Seret ke lapangan",
     "filterPlayers": "Saring berdasarkan nama atau posisi pemain",
     "noBenchMatches": "Tidak ada pemain cadangan yang cocok dengan filter saat ini.",
@@ -715,14 +775,13 @@
   "tactics": {
     "formationStyle": "Formasi & Gaya",
     "formation": "Formasi",
-    "playStyle": "Gaya Bermain",
+    "playStyle": "Gaya bermain",
     "teamIdentity": "Identitas Tim",
-    "presetTactics": "Taktik Prasetel",
     "presets": "Prasetel",
     "tacticLibrary": "Perpustakaan Taktik",
     "chooseTactic": "Pilih taktik",
     "searchTactics": "Cari taktik...",
-    "myTactics": "Taktik Saya",
+    "myTactics": "Taktik saya",
     "newTactic": "Taktik Baru",
     "duplicateTactic": "Duplikat",
     "deleteTactic": "Hapus",
@@ -730,15 +789,35 @@
     "deleteTacticBody": "“{{name}}” akan dihapus dari pustaka. Tim tetap memakai formasi dan gaya bermain saat ini.",
     "deleteTacticConfirm": "Hapus",
     "resetTactic": "Atur ulang ke default",
+    "renameTactic": "Ganti nama…",
+    "renameTacticTitle": "Ganti nama taktik",
+    "renameTacticLabel": "Nama taktik",
+    "renameTacticConfirm": "Ganti nama",
+    "tacticBar": "Taktik",
+    "tacticActions": "Aksi taktik",
+    "pitch": "Lapangan",
     "saveAsTactic": "Simpan sebagai taktik",
     "updateTactic": "Perbarui taktik",
     "tacticSaved": "Tersimpan",
     "tacticName": "Nama taktik",
     "identitySummary": "Ringkasan identitas",
     "synced": "Tersinkron",
+    "loadingTactics": "Memuat taktik Anda…",
+    "presetReplaceTitle": "Ganti instruksi tim Anda?",
+    "presetReplaceBody": "“{{name}}” membawa instruksi tim sendiri, yang berbeda dari milik Anda. Ganti, atau pertahankan milik Anda dan ambil formasi dan gaya bermain saja?",
+    "presetReplaceConfirm": "Ganti instruksi saya",
+    "presetKeepMine": "Pertahankan milik saya",
     "unsavedChanges": "Perubahan belum disimpan",
     "currentPlanCard": "Rencana saat ini",
     "phaseBlueprint": "Cetak biru fase",
+    "reserves": "Tim cadangan",
+    "playerTable": "Pemain",
+    "instructionsPanel": {
+      "title": "Instruksi tim",
+      "show": "Tampilkan instruksi tim",
+      "hide": "Sembunyikan instruksi tim",
+      "openAt": "Tampilkan instruksi tim: {{section}}"
+    },
     "phaseLabels": {
       "withBall": "Dengan Bola",
       "withoutBall": "Tanpa Bola",
@@ -791,7 +870,6 @@
     "customTacticNumber": "Taktik kustom {{count}}",
     "copyOfTactic": "Salinan {{name}}",
     "modifiedPreset": "Prasetel yang dimodifikasi",
-    "activePreset": "Prasetel aktif",
     "customTactic": "Taktik kustom",
     "lineupTab": "Susunan Pemain",
     "rolesTab": "Bola Mati & Peran",
@@ -852,8 +930,8 @@
     "noStartersForRoles": "Tetapkan Starting XI untuk menetapkan peran tim dan bola mati.",
     "startingXI": "Starting XI — {{formation}}",
     "fullSquad": "Skuad Penuh",
-    "pitchInteractionHint": "Seret pemain antara lapangan dan bangku cadangan, klik untuk memeriksa, klik pemain kedua untuk membandingkan, atau klik kanan untuk tindakan taktis cepat.",
-    "tableInteractionHint": "Klik kanan pemain untuk tindakan cepat.",
+    "emptySlot": "{{position}}: tanpa pemain",
+    "slotSummary": "{{position}}: {{player}}. {{summary}}",
     "clearSelection": "Hapus pilihan",
     "compareWithSelected": "Bandingkan dengan yang dipilih",
     "selectForSwap": "Pilih untuk ditukar",
@@ -872,6 +950,11 @@
     "selectSecondPlayer": "Pilih pemain kedua di tampilan susunan untuk membandingkan atribut dan menyiapkan pertukaran.",
     "compareSelectionHint": "Tinjau kedua pemain di bawah ini, lalu konfirmasi pertukaran saat siap.",
     "confirmSwap": "Konfirmasi pertukaran",
+    "swapBlocked": {
+      "unavailable": "{{name}} tidak bisa dipilih untuk pertandingan berikutnya, jadi pertukaran ini tidak bisa dilakukan.",
+      "unchecked": "Memeriksa apakah {{name}} bisa dipilih…",
+      "unchanged": "Pertukaran ini tidak akan mengubah susunan pemain utama."
+    },
     "selectPitchPlayer": "Pilih pemain di tampilan susunan untuk memeriksa atributnya.",
     "selectAnotherToSwap": "Pilih pemain kedua untuk membandingkan dan mengonfirmasi pertukaran.",
     "tableView": "Tampilan tabel",
@@ -1050,6 +1133,7 @@
     "youthSearches": "pencarian pemain muda",
     "hireStaff": "Rekrut staf",
     "best": "Terbaik",
+    "staffActions": "Tindakan staf untuk {{name}}",
     "roles": {
       "AssistantManager": "Asisten Manajer",
       "Coach": "Pelatih",
@@ -1084,8 +1168,12 @@
     "clubBalance": "Saldo Klub",
     "wageBudget": "Anggaran Gaji",
     "transferBudget": "Anggaran Transfer",
+    "committedTransferFees": "Biaya transfer yang telah dialokasikan",
+    "availableTransferBudget": "Anggaran transfer tersedia",
     "seasonIncome": "Pendapatan Musim",
     "seasonExpenses": "Pengeluaran Musim",
+    "moneyIn": "Uang masuk",
+    "moneyOut": "Uang keluar",
     "perWeekSuffix": "/mg",
     "snapshotLoadFailed": "Tidak dapat memuat keuangan klub.",
     "perYearSuffix": "/th",
@@ -1135,6 +1223,12 @@
     "requestBoardSupport": "Minta Dukungan",
     "boardSupportUnavailable": "Dukungan manajemen dicadangkan untuk klub yang berutang atau menghadapi kekurangan kas yang akan segera terjadi.",
     "boardSupportSummary": "Manajemen menyetujui {{amount}} dana darurat. Anggaran transfer berkurang {{transferBudgetReduction}} dan kepercayaan manajemen turun {{satisfactionPenalty}}.",
+    "reallocateEnvelopes": "Amplop dewan",
+    "reallocateEnvelopesDescription": "Pindahkan izin gaji mingguan terhadap batas transfer. Ini tidak memindahkan kas.",
+    "raiseWageBudget": "Naikkan anggaran gaji",
+    "raiseTransferBudget": "Naikkan anggaran transfer",
+    "reallocateStep": "{{wage}} ⇔ {{transfer}} batas transfer",
+    "reallocateSummary": "Anggaran gaji {{wage}}. Batas transfer {{transfer}}. Kas tidak berubah.",
     "wagePressure": "Tekanan Gaji",
     "wageBudgetUsed": "{{percent}}% dari anggaran gaji digunakan",
     "contractRisk": "Risiko Kontrak",
@@ -1231,6 +1325,8 @@
     "boardSatisfied": "Manajemen puas dengan performa kamu.",
     "boardConcerns": "Manajemen memiliki kekhawatiran tentang hasil.",
     "boardThreat": "Posisi kamu berada di bawah ancaman serius.",
+    "boardWarned": "Manajemen telah memberimu peringatan.",
+    "boardFinalWarning": "Kamu sedang dalam peringatan terakhir.",
     "board": "Manajemen",
     "fans": "Suporter",
     "born": "Lahir",
@@ -1247,6 +1343,15 @@
     "employed": "Bekerja",
     "unemployed": "Menganggur",
     "reputation": "Reputasi",
+    "reputationBand": {
+      "world_class": "Kelas dunia",
+      "established": "Mapan",
+      "great": "Hebat",
+      "good": "Baik",
+      "average": "Cukup",
+      "below_average": "Di bawah rata-rata",
+      "unknown": "Tidak dikenal"
+    },
     "winRate": "Persentase Kemenangan",
     "matches": "Pertandingan",
     "currentClub": "Klub Saat Ini",
@@ -1295,7 +1400,7 @@
     "dealRetired": "Pemain ini sudah pensiun.",
     "bidImpactWageBill": "Beban gaji mingguan {{before}} → {{after}}",
     "bidImpactWeeklyWageBudget": "Anggaran gaji mingguan {{budget}}",
-    "bidImpactIncomingWage": "Gaji pemain masuk {{wage}} / minggu",
+    "bidImpactIncomingWage": "Gaji pemain masuk {{wage}}",
     "bidBlockedPendingRegistration": "Pemain ini telah menyetujui transfer dan sedang menunggu registrasi.",
     "centre": "Pusat Transfer",
     "transferWindow": "{{team}} — Jendela Transfer",
@@ -1514,6 +1619,7 @@
     "yourTeam": "Tim Kamu",
     "squad": "Skuad",
     "avgOvr": "Rata-rata OVR",
+    "manager": "Manajer",
     "rep": "Reputasi",
     "est": "Berdiri"
   },
@@ -1594,6 +1700,9 @@
       "league": "Liga {{country}}",
       "firstDivision": "Divisi Utama {{country}}",
       "secondDivision": "Divisi Kedua {{country}}",
+      "tierDivision": "Divisi {{tier}} {{country}}",
+      "phaseOpening": "Turnamen pembuka",
+      "phaseClosing": "Turnamen penutup",
       "nationalCup": "Piala {{country}}",
       "continentalChampionsCup": "Piala Champions Kontinental",
       "premierDivision": "Divisi Premier"
@@ -1617,6 +1726,53 @@
     }
   },
   "playerProfile": {
+    "sections": "Bagian profil",
+    "attributesTab": {
+      "key": "Atribut kunci",
+      "average": "rata-rata {{value}}",
+      "weight": "bobot {{count}} dari 3",
+      "scouted": "Diskaut"
+    },
+    "overview": {
+      "axes": {
+        "pace": "KEC",
+        "shooting": "TEM",
+        "dribbling": "DRI",
+        "passing": "UMP",
+        "vision": "VIS",
+        "composure": "KET",
+        "strength": "KEK",
+        "aerial": "UDA",
+        "handling": "MEN",
+        "reflexes": "REF",
+        "agility": "KEL",
+        "stamina": "STA"
+      },
+      "now": "Sekarang",
+      "details": "Detail",
+      "previousMatches": "Pertandingan sebelumnya",
+      "allMatches": "Semua pertandingan",
+      "traits": "Sifat",
+      "born": "Lahir",
+      "squadRole": "Peran di skuad",
+      "squadSenior": "Tim utama",
+      "squadYouth": "Akademi",
+      "contractUntil": "hingga {{date}}",
+      "keyFor": "Kunci untuk posisi {{position}}",
+      "radarLabel": "Radar atribut: {{values}}",
+      "seasonExtras": "Disiplin dan clean sheet"
+    },
+    "overall": "Keseluruhan",
+    "ratingUnknown": "Klubmu tidak mengetahui peringkatnya",
+    "retired": "Pensiun",
+    "retiredOn": "Pensiun pada {{date}}",
+    "lastClub": "Klub terakhir: {{club}}",
+    "tabs": {
+      "overview": "Ikhtisar",
+      "attributes": "Atribut",
+      "career": "Karier",
+      "contract": "Kontrak"
+    },
     "contractInfo": "Kontrak & Info",
     "dateOfBirth": "Tanggal Lahir",
     "noContract": "Tanpa kontrak",
@@ -1630,6 +1786,7 @@
     "renewalLength": "Durasi Kontrak",
     "renewalSubmit": "Kirim Tawaran",
     "renewalInvalidWage": "Masukkan gaji mingguan yang valid",
+    "renewalMinimumYears": "Durasi kontrak minimum untuk perpanjangan (tahun): {{years}}.",
     "renewalBudgetWarning": "Tawaran melebihi batas tekanan gaji manajemen",
     "renewalAccepted": "Tawaran diterima",
     "renewalRejected": "Tawaran ditolak",
@@ -1685,8 +1842,11 @@
     "interceptions": "Intersepsi",
     "foulsCommitted": "Pelanggaran",
     "per90": "Per 90 menit",
+    "per90Value": "{{value}} per 90 menit",
+    "accurateValue": "akurasi {{value}}",
     "passAccuracy": "Akurasi Umpan",
     "percentile": "Persentil",
+    "percentileBar": "{{stat}}: persentil dalam kelompok pembanding",
     "percentileUnavailable": "Persentil tidak tersedia",
     "percentileGroup": "Dibandingkan dengan: {{position}} di {{league}}",
     "recentMatches": "Pertandingan Terakhir",
@@ -1706,6 +1866,34 @@
     "reds": "Merah",
     "avgRating": "Rata-rata Rating",
     "careerHistory": "Riwayat Karier",
+    "careerBySeason": "Per musim",
+    "careerByClub": "Per klub",
+    "careerInProgress": "Berjalan",
+    "careerOnLoan": "Pinjaman",
+    "careerTotal": "Karier",
+    "careerMove": {
+      "initial": "Kontrak awal dengan {{club}}",
+      "transferFrom": "Pindah dari {{club}}",
+      "transferTo": "Pindah ke {{club}}",
+      "loanTo": "Dipinjamkan ke {{club}}",
+      "loanUntil": "hingga {{date}}",
+      "boughtBy": "Dibeli oleh {{club}}",
+      "freeAgent": "Bergabung sebagai pemain bebas dengan {{club}}",
+      "releasedBy": "Dilepas oleh {{club}}",
+      "retiredFrom": "Pensiun dari {{club}}"
+    },
+    "careerViewChart": "Grafik",
+    "careerChartTitle": "Per musim",
+    "careerChartReadout": "Musim terpilih",
+    "careerChartMovesSince": "Sejak periode sebelumnya",
+    "careerChartNoMoveSince": "Tidak ada kepindahan sejak periode sebelumnya.",
+    "careerChartMovesFirst": "Sejak bergabung",
+    "careerChartNoMoveFirst": "Tidak ada kepindahan sejak bergabung.",
+    "careerChartMovesAfter": "Setelah periode ini",
+    "careerChartClubs": "Klub",
+    "careerChartLoanClub": "{{club}} (pinjaman)",
+    "careerChartPrevious": "Musim sebelumnya",
+    "careerChartNext": "Musim berikutnya",
     "noCareer": "Belum ada riwayat karier — musim pertama.",
     "movementHistory": "Riwayat Perpindahan",
     "noMovementHistory": "Belum ada riwayat transfer atau pinjaman.",
@@ -1726,6 +1914,69 @@
     "movementWage": "Gaji {{wage}}/mg",
     "movementDateUnknown": "Tanggal tidak diketahui",
     "movementLegacyContract": "Dari simpanan sebelum riwayat kontrak ada",
+    "contractsHad": "Kontrak yang pernah ia miliki",
+    "noContractsHad": "Tidak ada kontrak yang tercatat.",
+    "contractSpanHeading": "Kontrak",
+    "contractSheet": {
+      "his": "Kontraknya",
+      "ends": "Berlaku sampai",
+      "weeklyWage": "Gaji mingguan",
+      "clubBill": "Total gaji klub",
+      "decide": "Yang bisa kamu lakukan",
+      "terminateNoContract": "Ia tidak punya kontrak untuk diakhiri.",
+      "terminateOnLoan": "Ia sedang dipinjamkan: kontraknya tidak bisa diakhiri sampai ia kembali.",
+      "noContract": "Ia tidak terikat kontrak.",
+      "lastSigned": "Terakhir diteken",
+      "billLabel": "Total gaji",
+      "budgetLabel": "Anggaran gaji terpakai",
+      "runwayLabel": "Daya tahan kas",
+      "shareLabel": "Porsinya dari total gaji",
+      "renewWhat": "Kamu menawarkan gaji dan durasi, lalu ia menjawab.",
+      "letExpireWhat": "Ia tetap bermain, lalu pergi sebagai pemain bebas transfer. Negosiasi bisa dibuka lagi sampai saat itu.",
+      "letExpireSetWhat": "Negosiasi ditutup. Ia tetap bermain, lalu pergi sebagai pemain bebas transfer.",
+      "terminateWhat": "Mengakhiri kontrak sekarang: ia pergi seketika dan klub membayar pesangon.",
+      "now": "Saat ini",
+      "nowValue": "{{wage}} sampai {{date}}",
+      "billAtThisWage": "Total gaji dengan gaji ini: {{bill}}",
+      "leaveOn": "Ia akan pergi pada",
+      "leavesOn": "Ia pergi pada",
+      "severance": "Pesangon",
+      "healthyAfter": "Pemain bugar setelah dilepas",
+      "healthyValue": "{{healthy}} (mengisi {{filled}} posisi di susunan pemain utama)",
+      "source": {
+        "renewal": "perpanjangan",
+        "transfer": "transfer",
+        "free_agent": "perekrutan bebas transfer",
+        "initial": "kontrak awalnya"
+      },
+      "timeLeft": "Sisa waktu",
+      "wage": "Gaji",
+      "lastSignedValue": "{{date}}, {{source}}",
+      "range": "{{start}} – {{end}}",
+      "until": "sampai {{end}}",
+      "from": "mulai {{start}}",
+      "how": {
+        "renewal": "Perpanjangan",
+        "transfer": "Pindah dari {{club}}",
+        "transferNoClub": "Sebuah transfer",
+        "free_agent": "Direkrut sebagai pemain bebas transfer",
+        "initial": "Kontrak awalnya"
+      },
+      "renewClosedWhat": "Negosiasi kontrak ditutup. Buka kembali untuk memperpanjangnya.",
+      "letExpireSetButton": "Dibiarkan habis",
+      "replacedOn": "Digantikan pada {{date}}",
+      "overTime": "Kontrak dari waktu ke waktu",
+      "overTimeNote": "Gaji mingguan pada setiap kontrak. Tepi putus-putus adalah akhir yang direncanakan dan belum tiba.",
+      "overTimeNoteNoWage": "Tepi putus-putus adalah akhir yang direncanakan dan belum tiba.",
+      "overTimeLabel": "Garis waktu kontraknya, dengan hari ini ditandai",
+      "today": "Hari ini",
+      "yearsLeft": {
+        "one": "{{years}} tahun",
+        "many": "{{years}} tahun",
+        "other": "{{years}} tahun"
+      },
+      "current": "Saat ini"
+    },
     "movementRenewedWith": "Diperpanjang bersama {{club}}",
     "movementAtClub": "Di {{club}}",
     "movementFromTo": "{{from}} → {{to}}",
@@ -1755,7 +2006,13 @@
       "unsure": "Kurang yakin",
       "guess": "Tebakan",
       "byScout": "Diamati oleh {{scout}} pada {{date}}"
-    }
+    },
+    "positions": {
+      "title": "Posisi",
+      "wherePlayed": "tempat kamu memainkannya"
+    },
+    "loadFailed": "Gagal memuat",
+    "retryWage": "Coba muat gaji lagi"
   },
   "teamProfile": {
     "clubInfo": "Informasi Klub",
@@ -1832,7 +2089,7 @@
     "skipShootoutPickerDesc": "Mulai adu penalti dengan urutan otomatis tanpa memintamu mengaturnya",
     "savesData": "Simpanan & Data",
     "autoSave": "Simpan Otomatis",
-    "autoSaveDesc": "Simpan permainan secara otomatis setelah setiap hari",
+    "autoSaveDesc": "Simpan permainan secara otomatis setiap minggu",
     "exportWorld": "Ekspor Database Dunia",
     "exportWorldDesc": "Simpan data dunia saat ini sebagai file JSON yang dapat dibagikan",
     "export": "Ekspor",
@@ -2715,12 +2972,19 @@
       "critical": "Kritis"
     },
     "error": {
+      "taskJoinFailed": "Simulasi berhenti secara tak terduga. Muat simpanan terakhirmu dan coba lagi.",
+      "autoSave": {
+        "failed": "Simpan otomatis tidak bisa menyimpan permainanmu. Kemajuanmu sejak penyimpanan terakhir belum tersimpan: simpan sendiri, dan periksa apakah disk masih punya ruang kosong."
+      },
       "squadFloor": {
         "wouldLeaveShort": "Pemain ini tidak bisa pergi: skuad akan turun di bawah batas minimum yang harus dipertahankan klub. Lini terdampak: {{group}}.",
         "wouldLeaveSeniorsShort": "Pemain ini tidak bisa pergi: klub akan tinggal memiliki kurang dari {{floor}} pemain di tim utama, batas minimum yang harus dipertahankan klub."
       },
       "noActiveGameSession": "Tidak ada sesi permainan yang aktif",
       "careerChanged": "Karier berubah sebelum ini sempat disimpan.",
+      "actionAlreadyResolved": "Itu sudah dijawab, jadi tidak ada yang berubah.",
+      "actionNotFound": "Percakapan atau tawaran itu sudah tidak ada.",
+      "actionOptionRequired": "Pilih salah satu jawaban yang ditawarkan.",
       "noActiveSaveSession": "Tidak ada sesi penyimpanan yang aktif",
       "saveNotFound": "Penyimpanan '{{saveId}}' tidak ditemukan.",
       "saveManagerUnavailable": "Data penyimpanan untuk sementara tidak tersedia.",
@@ -2765,6 +3029,9 @@
       "noTeamAssigned": "Tidak ada tim yang ditugaskan",
       "playerNotOnTeam": "Pemain tidak termasuk dalam tim kamu",
       "roleNotValidForPosition": "Peran ini tidak valid untuk posisi pemain",
+      "slotOutOfRange": "Posisi itu tidak ada dalam formasi ini.",
+      "slotPositionOtherLine": "Sebuah posisi hanya bisa diganti ke posisi lain di lini yang sama (pertahanan, tengah, atau penyerang).",
+      "slotPositionUnknown": "Itu bukan posisi.",
       "invalidPlayerRole": "Peran pemain tidak valid",
       "playerNotFound": "Pemain tidak ditemukan",
       "invalidSquadRole": "Peran skuad tidak valid",
@@ -2795,6 +3062,7 @@
         "noSubstitutionsForShootout": "Tidak ada pergantian pemain setelah babak tambahan selesai: adu penalti diambil oleh pemain yang ada di lapangan saat peluit akhir.",
         "shootoutOrderNotNow": "Urutan penendang hanya bisa diatur setelah babak tambahan, sebelum tendangan pertama.",
         "shootoutOrderNotYourSide": "Kamu hanya bisa mengatur urutan penendang timmu sendiri.",
+        "notYourSide": "Kamu hanya bisa memberi instruksi kepada timmu sendiri.",
         "shootoutOrderNotEligible": "Urutan penendang harus memuat setiap pemainmu yang berhak menendang tepat satu kali.",
         "playerNotOnPitch": "Pemain tidak berada di lapangan",
         "playerAlreadySubstitutedOff": "Pemain sudah diganti",
@@ -2802,6 +3070,10 @@
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",
         "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers hari ini",
         "noCompletedMatch": "Tidak ada pertandingan selesai yang ditemukan untuk tim kamu"
+      },
+      "teamTalk": {
+        "notAtABreak": "Arahan tim hanya bisa diberikan saat turun minum atau setelah pertandingan.",
+        "alreadyGiven": "Kamu sudah memberikan arahan tim untuk momen ini."
       },
       "csv": {
         "writeFailed": "Gagal menulis berkas CSV."
@@ -2814,6 +3086,7 @@
         "missingSchema": "Berkas paket kekurangan bidang \"schema\".",
         "worldExportNotPackage": "Folder ini adalah dunia yang diekspor, bukan proyek paket. Dunia yang diekspor menggunakan format berbeda dan tidak dapat diedit di sini.",
         "notAProjectDirectory": "Ini bukan folder proyek paket. Pilih folder yang berisi package.json paket tersebut — atau, untuk paket .ofm yang terpasang, gunakan \"Buka File .ofm\".",
+        "saveWouldDropItem": "Tidak disimpan: {{file}} berisi entri yang tidak bisa dibaca maupun dipertahankan editor dalam JSON. Perbaiki entri itu di berkas, lalu simpan lagi.",
         "unknownSchema": "Skema \"{{schema}}\" tidak dikenal.",
         "invalidEntity": "Entri \"{{schema}}\" tidak valid: {{detail}}",
         "duplicateWorld": "Paket sudah memiliki manifes di \"{{first}}\"; sebuah paket hanya boleh memiliki satu berkas \"world\".",
@@ -2862,6 +3135,8 @@
       },
       "competitionDef": {
         "invalidCalendar": "Kalender kompetisi tidak valid: periksa kelompok divisi, tingkat, fase, dan tanggal penutupan.",
+        "invalidSeasonMonth": "Bulan mulai musim {{month}} tidak valid (harus 1–12).",
+        "invalidSeasonDay": "Hari mulai musim {{day}} bukan hari yang valid pada bulan mulai.",
         "invalidEmbedded": "Definisi kompetisi dunia ini tidak valid dan tidak dapat dimuat.",
         "invalidStandalone": "Berkas definisi kompetisi yang dipilih tidak valid.",
         "parseFailed": "Berkas definisi kompetisi tidak dapat dibaca sebagai JSON.",
@@ -2926,9 +3201,18 @@
         "loadFailed": "Gagal memuat indeks penyimpanan.",
         "writeFailed": "Gagal memperbarui indeks penyimpanan."
       },
+      "saveCopy": {
+        "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
+        "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
+        "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
+        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana.",
+        "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
+      },
       "finance": {
         "boardSupportUnavailable": "Dukungan darurat manajemen hanya tersedia ketika cadangan kas sedang tertekan.",
         "boardSupportAlreadyUsed": "Manajemen telah menyetujui dukungan darurat musim ini.",
+        "reallocationInvalid": "Pemindahan amplop itu akan membuat batas dewan di bawah nol.",
+        "reallocationBreachesReservations": "Pemindahan itu akan menyisakan izin transfer lebih kecil daripada yang sudah direservasi klub.",
         "sponsorPitchUnavailable": "Penawaran sponsor hanya tersedia ketika klub sedang tertekan gaji atau kas.",
         "sponsorPitchPendingOffer": "Sudah ada tawaran sponsor yang menunggu keputusan kamu.",
         "sponsorPitchAlreadyAttemptedToday": "Tim komersial sudah melakukan penawaran kepada sponsor hari ini.",
@@ -2958,7 +3242,9 @@
         "cannotBidOnOwnPlayer": "Tidak dapat menawar pemain sendiri",
         "playerHasNoTeam": "Pemain tidak memiliki tim",
         "insufficientFunds": "Dana tidak mencukupi",
+        "buyerCannotAffordFee": "Klub pembeli tidak lagi sanggup membayar biaya ini, jadi transfer tidak bisa terjadi.",
         "transferBudgetTooLow": "Anggaran transfer terlalu rendah",
+        "transferBudgetCommitted": "Biaya ini melebihi anggaran transfer yang tersedia setelah dikurangi dana yang telah dialokasikan untuk kesepakatan transfer.",
         "playerNotOwnedByUser": "Pemain tidak ditemukan atau bukan milik kamu",
         "offerNotPending": "Tawaran tidak ditemukan atau tidak tertunda",
         "talksBrokenOff": "Klub ini telah mengakhiri pembicaraan soal pemain ini. Coba lagi nanti.",
@@ -2967,6 +3253,7 @@
         "loanCounterMustImproveTerms": "Tawaran balasan pinjaman harus memperbaiki tawaran saat ini",
         "playerNotLoanListed": "Pemain tidak terdaftar untuk dipinjamkan",
         "playerAlreadyLoaned": "Pemain sudah dipinjamkan",
+        "playerAlreadySold": "Pemain ini sudah dijual. Transfer akan terjadi saat jendela transfer dibuka.",
         "invalidLoanEndDate": "Tanggal akhir pinjaman harus antara 30 hari dan satu tahun dari hari ini",
         "invalidLoanWageContribution": "Kontribusi gaji pinjaman harus antara 0% dan 100%",
         "invalidLoanBuyOption": "Opsi pembelian pinjaman harus lebih besar dari nol",
@@ -2980,12 +3267,14 @@
         "playerNotOwnedByClub": "Pemain tidak termasuk dalam klub kamu",
         "playerNotFreeAgent": "Pemain bukan agen bebas",
         "unableToCalculateContractEndDate": "Tidak dapat menghitung tanggal akhir kontrak baru",
+        "renewalDoesNotExtend": "Tanggal berakhir kontrak baru harus lebih lambat daripada kontrak saat ini.",
         "playerHasNoActiveContract": "Pemain tidak memiliki kontrak aktif",
         "playerOnActiveLoan": "Pemain sedang dipinjamkan dan kontrak tidak dapat diakhiri sampai pinjaman berakhir",
         "terminationWouldLeaveMatchdaySquadShort": "Mengakhiri kontrak ini akan membuat skuad kamu tidak dapat menurunkan XI pertandingan",
         "noAssistantManagerAssigned": "Tidak ada asisten manajer yang ditugaskan ke tim kamu",
         "playerHasNoTeam": "Pemain tidak memiliki tim",
-        "boardWagePolicy": "Perpanjangan diblokir oleh kebijakan gaji manajemen. Jaga gaji mingguan di sekitar {{budget}} untuk pulih."
+        "boardWagePolicy": "Perpanjangan diblokir oleh kebijakan gaji manajemen. Jaga gaji mingguan di sekitar {{budget}} untuk pulih.",
+        "boardHireWagePolicy": "Perekrutan diblokir oleh kebijakan gaji manajemen. Jaga gaji mingguan di sekitar {{budget}}."
       },
       "scouting": {
         "scoutNotFound": "Scout tidak ditemukan",
@@ -3004,7 +3293,11 @@
         "invalidFormation": "Formasi itu tidak dikenal permainan.",
         "invalidPlayStyle": "Gaya bermain itu tidak dikenal permainan.",
         "notFound": "Taktik itu sudah tidak ada."
-      }
+      },
+      "anotherClubsSquad": "Skuad itu milik klub lain.",
+      "startingXiPlayerNotEligible": "Salah satu pemain dalam susunan ini tidak dapat menjadi starter untuk klubmu.",
+      "startingXiDuplicatePlayer": "Seorang pemain muncul dua kali dalam susunan ini.",
+      "startingXiWrongSize": "Starting eleven harus berisi tepat sebelas pemain, atau semua pemain yang memenuhi syarat jika klub memiliki lebih sedikit."
     },
     "sender": {
       "boardOfDirectors": "Dewan Direksi",
@@ -3482,6 +3775,7 @@
         },
         "notes": {
           "managerBlocked": "Kamu meminta saya untuk belum membuka kembali pembicaraan kontrak.",
+          "markedLetExpire": "Kamu menandai kontrak ini untuk dibiarkan habis, jadi saya tidak membuka pembicaraan.",
           "completed": "Saya berhasil menyelesaikan yang satu ini tanpa perlu kamu turun tangan.",
           "completedToKeepSquadFloor": "Beres, melampaui kebijakan gaji manajemen. Manajemen mengizinkannya karena tanpa pemain ini kita akan turun di bawah skuad minimum.",
           "beyondLimits": "Mereka menginginkan sekitar {{wage}}/minggu untuk {{years}} tahun, yang melebihi batas pendelegasian.",
@@ -3523,6 +3817,12 @@
       "scoutReport": {
         "subject": "Laporan Scout: {{player}}",
         "body": "Scout kamu {{scout}} telah menyelesaikan penilaiannya terhadap {{player}}. Laporan lengkap tersedia di bagian scouting."
+      },
+      "scoutingCancelled": {
+        "subject": "Tugas scout dibatalkan",
+        "body": "Scout yang kamu kirim untuk memantau {{player}} sudah meninggalkan klub, jadi tidak akan ada laporan. Kirim scout lain jika kamu masih membutuhkannya.",
+        "bodyWithoutPlayer": "Scout yang kamu kirim untuk memantau seorang pemain sudah meninggalkan klub, dan pemain itu tidak lagi tercatat, jadi tidak akan ada laporan.",
+        "youthBody": "Scout yang kamu kirim untuk mencari pemain muda sudah meninggalkan klub, jadi pencarian dibatalkan. Mulai pencarian baru dengan scout lain jika kamu masih membutuhkannya."
       },
       "boardWarning": {
         "subject": "Kekhawatiran Manajemen — Tinjauan Performa",
@@ -3587,6 +3887,15 @@
         "bodyWithOption": "{{player}} akan dipinjamkan dari {{parent}} ke {{borrower}} mulai {{start}} hingga {{end}}. {{borrower}} akan menanggung {{contribution}}% gaji. Opsi pembelian: {{fee}}.",
         "bodyNoOption": "{{player}} akan dipinjamkan dari {{parent}} ke {{borrower}} mulai {{start}} hingga {{end}}. {{borrower}} akan menanggung {{contribution}}% gaji. Tanpa opsi pembelian."
       },
+      "loanRegistrationFailed": {
+        "subject": "Peminjaman dibatalkan: {{player}}",
+        "body": "Peminjaman {{player}} yang disepakati dari {{parent}} ke {{borrower}}, yang dijadwalkan mulai {{start}}, tidak bisa berjalan: pemain itu tidak lagi terikat kontrak dengan {{parent}}.",
+        "bodyRequirementNotMet": "Peminjaman {{player}} yang disepakati dari {{parent}} ke {{borrower}} tidak bisa dimulai pada {{start}}: salah satu syarat kesepakatannya, seperti ruang dalam anggaran gaji {{borrower}} atau masa kontrak pemain, tidak lagi terpenuhi."
+      },
+      "talksClosedBySale": {
+        "subject": "Direkrut klub lain: {{player}}",
+        "body": "{{buyer}} telah merekrut {{player}} seharga {{fee}}. Negosiasi terbukamu untuknya telah ditarik."
+      },
       "loanOffer": {
         "subject": "Tawaran Pinjaman untuk {{player}}",
         "body": "{{team}} ingin meminjam {{player}} hingga {{endDate}} dan menanggung {{wageContribution}}% dari gaji. Opsi pembelian: {{buyOption}}. Tinjau tawaran di tab Transfer.",
@@ -3611,6 +3920,10 @@
       "matchesMoved": {
         "subject": "Jadwal pertandingan diubah",
         "body": "Beberapa pertandingan kamu dipindahkan agar para pemain kamu tetap mendapat waktu istirahat dan jeda internasional dihormati:\n{{matches}}"
+      },
+      "savedDataSetAside": {
+        "subject": "Sebagian data simpanan disisihkan",
+        "body": "Sebagian dari simpanan ini tidak dapat dibaca saat dimuat. Bagian itu disisihkan, bukan hilang, dan kariermu tetap berlanjut. Jika ada yang terasa hilang, laporan bug ({{settings}} → {{reportBug}}, dengan simpanan terlampir) membantu kami memeriksanya."
       }
     },
     "news": {
@@ -3670,9 +3983,10 @@
       },
       "seasonPreview": {
         "headline0": "Pratinjau Musim: {{teamCount}} Tim Berebut Kejayaan",
-        "headline1": "Musim Divisi Premier Siap Dimulai",
+        "headline1": "{{competition}}: Musim Siap Dimulai",
         "headline2": "Bisakah {{favourite}} Meraih Gelar? Pratinjau Musim",
-        "body": "Divisi Premier siap bergulir dengan {{teamCount}} tim yang memperebutkan gelar.\n\nPrediksi pramusim menempatkan {{favourite}} sebagai unggulan awal, tetapi {{darkHorse}} bisa menjadi kuda hitam yang patut diperhatikan musim ini.\n\nDengan manajer baru yang mengambil alih di sejumlah klub, musim ini dijanjikan menjadi salah satu yang paling kompetitif dalam ingatan terkini. Setiap poin akan sangat berarti seiring memanasnya persaingan gelar.\n\nTim: {{teamList}}"
+        "body": "{{competition}} siap bergulir dengan {{teamCount}} tim yang memperebutkan gelar.\n\nPrediksi pramusim menempatkan {{favourite}} sebagai unggulan awal, tetapi {{darkHorse}} bisa menjadi kuda hitam yang patut diperhatikan musim ini.\n\nDengan manajer baru yang mengambil alih di sejumlah klub, musim ini dijanjikan menjadi salah satu yang paling kompetitif dalam ingatan terkini. Setiap poin akan sangat berarti seiring memanasnya persaingan gelar.\n\nTim: {{teamList}}",
+        "leagueFallback": "Liga"
       },
       "managerialChange": {
         "headline": "{{team}} Memecat {{manager}}",
@@ -3793,7 +4107,9 @@
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
         "freeAgentFieldIgnored": "Pemain \"{{id}}\" tidak punya klub, sehingga menjadi pemain bebas tanpa kontrak: \"{{field}}\" diabaikan. Berikan klub untuknya agar dipakai, atau hapus kolom itu.",
-        "repeatedNamePool": "Kumpulan nama untuk {{country}} sudah diberikan di {{first}}; kumpulan di berkas ini menggantikannya. Simpan salah satu saja, atau berikan ke negara yang berbeda."
+        "repeatedNamePool": "Kumpulan nama untuk {{country}} sudah diberikan di {{first}}; kumpulan di berkas ini menggantikannya. Simpan salah satu saja, atau berikan ke negara yang berbeda.",
+        "patchClubRefsUnverified": "Patch ini menyebut klub yang tidak didefinisikannya. Sendirian, patch tidak bisa membedakan klub basis datanya dari kesalahan, jadi klub itu tidak diperiksa di sini. Game memeriksanya saat patch ditumpuk di atas basisnya.",
+        "namePoolIncomplete": "Kumpulan nama untuk {{country}} punya nama depan tetapi tanpa nama keluarga, atau sebaliknya, sehingga tidak dipakai: pemain dari {{country}} mendapat nama bawaan game. Isi keduanya."
       }
     }
   },
@@ -4015,6 +4331,12 @@
     "winRate": "Persentase kemenangan"
   },
   "worldEditor": {
+    "previewPlaceholder": {
+      "team": "Tim baru",
+      "player": "Pemain baru",
+      "competition": "Kompetisi baru"
+    },
+    "estimatedRating": "perk.",
     "positionGroupFilter": {
       "Goalkeeper": "Semua penjaga gawang",
       "Defender": "Semua bek",
@@ -4027,9 +4349,43 @@
     "positionFilterBySpecific": "Posisi tertentu",
     "showingEntries": "Menampilkan {{shown}} dari {{total}}",
     "title": "Editor Dunia",
-    "newPackage": "Dunia Baru",
-    "openPackageFile": "Buka Berkas .ofm",
-    "openPackageFolder": "Buka Folder",
+    "home": {
+      "subtitle": "Buat dan sunting dunia .ofm",
+      "newWorld": "Dunia baru",
+      "openFile": "Buka berkas .ofm",
+      "openFolder": "Buka folder",
+      "examples": "Mulai dari contoh",
+      "backToMenu": "Kembali ke menu utama",
+      "yourWorlds": "Dunia kamu",
+      "show": "Tampilkan",
+      "filterAll": "Semua",
+      "filterProjects": "Proyek",
+      "filterInstalled": "Terpasang",
+      "search": "Cari dunia",
+      "tableLabel": "Dunia",
+      "colWorld": "Dunia",
+      "colKind": "Jenis",
+      "colClubs": "Klub",
+      "colPlayers": "Pemain",
+      "colOpened": "Terakhir dibuka",
+      "colCheck": "Pemeriksaan terakhir",
+      "colAction": "Tindakan",
+      "kindProject": "Proyek",
+      "kindInstalled": "Terpasang",
+      "installedVersion": "Terpasang · v{{version}}",
+      "noIssues": "Tidak ada masalah",
+      "notChecked": "Belum diperiksa",
+      "unreadable": "Tidak dapat dibaca",
+      "open": "Buka",
+      "editCopy": "Ubah salinan",
+      "openNamed": "Buka {{name}}",
+      "editCopyNamed": "Ubah salinan {{name}}",
+      "resultCount": "{{count}} dunia ditampilkan",
+      "libraryFailed": "Pustaka dunia tidak dapat dibaca. Proyek terbaru kamu ditampilkan tanpa jumlahnya.",
+      "libraryFailedEmpty": "Tidak ada dunia yang ditampilkan karena pustaka tidak dapat dibaca.",
+      "installedNote": "Paket terpasang dibuka sebagai salinan yang bisa disunting, jadi yang kamu mainkan tetap seperti semula.",
+      "emptyLibrary": "Belum ada dunia. Mulai dengan Dunia baru, buka berkas .ofm atau folder, atau mulai dari contoh."
+    },
     "metadata": "Ringkasan",
     "teams": "Tim ({{count}})",
     "addTeam": "Tambah Tim",
@@ -4194,10 +4550,6 @@
       "allInRegion": "Semua di Wilayah",
       "championsOf": "Juara dari"
     },
-    "homeSubtitle": "Bangun klub, pemain, dan turnamen dari nol. Sesuaikan logo, warna, dan statistik — lalu bagikan duniamu dengan komunitas.",
-    "newPackageDesc": "Mulai dunia baru dari nol",
-    "openPackageFileDesc": "Buka berkas paket .ofm yang ada",
-    "openPackageFolderDesc": "Buka folder proyek dunia yang ada",
     "openPackageFileInvalid": "Pilih berkas paket .ofm yang valid",
     "noItemSelected": "Pilih item dari daftar, atau klik Tambah untuk membuatnya",
     "issuesBadge": "{{count}} masalah",
@@ -4258,10 +4610,7 @@
     "worldDesc": "Deskripsi",
     "createWorld": "Buat Dunia",
     "creating": "Membuat…",
-    "startFromExample": "Mulai dari Contoh",
     "startFromExampleDesc": "Liga mini 4 tim — bagus untuk mempelajari format",
-    "recentProjects": "Proyek Terbaru",
-    "openInEditor": "Ubah",
     "teamLogo": "Logo Tim",
     "packageLogo": "Logo Paket",
     "competitionLogo": "Logo Kompetisi",
@@ -4409,5 +4758,28 @@
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
     "notNow": "Nanti saja"
+  },
+  "stableSaveCopy": {
+    "title": "Bawa kariermu dari versi stabil?",
+    "body": "Versi nightly ini menyimpan data simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
+    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
+    "copyableHeading": "Karier yang akan disalin",
+    "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
+    "copy": "Salin karier",
+    "decline": "Jangan salin",
+    "copying": "Menyalin…",
+    "doneTitle": "Penyalinan selesai",
+    "copiedHeading": "Tersalin",
+    "alreadyHereHeading": "Sudah ada di sini",
+    "failedHeading": "Tidak tersalin",
+    "failedTitle": "Karier tidak dapat disalin",
+    "done": "Selesai",
+    "settingLabel": "Salin karier dari versi stabil",
+    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingAction": "Tinjau",
+    "settingsTitle": "Salin karier dari versi stabil",
+    "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
   }
 }

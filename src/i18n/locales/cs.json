@@ -102,7 +102,6 @@
       "option": "{{count}} sezón",
       "recommended": "Doporučeno"
     },
-    "installedPackages": "Nainstalované balíčky",
     "installPackage": "Nainstalovat balíček (.ofm)",
     "noInstalledPackages": "Nejsou nainstalovány žádné balíčky",
     "removePackage": "Odebrat",
@@ -303,6 +302,56 @@
     "subtitle": "Zvolte tým, který chcete trénovat",
     "confirming": "Potvrzování...",
     "manage": "Trénovat {{name}}",
+    "steps": {
+      "label": "Kroky nové kariéry",
+      "manager": "Manažer",
+      "world": "Svět",
+      "generation": "Generování",
+      "club": "Klub",
+      "done": "dokončeno"
+    },
+    "back": "Zpět ke generování světa",
+    "simulation": "Simulace",
+    "manageNone": "Trénovat",
+    "scope": {
+      "title": "Co svět simuluje",
+      "subtitle": "Vyberte, které regiony a soutěže hra simuluje celé. Čím jich je víc, tím déle každý den trvá.",
+      "sectionStart": "1 · Kde začínáte",
+      "sectionRegions": "2 · Simulované regiony",
+      "sectionCompetitions": "3 · Soutěže",
+      "regionMeta": "{{countries}} · klubů: {{clubs}}",
+      "simulate": "Simulovat: {{name}}",
+      "needs": "Potřebuje: {{regions}}",
+      "add": "Přidat: {{regions}}",
+      "groupCount": "{{on}} z {{total}}",
+      "groupSimulated": "Simulováno {{on}} z {{total}}",
+      "needOne": "Zapněte alespoň jednu soutěž.",
+      "summary": "Regionů: {{regions}} · simulovaných soutěží: {{competitions}}",
+      "clubs": "Klubů v simulovaných regionech: {{clubs}}",
+      "apply": "Použít"
+    },
+    "rail": {
+      "label": "Země a ligy",
+      "countries": "Země"
+    },
+    "table": {
+      "label": "Kluby",
+      "club": "Klub",
+      "transfers": "Přestupy",
+      "wages": "Mzdy / týden",
+      "stadium": "Stadion"
+    },
+    "card": {
+      "label": "Vybraný klub",
+      "emptyTitle": "Zatím nebyl vybrán žádný klub",
+      "emptyHint": "Vyberte klub ze seznamu a uvidíte jeho kádr, rozpočty a očekávání vedení.",
+      "boardExpects": "Vedení očekává",
+      "transferBudget": "Přestupový rozpočet",
+      "wageBudget": "Mzdový rozpočet",
+      "balance": "Zůstatek",
+      "stadium": "Stadion",
+      "founded": "založen {{year}}"
+    },
     "reputation": "Reputace",
     "squad": "Soupiska",
     "finances": "Finance",
@@ -312,21 +361,22 @@
     "repStrong": "Silná",
     "repAverage": "Průměrná",
     "repDeveloping": "Rozvíjející se",
+    "expectations": {
+      "title": "Boj o titul",
+      "continental": "Boj o kontinentální poháry",
+      "topHalf": "Horní polovina tabulky",
+      "midTable": "Střed tabulky",
+      "survival": "Záchrana v soutěži"
+    },
     "failedToSelectTeam": "Nepodařilo se vybrat tým: {{error}}",
     "homeRegion": "Domovský region",
     "homeCountry": "Domovská země",
-    "allCountries": "Všechny země",
-    "simulationScope": "Rozsah simulace",
     "otherClubs": "Ostatní kluby",
     "searchClubs": "Hledat kluby…",
     "clubCount": "Počet klubů: {{n}}",
     "noClubsMatch": "Hledání neodpovídají žádné kluby.",
-    "simulatedRegions": "Simulované regiony",
-    "simulatedCompetitions": "Simulované soutěže",
     "homeBadge": "Domácí",
-    "yourClub": "váš klub",
     "yourClubBadge": "Váš klub",
-    "requiresRegions": "Vyžaduje regiony: {{regions}}",
     "selectedClub": "Vybraný klub",
     "formation": "Rozestavení",
     "overall": "Hodnocení",
@@ -337,7 +387,6 @@
     "clubCompetitionsAlwaysSimulated": "Soutěže vašeho klubu jsou simulovány vždy, i když vypnete ostatní regiony nebo turnaje.",
     "selectClubPrompt": "Vyberte klub pro zobrazení soupisky a soutěží.",
     "playersCount": "Počet hráčů: {{count}}",
-    "scopeSummary": "Bude načteno {{regionsCount}} simulovaných regionů a {{competitionsCount}} simulovaných soutěží.",
     "regionLabels": {
       "north-america": "Severní Amerika",
       "central-america": "Střední Amerika",
@@ -360,13 +409,6 @@
       "InternationalClub": "Mezinárodní klubový",
       "InternationalNation": "Mezinárodní reprezentační",
       "FriendlyCup": "Přátelský pohár"
-    },
-    "scopeMessages": {
-      "homeRegionAlwaysActive": "Váš hratelný region zůstává vždy aktivní.",
-      "regionRequiredByCompetition": "Soutěž {{competition}} je součástí zápasového kalendáře klubu {{club}}, proto musí být region {{region}} aktivní.",
-      "regionRemovedDisablesCompetitions": "Region {{region}} byl odebrán z rozsahu simulace, takže závislé soutěže byly také vypnuty.",
-      "clubCompetitionLocked": "Soutěž {{competition}} je v zápasovém kalendáři klubu {{club}} a bude simulována vždy.",
-      "autoEnabledRegions": "Soutěž {{competition}} vyžaduje regiony {{regions}}, proto byly tyto regiony automaticky zapnuty."
     }
   },
   "youthAcademy": {
@@ -402,6 +444,12 @@
       "B": "B"
     },
     "ordinal": {
+      "place": {
+        "one": "{{n}}.",
+        "two": "{{n}}.",
+        "few": "{{n}}.",
+        "other": "{{n}}."
+      },
       "one": "{{n}}.",
       "two": "{{n}}.",
       "few": "{{n}}.",
@@ -419,13 +467,18 @@
     "listViewTable": "Tabulka",
     "listViewCards": "Karty",
     "noResults": "Výsledky nenalezeny.",
-    "place": {
-      "1": "1.",
-      "2": "2.",
-      "3": "3.",
-      "other": "{{n}}."
-    },
     "pts": "Bod",
+    "playedFull": "Zápasy",
+    "wonFull": "Výhry",
+    "drawnFull": "Remízy",
+    "lostFull": "Prohry",
+    "ptsFull": "Body",
+    "recentForm": "Aktuální forma",
+    "formResult": {
+      "W": "V",
+      "D": "R",
+      "L": "P"
+    },
     "played": "Z",
     "won": "V",
     "drawn": "R",
@@ -627,7 +680,14 @@
     "listView": "Seznam",
     "radarView": "Radar",
     "competition": "Soutěž",
-    "confirmDelete": "Potvrdit smazání"
+    "confirmDelete": "Potvrdit smazání",
+    "firstPage": "První stránka",
+    "previousPage": "Předchozí stránka",
+    "nextPage": "Další stránka",
+    "lastPage": "Poslední stránka",
+    "sortBy": "Seřadit podle",
+    "sortAscending": "Vzestupně",
+    "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu."
   },
   "teamSelection": {
     "title": "Vyberte si klub",
@@ -677,6 +737,7 @@
     "coverageBadge": "Základ {{starters}}/{{required}} · Lavička {{bench}}",
     "bestRole": "Nejlepší role",
     "startingXi": "Základní sestava",
+    "notMatchDayEligible": "Není k dispozici pro nominaci",
     "starter": "Člen základu",
     "benchOption": "Lavička",
     "naturalFit": "Přirozená pozice",
@@ -697,7 +758,6 @@
     "pitchTokenConditionOnly": "Kondice {{condition}} %",
     "dragHint": "Přetáhněte hráče z lavičky na hřiště nebo prohoďte členy základní sestavy mezi sebou.",
     "benchDragHint": "Použijte seznam lavičky pro přímé přetažení hráčů na hřiště.",
-    "dropPlayerHere": "Pusťte hráče sem",
     "dragToPitch": "Přetáhnout na hřiště",
     "filterPlayers": "Filtrovat podle jména nebo pozice",
     "noBenchMatches": "Aktuálním filtrům neodpovídají žádní hráči na lavičce.",
@@ -717,7 +777,6 @@
     "formation": "Rozestavení",
     "playStyle": "Herní styl",
     "teamIdentity": "Identita týmu",
-    "presetTactics": "Přednastavené taktiky",
     "presets": "Předvolby",
     "tacticLibrary": "Knihovna taktik",
     "chooseTactic": "Zvolit taktiku",
@@ -730,15 +789,35 @@
     "deleteTacticBody": "Taktika „{{name}}“ bude odstraněna z knihovny. Tým si ponechá současnou formaci a styl hry.",
     "deleteTacticConfirm": "Smazat",
     "resetTactic": "Obnovit výchozí",
+    "renameTactic": "Přejmenovat…",
+    "renameTacticTitle": "Přejmenovat taktiku",
+    "renameTacticLabel": "Název taktiky",
+    "renameTacticConfirm": "Přejmenovat",
+    "tacticBar": "Taktika",
+    "tacticActions": "Akce taktiky",
+    "pitch": "Hřiště",
     "saveAsTactic": "Uložit jako taktiku",
     "updateTactic": "Aktualizovat taktiku",
     "tacticSaved": "Uloženo",
     "tacticName": "Název taktiky",
     "identitySummary": "Shrnutí identity",
     "synced": "Synchronizováno",
+    "loadingTactics": "Načítám vaše taktiky…",
+    "presetReplaceTitle": "Nahradit vaše týmové pokyny?",
+    "presetReplaceBody": "Taktika „{{name}}“ má vlastní týmové pokyny a vaše se liší. Nahradit je, nebo si ponechat své a převzít jen rozestavení a herní styl?",
+    "presetReplaceConfirm": "Nahradit mé pokyny",
+    "presetKeepMine": "Ponechat mé",
     "unsavedChanges": "Neuložené změny",
     "currentPlanCard": "Aktuální plán",
     "phaseBlueprint": "Plán herní fáze",
+    "reserves": "Rezervy",
+    "playerTable": "Hráči",
+    "instructionsPanel": {
+      "title": "Týmové pokyny",
+      "show": "Zobrazit týmové pokyny",
+      "hide": "Skrýt týmové pokyny",
+      "openAt": "Zobrazit týmové pokyny: {{section}}"
+    },
     "phaseLabels": {
       "withBall": "S míčem",
       "withoutBall": "Bez míče",
@@ -791,7 +870,6 @@
     "customTacticNumber": "Vlastní taktika {{count}}",
     "copyOfTactic": "Kopie — {{name}}",
     "modifiedPreset": "Upravená předvolba",
-    "activePreset": "Aktivní předvolba",
     "customTactic": "Vlastní taktika",
     "lineupTab": "Sestava",
     "rolesTab": "Standardky a role",
@@ -852,8 +930,8 @@
     "noStartersForRoles": "Pro přiřazení týmových rolí a standardních situací musíte nejprve zvolit základní sestavu.",
     "startingXI": "Základní sestava — {{formation}}",
     "fullSquad": "Celá soupiska",
-    "pitchInteractionHint": "Přetahujte hráče mezi hřištěm a lavičkou, kliknutím zobrazíte detaily, kliknutím na druhého hráče je porovnáte, nebo klikněte pravým tlačítkem pro rychlé taktické akce.",
-    "tableInteractionHint": "Kliknutím pravým tlačítkem myši na hráče vyvoláte rychlé akce.",
+    "emptySlot": "{{position}}: bez hráče",
+    "slotSummary": "{{position}}: {{player}}. {{summary}}",
     "clearSelection": "Zrušit výběr",
     "compareWithSelected": "Porovnat s vybraným",
     "selectForSwap": "Vybrat pro výměnu",
@@ -872,6 +950,11 @@
     "selectSecondPlayer": "Vyberte v přehledu sestavy druhého hráče pro porovnání atributů a přípravu výměny.",
     "compareSelectionHint": "Prohlédněte si oba hráče níže a jakmile budete připraveni, potvrďte výměnu.",
     "confirmSwap": "Potvrdit výměnu",
+    "swapBlocked": {
+      "unavailable": "{{name}} nemůže být pro příští zápas nominován, takže tuto výměnu nelze provést.",
+      "unchecked": "Ověřuje se, zda může být {{name}} nominován…",
+      "unchanged": "Tato výměna by nechala základní sestavu beze změny."
+    },
     "selectPitchPlayer": "Vyberte hráče v přehledu sestavy pro zobrazení jeho atributů.",
     "selectAnotherToSwap": "Vyberte druhého hráče pro jejich porovnání a potvrzení výměny.",
     "tableView": "Tabulkové zobrazení",
@@ -1050,6 +1133,7 @@
     "youthSearches": "vyhledávání mládeže",
     "hireStaff": "Najmout člena personálu",
     "best": "Nejlepší",
+    "staffActions": "Akce člena personálu {{name}}",
     "roles": {
       "AssistantManager": "Asistent manažera",
       "Coach": "Trenér",
@@ -1084,8 +1168,12 @@
     "clubBalance": "Zůstatek klubu",
     "wageBudget": "Platový rozpočet",
     "transferBudget": "Přestupový rozpočet",
+    "committedTransferFees": "Vázané přestupové částky",
+    "availableTransferBudget": "Dostupný přestupový rozpočet",
     "seasonIncome": "Sezónní příjmy",
     "seasonExpenses": "Sezónní výdaje",
+    "moneyIn": "Peníze dovnitř",
+    "moneyOut": "Peníze ven",
     "perWeekSuffix": "/týd",
     "snapshotLoadFailed": "Finance klubu se nepodařilo načíst.",
     "perYearSuffix": "/rok",
@@ -1135,6 +1223,12 @@
     "requestBoardSupport": "Požádat o podporu",
     "boardSupportUnavailable": "Podpora vedení je vyhrazena pro kluby v dluzích nebo kluby čelící bezprostřední finanční krizi.",
     "boardSupportSummary": "Vedení schválilo nouzové financování ve výši {{amount}}. Přestupový rozpočet byl snížen o {{transferBudgetReduction}} a spokojenost vedení klesla o {{satisfactionPenalty}}.",
+    "reallocateEnvelopes": "Obálky představenstva",
+    "reallocateEnvelopesDescription": "Přesuňte týdenní mzdové oprávnění proti přestupovému limitu. Hotovost se nepřesouvá.",
+    "raiseWageBudget": "Zvýšit mzdový rozpočet",
+    "raiseTransferBudget": "Zvýšit přestupový rozpočet",
+    "reallocateStep": "{{wage}} ⇔ {{transfer}} přestupy",
+    "reallocateSummary": "Mzdový rozpočet {{wage}}. Přestupový limit {{transfer}}. Hotovost beze změny.",
     "wagePressure": "Tlak na platový rozpočet",
     "wageBudgetUsed": "Využito {{percent}} % platového rozpočtu",
     "contractRisk": "Riziko vypršení smluv",
@@ -1231,6 +1325,8 @@
     "boardSatisfied": "Vedení je s vašimi výsledky spokojeno.",
     "boardConcerns": "Vedení má k výsledkům výhrady.",
     "boardThreat": "Vaše pozice je vážně ohrožena.",
+    "boardWarned": "Vedení vás varovalo.",
+    "boardFinalWarning": "Jste na posledním varování.",
     "board": "Vedení",
     "fans": "Fanoušci",
     "born": "Narození",
@@ -1247,6 +1343,15 @@
     "employed": "Zaměstnaný",
     "unemployed": "Bez angažmá",
     "reputation": "Reputace",
+    "reputationBand": {
+      "world_class": "Světová třída",
+      "established": "Uznávaný",
+      "great": "Výborný",
+      "good": "Dobrý",
+      "average": "Průměrný",
+      "below_average": "Podprůměrný",
+      "unknown": "Neznámý"
+    },
     "winRate": "Úspěšnost výher",
     "matches": "Zápasy",
     "currentClub": "Aktuální klub",
@@ -1295,7 +1400,7 @@
     "dealRetired": "Tento hráč ukončil kariéru.",
     "bidImpactWageBill": "Týdenní mzdové náklady {{before}} → {{after}}",
     "bidImpactWeeklyWageBudget": "Týdenní mzdový rozpočet {{budget}}",
-    "bidImpactIncomingWage": "Mzda hráče {{wage}} / týden",
+    "bidImpactIncomingWage": "Mzda hráče {{wage}}",
     "bidBlockedPendingRegistration": "Tento hráč již dohodl přestup a čeká na registraci.",
     "centre": "Přestupové centrum",
     "transferWindow": "{{team}} — Přestupové okno",
@@ -1514,6 +1619,7 @@
     "yourTeam": "Váš tým",
     "squad": "Soupiska",
     "avgOvr": "Prům. hodnocení",
+    "manager": "Manažer",
     "rep": "Rep.",
     "est": "Založeno"
   },
@@ -1594,6 +1700,9 @@
       "league": "{{country}} lize",
       "firstDivision": "{{country}} — 1. liga",
       "secondDivision": "{{country}} — 2. liga",
+      "tierDivision": "{{country}} — {{tier}}. liga",
+      "phaseOpening": "Úvodní část",
+      "phaseClosing": "Závěrečná část",
       "nationalCup": "{{country}} — pohár",
       "continentalChampionsCup": "Kontinentální Liga mistrů",
       "premierDivision": "Premier Division"
@@ -1617,6 +1726,53 @@
     }
   },
   "playerProfile": {
+    "sections": "Sekce profilu",
+    "attributesTab": {
+      "key": "Klíčový atribut",
+      "average": "průměr {{value}}",
+      "weight": "váha {{count}} ze 3",
+      "scouted": "Skautováno"
+    },
+    "overview": {
+      "axes": {
+        "pace": "RYC",
+        "shooting": "STŘ",
+        "dribbling": "DRI",
+        "passing": "PŘI",
+        "vision": "PŘE",
+        "composure": "KLI",
+        "strength": "SÍL",
+        "aerial": "VZD",
+        "handling": "CHY",
+        "reflexes": "REF",
+        "agility": "ABI",
+        "stamina": "VYT"
+      },
+      "now": "Teď",
+      "details": "Podrobnosti",
+      "previousMatches": "Předchozí zápasy",
+      "allMatches": "Všechny zápasy",
+      "traits": "Vlastnosti",
+      "born": "Narozen",
+      "squadRole": "Role v kádru",
+      "squadSenior": "A-tým",
+      "squadYouth": "Akademie",
+      "contractUntil": "do {{date}}",
+      "keyFor": "Klíčové pro pozici {{position}}",
+      "radarLabel": "Radar atributů: {{values}}",
+      "seasonExtras": "Disciplína a čistá konta"
+    },
+    "overall": "Celkově",
+    "ratingUnknown": "Váš klub jeho hodnocení nezná",
+    "retired": "Ukončil kariéru",
+    "retiredOn": "Ukončil kariéru {{date}}",
+    "lastClub": "Poslední klub: {{club}}",
+    "tabs": {
+      "overview": "Přehled",
+      "attributes": "Atributy",
+      "career": "Kariéra",
+      "contract": "Smlouva"
+    },
     "contractInfo": "Smlouva a info",
     "dateOfBirth": "Datum narození",
     "noContract": "Bez smlouvy",
@@ -1630,6 +1786,7 @@
     "renewalLength": "Délka smlouvy",
     "renewalSubmit": "Odeslat nabídku",
     "renewalInvalidWage": "Zadejte platnou výši týdenního platu",
+    "renewalMinimumYears": "Minimální délka smlouvy pro prodloužení (roky): {{years}}.",
     "renewalBudgetWarning": "Nabídka překračuje limit platového rozpočtu stanovený vedením",
     "renewalAccepted": "Nabídka byla přijata",
     "renewalRejected": "Nabídka byla odmítnuta",
@@ -1685,8 +1842,11 @@
     "interceptions": "Zachycené míče",
     "foulsCommitted": "Fauly",
     "per90": "Na 90 minut",
+    "per90Value": "{{value}} na 90 minut",
+    "accurateValue": "přesnost {{value}}",
     "passAccuracy": "Úspěšnost přihrávek",
     "percentile": "Percentil",
+    "percentileBar": "{{stat}}: percentil ve srovnávací skupině",
     "percentileUnavailable": "Percentil není k dispozici",
     "percentileGroup": "Porovnání s: {{position}} v {{league}}",
     "recentMatches": "Nedávné zápasy",
@@ -1706,6 +1866,34 @@
     "reds": "Červené karty",
     "avgRating": "Prům. hodnocení",
     "careerHistory": "Historie kariéry",
+    "careerBySeason": "Podle sezón",
+    "careerByClub": "Podle klubů",
+    "careerInProgress": "Probíhá",
+    "careerOnLoan": "Hostování",
+    "careerTotal": "Kariéra",
+    "careerMove": {
+      "initial": "Výchozí smlouva s {{club}}",
+      "transferFrom": "Přestoupil z {{club}}",
+      "transferTo": "Přestoupil do {{club}}",
+      "loanTo": "Poslán na hostování do {{club}}",
+      "loanUntil": "do {{date}}",
+      "boughtBy": "Vykoupen klubem {{club}}",
+      "freeAgent": "Podepsal jako volný hráč s {{club}}",
+      "releasedBy": "Propuštěn z {{club}}",
+      "retiredFrom": "Ukončil kariéru v {{club}}"
+    },
+    "careerViewChart": "Graf",
+    "careerChartTitle": "Podle sezón",
+    "careerChartReadout": "Vybraná sezóna",
+    "careerChartMovesSince": "Od předchozího působení",
+    "careerChartNoMoveSince": "Od předchozího působení žádný přestup.",
+    "careerChartMovesFirst": "Od příchodu",
+    "careerChartNoMoveFirst": "Od příchodu žádný přestup.",
+    "careerChartMovesAfter": "Po tomto působení",
+    "careerChartClubs": "Kluby",
+    "careerChartLoanClub": "{{club}} (hostování)",
+    "careerChartPrevious": "Předchozí sezóna",
+    "careerChartNext": "Další sezóna",
     "noCareer": "Zatím žádná historie kariéry — první sezóna.",
     "movementHistory": "Historie přestupů",
     "noMovementHistory": "Zatím nebyly zaznamenány žádné přestupy ani hostování.",
@@ -1726,6 +1914,69 @@
     "movementWage": "Plat {{wage}}/týd",
     "movementDateUnknown": "Datum neznámé",
     "movementLegacyContract": "Z uložené hry před historií smluv",
+    "contractsHad": "Smlouvy, které měl",
+    "noContractsHad": "Žádné smlouvy v záznamu.",
+    "contractSpanHeading": "Smlouva",
+    "contractSheet": {
+      "his": "Jeho smlouva",
+      "ends": "Platí do",
+      "weeklyWage": "Týdenní plat",
+      "clubBill": "Mzdová suma klubu",
+      "decide": "Co můžete udělat",
+      "terminateNoContract": "Nemá smlouvu, kterou by šlo ukončit.",
+      "terminateOnLoan": "Je na hostování: jeho smlouvu nelze ukončit, dokud se nevrátí.",
+      "noContract": "Nemá žádnou smlouvu.",
+      "lastSigned": "Naposledy podepsal",
+      "billLabel": "Mzdová suma",
+      "budgetLabel": "Využití mzdového rozpočtu",
+      "runwayLabel": "Finanční rezerva",
+      "shareLabel": "Jeho podíl na mzdové sumě",
+      "renewWhat": "Nabídnete plat a délku a on odpoví.",
+      "letExpireWhat": "Hraje dál a pak odejde jako volný hráč. Jednání lze do té doby znovu otevřít.",
+      "letExpireSetWhat": "Jednání jsou uzavřena. Hraje dál a pak odejde jako volný hráč.",
+      "terminateWhat": "Ukončí smlouvu hned: odejde okamžitě a klub zaplatí odstupné.",
+      "now": "Nyní",
+      "nowValue": "{{wage}} do {{date}}",
+      "billAtThisWage": "Mzdová suma při tomto platu: {{bill}}",
+      "leaveOn": "Odešel by dne",
+      "leavesOn": "Odejde dne",
+      "severance": "Odstupné",
+      "healthyAfter": "Zdraví hráči po propuštění",
+      "healthyValue": "{{healthy}} (obsadí {{filled}} míst v zápasové jedenáctce)",
+      "source": {
+        "renewal": "prodloužení",
+        "transfer": "přestup",
+        "free_agent": "příchod jako volný hráč",
+        "initial": "jeho výchozí smlouva"
+      },
+      "timeLeft": "Zbývá",
+      "wage": "Plat",
+      "lastSignedValue": "{{date}}, {{source}}",
+      "range": "{{start}} – {{end}}",
+      "until": "do {{end}}",
+      "from": "od {{start}}",
+      "how": {
+        "renewal": "Prodloužení",
+        "transfer": "Přestup z klubu {{club}}",
+        "transferNoClub": "Přestup",
+        "free_agent": "Příchod jako volný hráč",
+        "initial": "Jeho výchozí smlouva"
+      },
+      "renewClosedWhat": "Jednání o smlouvě jsou uzavřena. Znovu je otevřete, abyste ho mohli prodloužit.",
+      "letExpireSetButton": "Nastaveno na vypršení",
+      "replacedOn": "Nahrazena {{date}}",
+      "overTime": "Smlouvy v čase",
+      "overTimeNote": "Týdenní plat u každé smlouvy. Přerušovaný okraj je plánovaný konec, který ještě nenastal.",
+      "overTimeNoteNoWage": "Přerušovaný okraj je plánovaný konec, který ještě nenastal.",
+      "overTimeLabel": "Časová osa jeho smluv s vyznačeným dneškem",
+      "today": "Dnes",
+      "yearsLeft": {
+        "one": "{{years}} roku",
+        "many": "{{years}} roku",
+        "other": "{{years}} roku"
+      },
+      "current": "Současná"
+    },
     "movementRenewedWith": "Prodloužení v klubu {{club}}",
     "movementAtClub": "V klubu {{club}}",
     "movementFromTo": "{{from}} → {{to}}",
@@ -1755,7 +2006,13 @@
       "unsure": "Nejistě",
       "guess": "Jen odhad",
       "byScout": "Skautská zpráva: {{scout}}, {{date}}"
-    }
+    },
+    "positions": {
+      "title": "Pozice",
+      "wherePlayed": "kde ho nasazujete"
+    },
+    "loadFailed": "Nepodařilo se načíst",
+    "retryWage": "Znovu načíst plat"
   },
   "teamProfile": {
     "clubInfo": "Informace o klubu",
@@ -1832,7 +2089,7 @@
     "skipShootoutPickerDesc": "Penaltový rozstřel začne v automatickém pořadí, aniž byste ho museli nastavovat",
     "savesData": "Uložené pozice a data",
     "autoSave": "Automatické ukládání",
-    "autoSaveDesc": "Automaticky uložit hru po skončení každého dne",
+    "autoSaveDesc": "Automaticky ukládat hru každý týden",
     "exportWorld": "Exportovat databázi světa",
     "exportWorldDesc": "Uložit aktuální data světa jako sdílený soubor JSON",
     "export": "Exportovat",
@@ -2715,12 +2972,19 @@
       "critical": "Kritický"
     },
     "error": {
+      "taskJoinFailed": "Simulace se nečekaně zastavila. Načtěte svou poslední uloženou hru a zkuste to znovu.",
+      "autoSave": {
+        "failed": "Automatické ukládání hru neuložilo. Postup od posledního uložení zatím uložen není: uložte hru ručně a zkontrolujte, zda je na disku volné místo."
+      },
       "squadFloor": {
         "wouldLeaveShort": "Tento hráč nemůže odejít: kádr by klesl pod minimum, které musí klub udržet. Dotčená řada: {{group}}.",
         "wouldLeaveSeniorsShort": "Tento hráč nemůže odejít: klubu by v A-týmu zůstalo méně než {{floor}} hráčů, což je minimum, které musí klub udržet."
       },
       "noActiveGameSession": "Žádná aktivní herní relace",
       "careerChanged": "Kariéra se změnila dříve, než to bylo možné uložit.",
+      "actionAlreadyResolved": "Na to už bylo odpovězeno, takže se nic nezměnilo.",
+      "actionNotFound": "Tato konverzace nebo nabídka už neexistuje.",
+      "actionOptionRequired": "Vyberte jednu z nabízených odpovědí.",
       "noActiveSaveSession": "Žádná aktivní relace ukládání",
       "saveNotFound": "Uložená pozice '{{saveId}}' nebyla nalezena.",
       "saveManagerUnavailable": "Uložená data jsou dočasně nedostupná.",
@@ -2765,6 +3029,9 @@
       "noTeamAssigned": "Není přiřazen žádný tým",
       "playerNotOnTeam": "Hráč nepatří do vašeho týmu",
       "roleNotValidForPosition": "Tato role není platná pro pozici hráče",
+      "slotOutOfRange": "Toto místo v této formaci neexistuje.",
+      "slotPositionOtherLine": "Místo lze změnit jen na jinou pozici ve stejné řadě (obrana, záloha nebo útok).",
+      "slotPositionUnknown": "To není pozice.",
       "invalidPlayerRole": "Neplatná role hráče",
       "playerNotFound": "Hráč nebyl nalezen",
       "invalidSquadRole": "Neplatná role v kádru",
@@ -2795,6 +3062,7 @@
         "noSubstitutionsForShootout": "Po skončení prodloužení už nelze střídat: penaltový rozstřel kopou hráči, kteří byli na hřišti při závěrečném hvizdu.",
         "shootoutOrderNotNow": "Pořadí exekutorů lze určit jen po prodloužení, před prvním kopem.",
         "shootoutOrderNotYourSide": "Lze určit jen pořadí exekutorů vlastního týmu.",
+        "notYourSide": "Pokyny lze dávat jen vlastnímu týmu.",
         "shootoutOrderNotEligible": "Pořadí exekutorů musí obsahovat každého hráče, který smí kopat, právě jednou.",
         "playerNotOnPitch": "Hráč není na hřišti",
         "playerAlreadySubstitutedOff": "Hráč již byl vystřídán",
@@ -2802,6 +3070,10 @@
         "playerNotInStartingXi": "Hráč není v základní sestavě",
         "pressConferenceAlreadyHeld": "Tisková konference dnes už proběhla",
         "noCompletedMatch": "Pro váš tým nebyl nalezen žádný odehraný zápas"
+      },
+      "teamTalk": {
+        "notAtABreak": "Proslov k týmu lze pronést jen v poločase nebo po zápase.",
+        "alreadyGiven": "Proslov pro tuto chvíli jste už pronesli."
       },
       "csv": {
         "writeFailed": "Nepodařilo se zapsat soubor CSV."
@@ -2814,6 +3086,7 @@
         "missingSchema": "V souboru balíčku chybí pole „schema“.",
         "worldExportNotPackage": "Tato složka je exportovaný svět, nikoli projekt balíčku. Exportované světy používají jiný formát a nelze je zde upravovat.",
         "notAProjectDirectory": "Toto není složka projektu balíčku. Vyberte složku, která obsahuje package.json balíčku — nebo pro nainstalovaný balíček .ofm použijte „Otevřít soubor .ofm“.",
+        "saveWouldDropItem": "Neuloženo: {{file}} obsahuje položku, kterou editor neumí přečíst ani zachovat v JSON. Opravte tuto položku v souboru a uložte znovu.",
         "unknownSchema": "Neznámé schéma „{{schema}}“.",
         "invalidEntity": "Záznam „{{schema}}“ je neplatný: {{detail}}",
         "duplicateWorld": "Balíček už má manifest v souboru „{{first}}“; balíček může mít jen jeden soubor „world“.",
@@ -2862,6 +3135,8 @@
       },
       "competitionDef": {
         "invalidCalendar": "Neplatný kalendář soutěže: zkontrolujte skupinu divizí, úroveň, fázi a datum ukončení.",
+        "invalidSeasonMonth": "Měsíc začátku sezóny {{month}} není platný (musí být 1–12).",
+        "invalidSeasonDay": "Den začátku sezóny {{day}} není platným dnem měsíce začátku.",
         "invalidEmbedded": "Definice soutěží tohoto světa jsou neplatné a nepodařilo se je načíst.",
         "invalidStandalone": "Vybraný soubor s definicí soutěže je neplatný.",
         "parseFailed": "Soubor s definicí soutěže se nepodařilo načíst jako JSON.",
@@ -2926,9 +3201,18 @@
         "loadFailed": "Nepodařilo se načíst index uložených pozic.",
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
       },
+      "saveCopy": {
+        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
+        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
+        "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
+        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
+        "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
+      },
       "finance": {
         "boardSupportUnavailable": "Mimořádná podpora představenstva je k dispozici pouze v případě, že jsou peněžní rezervy pod tlakem.",
         "boardSupportAlreadyUsed": "Představenstvo již v této sezóně schválilo mimořádnou podporu.",
+        "reallocationInvalid": "Tento přesun by snížil některý limit představenstva pod nulu.",
+        "reallocationBreachesReservations": "Tento přesun by nechal méně přestupového limitu, než klub už rezervoval.",
         "sponsorPitchUnavailable": "Prezentace sponzorům jsou k dispozici pouze tehdy, když je klub pod platovým nebo finančním tlakem.",
         "sponsorPitchPendingOffer": "Na vaše rozhodnutí již čeká jedna nabídka od sponzora.",
         "sponsorPitchAlreadyAttemptedToday": "Obchodní tým již dnes sponzory oslovil.",
@@ -2958,7 +3242,9 @@
         "cannotBidOnOwnPlayer": "Nemůžete podávat nabídku na vlastního hráče",
         "playerHasNoTeam": "Hráč nemá žádný tým",
         "insufficientFunds": "Nedostatek finančních prostředků",
+        "buyerCannotAffordFee": "Kupující klub si tuto částku už nemůže dovolit, takže přestup nemůže proběhnout.",
         "transferBudgetTooLow": "Přestupový rozpočet je příliš nízký",
+        "transferBudgetCommitted": "Tato částka překračuje dostupný přestupový rozpočet po odečtení prostředků vázaných na dohodnuté přestupy.",
         "playerNotOwnedByUser": "Hráč nebyl nalezen nebo není váš",
         "offerNotPending": "Nabídka nebyla nalezena nebo nečeká na vyřízení",
         "talksBrokenOff": "Tento klub ukončil jednání o tomto hráči. Zkuste to později.",
@@ -2967,6 +3253,7 @@
         "loanCounterMustImproveTerms": "Protinabídka hostování musí vylepšit stávající podmínky",
         "playerNotLoanListed": "Hráč není na listině pro hostování",
         "playerAlreadyLoaned": "Hráč již na hostování odešel",
+        "playerAlreadySold": "Tento hráč už byl prodán. Přestup proběhne po otevření přestupního okna.",
         "invalidLoanEndDate": "Datum ukončení hostování musí být v rozmezí od 30 dnů do jednoho roku od dnešního dne",
         "invalidLoanWageContribution": "Příspěvek na plat během hostování musí být mezi 0 % a 100 %",
         "invalidLoanBuyOption": "Opce na odkup z hostování musí být vyšší než nula",
@@ -2980,12 +3267,14 @@
         "playerNotOwnedByClub": "Hráč nepatří do vašeho klubu",
         "playerNotFreeAgent": "Hráč není volným hráčem",
         "unableToCalculateContractEndDate": "Nelze vypočítat datum ukončení nové smlouvy",
+        "renewalDoesNotExtend": "Prodloužená smlouva musí končit později než současná smlouva.",
         "playerHasNoActiveContract": "Hráč nemá aktivní smlouvu",
         "playerOnActiveLoan": "Hráč je momentálně na hostování a smlouvu nelze ukončit před jeho skončením",
         "terminationWouldLeaveMatchdaySquadShort": "Ukončení této smlouvy by způsobilo, že váš kádr nebude schopen postavit zápasovou jedenáctku",
         "noAssistantManagerAssigned": "K vašemu týmu není přiřazen žádný asistent manažera",
         "playerHasNoTeam": "Hráč nemá žádný tým",
-        "boardWagePolicy": "Prodloužení smlouvy je zablokováno mzdovou politikou představenstva. Pro nápravu udržujte týdenní platy blízko částky {{budget}}."
+        "boardWagePolicy": "Prodloužení smlouvy je zablokováno mzdovou politikou představenstva. Pro nápravu udržujte týdenní platy blízko částky {{budget}}.",
+        "boardHireWagePolicy": "Nábor je zablokován mzdovou politikou představenstva. Udržujte týdenní platy blízko částky {{budget}}."
       },
       "scouting": {
         "scoutNotFound": "Skaut nebyl nalezen",
@@ -3004,7 +3293,11 @@
         "invalidFormation": "Tuto formaci hra nezná.",
         "invalidPlayStyle": "Tento herní styl hra nezná.",
         "notFound": "Tato taktika už neexistuje."
-      }
+      },
+      "anotherClubsSquad": "Tento kádr patří jinému klubu.",
+      "startingXiPlayerNotEligible": "Hráč v této sestavě nemůže nastoupit v základu tvého klubu.",
+      "startingXiDuplicatePlayer": "Jeden hráč je v této sestavě dvakrát.",
+      "startingXiWrongSize": "Základní sestava musí mít přesně jedenáct hráčů, nebo všechny způsobilé hráče, pokud jich klub má méně."
     },
     "sender": {
       "boardOfDirectors": "Představenstvo",
@@ -3125,7 +3418,7 @@
       "seasonPayout": {
         "subject": "Finanční odměna za sezónu {{season}} udělena",
         "body": "Představenstvo potvrdilo vyplacení odměny ve výši {{amount}} za vaše {{position}}. místo v lize. Částka byla připsána k zůstatku klubu.",
-        "ledgerDescription": "Finanční odměna za sezónu {{season}} za {{position}}{{suffix}} místo"
+        "ledgerDescription": "Finanční odměna za sezónu {{season}} za {{ordinal}} místo"
       },
       "seasonReview": {
         "subject": "Ohlédnutí za sezónou {{season}}",
@@ -3482,6 +3775,7 @@
         },
         "notes": {
           "managerBlocked": "Řekl jste mi, abych jednání o nové smlouvě zatím znovu neotvíral.",
+          "markedLetExpire": "Tato smlouva je označena tak, že má vypršet, proto se o ní nejednalo.",
           "completed": "Tento případ se mi podařil uzavřít, aniž byste musel zasahovat.",
           "completedToKeepSquadFloor": "Hotovo, nad rámec mzdové politiky představenstva. Představenstvo to povolilo, protože bez tohoto hráče bychom klesli pod minimální kádr.",
           "beyondLimits": "Jeho strana požaduje přibližně {{wage}}/týdně na {{years}} let, což přesahuje limity mého pověření.",
@@ -3523,6 +3817,12 @@
       "scoutReport": {
         "subject": "Zpráva skauta: {{player}}",
         "body": "Váš skaut {{scout}} dokončil hodnocení hráče {{player}}. Celá zpráva je k dispozici v sekci skautingu."
+      },
+      "scoutingCancelled": {
+        "subject": "Skautský úkol zrušen",
+        "body": "Skaut vyslaný sledovat hráče {{player}} opustil klub, takže žádná zpráva nepřijde. Pokud ji stále chcete, vyšlete jiného skauta.",
+        "bodyWithoutPlayer": "Skaut vyslaný sledovat hráče opustil klub a ten hráč už v našich záznamech není, takže žádná zpráva nepřijde.",
+        "youthBody": "Skaut vyslaný hledat mladé hráče opustil klub, takže hledání bylo zrušeno. Pokud ho stále chcete, začněte nové s jiným skautem."
       },
       "boardWarning": {
         "subject": "Obavy představenstva — Hodnocení výsledků",
@@ -3587,6 +3887,15 @@
         "bodyWithOption": "Hráč {{player}} bude hostovat z klubu {{parent}} v klubu {{borrower}} od {{start}} do {{end}}. Klub {{borrower}} bude hradit {{contribution}} % platu. Opce na odkup: {{fee}}.",
         "bodyNoOption": "Hráč {{player}} bude hostovat z klubu {{parent}} v klubu {{borrower}} od {{start}} do {{end}}. Klub {{borrower}} bude hradit {{contribution}} % platu. Bez opce na odkup."
       },
+      "loanRegistrationFailed": {
+        "subject": "Hostování zrušeno: {{player}}",
+        "body": "Dohodnuté hostování hráče {{player}} z {{parent}} do {{borrower}}, které mělo začít {{start}}, se neuskuteční: hráč už nemá smlouvu s {{parent}}.",
+        "bodyRequirementNotMet": "Dohodnuté hostování hráče {{player}} z {{parent}} do {{borrower}} nemohlo začít {{start}}: jedna z podmínek, za nichž bylo dohodnuto, například místo v mzdovém rozpočtu {{borrower}} nebo délka hráčovy smlouvy, už neplatí."
+      },
+      "talksClosedBySale": {
+        "subject": "Podepsal jinde: {{player}}",
+        "body": "{{buyer}} podepsal hráče {{player}} za {{fee}}. Vaše otevřená jednání o něm byla stažena."
+      },
       "loanOffer": {
         "subject": "Nabídka hostování pro hráče {{player}}",
         "body": "Klub {{team}} chce získat hráče {{player}} na hostování do {{endDate}} a pokrýt {{wageContribution}} % jeho platu. Opce na odkup: {{buyOption}}. Zkontrolujte nabídku v záložce Přestupy.",
@@ -3611,6 +3920,10 @@
       "matchesMoved": {
         "subject": "Zápasy přesunuty",
         "body": "Některé vaše zápasy byly přesunuty, aby si hráči zachovali odpočinek a byly dodrženy reprezentační přestávky:\n{{matches}}"
+      },
+      "savedDataSetAside": {
+        "subject": "Některá uložená data byla odložena stranou",
+        "body": "Část této uložené hry se při načítání nepodařilo přečíst. Byla odložena stranou, nikoli ztracena, a vaše kariéra pokračuje. Pokud vám něco chybí, hlášení chyby ({{settings}} → {{reportBug}}, s přiloženou uloženou hrou) nám umožní se na to podívat."
       }
     },
     "news": {
@@ -3670,9 +3983,10 @@
       },
       "seasonPreview": {
         "headline0": "Předsezónní preview: {{teamCount}} týmů svede bitvu o slávu",
-        "headline1": "Sezóna Premier Division je připravena k zahájení",
+        "headline1": "{{competition}}: sezóna je připravena k zahájení",
         "headline2": "Získá {{favourite}} titul? Předsezónní preview",
-        "body": "Premier Division se chystá odstartovat s {{teamCount}} týmy, které budou usilovat o titul.\n\nPředsezónní prognózy označují za největšího favorita tým {{favourite}}, ale černým koněm, kterého se v této kampani vyplatí sledovat, by mohl být {{darkHorse}}.\n\nVzhledem k tomu, že v některých klubech přebírají otěže noví manažeři, slibuje tato sezóna jednu z nejvyrovnanějších podívaných v novodobé historii. Jakmile se boj o titul přiostří, bude záležet na každém bodu.\n\nTýmy: {{teamList}}"
+        "body": "{{competition}} se chystá odstartovat s {{teamCount}} týmy, které budou usilovat o titul.\n\nPředsezónní prognózy označují za největšího favorita tým {{favourite}}, ale černým koněm, kterého se v této kampani vyplatí sledovat, by mohl být {{darkHorse}}.\n\nVzhledem k tomu, že v některých klubech přebírají otěže noví manažeři, slibuje tato sezóna jednu z nejvyrovnanějších podívaných v novodobé historii. Jakmile se boj o titul přiostří, bude záležet na každém bodu.\n\nTýmy: {{teamList}}",
+        "leagueFallback": "Liga"
       },
       "managerialChange": {
         "headline": "Klub {{team}} propustil manažera, kterým byl {{manager}}",
@@ -3793,7 +4107,9 @@
       "package": {
         "countryWithoutRegion": "Tento balíček definuje zemi „{{name}}“ ({{code}}), která není v seznamu zemí hry, a nezařazuje ji do žádné konfederace, takže její kluby jsou vedeny v Evropě. Přiřaďte jí konfederaci.",
         "freeAgentFieldIgnored": "Hráč „{{id}}“ nemá klub, je tedy volný hráč bez smlouvy: pole „{{field}}“ se ignoruje. Přiřaďte mu klub, aby se použilo, nebo pole odstraňte.",
-        "repeatedNamePool": "Sada jmen pro {{country}} už byla uvedena v {{first}}; sada v tomto souboru ji nahrazuje. Ponechte jen jednu, nebo je přiřaďte různým zemím."
+        "repeatedNamePool": "Sada jmen pro {{country}} už byla uvedena v {{first}}; sada v tomto souboru ji nahrazuje. Ponechte jen jednu, nebo je přiřaďte různým zemím.",
+        "patchClubRefsUnverified": "Tento patch uvádí kluby, které sám nedefinuje. Samotný nedokáže rozlišit kluby své základní databáze od chyb, proto se zde nekontrolovaly. Hra je zkontroluje, když se patch naskládá na svou základnu.",
+        "namePoolIncomplete": "Sada jmen pro {{country}} má křestní jména, ale ne příjmení, nebo příjmení, ale ne křestní jména, a proto se nepoužije: hráči z {{country}} dostanou jména ze hry. Uveďte obojí."
       }
     }
   },
@@ -4015,6 +4331,12 @@
     "winRate": "Úspěšnost"
   },
   "worldEditor": {
+    "previewPlaceholder": {
+      "team": "Nový tým",
+      "player": "Nový hráč",
+      "competition": "Nová soutěž"
+    },
+    "estimatedRating": "odh.",
     "positionGroupFilter": {
       "Goalkeeper": "Všichni brankáři",
       "Defender": "Všichni obránci",
@@ -4027,9 +4349,43 @@
     "positionFilterBySpecific": "Konkrétní pozice",
     "showingEntries": "Zobrazeno {{shown}} z {{total}}",
     "title": "Editor světa",
-    "newPackage": "Nový svět",
-    "openPackageFile": "Otevřít soubor .ofm",
-    "openPackageFolder": "Otevřít složku",
+    "home": {
+      "subtitle": "Vytvářejte a upravujte světy .ofm",
+      "newWorld": "Nový svět",
+      "openFile": "Otevřít soubor .ofm",
+      "openFolder": "Otevřít složku",
+      "examples": "Začít od příkladu",
+      "backToMenu": "Zpět do hlavní nabídky",
+      "yourWorlds": "Vaše světy",
+      "show": "Zobrazit",
+      "filterAll": "Vše",
+      "filterProjects": "Projekty",
+      "filterInstalled": "Nainstalované",
+      "search": "Hledat světy",
+      "tableLabel": "Světy",
+      "colWorld": "Svět",
+      "colKind": "Druh",
+      "colClubs": "Kluby",
+      "colPlayers": "Hráči",
+      "colOpened": "Naposledy otevřeno",
+      "colCheck": "Poslední kontrola",
+      "colAction": "Akce",
+      "kindProject": "Projekt",
+      "kindInstalled": "Nainstalováno",
+      "installedVersion": "Nainstalováno · v{{version}}",
+      "noIssues": "Bez problémů",
+      "notChecked": "Nezkontrolováno",
+      "unreadable": "Nelze přečíst",
+      "open": "Otevřít",
+      "editCopy": "Upravit kopii",
+      "openNamed": "Otevřít: {{name}}",
+      "editCopyNamed": "Upravit kopii: {{name}}",
+      "resultCount": "Zobrazeno světů: {{count}}",
+      "libraryFailed": "Knihovnu světů se nepodařilo přečíst. Vaše nedávné projekty jsou uvedeny bez počtů.",
+      "libraryFailedEmpty": "Žádné světy nejsou uvedeny, protože se knihovnu nepodařilo přečíst.",
+      "installedNote": "Nainstalované balíčky se otevírají jako upravitelná kopie, takže ten, který hrajete, zůstane beze změny.",
+      "emptyLibrary": "Zatím žádné světy. Začněte volbou Nový svět, otevřete soubor .ofm nebo složku, nebo vyjděte z příkladu."
+    },
     "metadata": "Přehled",
     "teams": "Týmy ({{count}})",
     "addTeam": "Přidat tým",
@@ -4194,10 +4550,6 @@
       "allInRegion": "Všichni v regionu",
       "championsOf": "Mistři soutěže"
     },
-    "homeSubtitle": "Vytvářejte kluby, hráče a turnaje od úplného začátku. Přizpůsobte si loga, barvy i statistiky — a pak sdílejte svůj svět s komunitou.",
-    "newPackageDesc": "Zahájit tvorbu nového světa od nuly",
-    "openPackageFileDesc": "Otevřít existující soubor balíčku .ofm",
-    "openPackageFolderDesc": "Otevřít existující složku projektu světa",
     "openPackageFileInvalid": "Vyberte platný soubor balíčku .ofm",
     "noItemSelected": "Vyberte položku ze seznamu, nebo klikněte na Přidat pro vytvoření nové",
     "issuesBadge": "{{count}} problémů",
@@ -4258,10 +4610,7 @@
     "worldDesc": "Popis",
     "createWorld": "Vytvořit svět",
     "creating": "Vytváření…",
-    "startFromExample": "Začít z příkladu",
     "startFromExampleDesc": "Miniliga se 4 týmy — skvělé pro pochopení formátu",
-    "recentProjects": "Nedávné projekty",
-    "openInEditor": "Upravit",
     "teamLogo": "Logo týmu",
     "packageLogo": "Logo balíčku",
     "competitionLogo": "Logo soutěže",
@@ -4409,5 +4758,28 @@
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
     "notNow": "Teď ne"
+  },
+  "stableSaveCopy": {
+    "title": "Převést kariéry ze stabilní verze?",
+    "body": "Toto noční sestavení ukládá pozice odděleně od stabilní verze, a proto začíná bez uložených pozic. Může tyto kariéry ze stabilní verze zkopírovat, takže v nich můžete pokračovat tady. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má stabilní verze kariéry, které toto sestavení dokáže převzít.",
+    "copyableHeading": "Kariéry ke zkopírování",
+    "newerHeading": "Vytvořené novější verzí, zůstávají na místě",
+    "unreadableHeading": "Nelze přečíst, zůstávají na místě",
+    "copy": "Zkopírovat kariéry",
+    "decline": "Nekopírovat",
+    "copying": "Kopírování…",
+    "doneTitle": "Kopírování dokončeno",
+    "copiedHeading": "Zkopírováno",
+    "alreadyHereHeading": "Už tu jsou",
+    "failedHeading": "Nezkopírováno",
+    "failedTitle": "Kariéry se nepodařilo zkopírovat",
+    "done": "Hotovo",
+    "settingLabel": "Zkopírovat kariéry ze stabilní verze",
+    "settingDesc": "Zkopírujte kariéry ze stabilní verze do tohoto nočního sestavení. Ve stabilní verzi se nic nezmění a kariéry, které už tu jsou, se znovu nekopírují.",
+    "settingAction": "Zobrazit",
+    "settingsTitle": "Zkopírovat kariéry ze stabilní verze",
+    "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
+    "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
   }
 }
