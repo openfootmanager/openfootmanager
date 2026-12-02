@@ -50,7 +50,13 @@ OFM_FIXTURE_SEED="$SEED" OFM_FIXTURE_OUT="$out" \
   RUSTFLAGS='--cfg getrandom_backend="custom"' \
   cargo test --manifest-path "$tree/src-tauri/Cargo.toml" --release --lib \
     --target "$TARGET_TRIPLE" \
-    write_v020_save_fixture::write_v020_save_fixture -- --ignored --exact --test-threads=1
+    commands::game::write_v020_save_fixture::write_v020_save_fixture \
+    -- --ignored --exact --test-threads=1
+# A filter that matches nothing still exits 0; the writer's output is the proof it ran.
+if [ ! -f "$out/facts.json" ] || [ ! -d "$out/saves" ]; then
+  echo "The v0.2.0 writer did not run: no facts.json or saves/ in $out" >&2
+  exit 1
+fi
 
 rm -rf "$FIXTURE/saves"
 mkdir -p "$FIXTURE"
