@@ -201,7 +201,11 @@ fn copy_one(
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
     let journal = sidecar(&source, "-journal");
-    let cut_short = is_hot_journal(&journal);
+    // A journal that cannot be read may hold what a cut-short write replaced: refused, and the
+    // next attempt may read it.
+    let Ok(cut_short) = is_hot_journal(&journal) else {
+        return Err(COPY_FAILED_ERROR.to_string());
+    };
 
     let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
         return Err(COPY_FAILED_ERROR.to_string());
@@ -343,13 +347,18 @@ fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
-/// Whether SQLite would roll `journal` back: it is there and its first byte is not zero. A
-/// finished write in PERSIST mode zeroes the header, and in TRUNCATE mode empties the file.
-fn is_hot_journal(journal: &Path) -> bool {
+/// Whether SQLite would roll `journal` back: its first byte is not zero. One that is not there,
+/// is empty, or starts with a zero is not hot: a finished write in PERSIST mode zeroes the
+/// header, and in TRUNCATE mode empties the file. A journal that cannot be read is an error,
+/// never "not hot": the save copied without it could hold half a write.
+fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
+    let mut file = match fs::File::open(journal) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
     let mut first = [0u8; 1];
-    fs::File::open(journal)
-        .and_then(|mut file| file.read_exact(&mut first))
-        .is_ok_and(|()| first[0] != 0)
+    Ok(file.read(&mut first)? == 1 && first[0] != 0)
 }
 
 /// Roll back the write cut short in the staged copy, using the journal copied beside it, the way
