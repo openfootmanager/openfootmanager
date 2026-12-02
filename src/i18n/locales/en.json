@@ -237,7 +237,6 @@
     "noLeague": "No league data yet.",
     "squadOverview": "Squad Overview",
     "avgCondition": "Avg Condition",
-    "avgOvr": "Avg OVR",
     "exhaustedPlayers": "{{count}} player(s) exhausted",
     "recentResults": "Recent Results",
     "noMatches": "No matches played yet.",
@@ -354,9 +353,7 @@
       "founded": "founded {{year}}"
     },
     "reputation": "Reputation",
-    "squad": "Squad",
     "finances": "Finances",
-    "avgOvr": "Avg OVR",
     "seats": "{{name}} — {{capacity}} seats",
     "repWorldClass": "World Class",
     "repStrong": "Strong",
@@ -698,7 +695,6 @@
     "reputation": "Reputation",
     "squad": "Squad",
     "finances": "Finances",
-    "avgOvr": "Avg OVR",
     "worldClass": "World Class",
     "strong": "Strong",
     "average": "Average",
@@ -1623,7 +1619,6 @@
     "otherClubs": "Other clubs",
     "yourTeam": "Your Team",
     "squad": "Squad",
-    "avgOvr": "Avg OVR",
     "manager": "Manager",
     "rep": "Rep",
     "est": "Est."
@@ -4795,5 +4790,8 @@
     "settingsTitle": "Copy careers from the stable version",
     "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
     "nothingToCopy": "The stable version has no careers this build can take."
+  },
+  "clubRating": {
+    "label": "Club OVR"
   }
 }

@@ -79,6 +79,17 @@ pub(crate) fn squad_ovr(
     )
 }
 
+/// Club OVR as the player reads it: a whole number.
+pub(crate) fn displayed(ovr: f64) -> u8 {
+    ovr.round().clamp(0.0, f64::from(u8::MAX)) as u8
+}
+
+/// [`squad_ovr`] at full strength, as the player reads it; `None` for a club that cannot field
+/// eleven.
+pub(crate) fn displayed_squad_ovr(squad: &[&Player], formation: &str) -> Option<u8> {
+    squad_ovr(squad, formation, Availability::FullStrength).map(displayed)
+}
+
 /// The mean of `rate` over `eleven`, entry `i` in slot `i` of `slots` (a player beyond the slots
 /// is rated in his natural position); `None` for nobody. Club OVR rates with the condition-free
 /// slot fit; the fielded strength a scoreline is drawn from rates with condition.
@@ -178,6 +189,15 @@ mod tests {
             .expect("today's eleven, with the reserve in, is rated");
 
         assert!(full > today, "{full} against {today}");
+    }
+
+    /// Given Club OVRs just above and just below a half-point
+    /// When they are written as the player reads them
+    /// Then each rounds to the nearest whole number: 70.6 is 71 and 70.4 is 70, never truncated
+    #[test]
+    fn a_club_ovr_is_shown_rounded_to_the_nearest_whole_number() {
+        assert_eq!(super::displayed(70.6), 71);
+        assert_eq!(super::displayed(70.4), 70);
     }
 
     /// Given a club with ten healthy players rated 60 and a whole injured eleven rated 90

@@ -20,11 +20,12 @@ pub(super) fn project_card(
         .unwrap_or(&[]);
     let roster_size = roster.len();
     let total_value: u64 = roster.iter().map(|p| p.market_value).sum();
-    // The average of a squad the club does not know is withheld, never averaged from the few
-    // players it has scouted (maintainer, L2c).
-    let avg_ovr = view
+    // The rating of a squad the club does not know is withheld, never made from the few players
+    // it has scouted (maintainer, L2c).
+    let club_ovr = view
         .knows_squad_at(&team.id)
-        .then(|| average_rating(roster));
+        .then(|| crate::club_rating::displayed_squad_ovr(roster, &team.formation))
+        .flatten();
 
     let (league_pos, standing) = match standing_by_team.get(team.id.as_str()) {
         Some((pos, entry)) => (*pos, Some(project_standing(entry))),
@@ -34,7 +35,7 @@ pub(super) fn project_card(
     TeamCard {
         team: project_team_data(team),
         roster_size,
-        avg_ovr,
+        club_ovr,
         total_value,
         league_pos,
         standing,
@@ -44,16 +45,6 @@ pub(super) fn project_card(
             name: manager.display_name.clone(),
         }),
     }
-}
-
-/// The squad's mean rating, rounded down; 0 for an empty squad. The one rule for a squad's
-/// average: the club card's, and the team-selection screen's.
-pub(crate) fn average_rating(roster: &[&Player]) -> u8 {
-    if roster.is_empty() {
-        return 0;
-    }
-    let total: u32 = roster.iter().map(|p| u32::from(p.ovr)).sum();
-    (total / roster.len() as u32) as u8
 }
 
 fn project_team_data(team: &Team) -> TeamCardTeam {

@@ -237,7 +237,6 @@
     "noLeague": "Belum ada data liga.",
     "squadOverview": "Ringkasan Skuad",
     "avgCondition": "Rata-rata Kondisi",
-    "avgOvr": "Rata-rata OVR",
     "exhaustedPlayers": "{{count}} pemain kelelahan",
     "recentResults": "Hasil Terbaru",
     "noMatches": "Belum ada pertandingan yang dimainkan.",
@@ -354,9 +353,7 @@
       "founded": "didirikan {{year}}"
     },
     "reputation": "Reputasi",
-    "squad": "Skuad",
     "finances": "Keuangan",
-    "avgOvr": "Rata-rata OVR",
     "seats": "{{name}} — {{capacity}} kursi",
     "repWorldClass": "Kelas Dunia",
     "repStrong": "Kuat",
@@ -698,7 +695,6 @@
     "reputation": "Reputasi",
     "squad": "Skuad",
     "finances": "Keuangan",
-    "avgOvr": "Rata-rata OVR",
     "worldClass": "Kelas Dunia",
     "strong": "Kuat",
     "average": "Cukup",
@@ -1623,7 +1619,6 @@
     "otherClubs": "Klub lainnya",
     "yourTeam": "Tim Kamu",
     "squad": "Skuad",
-    "avgOvr": "Rata-rata OVR",
     "manager": "Manajer",
     "rep": "Reputasi",
     "est": "Berdiri"
@@ -4795,5 +4790,8 @@
     "settingsTitle": "Salin karier dari versi stabil",
     "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
     "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
+  },
+  "clubRating": {
+    "label": "OVR klub"
   }
 }
