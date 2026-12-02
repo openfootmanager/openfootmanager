@@ -679,7 +679,7 @@ describe("PlayersListTab", () => {
     await waitFor(() => {
       expect(mockedInvoke).toHaveBeenCalledWith("preview_transfer_bid_financial_impact", {
         playerId: "player-2",
-        fee: 300000,
+        fee: 350000,
       });
     });
 
@@ -693,7 +693,7 @@ describe("PlayersListTab", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("make_transfer_bid", {
         careerToken: 0,
         playerId: "player-2",
-        fee: 300000,
+        fee: 350000,
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });

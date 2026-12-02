@@ -1,6 +1,7 @@
 import { FinanceCashFlowChart } from "./FinanceCashFlowChart";
 
 import { Card, CardHeader, CardBody, Button } from "../ui";
+import { runwayLabel } from "../../lib/finance";
 import { formatWeeklyAmount } from "../../lib/helpers";
 
 import { formatSignedAmount } from "./FinancesTab.helpers";
@@ -76,9 +77,7 @@ export function FinanceCashFlowCard({
               {t("finances.cashRunway")}
             </p>
             <p className="font-heading font-bold text-body text-fg">
-              {cashRunwayWeeks === null
-                ? t("finances.runwayStable")
-                : t("finances.runwayWeeks", { count: cashRunwayWeeks })}
+              {runwayLabel(t, cashRunwayWeeks)}
             </p>
           </div>
         </div>
