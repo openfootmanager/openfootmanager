@@ -134,7 +134,7 @@ pub fn parse_mcp_config_from_args() -> Result<Option<McpConfig>, String> {
 /// Accepts an iterator of string tokens (CLI arguments) and returns
 /// `Ok(Some(McpConfig))` on success, `Ok(None)` if `--mcp-port` is absent,
 /// or `Err(msg)` on validation failure.
-fn parse_mcp_config_from_iter<I, S>(args: I) -> Result<Option<McpConfig>, String>
+pub(crate) fn parse_mcp_config_from_iter<I, S>(args: I) -> Result<Option<McpConfig>, String>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,

@@ -82,6 +82,8 @@ fn write_game_to_connection(
     save_id: &str,
     save_name: &str,
 ) -> Result<(), String> {
+    crate::game_database::clear_weak_foot_backfill(conn)
+        .map_err(|_| game_persistence_write_error())?;
     let now = Utc::now().to_rfc3339();
     let vacant_team_days_json = serde_json::to_string(&game.vacant_team_days)
         .map_err(|_| game_persistence_write_error())?;
@@ -393,6 +395,7 @@ impl GamePersistenceReader {
             gate_settled_from: meta.gate_settled_from.clone(),
             last_season_rollover_on: meta.last_season_rollover_on.clone(),
             career_token: 0,
+            revision: 0,
             clock,
             manager_id: meta.manager_id.clone(),
             managers,

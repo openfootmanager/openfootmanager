@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   GameStateData,
@@ -9,8 +9,14 @@ import type {
 } from "../../store/gameStore";
 import { createPlayer } from "../../test-utils/factories";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import SquadTab from "./SquadTab";
+import { i18nReady } from "../../i18n";
 import { createSeasonContext } from "../../test-utils/factories";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 // What the backend's contract warning stages read as on a badge, by player id; a test says which
 // players are at risk. The hook that asks for them has its own test.
@@ -215,6 +221,9 @@ describe("SquadTab", () => {
   beforeEach(() => {
     riskLevels.current = {};
     mockedInvoke.mockReset();
+    // The club's lineup is one shared answer per revision: an earlier case's unanswered request
+    // would stand for this one's.
+    resetTacticsLineupCache();
   });
 
   function renderSquadTab(
@@ -222,12 +231,19 @@ describe("SquadTab", () => {
     opts: {
       onGameUpdate?: (g: GameStateData) => void;
       onSelectPlayer?: (id: string, options?: PlayerSelectionOptions) => void;
+      /** The backend's answer to the club's lineup; unanswered (a change of lineup waits) when absent. */
+      lineup?: unknown;
     } = {},
   ) {
     // Prime the initial get_squad fetch so that mockResolvedValue overrides set
     // up by mutation tests don't accidentally serve non-PlayerData[] to the squad
     // loader on mount.
-    mockedInvoke.mockResolvedValueOnce(gameState.players.filter((p) => p.team_id === "team1"));
+    // By command: the club's lineup is asked for as well, and which of the two asks first is not the
+    // test's business.
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
+      return command === "get_tactics_lineup" ? opts.lineup : undefined;
+    });
 
     render(
       <SquadTab
@@ -279,7 +295,7 @@ describe("SquadTab", () => {
     renderSquadTab(state);
 
     const row = await screen.findByRole("row", { name: /Tiring Forward/ });
-    expect(within(row).getByText("be.condition.tiring")).toHaveClass("text-tone-fair");
+    expect(within(row).getByText("Tiring")).toHaveClass("text-tone-fair");
   });
 
   /**
@@ -880,7 +896,7 @@ describe("SquadTab", () => {
     expect(within(keeperRow).getByText("Critical")).toBeInTheDocument();
     // Table C's contract column: the stage chip and the month the contract ends, on one line.
     expect(within(keeperRow).getByText(/Oct 2026/)).toBeInTheDocument();
-    expect(within(keeperRow).queryByText("Expires October 15, 2026")).toBeNull();
+    expect(within(keeperRow).queryByText("Expires 15 October 2026")).toBeNull();
 
     const playerRow = screen.getByText("GK1").closest("tr");
     expect(playerRow).not.toBeNull();
@@ -1067,8 +1083,46 @@ describe("SquadTab", () => {
       })),
     };
     const onGameUpdate = vi.fn();
-    renderSquadTab(gameState, { onGameUpdate });
-    await act(async () => {}); // the squad has answered for this revision
+    // The club's 4-4-2 as the backend's lineup has it: every slot as the formation's own.
+    const lineup = {
+      formation: "4-4-2",
+      eleven: gameState.teams[0].starting_xi_ids.map((id, slot) => ({
+        position: [
+          "Goalkeeper",
+          "LeftBack",
+          "CenterBack",
+          "CenterBack",
+          "RightBack",
+          "LeftMidfielder",
+          "CentralMidfielder",
+          "CentralMidfielder",
+          "RightMidfielder",
+          "Striker",
+          "Striker",
+        ][slot],
+        player_id: id,
+        role: "Standard",
+        familiarity: "natural",
+        can_become: [],
+      })),
+      slot_positions: [
+        "Goalkeeper",
+        "LeftBack",
+        "CenterBack",
+        "CenterBack",
+        "RightBack",
+        "LeftMidfielder",
+        "CentralMidfielder",
+        "CentralMidfielder",
+        "RightMidfielder",
+        "Striker",
+        "Striker",
+      ],
+      substitutes: [],
+      reserves: [],
+    };
+    renderSquadTab(gameState, { onGameUpdate, lineup });
+    await act(async () => {}); // the squad and the lineup have answered for this revision
     mockedInvoke.mockResolvedValue(updatedGameState);
 
     const benchRow = screen.getByText("Bench DEF").closest("tr");

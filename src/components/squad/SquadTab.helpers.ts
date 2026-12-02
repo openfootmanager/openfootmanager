@@ -7,12 +7,6 @@ import { getPlayerOvr } from "../../lib/helpers";
 import { isMatchDayEligible } from "../../lib/playerSquad";
 
 export type SquadSection = "xi" | "bench";
-export type DragState = {
-  playerId: string;
-  from: SquadSection;
-  slotIndex: number | null;
-};
-
 export type PitchRow = { label: string; y: string; positions: string[] };
 export type PitchSlot = {
   index: number;
@@ -148,7 +142,46 @@ export function getPreferredPositions(player: PlayerData): string[] {
   ];
 }
 
-export function buildPitchRows(formation: string): PitchRow[] {
+/**
+ * What a helper reads of the backend's lineup (`get_tactics_lineup`) to know the club's slots: the
+ * formation it is for and every slot's position, a moved slot as the manager moved it and a vacant
+ * one included.
+ */
+export type LineupPositions = {
+  formation: string;
+  slot_positions: ReadonlyArray<string>;
+  /** The eleven the match fields, slot by slot: who stands where is the backend's, not a pick of ours. */
+  eleven?: ReadonlyArray<{ player_id: string }>;
+};
+
+/**
+ * The positions of the club's slots, in the formation's order. The backend's lineup is the source
+ * once it has answered for this formation (a manager may have moved a slot within its line); until
+ * then, and while a lineup for another formation is still on screen, the formation's own positions
+ * stand, as the screens showed them before the lineup loaded.
+ */
+export function slotPositionsOf(formation: string, lineup?: LineupPositions | null): string[] {
+  const own = formationPitchRows(formation).flatMap((row) => row.positions);
+  if (lineup && lineup.formation === formation) {
+    // The projection lists every slot, a vacant one too (a club with fewer than eleven players):
+    // a position it lacks is the formation's own, so the length stays the formation's.
+    return own.map((position, index) => lineup.slot_positions[index] ?? position);
+  }
+  return own;
+}
+
+/** The pitch's rows of slots: the formation's lines, each slot named by the club's own position. */
+export function buildPitchRows(formation: string, lineup?: LineupPositions | null): PitchRow[] {
+  const rows = formationPitchRows(formation);
+  const positions = slotPositionsOf(formation, lineup);
+  let next = 0;
+  return rows.map((row) => ({
+    ...row,
+    positions: row.positions.map((own) => positions[next++] ?? own),
+  }));
+}
+
+function formationPitchRows(formation: string): PitchRow[] {
   const parts = formation
     .split("-")
     .map(Number)
@@ -296,9 +329,14 @@ export function buildStartingXIIds(
   formation: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] {
-  const rows = buildPitchRows(formation);
-  const slotPositions = rows.flatMap((row) => row.positions);
+  // Who starts is the backend's (its lineup is the eleven the match fields): once it has answered
+  // for this formation it is shown as it is, not picked a second time here.
+  if (lineup?.formation === formation && lineup.eleven && lineup.eleven.length > 0) {
+    return lineup.eleven.map((slot) => slot.player_id);
+  }
+  const slotPositions = slotPositionsOf(formation, lineup);
   const byId = new Map(available.map((player) => [player.id, player]));
   const validSavedIds: string[] = [];
   const used = new Set<string>();
@@ -382,10 +420,11 @@ export function buildPitchSlotRows(
 export function getDeployedPosition(
   team: { formation: string; starting_xi_ids: string[] },
   playerId: string,
+  lineup?: LineupPositions | null,
 ): string | null {
   const slotIndex = team.starting_xi_ids.indexOf(playerId);
   if (slotIndex < 0) return null;
-  const slots = buildPitchRows(team.formation).flatMap((row) => row.positions);
+  const slots = slotPositionsOf(team.formation, lineup);
   return slots[slotIndex] ?? null;
 }
 
@@ -510,8 +549,9 @@ export function getBestRoleForFormation(
   player: PlayerData,
   formation: string,
   positionTable: PositionTable,
+  lineup?: LineupPositions | null,
 ): string {
-  const formationSlots = buildPitchRows(formation).flatMap((row) => row.positions);
+  const formationSlots = slotPositionsOf(formation, lineup);
   // Best role is an ability recommendation, so it is driven by the player's
   // natural position (not player.position, which is only a coarse bucket).
   const naturalPosition = canonicalPosition(naturalPositionOf(player));
@@ -556,8 +596,9 @@ export function buildRoleCoverageSummary(
   formation: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): SquadRoleCoverage[] {
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
+  const slotPositions = slotPositionsOf(formation, lineup);
   const requiredByRole = new Map<string, number>();
   const naturalStartersByRole = new Map<string, number>();
   const benchOptionsByRole = new Map<string, number>();
@@ -654,6 +695,7 @@ export function buildPromoteToStartingXi(
   playerId: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] | null {
   // As for the best-fit slot: no lines known yet means no pick that could be saved.
   if (!lineupReady(positionTable, familiarity)) return currentXiIds;
@@ -671,7 +713,7 @@ export function buildPromoteToStartingXi(
     return null;
   }
 
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
+  const slotPositions = slotPositionsOf(formation, lineup);
 
   const targetSlotIndex = slotPositions
     .map((slotPosition, slotIndex) => {
@@ -765,6 +807,7 @@ export function buildAssignBestFitSlot(
   playerId: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] | null {
   // Fit is graded by the backend's lines; without them every slot ties and the lowest index wins,
   // which is the keeper's. A pick made on that would be saved, so nothing is picked yet.
@@ -775,7 +818,7 @@ export function buildAssignBestFitSlot(
     return null;
   }
 
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
+  const slotPositions = slotPositionsOf(formation, lineup);
   const player = playersById.get(playerId);
 
   if (!player) {
@@ -805,6 +848,7 @@ export function buildDemoteFromStartingXi(
   playerId: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] | null {
   // As for the best-fit slot: no lines known yet means no replacement that could be saved.
   if (!lineupReady(positionTable, familiarity)) return currentXiIds;
@@ -814,7 +858,7 @@ export function buildDemoteFromStartingXi(
     return currentXiIds;
   }
 
-  const slotPosition = buildPitchRows(formation).flatMap((row) => row.positions)[slotIndex];
+  const slotPosition = slotPositionsOf(formation, lineup)[slotIndex];
   const benchCandidates = availablePlayers.filter(
     (player) => !currentXiIds.includes(player.id) && player.id !== playerId,
   );
@@ -829,46 +873,6 @@ export function buildDemoteFromStartingXi(
   const nextXiIds = [...currentXiIds];
   nextXiIds[slotIndex] = replacement.id;
   return nextXiIds;
-}
-
-export function applyLineupDrop(
-  currentXiIds: string[],
-  dragState: DragState,
-  slotIndex: number,
-): string[] {
-  const nextXiIds = [...currentXiIds];
-
-  if (slotIndex < 0 || slotIndex >= nextXiIds.length) {
-    return nextXiIds;
-  }
-
-  if (dragState.from === "xi") {
-    const fromIndex = dragState.slotIndex ?? nextXiIds.indexOf(dragState.playerId);
-    if (fromIndex < 0 || fromIndex === slotIndex) {
-      return nextXiIds;
-    }
-    [nextXiIds[fromIndex], nextXiIds[slotIndex]] = [nextXiIds[slotIndex], nextXiIds[fromIndex]];
-    return nextXiIds;
-  }
-
-  const existingIndex = nextXiIds.indexOf(dragState.playerId);
-  if (existingIndex === slotIndex) {
-    return nextXiIds;
-  }
-  if (existingIndex >= 0) {
-    nextXiIds.splice(existingIndex, 1);
-    if (existingIndex < slotIndex) {
-      slotIndex -= 1;
-    }
-    nextXiIds.splice(slotIndex, 0, dragState.playerId);
-    return nextXiIds.slice(0, currentXiIds.length);
-  }
-  if (slotIndex >= nextXiIds.length) {
-    nextXiIds.push(dragState.playerId);
-  } else {
-    nextXiIds[slotIndex] = dragState.playerId;
-  }
-  return nextXiIds.slice(0, currentXiIds.length);
 }
 
 export function applyLineupSwap(

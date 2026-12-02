@@ -93,6 +93,14 @@ jobs:
         # If you don't have `beforeBuildCommand` configured you may want to build your frontend here too.
         run: npm ci
 
+      # #1487: the build date bug reports and crash records carry. A stable release's version is
+      # its bare semver, so the date only says when this platform was built. Placed above the release
+      # recheck, which must stay the step right before tauri-action (check-stable-release.test.sh).
+      - name: Stamp the build date
+        id: build_stamp
+        shell: bash
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
       # Individual matrix-job retries reuse successful dependencies, so the early check alone
       # cannot protect their uploads after a previous run published the release.
       - name: Refuse a published stable version before upload
@@ -106,6 +114,9 @@ jobs:
           # Bakes the channel into the bundled frontend; the in-app version then
           # reads "v0.4.0" with no channel suffix.
           OFM_CHANNEL: stable
+          # #1487: the binary's build identity (src-tauri/src/build_info.rs).
+          OFM_BUILD_COMMIT: ${{ github.sha }}
+          OFM_BUILD_DATE: ${{ steps.build_stamp.outputs.date }}
           # Apple code-signing certificate (.p12 as base64) and identity.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}

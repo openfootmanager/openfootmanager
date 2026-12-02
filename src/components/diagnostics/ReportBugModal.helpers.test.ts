@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { formatAppVersion } from "../../lib/appVersion";
 import type { GameStateData } from "../../store/types";
 import {
   EMPTY_DRAFT,
   composeReportText,
   describeCareer,
+  describeBuild,
   describeBundle,
   describeContext,
   describeMachine,
@@ -85,6 +87,10 @@ describe("describeMachine", () => {
     has_active_save: false,
     log_files: [],
     save_bytes: null,
+    channel: "nightly",
+    commit: "abc1234",
+    build_date: "20261130",
+    display_version: "0.3.0-nightly.20261130+abc1234",
   };
 
   it("names the platform and the webview", () => {
@@ -289,5 +295,69 @@ describe("minutesToWait", () => {
     expect(minutesToWait(60)).toBe(1);
     expect(minutesToWait(61)).toBe(2);
     expect(minutesToWait(3600)).toBe(60);
+  });
+});
+
+describe("describeBuild", () => {
+  const base = {
+    app_version: "0.3.0",
+    os: "linux",
+    arch: "x86_64",
+    webview_version: "2.50.1",
+    log_directory: "",
+    crash_on_previous_run: false,
+    has_active_save: false,
+    log_files: [],
+    save_bytes: null,
+    channel: "nightly",
+    commit: "abc1234",
+    build_date: "20261130",
+    display_version: "0.3.0-nightly.20261130+abc1234",
+  };
+
+  /**
+   * Given the diagnostics of a nightly build,
+   * when the build is described for the preview,
+   * then it is the display version the report carries, commit and date included.
+   */
+  it("names a nightly by its display version", () => {
+    expect(describeBuild(base)).toBe("v0.3.0-nightly.20261130+abc1234");
+  });
+
+  /**
+   * Given a stable release, whose display version is its bare semver,
+   * when the build is described,
+   * then the commit follows it, since the version alone does not say which build.
+   */
+  it("adds the commit to a stable release's bare version", () => {
+    expect(
+      describeBuild({ ...base, channel: "stable", display_version: "0.4.0", build_date: null }),
+    ).toBe("v0.4.0 · abc1234");
+  });
+
+  /**
+   * Given a local build with no commit,
+   * when the build is described,
+   * then it is the display version alone.
+   */
+  it("names a local build with no commit by its display version alone", () => {
+    expect(
+      describeBuild({
+        ...base,
+        channel: "dev",
+        commit: null,
+        build_date: null,
+        display_version: "0.3.0-dev",
+      }),
+    ).toBe("v0.3.0-dev");
+  });
+
+  /**
+   * Given a backend that has not answered yet,
+   * when the build is described,
+   * then it is the frontend's own label.
+   */
+  it("falls back to the frontend's label before the backend answers", () => {
+    expect(describeBuild(null)).toBe(formatAppVersion());
   });
 });

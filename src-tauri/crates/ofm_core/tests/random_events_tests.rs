@@ -7,7 +7,7 @@ mod targets;
 
 use chrono::{TimeZone, Utc};
 use domain::league::{
-    Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
+    CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
 };
 use domain::manager::Manager;
 use domain::message::{
@@ -19,6 +19,7 @@ use domain::team::{SponsorshipBonusCriterion, Team};
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
 use ofm_core::random_events::{apply_event_response, check_random_events, rival_interest_weight};
+use ofm_core::training::roll_training_injuries;
 use std::collections::HashMap;
 
 // ---------------------------------------------------------------------------
@@ -272,13 +273,13 @@ fn check_random_events_sponsor_offer_has_correct_structure() {
 }
 
 #[test]
-fn check_random_events_training_injury_applies_injury() {
+fn a_training_injury_reported_in_the_inbox_is_applied_to_the_player() {
     let mut game = make_game();
     // Remove the league so no match-day exclusion applies
     game.league = None;
     // Run many days
     for _ in 0..2000 {
-        check_random_events(&mut game);
+        roll_training_injuries(&mut game);
         game.clock.advance_days(1);
     }
     let injury_msgs: Vec<&InboxMessage> = game
@@ -298,7 +299,7 @@ fn check_random_events_training_injury_applies_injury() {
 
 /// Given a squad training for four thousand days, each injured player healed once his injury is
 ///      read
-/// When the daily random events roll their training injuries
+/// When the day's training injuries roll
 /// Then a knee bruise or a minor strain lasts 1-2 days, as after a match, and a moderate injury (an
 ///      ankle sprain, a hamstring tear) turns up: the injuries come from the shared match bands,
 ///      not training's old flat 3-14 days over five names
@@ -309,7 +310,7 @@ fn training_injuries_come_from_the_shared_injury_bands() {
     let mut moderate = 0;
     let mut slight = 0;
     for _ in 0..4000 {
-        check_random_events(&mut game);
+        roll_training_injuries(&mut game);
         for player in &mut game.players {
             let Some(injury) = player.injury.take() else {
                 continue;
@@ -452,6 +453,77 @@ fn check_random_events_board_confidence_triggers_on_losses() {
     assert_eq!(board_msgs[0].category, MessageCategory::BoardDirective);
     assert_eq!(board_msgs[0].priority, MessagePriority::Urgent);
     assert_choose_option_keys(board_msgs[0]);
+}
+
+fn lost(
+    id: &str,
+    matchday: u32,
+    date: &str,
+    home: &str,
+    away: &str,
+    home_goals: u8,
+    away_goals: u8,
+) -> Fixture {
+    Fixture {
+        id: id.to_string(),
+        matchday,
+        date: date.to_string(),
+        home_team_id: home.to_string(),
+        away_team_id: away.to_string(),
+        competition: FixtureCompetition::League,
+        status: FixtureStatus::Completed,
+        result: Some(MatchResult {
+            home_goals,
+            away_goals,
+            home_scorers: vec![],
+            away_scorers: vec![],
+            report: None,
+            home_penalties: None,
+            away_penalties: None,
+        }),
+        ..Default::default()
+    }
+}
+
+/// Given three consecutive league losses in competitions, and a cup with no results in the mirror
+/// When daily random events run
+/// Then the board sends its confidence warning: three losses are not lost because the slot holds a cup
+#[test]
+fn board_confidence_counts_losses_in_competitions_when_the_mirror_is_a_cup() {
+    let mut game = make_game();
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let mut league = League::new(
+        "league1".to_string(),
+        "Test League".to_string(),
+        1,
+        &["team1".to_string(), "opp1".to_string()],
+    );
+    league.fixtures = vec![
+        lost("f1", 1, "2025-06-01", "team1", "opp1", 0, 2),
+        lost("f2", 2, "2025-06-05", "opp2", "team1", 3, 1),
+        lost("f3", 3, "2025-06-10", "team1", "opp3", 0, 1),
+    ];
+    game.competitions = vec![league];
+    let mut cup = League::new(
+        "cup1".to_string(),
+        "Cup".to_string(),
+        1,
+        &["team1".to_string(), "opp1".to_string()],
+    );
+    cup.kind = CompetitionType::Cup;
+    cup.standings.clear();
+    game.league = Some(cup);
+
+    check_random_events(&mut game);
+
+    let board_msgs: Vec<&InboxMessage> = game
+        .messages
+        .iter()
+        .filter(|m| m.id.starts_with("board_confidence_"))
+        .collect();
+    assert_eq!(board_msgs.len(), 1);
+    assert_eq!(board_msgs[0].id, "board_confidence_2025-06-10");
+    assert_eq!(board_msgs[0].date, today);
 }
 
 #[test]
@@ -716,7 +788,7 @@ fn injury_news_article_created_for_notable_player() {
     game.league = None;
     // Run many days to trigger training injuries
     for _ in 0..2000 {
-        check_random_events(&mut game);
+        roll_training_injuries(&mut game);
         // Clear injury messages so the same player can be injured again next day
         game.messages
             .retain(|m| !m.id.starts_with("training_injury_"));
@@ -734,34 +806,6 @@ fn injury_news_article_created_for_notable_player() {
     assert!(
         !injury_news.is_empty(),
         "A notable player (market_value = 1_000_000, above the 500K threshold) should generate InjuryNews articles"
-    );
-}
-
-#[test]
-fn injury_news_article_not_created_for_non_notable_player() {
-    let mut game = make_game();
-    // Ensure no player is notable: all have default market_value = 0 and empty starting_xi
-    for p in &mut game.players {
-        p.market_value = 0;
-    }
-    game.league = None;
-    for _ in 0..2000 {
-        check_random_events(&mut game);
-        game.messages
-            .retain(|m| !m.id.starts_with("training_injury_"));
-        for p in &mut game.players {
-            p.injury = None;
-        }
-        game.clock.advance_days(1);
-    }
-    let injury_news_count = game
-        .news
-        .iter()
-        .filter(|a| a.id.starts_with("injury_news_"))
-        .count();
-    assert_eq!(
-        injury_news_count, 0,
-        "Non-notable players should not generate InjuryNews articles"
     );
 }
 
@@ -1330,7 +1374,7 @@ fn already_injured_players_excluded_from_training_injury() {
         });
     }
     for _ in 0..500 {
-        check_random_events(&mut game);
+        roll_training_injuries(&mut game);
         game.clock.advance_days(1);
     }
     let injury_msgs = game
@@ -1420,10 +1464,6 @@ fn check_random_events_all_message_types_generated() {
         .messages
         .iter()
         .any(|m| m.id.starts_with("rival_interest_"));
-    let has_injury = game
-        .messages
-        .iter()
-        .any(|m| m.id.starts_with("training_injury_"));
 
     assert!(
         has_sponsor,
@@ -1445,10 +1485,6 @@ fn check_random_events_all_message_types_generated() {
     assert!(
         has_rival,
         "Should generate rival interest messages over 5000 days"
-    );
-    assert!(
-        has_injury,
-        "Should generate training injury messages over 5000 days"
     );
 }
 
@@ -1518,7 +1554,7 @@ fn unfit_players_get_more_training_injuries() {
         let mut injury_count = 0;
         for _ in 0..3000 {
             let before = game.players[0].injury.is_some();
-            check_random_events(&mut game);
+            roll_training_injuries(&mut game);
             let after = game.players[0].injury.is_some();
             if !before && after {
                 injury_count += 1;

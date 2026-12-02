@@ -6,6 +6,7 @@ import type { TransferNegotiationResponseData } from "../../services/transfersSe
 import TransferCounterOfferModal from "./TransferCounterOfferModal";
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
       if (key === "transfers.counterOffer") return "Counter Offer";
@@ -228,7 +229,7 @@ describe("TransferCounterOfferModal", () => {
       <TransferCounterOfferModal
         counterTarget={createCounterTarget()}
         teams={[createTeam(), createTeam({ id: "team-2", name: "Buyer FC" })]}
-        counterAmount="1400000"
+        counterAmount="1500000"
         onCounterAmountChange={onCounterAmountChange}
         counterFeedback={null}
         activeCounterOffer={null}

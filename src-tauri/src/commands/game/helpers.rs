@@ -41,7 +41,7 @@ fn encode_error_param(value: &str) -> String {
         .collect()
 }
 
-pub(super) fn map_save_manager_lock_error<T>(
+pub(crate) fn map_save_manager_lock_error<T>(
     result: std::sync::LockResult<T>,
 ) -> Result<T, String> {
     result.map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())
