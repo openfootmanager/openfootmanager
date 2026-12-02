@@ -722,7 +722,7 @@ pub fn generate_world(
 /// stable `id` when set (world packages); otherwise one drawn from `rng`.
 #[cfg(test)]
 fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
-    build_team_with_identity(tdef, None, None, rng)
+    build_team_with_identity(tdef, None, rng)
 }
 
 /// [`build_team`] with the identity a package's id-less club is given: a stable
@@ -730,13 +730,12 @@ fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
 /// projection rank it the same way (#1312).
 fn build_team_with_identity(
     tdef: &TeamDef,
-    anonymous_id: Option<&str>,
-    anonymous_reputation: Option<u32>,
+    anonymous: Option<&AnonymousClub>,
     rng: &mut impl rand::Rng,
 ) -> domain::team::Team {
     let team_id = if tdef.id.is_empty() {
-        anonymous_id
-            .map(str::to_string)
+        anonymous
+            .map(|club| club.id.clone())
             .unwrap_or_else(|| generation::seeded_id(rng))
     } else {
         tdef.id.clone()
@@ -793,7 +792,8 @@ fn build_team_with_identity(
         rep_range[0].max(rep_range[1]),
     );
     team.finance = rng.random_range(fin_lo..=fin_hi);
-    team.reputation = anonymous_reputation.unwrap_or_else(|| rng.random_range(rep_lo..=rep_hi));
+    team.reputation =
+        anonymous.map_or_else(|| rng.random_range(rep_lo..=rep_hi), |club| club.reputation);
     team.wage_budget = (team.finance as f64 * 0.06) as i64;
     team.transfer_budget = (team.finance as f64 * 0.15) as i64;
     team.founded_year = tdef.founded_year.unwrap_or(rng.random_range(1880..1960));
@@ -825,6 +825,21 @@ fn reputation_scale_of(defs: &[TeamDef]) -> ReputationScale {
     }))
 }
 
+/// The identity an id-less package club is given: a stable placeholder id and the midpoint of its
+/// reputation range. `None` for a club whose author supplied an id.
+struct AnonymousClub {
+    id: String,
+    reputation: u32,
+}
+
+/// One package club as the builder needs it: the author's definition, the players authored for it,
+/// and the placeholder identity an id-less club is given.
+struct PackageClubInput<'a> {
+    def: &'a TeamDef,
+    authored: &'a [&'a package::PlayerDef],
+    anonymous: Option<AnonymousClub>,
+}
+
 /// Build a club with a full generated squad (22 players) and staff, normalised
 /// to a sensible opening wage budget. Shared by the random world and world
 /// packages.
@@ -843,27 +858,20 @@ fn build_club(
         opening_year,
         names_def,
         None,
-        None,
         rng,
     )
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the package identity is two optional fields beside the existing builder arguments; \
-              bundling them would only move the assembly to the one package call site; owner=#1477"
-)]
 fn build_club_with_identity(
     tdef: &TeamDef,
     reputations: &ReputationScale,
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
-    anonymous_id: Option<&str>,
-    anonymous_reputation: Option<u32>,
+    anonymous: Option<&AnonymousClub>,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let mut team = build_team_with_identity(tdef, anonymous_id, anonymous_reputation, rng);
+    let mut team = build_team_with_identity(tdef, anonymous, rng);
     let team_id = team.id.clone();
 
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
@@ -1052,30 +1060,23 @@ fn trim_backfill_players(
 /// squad balance is kept), appending if the position is already full. Generated
 /// players left over are then trimmed back by [`trim_backfill_players`] — the
 /// generated squad is a backfill, not a floor to pad the authored squad on top of.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the package identity is two optional fields beside the existing builder arguments; \
-              bundling them would only move the assembly to the one package call site; owner=#1477"
-)]
 fn build_package_club(
-    tdef: &TeamDef,
+    input: &PackageClubInput<'_>,
     reputations: &ReputationScale,
-    authored: &[&package::PlayerDef],
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
-    anonymous_id: Option<&str>,
-    anonymous_reputation: Option<u32>,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
+    let tdef = input.def;
+    let authored = input.authored;
     let (mut team, mut players, staff) = build_club_with_identity(
         tdef,
         reputations,
         country_codes,
         opening_year,
         names_def,
-        anonymous_id,
-        anonymous_reputation,
+        input.anonymous.as_ref(),
         rng,
     );
     if authored.is_empty() {
@@ -1458,19 +1459,19 @@ pub fn build_world_data_from_package_with_rng(
     let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
     let reputations = reputation_scale_of(&package.teams);
     for (index, tdef) in package.teams.iter().enumerate() {
-        let (anonymous_id, anonymous_reputation) = if tdef.id.is_empty() {
+        let anonymous = if tdef.id.is_empty() {
             let [min, max] = tdef
                 .reputation_range
                 .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
-            (
-                Some(anonymous_club_id(&authored_ids, index)),
-                Some(min.midpoint(max)),
-            )
+            Some(AnonymousClub {
+                id: anonymous_club_id(&authored_ids, index),
+                reputation: min.midpoint(max),
+            })
         } else {
-            (None, None)
+            None
         };
-        if let Some(id) = &anonymous_id {
-            anonymous_club_ids.insert(id.clone());
+        if let Some(club) = &anonymous {
+            anonymous_club_ids.insert(club.id.clone());
         }
         let authored = authored_by_club
             .get(tdef.id.as_str())
@@ -1481,14 +1482,15 @@ pub fn build_world_data_from_package_with_rng(
             .map(Vec::as_slice)
             .unwrap_or(NO_AUTHORED_STAFF);
         let (mut team, team_players, mut team_staff) = build_package_club(
-            tdef,
+            &PackageClubInput {
+                def: tdef,
+                authored,
+                anonymous,
+            },
             &reputations,
-            authored,
             &country_codes,
             opening_year,
             &names_def,
-            anonymous_id.as_deref(),
-            anonymous_reputation,
             &mut *rng,
         );
         // Replace auto-generated staff with authored versions, consuming each slot
@@ -1996,14 +1998,15 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(42);
         let refs: Vec<&package::PlayerDef> = authored.iter().collect();
         let (_team, players, _staff) = build_package_club(
-            &tdef,
+            &PackageClubInput {
+                def: &tdef,
+                authored: &refs,
+                anonymous: None,
+            },
             &reputation_scale_of(std::slice::from_ref(&tdef)),
-            &refs,
             country_codes,
             opening_year,
             &names_def,
-            None,
-            None,
             &mut rng,
         );
         players
