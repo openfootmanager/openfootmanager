@@ -198,7 +198,9 @@ export default function TacticsTab({
           state={lineupState}
           playerRoles={effectiveRoles}
           onRoleChange={changePlayerRole}
-          onSlotPositionChange={handleSlotPositionChange}
+          onSlotPositionChange={(slotIndex, position) =>
+            void runAfterApplies(() => handleSlotPositionChange(slotIndex, position))
+          }
           onSelectPlayer={onSelectPlayer}
         />
       </TacticsWorkbench>
