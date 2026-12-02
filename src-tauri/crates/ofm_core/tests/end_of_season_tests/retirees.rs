@@ -277,7 +277,8 @@ fn manager_pool_is_topped_up_to_floor_after_season() {
     );
 }
 
-/// Given a completed season and one scout already on the market
+/// Given a completed season whose every club already has a scout, and one scout on the market
+///       (a club without one would hire him at the season's end: `ai_staff_hiring`)
 /// When the season end runs
 /// Then the market's scouts are the same people before and after, except for retired players it
 ///      turned into scouts: the scout stays (it is not wiped) and no floor of scouts is added (the
@@ -301,6 +302,23 @@ fn the_season_end_leaves_the_markets_scouts_and_brings_in_none_of_its_own() {
     );
     scout.nationality = "ENG".to_string();
     game.staff.push(scout);
+    for team in game.teams.clone() {
+        let mut clubs_scout = domain::staff::Staff::new(
+            format!("club-scout-{}", team.id),
+            "Club".to_string(),
+            "Scout".to_string(),
+            "1980-01-01".to_string(),
+            domain::staff::StaffRole::Scout,
+            domain::staff::StaffAttributes {
+                coaching: 30,
+                judging_ability: 60,
+                judging_potential: 60,
+                physiotherapy: 20,
+            },
+        );
+        clubs_scout.team_id = Some(team.id);
+        game.staff.push(clubs_scout);
+    }
     let market_scouts = |game: &Game| -> Vec<String> {
         let mut ids: Vec<String> = game
             .staff

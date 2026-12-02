@@ -257,10 +257,10 @@ mod tests {
         assert_eq!(holder_of(&game, "s-tier"), None);
     }
 
-    /// Given the best club "top" and "low" both without a coach, and one S-tier coach (95) and one
-    ///       B-tier coach (76) on the market
+    /// Given the best club "top" and "low" both without a coach, and ONE B-tier coach on the market
+    ///       that either may sign
     /// When every AI club reviews its staff
-    /// Then "top" takes the S-tier coach and "low" the B-tier one, and nobody is hired twice.
+    /// Then "top" has him and "low" none: the better club picks first, and he is hired once.
     #[test]
     fn the_better_club_picks_first_and_a_candidate_is_hired_once() {
         let mut staff = full_staff("user");
@@ -271,14 +271,19 @@ mod tests {
                     .filter(|member| member.role != StaffRole::Coach),
             );
         }
-        staff.push(member("s-tier", StaffRole::Coach, 95, 100, None));
-        staff.push(member("b-tier", StaffRole::Coach, 76, 100, None));
+        staff.push(member("only", StaffRole::Coach, 76, 100, None));
         let mut game = game_of(staff);
 
         hire_for_every_ai_club(&mut game);
 
-        assert_eq!(holder_of(&game, "s-tier"), Some("top"));
-        assert_eq!(holder_of(&game, "b-tier"), Some("low"));
+        assert_eq!(holder_of(&game, "only"), Some("top"));
+        assert!(
+            !game
+                .staff
+                .iter()
+                .any(|staff| staff.role == StaffRole::Coach
+                    && staff.team_id.as_deref() == Some("low"))
+        );
     }
 
     /// Given "low" without a coach, a wage budget its bill already fills, and one coach asking for
@@ -452,7 +457,7 @@ mod tests {
             if weekday == own_day {
                 break;
             }
-            game.clock.current_date = game.clock.current_date + chrono::Duration::days(1);
+            game.clock.current_date += chrono::Duration::days(1);
         }
 
         crate::turn::process_day(&mut game);
