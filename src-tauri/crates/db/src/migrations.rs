@@ -1,4 +1,4 @@
-use rusqlite_migration::{M, Migrations};
+use rusqlite_migration::{Migrations, M};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -15,7 +15,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 68;
+const EXPECTED_MIGRATION_COUNT: usize = 69;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -209,6 +209,11 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v068_team_slot_positions.sql",
         include_str!("sql/v068_team_slot_positions.sql"),
+    ),
+    // V69: Journal length at season end, so same-day post-rollover settlements count
+    (
+        "v069_rollover_journal_len.sql",
+        include_str!("sql/v069_rollover_journal_len.sql"),
     ),
 ];
 
@@ -646,10 +651,9 @@ mod tests {
                 .pragma_query_value(None, "user_version", |row| row.get(0))
                 .unwrap();
             assert_eq!(version, 47);
-            assert!(
-                conn.prepare("SELECT calendar_json FROM competitions")
-                    .is_err()
-            );
+            assert!(conn
+                .prepare("SELECT calendar_json FROM competitions")
+                .is_err());
 
             for _ in 0..2 {
                 all_migrations().to_latest(&mut conn).unwrap();
@@ -699,10 +703,9 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(
-            conn.prepare("SELECT potential_low FROM scouted_players")
-                .is_err()
-        );
+        assert!(conn
+            .prepare("SELECT potential_low FROM scouted_players")
+            .is_err());
 
         for _ in 0..2 {
             all_migrations().to_latest(&mut conn).unwrap();
@@ -758,6 +761,43 @@ mod tests {
         }
     }
 
+    /// Given a v068 save with a career row
+    /// When the save is migrated to v069 twice
+    /// Then the journal cursor is absent and the existing row is preserved.
+    #[test]
+    fn rollover_journal_len_v069_upgrades_a_v068_save_with_no_cursor_yet() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(68)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(conn
+            .prepare("SELECT last_season_rollover_journal_len FROM game_meta")
+            .is_err());
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, Option<u32>) = conn
+                .query_row(
+                    "SELECT save_name, last_season_rollover_journal_len FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v069 must add the column to a real v068 save");
+            assert_eq!(row, ("Old career".to_string(), None));
+        }
+    }
+
     /// Given a real v060 save, written before the season rollover date was kept
     /// When it is migrated, twice
     /// Then its game_meta row reads "no rollover recorded" (NULL), so no scout report in it is
@@ -779,10 +819,9 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(
-            conn.prepare("SELECT last_season_rollover_on FROM game_meta")
-                .is_err()
-        );
+        assert!(conn
+            .prepare("SELECT last_season_rollover_on FROM game_meta")
+            .is_err());
 
         for _ in 0..2 {
             all_migrations().to_latest(&mut conn).unwrap();
@@ -818,10 +857,9 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(
-            conn.prepare("SELECT legacy_tactics_imported FROM game_meta")
-                .is_err()
-        );
+        assert!(conn
+            .prepare("SELECT legacy_tactics_imported FROM game_meta")
+            .is_err());
 
         for _ in 0..2 {
             all_migrations().to_latest(&mut conn).unwrap();
@@ -857,10 +895,9 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(
-            conn.prepare("SELECT gate_settled_from FROM game_meta")
-                .is_err()
-        );
+        assert!(conn
+            .prepare("SELECT gate_settled_from FROM game_meta")
+            .is_err());
 
         for _ in 0..2 {
             all_migrations().to_latest(&mut conn).unwrap();
@@ -889,10 +926,9 @@ mod tests {
         .to_latest(&mut conn)
         .unwrap();
         conn.execute("INSERT INTO competitions (id, name, season) VALUES ('ar-d1-apertura', 'Opening', 2033)", []).unwrap();
-        assert!(
-            conn.prepare("SELECT 1 FROM competition_edition_archive")
-                .is_err()
-        );
+        assert!(conn
+            .prepare("SELECT 1 FROM competition_edition_archive")
+            .is_err());
 
         for _ in 0..2 {
             all_migrations().to_latest(&mut conn).unwrap();
@@ -1185,6 +1221,7 @@ mod tests {
     ("v066_player_competition_stats.sql", 0x80ce31187d396eed),
     ("v067_player_season_stints.sql", 0xf1b727b06deb6941),
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
+    ("v069_rollover_journal_len.sql", 0xb151b056dacfe23d),
     ];
 
     /// Given the migrations already shipped

@@ -2,6 +2,8 @@
 mod advance_sequence;
 #[path = "end_of_season_tests/continental_qualification.rs"]
 mod continental_qualification;
+#[path = "end_of_season_tests/envelope_rollover.rs"]
+mod envelope_rollover;
 #[path = "end_of_season_tests/player_statistics.rs"]
 mod player_statistics;
 #[path = "end_of_season_tests/prizes_and_messages.rs"]
@@ -344,16 +346,12 @@ fn process_end_of_season_keeps_history_and_adds_future_national_windows() {
         .filter(|fixture| fixture.id != "old-friendly")
         .collect();
     assert_eq!(future.len(), 5);
-    assert!(
-        future
-            .iter()
-            .all(|fixture| fixture.status == FixtureStatus::Scheduled && fixture.result.is_none())
-    );
-    assert!(
-        future
-            .iter()
-            .all(|fixture| fixture.date.as_str() > "2027-06-01")
-    );
+    assert!(future
+        .iter()
+        .all(|fixture| fixture.status == FixtureStatus::Scheduled && fixture.result.is_none()));
+    assert!(future
+        .iter()
+        .all(|fixture| fixture.date.as_str() > "2027-06-01"));
 }
 
 #[test]
@@ -603,11 +601,10 @@ fn a_user_with_no_division_gets_no_season_preview() {
 
     process_end_of_season(&mut game);
 
-    assert!(
-        game.news
-            .iter()
-            .all(|article| article.category != domain::news::NewsCategory::SeasonPreview)
-    );
+    assert!(game
+        .news
+        .iter()
+        .all(|article| article.category != domain::news::NewsCategory::SeasonPreview));
 }
 
 /// The two-division world with the user's manager sacked from `last_club`: his stint there opened
@@ -725,11 +722,10 @@ fn no_schedule_notice_without_a_followed_division() {
     let mut game = never_employed();
     game.manager.career_stats.matches_managed = 12;
     process_end_of_season(&mut game);
-    assert!(
-        game.messages
-            .iter()
-            .all(|m| !m.id.starts_with("new_season_"))
-    );
+    assert!(game
+        .messages
+        .iter()
+        .all(|m| !m.id.starts_with("new_season_")));
 }
 
 /// Given an unemployed manager with an older career but no recorded club
@@ -759,11 +755,10 @@ fn a_manager_who_never_had_a_club_is_shown_no_league() {
 
     let summary = process_end_of_season(&mut game);
 
-    assert!(
-        game.news
-            .iter()
-            .all(|article| article.category != domain::news::NewsCategory::SeasonPreview)
-    );
+    assert!(game
+        .news
+        .iter()
+        .all(|article| article.category != domain::news::NewsCategory::SeasonPreview));
     assert_eq!(summary.league_name, "");
 }
 
@@ -786,11 +781,10 @@ fn a_manager_with_no_club_is_sent_no_season_review_and_no_ceremony() {
     }
     let mut game = never_employed();
     process_end_of_season(&mut game);
-    assert!(
-        game.news
-            .iter()
-            .all(|article| !article.id.starts_with("season_awards_"))
-    );
+    assert!(game
+        .news
+        .iter()
+        .all(|article| !article.id.starts_with("season_awards_")));
 }
 
 /// Given a sacked manager whose last club is in no league table, in a world with competitions, and
@@ -1329,12 +1323,10 @@ fn process_end_of_season_promotes_and_relegates_between_divisions() {
 
     // Fixtures regenerated for the new season (calendar year, not sequential).
     assert_eq!(new_div1.season, 2026);
-    assert!(
-        new_div1
-            .fixtures
-            .iter()
-            .any(|f| f.status == FixtureStatus::Scheduled)
-    );
+    assert!(new_div1
+        .fixtures
+        .iter()
+        .any(|f| f.status == FixtureStatus::Scheduled));
 }
 
 /// Every first division berths its top finishers into the same continental cup,

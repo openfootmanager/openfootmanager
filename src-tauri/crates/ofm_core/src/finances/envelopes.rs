@@ -54,6 +54,7 @@ pub fn projected_envelope_reallocation(
         .checked_mul(52)
         .ok_or_else(|| ERR_REALLOCATION_INVALID.to_string())?;
     let reserved = crate::transfers::committed_transfer_fees(game, club_id);
+    let spent = crate::transfers::settled_transfer_spend(game, club_id);
     let new_wage = team
         .wage_budget
         .checked_add(wage_delta_weekly)
@@ -65,7 +66,7 @@ pub fn projected_envelope_reallocation(
     if new_wage < 0 || new_transfer < 0 {
         return Err(ERR_REALLOCATION_INVALID.to_string());
     }
-    if new_transfer < reserved {
+    if new_transfer.saturating_sub(spent).saturating_sub(reserved) < 0 {
         return Err(ERR_REALLOCATION_RESERVATIONS.to_string());
     }
     Ok(EnvelopeReallocation {
@@ -116,8 +117,8 @@ pub fn envelope_reallocation_preview(
 /// `wage_limit * 52 + transfer_limit`. Does not post cash.
 ///
 /// A positive delta raises the weekly wage cap and cuts the transfer limit by
-/// 52× that amount. The new transfer limit must still cover agreed
-/// `PendingRegistration` fees.
+/// 52× that amount. The new transfer limit must still cover net settled spend
+/// plus agreed `PendingRegistration` fees.
 pub fn reallocate_board_envelopes(
     game: &mut Game,
     club_id: &str,
@@ -140,6 +141,7 @@ pub fn reallocate_board_envelopes(
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::finances::{post, CashKind};
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position, TransferOffer, TransferOfferStatus};
@@ -276,6 +278,46 @@ mod tests {
         assert_eq!(game.teams[0].wage_budget, wage);
         assert_eq!(game.teams[0].transfer_budget, transfer);
         assert_eq!(game.teams[0].finance, 5_000_000);
+    }
+
+    /// Given a 1,000,000 season limit with 800,000 already spent and a 200,000
+    /// agreed purchase reserved
+    /// When weekly wage permission is raised by one step
+    /// Then the move is refused: 948,000 still covers the reservation alone,
+    /// but not spend plus the reservation, so the agreed purchase could not register
+    #[test]
+    fn reallocation_rejects_a_cut_that_would_uncover_settled_spend_and_a_reservation() {
+        let mut game = make_game();
+        game.teams[0].transfer_budget = 1_000_000;
+        let today = game.clock.current_date.date_naive();
+        post(
+            &mut game,
+            "buyer",
+            -800_000,
+            CashKind::TransferFeeOut,
+            today,
+        )
+        .unwrap();
+        game.players
+            .push(listed_player(pending_registration("buyer", 200_000)));
+        let wage = game.teams[0].wage_budget;
+        let transfer = game.teams[0].transfer_budget;
+        let finance = game.teams[0].finance;
+
+        let preview = envelope_reallocation_preview(&game, "buyer", ENVELOPE_WAGE_STEP_WEEKLY);
+        let err =
+            reallocate_board_envelopes(&mut game, "buyer", ENVELOPE_WAGE_STEP_WEEKLY).unwrap_err();
+
+        assert!(!preview.allowed);
+        assert_eq!(
+            preview.block_reason.as_deref(),
+            Some(ERR_REALLOCATION_RESERVATIONS)
+        );
+        assert_eq!(preview.next_transfer_budget, 948_000);
+        assert_eq!(err, ERR_REALLOCATION_RESERVATIONS);
+        assert_eq!(game.teams[0].wage_budget, wage);
+        assert_eq!(game.teams[0].transfer_budget, transfer);
+        assert_eq!(game.teams[0].finance, finance);
     }
 
     /// Given a live talk that is not yet agreed, when envelopes are moved, then
