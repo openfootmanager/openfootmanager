@@ -112,6 +112,10 @@ pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Resul
 fn redact(player: &mut Player) {
     player.potential = 0;
     player.traits.retain(|tag| *tag != PlayerTrait::Wonderkid);
+    // Each season's record of it too (`CareerEntry::potential`).
+    for season in &mut player.career {
+        season.potential = None;
+    }
 }
 
 /// `player` as a reader may receive him: everything but his potential, which reads 0, and the
@@ -138,6 +142,18 @@ pub(crate) fn players_for_reader<S: Serializer>(
         seq.serialize_element(&ReaderPlayer::of(player, &view.knowledge(player)))?;
     }
     seq.end()
+}
+
+/// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club
+/// knows the player's rating now (`player_knowledge::knows_rating`). A stranger's old ratings
+/// would otherwise give his rating away.
+fn career_as_the_club_may_see_it(mut career: Vec<CareerEntry>, knows: bool) -> Vec<CareerEntry> {
+    if !knows {
+        for season in &mut career {
+            season.ovr = None;
+        }
+    }
+    career
 }
 
 /// A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
@@ -265,7 +281,7 @@ impl ReaderPlayer {
             market_value,
             stats,
             league_stats_by_competition,
-            career,
+            career: career_as_the_club_may_see_it(career, knows),
             movement_history,
             training_focus,
             transfer_listed,
@@ -385,6 +401,14 @@ mod tests {
         player.ovr = potential - 20;
         // The game's own tag, read from his true potential: no reader may receive it either.
         player.traits = vec![PlayerTrait::Wonderkid];
+        // A recorded season, its potential the game's record: no reader receives that either.
+        player.career = vec![domain::player::CareerEntry {
+            season: 2025,
+            // A rating of his own, as the rows beside his are: nonzero and different for each.
+            ovr: Some(potential - 30),
+            potential: Some(potential),
+            ..Default::default()
+        }];
         player
     }
 
@@ -447,6 +471,19 @@ mod tests {
             !value.to_string().contains("\"Wonderkid\""),
             "a reader's copy carries no Wonderkid tag"
         );
+        let seasons: Vec<&serde_json::Value> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| &player["career"][0])
+            .collect();
+        assert!(
+            seasons
+                .iter()
+                .all(|season| season.get("potential").is_none()),
+            "no season's record carries his potential: {seasons:?}"
+        );
+        assert_eq!(seasons[0]["ovr"], 58, "his season's rating does");
         assert_eq!(value["scouted_players"][0]["potential"]["low"], 75);
     }
 
@@ -619,6 +656,40 @@ mod tests {
         );
     }
 
+    /// Given the manager's own player, a rival in his division and one in another, each with a
+    ///       season's rating on record (58, 52 and 49)
+    /// When the game is serialized for the club
+    /// Then the own player's and the division rival's seasons keep their ratings, and the other
+    ///      division's player's has none: an old rating would tell his rating now
+    #[test]
+    fn a_strangers_old_season_ratings_are_not_sent_and_the_clubs_players_are() {
+        let mut game = world();
+        game.competitions = vec![
+            domain::league::League::new(
+                "division-one".to_string(),
+                "division-one".to_string(),
+                2026,
+                &["mine".to_string(), "rival".to_string()],
+            ),
+            domain::league::League::new(
+                "division-two".to_string(),
+                "division-two".to_string(),
+                2026,
+                &["faraway".to_string(), "other".to_string()],
+            ),
+        ];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let seasons: Vec<Option<u64>> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| player["career"][0]["ovr"].as_u64())
+            .collect();
+        assert_eq!(seasons, vec![Some(58), Some(52), None]);
+    }
+
     /// Given a player the club knows as a division rival, and the same player unknown
     /// When each is made a reader's player
     /// Then the known one carries his rating and attributes, the unknown one neither
@@ -724,8 +795,9 @@ mod tests {
 
     /// Given the same world
     /// When it is written as the truthful form and as a reader's copy
-    /// Then the two differ only in the potentials, the Wonderkid tags, and the ratings and
-    ///      attributes the club does not know, which the truthful form gives as they are
+    /// Then the two differ only in the potentials (his own and each season's), the Wonderkid
+    ///      tags, and the ratings and attributes the club does not know, which the truthful form
+    ///      gives as they are
     #[test]
     fn the_truthful_form_differs_from_a_readers_only_in_potential() {
         let game = world();
@@ -739,7 +811,8 @@ mod tests {
             .map(|(_, potential)| potential)
             .collect();
         truths.sort_unstable();
-        assert_eq!(truths, vec![79, 82, 88, 91]);
+        // Each player's potential and his recorded season's.
+        assert_eq!(truths, vec![79, 79, 82, 82, 88, 88, 91, 91]);
         for (index, player) in game.players.iter().enumerate() {
             redacted["players"][index]["potential"] = player.potential.into();
             // What the club cannot know of a rival or a scouted player, which the truth holds.
@@ -749,10 +822,15 @@ mod tests {
         }
         redacted["messages"][0]["context"]["youth_prospects"][0]["potential"] = 91.into();
         let true_tags = serde_json::json!(["Wonderkid"]);
-        for index in 0..game.players.len() {
+        for (index, player) in game.players.iter().enumerate() {
             redacted["players"][index]["traits"] = true_tags.clone();
+            redacted["players"][index]["career"] = serde_json::to_value(&player.career).unwrap();
         }
         redacted["messages"][0]["context"]["youth_prospects"][0]["traits"] = true_tags;
+        redacted["messages"][0]["context"]["youth_prospects"][0]["career"] = serde_json::to_value(
+            &game.messages[0].context.youth_prospects.as_ref().unwrap()[0].career,
+        )
+        .unwrap();
         assert_eq!(redacted, truthful);
     }
 }
