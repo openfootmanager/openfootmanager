@@ -51,6 +51,9 @@ const USER_VERSION_OFFSET: usize = 60;
 /// The schema cookie, at this offset, changes whenever a table is created: zero for a file
 /// with no tables.
 const SCHEMA_COOKIE_OFFSET: usize = 40;
+/// The file change counter, at this offset, moves with every write SQLite commits to the file in
+/// rollback-journal mode, whatever the write does to its length or modification time.
+const CHANGE_COUNTER_OFFSET: usize = 24;
 const SQLITE_HEADER_LEN: usize = 100;
 
 /// One save in the source folder, described from the source's index (or its file name).
@@ -155,6 +158,9 @@ fn sort_into(
         Ok(Some(header)) if header.user_version > MIGRATION_COUNT as i64 => {
             plan.newer.push(save);
         }
+        // Could not be read just now (access denied, say): a later attempt may read it, so it is
+        // not refused for good, and does not close the first-launch offer.
+        Err(_) => plan.unreadable.push(refuse(save, COPY_FAILED_ERROR)),
         _ => plan.unreadable.push(refuse(save, UNREADABLE_ERROR)),
     }
 }
@@ -326,11 +332,13 @@ fn stamp(path: &Path) -> FileStamp {
     Some((metadata.len(), metadata.modified().ok()?))
 }
 
-/// The source save as it stood before a copy: the file, its rollback journal, and whether a
-/// write-ahead log sat beside it.
+/// The source save as it stood before a copy: the file, SQLite's change counter in it, its
+/// rollback journal, and whether a write-ahead log sat beside it. Length and modification time
+/// alone miss a write in place within one tick of the file system's clock; the counter does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Fingerprint {
     save: FileStamp,
+    change_counter: Option<u32>,
     journal: FileStamp,
     has_wal: bool,
 }
@@ -338,9 +346,19 @@ struct Fingerprint {
 fn fingerprint(path: &Path) -> Fingerprint {
     Fingerprint {
         save: stamp(path),
+        change_counter: change_counter_of(path),
         journal: stamp(&sidecar(path, "-journal")),
         has_wal: sidecar(path, "-wal").exists(),
     }
+}
+
+/// SQLite's file change counter, read from the header bytes; `None` when they cannot be read.
+fn change_counter_of(path: &Path) -> Option<u32> {
+    let mut header = [0u8; CHANGE_COUNTER_OFFSET + 4];
+    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
+    let mut counter = [0u8; 4];
+    counter.copy_from_slice(&header[CHANGE_COUNTER_OFFSET..]);
+    Some(u32::from_be_bytes(counter))
 }
 
 /// Whether the source stayed still while it was copied: the save and its journal are what they
