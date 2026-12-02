@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerData } from "../../store/types";
+import type { GamePlayerData } from "../../store/types";
 
 import { gameState, positionKeyAttributes, positionWeights } from "./fixture.generated";
 import { HARNESS_PROFILES } from "./harnessPage";
@@ -228,9 +228,9 @@ describe("the player profile's cases", () => {
   });
 
   /** The player as the profile page shows him: the world's player with the case's patch laid over. */
-  const shown = (variant: (typeof HARNESS_PROFILES)[number]): PlayerData => {
+  const shown = (variant: (typeof HARNESS_PROFILES)[number]): GamePlayerData => {
     const { playerId, playerPatch } = profileCase(variant);
-    return { ...(playerOf(playerId) as PlayerData), ...playerPatch };
+    return { ...(playerOf(playerId) as GamePlayerData), ...playerPatch };
   };
 
   /**

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { getTacticsLineup } from "../services/squadService";
-import type { GameStateData, PlayerData, TeamData } from "../store/gameStore";
+import type { GamePlayerData, GameStateData, TeamData } from "../store/gameStore";
 import type { TacticsLineup } from "../store/generated/TacticsLineup";
 import { createSharedLoader } from "./sharedLoader";
 
@@ -37,7 +37,7 @@ export function resetTacticsLineupCache(): void {
 export function tacticsLineupRevision(
   careerToken: number,
   team: TeamData | null,
-  players: PlayerData[],
+  players: GamePlayerData[],
   clockDate: string,
 ): string {
   if (!team) return "";

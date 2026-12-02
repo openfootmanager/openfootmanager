@@ -2,7 +2,7 @@ import { canonicalPosition, naturalPositionOf } from "../../lib/positions";
 import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
 
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, PlayerData } from "../../store/gameStore";
 import { getPlayerOvr } from "../../lib/helpers";
 import { isMatchDayEligible } from "../../lib/playerSquad";
 
@@ -132,7 +132,7 @@ export function getCurrentPosition(
   return xiActivePosition.get(player.id) || naturalPositionOf(player);
 }
 
-export function getPreferredPositions(player: PlayerData): string[] {
+export function getPreferredPositions(player: GamePlayerData): string[] {
   return [
     ...new Set(
       [naturalPositionOf(player), ...(player.alternate_positions || [])]
@@ -464,7 +464,7 @@ function gradedPosition(position: string): string {
  * the natural one is still a legacy bucket. This is the backend's `primary_position`, kept here
  * only while the screens grade a fit themselves (a copy to retire once they read the backend's).
  */
-function primaryPositionOf(player: PlayerData): string {
+function primaryPositionOf(player: GamePlayerData): string {
   const natural = canonicalPosition(player.natural_position || "");
   const naturalIsBucket = natural === "" || LEGACY_BUCKETS.has(natural);
   return gradedPosition(naturalIsBucket ? player.position : natural);
@@ -488,7 +488,7 @@ const FLANK_PARTNERS: ReadonlySet<string> = new Set([
  * says no.
  */
 export function isPlayerOutOfPosition(
-  player: PlayerData,
+  player: GamePlayerData,
   currentPos: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
@@ -511,7 +511,7 @@ export function isPlayerOutOfPosition(
 }
 
 export function isPlayerExactForSlot(
-  player: PlayerData,
+  player: GamePlayerData,
   currentPos: string,
   familiarity?: FamiliarityTable,
 ): boolean {

@@ -2,7 +2,7 @@ import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { History } from "lucide-react";
 import type { MouseEventHandler } from "react";
-import type { LoanOfferData, PlayerData, TransferOfferData } from "../../store/gameStore";
+import type { GamePlayerData, LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import { Badge, CountryFlag, PlayerAvatar } from "../ui";
 import ContextMenu from "../ContextMenu";
 import { getTeamName, calcAge, formatVal, formatWeeklyWage } from "../../lib/helpers";
@@ -42,7 +42,7 @@ type PlayerRowDetailsProps = {
     | "getDealEntryIcon"
     | "getDealEntryLabel"
   >;
-  player: PlayerData;
+  player: GamePlayerData;
   onContextMenu?: MouseEventHandler<HTMLTableRowElement>;
   age: number;
   /** His rating and wage as the club may see them (the market page's projection). */
@@ -79,7 +79,7 @@ type TransferPlayerRowProps = {
     | "handleExerciseLoanBuyOption"
     | "visibleOf"
   >;
-  player: PlayerData;
+  player: GamePlayerData;
 };
 
 type TransferDealButtonProps = {
@@ -87,7 +87,7 @@ type TransferDealButtonProps = {
     TransfersTabController,
     "view" | "t" | "openDealEntry" | "openDealHistory" | "getDealEntryIcon" | "getDealEntryLabel"
   >;
-  player: PlayerData;
+  player: GamePlayerData;
 };
 
 /** The deal button of a scouting or offers row or card: the offer history, or the deal entry. */
@@ -223,7 +223,10 @@ export function PlayerRowDetails({
  * What one market player's row or card shows beside his own data: his age, the offers that
  * concern the club, and his context menu. Both views draw from it, so they cannot drift apart.
  */
-export function transferPlayerRowModel(state: TransferPlayerRowProps["state"], player: PlayerData) {
+export function transferPlayerRowModel(
+  state: TransferPlayerRowProps["state"],
+  player: GamePlayerData,
+) {
   const {
     userTeamId,
     alreadyScoutingIds,

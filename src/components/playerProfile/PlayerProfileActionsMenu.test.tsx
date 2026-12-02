@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+import { knownPlayers } from "../../lib/playerKnowledge";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
 import type { Position } from "../../store/generated/Position";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
@@ -128,9 +129,9 @@ function openMenu(): void {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getSquad).mockImplementation(async (teamId: string) =>
-    (currentGame?.players ?? [])
-      .filter((player) => player.team_id === teamId)
-      .map((player) => ({ ...player, match_day_eligible: true })),
+    knownPlayers((currentGame?.players ?? []).filter((player) => player.team_id === teamId)).map(
+      (player) => ({ ...player, match_day_eligible: true }),
+    ),
   );
 });
 
@@ -335,7 +336,10 @@ describe("PlayerProfileActionsMenu", () => {
     const bench = buildPlayer({ id: "bench", full_name: "Bench Player" });
     const game = buildGameState([...starters, bench]);
     (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = starters.map((p) => p.id);
-    const squad = game.players.map((player) => ({ ...player, match_day_eligible: true }));
+    const squad = knownPlayers(game.players).map((player) => ({
+      ...player,
+      match_day_eligible: true,
+    }));
     let answer: (players: PlayerData[]) => void = () => {};
     vi.mocked(getSquad).mockReturnValue(new Promise((resolve) => (answer = resolve)));
 

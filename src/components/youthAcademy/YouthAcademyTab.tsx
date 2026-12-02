@@ -3,6 +3,7 @@ import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { getStaff, type StaffSlice } from "../../services/staffService";
 import { Card, CardHeader, CardBody, Badge, CountryFlag, Button, PlayerAvatar } from "../ui";
 import { calcAge } from "../../lib/helpers";
@@ -146,7 +147,7 @@ export default function YouthAcademyTab({
     try {
       const updated = await setPlayerSquadRole(playerId, squadRole);
       onGameUpdate?.(updated);
-      setFetchedSquad(updated.players.filter((p) => p.team_id === teamId));
+      setFetchedSquad(knownPlayers(updated.players.filter((p) => p.team_id === teamId)));
     } catch {
       return;
     }
