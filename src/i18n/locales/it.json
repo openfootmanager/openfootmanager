@@ -1154,6 +1154,7 @@
     "youthSearch": "ricerca giovanile",
     "youthSearches": "ricerche giovanili",
     "hireStaff": "Assumi membro dello staff",
+    "outOfReach": "Fuori portata",
     "best": "Migliore",
     "staffActions": "Azioni per {{name}}",
     "roles": {
@@ -3011,6 +3012,8 @@
       "kitChangesLockedInSeason": "Il design della divisa può essere modificato solo durante la pre-stagione",
       "staffMemberNotFound": "Membro dello staff non trovato",
       "staffMemberAlreadyEmployed": "Questo membro dello staff è già impiegato da una squadra",
+      "staffTierOutOfReachS": "Solo i club nel primo 10% per reputazione possono ingaggiare un membro dello staff di livello S.",
+      "staffTierOutOfReachA": "Solo i club nel primo 40% per reputazione possono ingaggiare un membro dello staff di livello A.",
       "playerNotInSquad": "Il giocatore non fa parte della tua rosa",
       "playerNotInClub": "Il giocatore non appartiene al tuo club",
       "invalidDateOfBirth": "Data di nascita non valida",

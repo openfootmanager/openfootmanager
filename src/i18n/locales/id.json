@@ -1135,6 +1135,7 @@
     "youthSearch": "pencarian pemain muda",
     "youthSearches": "pencarian pemain muda",
     "hireStaff": "Rekrut staf",
+    "outOfReach": "Di luar jangkauan",
     "best": "Terbaik",
     "staffActions": "Tindakan staf untuk {{name}}",
     "roles": {
@@ -3046,6 +3047,8 @@
       "kitChangesLockedInSeason": "Desain kostum hanya dapat diubah selama pramusim",
       "staffMemberNotFound": "Anggota staf tidak ditemukan",
       "staffMemberAlreadyEmployed": "Anggota staf sudah dipekerjakan oleh sebuah tim",
+      "staffTierOutOfReachS": "Hanya klub dengan reputasi 10% teratas yang bisa merekrut staf tingkat S.",
+      "staffTierOutOfReachA": "Hanya klub dengan reputasi 40% teratas yang bisa merekrut staf tingkat A.",
       "playerNotInSquad": "Pemain tidak ada di skuad kamu",
       "playerNotInClub": "Pemain tidak termasuk dalam klub kamu",
       "invalidDateOfBirth": "Tanggal lahir tidak valid",

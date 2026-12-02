@@ -1135,6 +1135,7 @@
     "youthSearch": "busca da base",
     "youthSearches": "buscas da base",
     "hireStaff": "Contratar membro da comissão",
+    "outOfReach": "Fora do alcance",
     "best": "Melhor",
     "staffActions": "Ações para {{name}}",
     "roles": {
@@ -3011,6 +3012,8 @@
       "kitChangesLockedInSeason": "O design do uniforme só pode ser alterado durante a pré-temporada",
       "staffMemberNotFound": "Membro da comissão não encontrado",
       "staffMemberAlreadyEmployed": "Esse membro da comissão já está empregado por um time",
+      "staffTierOutOfReachS": "Só os clubes entre os 10% de maior reputação podem contratar um membro da comissão de nível S.",
+      "staffTierOutOfReachA": "Só os clubes entre os 40% de maior reputação podem contratar um membro da comissão de nível A.",
       "playerNotInSquad": "O jogador não faz parte do seu elenco",
       "playerNotInClub": "O jogador não pertence ao seu clube",
       "invalidDateOfBirth": "Data de nascimento inválida",
