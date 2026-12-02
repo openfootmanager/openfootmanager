@@ -100,6 +100,7 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
         let mut stand_in = game.managers.remove(position);
         stand_in.fire(&today);
         game.retired_managers.push(stand_in);
+        crate::board_state::close_stint(game, stand_in_id, team_id, &today);
     }
     let Some(chosen) = game.managers.iter_mut().find(|m| m.id == chosen_id) else {
         return;
@@ -124,6 +125,7 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
     }
     crate::job_offers::expire_outstanding_job_offers_for_team(game, team_id);
     game.news.push(article);
+    crate::board_state::open_stint(game, chosen_id, team_id, &today);
 }
 
 #[cfg(test)]

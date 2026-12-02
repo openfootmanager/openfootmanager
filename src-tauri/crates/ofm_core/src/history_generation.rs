@@ -413,6 +413,7 @@ fn prepare_seeded_managers(game: &mut Game, first_season: u32) {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
         manager
             .career_history
@@ -924,6 +925,7 @@ mod tests {
             draws: 9,
             losses: 8,
             best_league_position: Some(2),
+            stint_id: None,
         });
         game.sync_user_manager_record();
     }
@@ -1840,6 +1842,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         }
     }
 

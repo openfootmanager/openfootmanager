@@ -188,6 +188,9 @@ pub fn build_game_from_world_data(
     // Once the competitions are in place, so "does the player's club play
     // today" has an answer. A package can leave a club thin.
     crate::squad_floor::repair_squads_on_load(&mut game);
+    // A world can arrive with its managers already in post (a snapshot, a package): the board
+    // adopts them here, so the first season's forecasts and stints are not missing anything.
+    crate::board_state::open_missing_stints(&mut game);
     (game, stats)
 }
 

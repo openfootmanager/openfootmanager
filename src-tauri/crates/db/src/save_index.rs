@@ -554,6 +554,7 @@ mod tests {
                 gate_settled_from: None,
                 last_season_rollover_on: None,
                 days_since_last_job_offer: None,
+                board_json: "{}".to_string(),
             },
         )
         .unwrap();
@@ -684,6 +685,7 @@ mod tests {
                 gate_settled_from: None,
                 last_season_rollover_on: None,
                 days_since_last_job_offer: None,
+                board_json: "{}".to_string(),
             },
         )
         .unwrap();

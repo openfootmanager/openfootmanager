@@ -1158,6 +1158,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         game.news.push(article);
     }
 
+    // 6e. Drop the stints too old to keep. Before step 7, which regenerates the competitions.
+    crate::board_state::prune_stints(game, season);
+
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.
     //    Each competition computes its own next-season start from its stored

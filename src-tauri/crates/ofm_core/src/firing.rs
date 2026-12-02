@@ -177,6 +177,7 @@ fn execute_ai_firing_on_date(game: &mut Game, manager_index: usize, today: &str)
     }
 
     game.managers[manager_index].fire(today);
+    crate::board_state::close_stint(game, &manager.id, &team_id, today);
     // A stand-in was never a candidate: they go back to being only an assistant, so the directory
     // and the unemployed pool never list them while they wait for the season-end clear-out.
     if game.managers[manager_index].interim {
@@ -256,6 +257,8 @@ fn execute_firing(game: &mut Game) {
     game.manager
         .ensure_open_career_entry(&team_id, &team_name, &today);
     game.manager.fire(&today);
+    let manager_id = game.manager.id.clone();
+    crate::board_state::close_stint(game, &manager_id, &team_id, &today);
 
     // Send dismissal message (unique ID so it doesn't collide with a future firing at another club)
     let msg = InboxMessage::new(
@@ -372,6 +375,7 @@ mod tests {
             draws: 3,
             losses: 5,
             best_league_position: Some(12),
+            stint_id: None,
         });
 
         let mut team = Team::new(
