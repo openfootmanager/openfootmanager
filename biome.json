@@ -18,6 +18,7 @@
       "!package-lock.json",
       "!**/*.svg",
       "!**/*.generated.*",
+      "!src-tauri/crates/db/tests/fixtures/v0.2.0-save/saves",
       "!src/store/generated"
     ]
   },
