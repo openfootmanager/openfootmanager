@@ -236,6 +236,59 @@ mod tests {
         assert!(game.teams.iter().all(|team| team.history.len() == 2));
     }
 
+    /// Given a saved world (a historical snapshot) whose first club has had its manager since
+    ///       1 July 2024
+    /// When a game is built from it
+    /// Then the board has his stint at that club from that day, named by his career entry
+    #[test]
+    fn a_world_built_with_a_manager_in_post_gives_the_board_his_stint() {
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        world.metadata.kind = crate::generator::WorldDataKind::HistoricalSnapshot;
+        world.competition_definitions = None;
+        let club_id = world.teams[0].id.clone();
+        let mut in_post = Manager::new(
+            "snapshot-mgr".into(),
+            "Sam".into(),
+            "Snap".into(),
+            "1970-01-01".into(),
+            "England".into(),
+        );
+        in_post.hire(club_id.clone());
+        in_post
+            .career_history
+            .push(domain::manager::ManagerCareerEntry::open(
+                club_id.clone(),
+                world.teams[0].name.clone(),
+                "2024-07-01".into(),
+            ));
+        world.teams[0].manager_id = Some(in_post.id.clone());
+        world.managers.push(in_post);
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let history = PastHistory {
+            start_year: 2026,
+            depth_years: 0,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
+
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == "snapshot-mgr" && stint.club_id == club_id)
+            .expect("a stint for the manager in post");
+        assert_eq!(stint.started_on, "2024-07-01");
+        let entry = game
+            .managers
+            .iter()
+            .find(|m| m.id == "snapshot-mgr")
+            .and_then(|m| m.current_stint(&club_id))
+            .expect("his career entry there");
+        assert_eq!(entry.stint_id, Some(stint.id));
+    }
+
     /// Given a resumed World Cup summer snapshot whose published club match clashes with a
     /// window, when the world is built, then its move is marked and the manager is informed.
     #[test]

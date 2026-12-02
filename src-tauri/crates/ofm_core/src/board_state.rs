@@ -229,6 +229,29 @@ mod tests {
         );
     }
 
+    /// Given an AI club left without a manager for six days, with no assistant to step up
+    /// When the seventh day's vacancies are processed
+    /// Then the manager it appoints has a stint from that day, named by his career entry
+    #[test]
+    fn a_vacancy_filled_by_the_ai_opens_a_stint() {
+        let mut game = game_with_clubs(&["alpha"]);
+        game.vacant_team_days.insert("alpha".into(), 6);
+
+        crate::ai_hiring::process_vacant_ai_clubs(&mut game);
+
+        let manager_id = game
+            .manager_of_club("alpha")
+            .map(|m| m.id.clone())
+            .expect("the vacancy is filled");
+        let stint = stint_of(&game, &manager_id, "alpha");
+        assert_eq!(stint.started_on, "2026-09-01");
+        let manager = game.managers.iter().find(|m| m.id == manager_id).unwrap();
+        assert_eq!(
+            manager.current_stint("alpha").unwrap().stint_id,
+            Some(stint.id)
+        );
+    }
+
     /// Given an AI manager in post with a stint
     /// When the board sacks him
     /// Then his stint is closed on the day, and the club's next manager gets a new one
