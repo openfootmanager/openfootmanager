@@ -379,7 +379,7 @@ describe("MatchLive", () => {
     window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
 
     try {
-      renderLive();
+      const { rerenderEvents } = renderLive();
       const panel = screen.getByRole("region", { name: "match.events" });
       mockScrollGeometry(panel, { contentHeight: 600, viewportHeight: 240, scrollTop: 120 });
       fireEvent.scroll(panel);
@@ -389,6 +389,22 @@ describe("MatchLive", () => {
       act(() => notify?.());
 
       expect(screen.queryByRole("button", { name: "match.backToLive" })).toBeNull();
+
+      // Following resumed, not just the button hidden: a later play scrolls to the new bottom.
+      Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 720 });
+      rerenderEvents([
+        {
+          minute: 1,
+          event_type: "Foul",
+          side: "Home",
+          zone: "Midfield",
+          player_id: null,
+          secondary_player_id: null,
+        },
+      ]);
+      // The panel's maximum scrollTop (720 content - 480 viewport): following resumed, not just
+      // the button hidden, so a later play still scrolls to the bottom.
+      expect(panel.scrollTop).toBe(240);
     } finally {
       window.ResizeObserver = original;
     }
