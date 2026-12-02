@@ -4773,8 +4773,15 @@
     "copying": "Kopyalanıyor…",
     "doneTitle": "Kopyalama tamamlandı",
     "copiedHeading": "Kopyalandı",
+    "alreadyHereHeading": "Zaten burada",
     "failedHeading": "Kopyalanmadı",
     "failedTitle": "Kariyerler kopyalanamadı",
-    "done": "Tamam"
+    "done": "Tamam",
+    "settingLabel": "Kararlı sürümden kariyer kopyala",
+    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingAction": "İncele",
+    "settingsTitle": "Kararlı sürümden kariyer kopyala",
+    "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
   }
 }

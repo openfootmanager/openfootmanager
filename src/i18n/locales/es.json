@@ -4773,8 +4773,15 @@
     "copying": "Copiando…",
     "doneTitle": "Copia terminada",
     "copiedHeading": "Copiadas",
+    "alreadyHereHeading": "Ya estaban aquí",
     "failedHeading": "Sin copiar",
     "failedTitle": "No se pudieron copiar las carreras",
-    "done": "Hecho"
+    "done": "Hecho",
+    "settingLabel": "Copiar carreras desde la versión estable",
+    "settingDesc": "Copia carreras de la versión estable a esta versión nightly. En la versión estable no cambia nada, y las carreras que ya están aquí no se vuelven a copiar.",
+    "settingAction": "Revisar",
+    "settingsTitle": "Copiar carreras desde la versión estable",
+    "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
+    "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
   }
 }
