@@ -10,6 +10,13 @@
 //! `GameDatabase::open` migrates. Its index is read as plain JSON, and a save's version is read
 //! from the SQLite header bytes. Only the copy is ever opened, once it sits in this build's
 //! folder, where it is validated and indexed exactly as an index rebuild would read it.
+//!
+//! A rollback journal beside a source save is read the way SQLite reads it. One whose first byte
+//! is zero, or that is empty, is what a finished write leaves in PERSIST or TRUNCATE mode: there
+//! is nothing to roll back, and the save is copied. One with a header is hot: a write is under
+//! way or was cut short. The save and that journal are copied together, and SQLite rolls the
+//! write back on the copy, leaving the career as it was before it; the source keeps its journal
+//! for the stable build to recover from. A write-ahead log means a write not yet checkpointed.
 
 use std::fs;
 use std::io::Read;
@@ -20,20 +27,30 @@ use ts_rs::TS;
 
 use crate::migrations::MIGRATION_COUNT;
 use crate::save_index::{SaveIndex, load_index};
+use crate::save_load_error::SaveLoadError;
 use crate::save_manager::SaveManager;
 
-/// The source save has a rollback journal or WAL beside it: a write was in progress, or the
-/// build that owns it crashed mid-write. Copying the file alone would copy half a write.
+/// The source save changed while it was copied (the stable build wrote to it), or has a
+/// write-ahead log beside it: a write not yet checkpointed into the file.
 const SOURCE_IN_USE_ERROR: &str = "be.error.saveCopy.sourceInUse";
 /// The file could not be copied into this build's folder (disk full, permissions).
 const COPY_FAILED_ERROR: &str = "be.error.saveCopy.copyFailed";
 /// The file is not an SQLite database, or is too short to have a header.
 const UNREADABLE_ERROR: &str = "be.error.saveCopy.unreadable";
+/// The format development builds wrote in early March 2026, before the save index (#1528): its
+/// own tables, and no migration of ours. No release wrote it, and nothing migrates it.
+const LEGACY_FORMAT_ERROR: &str = "be.error.saveCopy.legacyFormat";
+/// The save's tables are not those of the version it claims. Every such save found so far came
+/// from a development build of an unmerged branch that numbered its own migrations (#1528).
+const DEVELOPMENT_BUILD_ERROR: &str = "be.error.saveCopy.developmentBuild";
 
 /// Every SQLite 3 database starts with these 16 bytes.
 const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 /// `user_version` is the big-endian 32-bit integer at this offset of the 100-byte header.
 const USER_VERSION_OFFSET: usize = 60;
+/// The schema cookie, at this offset, changes whenever a table is created: zero for a file
+/// with no tables.
+const SCHEMA_COOKIE_OFFSET: usize = 40;
 const SQLITE_HEADER_LEN: usize = 100;
 
 /// One save in the source folder, described from the source's index (or its file name).
@@ -77,6 +94,19 @@ impl SaveCopyFailure {
         let key_of = |key: &str| key.split('?').next().map(str::to_owned);
         key_of(&self.error) == key_of(&newer)
     }
+
+    /// Refused for a reason a later attempt cannot change: written by a newer build, not a save
+    /// this build can read, in the legacy development format, or from a development build. A
+    /// save mid-write, or a full disk, may copy next time.
+    pub fn is_permanent(&self) -> bool {
+        self.made_by_a_newer_version()
+            || [
+                UNREADABLE_ERROR,
+                LEGACY_FORMAT_ERROR,
+                DEVELOPMENT_BUILD_ERROR,
+            ]
+            .contains(&self.error.as_str())
+    }
 }
 
 /// What a copy did, save by save. One save failing never stops the others.
@@ -100,15 +130,21 @@ pub fn plan_save_copy(source_saves_dir: &Path) -> SaveCopyPlan {
     let mut plan = SaveCopyPlan::default();
     for path in save_files_in(source_saves_dir) {
         let candidate = describe(&path, index.as_ref());
-        match schema_version_of(&path) {
-            Some(version) if (0..=MIGRATION_COUNT as i64).contains(&version) => {
+        let refuse = |save: SaveCopyCandidate, error: &str| SaveCopyFailure {
+            save,
+            error: error.to_string(),
+        };
+        match header_of(&path) {
+            Some(header) if header.is_legacy_development_format() => {
+                plan.unreadable.push(refuse(candidate, LEGACY_FORMAT_ERROR));
+            }
+            Some(header) if (0..=MIGRATION_COUNT as i64).contains(&header.user_version) => {
                 plan.copyable.push(candidate);
             }
-            Some(version) if version > MIGRATION_COUNT as i64 => plan.newer.push(candidate),
-            _ => plan.unreadable.push(SaveCopyFailure {
-                save: candidate,
-                error: UNREADABLE_ERROR.to_string(),
-            }),
+            Some(header) if header.user_version > MIGRATION_COUNT as i64 => {
+                plan.newer.push(candidate);
+            }
+            _ => plan.unreadable.push(refuse(candidate, UNREADABLE_ERROR)),
         }
     }
     plan
@@ -164,17 +200,30 @@ fn copy_one(
     }
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
+    let journal = sidecar(&source, "-journal");
+    let cut_short = is_hot_journal(&journal);
 
     let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
         return Err(COPY_FAILED_ERROR.to_string());
     };
-    // The stable build may be running. A journal or WAL beside the save means a write was under
-    // way (or was cut short by a crash), and a write that began during the copy leaves pages from
-    // before and after it in the copy, which can still read as a save and only fail on load.
-    // Checked once, after the copy, so there is one rule for both.
+    // A write cut short (or under way) is in the file only in part; its journal holds what that
+    // part replaced. Both are copied, the save first: SQLite writes a page's original to the
+    // journal before it overwrites the page, so a journal copied after the save holds every page
+    // the copied save had overwritten.
+    if cut_short && fs::copy(&journal, sidecar(&staging, "-journal")).is_err() {
+        discard_staging(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
+    }
+    // The stable build may be running. A write that began, ended or went on during the copy
+    // leaves pages from before and after it in the copy, which can still read as a save and only
+    // fail on load. Checked once, after the copy, for the save and its journal alike.
     if !copied_cleanly(before, &source) {
-        remove_leftover(&staging);
+        discard_staging(&staging);
         return Err(SOURCE_IN_USE_ERROR.to_string());
+    }
+    if cut_short && roll_back_cut_short_write(&staging).is_err() {
+        discard_staging(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
     }
     match publish_without_replacing(&staging, &destination) {
         Ok(true) => {}
@@ -200,7 +249,14 @@ fn adopt_published(
     destination: &Path,
     published: Published,
 ) -> Result<CopyOutcome, String> {
-    let outcome = manager.adopt_save_file(destination);
+    // Before anything migrates it: a save whose tables contradict its version would be migrated
+    // into something half-built and then fail on a read with no useful reason (#1528).
+    let outcome = crate::game_database::check_save_before_migrating(destination)
+        .map_err(|error| match error {
+            SaveLoadError::IncompatibleLayout { .. } => DEVELOPMENT_BUILD_ERROR.to_string(),
+            other => other.i18n_key(),
+        })
+        .and_then(|()| manager.adopt_save_file(destination));
     // Already listed under another file (keep that one, so it is not listed twice), or refused.
     if !matches!(outcome, Ok(true)) && published == Published::Now {
         remove_leftover(destination);
@@ -249,18 +305,69 @@ fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Res
     }
 }
 
-/// The source's length and modification time, taken before a copy.
-type Fingerprint = Option<(u64, std::time::SystemTime)>;
+/// A file's length and modification time, or `None` when it is not there.
+type FileStamp = Option<(u64, std::time::SystemTime)>;
 
-fn fingerprint(path: &Path) -> Fingerprint {
+fn stamp(path: &Path) -> FileStamp {
     let metadata = fs::metadata(path).ok()?;
     Some((metadata.len(), metadata.modified().ok()?))
 }
 
-/// Whether the source stayed still while it was copied: no write began, and its length and
-/// modification time are what they were before.
+/// The source save as it stood before a copy: the file, its rollback journal, and whether a
+/// write-ahead log sat beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Fingerprint {
+    save: FileStamp,
+    journal: FileStamp,
+    has_wal: bool,
+}
+
+fn fingerprint(path: &Path) -> Fingerprint {
+    Fingerprint {
+        save: stamp(path),
+        journal: stamp(&sidecar(path, "-journal")),
+        has_wal: sidecar(path, "-wal").exists(),
+    }
+}
+
+/// Whether the source stayed still while it was copied: the save and its journal are what they
+/// were before, and no write-ahead log holds a write the file does not have yet.
 fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
-    before.is_some() && !has_write_in_progress(source) && fingerprint(source) == before
+    before.save.is_some() && !before.has_wal && fingerprint(source) == before
+}
+
+/// The file SQLite keeps beside `db_path` under `suffix` (`-journal`, `-wal`).
+fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
+    let mut path = db_path.as_os_str().to_owned();
+    path.push(suffix);
+    PathBuf::from(path)
+}
+
+/// Whether SQLite would roll `journal` back: it is there and its first byte is not zero. A
+/// finished write in PERSIST mode zeroes the header, and in TRUNCATE mode empties the file.
+fn is_hot_journal(journal: &Path) -> bool {
+    let mut first = [0u8; 1];
+    fs::File::open(journal)
+        .and_then(|mut file| file.read_exact(&mut first))
+        .is_ok_and(|()| first[0] != 0)
+}
+
+/// Roll back the write cut short in the staged copy, using the journal copied beside it, the way
+/// SQLite does when it next reads a database with a hot journal. Never run on a source file.
+fn roll_back_cut_short_write(staging: &Path) -> Result<(), rusqlite::Error> {
+    let conn = rusqlite::Connection::open(staging)?;
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+    drop(conn);
+    if sidecar(staging, "-journal").exists() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
+}
+
+/// Remove a staged copy and the journal staged beside it.
+fn discard_staging(staging: &Path) {
+    remove_leftover(staging);
+    remove_leftover(&sidecar(staging, "-journal"));
 }
 
 fn remove_leftover(path: &Path) {
@@ -324,26 +431,34 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
     }
 }
 
-/// The save's `user_version`, read from the file's header without opening it as a database.
-/// `None` when the file is not an SQLite database.
-fn schema_version_of(path: &Path) -> Option<i64> {
+/// What the planner reads of a save's SQLite header.
+struct SqliteHeader {
+    /// The number of migrations the save has had.
+    user_version: i64,
+    /// Zero for a file with no tables.
+    schema_cookie: u32,
+}
+
+impl SqliteHeader {
+    /// Tables, but no migration of ours: every save a release or this build writes has had at
+    /// least one, so this is the early development format (#1528).
+    fn is_legacy_development_format(&self) -> bool {
+        self.user_version == 0 && self.schema_cookie != 0
+    }
+}
+
+/// The save's header, read from the file without opening it as a database. `None` when the
+/// file is not an SQLite database.
+fn header_of(path: &Path) -> Option<SqliteHeader> {
     let mut header = [0u8; SQLITE_HEADER_LEN];
     fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
     if &header[..SQLITE_MAGIC.len()] != SQLITE_MAGIC {
         return None;
     }
-    let bytes: [u8; 4] = header[USER_VERSION_OFFSET..USER_VERSION_OFFSET + 4]
-        .try_into()
-        .ok()?;
-    Some(i64::from(i32::from_be_bytes(bytes)))
-}
-
-/// A rollback journal or WAL beside a database means a write was in progress or was cut short.
-fn has_write_in_progress(db_path: &Path) -> bool {
-    ["-journal", "-wal"].iter().any(|suffix| {
-        let mut sidecar = db_path.as_os_str().to_owned();
-        sidecar.push(suffix);
-        Path::new(&sidecar).exists()
+    let word_at = |offset: usize| -> Option<[u8; 4]> { header[offset..offset + 4].try_into().ok() };
+    Some(SqliteHeader {
+        user_version: i64::from(i32::from_be_bytes(word_at(USER_VERSION_OFFSET)?)),
+        schema_cookie: u32::from_be_bytes(word_at(SCHEMA_COOKIE_OFFSET)?),
     })
 }
 
@@ -1165,11 +1280,11 @@ mod tests {
             report.failed
         );
         assert_eq!(
-            schema_version_of(&stable.path().join("older.db")),
+            header_of(&stable.path().join("older.db")).map(|header| header.user_version),
             Some(MIGRATION_COUNT as i64 - 1)
         );
         assert_eq!(
-            schema_version_of(&nightly.path().join("older.db")),
+            header_of(&nightly.path().join("older.db")).map(|header| header.user_version),
             Some(MIGRATION_COUNT as i64)
         );
         let listed: Vec<String> = SaveManager::init(nightly.path())

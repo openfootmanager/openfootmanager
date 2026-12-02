@@ -102,6 +102,15 @@ export function resolveBackendText(
   return resolve(parsed.key, fallback, resolvedParams);
 }
 
+/**
+ * A save's name as the player reads it. A save created by the game stores its name as a
+ * translation key plus the manager's name, so it follows the player's language; one the player
+ * renamed is plain text and resolves to itself, as does every save written before the key existed.
+ */
+export function saveDisplayName(name: string): string {
+  return resolveBackendText(name, name);
+}
+
 export function resolveBackendError(error: unknown): string {
   const message = extractErrorMessage(error).trim();
   if (!message) return "";

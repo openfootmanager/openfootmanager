@@ -11,7 +11,7 @@ import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate"
 import type { SaveCopyFailure } from "../../store/generated/SaveCopyFailure";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
-import { resolveBackendError } from "../../utils/backendI18n";
+import { resolveBackendError, saveDisplayName } from "../../utils/backendI18n";
 import { Button, Dialog } from "../ui";
 
 /**
@@ -306,7 +306,7 @@ function SaveName({ save }: { save: SaveCopyCandidate }) {
   const detail = [save.manager_name, save.team_name].filter((part) => part !== "").join(" · ");
   return (
     <>
-      <p className="text-body font-medium text-fg">{save.name}</p>
+      <p className="text-body font-medium text-fg">{saveDisplayName(save.name)}</p>
       {detail !== "" && <p className="text-caption text-fg-muted">{detail}</p>}
     </>
   );

@@ -3170,6 +3170,8 @@
         "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
         "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
+        "developmentBuild": "Eine Entwicklungsversion des Spiels hat diese Karriere erstellt, und ihr Spielstand passt zu keiner Version, die diese Version kennt. Deshalb kann er nicht sicher kopiert werden und bleibt, wo er ist.",
+        "legacyFormat": "Dieser Spielstand liegt in einem frühen Entwicklungsformat vor, das keine veröffentlichte Version verwendet hat. Deshalb kann er nicht kopiert werden und bleibt, wo er ist.",
         "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
         "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },

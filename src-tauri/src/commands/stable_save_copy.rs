@@ -113,18 +113,19 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     // or the stable saves gone since the offer): leave the offer open so the next launch can
     // try again.
     let nothing_arrived = report.copied.is_empty() && report.already_present.is_empty();
-    // Unless every save was refused as made by a newer version: asking again on every launch
+    // Unless every save was refused for a reason no later attempt can change (made by a newer
+    // version, a development build or in a legacy format; #1528): asking again on every launch
     // could never end differently, so that counts as answered.
-    let all_too_new = !report.failed.is_empty()
+    let all_refused_for_good = !report.failed.is_empty()
         && report
             .failed
             .iter()
-            .all(db::save_copy::SaveCopyFailure::made_by_a_newer_version);
-    if copy && nothing_arrived && !all_too_new {
+            .all(db::save_copy::SaveCopyFailure::is_permanent);
+    if copy && nothing_arrived && !all_refused_for_good {
         return Ok(report);
     }
     // Nothing to show for the answer but the file: a decline, or a copy that brought nothing
-    // over because every save was too new.
+    // over because every save was refused for good.
     let answer_is_all_there_is = answer == Answer::Declined || nothing_arrived;
     if let Err(error) =
         crate::atomic_file::write_json(&folders.answer_file(), &RecordedAnswer { answer })
