@@ -56,11 +56,18 @@ pub(crate) fn squad_ovr(
     formation: &str,
     availability: Availability,
 ) -> Option<f64> {
-    let pool = match availability {
-        Availability::FullStrength => crate::match_day_eligibility::full_strength_among(squad),
-        Availability::Today => crate::match_day_eligibility::eligible_among(squad),
+    let eleven = match availability {
+        // Every player counts as fit, so the best eleven is picked from all of them.
+        Availability::FullStrength => crate::turn::squad::first_choice_eleven(
+            &crate::match_day_eligibility::full_strength_among(squad),
+            formation,
+        ),
+        // The healthy first, the injured only for a slot no healthy player fills.
+        Availability::Today => crate::turn::squad::first_choice_eleven_fielded(
+            &crate::match_day_eligibility::eligible_among(squad),
+            formation,
+        ),
     };
-    let eleven = crate::turn::squad::first_choice_eleven(&pool, formation);
     if eleven.len() < STARTING_ELEVEN {
         return None;
     }
@@ -182,6 +189,26 @@ mod tests {
             .expect("today's eleven, with the reserve in, is rated");
 
         assert!(full > today, "{full} against {today}");
+    }
+
+    /// Given a club with ten healthy players rated 60 and a whole injured eleven rated 90
+    /// When its Club OVR for today is worked out
+    /// Then it rates the ten healthy players and one injured player called up for the empty slot,
+    ///      as kick-off would field them, not the injured eleven: the injured play only where no
+    ///      healthy player can
+    #[test]
+    fn today_fields_the_healthy_players_before_the_injured() {
+        let mut players: Vec<Player> = natural_eleven("fit", "ai", 60)
+            .into_iter()
+            .take(10)
+            .collect();
+        players.extend(natural_eleven("hurt", "ai", 90).into_iter().map(injured));
+        let game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("ai")], players);
+
+        let today = club_ovr(&game, "ai", Availability::Today)
+            .expect("ten healthy players and the treatment room make eleven");
+
+        assert!(today < 70.0, "{today}: the injured eleven was rated");
     }
 
     /// Given a club with eleven naturals rated 70, and the same club with its goalkeeper replaced by
