@@ -77,7 +77,20 @@ export function shouldBuild(releases, sha, commitOf) {
     : { build: true, reason: `develop moved since ${newest.tag_name}` };
 }
 
-export function nightlyTagProblem() {
+/**
+ * Why a nightly may not carry `tag`, or null if it may. A nightly is tagged
+ * nightly-<date>-<the first 7 characters of the commit built>, manual overrides included: only that
+ * namespace can be discarded when a run fails, and the schedule and the history read the sha in
+ * the tag as the commit the nightly was built from.
+ */
+export function nightlyTagProblem(tag, sha) {
+  if (!NIGHTLY_TAG.test(tag)) {
+    return `${tag} is not a nightly tag; a nightly is tagged nightly-<date>-<sha>, e.g. nightly-20261202-${sha.slice(0, 7)}`;
+  }
+  const named = tag.split("-").at(-1);
+  if (named !== sha.slice(0, 7)) {
+    return `${tag} names commit ${named}, but this run builds ${sha.slice(0, 7)}; use nightly-<date>-${sha.slice(0, 7)}`;
+  }
   return null;
 }
 
@@ -142,14 +155,12 @@ export function createDraft(gh, { repo, tag, sha, name, body }) {
   if (tag.startsWith("v")) {
     throw new Error(`${tag} is a stable tag; the stable workflow (tauri-action.yml) builds it`);
   }
+  // prepare-nightly refuses these first; checked again so no caller can make an undiscardable draft.
+  const problem = nightlyTagProblem(tag, sha);
+  if (problem) throw new Error(problem);
   const sameTag = listReleases(gh, repo).filter((release) => release.tag_name === tag);
   if (sameTag.some((release) => !release.draft)) {
     throw new Error(`${tag} is already published; refusing to build it again`);
-  }
-  if (sameTag.length > 0 && !NIGHTLY_TAG.test(tag)) {
-    throw new Error(
-      `${tag} already has a draft, and only nightly-<date>-<sha> drafts are replaced automatically; delete it by hand or pick another tag`,
-    );
   }
   // Left by an earlier attempt at this build (or two, from the race this replaces).
   for (const draft of sameTag) remove(gh, `repos/${repo}/releases/${draft.id}`);
@@ -374,6 +385,11 @@ function main([command, ...args]) {
       );
       console.log(reason);
       return output("build", String(build));
+    }
+    case "check-tag": {
+      const problem = nightlyTagProblem(required("RELEASE_TAG"), required("GITHUB_SHA"));
+      if (problem) throw new Error(problem);
+      return;
     }
     case "create-draft":
       return output(

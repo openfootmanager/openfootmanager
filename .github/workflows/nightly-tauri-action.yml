@@ -71,6 +71,9 @@ jobs:
           # Validate raw overrides before writing outputs: newline injection must not change
           # a nightly-group input into a stable-group tag. Also reject already public tags early.
           RELEASE_TAG="$tag" bash scripts/check-release-state.sh
+          # An override, too, is nightly-<date>-<this commit>: only that namespace can be discarded
+          # when a run fails, and the schedule reads the sha in the tag as the commit built.
+          RELEASE_TAG="$tag" node .github/scripts/nightly-releases.mjs check-tag
           base_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           display_version="${base_version}-nightly.${compact_date}+${short_sha}"
 

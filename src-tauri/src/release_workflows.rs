@@ -97,11 +97,20 @@ fn assert_windows_bundler_tools_are_ready(file: &str, job: &str) {
     );
 }
 
+/// Given the nightly's Windows leg, which once failed on a single unauthenticated NSIS download
+/// When its steps are read
+/// Then after npm ci it reads the Tauri CLI version, restores the bundler's tools from a cache
+///      keyed on it, and on a miss fetches them authenticated and hash-checked, all before
+///      tauri-action runs.
 #[test]
 fn the_nightly_readies_the_windows_bundler_tools() {
     assert_windows_bundler_tools_are_ready("nightly-tauri-action.yml", "publish-tauri-nightly");
 }
 
+/// Given the stable release's Windows leg, which bundles with the same tools
+/// When its steps are read
+/// Then it readies them the same way: cached on the CLI version, fetched authenticated and
+///      hash-checked on a miss, before tauri-action runs.
 #[test]
 fn the_stable_release_readies_the_windows_bundler_tools() {
     assert_windows_bundler_tools_are_ready("tauri-action.yml", "publish-tauri");
