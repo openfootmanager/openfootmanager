@@ -10,11 +10,11 @@ import {
   knowsPrivateState,
   visibleTraits,
 } from "../../lib/playerKnowledge";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { useScoutedReport } from "./useScoutedReport";
 
 interface UsePlayerProfileKnowledgeArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   /** His own squad's player: the club never needs a scout's report on him. */
   isManagerSquadProfile: boolean;

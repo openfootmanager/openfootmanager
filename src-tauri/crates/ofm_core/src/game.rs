@@ -101,7 +101,12 @@ pub struct DayStart {
     pub bracket_fixtures: std::collections::HashSet<(String, String)>,
 }
 
+// `Game`'s JSON is written for a reader, never for the save (`crate::wire`), so the derived
+// serializer is wrapped: `impl Serialize for Game` below sets who the copy is for, then calls it.
+// `remote = "Self"` turns the derived `serialize`/`deserialize` into inherent functions for that.
+// A plain comment, not a doc comment: ts-rs would copy a doc comment into the generated `Game.ts`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(remote = "Self")]
 pub struct Game {
     pub clock: GameClock,
     pub manager: Manager,
@@ -111,11 +116,12 @@ pub struct Game {
     pub managers: Vec<Manager>,
     pub teams: Vec<Team>,
     /// Serialized without potential: the game's JSON only ever goes to a reader (`crate::wire`).
-    #[serde(serialize_with = "crate::wire::players_without_potential")]
+    #[serde(serialize_with = "crate::wire::players_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderPlayer>")]
     pub players: Vec<Player>,
     pub staff: Vec<Staff>,
     /// Serialized with a youth report's prospects' potential left out, as `players` is.
-    #[serde(serialize_with = "crate::wire::messages_without_potential")]
+    #[serde(serialize_with = "crate::wire::messages_for_reader")]
     pub messages: Vec<InboxMessage>,
     #[serde(default)]
     pub news: Vec<NewsArticle>,
@@ -273,6 +279,18 @@ pub struct Game {
     pub board: domain::board::BoardState,
 }
 
+impl serde::Serialize for Game {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::wire::serialize_game(self, serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Game {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // The derived deserializer (`remote = "Self"`): a legacy JSON save reads as it always did.
+        Game::deserialize(deserializer)
+    }
+}
 impl Game {
     /// The manager in charge of `club_id`: one of the AI managers, or the user's own. None for a
     /// club without one, or an id no club has.

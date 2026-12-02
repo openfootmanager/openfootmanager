@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import SquadTab from "./SquadTab";
 
 /**
@@ -156,6 +157,8 @@ describe("SquadTab lineup changes and the club's slots", () => {
 
   beforeEach(() => {
     mockedInvoke.mockReset();
+    // The lineup is cached per revision across renders: a test must not read an earlier test's answer.
+    resetTacticsLineupCache();
   });
 
   /**
@@ -222,5 +225,52 @@ describe("SquadTab lineup changes and the club's slots", () => {
       if (!saved) throw new Error("the lineup was not saved");
       expect((saved[1] as { playerIds: string[] }).playerIds[8]).toBe("dm");
     });
+  });
+
+  /**
+   * Given a saved eleven of naturals, a bench defensive midfielder, and a backend lineup that has
+   *       answered with him in the last slot in place of the saved second striker
+   * When the squad is read through the "Starting XI" filter
+   * Then the defensive midfielder is a starter and the striker is not: who starts is the backend's
+   *      eleven, not the saved one.
+   */
+  it("draws the backend's eleven when its answer replaces a saved starter", async () => {
+    const state = makeGameState();
+    const eleven = NATURALS.map(([id, position]) => ({
+      position,
+      player_id: id === "f2" ? "dm" : id,
+      role: "Standard",
+      familiarity: "natural",
+      can_become: [position],
+    }));
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players;
+      if (command === "get_tactics_lineup") {
+        return {
+          formation: "4-4-2",
+          eleven,
+          slot_positions: NATURALS.map(([, position]) => position),
+          substitutes: ["f2"],
+          reserves: [],
+        };
+      }
+      return undefined;
+    });
+    render(
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+    await act(async () => {}); // the squad and the lineup have answered
+
+    fireEvent.click(screen.getByRole("combobox", { name: "common.status" }));
+    fireEvent.click(screen.getByRole("option", { name: "preMatch.startingXI" }));
+
+    await waitFor(() => expect(screen.getByText("Bench DM")).toBeInTheDocument());
+    expect(screen.queryByText("F2")).not.toBeInTheDocument();
+    expect(screen.getByText("GK1")).toBeInTheDocument();
   });
 });

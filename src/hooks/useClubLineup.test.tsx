@@ -179,4 +179,39 @@ describe("useClubLineup", () => {
     await act(async () => {});
     expect(mockedInvoke).toHaveBeenCalledTimes(2);
   });
+
+  /**
+   * Given a request for the club's lineup that has not been answered
+   * When a screen reads it
+   * Then it is neither loaded nor failed: it is waiting.
+   */
+  it("is waiting, not failed, while the request is out", async () => {
+    mockedInvoke.mockReturnValue(new Promise(() => {}));
+    const answers: Record<string, TacticsLineupAnswer> = {};
+
+    render(<Screens game={gameWith()} answers={answers} />);
+    await act(async () => {});
+
+    expect(answers.dashboard).toMatchObject({ loaded: false, failed: false, lineup: null });
+  });
+
+  /**
+   * Given a request for the club's lineup that is refused
+   * When a screen reads it, and then the next attempt succeeds
+   * Then it is failed (not loaded) after the refusal, and loaded and no longer failed once the
+   *      loader's own retry has been answered.
+   */
+  it("is failed after a refusal and loaded once the retry is answered", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedInvoke.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(lineupOf());
+    const answers: Record<string, TacticsLineupAnswer> = {};
+
+    render(<Screens game={gameWith()} answers={answers} />);
+
+    await waitFor(() => expect(answers.dashboard).toMatchObject({ loaded: false, failed: true }));
+    await waitFor(() => expect(answers.dashboard).toMatchObject({ loaded: true, failed: false }), {
+      timeout: 4000,
+    });
+    expect(answers.dashboard.lineup).toEqual(lineupOf());
+  });
 });
