@@ -112,10 +112,11 @@ pub fn adopt(game: &mut Game) -> bool {
 }
 
 /// Drops the stints that ended before `season` began, at the rollover that ends `season`: the
-/// ones kept are every open stint and every one that ended in that season or the one before it.
+/// ones kept are every open stint and every one that ended in `season`, which becomes the previous
+/// season once the rollover is done.
 ///
 /// A season's number is the calendar year it starts in, and 1 January of that year is at or
-/// before any league's start, so the cut keeps a little more than the two seasons, never less.
+/// before any league's start, so the cut keeps a little more than that season, never less.
 pub(crate) fn prune_stints(game: &mut Game, season: u32) {
     let first_kept_day = format!("{season}-01-01");
     game.board
