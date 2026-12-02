@@ -407,7 +407,9 @@ pub fn run() {
             commands::report::crash_notice,
             commands::report::dismiss_crash_notice,
             commands::stable_save_copy::stable_save_copy_offer,
-            commands::stable_save_copy::answer_stable_save_copy_offer
+            commands::stable_save_copy::answer_stable_save_copy_offer,
+            commands::stable_save_copy::stable_save_copy_plan,
+            commands::stable_save_copy::copy_stable_saves
         ])
         .run(tauri::generate_context!());
 

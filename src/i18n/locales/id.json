@@ -4773,8 +4773,15 @@
     "copying": "Menyalin…",
     "doneTitle": "Penyalinan selesai",
     "copiedHeading": "Tersalin",
+    "alreadyHereHeading": "Sudah ada di sini",
     "failedHeading": "Tidak tersalin",
     "failedTitle": "Karier tidak dapat disalin",
-    "done": "Selesai"
+    "done": "Selesai",
+    "settingLabel": "Salin karier dari versi stabil",
+    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingAction": "Tinjau",
+    "settingsTitle": "Salin karier dari versi stabil",
+    "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
   }
 }
