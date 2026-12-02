@@ -6,6 +6,7 @@ use crate::staff_rating::staff_rating;
 use crate::staff_signing::signing_refusal;
 use crate::staff_tier::staff_tier;
 use domain::staff::Staff;
+use domain::team::Team;
 
 /// A staff member as the Staff page lists him: his record, with his rating and its tier beside it,
 /// so the frontend shows the game's figure and tone instead of formulas of its own (#589).
@@ -39,9 +40,9 @@ impl StaffRow {
     }
 
     /// A row of the hiring market, with the reason club `team_id` cannot sign him, if it cannot.
-    fn of_candidate(staff: &Staff, game: &Game, team_id: &str) -> Self {
+    fn of_candidate(staff: &Staff, teams: &[Team], team_id: &str) -> Self {
         let mut row = Self::of(staff);
-        row.refusal = signing_refusal(&game.teams, team_id, row.tier).map(str::to_string);
+        row.refusal = signing_refusal(teams, team_id, row.tier).map(str::to_string);
         row
     }
 }
@@ -71,7 +72,7 @@ pub fn query_staff(game: &Game, team_id: &str) -> StaffSlice {
             .staff
             .iter()
             .filter(|s| s.team_id.is_none())
-            .map(|s| StaffRow::of_candidate(s, game, team_id))
+            .map(|s| StaffRow::of_candidate(s, &game.teams, team_id))
             .collect(),
         scouting_assignments: game.scouting_assignments.clone(),
         youth_scouting_assignments: game.youth_scouting_assignments.clone(),
@@ -85,7 +86,6 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::staff::{StaffAttributes, StaffRole};
-    use domain::team::Team;
 
     fn club(id: &str, reputation: u32) -> Team {
         let mut team = Team::new(

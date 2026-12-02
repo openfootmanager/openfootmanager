@@ -8,13 +8,14 @@ use domain::team::Team;
 use crate::player_tier::PlayerTier;
 
 /// The share of all clubs, by reputation, that can sign an S-tier staff member, in percent.
-pub const S_TIER_CLUB_SHARE_PERCENT: usize = 10;
+const S_TIER_CLUB_SHARE_PERCENT: usize = 10;
 /// The share of all clubs, by reputation, that can sign an A-tier staff member, in percent.
-pub const A_TIER_CLUB_SHARE_PERCENT: usize = 40;
+const A_TIER_CLUB_SHARE_PERCENT: usize = 40;
 
-/// The error for an S-tier candidate a club's reputation puts out of reach.
+/// The error for an S-tier candidate a club's reputation puts out of reach. `pub` because the root
+/// crate's hire tests assert the key a refused hire returns.
 pub const S_TIER_OUT_OF_REACH_ERROR: &str = "be.error.staffTierOutOfReachS";
-/// The error for an A-tier candidate a club's reputation puts out of reach.
+/// The error for an A-tier candidate a club's reputation puts out of reach (`pub` as the S one).
 pub const A_TIER_OUT_OF_REACH_ERROR: &str = "be.error.staffTierOutOfReachA";
 
 /// The number of clubs with a strictly higher reputation than club `team_id`, or none when the game
@@ -37,7 +38,7 @@ fn within_top_share(above: usize, club_count: usize, percent: usize) -> bool {
 
 /// The best tier club `team_id` can sign: `S`, `A`, or `B` (B and everyone below it). A club the
 /// game does not hold can sign B and below.
-pub fn best_tier_a_club_can_sign(teams: &[Team], team_id: &str) -> PlayerTier {
+fn best_tier_a_club_can_sign(teams: &[Team], team_id: &str) -> PlayerTier {
     match clubs_above(teams, team_id) {
         Some(above) if within_top_share(above, teams.len(), S_TIER_CLUB_SHARE_PERCENT) => {
             PlayerTier::S
@@ -50,7 +51,7 @@ pub fn best_tier_a_club_can_sign(teams: &[Team], team_id: &str) -> PlayerTier {
 }
 
 /// Whether club `team_id` can sign a candidate of `tier`.
-pub fn can_sign(teams: &[Team], team_id: &str, tier: PlayerTier) -> bool {
+fn can_sign(teams: &[Team], team_id: &str, tier: PlayerTier) -> bool {
     match tier {
         PlayerTier::B | PlayerTier::Rest => true,
         PlayerTier::A => matches!(
