@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import FreeAgentContractModal from "../transfers/FreeAgentContractModal";
 import TransferBidModal from "../transfers/TransferBidModal";
 import type { PlayerProfileActions } from "./usePlayerProfileActions";
@@ -8,7 +8,7 @@ import PlayerProfileRenewalModal from "./PlayerProfileRenewalModal";
 import PlayerProfileTerminationModal from "./PlayerProfileTerminationModal";
 
 interface PlayerProfileModalsProps {
-  player: PlayerData;
+  player: GamePlayerData;
   teams: TeamData[];
   actions: PlayerProfileActions;
   hasAssistantManager: boolean;

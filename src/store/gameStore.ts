@@ -120,6 +120,7 @@ export type {
   TeamData,
   PlayerMovementEntry,
   PlayerData,
+  GamePlayerData,
   TransferOfferData,
   LoanOfferData,
   ActiveLoanData,

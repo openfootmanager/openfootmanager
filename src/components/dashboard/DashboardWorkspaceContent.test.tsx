@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { GameStateData } from "../../store/gameStore";
+import type { GameStateData, PlayerData } from "../../store/gameStore";
 import {
   createDashboardProfileNavigationState,
   selectDashboardPlayer,
@@ -8,7 +8,7 @@ import {
 } from "./dashboardProfileNavigation";
 import { createDashboardTabContentModel, tabFillsWorkspace } from "./dashboardTabContentModel";
 import DashboardWorkspaceContent from "./DashboardWorkspaceContent";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -231,7 +231,7 @@ function createGameState(): GameStateData {
 function renderWorkspace(
   gameState: GameStateData,
   profileNavigation: ReturnType<typeof selectDashboardPlayer>,
-  retiredPlayer: GameStateData["players"][number] | null = null,
+  retiredPlayer: PlayerData | null = null,
 ) {
   return render(
     <DashboardWorkspaceContent
@@ -405,7 +405,7 @@ describe("DashboardWorkspaceContent", () => {
    */
   it("opens the profile of a player who is not in the roster from the one it is given", () => {
     const gameState = createGameState();
-    const archived = { ...gameState.players[0], id: "archived-legend", retired: true };
+    const archived = createPlayer({ id: "archived-legend", retired: true });
     const profileNavigation = selectDashboardPlayer(
       createDashboardProfileNavigationState("HallOfFame"),
       "archived-legend",
