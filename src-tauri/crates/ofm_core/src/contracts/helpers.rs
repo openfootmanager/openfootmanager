@@ -303,4 +303,92 @@ mod tests {
 
         assert_eq!([multiplier(750_000), multiplier(749_999)], [1.10, 1.0]);
     }
+
+    /// A player of `ovr` born on `born`, content, 100 days from the end of his contract on 2026-08-01
+    /// and paid `weekly_wage`. His stored market value is left at 0 on purpose: a renewal reads
+    /// what he is worth now, from his rating and age.
+    fn rated_and_paid(born: &str, ovr: u8, weekly_wage: u32) -> Player {
+        let mut player = on_the_books(born, weekly_wage, 0);
+        player.ovr = ovr;
+        player
+    }
+
+    /// Given two players of the same rating and age, one paid 5,000 a week and one paid 80,000
+    /// When each is asked what he expects at renewal
+    /// Then both ask the same: the ask is worked from what he is worth, not from the wage he has
+    #[test]
+    fn a_renewal_ask_does_not_depend_on_the_wage_the_player_has() {
+        let underpaid = rated_and_paid("1996-01-01", 70, 5_000);
+        let overpaid = rated_and_paid("1996-01-01", 70, 80_000);
+
+        let asks = [
+            expected_wage(&underpaid, &club_of_standing(), first_of_august()),
+            expected_wage(&overpaid, &club_of_standing(), first_of_august()),
+        ];
+
+        assert_eq!(asks[0], asks[1]);
+    }
+
+    /// Given a player who is renewed at exactly what he asked
+    /// When he is asked again on the same terms (a year later his rating and age are the same)
+    /// Then he asks the same wage: a renewal does not raise the next ask
+    #[test]
+    fn asking_again_after_a_renewal_gives_the_same_ask() {
+        let mut player = rated_and_paid("1996-01-01", 70, 12_000);
+        let first = expected_wage(&player, &club_of_standing(), first_of_august());
+
+        player.stage_wage(first);
+        let second = expected_wage(&player, &club_of_standing(), first_of_august());
+
+        assert_eq!(second, first);
+    }
+
+    /// Given a 30-year-old rated 60 paid 100,000 a week, far above what he is worth
+    /// When he is asked what he expects at renewal
+    /// Then he asks less than he is paid now: an ask can fall as well as rise
+    #[test]
+    fn an_overpaid_player_asks_less_than_he_has() {
+        let overpaid = rated_and_paid("1996-01-01", 60, 100_000);
+
+        let ask = expected_wage(&overpaid, &club_of_standing(), first_of_august());
+
+        assert!(ask < 100_000, "he asked {ask}");
+    }
+
+    /// Given a 22-year-old rated 80 paid 3,000 a week, far below what he is worth
+    /// When he is asked what he expects at renewal
+    /// Then he asks 33,000: his worth (80 squared, times 500, times 1.5 under 24, over 200) is
+    ///      24,000, +5% under 28, +18% for a value of 2,000,000 or more, +10% with under 180 days
+    ///      left, rounded up to the thousand
+    #[test]
+    fn an_underpaid_young_player_asks_for_what_he_is_worth() {
+        let underpaid = rated_and_paid("2004-01-01", 80, 3_000);
+
+        let ask = expected_wage(&underpaid, &club_of_standing(), first_of_august());
+
+        assert_eq!(ask, 33_000);
+    }
+
+    /// Given a 30-year-old rated 60 paid 100,000 a week, whose ask is far below that
+    /// When he is offered exactly what he asks, for the length he expects
+    /// Then he accepts: no pay-cut floor is set above what he himself asks
+    #[test]
+    fn a_player_accepts_an_offer_at_his_ask_even_when_it_is_far_below_his_wage() {
+        let player = rated_and_paid("1996-01-01", 60, 100_000);
+        let team = club_of_standing();
+        let ask = expected_wage(&player, &team, first_of_august());
+        let years = expected_renewal_years(&player, first_of_august()).expect("he can extend");
+        let offer = crate::contracts::RenewalOffer {
+            weekly_wage: ask,
+            contract_years: years,
+        };
+
+        let outcome =
+            crate::contracts::evaluate_renewal_offer(&player, &team, first_of_august(), &offer);
+
+        assert_eq!(
+            outcome.decision,
+            crate::contracts::RenewalDecision::Accepted
+        );
+    }
 }
