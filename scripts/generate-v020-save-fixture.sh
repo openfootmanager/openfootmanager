@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Writes the v0.2.0 save fixture (#583, slice F): a career save made by v0.2.0's own code, which
+# src-tauri/crates/db/tests/v020_save_loads.rs opens with the current build.
+#
+#   scripts/generate-v020-save-fixture.sh [seed]
+#
+# Checks out the v0.2.0 tag into a disposable worktree, appends scripts/v020-save-fixture/writer.rs
+# to its commands/game.rs and runs that one ignored test. The world, the club and the matchday come
+# from v0.2.0's generator and simulation, seeded: getrandom is built with its custom backend, which
+# the appended module feeds from the seed, so the same seed and Cargo.lock give the same career.
+#
+# Needs: git with the v0.2.0 tag, a Rust toolchain, and Tauri's Linux build libraries.
+set -euo pipefail
+
+SCRIPT_VERSION=1
+SEED="${1:-583}"
+TAG="v0.2.0"
+ROOT="$(git rev-parse --show-toplevel)"
+FIXTURE="$ROOT/src-tauri/crates/db/tests/fixtures/v0.2.0-save"
+WRITER="$ROOT/scripts/v020-save-fixture/writer.rs"
+TARGET_TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
+
+work="$(mktemp -d)"
+cleanup() {
+  git -C "$ROOT" worktree remove --force "$work/v0.2.0" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+git -C "$ROOT" rev-parse --verify --quiet "$TAG^{commit}" >/dev/null \
+  || git -C "$ROOT" fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG"
+commit="$(git -C "$ROOT" rev-parse "$TAG^{commit}")"
+git -C "$ROOT" worktree add --quiet --detach "$work/v0.2.0" "$commit"
+tree="$work/v0.2.0"
+
+cat "$WRITER" >> "$tree/src-tauri/src/commands/game.rs"
+# v0.2.0 committed no Cargo.lock. The first run resolves one and the fixture keeps it, so a
+# regeneration builds v0.2.0 against the same crates.
+if [ -f "$FIXTURE/Cargo.lock" ]; then
+  cp "$FIXTURE/Cargo.lock" "$tree/src-tauri/Cargo.lock"
+fi
+# tauri::generate_context! needs frontendDist to exist; the test never serves it.
+mkdir -p "$tree/dist"
+printf '<!doctype html>\n' > "$tree/dist/index.html"
+
+out="$work/out"
+mkdir -p "$out"
+# --target keeps the cfg off build scripts and proc macros, which link getrandom for the host.
+OFM_FIXTURE_SEED="$SEED" OFM_FIXTURE_OUT="$out" \
+  RUSTFLAGS='--cfg getrandom_backend="custom"' \
+  cargo test --manifest-path "$tree/src-tauri/Cargo.toml" --release --lib \
+    --target "$TARGET_TRIPLE" \
+    write_v020_save_fixture::write_v020_save_fixture -- --ignored --exact --test-threads=1
+
+rm -rf "$FIXTURE/saves"
+mkdir -p "$FIXTURE"
+cp -R "$out/saves" "$FIXTURE/saves"
+cp "$out/facts.json" "$FIXTURE/facts.json"
+cp "$tree/src-tauri/Cargo.lock" "$FIXTURE/Cargo.lock"
+cat > "$FIXTURE/PROVENANCE.md" <<NOTE
+# The v0.2.0 save fixture
+
+Written by v0.2.0's own code; do not edit by hand. Regenerate with
+\`scripts/generate-v020-save-fixture.sh $SEED\`.
+
+- Tag: $TAG ($commit)
+- Seed: $SEED
+- Script version: $SCRIPT_VERSION
+- Toolchain: $(rustc --version)
+
+\`saves/\` is the saves folder v0.2.0 left: the save database and \`save_index.json\`. The career
+is synthetic: a generated world, a manager called Fixture Manager born 1 Jan 1980, and the club
+with the lowest id in the league, played through its first competitive match. \`facts.json\` is
+what v0.2.0 reported about it when it wrote it. \`Cargo.lock\` is the dependency resolution
+v0.2.0 was built with (the tag has none).
+NOTE
+echo "Fixture written to $FIXTURE"
