@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# What the repository tells CodeRabbit beyond its defaults: the standing rulings of CLAUDE.md and
+# AGENTS.md, which it should not raise again. Everything else is CodeRabbit's own default.
+reviews:
+  path_instructions:
+    - path: "src-tauri/**/*.rs"
+      instructions: |
+        Size ceilings (function 100 lines, file 1,500 lines) bind new functions, and functions this
+        PR pushes over the ceiling. A function that was already over it is tracked on #1459: do not
+        flag it for an unrelated edit.
+
+        `#[serde(default)]` is required on every new field of a type that is read back (a save, a
+        request, a package). An output-only DTO that derives `Serialize` and nothing else is exempt:
+        do not ask for it there.
+    - path: "src/**/*.{ts,tsx}"
+      instructions: |
+        Size ceilings (function 200 lines, 100 in src/{lib,utils,services,store}; file 1,000 lines)
+        bind new functions, and functions this PR pushes over the ceiling. A function that was
+        already over it is tracked on #1459: do not flag it for an unrelated edit.
