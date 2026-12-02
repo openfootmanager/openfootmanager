@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import TournamentsLeagueHeader from "./TournamentsLeagueHeader";
@@ -67,8 +67,20 @@ describe("TournamentsLeagueHeader", () => {
 
   /** Given a generated competition with no badge, when the header renders, then the trophy stands in and nothing claims to be a badge. */
   it("keeps the trophy when the competition has no badge", () => {
-    renderHeader();
+    const { container } = renderHeader();
+
+    expect(container.querySelector(".lucide-trophy")).not.toBeNull();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  /** Given a badge that fails to load, when the image errors, then the trophy stands in. */
+  it("falls back to the trophy when the badge fails to load", async () => {
+    const { container } = renderHeader({ logo: "eng-pack/assets/images/broken.png" });
+
+    const badge = await screen.findByRole("img", { name: "English Cup badge" });
+    fireEvent.error(badge);
 
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(container.querySelector(".lucide-trophy")).not.toBeNull();
   });
 });
