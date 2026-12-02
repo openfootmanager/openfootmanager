@@ -51,6 +51,16 @@ pub(crate) fn issue_missing_forecasts(game: &mut Game) {
     keep_current_and_previous_editions(&mut game.board);
 }
 
+/// Drops every forecast not yet closed and issues the forecasts again, for a path that
+/// regenerates editions in place (the clock set back to a club's season start). Closed forecasts
+/// stay: the next forecast of their club reads them.
+pub(crate) fn reissue_open_forecasts(game: &mut Game) {
+    game.board
+        .forecasts
+        .retain(|forecast| forecast.actual_points.is_some());
+    issue_missing_forecasts(game);
+}
+
 /// The forecasts of one edition, one per rated club.
 fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditionForecast> {
     let mut rated: Vec<(&str, f64)> = league
@@ -65,8 +75,7 @@ fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditi
     }
     // Strongest first; level clubs by id, so the rank never depends on the order of the list.
     rated.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
-    let ovr_by_club: HashMap<&str, f64> = rated.iter().copied().collect();
-    let schedules = club_schedules(league, &ovr_by_club);
+    let schedules = club_schedules(league, &rated);
     let partial = season_has_started(league);
     let clubs = rated.len() as u32;
 
@@ -102,12 +111,14 @@ fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditi
 ///
 /// A fixture against a club that is not rated is played against an average one: the mean Club OVR
 /// of the edition's rated clubs. Writing it off would leave the rated side with fewer games than
-/// the table says it plays.
+/// the table says it plays. The mean is summed in `rated`'s order, which is fixed, so it is the
+/// same to the last bit every time: a map's order changes from one run to the next.
 fn club_schedules<'a>(
     league: &'a League,
-    ovr_by_club: &HashMap<&'a str, f64>,
+    rated: &[(&'a str, f64)],
 ) -> HashMap<&'a str, ClubSchedule> {
-    let mean_ovr = ovr_by_club.values().sum::<f64>() / ovr_by_club.len() as f64;
+    let mean_ovr = rated.iter().map(|(_, ovr)| ovr).sum::<f64>() / rated.len() as f64;
+    let ovr_by_club: HashMap<&str, f64> = rated.iter().copied().collect();
     let ovr_of = |club_id: &str| ovr_by_club.get(club_id).copied().unwrap_or(mean_ovr);
     let mut schedules: HashMap<&str, ClubSchedule> = HashMap::new();
     for fixture in league
@@ -298,6 +309,43 @@ mod tests {
             }
         }
         assert_eq!(game.board.forecasts, first);
+    }
+
+    /// Given an edition whose rated clubs' Club OVRs give a different last bit when summed in a
+    ///       different order, and one unrated club, played as their mean
+    /// When the points of its fixtures are worked out again and again
+    /// Then every time gives the same points to the last bit: the mean is taken in the rated
+    ///      clubs' fixed order, never in a map's
+    #[test]
+    fn the_unrated_clubs_stand_in_rating_is_the_same_every_time() {
+        let game = game_with_league(&[
+            ("a", Some(60)),
+            ("b", Some(60)),
+            ("c", Some(60)),
+            ("d", Some(60)),
+            ("e", Some(60)),
+            ("thin", None),
+        ]);
+        let league = &game.competitions[0];
+        let rated = [
+            ("a", 60.1),
+            ("b", 60.2),
+            ("c", 60.3),
+            ("d", 70.7),
+            ("e", 55.9),
+        ];
+        let points_of_a = || {
+            club_schedules(league, &rated)
+                .get("a")
+                .map(|schedule| schedule.points.to_bits())
+                .expect("a's schedule")
+        };
+
+        let first = points_of_a();
+
+        for _ in 0..200 {
+            assert_eq!(points_of_a(), first);
+        }
     }
 
     /// Given a league where one club has only ten players

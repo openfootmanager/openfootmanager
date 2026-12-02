@@ -419,6 +419,8 @@ fn prepare_seeded_managers(game: &mut Game, first_season: u32) {
             .career_history
             .sort_by(|left, right| left.start_date.cmp(&right.start_date));
     }
+    // The seeded managers' stints opened on today's date, before their spells were backdated.
+    crate::board_state::reconcile_open_stints(game);
 }
 
 /// Adds each generated season to the record of the manager in charge of each club, through the
@@ -1983,6 +1985,35 @@ mod tests {
         super::prepare_seeded_managers(&mut game, 2028);
 
         assert_eq!(open_spell(manager(&game, &id)).start_date, "2028-07-01");
+    }
+
+    /// Given clubs whose AI managers are seeded on the world's provisional date, 1 July 2032
+    /// When the past is prepared from 2028, which backdates each untouched spell to 1 July 2028
+    /// Then each manager's board stint starts when his spell does, and his spell names it
+    #[test]
+    fn a_seeded_managers_board_stint_starts_with_his_backdated_spell() {
+        let mut game = make_game();
+
+        super::prepare_seeded_managers(&mut game, 2028);
+
+        let mut checked = 0;
+        for manager in &game.managers {
+            let Some(club_id) = manager.team_id.as_deref() else {
+                continue;
+            };
+            let spell = open_spell(manager);
+            let stint = game
+                .board
+                .stints
+                .iter()
+                .find(|stint| stint.ended_on.is_none() && stint.manager_id == manager.id)
+                .expect("a stint for the seeded manager");
+            assert_eq!(stint.club_id, club_id);
+            assert_eq!(stint.started_on, spell.start_date, "{}", manager.id);
+            assert_eq!(spell.stint_id, Some(stint.id), "{}", manager.id);
+            checked += 1;
+        }
+        assert!(checked > 0);
     }
 
     /// Given a club's manager whose open spell already has results

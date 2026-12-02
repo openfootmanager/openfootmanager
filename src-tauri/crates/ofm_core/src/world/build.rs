@@ -190,6 +190,11 @@ pub fn build_game_from_world_data(
     crate::squad_floor::repair_squads_on_load(&mut game);
     // A world can arrive with its managers already in post (a snapshot, a package): the board
     // adopts them here, so the first season's forecasts and stints are not missing anything.
+    // A world exported from a career keeps that career's stint ids in its records; this board
+    // hands the same ids out again, so they are forgotten and the stints already open (a seeded
+    // manager's) are named afresh.
+    crate::board_state::forget_career_stint_ids(&mut game);
+    crate::board_state::reconcile_open_stints(&mut game);
     crate::board_state::open_missing_stints(&mut game);
     crate::board_expectations::issue_missing_forecasts(&mut game);
     (game, stats)
@@ -287,6 +292,81 @@ mod tests {
             .and_then(|m| m.current_stint(&club_id))
             .expect("his career entry there");
         assert_eq!(entry.stint_id, Some(stint.id));
+    }
+
+    /// Given a world exported from a career, whose records still name that career's stints: the
+    ///       user's closed spell, the in-post manager's closed spell elsewhere and open spell,
+    ///       and a retired manager's spell
+    /// When a game is built from it, with a board whose ids start again at 1
+    /// Then every stint a career entry names is that manager's stint at that club, open while
+    ///      the spell is: no entry names a stint of the old board
+    #[test]
+    fn a_built_world_names_no_stint_of_another_careers_board() {
+        use domain::manager::ManagerCareerEntry;
+        let named = |club: &str, start: &str, end: Option<&str>, stint_id: u64| {
+            let mut entry = ManagerCareerEntry::open(club.into(), club.into(), start.into());
+            entry.end_date = end.map(str::to_string);
+            entry.stint_id = Some(stint_id);
+            entry
+        };
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        world.metadata.kind = crate::generator::WorldDataKind::HistoricalSnapshot;
+        world.competition_definitions = None;
+        let club_id = world.teams[0].id.clone();
+        let mut in_post = Manager::new(
+            "exported-mgr".into(),
+            "Exa".into(),
+            "Ported".into(),
+            "1970-01-01".into(),
+            "England".into(),
+        );
+        in_post.hire(club_id.clone());
+        in_post.career_history = vec![
+            named("elsewhere", "2020-07-01", Some("2023-05-30"), 1),
+            named(&club_id, "2024-07-01", None, 9),
+        ];
+        world.teams[0].manager_id = Some(in_post.id.clone());
+        world.managers.push(in_post);
+        let mut retired = Manager::new(
+            "retired-mgr".into(),
+            "Ret".into(),
+            "Ired".into(),
+            "1950-01-01".into(),
+            "England".into(),
+        );
+        retired.career_history = vec![named("faraway", "2010-07-01", Some("2019-05-30"), 2)];
+        world.retired_managers.push(retired);
+        let mut user = manager();
+        user.career_history = vec![named("old-club", "2021-07-01", Some("2022-05-30"), 3)];
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let history = PastHistory {
+            start_year: 2026,
+            depth_years: 0,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, user, history, world, ReputationBasis::Stored);
+
+        let records = std::iter::once(&game.manager)
+            .chain(&game.managers)
+            .chain(&game.retired_managers);
+        for record in records {
+            for entry in &record.career_history {
+                let Some(stint_id) = entry.stint_id else {
+                    continue;
+                };
+                let stint = game.board.stints.iter().find(|stint| stint.id == stint_id);
+                assert!(
+                    stint.is_some_and(|stint| stint.manager_id == record.id
+                        && stint.club_id == entry.team_id
+                        && stint.ended_on.is_none() == entry.end_date.is_none()),
+                    "{} at {} names stint {stint_id}, which is not his spell there",
+                    record.id,
+                    entry.team_id
+                );
+            }
+        }
     }
 
     /// Given a resumed World Cup summer snapshot whose published club match clashes with a

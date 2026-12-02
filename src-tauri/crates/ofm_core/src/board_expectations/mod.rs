@@ -10,4 +10,6 @@
 mod forecast;
 mod outcomes;
 
-pub(crate) use forecast::{close_completed_editions, issue_missing_forecasts};
+pub(crate) use forecast::{
+    close_completed_editions, issue_missing_forecasts, reissue_open_forecasts,
+};

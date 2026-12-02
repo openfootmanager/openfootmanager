@@ -131,16 +131,73 @@ pub fn adopt(game: &mut Game) -> bool {
 /// forecasts are dropped; every career entry forgets the stint it named, because a fresh board
 /// hands the same ids out again; and each manager in post gets a stint from today, the new
 /// career's first day, since his career entry may date from later in the old career.
+///
+/// A user still in charge of a club whose history the new career cleared gets an open spell there
+/// from today first, so his stint has an entry to name it.
 pub fn restart(game: &mut Game) {
-    let records = std::iter::once(&mut game.manager).chain(game.managers.iter_mut());
-    for entry in records.flat_map(|manager| manager.career_history.iter_mut()) {
-        entry.stint_id = None;
-    }
+    forget_career_stint_ids(game);
     game.board = BoardState {
         adoption_version: CURRENT_ADOPTION_VERSION,
         ..BoardState::default()
     };
+    if let Some(club_id) = game.manager.team_id.clone() {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let club_name = game
+            .teams
+            .iter()
+            .find(|team| team.id == club_id)
+            .map(|team| team.name.clone())
+            .unwrap_or_else(|| club_id.clone());
+        game.manager
+            .ensure_open_career_entry(&club_id, &club_name, &today);
+        game.sync_user_manager_record();
+    }
     open_stints_for_managers_in_post(game, StintStart::Today);
+}
+
+/// Clears the stint every career entry names, in every record of every manager (the user, the
+/// active pool and the retired), for a board whose ids start again: an id kept from another
+/// career's board would name a different stint on this one.
+pub(crate) fn forget_career_stint_ids(game: &mut Game) {
+    let records = std::iter::once(&mut game.manager)
+        .chain(game.managers.iter_mut())
+        .chain(game.retired_managers.iter_mut());
+    for entry in records.flat_map(|manager| manager.career_history.iter_mut()) {
+        entry.stint_id = None;
+    }
+}
+
+/// Brings every open stint into line with the career entry of the spell it is: the entry names
+/// it, and the stint starts when the entry does, but never after today.
+///
+/// Run once spells' start dates are final (history backdates a seeded manager's spell after his
+/// stint opened) and after the clock is set back (a career opening at the start of its club's
+/// season), so no stint starts after the day it could first be closed on.
+pub(crate) fn reconcile_open_stints(game: &mut Game) {
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let open: Vec<(u64, String, String)> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.ended_on.is_none())
+        .map(|stint| (stint.id, stint.manager_id.clone(), stint.club_id.clone()))
+        .collect();
+    for (stint_id, manager_id, club_id) in open {
+        let spell_start = game
+            .manager_by_id(&manager_id)
+            .and_then(|manager| manager.current_stint(&club_id))
+            .map(|entry| entry.start_date.clone());
+        tag_career_entry(game, &manager_id, &club_id, stint_id);
+        if let Some(stint) = game
+            .board
+            .stints
+            .iter_mut()
+            .find(|stint| stint.id == stint_id)
+        {
+            let started_on = spell_start.unwrap_or_else(|| stint.started_on.clone());
+            stint.started_on = started_on.min(today.clone());
+        }
+    }
 }
 
 /// Drops the stints that ended before `season` began, at the rollover that ends `season`: the
@@ -404,6 +461,56 @@ mod tests {
         assert_eq!(
             ai.current_stint("alpha").unwrap().stint_id,
             Some(stint_of(&game, &ai_id, "alpha").id)
+        );
+    }
+
+    /// Given a save whose retired manager's spell names stint 1, an id a fresh board hands out
+    /// When the board starts a new career from it
+    /// Then the retired manager's spell names no stint
+    #[test]
+    fn a_new_career_forgets_the_stint_ids_of_retired_managers() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let mut retired = game.manager.clone();
+        retired.id = "retired".into();
+        retired.team_id = None;
+        let mut spell =
+            ManagerCareerEntry::open("alpha".into(), "alpha".into(), "2010-07-01".into());
+        spell.end_date = Some("2015-05-30".into());
+        spell.stint_id = Some(1);
+        retired.career_history = vec![spell];
+        game.retired_managers.push(retired);
+
+        restart(&mut game);
+
+        assert_eq!(game.retired_managers[0].career_history[0].stint_id, None);
+    }
+
+    /// Given an employed user whose career history a new career from a save has cleared
+    /// When the board starts that career
+    /// Then the user's stint at his club is named by an open spell there, in both of his records
+    #[test]
+    fn restarting_an_employed_users_career_names_his_stint() {
+        let mut game = game_with_clubs(&["alpha"]);
+        game.manager.career_history.clear();
+        game.sync_user_manager_record();
+
+        restart(&mut game);
+
+        let stint_id = stint_of(&game, "mgr", "user").id;
+        assert_eq!(
+            game.manager
+                .current_stint("user")
+                .and_then(|entry| entry.stint_id),
+            Some(stint_id)
+        );
+        let copy = game
+            .managers
+            .iter()
+            .find(|m| m.id == "mgr")
+            .expect("the user's copy");
+        assert_eq!(
+            copy.current_stint("user").and_then(|entry| entry.stint_id),
+            Some(stint_id)
         );
     }
 
