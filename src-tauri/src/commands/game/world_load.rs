@@ -82,12 +82,13 @@ pub(super) fn definition_sources(
 const WORLD_SEED_ENV: &str = "OFM_WORLD_SEED";
 
 /// The seed `raw` pins: a whole number, else none (a mistyped value draws a fresh world).
-fn pinned_seed(_raw: Option<&str>) -> Option<u64> {
-    None
+fn pinned_seed(raw: Option<&str>) -> Option<u64> {
+    raw?.trim().parse().ok()
 }
 
 /// The seed the real-UI end-to-end suite pins the random world to, so a red night replays.
 fn pinned_world_seed() -> Option<u64> {
+    // Debug builds only: a shipped game never lets the environment choose its world.
     if cfg!(debug_assertions) {
         pinned_seed(std::env::var(WORLD_SEED_ENV).ok().as_deref())
     } else {
@@ -97,10 +98,13 @@ fn pinned_world_seed() -> Option<u64> {
 
 /// A random world: from `pinned` when the suite pins one, else from a fresh seed.
 fn random_world(
-    _pinned: Option<u64>,
+    pinned: Option<u64>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> ofm_core::generator::WorldData {
-    ofm_core::generator::generate_world_data(sources)
+    match pinned {
+        Some(seed) => ofm_core::generator::generate_world_data_seeded(seed, sources),
+        None => ofm_core::generator::generate_world_data(sources),
+    }
 }
 
 pub(super) fn load_world_data(
