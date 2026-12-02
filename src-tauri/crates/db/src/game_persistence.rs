@@ -518,7 +518,7 @@ mod tests {
                     ("FinancialStability", O::FinancialStability),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_objective_type(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -538,7 +538,7 @@ mod tests {
                     ("International", R::International),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_youth_region(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -559,7 +559,7 @@ mod tests {
                     ("ReadySoon", O::ReadySoon),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_youth_objective(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))

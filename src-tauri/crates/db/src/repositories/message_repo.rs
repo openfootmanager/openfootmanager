@@ -213,7 +213,7 @@ mod tests {
                     ("JobOffer", C::JobOffer),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_category,
         );
     }
@@ -232,7 +232,7 @@ mod tests {
                     ("Urgent", P::Urgent),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_priority,
         );
     }

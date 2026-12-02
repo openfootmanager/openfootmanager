@@ -207,7 +207,7 @@ mod tests {
                     ("Editorial", C::Editorial),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_news_category,
         );
     }

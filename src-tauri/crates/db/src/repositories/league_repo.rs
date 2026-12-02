@@ -385,7 +385,7 @@ mod tests {
                     ("Completed", S::Completed),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_fixture_status,
         );
     }

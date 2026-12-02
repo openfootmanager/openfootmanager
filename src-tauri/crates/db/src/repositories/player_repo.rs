@@ -594,7 +594,7 @@ mod tests {
                     ("Striker", P::Striker),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_position,
         );
     }
@@ -608,7 +608,7 @@ mod tests {
             &crate::stored_text::stored_text_cases!(
                 F::Left; [("Left", F::Left), ("Right", F::Right), ("Both", F::Both)]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_footedness,
         );
     }
@@ -622,7 +622,7 @@ mod tests {
             &crate::stored_text::stored_text_cases!(
                 R::Senior; [("Senior", R::Senior), ("Youth", R::Youth)]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_squad_role,
         );
     }
@@ -643,7 +643,7 @@ mod tests {
                     ("Recovery", F::Recovery),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_training_focus(stored)
                     .unwrap_or_else(|| panic!("{stored:?} does not load back"))

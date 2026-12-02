@@ -180,7 +180,7 @@ mod tests {
                     ("Physio", R::Physio),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_role,
         );
     }
@@ -202,7 +202,7 @@ mod tests {
                     ("Youth", S::Youth),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_specialization(stored)
                     .unwrap_or_else(|| panic!("{stored:?} does not load back"))

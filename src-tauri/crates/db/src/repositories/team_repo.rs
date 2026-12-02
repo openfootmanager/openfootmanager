@@ -515,7 +515,7 @@ mod tests {
                     ("HighPress", S::HighPress),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_play_style,
         );
     }
@@ -536,7 +536,7 @@ mod tests {
                     ("Recovery", F::Recovery),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_training_focus,
         );
     }
@@ -550,7 +550,7 @@ mod tests {
             &crate::stored_text::stored_text_cases!(
                 I::Low; [("Low", I::Low), ("Medium", I::Medium), ("High", I::High)]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_training_intensity,
         );
     }
@@ -568,7 +568,7 @@ mod tests {
                     ("Light", S::Light),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_training_schedule,
         );
     }
