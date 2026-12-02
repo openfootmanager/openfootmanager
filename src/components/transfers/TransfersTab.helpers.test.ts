@@ -246,10 +246,22 @@ describe("TransfersTab.helpers", () => {
     expect(getTransferOfferStatusLabel(t, "Withdrawn")).toBe("transfers.offerStatusWithdrawn");
   });
 
-  it("maps expired negotiation errors to the localized message", () => {
-    expect(mapTransferNegotiationError(t, "Offer not found or not pending")).toBe(
+  /**
+   * Given the backend's expired-offer key, as Tauri hands it to the screen (a string, or an Error
+   *       that carries it), and the English text that key once was
+   * When a counter's error is mapped
+   * Then the key gets the negotiation's own message, and the English text does not (the backend
+   *      has not sent it since the errors became keys).
+   */
+  it("maps the expired-offer key to the negotiation's own message", () => {
+    expect(mapTransferNegotiationError(t, "be.error.transfers.offerNotPending")).toBe(
       "transfers.negotiationExpiredError",
     );
-    expect(mapTransferNegotiationError(t, "other error")).toBe("other error");
+    expect(mapTransferNegotiationError(t, new Error("be.error.transfers.offerNotPending"))).toBe(
+      "transfers.negotiationExpiredError",
+    );
+    expect(mapTransferNegotiationError(t, "Offer not found or not pending")).not.toBe(
+      "transfers.negotiationExpiredError",
+    );
   });
 });

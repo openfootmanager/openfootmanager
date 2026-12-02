@@ -4,13 +4,18 @@ use std::sync::Arc;
 use tauri::State;
 
 use domain::message::InboxMessage;
+use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
+use ofm_core::manager_standing::{manager_standing, ManagerStanding};
+use ofm_core::player_career::{player_career, PlayerCareer};
 use ofm_core::player_knowledge::{
     players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions, PlayerKnowledge,
     VisibleWage,
 };
+use ofm_core::position_ratings::{position_ratings, PositionRatings};
 use ofm_core::potential_opinion::PotentialOpinion;
 use ofm_core::slices::competitions::{query_competitions, CompetitionsQuery, CompetitionsView};
 use ofm_core::slices::inbox::{query_messages, MessagesQuery};
+use ofm_core::slices::managers::{query_managers_page, ManagersPage, ManagersStatus};
 use ofm_core::slices::news::{query_news_feed, NewsFeed, NewsFeedQuery};
 use ofm_core::slices::players::{query_page, PlayersPage, PlayersPageQuery};
 use ofm_core::slices::schedule::{query_schedule, ScheduleQuery, ScheduleSlice};
@@ -18,11 +23,13 @@ use ofm_core::slices::scouted_report::{query_scouted_report, ScoutedReportView};
 use ofm_core::slices::session::{project_session, SessionState, SessionStateQuery};
 use ofm_core::slices::squad::{query_squad, SquadPlayer};
 use ofm_core::slices::staff::{query_staff, StaffSlice};
+use ofm_core::slices::team_selection::{query_team_selection, TeamSelectionRatings};
 use ofm_core::slices::teams::{
     query_club_league_standing, query_directory, query_team_card, ClubLeagueStanding, TeamCard,
     TeamsDirectory, TeamsDirectoryQuery,
 };
 use ofm_core::state::StateManager;
+use ofm_core::tactics_lineup::{tactics_lineup, TacticsLineup};
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
 
@@ -59,6 +66,23 @@ pub async fn get_team_card(
 fn get_team_card_internal(state: &StateManager, team_id: &str) -> Result<Option<TeamCard>, String> {
     state
         .get_game(|game| query_team_card(game, team_id))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// Every club's squad as the team-selection screen rates it, before a career begins; no club once
+/// one has (`slices::team_selection`).
+#[tauri::command]
+pub async fn get_team_selection_ratings(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<TeamSelectionRatings, String> {
+    get_team_selection_ratings_internal(&state)
+}
+
+fn get_team_selection_ratings_internal(
+    state: &StateManager,
+) -> Result<TeamSelectionRatings, String> {
+    state
+        .get_game(query_team_selection)
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -160,6 +184,121 @@ pub async fn get_potential_opinion(
     get_potential_opinion_internal(&state, &player_id)
 }
 
+/// One player's career for his profile: his seasons at each club newest first with every move
+/// written where it happened, the same rows summed by club, and his totals; an archived retiree's
+/// is his saved seasons; null for an id neither an active player nor a retiree has. The projection is `ofm_core::player_career`: the screen draws it as given.
+#[tauri::command]
+pub async fn get_player_career(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+) -> Result<Option<PlayerCareer>, String> {
+    get_player_career_internal(&state, &player_id)
+}
+
+fn get_player_career_internal(
+    state: &StateManager,
+    player_id: &str,
+) -> Result<Option<PlayerCareer>, String> {
+    state
+        .get_game(|game| {
+            if let Some(player) = game.players.iter().find(|player| player.id == player_id) {
+                return Some(player_career(game, player));
+            }
+            // An archived retiree keeps his saved seasons: his profile still shows them.
+            ofm_core::retirees::find_retiree(game, player_id)
+                .map(|retiree| player_career(game, &retiree))
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// What one player is worth at each position he plays, for his profile: his rating, familiarity
+/// and key attributes there, or null when the club knows nothing of his attributes.
+#[tauri::command]
+pub async fn get_position_ratings(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+) -> Result<Option<PositionRatings>, String> {
+    get_position_ratings_internal(&state, &player_id)
+}
+
+/// How each of the manager's club's players stands at every position (natural, can play, out of
+/// position), for the squad and tactics screens.
+#[tauri::command]
+pub async fn get_familiarity(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<FamiliarityProjection, String> {
+    get_familiarity_internal(&state)
+}
+
+/// The side the manager's club will field: the eleven slot by slot with each one's role and how
+/// he stands there, the bench, and everyone else. The match's own selection, for the Tactics screen.
+#[tauri::command]
+pub async fn get_tactics_lineup(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<TacticsLineup, String> {
+    get_tactics_lineup_internal(&state)
+}
+
+/// The managers directory: every active manager with his club, reputation band and record, and
+/// every club with no manager, filtered by `status`.
+#[tauri::command]
+pub async fn get_managers_page(
+    state: State<'_, Arc<StateManager>>,
+    status: ManagersStatus,
+) -> Result<ManagersPage, String> {
+    get_managers_page_internal(&state, status)
+}
+
+fn get_managers_page_internal(
+    state: &StateManager,
+    status: ManagersStatus,
+) -> Result<ManagersPage, String> {
+    state
+        .get_game(|game| query_managers_page(game, status))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+fn get_tactics_lineup_internal(state: &StateManager) -> Result<TacticsLineup, String> {
+    state
+        .get_game(tactics_lineup)
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())?
+}
+
+/// How the board and the fans feel about the user's manager, in the words the Manager tab shows
+/// (`ofm_core::manager_standing`).
+#[tauri::command]
+pub async fn get_manager_standing(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<ManagerStanding, String> {
+    get_manager_standing_internal(&state)
+}
+
+fn get_manager_standing_internal(state: &StateManager) -> Result<ManagerStanding, String> {
+    state
+        .get_game(|game| manager_standing(&game.manager))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+fn get_familiarity_internal(state: &StateManager) -> Result<FamiliarityProjection, String> {
+    state
+        .get_game(familiarity_projection)
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())?
+}
+
+fn get_position_ratings_internal(
+    state: &StateManager,
+    player_id: &str,
+) -> Result<Option<PositionRatings>, String> {
+    state
+        .get_game(|game| {
+            game.players
+                .iter()
+                .find(|player| player.id == player_id)
+                .and_then(|player| position_ratings(game, player))
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
 fn get_potential_opinion_internal(
     state: &StateManager,
     player_id: &str,
@@ -209,7 +348,7 @@ pub async fn get_squad(
 fn get_squad_internal(state: &StateManager, team_id: &str) -> Result<Vec<SquadPlayer>, String> {
     state
         .get_game(|game| query_squad(game, team_id))
-        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())?
 }
 
 #[tauri::command]
@@ -251,6 +390,145 @@ mod tests {
     fn the_team_card_adapter_reports_a_missing_session() {
         assert_eq!(
             get_team_card_internal(&StateManager::new(), "club").unwrap_err(),
+            NO_ACTIVE_GAME
+        );
+    }
+
+    /// Given no active game, when the career adapter reads it, then the translated session error
+    /// is returned.
+    #[test]
+    fn the_career_adapter_reports_a_missing_session() {
+        assert_eq!(
+            get_player_career_internal(&StateManager::new(), "p").unwrap_err(),
+            NO_ACTIVE_GAME
+        );
+    }
+
+    /// A live session holding one player, "p", with one closed season of 30 appearances, and one
+    /// archived retiree, "r", with one of 20.
+    fn session_with_a_career_player() -> StateManager {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        use domain::player::{CareerEntry, Player, PlayerAttributes, Position};
+        let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
+            "pace": 60, "stamina": 60, "strength": 60, "agility": 60, "passing": 60,
+            "shooting": 60, "tackling": 60, "dribbling": 60, "defending": 60,
+            "positioning": 60, "vision": 60, "decisions": 60, "composure": 60,
+            "aggression": 60, "teamwork": 60, "leadership": 60,
+            "handling": 60, "reflexes": 60, "aerial": 60
+        }))
+        .unwrap();
+        let mut player = Player::new(
+            "p".into(),
+            "P".into(),
+            "P".into(),
+            "2000-01-01".into(),
+            "GB".into(),
+            Position::Midfielder,
+            attrs,
+        );
+        player.career.push(CareerEntry {
+            season: 2025,
+            team_id: "north".into(),
+            team_name: "North".into(),
+            appearances: 30,
+            goals: 4,
+            assists: 2,
+            ..Default::default()
+        });
+        let manager = Manager::new(
+            "m".into(),
+            "M".into(),
+            "Gr".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        // An archived retiree, "r": not among the world's players, with a closed season of 20.
+        let mut retiree = Player::new(
+            "r".into(),
+            "R".into(),
+            "R".into(),
+            "1988-01-01".into(),
+            "GB".into(),
+            Position::Midfielder,
+            player.attributes.clone(),
+        );
+        retiree.career.push(CareerEntry {
+            season: 2030,
+            team_id: "porto".into(),
+            team_name: "Porto".into(),
+            appearances: 20,
+            goals: 5,
+            assists: 1,
+            ..Default::default()
+        });
+        let state = StateManager::new();
+        let mut game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            manager,
+            vec![],
+            vec![player],
+            vec![],
+            vec![],
+        );
+        game.retired_players
+            .push(domain::retired_player::RetiredPlayer::from_player(
+                &retiree,
+                "2035-06-30",
+                2035,
+            ));
+        state.set_game(game);
+        state
+    }
+
+    /// Given a live session with a player who has one closed season
+    /// When the career adapter reads him
+    /// Then his career carries that season in its totals
+    #[test]
+    fn the_career_adapter_reads_the_live_players_seasons() {
+        let state = session_with_a_career_player();
+
+        let career = get_player_career_internal(&state, "p").unwrap().unwrap();
+
+        assert_eq!(career.totals.appearances, 30);
+        assert_eq!(career.totals.goals, 4);
+    }
+
+    /// Given an archived retiree (no longer among the world's players) with a closed season
+    /// When the career adapter reads him
+    /// Then his career is his saved seasons, so a retiree's profile keeps its history, and no
+    ///      season is in progress for him
+    #[test]
+    fn the_career_adapter_reads_an_archived_retirees_seasons() {
+        let state = session_with_a_career_player();
+
+        let career = get_player_career_internal(&state, "r").unwrap().unwrap();
+
+        assert_eq!(career.totals.appearances, 20);
+        assert_eq!(career.totals.goals, 5);
+        assert_eq!(career.by_season.len(), 1);
+    }
+
+    /// Given a live session and an id no player has
+    /// When the career adapter reads it
+    /// Then there is no career (null), not an error
+    #[test]
+    fn the_career_adapter_knows_no_stranger() {
+        let state = session_with_a_career_player();
+
+        assert!(get_player_career_internal(&state, "nobody")
+            .unwrap()
+            .is_none());
+    }
+
+    /// Given no active game, when the tactics lineup adapter reads it,
+    /// then the translated session error is returned.
+    #[test]
+    fn the_tactics_lineup_adapter_reports_a_missing_session() {
+        assert_eq!(
+            get_tactics_lineup_internal(&StateManager::new()).unwrap_err(),
             NO_ACTIVE_GAME
         );
     }
@@ -329,6 +607,16 @@ mod tests {
 
     /// Given no active game, when the roster adapter reads it,
     /// then the existing translated session error is returned.
+    /// Given no active game, when team selection asks for the squads, then the translated session
+    /// error is returned.
+    #[test]
+    fn the_team_selection_adapter_reports_a_missing_session() {
+        assert_eq!(
+            get_team_selection_ratings_internal(&StateManager::new()).unwrap_err(),
+            NO_ACTIVE_GAME
+        );
+    }
+
     #[test]
     fn the_squad_adapter_reports_a_missing_session() {
         assert_eq!(
@@ -377,13 +665,17 @@ mod tests {
             ofm_core::clock::GameClock::new(
                 chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
             ),
-            Manager::new(
-                "m".into(),
-                "M".into(),
-                "Gr".into(),
-                "1980-01-01".into(),
-                "GB".into(),
-            ),
+            {
+                let mut manager = Manager::new(
+                    "m".into(),
+                    "M".into(),
+                    "Gr".into(),
+                    "1980-01-01".into(),
+                    "GB".into(),
+                );
+                manager.hire("club".into());
+                manager
+            },
             vec![],
             vec![keeper, youth],
             vec![],
@@ -395,7 +687,11 @@ mod tests {
         let youth = rows.iter().find(|p| p["id"] == "youth").unwrap();
         assert_eq!(youth["match_day_eligible"], true);
         assert_eq!(youth["squad_role"], "Youth");
-        assert!(get_squad_internal(&state, "other-club").unwrap().is_empty());
+        assert_eq!(
+            get_squad_internal(&state, "other-club").unwrap_err(),
+            ofm_core::slices::squad::ANOTHER_CLUBS_SQUAD,
+            "another club's squad is refused, not answered"
+        );
     }
 
     /// Given no active game, when the potential opinion adapter reads it,
@@ -751,5 +1047,150 @@ mod tests {
         assert!(get_youth_prospect_opinions_internal(&state, "nothing")
             .unwrap()
             .is_empty());
+    }
+
+    /// Given an unknown id and no world knowledge of anyone
+    /// When the position ratings adapter reads it
+    /// Then the answer is null, not an error
+    #[test]
+    fn the_position_ratings_adapter_answers_null_for_a_player_it_cannot_find() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        let state = StateManager::new();
+        state.set_game(game);
+
+        assert_eq!(get_position_ratings_internal(&state, "nobody"), Ok(None));
+    }
+
+    /// Given no game is loaded, and then a game with only the user's manager
+    /// When the managers directory adapter reads it
+    /// Then the first is the no-session key and the second lists the user
+    #[test]
+    fn the_managers_page_adapter_answers_a_key_for_no_session_and_lists_the_user() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let state = StateManager::new();
+        assert_eq!(
+            get_managers_page_internal(&state, ManagersStatus::All),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+        let game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        state.set_game(game);
+
+        let page =
+            get_managers_page_internal(&state, ManagersStatus::All).expect("a game is loaded");
+        let ids: Vec<&str> = page
+            .managers
+            .iter()
+            .map(|manager| manager.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["m"]);
+    }
+
+    /// Given no game is loaded, and then a game whose manager's board is on 27
+    /// When the manager-standing adapter reads it
+    /// Then the first is the no-session key, and the second reads the board as concerned (the
+    ///      board only warns at 25)
+    #[test]
+    fn the_manager_standing_adapter_answers_a_key_for_no_session_and_reads_the_board() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        use ofm_core::manager_standing::BoardMood;
+        let state = StateManager::new();
+        assert_eq!(
+            get_manager_standing_internal(&state),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+        let mut manager = Manager::new(
+            "m".into(),
+            "M".into(),
+            "Gr".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        manager.satisfaction = 27;
+        let game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            manager,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        state.set_game(game);
+
+        assert_eq!(
+            get_manager_standing_internal(&state).map(|standing| standing.board),
+            Ok(BoardMood::Concerned)
+        );
+    }
+
+    /// Given no game is loaded and then a game whose manager has no club
+    /// When the familiarity adapter reads it
+    /// Then the first is the no-session key and the second the no-team key
+    #[test]
+    fn the_familiarity_adapter_answers_a_key_for_no_session_and_no_club() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let state = StateManager::new();
+        assert_eq!(
+            get_familiarity_internal(&state),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+        let game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        state.set_game(game);
+
+        assert_eq!(
+            get_familiarity_internal(&state),
+            Err("be.error.noTeamAssigned".to_string())
+        );
     }
 }

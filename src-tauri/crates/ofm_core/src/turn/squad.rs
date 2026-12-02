@@ -1,6 +1,7 @@
 use crate::game::Game;
 use crate::player_rating::{
     effective_rating_for_assignment, formation_slots, natural_ovr, positional_fit_for_assignment,
+    team_slots_for,
 };
 use crate::stable_hash::stable_hash;
 use domain::player::Position as DomainPosition;
@@ -29,10 +30,9 @@ pub(crate) fn build_team_with_bench_from(
     lookups: Option<&super::matchday_lookups::MatchdayLookups>,
 ) -> (TeamData, Vec<PlayerData>) {
     let team = game.teams.iter().find(|t| t.id == team_id);
-    let (name, formation, play_style, tactics, saved_xi_ids) = match team {
+    let (name, play_style, tactics) = match team {
         Some(t) => (
             t.name.clone(),
-            t.formation.clone(),
             match t.play_style {
                 domain::team::PlayStyle::Attacking => PlayStyle::Attacking,
                 domain::team::PlayStyle::Defensive => PlayStyle::Defensive,
@@ -42,86 +42,36 @@ pub(crate) fn build_team_with_bench_from(
                 _ => PlayStyle::Balanced,
             },
             domain_to_engine_tactics(&t.tactics_phase),
-            t.starting_xi_ids.as_slice(),
         ),
         None => (
             "Unknown".into(),
-            "4-4-2".into(),
             PlayStyle::Balanced,
             TacticsConfig::default(),
-            &[] as &[String],
         ),
     };
 
-    let eligible = crate::match_day_eligibility::eligible_among(club);
-    let available_players: Vec<_> = eligible
-        .iter()
-        .copied()
-        .filter(|p| p.injury.is_none())
-        .collect();
     let player_roles = team.map(|t| &t.player_roles);
     // `deployed` is the granular slot the player occupies; `None` for the bench,
     // where the player's own position is used instead. The engine's coarse
     // position is derived from this so a player fielded out of position (e.g. a
     // striker at centre-back) is simulated in the position they actually play.
-    // A role counts only where the position a player is playing admits it: his
-    // slot if he starts, his natural position on the bench — the same rule the
-    // player's own role command enforces. Stored roles can outlive it: AI roles
-    // are chosen against a coarse bucket (`Forward` admits `WideForward`, a
-    // striker's slot does not), and anyone's can go stale when the side changes.
     let convert_player = |p: &domain::player::Player, deployed: Option<&DomainPosition>| {
         let playing_at = deployed.unwrap_or(&p.natural_position);
-        let role = player_roles
-            .and_then(|roles| roles.get(&p.id))
-            .filter(|role| playing_at.admits_role(role))
-            .map(domain_to_engine_role)
-            .unwrap_or(EnginePlayerRole::Standard);
+        let role = domain_to_engine_role(&effective_role(player_roles, p, playing_at));
         to_engine_player(p, role, deployed)
     };
 
-    // The user manages their own XI by hand (saved_xi_ids); AI clubs are managed
-    // by a reputation-driven policy that picks a first-choice XI and rotates for
-    // load management. Gate on the user team explicitly, NOT on "saved XI empty",
-    // so the human's early-career auto-built XI stays reputation-independent.
-    let is_user_team = game.manager.team_id.as_deref() == Some(team_id);
-    let mut starting_players = if is_user_team {
-        select_starting_xi(saved_xi_ids, &available_players, &formation)
-    } else {
-        let quality = team_management_quality(game, team);
-        // The same club must name the same side however often this is called for
-        // one fixture, so the manager's misjudgements are seeded from the club and
-        // the date rather than rolled fresh. A new matchday is a new judgement.
-        let seed = selection_seed(
-            team_id,
-            &game.clock.current_date.format("%Y-%m-%d").to_string(),
-        );
-        let load = fixture_load_among(game, team_id, lookups);
-        ai_select_starting_xi(&available_players, &formation, quality, seed, load)
-    };
-    // Both select_starting_xi and ai_select_starting_xi return a slot-aligned XI
-    // (entry i plays formation slot i), so the list index is the deployed slot.
-    let slots = formation_slots(&formation);
-    fill_from_the_treatment_room(&eligible, &slots, &mut starting_players);
-    let used_ids: HashSet<String> = starting_players
-        .iter()
-        .map(|player| player.id.clone())
-        .collect();
-    let starting_xi = starting_players
+    let selection = match_day_selection(game, team_id, club, lookups);
+    let formation = selection.formation;
+    let slots = selection.slots;
+    let starting_xi = selection
+        .eleven
         .into_iter()
         .enumerate()
         .map(|(slot_index, p)| convert_player(p, slots.get(slot_index)))
         .collect();
-
-    let mut bench_domain: Vec<&domain::player::Player> = available_players
-        .into_iter()
-        .filter(|player| !used_ids.contains(&player.id))
-        .collect();
-    bench_domain.sort_by(|left, right| {
-        natural_ovr(right)
-            .partial_cmp(&natural_ovr(left))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    let bench = bench_domain
+    let bench = selection
+        .bench
         .into_iter()
         .map(|p| convert_player(p, None))
         .collect();
@@ -136,6 +86,102 @@ pub(crate) fn build_team_with_bench_from(
     };
 
     (team_data, bench)
+}
+
+/// Who plays and who waits for `team_id`'s next match, as the match picks them: the eleven slot
+/// by slot (entry `i` plays formation slot `i`) and the bench, best first. The kick-off and the
+/// Tactics screen's lineup projection both read this, so the screen shows the side that will play.
+pub(crate) struct MatchDaySelection<'a> {
+    /// The formation the eleven lines up in: the club's own, or 4-4-2 for a club with none. The one
+    /// default every reader of the selection shares.
+    pub(crate) formation: String,
+    /// The slots the eleven lines up in, entry `i` for slot `i`: the formation's own, each moved
+    /// where the club's manager moved it (`team_slots_for`). The one list the pick, the strength
+    /// and the kick-off read.
+    pub(crate) slots: Vec<DomainPosition>,
+    pub(crate) eleven: Vec<&'a domain::player::Player>,
+    pub(crate) bench: Vec<&'a domain::player::Player>,
+}
+
+/// [`MatchDaySelection`] for `team_id`, from `club` (the club's players).
+pub(crate) fn match_day_selection<'a>(
+    game: &Game,
+    team_id: &str,
+    club: &[&'a domain::player::Player],
+    lookups: Option<&super::matchday_lookups::MatchdayLookups>,
+) -> MatchDaySelection<'a> {
+    let team = game.teams.iter().find(|t| t.id == team_id);
+    let formation = team.map_or("4-4-2", |t| t.formation.as_str());
+    // The manager's moves are the managed club's: an AI-run club (its manager has left, or it never
+    // had the user) fields its formation's own slots, in the pick and in the deployment alike.
+    let is_user_team = game.manager.team_id.as_deref() == Some(team_id);
+    let slots = if is_user_team {
+        team_slots_for(team, formation)
+    } else {
+        formation_slots(formation)
+    };
+    let saved_xi_ids = team.map_or(&[] as &[String], |t| t.starting_xi_ids.as_slice());
+    let eligible = crate::match_day_eligibility::eligible_among(club);
+    let available_players: Vec<_> = eligible
+        .iter()
+        .copied()
+        .filter(|p| p.injury.is_none())
+        .collect();
+
+    // The user manages their own XI by hand (saved_xi_ids); AI clubs are managed
+    // by a reputation-driven policy that picks a first-choice XI and rotates for
+    // load management. Gate on the user team explicitly, NOT on "saved XI empty",
+    // so the human's early-career auto-built XI stays reputation-independent.
+    let mut eleven = if is_user_team {
+        select_starting_xi(saved_xi_ids, &available_players, &slots)
+    } else {
+        let quality = team_management_quality(game, team);
+        // The same club must name the same side however often this is called for
+        // one fixture, so the manager's misjudgements are seeded from the club and
+        // the date rather than rolled fresh. A new matchday is a new judgement.
+        let seed = selection_seed(
+            team_id,
+            &game.clock.current_date.format("%Y-%m-%d").to_string(),
+        );
+        let load = fixture_load_among(game, team_id, lookups);
+        ai_select_starting_xi(&available_players, formation, quality, seed, load)
+    };
+    // Both select_starting_xi and ai_select_starting_xi return a slot-aligned XI
+    // (entry i plays formation slot i), so the list index is the deployed slot.
+    fill_from_the_treatment_room(&eligible, &slots, &mut eleven);
+    let used_ids: HashSet<&str> = eleven.iter().map(|player| player.id.as_str()).collect();
+    let mut bench: Vec<&domain::player::Player> = available_players
+        .into_iter()
+        .filter(|player| !used_ids.contains(player.id.as_str()))
+        .collect();
+    bench.sort_by(|left, right| {
+        natural_ovr(right)
+            .partial_cmp(&natural_ovr(left))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    MatchDaySelection {
+        formation: formation.to_string(),
+        slots,
+        eleven,
+        bench,
+    }
+}
+
+/// The role `player` plays where he is playing (`playing_at`: his slot if he starts, his natural
+/// position on the bench). A stored role counts only where that position admits it, the same rule
+/// the player's own role command enforces; stored roles can outlive it (AI roles are chosen against
+/// a coarse bucket, and anyone's can go stale when the side changes), and then he plays the
+/// position's standard role.
+pub(crate) fn effective_role(
+    roles: Option<&HashMap<String, domain::team::PlayerRole>>,
+    player: &domain::player::Player,
+    playing_at: &DomainPosition,
+) -> domain::team::PlayerRole {
+    roles
+        .and_then(|roles| roles.get(&player.id))
+        .filter(|role| playing_at.admits_role(role))
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Replace, in place, only the saved starters the pool policy benches (youth outside the
@@ -283,7 +329,7 @@ fn reseat_by_position(
 fn select_starting_xi<'a>(
     saved_xi_ids: &[String],
     available_players: &[&'a domain::player::Player],
-    formation: &str,
+    slots: &[DomainPosition],
 ) -> Vec<&'a domain::player::Player> {
     let players_by_id: HashMap<&str, &domain::player::Player> = available_players
         .iter()
@@ -299,10 +345,9 @@ fn select_starting_xi<'a>(
 
     // Too few of the saved XI remain valid — rebuild a fresh, slot-aligned XI.
     if valid_saved < 8 {
-        return auto_select_starting_xi(available_players, formation);
+        return auto_select_starting_xi(available_players, slots);
     }
 
-    let slots = formation_slots(formation);
     let slot_count = slots.len().min(11);
     let mut chosen: Vec<Option<&domain::player::Player>> = vec![None; slot_count];
     let mut used_ids: HashSet<String> = HashSet::new();
@@ -349,7 +394,7 @@ fn select_starting_xi<'a>(
     // gap would shift later starters into earlier slots and break the caller's
     // index->slot mapping.
     if chosen.iter().any(Option::is_none) {
-        return auto_select_starting_xi(available_players, formation);
+        return auto_select_starting_xi(available_players, slots);
     }
 
     chosen.into_iter().map(Option::unwrap).collect()
@@ -370,9 +415,8 @@ fn compare_goalkeeper_fit(
 
 fn auto_select_starting_xi<'a>(
     available_players: &[&'a domain::player::Player],
-    formation: &str,
+    slots: &[DomainPosition],
 ) -> Vec<&'a domain::player::Player> {
-    let slots = formation_slots(formation);
     let mut used_ids = HashSet::new();
     let mut starting_xi = Vec::with_capacity(11);
 
@@ -812,6 +856,53 @@ pub(crate) fn domain_to_engine_tactics(t: &domain::team::TacticsPhaseSettings) -
 /// moves players' fitness (training, condition, recovery) changes.
 const CLUB_MATCH_MEAN_INJURY_MULTIPLIER: f64 = 1.1384;
 
+fn admitted_engine_roles(position: &DomainPosition) -> impl Iterator<Item = EnginePlayerRole> + '_ {
+    position.valid_roles().iter().map(domain_to_engine_role)
+}
+
+/// Check an engine role against the domain position at the bridge.
+pub(crate) fn slot_admits_engine_role(position: &DomainPosition, role: EnginePlayerRole) -> bool {
+    admitted_engine_roles(position).any(|candidate| candidate == role)
+}
+
+/// When a short-handed lineup no longer matches a granular slot's line, use the simulated
+/// line's domain position rather than admitting roles for a line the player does not occupy.
+pub(crate) fn slot_at_simulated_line(slot: &DomainPosition, line: Position) -> DomainPosition {
+    if engine_line(slot) == line {
+        return slot.clone();
+    }
+    match line {
+        Position::Goalkeeper => DomainPosition::Goalkeeper,
+        Position::Defender => DomainPosition::Defender,
+        Position::Midfielder => DomainPosition::Midfielder,
+        Position::Forward => DomainPosition::Forward,
+    }
+}
+
+/// The roles each slot admits, given the line each starter plays in: `slots` is the side's own
+/// (`team_slots_for`), so a slot the manager moved admits what its new position admits.
+pub(crate) fn admitted_roles_for_slots(
+    slots: &[DomainPosition],
+    lines: &[Position],
+) -> Vec<Vec<EnginePlayerRole>> {
+    slots
+        .iter()
+        .zip(lines)
+        .map(|(slot, line)| admitted_engine_roles(&slot_at_simulated_line(slot, *line)).collect())
+        .collect()
+}
+
+/// The engine line a position plays in.
+pub(crate) fn engine_line(position: &DomainPosition) -> Position {
+    match position.to_group_position() {
+        DomainPosition::Goalkeeper => Position::Goalkeeper,
+        DomainPosition::Defender => Position::Defender,
+        DomainPosition::Midfielder => Position::Midfielder,
+        DomainPosition::Forward => Position::Forward,
+        _ => Position::Midfielder,
+    }
+}
+
 fn to_engine_player(
     p: &domain::player::Player,
     role: EnginePlayerRole,
@@ -820,17 +911,7 @@ fn to_engine_player(
     // Fall back to the player's natural position (not `p.position`, which on
     // legacy saves can still hold a stale coarse bucket written by the old
     // set_formation stat-ranking).
-    let group = deployed
-        .cloned()
-        .unwrap_or_else(|| p.natural_position.clone())
-        .to_group_position();
-    let pos = match group {
-        DomainPosition::Goalkeeper => Position::Goalkeeper,
-        DomainPosition::Defender => Position::Defender,
-        DomainPosition::Midfielder => Position::Midfielder,
-        DomainPosition::Forward => Position::Forward,
-        _ => Position::Midfielder,
-    };
+    let pos = engine_line(deployed.unwrap_or(&p.natural_position));
 
     PlayerData {
         id: p.id.clone(),
@@ -842,6 +923,9 @@ fn to_engine_player(
         // Match fitness as it stands before the match: its wear is applied afterwards.
         injury_risk: crate::player_wear::injury_multiplier_from_fitness(p.fitness)
             / CLUB_MATCH_MEAN_INJURY_MULTIPLIER,
+        line_familiarity: familiarity::line_familiarity(p, deployed),
+        // His mood as it stands at kick-off; the half-time talk refits it (`LiveMatchSession::refit_morale`).
+        morale_factor: morale::morale_factor(p.morale),
         pace: p.attributes.pace,
         stamina: p.attributes.stamina,
         strength: p.attributes.strength,
@@ -938,6 +1022,11 @@ pub(crate) fn set_piece_takers_among(
 
     (captain, penalty, free_kick, corner)
 }
+
+mod familiarity;
+mod morale;
+pub(crate) use familiarity::{line_familiarity, slot_factor};
+pub(crate) use morale::morale_factor;
 
 #[cfg(test)]
 mod tests;

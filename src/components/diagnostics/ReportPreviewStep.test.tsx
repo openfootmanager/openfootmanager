@@ -5,6 +5,7 @@ import type { DiagnosticsReport } from "../../services/reportService";
 import { ReportPreviewStep } from "./ReportPreviewStep";
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "ru" } }),
 }));
 
@@ -18,6 +19,10 @@ const DIAGNOSTICS: DiagnosticsReport = {
   has_active_save: true,
   log_files: [],
   save_bytes: 1_468_006,
+  channel: "nightly",
+  commit: "abc1234",
+  build_date: "20261130",
+  display_version: "0.3.0-nightly.20261130+abc1234",
 };
 
 function renderStep(overrides: Partial<React.ComponentProps<typeof ReportPreviewStep>> = {}) {
@@ -43,6 +48,17 @@ function renderStep(overrides: Partial<React.ComponentProps<typeof ReportPreview
 }
 
 describe("ReportPreviewStep", () => {
+  /**
+   * Given the diagnostics of a nightly build,
+   * when the preview lists what the report carries,
+   * then the setup row names the build by the version the report sends: channel, date, commit.
+   */
+  it("names the build the report comes from", () => {
+    renderStep();
+
+    expect(screen.getByText(/v0\.3\.0-nightly\.20261130\+abc1234/)).toBeInTheDocument();
+  });
+
   /**
    * Given the UI language is Russian and a save could be attached
    * When the preview offers the save

@@ -65,11 +65,13 @@ mod tests {
             days_advanced: 3,
             target_date: "2026-08-15".to_string(),
         });
-        round_trips(time::SkipToMatchDay::NoUpcomingMatch {});
+        round_trips(time::SkipToMatchDay::MatchDayToday {});
         round_trips(season::SeasonStatus::InProgress {
             remaining_fixtures: 4,
         });
         round_trips(info::GameStatus::ManagerFired {});
+        round_trips(season::SeasonStatus::OtherDivisionsStillPlaying {});
+        round_trips(info::GameStatus::OtherDivisionsStillPlaying {});
 
         assert_eq!(
             serde_json::to_value(season::SeasonStatus::Complete {}).unwrap(),
@@ -173,9 +175,14 @@ mod tests {
                 .map(|i| inbox::InboxMessage {
                     id: format!("m{i}"),
                     subject: "Hello".to_string(),
+                    body: String::new(),
+                    sender: String::new(),
+                    sender_role: String::new(),
                     category: "Welcome".to_string(),
                     read: false,
                     date: "2026-08-01".to_string(),
+                    actions: Vec::new(),
+                    details: Default::default(),
                 })
                 .collect(),
         };

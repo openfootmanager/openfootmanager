@@ -25,12 +25,13 @@ jobs:
     outputs:
       tag: ${{ steps.release_settings.outputs.tag }}
       display_version: ${{ steps.release_settings.outputs.display_version }}
+      build_date: ${{ steps.release_settings.outputs.build_date }}
       release_name: ${{ steps.release_settings.outputs.release_name }}
       release_body: ${{ steps.release_settings.outputs.release_body }}
     steps:
       # Read-only job: reads tauri.conf.json and calls gh api via GH_TOKEN, never
       # touches git, so the checkout credentials are not needed.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -70,6 +71,7 @@ jobs:
           {
             echo "tag=$tag"
             echo "display_version=$display_version"
+            echo "build_date=$compact_date"
             echo "release_name=$release_name"
             echo "release_body<<EOF"
             echo "Rolling nightly build from \`develop\` — **unstable**, expect breakage."
@@ -120,7 +122,12 @@ jobs:
 
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # Nothing in this job pushes with git: tauri-action and check-release-state.sh take the
+        # token from env. A persisted token would sit in .git/config while npm ci runs install
+        # scripts in a job that can write releases.
+        with:
+          persist-credentials: false
 
       - name: install dependencies (ubuntu only)
         if: matrix.platform == 'ubuntu-22.04' || matrix.platform == 'ubuntu-22.04-arm'
@@ -129,7 +136,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - name: setup node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
           cache: "npm"
@@ -140,7 +147,7 @@ jobs:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Rust cache
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "./src-tauri -> target"
 
@@ -155,12 +162,18 @@ jobs:
           RELEASE_TAG: ${{ needs.prepare-nightly.outputs.tag }}
         run: bash scripts/check-release-state.sh
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Bakes the channel into the bundled frontend so the in-app version
           # reads "v0.3.0-nightly · <sha>" instead of looking like a stable build.
           OFM_CHANNEL: nightly
+          # #1487: the binary's build identity (src-tauri/src/build_info.rs), carried by bug
+          # reports and crash records. The date is prepare-nightly's, not this runner's clock:
+          # the matrix jobs can straddle UTC midnight, and the release's version
+          # (`<semver>-nightly.<date>+<sha7>`) is built from prepare-nightly's date too.
+          OFM_BUILD_COMMIT: ${{ github.sha }}
+          OFM_BUILD_DATE: ${{ needs.prepare-nightly.outputs.build_date }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -178,7 +191,18 @@ jobs:
           # no next run. A draft is invisible until something says every platform finished.
           releaseDraft: true
           prerelease: true
-          args: ${{ matrix.args }}
+          # #583: the nightly is a separate install with its own data folder. The overlay gives it
+          # its own identifier (Tauri's app_data_dir() is the OS data directory joined with the
+          # identifier, so a separate folder for saves, settings, logs and reports), its own product
+          # name and its own binary name, so its installers never overwrite the stable build's.
+          # A save opened in a nightly gains migrations that the stable build then refuses; with
+          # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
+          # while its own save list is empty and the player has not answered: a decline, or a
+          # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
+          # overlay is a JSON merge patch over tauri.conf.json and changes names only: same
+          # icons, same windows, same version.
+          # The path is relative to the repository root, where tauri-action runs `tauri build`.
+          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland (AMD, Intel, rolling distros). The details are
@@ -217,7 +241,7 @@ jobs:
       # `persist-credentials: false` because nothing in this job pushes any more. The rolling
       # tag used to be force-moved from here, which needed the credential helper; a per-build tag
       # is created by tauri-action at the commit it built, so there is nothing left to move.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

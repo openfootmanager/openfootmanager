@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -29,7 +29,7 @@ vi.mock("../../hooks/usePlayerKnowledge", () => ({
   usePlayerKnowledge: () => () => ({ kind: "own" }),
 }));
 vi.mock("../../hooks/useVisibleWage", () => ({
-  useVisibleWage: () => ({ kind: "exact", weekly: 12_000 }),
+  useVisibleWage: () => ({ status: "answered", value: { kind: "exact", weekly: 12_000 } }),
 }));
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
@@ -95,9 +95,11 @@ function backendWith(opinion: PotentialOpinion | null) {
   });
 }
 
+// The club's opinion of his potential and his positions are on the Attributes tab.
 const renderProfile = (traits: string[] = []) => {
   const player = createPlayer({ id: "player-1", team_id: "team-1", traits });
   render(<PlayerProfile player={player} gameState={gameWith(player)} isOwnClub />);
+  fireEvent.click(screen.getByRole("tab", { name: "Attributes" }));
 };
 
 /** The coaches' elite opinion of him, 80-82, and whether it calls him a wonderkid. */
@@ -223,6 +225,62 @@ describe("the player profile's opinion of his potential", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("get_potential_opinion", { playerId: "player-1" }),
     );
+    // The null answer is applied after the call resolves; flush it, so a tag shown only once the
+    // answer lands would fail here.
+    await act(async () => {});
     expect(screen.queryByText("Wonderkid")).not.toBeInTheDocument();
+  });
+});
+
+describe("the player profile's ratings at his positions", () => {
+  /**
+   * Given the club's own player, whose natural row the backend gives with weights and key attributes
+   * When his profile opens on the Attributes tab
+   * Then the ratings are asked of the backend for him, they set the tab's dots and highlight, and
+   *      the tab draws no position cards
+   */
+  it("uses the position ratings for the Attributes tab and draws no position cards", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "get_position_ratings") {
+        return {
+          source: { kind: "live" },
+          rows: [
+            {
+              position: "CentralMidfielder",
+              rating: 77,
+              familiarity: "natural",
+              deployed: false,
+              weights: [{ attribute: "passing", weight: 20, importance: 3 }],
+              key_attributes: [{ attribute: "passing", value: 80 }],
+            },
+          ],
+        };
+      }
+      if (command === "get_player_stats_overview") return emptyStatsOverview;
+      if (command === "get_player_match_history") return [];
+      return null;
+    });
+
+    renderProfile();
+
+    expect(await screen.findByLabelText("weight 3 of 3")).toBeVisible();
+    expect(invoke).toHaveBeenCalledWith("get_position_ratings", { playerId: "player-1" });
+    expect(screen.queryByRole("region", { name: "Positions" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a player the club knows nothing of (the backend answers null)
+   * When his profile opens
+   * Then no positions section shows
+   */
+  it("shows no positions for a player the club knows nothing of", async () => {
+    backendWith(null);
+
+    renderProfile();
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("get_position_ratings", { playerId: "player-1" }),
+    );
+    expect(screen.queryByRole("region", { name: "Positions" })).not.toBeInTheDocument();
   });
 });

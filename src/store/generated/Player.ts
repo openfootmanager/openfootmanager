@@ -30,7 +30,12 @@ ovr: number,
  * The game's hidden truth: a screen always receives 0 here (`ofm_core::wire`), and reads the
  * club's opinion of it from `get_potential_opinion` instead.
  */
-potential: number, market_value: number, stats: PlayerSeasonStats, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan?: ActiveLoan | null, morale_core: PlayerMoraleCore, 
+potential: number, market_value: number, stats: PlayerSeasonStats, 
+/**
+ * This season's league matches, keyed by the competition where they were played.
+ * Transfers preserve the entries; each division ranks only its own matches.
+ */
+league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan?: ActiveLoan | null, morale_core: PlayerMoraleCore, 
 /**
  * Jersey/squad number (1–99). None means unassigned.
  */

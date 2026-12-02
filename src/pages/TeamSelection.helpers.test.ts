@@ -1,19 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 
-import type { FixtureData, LeagueData } from "../store/types";
+import type { LeagueData } from "../store/types";
 import type { GameStateData } from "../store/gameStore";
-import { getPlayerOvr } from "../lib/helpers";
-import { createPlayer, createTeam } from "../test-utils/factories";
-import {
-  regionsFromCompetitions,
-  competitionKindLabel,
-  competitionRequiredRegions,
-  competitionScopeLabel,
-  likelyXi,
-  sortCompetitions,
-  teamCompetitions,
-} from "./TeamSelection.helpers";
+import { createTeam } from "../test-utils/factories";
+import { regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
 
 const t = ((key: string, opts?: { defaultValue?: string }) =>
   opts?.defaultValue ?? key) as unknown as TFunction;
@@ -28,92 +19,6 @@ function league(overrides: Partial<LeagueData> = {}): LeagueData {
     ...overrides,
   };
 }
-
-describe("competitionScopeLabel / competitionKindLabel", () => {
-  it("returns null when no scope/kind is provided", () => {
-    expect(competitionScopeLabel(t, undefined)).toBeNull();
-    expect(competitionKindLabel(t, undefined)).toBeNull();
-  });
-
-  it("resolves the scope/kind translation with a defaultValue fallback", () => {
-    expect(competitionScopeLabel(t, "Domestic")).toBe("Domestic");
-    expect(competitionKindLabel(t, "Cup")).toBe("Cup");
-  });
-});
-
-describe("competitionRequiredRegions", () => {
-  it("adds the region_id for Domestic and Regional scopes", () => {
-    expect(competitionRequiredRegions(league({ scope: "Domestic", region_id: "europe" }))).toEqual([
-      "europe",
-    ]);
-    expect(competitionRequiredRegions(league({ scope: "Regional", region_id: "asia" }))).toEqual([
-      "asia",
-    ]);
-  });
-
-  it("does not add the region_id for Continental/International scopes", () => {
-    expect(
-      competitionRequiredRegions(league({ scope: "Continental", region_id: "europe" })),
-    ).toEqual([]);
-  });
-
-  it("merges and de-duplicates explicit required_region_ids with the scope region, sorted", () => {
-    expect(
-      competitionRequiredRegions(
-        league({
-          scope: "Domestic",
-          region_id: "europe",
-          required_region_ids: ["south_america", "europe"],
-        }),
-      ),
-    ).toEqual(["europe", "south_america"]);
-  });
-});
-
-describe("teamCompetitions", () => {
-  it("matches competitions by participant_ids", () => {
-    const a = league({ id: "a", participant_ids: ["t1", "t2"] });
-    const b = league({ id: "b", participant_ids: ["t3"] });
-
-    expect(teamCompetitions("t1", [a, b])).toEqual([a]);
-  });
-
-  it("falls back to fixture membership when participant_ids is absent", () => {
-    const fixtures = [{ home_team_id: "t1", away_team_id: "t9" }] as unknown as FixtureData[];
-    const a = league({ id: "a", fixtures });
-
-    expect(teamCompetitions("t1", [a])).toEqual([a]);
-    expect(teamCompetitions("t5", [a])).toEqual([]);
-  });
-});
-
-describe("likelyXi", () => {
-  it("returns the top 11 players sorted by descending overall", () => {
-    const players = Array.from({ length: 14 }, (_, index) =>
-      createPlayer({
-        id: `p${index}`,
-        attributes: {
-          ...createPlayer().attributes,
-          shooting: 40 + index,
-          passing: 40 + index,
-          pace: 40 + index,
-        },
-      }),
-    );
-
-    const result = likelyXi(players);
-
-    expect(result).toHaveLength(11);
-    for (let i = 1; i < result.length; i += 1) {
-      expect(getPlayerOvr(result[i - 1])).toBeGreaterThanOrEqual(getPlayerOvr(result[i]));
-    }
-  });
-
-  it("returns all players when fewer than 11 are provided", () => {
-    const players = [createPlayer({ id: "a" }), createPlayer({ id: "b" })];
-    expect(likelyXi(players)).toHaveLength(2);
-  });
-});
 
 describe("sortCompetitions", () => {
   it("orders by ascending priority, then by name", () => {

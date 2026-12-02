@@ -1,10 +1,13 @@
 mod indices;
 mod projection;
+pub(crate) use indices::index_players_by_team as players_by_club;
+pub(crate) use projection::average_rating;
 
 use super::search_text::{contains_folded, fold_needle};
 use crate::game::Game;
 use crate::nations::region_for_code;
 use crate::player_knowledge::KnowledgeView;
+use domain::league::League;
 use indices::{domestic_leagues, index_league_membership, index_players_by_team};
 use projection::project_card;
 use serde::{Deserialize, Serialize};
@@ -38,11 +41,22 @@ pub struct LeagueGroup {
     pub name_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub country_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub division_tier: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub division_phase: Option<String>,
     pub teams: Vec<TeamCard>,
 }
 
-/// Map key that groups teams by their league: `(id, name, name_key, country_id)`.
-type LeagueKey = (String, String, Option<String>, Option<String>);
+/// Map key that groups teams by league identity and tier metadata.
+type LeagueKey = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<u32>,
+    Option<String>,
+);
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct TeamCard {
@@ -54,6 +68,18 @@ pub struct TeamCard {
     pub total_value: u64,
     pub league_pos: u32,
     pub standing: Option<TeamStanding>,
+    /// The club's last five results as "W", "D" or "L", oldest first, as the club keeps them
+    /// (`Team::form`). Results are public, so every club's card carries its form.
+    pub form: Vec<String>,
+    /// The club's manager; none for a club without one.
+    pub manager: Option<TeamCardManager>,
+}
+
+/// Who manages a club, as its card names him.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct TeamCardManager {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -71,7 +97,7 @@ pub struct TeamCardTeam {
     pub media: TeamCardMedia,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct TeamCardColors {
     pub primary: String,
     pub secondary: String,
@@ -127,6 +153,7 @@ pub fn query_team_card(game: &Game, club_id: &str) -> Option<TeamCard> {
         &players_by_team,
         &standing_by_team,
         &view,
+        game.manager_of_club(club_id),
     ))
 }
 
@@ -157,23 +184,37 @@ pub fn query_directory(game: &Game, query: &TeamsDirectoryQuery) -> TeamsDirecto
         let region_id = league
             .and_then(|l| l.region_id.clone())
             .unwrap_or_else(|| region_for_code(&team.country).to_string());
-        let (league_id, league_name, league_name_key, league_country_id) = league
-            .map(|l| {
-                (
-                    l.id.clone(),
-                    l.name.clone(),
-                    l.name_key.clone(),
-                    l.country_id.clone(),
-                )
-            })
-            .unwrap_or_else(|| (UNGROUPED_LEAGUE_ID.to_string(), String::new(), None, None));
+        let (
+            league_id,
+            league_name,
+            league_name_key,
+            league_country_id,
+            division_tier,
+            division_phase,
+        ) = directory_league_metadata(league);
 
-        let card = project_card(team, &players_by_team, &standing_by_team, &view);
+        let card = project_card(
+            team,
+            &players_by_team,
+            &standing_by_team,
+            &view,
+            // From the team in hand, not `manager_of_club`, which would look the club up again.
+            team.manager_id
+                .as_deref()
+                .and_then(|manager_id| game.manager_by_id(manager_id)),
+        );
 
         regions
             .entry(region_id)
             .or_default()
-            .entry((league_id, league_name, league_name_key, league_country_id))
+            .entry((
+                league_id,
+                league_name,
+                league_name_key,
+                league_country_id,
+                division_tier,
+                division_phase,
+            ))
             .or_default()
             .push(card);
     }
@@ -187,15 +228,56 @@ pub fn query_directory(game: &Game, query: &TeamsDirectoryQuery) -> TeamsDirecto
     }
 }
 
+fn directory_league_metadata(league: Option<&League>) -> LeagueKey {
+    league
+        .map(|league| {
+            let division = league
+                .calendar
+                .as_ref()
+                .and_then(|calendar| calendar.season.division.as_ref());
+            (
+                league.id.clone(),
+                league.name.clone(),
+                league.name_key.clone(),
+                league.country_id.clone(),
+                division
+                    .map(|identity| identity.tier)
+                    .filter(|tier| *tier > 0),
+                division
+                    .and_then(|identity| identity.phase.division_phase_name().map(str::to_string)),
+            )
+        })
+        .unwrap_or_else(|| {
+            (
+                UNGROUPED_LEAGUE_ID.to_string(),
+                String::new(),
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+}
+
 fn build_region_group(
     region_id: String,
     leagues_map: BTreeMap<LeagueKey, Vec<TeamCard>>,
 ) -> RegionGroup {
     let mut leagues: Vec<LeagueGroup> = leagues_map
         .into_iter()
-        .map(|((id, name, name_key, country_id), teams)| {
-            build_league_group(id, name, name_key, country_id, teams)
-        })
+        .map(
+            |((id, name, name_key, country_id, division_tier, division_phase), teams)| {
+                build_league_group(
+                    id,
+                    name,
+                    name_key,
+                    country_id,
+                    division_tier,
+                    division_phase,
+                    teams,
+                )
+            },
+        )
         .collect();
 
     leagues.sort_by(|a, b| match (a.id.as_str(), b.id.as_str()) {
@@ -218,6 +300,8 @@ fn build_league_group(
     name: String,
     name_key: Option<String>,
     country_id: Option<String>,
+    division_tier: Option<u32>,
+    division_phase: Option<String>,
     mut teams: Vec<TeamCard>,
 ) -> LeagueGroup {
     teams.sort_by(|a, b| {
@@ -238,6 +322,8 @@ fn build_league_group(
         name,
         name_key,
         country_id,
+        division_tier,
+        division_phase,
         teams,
     }
 }

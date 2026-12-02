@@ -320,7 +320,7 @@ fn select_starting_xi_falls_back_when_fewer_players_than_slots() {
     let refs: Vec<&Player> = squad.iter().collect();
     let saved: Vec<String> = (0..9).map(|i| format!("p{i}")).collect();
 
-    let xi = select_starting_xi(&saved, &refs, "4-4-2");
+    let xi = select_starting_xi(&saved, &refs, &formation_slots("4-4-2"));
 
     // Every available player fielded once, with no slot-misaligning gaps.
     assert_eq!(xi.len(), 9);
@@ -397,6 +397,141 @@ fn user_team_starter_keeps_saved_slot_when_xi_compacts() {
         .filter(|p| p.position == Position::Goalkeeper)
         .count();
     assert_eq!(keepers, 1, "the XI must still contain a goalkeeper");
+}
+
+/// A user club of eleven natural players for 4-4-2, one per slot in the slot's own position, with
+/// `slot_positions` as the manager left them (empty: the formation's own).
+fn kick_off_game_with(slot_positions: Vec<DomainPos>) -> Game {
+    use crate::clock::GameClock;
+    use chrono::{TimeZone, Utc};
+    use domain::manager::Manager;
+    use domain::team::Team;
+
+    let slots = crate::player_rating::formation_slots("4-4-2");
+    let players: Vec<Player> = slots
+        .iter()
+        .enumerate()
+        .map(|(index, position)| {
+            let mut player = mk_pos(&format!("p{index}"), position.clone(), 70, 100);
+            player.team_id = Some("user".to_string());
+            player
+        })
+        .collect();
+    let mut team = Team::new(
+        "user".to_string(),
+        "User FC".to_string(),
+        "USR".to_string(),
+        "England".to_string(),
+        "London".to_string(),
+        "Ground".to_string(),
+        25_000,
+    );
+    team.formation = "4-4-2".to_string();
+    team.starting_xi_ids = (0..slots.len()).map(|index| format!("p{index}")).collect();
+    team.slot_positions = slot_positions;
+    let mut manager = Manager::new(
+        "mgr".to_string(),
+        "Test".to_string(),
+        "Manager".to_string(),
+        "1980-01-01".to_string(),
+        "England".to_string(),
+    );
+    manager.hire("user".to_string());
+    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    Game::new(clock, manager, vec![team], players, vec![], vec![])
+}
+
+/// Given 4-4-2 with a natural central midfielder in the first central-midfield slot (index 6), and
+///       the same side with that slot moved by the manager to defensive midfield
+/// When the side is built for kick-off, before any command
+/// Then in the moved arm the starter carries the defensive-midfield slot's familiarity (a central
+///      midfielder there "can play": 1 - 0.10 / 3), and in the unmoved arm he is at home (1.0): the
+///      builder reads the club's own slots, not the formation's.
+#[test]
+fn a_starter_in_a_slot_the_manager_moved_kicks_off_at_that_slots_familiarity() {
+    /// The entry of `line_familiarity` the midfield reads.
+    const MID: usize = 2;
+    const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+    let mut moved_slots = crate::player_rating::formation_slots("4-4-2");
+    moved_slots[6] = DomainPos::DefensiveMidfielder;
+
+    let (moved, _) = build_team_with_bench(&kick_off_game_with(moved_slots), "user");
+    let (unmoved, _) = build_team_with_bench(&kick_off_game_with(Vec::new()), "user");
+
+    let moved_starter = moved
+        .players
+        .iter()
+        .find(|p| p.id == "p6")
+        .expect("p6 starts");
+    let unmoved_starter = unmoved
+        .players
+        .iter()
+        .find(|p| p.id == "p6")
+        .expect("p6 starts");
+    assert!(
+        (moved_starter.line_familiarity[MID] - CAN_PLAY).abs() < 1e-12,
+        "at the moved slot he starts at {}",
+        moved_starter.line_familiarity[MID]
+    );
+    assert!(
+        (unmoved_starter.line_familiarity[MID] - 1.0).abs() < 1e-12,
+        "at his own slot he starts at {}",
+        unmoved_starter.line_familiarity[MID]
+    );
+}
+
+/// Given a user club with no saved eleven, a natural centre midfielder in the first central-midfield
+///       slot's place and a natural defensive midfielder on hand, and that slot moved by the manager
+///       to defensive midfield (and the same club with nothing moved)
+/// When the side kick-off would field is picked
+/// Then the moved slot goes to the defensive midfielder, and the unmoved one to the centre
+///      midfielder: the pick reads the club's own slots, not the formation's.
+#[test]
+fn the_pick_of_an_unsaved_eleven_reads_the_slots_the_manager_moved() {
+    let pick = |slot_positions: Vec<DomainPos>| -> String {
+        let mut game = kick_off_game_with(slot_positions);
+        game.teams[0].starting_xi_ids.clear();
+        let mut dm = mk_pos("dm", DomainPos::DefensiveMidfielder, 70, 100);
+        dm.team_id = Some("user".to_string());
+        game.players.push(dm);
+        let club = crate::match_day_eligibility::club_players(&game.players, "user");
+        let selection = match_day_selection(&game, "user", &club, None);
+        selection.eleven[6].id.clone()
+    };
+    let mut moved = crate::player_rating::formation_slots("4-4-2");
+    moved[6] = DomainPos::DefensiveMidfielder;
+
+    assert_eq!(pick(moved), "dm");
+    assert!(["p6", "p7"].contains(&pick(Vec::new()).as_str()));
+}
+
+/// Given a club whose manager has left (an AI-run club) and that still holds slots its last manager
+///       moved
+/// When the side kick-off would field is picked and built
+/// Then it lines up in the formation's own slots, in the pick and in the deployment alike: the
+///      moves are the managed club's, so a player picked for a central-midfield slot is not
+///      deployed to a defensive-midfield one.
+#[test]
+fn an_ai_run_club_fields_its_formations_own_slots_whatever_it_stored() {
+    let mut moved = crate::player_rating::formation_slots("4-4-2");
+    moved[6] = DomainPos::DefensiveMidfielder;
+    let mut game = kick_off_game_with(moved);
+    game.manager.team_id = None;
+    let club = crate::match_day_eligibility::club_players(&game.players, "user");
+
+    let selection = match_day_selection(&game, "user", &club, None);
+    let (side, _) = build_team_with_bench(&game, "user");
+
+    assert_eq!(
+        selection.slots,
+        crate::player_rating::formation_slots("4-4-2")
+    );
+    let at_slot_six = side
+        .players
+        .iter()
+        .find(|p| p.id == selection.eleven[6].id)
+        .unwrap();
+    assert!((at_slot_six.line_familiarity[2] - 1.0).abs() < 1e-12);
 }
 
 // ---------------------------------------------------------------------------
@@ -1072,5 +1207,37 @@ fn an_ordinary_players_injury_risk_is_divided_by_the_seasons_mean() {
     assert!(
         (risk * CLUB_MATCH_MEAN_INJURY_MULTIPLIER - 1.0).abs() < 1e-12,
         "{risk}"
+    );
+}
+
+/// Given two players alike but for morale, one at 20 and one at 90,
+/// When they are handed to the engine for a club match,
+/// Then they carry the morale factors of the table (below 1 for the unhappy one, above 1 for the
+/// happy one), so the world moves from kick-off: every club carries morale.
+#[test]
+fn a_players_morale_in_a_club_match_becomes_his_factor() {
+    let mut unhappy = mk("unhappy", 70, 100);
+    unhappy.morale = 20;
+    let mut happy = mk("happy", 70, 100);
+    happy.morale = 90;
+    let factor =
+        |player: &Player| to_engine_player(player, EnginePlayerRole::Standard, None).morale_factor;
+
+    assert_eq!(factor(&unhappy), super::morale_factor(20));
+    assert_eq!(factor(&happy), super::morale_factor(90));
+    assert!(factor(&unhappy) < 1.0 && factor(&happy) > 1.0);
+}
+
+/// Given a player at the middle of the morale scale,
+/// When he is handed to the engine for a club match,
+/// Then his factor is exactly neutral.
+#[test]
+fn a_player_at_the_middle_of_the_morale_scale_is_handed_over_neutral() {
+    let mut middling = mk("middling", 70, 100);
+    middling.morale = 50;
+
+    assert_eq!(
+        to_engine_player(&middling, EnginePlayerRole::Standard, None).morale_factor,
+        1.0
     );
 }

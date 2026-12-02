@@ -5,7 +5,16 @@ mod commands;
 mod crash;
 mod main_window;
 mod platform;
+mod release_channel;
 mod report;
+mod single_instance;
+// Only the Linux tests change the environment (the session bus address, the graphics profile).
+#[cfg(all(test, target_os = "linux"))]
+mod test_env;
+#[cfg(test)]
+mod workflow_yaml;
+pub use commands::finances::EnvelopeReallocationCommandResponse;
+pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 
 #[cfg(feature = "mcp")]
@@ -42,7 +51,11 @@ pub fn run() {
 
     let state_manager = Arc::new(StateManager::new());
 
-    let result = tauri::Builder::default()
+    // The single-instance guard goes first, as the plugin requires: a second launch has to be
+    // seen, and handed to the running window, before anything else starts. The graphics startup
+    // attempt is recorded right after it, so a second launch records nothing. See
+    // `single_instance::guarded_builder`.
+    let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -238,6 +251,7 @@ pub fn run() {
             get_players_page,
             get_teams_directory,
             get_team_card,
+            get_team_selection_ratings,
             get_schedule,
             get_news_feed,
             get_messages_page,
@@ -248,7 +262,13 @@ pub fn run() {
             get_player_knowledge,
             get_visible_wage,
             get_potential_opinion,
+            get_player_career,
             get_youth_prospect_opinions,
+            get_position_ratings,
+            get_familiarity,
+            get_tactics_lineup,
+            get_manager_standing,
+            get_managers_page,
             get_squad,
             get_staff,
             get_active_save_id,
@@ -257,6 +277,7 @@ pub fn run() {
             upgrade_facility,
             get_finance_snapshot,
             request_board_support,
+            reallocate_board_envelopes,
             request_marketing_campaign,
             request_sponsor_pitch,
             propose_renewal,
@@ -271,8 +292,13 @@ pub fn run() {
             get_contract_warning_stages,
             terminate_contract_now,
             set_formation,
+            set_slot_position,
             list_custom_tactics,
+            get_custom_tactic_differences,
             save_custom_tactic,
+            save_current_tactic,
+            apply_custom_tactic,
+            rename_custom_tactic,
             delete_custom_tactic,
             legacy_tactics_import_pending,
             mark_legacy_tactics_imported,
@@ -322,6 +348,7 @@ pub fn run() {
             check_season_complete,
             advance_to_next_season,
             get_season_awards,
+            get_followed_division,
             get_hall_of_fame_legends,
             get_hall_of_fame_champions,
             get_retired_player,
@@ -360,6 +387,8 @@ pub fn run() {
             create_package_project,
             create_world_project,
             read_package_project,
+            get_worlds_library,
+            validate_package_project,
             save_package_project,
             build_ofm,
             extract_ofm_for_editing,
@@ -376,7 +405,11 @@ pub fn run() {
             commands::report::upload_report_bundle,
             commands::report::list_submitted_reports,
             commands::report::crash_notice,
-            commands::report::dismiss_crash_notice
+            commands::report::dismiss_crash_notice,
+            commands::stable_save_copy::stable_save_copy_offer,
+            commands::stable_save_copy::answer_stable_save_copy_offer,
+            commands::stable_save_copy::stable_save_copy_plan,
+            commands::stable_save_copy::copy_stable_saves
         ])
         .run(tauri::generate_context!());
 

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerData } from "../../store/gameStore";
-import { resolveStartingXiIds } from "./TacticsTab.helpers";
+import { createPositionTable } from "../../lib/positionTable";
+import type { FamiliarityTable } from "../../hooks/useFamiliarity";
+import type { Familiarity } from "../../store/generated/Familiarity";
+import { cannedPositionTable } from "../../test-utils/positionTable";
+import type { TacticsLineup } from "../../store/generated/TacticsLineup";
+import {
+  buildTacticsRoster,
+  countOutOfPositionPlayers,
+  effectivePlayerRoles,
+} from "./TacticsTab.helpers";
 
 const makePlayer = (
   id: string,
@@ -63,77 +72,111 @@ const makePlayer = (
   ...overrides,
 });
 
-describe("resolveStartingXiIds", () => {
-  it("prefers exact slot matches when filling pending tactics slots", () => {
-    const availablePlayers = [
-      makePlayer("gk", "Goalkeeper"),
-      makePlayer("lb", "Left Back", {
-        natural_position: "Left Back",
-        attributes: {
-          pace: 55,
-          stamina: 55,
-          strength: 55,
-          agility: 55,
-          passing: 55,
-          shooting: 40,
-          tackling: 68,
-          dribbling: 50,
-          defending: 68,
-          positioning: 62,
-          vision: 52,
-          decisions: 58,
-          composure: 56,
-          aggression: 58,
-          teamwork: 60,
-          leadership: 50,
-          handling: 10,
-          reflexes: 10,
-          aerial: 10,
-        },
-      }),
-      makePlayer("cb1", "Center Back", {
-        natural_position: "Center Back",
-        attributes: {
-          pace: 70,
-          stamina: 70,
-          strength: 74,
-          agility: 62,
-          passing: 62,
-          shooting: 42,
-          tackling: 78,
-          dribbling: 52,
-          defending: 80,
-          positioning: 74,
-          vision: 58,
-          decisions: 70,
-          composure: 68,
-          aggression: 71,
-          teamwork: 68,
-          leadership: 60,
-          handling: 10,
-          reflexes: 10,
-          aerial: 10,
-        },
-      }),
-      makePlayer("cb2", "Center Back"),
-      makePlayer("rb", "Right Back", { natural_position: "Right Back" }),
-      makePlayer("m1", "Midfielder"),
-      makePlayer("m2", "Midfielder"),
-      makePlayer("m3", "Midfielder"),
-      makePlayer("m4", "Midfielder"),
-      makePlayer("f1", "Forward"),
-      makePlayer("f2", "Forward"),
-    ];
-    const playersById = new Map(availablePlayers.map((player) => [player.id, player]));
+describe("the tactics roster and its lists, by the backend's position table", () => {
+  const roster = () => [
+    makePlayer("fwd", "Striker", { team_id: "t1", match_day_eligible: true }),
+    makePlayer("gk", "Goalkeeper", { team_id: "t1", match_day_eligible: true }),
+    makePlayer("def", "CenterBack", { team_id: "t1", match_day_eligible: true }),
+  ];
 
-    const ids = resolveStartingXiIds({
-      availablePlayers,
-      formation: "4-4-2",
-      pendingStartingXiIds: ["gk"],
-      playersById,
-      savedStartingXiIds: [],
+  /**
+   * Given a squad listed in no particular order
+   * When the tactics roster is built with the loaded table
+   * Then the lines run keeper, defence, attack: the order is the table's, not the input's.
+   */
+  it("orders the roster by the table's lines", () => {
+    const ids = buildTacticsRoster(roster(), "t1", cannedPositionTable()).map((p) => p.id);
+
+    expect(ids).toEqual(["gk", "def", "fwd"]);
+  });
+
+  /**
+   * Given a defender put in the forward line, with the table loaded and not loaded
+   * When the out-of-position players are counted
+   * Then he is counted once loaded, and nobody is counted before the table arrives.
+   */
+  it("counts out-of-position starters only once the table has loaded", () => {
+    const xi = [makePlayer("def", "CenterBack", { team_id: "t1" })];
+    const slots = new Map([["def", "Striker"]]);
+
+    expect(countOutOfPositionPlayers(xi, slots, cannedPositionTable())).toBe(1);
+    expect(countOutOfPositionPlayers(xi, slots, createPositionTable([]))).toBe(0);
+  });
+
+  describe("when the screen reads the backend's familiarity", () => {
+    // A table that says what the test says per player, whatever his own positions are: it proves
+    // the helpers read the table and do not grade the player themselves.
+    const byPlayer = (words: Record<string, Familiarity>): FamiliarityTable => ({
+      loaded: true,
+      familiarityOf: (playerId) => words[playerId] ?? null,
     });
 
-    expect(ids[1]).toBe("lb");
+    /**
+     * Given a centre back in his own slot whom the backend calls out of position there
+     * When the out-of-position players are counted with that table
+     * Then he is counted: the backend's word wins over his positions.
+     */
+    it("counts what the backend calls out of position", () => {
+      const xi = [makePlayer("cb", "CenterBack", { team_id: "t1" })];
+      const slots = new Map([["cb", "CenterBack"]]);
+
+      expect(
+        countOutOfPositionPlayers(
+          xi,
+          slots,
+          cannedPositionTable(),
+          byPlayer({ cb: "out_of_position" }),
+        ),
+      ).toBe(1);
+      expect(countOutOfPositionPlayers(xi, slots, cannedPositionTable())).toBe(0);
+    });
+  });
+});
+
+describe("effectivePlayerRoles", () => {
+  const lineup: TacticsLineup = {
+    formation: "4-4-2",
+    eleven: [
+      {
+        position: "Goalkeeper",
+        player_id: "gk",
+        role: "SweeperKeeper",
+        familiarity: "natural",
+        can_become: ["Goalkeeper"],
+      },
+      {
+        position: "LeftBack",
+        player_id: "st",
+        role: "Standard",
+        familiarity: "out_of_position",
+        can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
+      },
+    ],
+    slot_positions: ["Goalkeeper", "LeftBack"],
+    substitutes: [],
+    reserves: [],
+  };
+
+  /**
+   * Given a striker whose stored role is Poacher, now standing at left-back where the backend's
+   *       lineup says he plays Standard, and a bench player with a stored role
+   * When the roles the screen shows are worked out
+   * Then the starter's is the lineup's (so the table and the pitch agree on what the match plays),
+   *      and the bench player keeps his stored one.
+   */
+  it("shows the role the match will play, not a stale stored one", () => {
+    const roles = effectivePlayerRoles(lineup, { st: "Poacher", gk: "Standard", sub: "Stopper" });
+
+    expect(roles).toEqual({ st: "Standard", gk: "SweeperKeeper", sub: "Stopper" });
+  });
+
+  /**
+   * Given no lineup yet from the backend
+   * When the roles are worked out
+   * Then the stored roles stand as they are.
+   */
+  it("falls back to the stored roles until the lineup has answered", () => {
+    expect(effectivePlayerRoles(null, { st: "Poacher" })).toEqual({ st: "Poacher" });
+    expect(effectivePlayerRoles(null, undefined)).toBeUndefined();
   });
 });

@@ -1,21 +1,12 @@
 import { getPlayerOvr } from "../../lib/helpers";
 import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
-import { naturalPositionOf, normalisePosition, positionGroupRank } from "../../lib/positions";
+import type { FamiliarityTable } from "../../hooks/useFamiliarity";
+import type { PositionTable } from "../../lib/positionTable";
 import type { PlayerData } from "../../store/gameStore";
-import {
-  buildPitchRows,
-  buildStartingXIIds,
-  type PitchSlotRow,
-  comparePlayersForSlot,
-  getPreferredPositions,
-  isPlayerOutOfPosition,
-  positionCode,
-  type SquadSection,
-} from "../squad/SquadTab.helpers";
+import type { TacticsLineup } from "../../store/generated/TacticsLineup";
+import type { PlayerRole } from "../../store/types";
+import { type PitchSlotRow, isPlayerOutOfPosition } from "../squad/SquadTab.helpers";
 export { FORMATIONS } from "../match/types";
-
-export type SortDirection = "asc" | "desc";
-export type SortKey = "pos" | "name" | "condition" | "morale" | "ovr";
 
 export interface TacticsPresetDefinition {
   descriptionKey: string;
@@ -66,177 +57,32 @@ export const TACTICS_PRESETS: TacticsPresetDefinition[] = [
   },
 ];
 
-interface TacticsPlayerSortContext {
-  section: SquadSection;
-  sortDir: SortDirection;
-  sortKey: SortKey;
-  xiActivePosition: Map<string, string>;
-}
-
-interface TacticsPlayerFilterContext {
-  playerSearch: string;
-  positionFilter: string;
-  section: SquadSection;
-  xiActivePosition: Map<string, string>;
-}
-
-interface ResolveStartingXiIdsOptions {
-  availablePlayers: PlayerData[];
-  formation: string;
-  pendingStartingXiIds: string[] | null;
-  playersById: Map<string, PlayerData>;
-  savedStartingXiIds: string[];
-}
-
-export function buildTacticsRoster(players: PlayerData[], teamId: string): PlayerData[] {
+export function buildTacticsRoster(
+  players: PlayerData[],
+  teamId: string,
+  positionTable: PositionTable,
+): PlayerData[] {
   return players
     .filter((player) => player.team_id === teamId && isFirstTeamSquadPlayer(player))
     .sort((leftPlayer, rightPlayer) => {
       return (
-        positionGroupRank(leftPlayer.position) - positionGroupRank(rightPlayer.position) ||
+        positionTable.lineRankOf(leftPlayer.position) -
+          positionTable.lineRankOf(rightPlayer.position) ||
         getPlayerOvr(rightPlayer) - getPlayerOvr(leftPlayer)
       );
     });
 }
 
-export function resolveStartingXiIds({
-  availablePlayers,
-  formation,
-  pendingStartingXiIds,
-  playersById,
-  savedStartingXiIds,
-}: ResolveStartingXiIdsOptions): string[] {
-  const baseIds = buildStartingXIIds(availablePlayers, savedStartingXiIds, formation);
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
-
-  if (!pendingStartingXiIds || pendingStartingXiIds.length === 0) {
-    return baseIds;
-  }
-
-  const validPendingIds = pendingStartingXiIds.filter((id) => playersById.has(id));
-  const usedPlayerIds = new Set(validPendingIds);
-  const fillPlayerIds: string[] = [];
-
-  while (validPendingIds.length + fillPlayerIds.length < 11) {
-    const slotPosition = slotPositions[validPendingIds.length + fillPlayerIds.length];
-    const bestPlayer = availablePlayers
-      .filter((player) => !usedPlayerIds.has(player.id))
-      .sort((leftPlayer, rightPlayer) =>
-        comparePlayersForSlot(leftPlayer, rightPlayer, slotPosition),
-      )[0];
-
-    if (!bestPlayer) break;
-    fillPlayerIds.push(bestPlayer.id);
-    usedPlayerIds.add(bestPlayer.id);
-  }
-
-  return [...validPendingIds, ...fillPlayerIds].slice(0, 11);
-}
-
-export function getSectionPlayerPosition(
-  player: PlayerData,
-  section: SquadSection,
-  xiActivePosition: Map<string, string>,
-): string {
-  if (section === "xi") {
-    return xiActivePosition.get(player.id) ?? player.position;
-  }
-
-  return naturalPositionOf(player);
-}
-
-export function sortTacticsPlayers(
-  players: PlayerData[],
-  context: TacticsPlayerSortContext,
-): PlayerData[] {
-  const { section, sortDir, sortKey, xiActivePosition } = context;
-  const sortedPlayers = [...players].sort((leftPlayer, rightPlayer) => {
-    const leftPosition = getSectionPlayerPosition(leftPlayer, section, xiActivePosition);
-    const rightPosition = getSectionPlayerPosition(rightPlayer, section, xiActivePosition);
-
-    switch (sortKey) {
-      case "pos":
-        return (
-          positionGroupRank(leftPosition) - positionGroupRank(rightPosition) ||
-          getPlayerOvr(rightPlayer) - getPlayerOvr(leftPlayer)
-        );
-      case "name":
-        return leftPlayer.full_name.localeCompare(rightPlayer.full_name);
-      case "condition":
-        return leftPlayer.condition - rightPlayer.condition;
-      case "morale":
-        return leftPlayer.morale - rightPlayer.morale;
-      case "ovr":
-        return getPlayerOvr(leftPlayer) - getPlayerOvr(rightPlayer);
-      default:
-        return 0;
-    }
-  });
-
-  if (sortDir === "desc") {
-    return sortedPlayers.reverse();
-  }
-
-  return sortedPlayers;
-}
-
-export function matchesTacticsPlayerFilters(
-  player: PlayerData,
-  context: TacticsPlayerFilterContext,
-): boolean {
-  const { playerSearch, positionFilter, section, xiActivePosition } = context;
-  const currentPosition = normalisePosition(
-    getSectionPlayerPosition(player, section, xiActivePosition),
-  );
-  const preferredPositions = getPreferredPositions(player);
-  const normalizedSearch = playerSearch.trim().toLowerCase();
-
-  if (normalizedSearch) {
-    const searchableText = [
-      player.full_name,
-      player.match_name,
-      currentPosition,
-      ...preferredPositions,
-      ...preferredPositions.map(positionCode),
-    ]
-      .join(" ")
-      .toLowerCase();
-
-    if (!searchableText.includes(normalizedSearch)) {
-      return false;
-    }
-  }
-
-  if (
-    positionFilter !== "All" &&
-    currentPosition !== positionFilter &&
-    !preferredPositions.includes(positionFilter)
-  ) {
-    return false;
-  }
-
-  return true;
-}
-
-export function filterAndSortTacticsPlayers(
-  players: PlayerData[],
-  filterContext: TacticsPlayerFilterContext,
-  sortContext: TacticsPlayerSortContext,
-): PlayerData[] {
-  return sortTacticsPlayers(
-    players.filter((player) => matchesTacticsPlayerFilters(player, filterContext)),
-    sortContext,
-  );
-}
-
 export function countOutOfPositionPlayers(
   startingPlayers: PlayerData[],
   xiActivePosition: Map<string, string>,
+  positionTable: PositionTable,
+  familiarity?: FamiliarityTable,
 ): number {
   return startingPlayers.filter((player) => {
     const currentPosition = xiActivePosition.get(player.id) ?? player.position;
 
-    return isPlayerOutOfPosition(player, currentPosition);
+    return isPlayerOutOfPosition(player, currentPosition, positionTable, familiarity);
   }).length;
 }
 
@@ -308,4 +154,28 @@ export function findTacticsPresetBySetup(
       (preset) => preset.formation === formation && preset.playStyle === playStyle,
     ) ?? null
   );
+}
+
+/**
+ * The role each starter plays, as the match will play it: the backend's lineup names it slot by slot
+ * (the role he was given if his slot admits it, else the standard one), and it wins over the role
+ * stored on the player, which a move to another slot can leave stale (a striker's poacher moved to
+ * left-back). The table and the pitch both show this, so they cannot disagree.
+ */
+export function effectivePlayerRoles(
+  lineup: TacticsLineup | null,
+  playerRoles: Record<string, PlayerRole> | undefined,
+): Record<string, PlayerRole> | undefined {
+  if (!lineup) return playerRoles;
+  const roles: Record<string, PlayerRole> = { ...playerRoles };
+  for (const slot of lineup.eleven) roles[slot.player_id] = slot.role;
+  return roles;
+}
+
+/**
+ * The formation and play style a team plays, as one comparable string: what a preset's write
+ * changes, and what the screen compares to know the setup changed under a choice.
+ */
+export function setupKey(formation: string, playStyle: string): string {
+  return `${formation}|${playStyle}`;
 }

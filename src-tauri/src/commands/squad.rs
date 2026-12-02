@@ -3,6 +3,8 @@ use std::sync::Arc;
 use tauri::State;
 
 use ofm_core::game::Game;
+use ofm_core::match_day_eligibility::validate_starting_xi;
+use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
 use ofm_core::state::{Career, StateManager};
 use ofm_core::training::SquadFitness;
 
@@ -30,11 +32,65 @@ fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     // bucket overwrite corrupted role validation and match simulation
     // (issue #257).
     let team = user_team_mut(game)?;
-    team.formation = formation.to_string();
+    team.change_formation(formation);
 
     reconcile_player_roles(game, &team_id);
 
     Ok(())
+}
+
+/// Where a slot move judges the role of the slot's saved starter.
+enum RoleJudged {
+    /// At the saved slot he stands in: no match is waiting at kick-off, or he is on its bench (the
+    /// saved team then still has him in that slot, so its roles must stay valid for it).
+    AtTheSavedSlot,
+    /// At the slot he fills in the match waiting at kick-off (a swap before it may have moved him).
+    AtMatchSlot(usize),
+}
+
+/// Moves one slot of the user's formation to another position of its line, and drops the role of the
+/// slot's starter if the position he plays does not admit it. `position` is a position's name
+/// ("DefensiveMidfielder"). Only his role is judged (a move elsewhere touches no other role), and
+/// where a match waits at kick-off it is the slot he fills there, which a swap may have changed from
+/// the saved one. Says whether his saved role was removed.
+fn apply_slot_position(
+    game: &mut Game,
+    slot_index: usize,
+    position: &str,
+    judged: &RoleJudged,
+) -> Result<bool, String> {
+    let position: domain::player::Position =
+        serde_json::from_value(serde_json::Value::String(position.to_string()))
+            .map_err(|_| SLOT_POSITION_UNKNOWN_ERROR.to_string())?;
+    let team = user_team_mut(game)?;
+    ofm_core::player_rating::set_slot_position(team, slot_index, position)?;
+
+    let judged_slot = match judged {
+        RoleJudged::AtTheSavedSlot => slot_index,
+        RoleJudged::AtMatchSlot(index) => *index,
+    };
+    let invalidated_starter = starter_whose_role_the_slot_refuses(team, slot_index, judged_slot);
+    let removed = invalidated_starter.is_some();
+    if let Some(starter) = invalidated_starter {
+        team.player_roles.remove(&starter);
+    }
+
+    Ok(removed)
+}
+
+/// The saved starter of `slot_index`, when the position of `judged_slot` (the slot he plays) does
+/// not admit the role he was given.
+fn starter_whose_role_the_slot_refuses(
+    team: &domain::team::Team,
+    slot_index: usize,
+    judged_slot: usize,
+) -> Option<String> {
+    let slot = ofm_core::player_rating::team_slots(team)
+        .get(judged_slot)?
+        .clone();
+    let starter = team.starting_xi_ids.get(slot_index)?;
+    let role = team.player_roles.get(starter.as_str())?;
+    (!role_valid_for_position(role, &slot)).then(|| starter.clone())
 }
 
 fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
@@ -48,12 +104,27 @@ fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
     }
 }
 
+/// A save that rewrote the team's roles also reaches the match waiting at kick-off. A hand-off the
+/// match cannot take is logged, not reported: the save is done, and an error here would roll the
+/// screen back to roles that are no longer the saved ones.
+pub(crate) fn follow_saved_roles_into_the_waiting_match(state: &StateManager, game: &Game) {
+    if let Err(error) =
+        crate::application::live_match::follow_saved_roles_before_kick_off(state, game)
+    {
+        log::warn!("[cmd] the waiting match did not take the saved roles: {error}");
+    }
+}
+
 pub fn set_formation_internal(
     state: &StateManager,
     career: Career,
     formation: &str,
 ) -> Result<Game, String> {
-    mutate_active_game_for(state, career, |game| apply_formation(game, formation))
+    // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
+    let _operation = crate::application::live_session::operation();
+    let game = mutate_active_game_for(state, career, |game| apply_formation(game, formation))?;
+    follow_saved_roles_into_the_waiting_match(state, &game);
+    Ok(game)
 }
 
 /// Picks a tactic preset: its formation and play style, and the phase blueprint
@@ -62,22 +133,33 @@ pub fn set_formation_internal(
 /// Distinct from `set_play_style_internal` on purpose: tweaking the style alone
 /// must not wipe dials a manager tuned by hand, but choosing a whole preset is
 /// a request for that preset's setup (#365).
+///
+/// With `keep_instructions` (the manager answered "Keep mine", or nothing of theirs would be
+/// replaced) the formation and play style are written in the same one mutation and the manager's own
+/// team instructions are left as they are. Nothing is written if the formation is refused.
 pub fn apply_tactic_preset_internal(
     state: &StateManager,
     career: Career,
     formation: &str,
     play_style: &str,
+    keep_instructions: bool,
 ) -> Result<Game, String> {
-    mutate_active_game_for(state, career, |game| {
+    // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
+    let _operation = crate::application::live_session::operation();
+    let game = mutate_active_game_for(state, career, |game| {
         apply_formation(game, formation)?;
 
         let style = parse_play_style(play_style);
         let team = user_team_mut(game)?;
-        team.tactics_phase = ofm_core::ai_tactics::blueprint_for(&style);
+        if !keep_instructions {
+            team.tactics_phase = ofm_core::ai_tactics::blueprint_for(&style);
+        }
         team.play_style = style;
 
         Ok(())
-    })
+    })?;
+    follow_saved_roles_into_the_waiting_match(state, &game);
+    Ok(game)
 }
 
 #[tauri::command]
@@ -85,17 +167,27 @@ pub fn apply_tactic_preset(
     state: State<'_, Arc<StateManager>>,
     formation: String,
     play_style: String,
+    keep_instructions: Option<bool>,
     career_token: u64,
 ) -> Result<Game, String> {
     info!("[cmd] apply_tactic_preset: {} / {}", formation, play_style);
-    apply_tactic_preset_internal(&state, Career::Token(career_token), &formation, &play_style)
+    apply_tactic_preset_internal(
+        &state,
+        Career::Token(career_token),
+        &formation,
+        &play_style,
+        keep_instructions.unwrap_or(false),
+    )
 }
 
-/// Whether the manager's phase dials differ from the blueprint their play style implies.
+/// Whether the manager's phase dials differ from a play style's blueprint: their own style's, or,
+/// asked about a style, the one a preset of that style would put in their place.
 ///
 /// The Tactics screen's unsaved-changes badge compares formation and style on its own; this is the
 /// part only the backend can answer, because `blueprint_for` is the rule that defines a style's
-/// dials and the frontend holds no copy of it.
+/// dials and the frontend holds no copy of it. The screen asks it about a preset's style before
+/// applying the preset: if the dials already equal that blueprint nothing of the manager's would be
+/// replaced and it applies without asking.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct TacticsBlueprintStatus {
     pub modified: bool,
@@ -103,7 +195,16 @@ pub struct TacticsBlueprintStatus {
 
 pub fn get_tactics_blueprint_status_internal(
     state: &StateManager,
+    play_style: Option<&str>,
 ) -> Result<TacticsBlueprintStatus, String> {
+    let asked_style = play_style
+        .map(|style| {
+            serde_json::from_value::<domain::team::PlayStyle>(serde_json::Value::String(
+                style.to_string(),
+            ))
+            .map_err(|_| ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR.to_string())
+        })
+        .transpose()?;
     state
         .get_game(|game| {
             let team_id = user_team_id(game)?;
@@ -112,9 +213,9 @@ pub fn get_tactics_blueprint_status_internal(
                 .iter()
                 .find(|team| team.id == team_id)
                 .ok_or_else(|| "be.error.managedTeamNotFound".to_string())?;
+            let style = asked_style.as_ref().unwrap_or(&team.play_style);
             Ok(TacticsBlueprintStatus {
-                modified: team.tactics_phase
-                    != ofm_core::ai_tactics::blueprint_for(&team.play_style),
+                modified: team.tactics_phase != ofm_core::ai_tactics::blueprint_for(style),
             })
         })
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
@@ -123,8 +224,9 @@ pub fn get_tactics_blueprint_status_internal(
 #[tauri::command]
 pub fn get_tactics_blueprint_status(
     state: State<'_, Arc<StateManager>>,
+    play_style: Option<String>,
 ) -> Result<TacticsBlueprintStatus, String> {
-    get_tactics_blueprint_status_internal(&state)
+    get_tactics_blueprint_status_internal(&state, play_style.as_deref())
 }
 
 pub fn set_starting_xi_internal(
@@ -132,8 +234,12 @@ pub fn set_starting_xi_internal(
     career: Career,
     player_ids: Vec<String>,
 ) -> Result<Game, String> {
-    mutate_active_game_for(state, career, |game| {
+    // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
+    let _operation = crate::application::live_session::operation();
+    let game = mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
+        // Refused before anything is written: the screens and an MCP agent both save through here.
+        validate_starting_xi(&game.players, &team_id, &player_ids)?;
 
         let team = user_team_mut(game)?;
         team.starting_xi_ids = player_ids;
@@ -141,7 +247,85 @@ pub fn set_starting_xi_internal(
         reconcile_player_roles(game, &team_id);
 
         Ok(())
-    })
+    })?;
+    follow_saved_roles_into_the_waiting_match(state, &game);
+    Ok(game)
+}
+
+/// Moves one slot of the user's formation to another position of its line (a centre midfielder
+/// asked to play as a defensive midfielder). The manager's own saved team: a match waiting at
+/// kick-off follows, with its roles and each starter's familiarity.
+pub fn set_slot_position_internal(
+    state: &StateManager,
+    career: Career,
+    slot_index: usize,
+    position: &str,
+) -> Result<Game, String> {
+    // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
+    let _operation = crate::application::live_session::operation();
+    // The saved starter of the slot, the team's shape, and where he plays in a match waiting at
+    // kick-off (a swap may have moved him; none when it has another shape): read before the game
+    // is locked.
+    let (starter, formation) = state
+        .get_game(|game| {
+            let team = game
+                .teams
+                .iter()
+                .find(|team| game.manager.team_id.as_deref() == Some(team.id.as_str()))?;
+            Some((
+                team.starting_xi_ids.get(slot_index).cloned(),
+                team.formation.clone(),
+            ))
+        })
+        .flatten()
+        .unwrap_or_default();
+    let deployment = starter.as_deref().and_then(|id| {
+        crate::application::live_match::user_slot_index_before_kick_off(state, id, &formation)
+    });
+    let mut role_removed = false;
+    let game = mutate_active_game_for(state, career, |game| {
+        let judged = match deployment {
+            Some((token, Some(index))) if token == game.career_token => {
+                RoleJudged::AtMatchSlot(index)
+            }
+            _ => RoleJudged::AtTheSavedSlot,
+        };
+        role_removed = apply_slot_position(game, slot_index, position, &judged)?;
+        Ok(())
+    })?;
+    // The match takes the moved slot (and with it the roles each slot admits). The starter's role is
+    // handed over only when this move removed it: a role changed in the match since is not this
+    // move's to put back, his own included.
+    follow_saved_slots_into_the_waiting_match(state, &game);
+    if let Some(starter) = starter.filter(|_| role_removed) {
+        if let Err(error) = crate::application::live_match::follow_saved_role_before_kick_off(
+            state, &game, &starter,
+        ) {
+            log::warn!("[cmd] the waiting match did not take the starter's role: {error}");
+        }
+    }
+    Ok(game)
+}
+
+/// A moved slot also reaches the match waiting at kick-off. A hand-off the match cannot take is
+/// logged, not reported: the save is done (as for the roles).
+pub(crate) fn follow_saved_slots_into_the_waiting_match(state: &StateManager, game: &Game) {
+    if let Err(error) =
+        crate::application::live_match::follow_saved_slots_before_kick_off(state, game)
+    {
+        log::warn!("[cmd] the waiting match did not take the moved slot: {error}");
+    }
+}
+
+#[tauri::command]
+pub fn set_slot_position(
+    state: State<'_, Arc<StateManager>>,
+    slot_index: usize,
+    position: String,
+    career_token: u64,
+) -> Result<Game, String> {
+    info!("[cmd] set_slot_position: {slot_index} {position}");
+    set_slot_position_internal(&state, Career::Token(career_token), slot_index, &position)
 }
 
 #[tauri::command]
@@ -571,7 +755,7 @@ pub fn set_team_kit_pattern(
 /// same mapping the UI uses). This keeps player functions dependent on the
 /// player's *current* field position: e.g. a striker's `Poacher` is cleared
 /// when they are moved into a defensive slot.
-fn reconcile_player_roles(game: &mut Game, team_id: &str) {
+pub(crate) fn reconcile_player_roles(game: &mut Game, team_id: &str) {
     // Natural position of every player on the team, for validating roles of
     // players who are not in the starting XI (bench players have no slot).
     let natural_positions: std::collections::HashMap<String, domain::player::Position> = game
@@ -588,7 +772,9 @@ fn reconcile_player_roles(game: &mut Game, team_id: &str) {
         return;
     }
 
-    let slots = ofm_core::player_rating::formation_slots(&team.formation);
+    // The slots the club fields, a moved one as the manager moved it: a role valid for that slot is
+    // kept, as the match will play it.
+    let slots = ofm_core::player_rating::team_slots(team);
     // Validate EVERY assigned role, not just starters: a role that was valid in
     // a player's slot must be cleared once they are benched (validated against
     // their natural position there), otherwise the stale assignment persists and
@@ -648,8 +834,18 @@ pub fn set_player_role_internal(
         "[cmd] set_player_role: player={} role={:?}",
         player_id, role
     );
-    mutate_active_game_for(state, career, |game| {
+    // One step against a swap or a kick-off: the read of his slot, the save and the hand-off to
+    // the match. The data locks are still taken one at a time, never nested.
+    let _operation = crate::application::live_session::operation();
+    // Where a pre-match swap has put him, read before the game lock (the two locks are never
+    // nested). A swap or a change of shape moves players in the waiting match alone, so the saved
+    // team's slots no longer describe it. If a swap lands between this read and the save, the
+    // saved role is judged by the old slot while the match is still handed the right one: the
+    // hand-off below filters it by the slot he now fills.
+    let waiting_slot = crate::application::live_match::user_slot_before_kick_off(state, &player_id);
+    let game = mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
+        let game_career_token = game.career_token;
 
         // Validate the role against where the player is actually deployed (the
         // granular slot from formation + starting XI), falling back to their
@@ -663,8 +859,11 @@ pub fn set_player_role_internal(
             .map(|p| p.natural_position.clone())
             .ok_or_else(|| "be.error.playerNotOnTeam".to_string())?;
         let team = user_team_mut(game)?;
-        let validation_position = ofm_core::player_rating::deployed_position(team, &player_id)
-            .unwrap_or(natural_position);
+        let validation_position = match waiting_slot {
+            Some((career_token, slot)) if career_token == game_career_token => slot,
+            _ => ofm_core::player_rating::deployed_position(team, &player_id)
+                .unwrap_or(natural_position),
+        };
 
         match role {
             Some(r) => {
@@ -682,13 +881,39 @@ pub fn set_player_role_internal(
         }
 
         Ok(())
-    })
+    })?;
+    // The role is saved. A hand-off the waiting match cannot take is logged, not reported: an
+    // error here would roll the pre-match screen back to a role that is no longer the saved one.
+    if let Err(error) =
+        crate::application::live_match::follow_saved_role_before_kick_off(state, &game, &player_id)
+    {
+        log::warn!(
+            "[cmd] set_player_role: the waiting match did not take {player_id}'s role: {error}"
+        );
+    }
+    Ok(game)
 }
 
-// One `Option<String>` per tactical dial: this is the IPC signature the UI sends,
-// and each dial is independently optional. Bundling them into a struct would move
-// the same field count behind a serde type without making any call site simpler.
-#[allow(clippy::too_many_arguments)]
+/// One optional value per tactical dial, as the screen sends them; `None` leaves a dial alone.
+#[derive(Debug, Default)]
+pub(crate) struct TacticsPhasePatch {
+    pub(crate) build_up_style: Option<String>,
+    pub(crate) width: Option<String>,
+    pub(crate) tempo: Option<String>,
+    pub(crate) defensive_line: Option<String>,
+    pub(crate) pressing_intensity: Option<String>,
+    pub(crate) defensive_shape: Option<String>,
+    pub(crate) marking_style: Option<String>,
+    pub(crate) counter_press_duration: Option<String>,
+    pub(crate) break_speed: Option<String>,
+}
+
+// One `Option<String>` per tactical dial is the IPC signature the UI sends; the command gathers
+// them into a `TacticsPhasePatch` for the internal function.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the IPC signature the screen sends: one optional value per tactical dial"
+)]
 #[tauri::command]
 pub fn set_tactics_phase(
     state: State<'_, Arc<StateManager>>,
@@ -703,32 +928,54 @@ pub fn set_tactics_phase(
     break_speed: Option<String>,
     career_token: u64,
 ) -> Result<Game, String> {
+    set_tactics_phase_internal(
+        &state,
+        Career::Token(career_token),
+        TacticsPhasePatch {
+            build_up_style,
+            width,
+            tempo,
+            defensive_line,
+            pressing_intensity,
+            defensive_shape,
+            marking_style,
+            counter_press_duration,
+            break_speed,
+        },
+    )
+}
+
+pub(crate) fn set_tactics_phase_internal(
+    state: &StateManager,
+    career: Career,
+    patch: TacticsPhasePatch,
+) -> Result<Game, String> {
     use domain::team::*;
     info!("[cmd] set_tactics_phase");
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
+    let game = mutate_active_game_for(state, career, |game| {
         let team = user_team_mut(game)?;
         let p = &mut team.tactics_phase;
-        if let Some(v) = build_up_style {
+        if let Some(v) = patch.build_up_style {
             p.build_up_style = match v.as_str() {
                 "Short" => BuildUpStyle::Short,
                 "Long" => BuildUpStyle::Long,
                 _ => BuildUpStyle::Mixed,
             };
         }
-        if let Some(v) = width {
+        if let Some(v) = patch.width {
             p.width = match v.as_str() {
                 "Narrow" => PitchWidth::Narrow,
                 "Wide" => PitchWidth::Wide,
                 _ => PitchWidth::Normal,
             };
         }
-        if let Some(v) = tempo {
+        if let Some(v) = patch.tempo {
             p.tempo = match v.as_str() {
                 "Patient" => Tempo::Patient,
                 _ => Tempo::Direct,
             };
         }
-        if let Some(v) = defensive_line {
+        if let Some(v) = patch.defensive_line {
             p.defensive_line = match v.as_str() {
                 "VeryLow" => DefensiveLine::VeryLow,
                 "Low" => DefensiveLine::Low,
@@ -736,35 +983,35 @@ pub fn set_tactics_phase(
                 _ => DefensiveLine::Medium,
             };
         }
-        if let Some(v) = pressing_intensity {
+        if let Some(v) = patch.pressing_intensity {
             p.pressing_intensity = match v.as_str() {
                 "Passive" => PressingIntensity::Passive,
                 "Aggressive" => PressingIntensity::Aggressive,
                 _ => PressingIntensity::Medium,
             };
         }
-        if let Some(v) = defensive_shape {
+        if let Some(v) = patch.defensive_shape {
             p.defensive_shape = match v.as_str() {
                 "Stretched" => DefensiveShape::Stretched,
                 "Compact" => DefensiveShape::Compact,
                 _ => DefensiveShape::Normal,
             };
         }
-        if let Some(v) = marking_style {
+        if let Some(v) = patch.marking_style {
             p.marking_style = match v.as_str() {
                 "ManToMan" => MarkingStyle::ManToMan,
                 "Mixed" => MarkingStyle::Mixed,
                 _ => MarkingStyle::Zonal,
             };
         }
-        if let Some(v) = counter_press_duration {
+        if let Some(v) = patch.counter_press_duration {
             p.counter_press_duration = match v.as_str() {
                 "Short" => CounterPressDuration::Short,
                 "Long" => CounterPressDuration::Long,
                 _ => CounterPressDuration::None,
             };
         }
-        if let Some(v) = break_speed {
+        if let Some(v) = patch.break_speed {
             p.break_speed = match v.as_str() {
                 "Slow" => BreakSpeed::Slow,
                 "Fast" => BreakSpeed::Fast,
@@ -773,7 +1020,15 @@ pub fn set_tactics_phase(
         }
 
         Ok(())
-    })
+    })?;
+    // The dials are saved. A hand-off the waiting match cannot take is logged, not reported: an
+    // error here would roll the pre-match screen back to dials that are no longer the saved ones.
+    if let Err(error) =
+        crate::application::live_match::follow_saved_dials_before_kick_off(state, &game)
+    {
+        log::warn!("[cmd] set_tactics_phase: the waiting match did not take the dials: {error}");
+    }
+    Ok(game)
 }
 
 #[cfg(test)]
@@ -783,7 +1038,7 @@ mod tests {
         apply_tactic_preset_internal, get_rating_tiers, get_squad_fitness_internal,
         get_tactics_blueprint_status_internal, set_formation_internal, set_play_style_internal,
         set_player_role_internal, set_player_squad_role_internal,
-        set_player_training_focus_internal,
+        set_player_training_focus_internal, set_starting_xi_internal,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
@@ -977,6 +1232,72 @@ mod tests {
         assert!(set_formation_internal(&state, Career::Token(2), "4-3-3").is_ok());
     }
 
+    /// The user's club with twelve healthy seniors (`own-0` .. `own-11`) and a rival's player.
+    fn state_with_twelve_players_and_a_rival() -> StateManager {
+        let mut game = make_game(make_player_for_team("own-0", "team-1", "1998-01-01"));
+        for index in 1..12 {
+            game.players.push(make_player_for_team(
+                &format!("own-{index}"),
+                "team-1",
+                "1998-01-01",
+            ));
+        }
+        game.players
+            .push(make_player_for_team("rival-0", "team-2", "1998-01-01"));
+        let state = StateManager::new();
+        state.set_game(game);
+        state
+    }
+
+    fn own_ids(range: std::ops::Range<usize>) -> Vec<String> {
+        range.map(|index| format!("own-{index}")).collect()
+    }
+
+    fn stored_xi(state: &StateManager) -> Vec<String> {
+        state
+            .get_game(|game| game.teams[0].starting_xi_ids.clone())
+            .expect("stored game")
+    }
+
+    /// Given a club of twelve healthy players,
+    /// When eleven of them are saved as the starting XI (the entry the screens and the MCP tool share),
+    /// Then the XI is stored as given.
+    #[test]
+    fn set_starting_xi_internal_saves_a_valid_xi() {
+        let state = state_with_twelve_players_and_a_rival();
+
+        let result = set_starting_xi_internal(&state, Career::Active, own_ids(1..12));
+
+        assert!(result.is_ok());
+        assert_eq!(stored_xi(&state), own_ids(1..12));
+    }
+
+    /// Given a club's saved XI and an attempt (from a screen or an MCP agent) to save one that
+    ///       names a rival's player, one too short, and one with a player twice,
+    /// When each is saved,
+    /// Then each is refused with its own translation key and the saved XI is unchanged.
+    #[test]
+    fn set_starting_xi_internal_refuses_a_bad_xi_and_changes_nothing() {
+        let state = state_with_twelve_players_and_a_rival();
+        let before = stored_xi(&state);
+        let mut with_rival = own_ids(0..10);
+        with_rival.push("rival-0".to_string());
+        let mut with_a_repeat = own_ids(0..10);
+        with_a_repeat.push("own-3".to_string());
+
+        let refusals = [
+            (with_rival, "be.error.startingXiPlayerNotEligible"),
+            (own_ids(0..10), "be.error.startingXiWrongSize"),
+            (with_a_repeat, "be.error.startingXiDuplicatePlayer"),
+        ];
+
+        for (ids, key) in refusals {
+            let result = set_starting_xi_internal(&state, Career::Active, ids).map(|_| ());
+            assert_eq!(result, Err(key.to_string()));
+            assert_eq!(stored_xi(&state), before);
+        }
+    }
+
     /// A club whose manager has hand-tuned two dials away from its style's blueprint.
     fn state_with_custom_dials() -> StateManager {
         let state = StateManager::new();
@@ -1002,7 +1323,7 @@ mod tests {
     fn apply_tactic_preset_resets_the_blueprint_to_the_presets_style() {
         let state = state_with_custom_dials();
 
-        apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Defensive")
+        apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Defensive", false)
             .expect("preset applies");
 
         let team = stored_team(&state);
@@ -1019,7 +1340,7 @@ mod tests {
         let state = state_with_custom_dials();
 
         assert_eq!(
-            get_tactics_blueprint_status_internal(&state),
+            get_tactics_blueprint_status_internal(&state, None),
             Ok(TacticsBlueprintStatus { modified: true })
         );
     }
@@ -1030,11 +1351,11 @@ mod tests {
     #[test]
     fn a_style_blueprint_left_alone_is_not_modified() {
         let state = state_with_custom_dials();
-        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Defensive")
+        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Defensive", false)
             .expect("preset applies");
 
         assert_eq!(
-            get_tactics_blueprint_status_internal(&state),
+            get_tactics_blueprint_status_internal(&state, None),
             Ok(TacticsBlueprintStatus { modified: false })
         );
     }
@@ -1045,13 +1366,81 @@ mod tests {
     #[test]
     fn changing_the_style_alone_leaves_the_old_blueprint_modified() {
         let state = state_with_custom_dials();
-        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Balanced")
+        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Balanced", false)
             .expect("preset applies");
         set_play_style_internal(&state, Career::Active, "Attacking").expect("style applies");
 
         assert_eq!(
-            get_tactics_blueprint_status_internal(&state),
+            get_tactics_blueprint_status_internal(&state, None),
             Ok(TacticsBlueprintStatus { modified: true })
+        );
+    }
+
+    /// Given a manager with hand-tuned dials
+    /// When they apply a preset keeping their instructions
+    /// Then the preset's formation and play style are set in one write and the tuned dials stay.
+    #[test]
+    fn a_preset_applied_keeping_instructions_takes_only_the_formation_and_style() {
+        let state = state_with_custom_dials();
+
+        apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Defensive", true)
+            .expect("preset applies");
+
+        let team = stored_team(&state);
+        assert_eq!(team.formation, "3-4-3");
+        assert_eq!(team.play_style, PlayStyle::Defensive);
+        assert_eq!(team.tactics_phase.width, PitchWidth::Wide);
+        assert_eq!(team.tactics_phase.tempo, Tempo::Patient);
+    }
+
+    /// Given a manager with hand-tuned dials
+    /// When a preset whose formation the game cannot lay out is applied keeping their instructions
+    /// Then it is refused and neither the formation nor the play style changed: it is one write.
+    #[test]
+    fn a_refused_preset_kept_instructions_changes_neither_formation_nor_style() {
+        let state = state_with_custom_dials();
+        let before = stored_team(&state);
+
+        assert_eq!(
+            apply_tactic_preset_internal(&state, Career::Active, "9-9-9", "Defensive", true).err(),
+            Some(ofm_core::custom_tactics::INVALID_FORMATION_ERROR.to_string())
+        );
+
+        let team = stored_team(&state);
+        assert_eq!(team.formation, before.formation);
+        assert_eq!(team.play_style, before.play_style);
+        assert_eq!(team.tactics_phase, before.tactics_phase);
+    }
+
+    /// Given dials that are exactly the Defensive blueprint
+    /// When the blueprint status is asked about the Defensive style, and about the Attacking one
+    /// Then Defensive reports nothing would be replaced, and Attacking that the dials would be.
+    #[test]
+    fn the_blueprint_status_can_be_asked_about_the_style_a_preset_would_apply() {
+        let state = state_with_custom_dials();
+        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Defensive", false)
+            .expect("preset applies");
+
+        assert_eq!(
+            get_tactics_blueprint_status_internal(&state, Some("Defensive")),
+            Ok(TacticsBlueprintStatus { modified: false })
+        );
+        assert_eq!(
+            get_tactics_blueprint_status_internal(&state, Some("Attacking")),
+            Ok(TacticsBlueprintStatus { modified: true })
+        );
+    }
+
+    /// Given a style name the game does not have
+    /// When the blueprint status is asked about it
+    /// Then it is refused with the invalid-play-style key.
+    #[test]
+    fn the_blueprint_status_refuses_a_style_the_game_does_not_have() {
+        let state = state_with_custom_dials();
+
+        assert_eq!(
+            get_tactics_blueprint_status_internal(&state, Some("Sideways")),
+            Err(ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR.to_string())
         );
     }
 
@@ -1061,7 +1450,7 @@ mod tests {
     #[test]
     fn the_blueprint_status_needs_a_session() {
         assert_eq!(
-            get_tactics_blueprint_status_internal(&StateManager::new()),
+            get_tactics_blueprint_status_internal(&StateManager::new(), None),
             Err("be.error.noActiveGameSession".to_string())
         );
     }
@@ -1088,7 +1477,7 @@ mod tests {
     fn re_picking_the_active_preset_restores_its_blueprint() {
         let state = state_with_custom_dials();
 
-        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Balanced")
+        apply_tactic_preset_internal(&state, Career::Active, "4-4-2", "Balanced", false)
             .expect("preset applies");
 
         assert_eq!(
@@ -1105,7 +1494,8 @@ mod tests {
         let state = StateManager::new();
         state.set_game(make_game_with_dangling_team_id(make_player("1998-01-01")));
 
-        let result = apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Attacking");
+        let result =
+            apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Attacking", false);
 
         assert_eq!(result.err(), Some("be.error.teamNotFound".into()));
         let team = stored_team(&state);
@@ -1124,7 +1514,7 @@ mod tests {
         state.set_game(game);
 
         assert_eq!(
-            apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Attacking").err(),
+            apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Attacking", false).err(),
             Some("be.error.noTeamAssigned".into())
         );
     }
@@ -1228,6 +1618,200 @@ mod tests {
         assert_eq!(
             game.teams[0].player_roles.get("player-1"),
             Some(&PlayerRole::Standard)
+        );
+    }
+
+    /// Given a starter in a slot moved from central to defensive midfield, with an anchor man role
+    /// When the slot is moved back to central midfield
+    /// Then the role goes (an anchor man is not a central midfielder's role), as it does for any
+    ///      change of what a slot is.
+    #[test]
+    fn moving_a_slot_back_drops_a_role_the_slot_no_longer_admits() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+        }
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "DefensiveMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
+        game.teams[0]
+            .player_roles
+            .insert("player-1".to_string(), PlayerRole::AnchorMan);
+
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "CentralMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
+
+        assert!(!game.teams[0].player_roles.contains_key("player-1"));
+    }
+
+    /// Given a starter with a role the new position still admits
+    /// When his slot is moved within the line
+    /// Then the role stays.
+    #[test]
+    fn moving_a_slot_keeps_a_role_the_new_position_admits() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+            team.player_roles
+                .insert("player-1".to_string(), PlayerRole::Standard);
+        }
+
+        super::apply_slot_position(
+            &mut game,
+            6,
+            "DefensiveMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        )
+        .expect("the move is valid");
+
+        assert_eq!(
+            game.teams[0].player_roles.get("player-1"),
+            Some(&PlayerRole::Standard)
+        );
+        assert_eq!(
+            ofm_core::player_rating::team_slots(&game.teams[0])[6],
+            Position::DefensiveMidfielder
+        );
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take another line's position, a slot the shape lacks, and a word
+    ///      that is no position
+    /// Then each is refused with its own translation key and nothing is moved.
+    #[test]
+    fn a_slot_move_that_cannot_be_made_is_refused_with_its_key() {
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].formation = "4-4-2".to_string();
+
+        let other_line =
+            super::apply_slot_position(&mut game, 6, "Striker", &super::RoleJudged::AtTheSavedSlot);
+        let beyond = super::apply_slot_position(
+            &mut game,
+            11,
+            "CentralMidfielder",
+            &super::RoleJudged::AtTheSavedSlot,
+        );
+        let unknown = super::apply_slot_position(
+            &mut game,
+            6,
+            "Sweeper-Libero",
+            &super::RoleJudged::AtTheSavedSlot,
+        );
+
+        assert_eq!(
+            other_line,
+            Err("be.error.slotPositionOtherLine".to_string())
+        );
+        assert_eq!(beyond, Err("be.error.slotOutOfRange".to_string()));
+        assert_eq!(unknown, Err("be.error.slotPositionUnknown".to_string()));
+        assert!(game.teams[0].slot_positions.is_empty());
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take its line's legacy bucket ("Defender", "Midfielder", "Forward")
+    /// Then each is refused as not a position (the screen offers granular ones only) and nothing is
+    ///      moved.
+    #[test]
+    fn a_slot_move_to_a_legacy_bucket_is_refused_as_not_a_position() {
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].formation = "4-4-2".to_string();
+
+        for (slot, bucket) in [(1, "Defender"), (6, "Midfielder"), (9, "Forward")] {
+            let refused = super::apply_slot_position(
+                &mut game,
+                slot,
+                bucket,
+                &super::RoleJudged::AtTheSavedSlot,
+            );
+
+            assert_eq!(
+                refused,
+                Err("be.error.slotPositionUnknown".to_string()),
+                "{bucket}"
+            );
+        }
+        assert!(game.teams[0].slot_positions.is_empty());
+    }
+
+    /// Given a defensive-midfield role (an anchor man) assigned to the starter of a slot the manager
+    ///       moved from central to defensive midfield
+    /// When the roles are reconciled with the same eleven (as a save of an unchanged XI does)
+    /// Then the role stays: it is valid for the slot he plays, as the club has set it.
+    #[test]
+    fn reconcile_player_roles_keeps_a_role_valid_for_a_slot_the_manager_moved() {
+        use domain::team::PlayerRole;
+
+        let mut game = make_game(make_player("1998-01-01"));
+        {
+            let team = &mut game.teams[0];
+            team.formation = "4-4-2".to_string();
+            let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+            slots[6] = Position::DefensiveMidfielder;
+            team.slot_positions = slots;
+            // player-1 starts in the slot the manager moved (index 6).
+            team.starting_xi_ids = (0..6)
+                .map(|index| format!("filler-{index}"))
+                .chain(std::iter::once("player-1".to_string()))
+                .collect();
+            team.player_roles
+                .insert("player-1".to_string(), PlayerRole::AnchorMan);
+        }
+
+        super::reconcile_player_roles(&mut game, "team-1");
+
+        assert_eq!(
+            game.teams[0].player_roles.get("player-1"),
+            Some(&PlayerRole::AnchorMan)
+        );
+    }
+
+    /// Given a club with a slot moved to defensive midfield in 4-4-2
+    /// When the manager changes the formation (to 4-3-3), and then to 4-3-3 again
+    /// Then the moved slot is gone at the change (every formation has eleven slots, so a stale list
+    ///      would otherwise be read as the new formation's own), and a repeat of the same formation
+    ///      changes nothing.
+    #[test]
+    fn changing_the_formation_clears_the_slots_the_manager_moved() {
+        let mut game = make_game(make_player("1998-01-01"));
+        let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+        slots[6] = Position::DefensiveMidfielder;
+        game.teams[0].formation = "4-4-2".to_string();
+        game.teams[0].slot_positions = slots.clone();
+
+        super::apply_formation(&mut game, "4-4-2").expect("the formation is valid");
+        assert_eq!(
+            game.teams[0].slot_positions, slots,
+            "the same shape keeps them"
+        );
+        super::apply_formation(&mut game, "4-3-3").expect("the formation is valid");
+
+        assert!(game.teams[0].slot_positions.is_empty());
+        assert_eq!(
+            ofm_core::player_rating::team_slots(&game.teams[0]),
+            ofm_core::player_rating::formation_slots("4-3-3")
         );
     }
 
