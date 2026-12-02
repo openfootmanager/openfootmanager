@@ -191,6 +191,7 @@ pub fn build_game_from_world_data(
     // A world can arrive with its managers already in post (a snapshot, a package): the board
     // adopts them here, so the first season's forecasts and stints are not missing anything.
     crate::board_state::open_missing_stints(&mut game);
+    crate::board_expectations::issue_missing_forecasts(&mut game);
     (game, stats)
 }
 

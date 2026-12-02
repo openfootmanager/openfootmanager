@@ -184,6 +184,8 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Board objectives (generate if missing, update progress)
     board_objectives::generate_objectives(game);
     board_objectives::update_objective_progress(game);
+    // Shadow forecasts only: kept on the board, read by nothing, and no dice.
+    crate::board_expectations::issue_missing_forecasts(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);

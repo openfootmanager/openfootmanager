@@ -7,6 +7,7 @@ mod ai_math;
 mod ai_roles;
 pub mod ai_tactics;
 pub mod ai_training;
+pub(crate) mod board_expectations;
 pub mod board_objectives;
 pub mod board_state;
 pub mod calendar_booking;
