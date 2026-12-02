@@ -22,6 +22,9 @@ pub struct ClubWages {
     pub is_user: bool,
     pub weekly_bill: i64,
     pub weekly_staff_bill: i64,
+    /// What the club's players would be paid at their worth now (`weekly_wage_for_worth`): the bill if
+    /// every wage followed ability and age exactly, with no premium on top.
+    pub weekly_worth_bill: i64,
     pub weekly_budget: i64,
     pub cash: i64,
     pub reputation: u32,
@@ -43,6 +46,16 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
             *staff_bills.entry(team_id).or_default() += i64::from(member.wage);
         }
     }
+    let on = game.clock.current_date.date_naive();
+    let mut worth_bills: HashMap<&str, i64> = HashMap::new();
+    for player in game.players.iter().filter(|player| !player.retired) {
+        if let Some(team_id) = player.team_id.as_deref() {
+            let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
+            let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), age);
+            *worth_bills.entry(team_id).or_default() +=
+                i64::from(ofm_core::contracts::weekly_wage_for_worth(worth));
+        }
+    }
     let divisions = game
         .competitions
         .iter()
@@ -58,6 +71,7 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
                 is_user: game.manager.team_id.as_deref() == Some(team.id.as_str()),
                 weekly_bill: bills.get(&team.id).copied().unwrap_or(0),
                 weekly_staff_bill: staff_bills.get(team.id.as_str()).copied().unwrap_or(0),
+                weekly_worth_bill: worth_bills.get(team.id.as_str()).copied().unwrap_or(0),
                 weekly_budget: team.wage_budget,
                 cash: team.finance,
                 reputation: team.reputation,
@@ -235,6 +249,7 @@ mod tests {
             is_user: false,
             weekly_bill: 500,
             weekly_staff_bill: 0,
+            weekly_worth_bill: 0,
             weekly_budget: 0,
             cash: 0,
             reputation: 0,

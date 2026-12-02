@@ -34,6 +34,8 @@ fn a_free_agent_offered_his_wage_for_too_few_years_is_countered_not_signed() {
 fn valuable_veteran_free_agent_game() -> Game {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 4_000_000;
+    // Rated 100 at 30: worth 4,000,000, a wage of 20,000.
+    game.players[0].ovr = 100;
     game.players[0].date_of_birth = "1996-01-01".to_string();
     game
 }

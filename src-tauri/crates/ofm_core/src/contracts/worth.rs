@@ -22,13 +22,13 @@ fn age_factor(age: i32) -> f64 {
 
 /// A player's worth, in the game's money, at `ovr` and `age`: the square of his rating, 500 a
 /// point, times the factor for his age.
-pub(crate) fn player_worth(ovr: u32, age: i32) -> u64 {
+pub fn player_worth(ovr: u32, age: i32) -> u64 {
     (f64::from(ovr).powi(2) * 500.0 * age_factor(age)) as u64
 }
 
 /// The weekly wage a player of `worth` is paid: a two-hundredth of it, never less than the least
 /// anyone is paid.
-pub(crate) fn weekly_wage_for_worth(worth: u64) -> u32 {
+pub fn weekly_wage_for_worth(worth: u64) -> u32 {
     u32::try_from((worth / MARKET_VALUE_TO_WAGE_RATIO).max(MINIMUM_DEFAULT_WAGE))
         .unwrap_or(u32::MAX)
 }

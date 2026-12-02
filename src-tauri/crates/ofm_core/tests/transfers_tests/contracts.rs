@@ -6,6 +6,8 @@ use super::*;
 #[test]
 fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
     let mut player = make_player("player-buyer-terms");
+    // Rated 50, so the buyer's standard wage (about 9,000) is a figure worth comparing with 7,777.
+    player.ovr = 50;
     // The seller's deal: a wage that is not a round thousand and an end date a
     // standard contract would never produce, so carrying either across shows.
     player.stage_wage(7_777);

@@ -41,6 +41,16 @@ fn print_group(label: &str, tier: u32, kind: &str, clubs: &[&ClubWages]) {
     let bills = sorted(clubs.iter().map(|club| club.weekly_bill as f64));
     let staff = sorted(clubs.iter().map(|club| club.weekly_staff_bill as f64));
     let budgets = sorted(clubs.iter().map(|club| club.weekly_budget as f64));
+    let worth_to_budget = sorted(
+        clubs
+            .iter()
+            .map(|club| club.weekly_worth_bill as f64 / club.weekly_budget.max(1) as f64),
+    );
+    let bill_to_worth = sorted(
+        clubs
+            .iter()
+            .map(|club| club.weekly_bill as f64 / club.weekly_worth_bill.max(1) as f64),
+    );
     let cash = sorted(clubs.iter().map(|club| club.cash as f64));
     let over = clubs
         .iter()
@@ -52,7 +62,7 @@ fn print_group(label: &str, tier: u32, kind: &str, clubs: &[&ClubWages]) {
         .count();
     let share = |count: usize| count as f64 * 100.0 / clubs.len() as f64;
     eprintln!(
-        "{label:>12} | div {tier} {kind:<4} | n {:>3} | bill/budget p10 {:.2} p50 {:.2} p90 {:.2} | over budget {:>5.1}% | over {:.0}% cap {:>5.1}% | median bill {:>7.0} (staff {:>5.0}) budget {:>7.0} cash {:>10.0}",
+        "{label:>12} | div {tier} {kind:<4} | n {:>3} | bill/budget p10 {:.2} p50 {:.2} p90 {:.2} | over budget {:>5.1}% | over {:.0}% cap {:>5.1}% | worth bill/budget p50 {:.2}, bill/worth bill p50 {:.2} | median bill {:>7.0} (staff {:>5.0}) budget {:>7.0} cash {:>10.0}",
         clubs.len(),
         percentile(&ratios, 0.1),
         percentile(&ratios, 0.5),
@@ -60,6 +70,8 @@ fn print_group(label: &str, tier: u32, kind: &str, clubs: &[&ClubWages]) {
         share(over),
         HIRE_CAP * 100.0,
         share(refused),
+        percentile(&worth_to_budget, 0.5),
+        percentile(&bill_to_worth, 0.5),
         percentile(&bills, 0.5),
         percentile(&staff, 0.5),
         percentile(&budgets, 0.5),
