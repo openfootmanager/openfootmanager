@@ -24,6 +24,7 @@ import {
   buildActivePositionMap,
   buildRoleCoverageSummary,
   buildDemoteFromStartingXi,
+  EMPTY_XI_SLOT,
   getBestRoleForFormation,
   getCurrentPosition,
   buildPitchRows,
@@ -309,7 +310,7 @@ export default function SquadRosterView({
 
   const hasActiveFilters =
     playerSearch.trim().length > 0 || positionFilter !== "All" || statusFilter !== "all";
-  const starterCount = startingXiIds.length;
+  const starterCount = startingXiIds.filter((id) => id !== EMPTY_XI_SLOT).length;
   const benchCount = Math.max(roster.length - starterCount, 0);
   const naturalFitCount = roster.filter((player) => getTacticalFit(player) === "natural").length;
   const outOfPositionCount = roster.filter((player) => isOutOfPosition(player)).length;

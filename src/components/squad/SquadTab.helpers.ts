@@ -333,8 +333,8 @@ export const EMPTY_XI_SLOT = "";
 /**
  * Who starts, as a screen draws it. The backend's lineup is the eleven the match fields, so once it
  * has answered for this formation it is shown as it is. Until then the saved eleven stands in (the
- * players still in `pool`, in their saved order): nobody is picked to fill a slot here, because who
- * fills it is a rule the backend owns.
+ * players still in `pool`, each in the slot he was saved in): nobody is picked to fill a slot here,
+ * because who fills it is a rule the backend owns. A slot no saved starter fills is `EMPTY_XI_SLOT`.
  */
 export function startingXiIdsOf(
   lineup: LineupPositions | null | undefined,
@@ -346,11 +346,14 @@ export function startingXiIdsOf(
     return lineup.eleven.map((slot) => slot.player_id);
   }
   const inPool = new Set(pool.map((player) => player.id));
-  const drawn: string[] = [];
-  for (const id of savedIds) {
-    if (inPool.has(id) && !drawn.includes(id)) drawn.push(id);
-  }
-  return drawn.slice(0, 11);
+  const drawn = new Set<string>();
+  // Slot by slot, as saved: a starter who has left the pool, or who is named twice, leaves his slot
+  // empty rather than shifting the rest up (a defender would stand in goal).
+  return savedIds.slice(0, 11).map((id) => {
+    if (!inPool.has(id) || drawn.has(id)) return EMPTY_XI_SLOT;
+    drawn.add(id);
+    return id;
+  });
 }
 
 export function buildPitchSlotRows(

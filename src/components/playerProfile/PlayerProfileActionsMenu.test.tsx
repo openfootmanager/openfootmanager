@@ -178,7 +178,7 @@ describe("PlayerProfileActionsMenu", () => {
     expect(screen.getByText("squad.addToTransferList")).toBeInTheDocument();
     expect(screen.getByText("squad.addToLoanList")).toBeInTheDocument();
     // the saved eleven names him, so he is in it
-    expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeInTheDocument();
   });
 
   /**
@@ -213,8 +213,8 @@ describe("PlayerProfileActionsMenu", () => {
     await act(async () => {});
     openMenu();
 
-    expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
-    expect(screen.queryByText("squad.makeStarter")).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "squad.makeStarter" })).not.toBeInTheDocument();
   });
 
   /**
