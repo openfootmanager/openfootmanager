@@ -154,6 +154,40 @@ jobs:
       - name: install frontend dependencies
         run: npm ci
 
+      # The Windows bundler downloads WiX and NSIS into %LOCALAPPDATA%\tauri, and the runner starts
+      # with that folder empty, so every run downloaded both, in one unauthenticated attempt. On
+      # 1 Dec 2026 the NSIS download came back as something other than the zip twice ("hash
+      # mismatch of downloaded file") and those nightlies shipped without Windows. The folder is
+      # now kept between runs, keyed on the Tauri CLI version (which decides the tool versions),
+      # so a warm run downloads neither. On a miss, the tested script fetches them authenticated,
+      # retried and hash-checked; if it fails anyway, the bundler downloads them as before.
+      # actions/cache saves only after a successful job, so a bad folder is never kept.
+      - name: Read the Tauri CLI version (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: tauri_cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('@tauri-apps/cli/package.json').version")"
+          [ -n "$version" ]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Windows bundler's tools (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: bundler_tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-bundler-tools-windows-${{ steps.tauri_cli.outputs.version }}
+
+      - name: Fetch the Windows bundler's tools (windows only, on a cache miss)
+        if: matrix.platform == 'windows-latest' && steps.bundler_tools.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/fetch-windows-bundler-tools.sh "$HOME/AppData/Local/tauri"
+
       # Same-day reruns and overrides can resolve to an already published tag. Check the
       # prepared tag directly, including on individual matrix-job retries.
       - name: Refuse a published nightly tag before upload
@@ -213,8 +247,8 @@ jobs:
         run: scripts/check-appimage-libs.sh src-tauri/target/release/bundle/appimage
 
   # Nothing is ever deleted here: a failed build must not remove a previous good nightly. A
-  # build that fails or is cancelled leaves a *draft*, which nobody sees, rather than replacing
-  # the last known-good release the way the rolling tag used to.
+  # build that fails or is cancelled is not published; discard-unfinished-nightly below removes
+  # its draft, rather than replacing the last known-good release the way the rolling tag used to.
   #
   # The metadata pipeline is still dispatched explicitly rather than left to `release:
   # published`. That event fires when the *first* platform creates the release, with four
@@ -228,8 +262,8 @@ jobs:
     # checksums describing a set of assets nobody can download in full. That is the thing the
     # draft was introduced to prevent one commit ago, and the condition did not honour it.
     #
-    # A failed or cancelled build now simply stays a draft: invisible, harmless, and still there
-    # to look at. Nothing is deleted, so the last good nightly is untouched.
+    # That is not the same as every platform's installers being on the release: "Re-run failed
+    # jobs" re-runs only the failed leg, so the step below checks the assets before publishing.
     if: ${{ needs.prepare-nightly.result == 'success' && needs.publish-tauri-nightly.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -263,6 +297,10 @@ jobs:
             exit 0
           fi
 
+          # Every matrix leg's installers, or it stays a draft (and discard-unfinished-nightly
+          # removes it).
+          bash scripts/check-nightly-assets.sh
+
           echo "released=true" >> "$GITHUB_OUTPUT"
 
           # The tag already points at this commit — tauri-action created it there. This step is
@@ -286,3 +324,27 @@ jobs:
           gh workflow run nightly-release-manifest.yml \
             -f release_tag="$RELEASE_TAG" \
             -f release_version="$RELEASE_VERSION"
+
+  # A run whose platforms did not all finish (one failed, or a newer push cancelled the run, which
+  # usually catches Windows, the slowest), or whose release lacked a platform at finalize, leaves
+  # a draft holding only what had uploaded. The maintainer saw those at the top of the Releases
+  # page (2 Dec 2026), so this removes it. Only a draft is deleted, and only this run's
+  # (scripts/discard-unfinished-nightly.sh, tested in build-check): the last good nightly stays.
+  # Re-running the whole workflow builds the nightly again from scratch.
+  discard-unfinished-nightly:
+    needs: [prepare-nightly, publish-tauri-nightly, finalize-nightly]
+    if: ${{ always() && needs.prepare-nightly.result == 'success' && (needs.publish-tauri-nightly.result == 'failure' || needs.publish-tauri-nightly.result == 'cancelled' || needs.finalize-nightly.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Delete this run's draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-nightly.outputs.tag }}
+        run: bash scripts/discard-unfinished-nightly.sh
