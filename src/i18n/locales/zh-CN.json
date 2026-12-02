@@ -810,6 +810,7 @@
       "CompleteForward": "全能前锋"
     },
     "playerRoleLabel": "角色",
+    "slotPositionLabel": "阵型中的位置",
     "teamRoles": "球队角色",
     "viceCaptain": "副队长",
     "setPiecesSection": "定位球",

@@ -56,6 +56,7 @@ export default function TacticsTab({
     canConfirmSwap,
     swapBlockedReason,
     handleFormationChange,
+    handleSlotPositionChange,
     handlePlayStyleChange,
     handleApplyTacticPreset,
     clearLineupSelection,
@@ -197,6 +198,9 @@ export default function TacticsTab({
           state={lineupState}
           playerRoles={effectiveRoles}
           onRoleChange={changePlayerRole}
+          onSlotPositionChange={(slotIndex, position) =>
+            void runAfterApplies(() => handleSlotPositionChange(slotIndex, position))
+          }
           onSelectPlayer={onSelectPlayer}
         />
       </TacticsWorkbench>

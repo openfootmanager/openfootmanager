@@ -810,6 +810,7 @@
       "CompleteForward": "Delantero Completo"
     },
     "playerRoleLabel": "Rol",
+    "slotPositionLabel": "Posición en la formación",
     "teamRoles": "Roles del equipo",
     "viceCaptain": "Vicecapitán",
     "setPiecesSection": "Balón parado",
