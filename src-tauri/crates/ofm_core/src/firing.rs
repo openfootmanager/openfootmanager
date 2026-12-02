@@ -525,6 +525,26 @@ mod tests {
         assert_eq!(entry.end_date, Some("2026-10-15".to_string()));
     }
 
+    /// Given the user in charge of team1, on a board stint since 1 July 2026, on a final warning
+    /// When the board sacks him on 15 October 2026
+    /// Then his stint ends that day
+    #[test]
+    fn the_users_sacking_closes_his_board_stint() {
+        let mut game = make_game(5);
+        game.manager.warning_stage = STAGE_FINAL;
+        let stint_id = crate::board_state::open_stint(&mut game, "mgr1", "team1", "2026-07-01");
+
+        check_manager_firing(&mut game);
+
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.id == stint_id)
+            .unwrap();
+        assert_eq!(stint.ended_on.as_deref(), Some("2026-10-15"));
+    }
+
     #[test]
     fn team_manager_id_cleared_on_firing() {
         let mut game = make_game(5);
