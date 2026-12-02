@@ -4774,8 +4774,15 @@
     "copying": "正在复制…",
     "doneTitle": "复制完成",
     "copiedHeading": "已复制",
+    "alreadyHereHeading": "已在此处",
     "failedHeading": "未复制",
     "failedTitle": "无法复制这些生涯",
-    "done": "完成"
+    "done": "完成",
+    "settingLabel": "从稳定版复制生涯",
+    "settingDesc": "把稳定版中的生涯复制到这个每夜版。稳定版不会有任何变化，已经在这里的生涯不会再次复制。",
+    "settingAction": "查看",
+    "settingsTitle": "从稳定版复制生涯",
+    "settingsBody": "稳定版中的这些生涯可以复制到这个每夜版。稳定版自己的存档会原样留在原处。",
+    "nothingToCopy": "稳定版中没有本版本能接收的生涯。"
   }
 }

@@ -296,6 +296,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
 | `stable_save_copy_offer` | — | `Option<SaveCopyPlan>` | Nightly only, once: the stable build's saves this build can open, plus those left behind (newer or unreadable). `None` on stable, once answered, or when the nightly already has saves (#583) |
+| `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
+| `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
 | `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
 
 ---

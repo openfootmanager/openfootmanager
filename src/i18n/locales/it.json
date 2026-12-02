@@ -4774,8 +4774,15 @@
     "copying": "Copia in corso…",
     "doneTitle": "Copia completata",
     "copiedHeading": "Copiate",
+    "alreadyHereHeading": "Già presenti",
     "failedHeading": "Non copiate",
     "failedTitle": "Non è stato possibile copiare le carriere",
-    "done": "Fatto"
+    "done": "Fatto",
+    "settingLabel": "Copia carriere dalla versione stabile",
+    "settingDesc": "Copia carriere dalla versione stabile in questa versione nightly. Nella versione stabile non cambia nulla, e le carriere già presenti qui non vengono copiate di nuovo.",
+    "settingAction": "Esamina",
+    "settingsTitle": "Copia carriere dalla versione stabile",
+    "settingsBody": "Queste carriere della versione stabile possono essere copiate in questa versione nightly. I salvataggi della versione stabile restano esattamente dove sono.",
+    "nothingToCopy": "La versione stabile non ha carriere che questa versione possa usare."
   }
 }
