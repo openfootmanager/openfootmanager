@@ -61,11 +61,18 @@ const isPublishedNightly = (release) => !release.draft && NIGHTLY_TAG.test(relea
 const newestPublishedFirst = (a, b) => b.published_at.localeCompare(a.published_at);
 
 /** Build unless the newest published nightly was built from this commit. */
-export function shouldBuild(releases, sha) {
+/**
+ * Build unless the newest published nightly's tag points at this commit. `commitOf(tag)` is the
+ * commit the tag points at (null when it cannot be read). Not the sha in the tag's name: a manual
+ * override can name one commit and build another. Unreadable means build, rather than skip a
+ * night on a guess.
+ */
+export function shouldBuild(releases, sha, commitOf) {
   const [newest] = releases.filter(isPublishedNightly).sort(newestPublishedFirst);
   if (!newest) return { build: true, reason: "no published nightly yet" };
-  const builtFrom = newest.tag_name.split("-").at(-1);
-  return sha.startsWith(builtFrom)
+  const builtFrom = commitOf(newest.tag_name);
+  if (!builtFrom) return { build: true, reason: `cannot read the commit of ${newest.tag_name}` };
+  return builtFrom === sha
     ? { build: false, reason: `develop has not moved since ${newest.tag_name}` }
     : { build: true, reason: `develop moved since ${newest.tag_name}` };
 }
@@ -104,6 +111,18 @@ function remove(gh, path) {
   }
 }
 
+/** The commit a tag points at (through an annotated tag object), or null if it cannot be read. */
+function tagCommit(gh, repo, tag) {
+  try {
+    let object = api(gh, "GET", `repos/${repo}/git/ref/tags/${tag}`).object;
+    while (object.type === "tag")
+      object = api(gh, "GET", `repos/${repo}/git/tags/${object.sha}`).object;
+    return object.type === "commit" ? object.sha : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Every release, drafts included (only the token's own repository shows drafts). */
 function listReleases(gh, repo) {
   const pages = JSON.parse(
@@ -114,9 +133,19 @@ function listReleases(gh, repo) {
 
 /** The draft every platform of this build uploads to. Returns its id. */
 export function createDraft(gh, { repo, tag, sha, name, body }) {
+  // The nightly build carries the nightly identity (tauri.nightly.conf.json), so a stable tag is
+  // never built here, and a stable draft (its installers, its notes) is never this job's to touch.
+  if (tag.startsWith("v")) {
+    throw new Error(`${tag} is a stable tag; the stable workflow (tauri-action.yml) builds it`);
+  }
   const sameTag = listReleases(gh, repo).filter((release) => release.tag_name === tag);
   if (sameTag.some((release) => !release.draft)) {
     throw new Error(`${tag} is already published; refusing to build it again`);
+  }
+  if (sameTag.length > 0 && !NIGHTLY_TAG.test(tag)) {
+    throw new Error(
+      `${tag} already has a draft, and only nightly-<date>-<sha> drafts are replaced automatically; delete it by hand or pick another tag`,
+    );
   }
   // Left by an earlier attempt at this build (or two, from the race this replaces).
   for (const draft of sameTag) remove(gh, `repos/${repo}/releases/${draft.id}`);
@@ -189,10 +218,13 @@ export function retentionPlan(releases, keep = KEEP) {
   return { deletions: published.slice(keep).map((release) => deletion(release, "beyond-30")) };
 }
 
-/** Run each deletion: the release by id, then (if published) its tag. */
+/**
+ * Run each deletion: the release by id, then (if published) its tag, but the tag only when this
+ * call removed the release. A release already gone may have had its tag reused by a rebuild.
+ */
 function applyDeletion(gh, repo, entry) {
   const releaseRemoved = remove(gh, `repos/${repo}/releases/${entry.id}`);
-  if (entry.deleteTag) remove(gh, `repos/${repo}/git/refs/tags/${entry.tag}`);
+  if (releaseRemoved && entry.deleteTag) remove(gh, `repos/${repo}/git/refs/tags/${entry.tag}`);
   return releaseRemoved;
 }
 
@@ -250,7 +282,8 @@ export function cleanupPlan(releases, { now = new Date(), keep = KEEP } = {}) {
 
 /**
  * Delete exactly the reviewed plan. Each release is read again first: one whose tag or draft state
- * changed since the review is skipped. One already gone counts as done, so a re-run is safe.
+ * changed since the review is skipped. One already gone counts as done, and nothing of it is
+ * touched (not its tag, which a rebuild may have reused), so a re-run is safe.
  */
 export function applyCleanup(gh, repo, plan) {
   const outcome = { deleted: [], skipped: [], gone: [] };
@@ -264,11 +297,9 @@ export function applyCleanup(gh, repo, plan) {
       outcome.skipped.push(entry);
       continue;
     }
+    // A planned id that is gone touches nothing: its tag may now belong to a rebuilt release.
     if (current && applyDeletion(gh, repo, entry)) outcome.deleted.push(entry);
-    else {
-      if (entry.deleteTag) remove(gh, `repos/${repo}/git/refs/tags/${entry.tag}`);
-      outcome.gone.push(entry);
-    }
+    else outcome.gone.push(entry);
   }
   return outcome;
 }
@@ -332,7 +363,11 @@ function main([command, ...args]) {
   const env = (name) => process.env[name] ?? "";
   switch (command) {
     case "should-build": {
-      const { build, reason } = shouldBuild(listReleases(ghCli, repo), required("GITHUB_SHA"));
+      const { build, reason } = shouldBuild(
+        listReleases(ghCli, repo),
+        required("GITHUB_SHA"),
+        (tag) => tagCommit(ghCli, repo, tag),
+      );
       console.log(reason);
       return output("build", String(build));
     }

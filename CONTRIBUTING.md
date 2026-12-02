@@ -357,9 +357,8 @@ move fast because `release` is the thing that has to be trustworthy.
 - `publish` runs on pushes to `release` and creates `v__VERSION__` as a non-prerelease, which
   is what gives the releases page its "Latest" badge.
 - The `*-release-manifest` workflows generate the download manifest consumed by the website.
-  `nightly-release-manifest.yml` is dispatch-only: `release: published` would fire when the first
-  of five platforms creates the release, and a manifest built then would describe assets that are
-  still uploading.
+  `nightly-release-manifest.yml` is dispatch-only: `finalize-nightly` dispatches it after it has
+  published the release, the one point at which the asset list is known to be final.
 
 ### Translations
 

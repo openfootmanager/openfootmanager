@@ -13,8 +13,9 @@ on:
   schedule:
     - cron: "0 3 * * *"
 
-# Stable-tag overrides share the stable workflow's queue, so neither can publish while the
-# other is still uploading. A running nightly is never cancelled: with one build a day, a second
+# A stable-tag override (release_tag=v...) waits in the stable workflow's queue, then is refused
+# by create-draft: the nightly build carries the nightly identity, and a stable draft is never
+# this workflow's to replace. A running nightly is never cancelled: with one build a day, a second
 # run (a manual one) waits for it instead of leaving it half-uploaded.
 concurrency:
   group: ${{ startsWith(inputs.release_tag, 'v') && 'stable-release' || 'nightly-release' }}
