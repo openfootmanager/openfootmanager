@@ -4,7 +4,7 @@ import type { GamePlayerData } from "../../store/types";
 
 import { gameState, positionKeyAttributes, positionWeights } from "./fixture.generated";
 import { HARNESS_PROFILES } from "./harnessPage";
-import { profileCase } from "./profileCases";
+import { attributesOf, profileCase } from "./profileCases";
 
 const USER_CLUB = gameState.manager.team_id;
 const playerOf = (id: string) => gameState.players.find((player) => player.id === id);
@@ -80,7 +80,11 @@ describe("the player profile's cases", () => {
       expect(positionRatings, variant).not.toBeNull();
       expect(positionRatings?.rows.length, variant).toBeGreaterThan(0);
       for (const row of positionRatings?.rows ?? []) {
-        const attributes = player?.attributes as unknown as Record<string, number>;
+        // A stranger's game-state attributes are null; the case shows the harness's stand-in.
+        const attributes = (player ? attributesOf(player) : null) as unknown as Record<
+          string,
+          number
+        >;
         const expected = table[row.position].map((attribute) => ({
           attribute,
           value: attributes[attribute],

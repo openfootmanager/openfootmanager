@@ -94,7 +94,7 @@ function pickPlayers(players: GamePlayerData[]) {
  * does not know (the free agents here), so a club player's values stand in for the layout: a
  * scout's report and the archive's copy of a retiree carry attributes the game state never does.
  */
-function attributesOf(player: GamePlayerData): PlayerData["attributes"] {
+export function attributesOf(player: GamePlayerData): PlayerData["attributes"] {
   if (player.attributes) return player.attributes;
   for (const clubPlayer of ofClub(gameState.players)) {
     if (clubPlayer.attributes) return clubPlayer.attributes;

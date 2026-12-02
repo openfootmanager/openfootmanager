@@ -635,14 +635,20 @@ mod tests {
             let _outer = ReaderScope::enter(Reader::Truthful);
             truthful_value(&game).unwrap();
             let during = serde_json::to_value(&game).unwrap();
-            (during, READER.with(Cell::get))
+            (
+                during,
+                READER.with(|current| matches!(*current.borrow(), Some(Reader::Truthful))),
+            )
         };
         let after = serde_json::to_value(&game).unwrap();
 
-        assert_eq!(after_outer, Some(Reader::Truthful));
+        assert!(after_outer, "the outer reader is still the truthful one");
         assert_eq!(during["players"][0]["potential"], 88);
         assert_eq!(after["players"][0]["potential"], 0);
-        assert_eq!(READER.with(Cell::get), None, "nothing is left set");
+        assert!(
+            READER.with(|current| current.borrow().is_none()),
+            "nothing is left set"
+        );
     }
 
     /// Given a truthful scope alive when the code holding it panics, and the panic is caught
@@ -660,9 +666,8 @@ mod tests {
         let after = serde_json::to_value(&game).unwrap();
 
         assert!(outcome.is_err(), "the closure did panic");
-        assert_eq!(
-            READER.with(Cell::get),
-            None,
+        assert!(
+            READER.with(|current| current.borrow().is_none()),
             "the unwind restored the reader"
         );
         assert_eq!(after["players"][0]["potential"], 0);
