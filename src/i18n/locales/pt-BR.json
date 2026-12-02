@@ -423,8 +423,6 @@
     "noEligibleSeniorPlayers": "Não há jogadores sub-21 elegíveis no elenco principal neste momento.",
     "youthPlayers": "Jogadores da Base",
     "avgOvr": "OVR Médio",
-    "avgPotential": "Potencial Médio",
-    "highPotential": "Alto Potencial",
     "youthCoach": "Treinador da Base:",
     "youthProspects": "Promessas da Base",
     "noYouthPlayers": "Nenhum jogador jovem (≤21) no seu elenco.",
@@ -810,6 +808,7 @@
       "CompleteForward": "Atacante Completo"
     },
     "playerRoleLabel": "Função",
+    "slotPositionLabel": "Posição na formação",
     "teamRoles": "Funções do time",
     "viceCaptain": "Vice-capitão",
     "setPiecesSection": "Bolas paradas",
@@ -1134,6 +1133,7 @@
     "youthSearch": "busca da base",
     "youthSearches": "buscas da base",
     "hireStaff": "Contratar membro da comissão",
+    "outOfReach": "Fora do alcance",
     "best": "Melhor",
     "staffActions": "Ações para {{name}}",
     "roles": {
@@ -3010,6 +3010,8 @@
       "kitChangesLockedInSeason": "O design do uniforme só pode ser alterado durante a pré-temporada",
       "staffMemberNotFound": "Membro da comissão não encontrado",
       "staffMemberAlreadyEmployed": "Esse membro da comissão já está empregado por um time",
+      "staffTierOutOfReachS": "Só os clubes entre os 10% de maior reputação podem contratar um membro da comissão de nível S.",
+      "staffTierOutOfReachA": "Só os clubes entre os 40% de maior reputação podem contratar um membro da comissão de nível A.",
       "playerNotInSquad": "O jogador não faz parte do seu elenco",
       "playerNotInClub": "O jogador não pertence ao seu clube",
       "invalidDateOfBirth": "Data de nascimento inválida",

@@ -178,6 +178,7 @@ describe("useSavedTacticDiffers", () => {
       ["starting eleven", { starting_xi_ids: ["p2", "p1"] }],
       ["player roles", { player_roles: { p1: "Stopper" } }],
       ["takers", { match_roles: { captain: "p2" } }],
+      ["moved slots", { slot_positions: ["Goalkeeper", "DefensiveMidfielder"] }],
     ])("asks again, pending as differing, when the %s changes", async (_name, change) => {
       asked.mockResolvedValueOnce(NOTHING);
       const { result, rerender } = renderHook(

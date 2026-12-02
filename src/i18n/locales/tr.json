@@ -423,8 +423,6 @@
     "noEligibleSeniorPlayers": "Şu anda uygun 21 yaş altı A takım oyuncusu yok.",
     "youthPlayers": "Genç Oyuncular",
     "avgOvr": "Ort. OVR",
-    "avgPotential": "Ort. Potansiyel",
-    "highPotential": "Yüksek Potansiyel",
     "youthCoach": "Gençlik antrenörü:",
     "youthProspects": "Genç Yetenekler",
     "noYouthPlayers": "Kadronuzda genç oyuncu (≤21) yok.",
@@ -924,6 +922,7 @@
       "CompleteForward": "Komple Forvet"
     },
     "playerRoleLabel": "Rol",
+    "slotPositionLabel": "Dizilişteki pozisyon",
     "teamRoles": "Takım Rolleri",
     "viceCaptain": "Kaptan yardımcısı",
     "setPiecesSection": "Duran Toplar",
@@ -1134,6 +1133,7 @@
     "youthSearch": "genç oyuncu araması",
     "youthSearches": "genç oyuncu araması",
     "hireStaff": "Personeli işe al",
+    "outOfReach": "Ulaşılamaz",
     "best": "En iyi",
     "staffActions": "{{name}} için personel işlemleri",
     "roles": {
@@ -3045,6 +3045,8 @@
       "kitChangesLockedInSeason": "Forma tasarımı yalnızca sezon öncesinde değiştirilebilir",
       "staffMemberNotFound": "Personel bulunamadı",
       "staffMemberAlreadyEmployed": "Personel zaten bir takımda çalışıyor",
+      "staffTierOutOfReachS": "S seviyesi bir personeli yalnızca itibarda ilk %10'luk dilimdeki kulüpler işe alabilir.",
+      "staffTierOutOfReachA": "A seviyesi bir personeli yalnızca itibarda ilk %40'lık dilimdeki kulüpler işe alabilir.",
       "playerNotInSquad": "Oyuncu kadronuzda değil",
       "playerNotInClub": "Oyuncu kulübünüze ait değil",
       "invalidDateOfBirth": "Geçersiz doğum tarihi",

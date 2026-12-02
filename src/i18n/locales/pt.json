@@ -423,8 +423,6 @@
     "noEligibleSeniorPlayers": "Não existem jogadores sub-21 elegíveis no plantel principal neste momento.",
     "youthPlayers": "Jogadores Jovens",
     "avgOvr": "Média OVR",
-    "avgPotential": "Média Potencial",
-    "highPotential": "Alto Potencial",
     "youthCoach": "Treinador de Jovens:",
     "youthProspects": "Promessas Jovens",
     "noYouthPlayers": "Sem jogadores jovens (≤21) no teu plantel.",
@@ -810,6 +808,7 @@
       "CompleteForward": "Avançado Completo"
     },
     "playerRoleLabel": "Função",
+    "slotPositionLabel": "Posição na formação",
     "teamRoles": "Funções da equipa",
     "viceCaptain": "Vice-capitão",
     "setPiecesSection": "Bolas paradas",
@@ -1134,6 +1133,7 @@
     "youthSearch": "pesquisa jovem",
     "youthSearches": "pesquisas jovens",
     "hireStaff": "Contratar membro do staff",
+    "outOfReach": "Fora de alcance",
     "best": "Melhor",
     "staffActions": "Ações para {{name}}",
     "roles": {
@@ -3010,6 +3010,8 @@
       "kitChangesLockedInSeason": "O design do equipamento só pode ser alterado durante a pré-época",
       "staffMemberNotFound": "Membro da equipa técnica não encontrado",
       "staffMemberAlreadyEmployed": "Este membro da equipa técnica já está empregado por uma equipa",
+      "staffTierOutOfReachS": "Só os clubes dos 10 % com maior reputação podem contratar um membro do staff de nível S.",
+      "staffTierOutOfReachA": "Só os clubes dos 40 % com maior reputação podem contratar um membro do staff de nível A.",
       "playerNotInSquad": "O jogador não faz parte do teu plantel",
       "playerNotInClub": "O jogador não pertence ao teu clube",
       "invalidDateOfBirth": "Data de nascimento inválida",

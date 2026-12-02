@@ -197,6 +197,12 @@ export const knobs = {
   applyCustomTacticReplyGate: null as Promise<void> | null,
   /** The same for `set_formation`: the write is done at once, its reply held. */
   setFormationReplyGate: null as Promise<void> | null,
+  /**
+   * When set, the faked backend answers `get_tactics_lineup` with what this makes of the team (a
+   * suite that draws the lineup's per-slot controls); otherwise it answers as it did before it knew
+   * the command: with the game.
+   */
+  lineup: null as ((team: TeamData) => unknown) | null,
 };
 
 /** The faked backend's own copy of the game, and the tactics its save holds, in the order made. */
@@ -235,6 +241,7 @@ export function resetHarness() {
   knobs.deleteCustomTacticGate = null;
   knobs.applyCustomTacticReplyGate = null;
   knobs.setFormationReplyGate = null;
+  knobs.lineup = null;
 }
 
 /** Puts tactics in the faked save, as if the player had made them earlier. */
@@ -257,6 +264,7 @@ const WRITES = new Set([
   "set_formation",
   "set_play_style",
   "apply_custom_tactic",
+  "set_slot_position",
 ]);
 
 export function fakeBackend(failPreset = false) {
@@ -264,6 +272,7 @@ export function fakeBackend(failPreset = false) {
     const params = (args ?? {}) as Record<string, string>;
     if (knobs.refused.has(command)) throw "be.error.careerChanged";
     if (command === "get_squad") return backend.players;
+    if (command === "get_tactics_lineup" && knobs.lineup) return knobs.lineup(backend.teams[0]);
     if (command === "auto_select_set_pieces") {
       return { captain: "m1", penalty_taker: "f1", free_kick_taker: "m1", corner_taker: "d1" };
     }

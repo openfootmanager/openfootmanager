@@ -43,6 +43,7 @@ interface TacticsLineupSectionProps {
   playerRoles: Record<string, PlayerRole> | undefined;
   /** A role chosen in the table: one write, whose refusal the tab shows. */
   onRoleChange: (playerId: string, role: PlayerRole) => void;
+  onSlotPositionChange: (slotIndex: number, position: string) => void;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
 }
 
@@ -55,6 +56,7 @@ export default function TacticsLineupSection({
   state,
   playerRoles,
   onRoleChange,
+  onSlotPositionChange,
   onSelectPlayer,
 }: TacticsLineupSectionProps): JSX.Element {
   const {
@@ -94,6 +96,7 @@ export default function TacticsLineupSection({
             void handleLineupPlayerClick(playerId, section);
           }}
           onRoleChange={onRoleChange}
+          onSlotPositionChange={onSlotPositionChange}
           onOpenPlayerProfile={onSelectPlayer}
           onAssignMatchRole={(role, playerId) => {
             void handleAssignMatchRole(role, playerId);
