@@ -3,6 +3,7 @@ import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
 import { Card, CardHeader, CardBody, Badge } from "../ui";
 import { formatDateShort, getUserCompetition } from "../../lib/helpers";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
 import NextMatchDisplay from "../NextMatchDisplay";
@@ -75,7 +76,7 @@ export default function HomeTab({
   );
   const league = getUserCompetition(gameState);
   const roster = myTeam
-    ? (fetchedSquad ?? gameState.players).filter(
+    ? (fetchedSquad ?? knownPlayers(gameState.players)).filter(
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
