@@ -2812,6 +2812,9 @@ mod tests {
         // A club that is not in the package has no id, and keeps its name.
         assert_eq!(player.career[0].team_id, "");
         assert_eq!(player.career[0].team_name, "Juventus");
+        // A package records no minutes or snapshot: 30 appearances with none recorded, not 30
+        // with 0 played.
+        assert_eq!(player.career[0].minutes, None);
         assert_eq!(player.career[0].goals, 10);
         assert_eq!(player.career[1].team_id, "club-x");
     }
