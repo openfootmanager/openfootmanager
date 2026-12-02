@@ -71,8 +71,21 @@ impl<'a> GatedTransport<'a> {
     }
 }
 
+impl GatedTransport<'_> {
+    /// Checked at each request, not once per upload: a permit proves the setting was on when the
+    /// work started, and the player may turn it off while a bundle builds or the config loads.
+    fn still_allowed(&self) -> Result<(), TransportFailure> {
+        if (self.still_online)() {
+            Ok(())
+        } else {
+            Err(TransportFailure::Offline)
+        }
+    }
+}
+
 impl Transport for GatedTransport<'_> {
     fn get(&self, url: &str) -> Result<HubResponse, TransportFailure> {
+        self.still_allowed()?;
         self.client.get(url)
     }
 
@@ -83,6 +96,7 @@ impl Transport for GatedTransport<'_> {
         content_type: &str,
         body: Vec<u8>,
     ) -> Result<HubResponse, TransportFailure> {
+        self.still_allowed()?;
         self.client
             .post_multipart(url, game_version, content_type, body)
     }

@@ -598,8 +598,10 @@ nightly reads `release_channel::ReleaseChannel`, from the identifier the app run
 
 The game connects to the internet only when the player turned on "Online features" in Settings,
 off by default for everyone (#583, slice B). `application::online::ensure_online` hands out an
-`OnlinePermit` only then, and the game's one HTTP client, `report::http::UreqTransport::shared`,
-takes one, so code that skips the gate does not compile. `src-tauri/tests/online_gate.rs` keeps any
+`OnlinePermit` only then, and the game's one HTTP client, `report::http::UreqTransport::gated`,
+takes one, so code that skips the gate does not compile. The client also re-reads the saved
+setting before every request, so an upload already under way stops, unsent, when the player turns
+online features off. `src-tauri/tests/online_gate.rs` keeps any
 other HTTP client crate out of the shipped manifests and `ureq` out of every module but
 `report/http.rs`; `src/onlineGate.test.ts` keeps `fetch`, XHR, sockets and beacons out of the
 shipped frontend. A new network feature (the updater) goes through the same gate. Links the player

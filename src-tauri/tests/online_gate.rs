@@ -1,7 +1,7 @@
 //! The game reaches the network only through the online gate (#583, slice B).
 //!
 //! `application::online::ensure_online` hands out the permit, and the one HTTP client
-//! (`report::http::UreqTransport::shared`) asks for it, so code that skips the gate does not
+//! (`report::http::UreqTransport::gated`) asks for it, so code that skips the gate does not
 //! compile. What the compiler cannot see is a second way out: another HTTP client crate, or `ureq`
 //! used somewhere else. These tests keep both out of what ships. A new network feature (the
 //! updater, say) goes through `ensure_online` and is added here on purpose.
@@ -138,7 +138,7 @@ fn only_the_gated_client_can_reach_the_network() {
 
 /// Given the app's sources
 /// When they are searched for the HTTP client
-/// Then only `report/http.rs` uses it, behind `UreqTransport::shared(&OnlinePermit)`.
+/// Then only `report/http.rs` uses it, behind `UreqTransport::gated(&OnlinePermit, ..)`.
 #[test]
 fn only_the_gated_module_uses_the_http_client() {
     let mut files = Vec::new();

@@ -7,8 +7,12 @@
 //!
 //! Every network call needs an [`OnlinePermit`], and the only way to get one is [`ensure_online`],
 //! which refuses while the setting is off. The game's one HTTP client
-//! (`report::http::UreqTransport::shared`) takes a permit, so a call that skips the gate does not
+//! (`report::http::UreqTransport::gated`) takes a permit, so a call that skips the gate does not
 //! compile, and `tests/online_gate.rs` keeps any other HTTP client out of the app.
+//!
+//! A permit only proves the setting was on when the work started. The client also re-reads the
+//! saved setting before each request, so an upload under way stops, unsent, when the player turns
+//! online features off.
 
 /// Shown when something needs the network and the player has not turned online features on.
 pub(crate) const ONLINE_OFF_ERROR: &str = "be.error.online.off";
