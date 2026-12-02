@@ -176,7 +176,7 @@ describe("TacticsTab while a tactic write is out", { timeout: TACTICS_TAB_CASE_T
     fakeBackend();
     render(<ControlledTacticsTab />);
     // The Formation and Play style selects are there at once; the slot's waits for the lineup.
-    const select = await screen.findByRole("combobox", { name: /^Slot position: / });
+    const [select] = await screen.findAllByRole("combobox", { name: /^Slot position: / });
     fireEvent.click(screen.getByRole("button", { name: "Choose tactic" }));
     fireEvent.click(await screen.findByRole("option", { name: /Saved custom/ }));
     await waitFor(() => expect(commandsCalled()).toContain("apply_custom_tactic"));
