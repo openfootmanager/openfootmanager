@@ -8,6 +8,7 @@ import { SegmentedControl, Switch, ThemeToggle, Select } from "../components/ui"
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
 import { Section, SettingRow } from "./Settings.components";
+import { StableSaveCopySetting } from "./Settings.stableSaveCopy";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { SubmittedReports } from "../components/diagnostics/SubmittedReports";
 import {
@@ -130,7 +131,7 @@ export default function Settings() {
   if (!loaded) {
     return (
       <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex items-center justify-center transition-colors">
-        <div className="w-8 h-8 border-4 border-primary-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-4 border-primary-500 border-t-transparent rounded-full motion-safe:animate-spin" />
       </div>
     );
   }
@@ -401,6 +402,8 @@ export default function Settings() {
               {t("settings.exportedTo", { path: exportPath })}
             </p>
           )}
+
+          <StableSaveCopySetting />
 
           <div className="border-t border-gray-200 dark:border-navy-600 pt-4 mt-2">
             <SettingRow

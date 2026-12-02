@@ -216,10 +216,10 @@ Computed per team before each training session:
 
 ### Hiring & Releasing
 
-- **Hire**: Assigns an unattached staff member to the user's team. The staff's wage is recorded as an expense.
-- **Release**: Removes the staff member from the team (becomes unattached again).
+- **Hire**: Assigns an unattached staff member to the user's team when the projected weekly wage bill stays within 110% of `wage_budget`. The hire posts no cash; Monday payday deducts `StaffWages`.
+- **Release**: Removes the staff member from the team (becomes unattached again). Does not reverse a cash post.
 
-The world generates 12 unattached free-agent staff at game start, plus 4 staff per team (AssistantManager, Coach, Scout, Physio).
+Generated club staff and the unattached market receive a closed weekly wage from role, club reputation, and the role's rated attribute. The world generates 12 unattached free-agent staff at game start, plus 4 staff per team (AssistantManager, Coach, Scout, Physio).
 
 ---
 
@@ -405,7 +405,7 @@ The news system generates public-facing articles about league events, displayed 
 | **StandingsUpdate** | After each matchday | Current league positions |
 | **TransferRumour** | Weekly digest (Monday) | Gossip/speculation about notable AI players |
 | **TransferRoundup** | Weekly digest (Monday) + major completed transfers | Confirmed major move announcements and roundup coverage |
-| **InjuryNews** | When a notable player (market value ≥ €500K or starting XI) suffers a training injury | Injury duration and impact report |
+| **InjuryNews** | When a notable player (among his club's three most valuable) at the user's club or in the user's division suffers a training injury | Injury duration and impact report |
 | **ManagerialChange** | Manager firing or vacancy fill | Public dismissal and appointment coverage |
 | **SeasonPreview** | End of season / preseason rollover | Preseason analysis and contenders |
 | **Editorial** | Weekly storylines, season awards, weekly digest | Opinion pieces, standings narratives |
@@ -434,7 +434,11 @@ League roundup articles summarize all matchday results with scores, standings up
 
 The match engine records an injury event when a player is hurt on the pitch. `turn/match_injuries.rs` turns each one into a real injury on that player when the result is applied: one injury per player, never on someone already injured, and never one the engine did not produce. The injury comes from `player_wear::roll_injury`, shared with national-team friendlies: a severity band by weight, then a name and a number of days within it. The weights are the UEFA Elite Club Injury Study's injuries per team per season by days of absence (19 slight under 3 days, 15 minor 3-7, 14 moderate 8-28, 7 major over 28, out of 55). The roll is seeded from the day, the fixture and the player. An injury to a player of the user's club sends one physio message through the sent-ledger, keyed by fixture and player, so a deleted message is never resent.
 
-**Injury news** articles are generated whenever a notable player suffers a training-ground injury. Notability is defined as a market value ≥ €500K or membership of the user club's starting XI. The article reports the injury duration and is attributed to a factual source (League Wire, The Football Herald, or Match Day Press).
+### Training injuries
+
+`training/injuries.rs` rolls them for every club, once a day, after the day's matches and the day's recovery. A club with a fixture that day, in any competition, did not train. At each other club one player not already injured is picked, and his fitness scales a 2% chance that the session hurts him (`player_wear::injury_multiplier_from_fitness`). The injury comes from `player_wear::roll_training_injury`: the slight, minor and moderate bands of the match roll, so a knee bruise lasts what it lasts after a match. Each club rolls on its own seeded stream (seed, date and club), so another club's squad never changes what happens at this one. Only an injury at the user's club sends an inbox message, through the sent-ledger.
+
+**Injury news** articles are generated when a notable player suffers a training-ground injury at a club the user follows: the club he follows (`end_of_season::followed_club`: his own, or the last one he managed when out of work) or one in that club's league (`end_of_season::user_division`). A manager who has never had a club follows none, so he gets no training-injury news. A player is notable when he is among his club's three most valuable players (`training/injuries.rs::is_notable`). A notable player hurt anywhere else is injured silently (`training/injuries.rs::injury_makes_the_news`). The article reports the injury duration and is attributed to a factual source (League Wire, The Football Herald, or Match Day Press).
 
 ---
 
@@ -491,27 +495,20 @@ generation always has a working set. See [DEFINITIONS.md](DEFINITIONS.md).
 
 ## Finances
 
-Each team tracks financial state:
+Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a cache of that sum.
 
 | Field | Description |
 |-------|-------------|
-| `finance` | Current balance (can be negative) |
-| `wage_budget` | Weekly wage allowance |
-| `transfer_budget` | Available for transfers |
-| `season_income` | Cumulative income this season |
-| `season_expenses` | Cumulative expenses this season |
+| `finance` | Cached cash balance (can be negative) |
+| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split) |
+| `transfer_budget` | Board limit on transfer fees; agreed `PendingRegistration` fees sit against it until settlement |
+| `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
-### Income Sources
-- Match day revenue (future)
-- Prize money (future)
-- Sponsorship (future)
+Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amounts (loanees split by `wage_contribution_pct`). Hiring staff commits the wage against the board's 110% policy and posts nothing; payday is the cash event.
 
-### Expenses
-- Staff wages (recorded on hire)
-- Player wages (weekly)
-- Transfer fees (future)
+`reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. Agreed `PendingRegistration` fees still have to fit the new transfer limit. At season end the board refills the transfer limit to 15% of cash (the same share worldgen uses); wage permission is not refilled. Settlement still debits or credits the live transfer-budget scalar.
 
-The `FinancesTab` displays an overview with cards for balance, wage budget, transfer budget, and a payroll table.
+Gate income is paid for each completed home fixture in any competition. Sponsorship and prize money also post through the journal. The Finances tab reads `get_finance_snapshot`.
 
 ---
 

@@ -39,13 +39,18 @@ import {
 } from "./SquadTab.helpers";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
 import { SquadNameAside, squadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
+  SQUAD_FIT_STATUS_OPTIONS,
+  type FilterScope,
   type SquadListSortKey,
   type SquadListSortState,
+  type SquadRosterFilterControl,
+  useSquadRosterFilters,
 } from "./SquadRosterView.state";
 import { useListView } from "../../hooks/useListView";
 import { contextMenuPoint } from "../../lib/contextMenuPoint";
@@ -54,6 +59,8 @@ import SquadCardsView from "./SquadCardsView";
 import { sortSquadRoster } from "./SquadRosterView.sort";
 
 interface SquadRosterViewProps {
+  /** The game the club's lineup is asked for: the one every screen derives its revision from. */
+  gameState: GameStateData | null | undefined;
   players: PlayerData[];
   /** The squad's eligibility is the backend's for the current revision, not the previous one's. */
   squadAnswered: boolean;
@@ -63,18 +70,11 @@ interface SquadRosterViewProps {
   onMutationComplete?: (g: GameStateData) => void;
   sortState?: SquadListSortState;
   onSortStateChange?: (sortState: SquadListSortState) => void;
+  filterControl?: SquadRosterFilterControl;
 }
 
-type FilterScope =
-  | "all"
-  | "xi"
-  | "bench"
-  | "naturalFit"
-  | "needsCover"
-  | "outOfPosition"
-  | "injured";
-
 export default function SquadRosterView({
+  gameState,
   players,
   squadAnswered,
   team,
@@ -83,17 +83,24 @@ export default function SquadRosterView({
   onMutationComplete,
   sortState,
   onSortStateChange,
+  filterControl,
 }: SquadRosterViewProps) {
   const tierOf = useRatingTiers();
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
-  const [playerSearch, setPlayerSearch] = useState("");
+  const {
+    playerSearch,
+    positionFilter,
+    statusFilter,
+    setPlayerSearch,
+    setPositionFilter,
+    setStatusFilter,
+    clearFilters,
+  } = useSquadRosterFilters(filterControl);
   // Ties each visible filter label to its control, so the control is announced by that label.
   const searchInputId = useId();
   const positionFilterId = useId();
   const statusFilterId = useId();
-  const [positionFilter, setPositionFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState<FilterScope>("all");
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
     DEFAULT_SQUAD_LIST_SORT_STATE,
   );
@@ -104,9 +111,17 @@ export default function SquadRosterView({
 
   const positionTable = usePositionTable();
   const familiarity = useFamiliarity();
+  // The club's slots as the backend has them (a moved slot as moved): the one lineup the dashboard,
+  // the profile menu and Tactics share. Until it answers the formation's own positions stand.
+  const lineupAnswer = useClubLineup(gameState);
+  const backendLineup = lineupAnswer.lineup;
   // One flag for grading and for changing a lineup: the table, the familiarity and the squad's
   // answer for this revision.
   const canGradeLineup = lineupReady(positionTable, familiarity) && squadAnswered;
+  // A change to the lineup is worked out from the club's slots, so it also waits for the backend's
+  // lineup (grading and display may use the formation's own positions meanwhile): a moved slot would
+  // otherwise be filled as if it were unmoved.
+  const canChangeLineup = canGradeLineup && lineupAnswer.loaded;
   const roster = players
     .filter((player) => isFirstTeamSquadPlayer(player))
     .sort(
@@ -134,15 +149,28 @@ export default function SquadRosterView({
         formation,
         positionTable,
         familiarity,
+        backendLineup,
       ),
-    [drawable, team.starting_xi_ids, formation, positionTable, familiarity],
+    [drawable, team.starting_xi_ids, formation, positionTable, familiarity, backendLineup],
   );
-  const pitchSlotRows = buildPitchSlotRows(buildPitchRows(formation), startingXiIds, playersById);
+  const pitchSlotRows = buildPitchSlotRows(
+    buildPitchRows(formation, backendLineup),
+    startingXiIds,
+    playersById,
+  );
   const xiActivePosition = buildActivePositionMap(pitchSlotRows);
   const xiIds = useMemo(() => new Set(startingXiIds), [startingXiIds]);
   const roleCoverage = useMemo(
-    () => buildRoleCoverageSummary(drawable, startingXiIds, formation, positionTable, familiarity),
-    [drawable, startingXiIds, formation, positionTable, familiarity],
+    () =>
+      buildRoleCoverageSummary(
+        drawable,
+        startingXiIds,
+        formation,
+        positionTable,
+        familiarity,
+        backendLineup,
+      ),
+    [drawable, startingXiIds, formation, positionTable, familiarity, backendLineup],
   );
   const rolesNeedingCover = useMemo(
     () =>
@@ -249,7 +277,9 @@ export default function SquadRosterView({
       case "naturalFit":
         return getTacticalFit(player) === "natural";
       case "needsCover":
-        return rolesNeedingCover.has(getBestRoleForFormation(player, formation, positionTable));
+        return rolesNeedingCover.has(
+          getBestRoleForFormation(player, formation, positionTable, backendLineup),
+        );
       case "outOfPosition":
         return isOutOfPosition(player);
       case "injured":
@@ -304,7 +334,7 @@ export default function SquadRosterView({
     // Nothing is saved from a lineup worked out before the table and the familiarity have loaded
     // or from a squad the backend has not answered for this revision (its eligibility is the
     // last one's).
-    if (!canGradeLineup) return;
+    if (!canChangeLineup) return;
     const updated = await setStartingXi(playerIds);
     completeMutation(updated);
   };
@@ -341,6 +371,7 @@ export default function SquadRosterView({
             playerId,
             positionTable,
             familiarity,
+            backendLineup,
           )
         : buildDemoteFromStartingXi(
             startingXiIds,
@@ -349,6 +380,7 @@ export default function SquadRosterView({
             playerId,
             positionTable,
             familiarity,
+            backendLineup,
           );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
@@ -398,7 +430,7 @@ export default function SquadRosterView({
     contractActionPending: contractActionPlayerId === player.id,
     onSelectPlayer,
     onMutationComplete: completeMutation,
-    lineupReady: canGradeLineup,
+    lineupReady: canChangeLineup,
     updateSquadPlanning,
     updateContractExitIntent,
     onActionError: (error: unknown) => setContractActionError(resolveBackendError(error)),
@@ -461,23 +493,20 @@ export default function SquadRosterView({
               <option value="all">{t("common.allPlayers")}</option>
               <option value="xi">{t("preMatch.startingXI")}</option>
               <option value="bench">{t("preMatch.substitutes")}</option>
-              {/* The fit filters read the backend's lines and grade; until they arrive they would
-                  show an empty list, or drop players they should keep, so they are not offered. */}
-              {canGradeLineup ? <option value="naturalFit">{t("squad.naturalFit")}</option> : null}
-              {canGradeLineup ? <option value="needsCover">{t("squad.needsCover")}</option> : null}
-              {canGradeLineup ? (
-                <option value="outOfPosition">{t("squad.outOfPosition")}</option>
-              ) : null}
+              {/* Keep a retained fit choice visible while grading is unavailable. */}
+              {SQUAD_FIT_STATUS_OPTIONS.filter(
+                ([value]) => canGradeLineup || value === statusFilter,
+              ).map(([value, label]) => (
+                <option key={value} value={value} disabled={!canGradeLineup}>
+                  {t(label)}
+                </option>
+              ))}
               <option value="injured">{t("common.injured")}</option>
             </Select>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setPlayerSearch("");
-              setPositionFilter("All");
-              setStatusFilter("all");
-            }}
+            onClick={clearFilters}
             disabled={!hasActiveFilters}
             className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
               hasActiveFilters

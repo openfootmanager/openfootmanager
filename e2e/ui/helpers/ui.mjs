@@ -10,8 +10,17 @@ export function buttonNamed(name) {
   return $(`//button[normalize-space(.)=${xpathLiteral(name)}]`);
 }
 
-export function buttonStartingWith(prefix) {
-  return $(`//button[starts-with(normalize-space(.), ${xpathLiteral(prefix)})]`);
+/**
+ * The combobox a control declares by its accessible name, whatever the case of the label: the app's
+ * own labels change capitals between screens ("Play style" here, "Play Style" there), and the role
+ * is what makes it the control.
+ */
+export function comboboxNamed(name) {
+  const lower = "abcdefghijklmnopqrstuvwxyz";
+  const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  return $(
+    `//button[@role="combobox"][translate(@aria-label, "${upper}", "${lower}")=translate(${xpathLiteral(name)}, "${upper}", "${lower}")]`,
+  );
 }
 
 export async function clickWhenReady(element, timeout = 30 * SECOND) {

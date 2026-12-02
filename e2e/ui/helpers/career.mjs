@@ -3,7 +3,7 @@
 // A flow that is not about starting a career still has to start one, and the screens it passes
 // through are the same ones flow 1 checks. Keeping each step here means a changed screen is fixed
 // once; flow 1 calls the steps one `it` at a time so a red night names the step that broke.
-import { buttonNamed, buttonStartingWith, clickWhenReady, typeInto, waitForRoute } from "./ui.mjs";
+import { buttonNamed, clickWhenReady, typeInto, waitForRoute } from "./ui.mjs";
 
 export async function openMainMenu() {
   await buttonNamed("New Game").waitForDisplayed({ timeout: 60_000 });
@@ -35,10 +35,23 @@ export async function startCareerInANewWorld() {
 }
 
 export async function manageTheSelectedClub() {
-  await $("//*[normalize-space(.)='Choose Your Club']").waitForDisplayed({ timeout: 60_000 });
-  // A club is selected on arrival; the panel naming it is what the player confirms.
-  await $("//*[normalize-space(.)='Selected Club']").waitForDisplayed({ timeout: 60_000 });
-  await clickWhenReady(buttonStartingWith("Manage "));
+  await $('//h1[normalize-space(.)="Choose your club"]').waitForDisplayed({ timeout: 60_000 });
+  // Nothing is chosen on arrival: the card says so, and Manage waits for a club.
+  await $('//aside[@aria-label="Chosen club"]').waitForDisplayed({ timeout: 60_000 });
+  await expect(buttonNamed("Manage")).toBeDisabled();
+  // A club is chosen by pressing its name in the table; the card then shows it. Several clubs are
+  // listed and the suite's selectors are strict (one element), so the first is taken by position.
+  const [firstClub] = await $$('//table[@aria-label="Clubs"]//button[@aria-pressed="false"]');
+  await clickWhenReady(firstClub);
+  await $('//table[@aria-label="Clubs"]//button[@aria-pressed="true"]').waitForDisplayed({
+    timeout: 30_000,
+  });
+  // Manage is in the header and again at the foot of the card (one action, two places): the
+  // selector names the header's, so it still finds exactly one button.
+  await $(
+    '//aside[@aria-label="Chosen club"]//button[starts-with(normalize-space(.), "Manage ")]',
+  ).waitForDisplayed({ timeout: 30_000 });
+  await clickWhenReady($('//header//button[starts-with(normalize-space(.), "Manage ")]'));
   await waitForRoute("/dashboard");
   // The career is the one the player asked for: the sidebar names the manager just created.
   await $('//*[normalize-space(.)="Ada Tester"]').waitForDisplayed({ timeout: 30_000 });

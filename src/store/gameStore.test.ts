@@ -366,4 +366,166 @@ describe("useGameStore", () => {
       expect(useGameStore.getState().isDirty).toBe(false);
     });
   });
+
+  // The career epoch is what slow calls compare to know their career is still the open one. A career
+  // installed from outside the screens (the MCP `game_load_save` tool, then a `game-state-changed`
+  // refetch) never goes through setGameActive, so the snapshot's own career token has to count (#1438).
+  describe("career epoch", () => {
+    const career = (career_token: number, revision = 0) =>
+      makeGameState({ career_token, revision, news: [] });
+    const epoch = () => useGameStore.getState().careerEpoch;
+
+    /**
+     * Given a game shown, and a snapshot of a different career (a later career token) arriving
+     * When the store takes it
+     * Then the career epoch moves: what was asked in the old career must not show its answer in the
+     *      new one.
+     */
+    it("counts a career installed over the held one as a new career", () => {
+      useGameStore.setState({ gameState: null });
+      useGameStore.getState().setGameState(career(3));
+      const before = epoch();
+
+      useGameStore.getState().setGameState(career(4));
+
+      expect(epoch()).toBe(before + 1);
+    });
+
+    /**
+     * Given a game shown, and a later snapshot of the same career (a higher revision, or a repeat)
+     * When the store takes it
+     * Then the epoch stays: it is the same career still.
+     */
+    it("keeps the epoch for later snapshots of the same career", () => {
+      useGameStore.setState({ gameState: null });
+      useGameStore.getState().setGameState(career(3, 1));
+      const before = epoch();
+
+      useGameStore.getState().setGameState(career(3, 2));
+      useGameStore.getState().setGameState(career(3, 2));
+
+      expect(epoch()).toBe(before);
+    });
+
+    /**
+     * Given nothing shown yet (a window that just opened, or a game that was left)
+     * When the first snapshot arrives
+     * Then the epoch does not move for it: opening a game counts through setGameActive, once.
+     */
+    it("does not count the first game shown", () => {
+      useGameStore.setState({ gameState: null });
+      const before = epoch();
+
+      useGameStore.getState().setGameState(career(3));
+
+      expect(epoch()).toBe(before);
+    });
+
+    /**
+     * Given a game shown and an older career's snapshot (a lower token) arriving late
+     * When the store drops it
+     * Then the epoch does not move for a snapshot that was never shown.
+     */
+    it("does not count an older career's snapshot that is dropped", () => {
+      useGameStore.setState({ gameState: null });
+      useGameStore.getState().setGameState(career(4));
+      const before = epoch();
+
+      useGameStore.getState().setGameState(career(3));
+
+      expect(epoch()).toBe(before);
+      expect(useGameStore.getState().gameState?.career_token).toBe(4);
+    });
+  });
+
+  // A refetch that was slow (a `game-state-changed` the Dashboard asked for) can resolve after a
+  // newer game was already shown: the newest snapshot wins, whichever order they arrive in (#1394).
+  describe("snapshot order", () => {
+    const heldAt = (revision: number, career_token = 3) =>
+      makeGameState({ career_token, revision, news: [] });
+
+    /**
+     * Given the game at revision 6 is shown
+     * When the older snapshot (revision 5) of the same career resolves after it
+     * Then the screen keeps revision 6, and the dropped snapshot does not mark the game dirty.
+     */
+    it("keeps the newer game when an older snapshot arrives after it", () => {
+      const { setGameState, markClean } = useGameStore.getState();
+      setGameState(heldAt(6));
+      markClean();
+
+      setGameState(heldAt(5));
+
+      expect(useGameStore.getState().gameState?.revision).toBe(6);
+      expect(useGameStore.getState().isDirty).toBe(false);
+    });
+
+    /**
+     * Given two refetches started in order A (revision 5) then B (revision 6)
+     * When B resolves first and A last
+     * Then the game shown is B's.
+     */
+    it("shows the second of two refetches that resolve in reverse order", () => {
+      const { setGameState } = useGameStore.getState();
+
+      setGameState(heldAt(6));
+      setGameState(heldAt(5));
+
+      expect(useGameStore.getState().gameState?.revision).toBe(6);
+    });
+
+    /**
+     * Given revision 5 is shown
+     * When a newer snapshot, and then the same revision again, arrive
+     * Then both are applied (the same revision is the same content).
+     */
+    it("applies a newer snapshot and an equal one", () => {
+      const { setGameState } = useGameStore.getState();
+      // Same numbers, told apart by who the manager is: the revision alone could not say whether
+      // the second snapshot replaced the first or was dropped.
+      const named = (display_name: string, revision: number) => {
+        const base = heldAt(revision);
+        return { ...base, manager: { ...base.manager, display_name } };
+      };
+      setGameState(named("First", 5));
+
+      setGameState(named("Second", 7));
+      expect(useGameStore.getState().gameState?.revision).toBe(7);
+      expect(useGameStore.getState().gameState?.manager.display_name).toBe("Second");
+      setGameState(named("Third", 7));
+      expect(useGameStore.getState().gameState?.manager.display_name).toBe("Third");
+    });
+
+    /**
+     * Given career 3 is shown at a high revision
+     * When a game of a later career (token 4, revision 0) is installed, then a late snapshot of
+     *      career 3 resolves
+     * Then the later career is shown and stays.
+     */
+    it("shows a later career at revision 0 and refuses a late snapshot of the earlier one", () => {
+      const { setGameState } = useGameStore.getState();
+      setGameState(heldAt(40, 3));
+
+      setGameState(heldAt(0, 4));
+      setGameState(heldAt(41, 3));
+
+      expect(useGameStore.getState().gameState?.career_token).toBe(4);
+      expect(useGameStore.getState().gameState?.revision).toBe(0);
+    });
+
+    /**
+     * Given the game was cleared (the player left it)
+     * When any snapshot arrives
+     * Then it is applied: nothing is held to be older than.
+     */
+    it("applies a snapshot after the game was cleared", () => {
+      const { setGameState, clearGame } = useGameStore.getState();
+      setGameState(heldAt(40, 3));
+      clearGame();
+
+      setGameState(heldAt(1, 3));
+
+      expect(useGameStore.getState().gameState?.revision).toBe(1);
+    });
+  });
 });

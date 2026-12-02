@@ -5,7 +5,7 @@
 // pre-match screen; the match then starts and goes live. Each `it` is one step of the player's
 // path, so a red night names the step that broke.
 import { goToThePreMatchScreen, startCareerToDashboard } from "../helpers/career.mjs";
-import { buttonNamed, clickWhenReady, xpathLiteral } from "../helpers/ui.mjs";
+import { buttonNamed, clickWhenReady, comboboxNamed, xpathLiteral } from "../helpers/ui.mjs";
 
 // What the Tactics screen was changed to, read back for the later steps.
 const edit = { formation: "", playStyle: "" };
@@ -25,7 +25,7 @@ async function textOf(element) {
  * and returns the text of the option picked once the combobox shows it.
  */
 async function chooseAnotherOption(label) {
-  const combobox = $(`button[role="combobox"][aria-label="${label}"]`);
+  const combobox = comboboxNamed(label);
   await combobox.waitForDisplayed({ timeout: 30_000 });
   const current = await textOf(combobox);
   expect(current).not.toBe("");
@@ -86,7 +86,7 @@ describe("flow 2: a tactics edit, then the match", () => {
   it("changes the formation and the play style on the Tactics screen", async () => {
     await clickWhenReady(buttonNamed("Tactics"));
     edit.formation = await chooseAnotherOption("Formation");
-    edit.playStyle = await chooseAnotherOption("Play Style");
+    edit.playStyle = await chooseAnotherOption("Play style");
   });
 
   it("carries the edit to the pre-match screen of the first match day", async () => {

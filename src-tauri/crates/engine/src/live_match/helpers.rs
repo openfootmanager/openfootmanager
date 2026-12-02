@@ -54,8 +54,11 @@ impl LiveMatchState {
             .get(&player.id)
             .copied()
             .unwrap_or(50.0);
-        // Out of position, he plays like a weaker player (`PlayerData::line_familiarity`).
-        base_skill * condition_factor(condition) * player.familiarity
+        // Out of position, he plays like a weaker player (`PlayerData::line_familiarity`), and a
+        // happier one like a stronger (`PlayerData::morale_factor`): one factor for both.
+        base_skill
+            * condition_factor(condition)
+            * crate::shared::rating_factor(player.familiarity, player.morale_factor)
     }
 
     // -----------------------------------------------------------------------
@@ -334,6 +337,7 @@ mod commentary_detail_tests {
             fitness: 75,
             injury_risk: 1.0,
             line_familiarity: [1.0; 4],
+            morale_factor: 1.0,
             pace: 70,
             stamina: 70,
             strength: 70,
@@ -494,6 +498,7 @@ mod emergency_keeper_tests {
             // Natural in his own line; in goal, half the player he is (a factor no real cost
             // reaches, so only the goalkeeping entry can produce it).
             line_familiarity: [0.5, 1.0, 1.0, 1.0],
+            morale_factor: 1.0,
             pace: 70,
             stamina: 70,
             strength: 70,
@@ -531,6 +536,56 @@ mod emergency_keeper_tests {
             tactics: TacticsConfig::default(),
             players,
         }
+    }
+
+    /// Given a replacement keeper standing in an outfield index, when another keeper replaces
+    /// him, then the destination admits goalkeeper roles rather than defender roles.
+    #[test]
+    fn a_second_replacement_goalkeeper_keeps_his_goalkeeper_role() {
+        let first = player("h_sub_gk1", Position::Goalkeeper);
+        let mut second = player("h_sub_gk2", Position::Goalkeeper);
+        second.role = PlayerRole::SweeperKeeper;
+        let mut state = LiveMatchState::new(
+            side("h"),
+            side("a"),
+            MatchConfig::default(),
+            vec![first, second],
+            vec![],
+            false,
+        );
+        state.set_slot_roles(
+            Side::Home,
+            vec![
+                vec![PlayerRole::Standard, PlayerRole::SweeperKeeper],
+                vec![PlayerRole::Standard],
+                vec![PlayerRole::Standard],
+            ],
+        );
+        state.test_send_off("h_gk");
+        state
+            .apply_command(crate::live_match::MatchCommand::Substitute {
+                side: Side::Home,
+                player_off_id: "h_d1".into(),
+                player_on_id: "h_sub_gk1".into(),
+            })
+            .unwrap();
+        state
+            .apply_command(crate::live_match::MatchCommand::Substitute {
+                side: Side::Home,
+                player_off_id: "h_sub_gk1".into(),
+                player_on_id: "h_sub_gk2".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            state
+                .team(Side::Home)
+                .players
+                .iter()
+                .find(|p| p.id == "h_sub_gk2")
+                .unwrap()
+                .role,
+            PlayerRole::SweeperKeeper
+        );
     }
 
     /// Given a live match whose home goalkeeper has been sent off, the rest of the side
@@ -574,6 +629,7 @@ mod short_handed_line_tests {
             fitness: 100,
             injury_risk: 1.0,
             line_familiarity: [1.0; 4],
+            morale_factor: 1.0,
             pace: 70,
             stamina: 70,
             strength: 70,

@@ -29,7 +29,7 @@ interface DashboardTabContentProps {
 function DashboardTabFallback() {
   return (
     <div className="flex min-h-48 items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-500 border-t-transparent" />
+      <div className="h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-primary-500 border-t-transparent" />
     </div>
   );
 }
@@ -42,8 +42,16 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     managerId,
     seasonComplete,
     squadListSortState,
+    squadListFilters,
     visitedOnboardingTabs,
-    handlers: { onGameUpdate, onNavigate, onSelectPlayer, onSelectTeam, onSquadListSortChange },
+    handlers: {
+      onGameUpdate,
+      onNavigate,
+      onSelectPlayer,
+      onSelectTeam,
+      onSquadListSortChange,
+      onSquadListFiltersChange,
+    },
   } = viewModel;
 
   // Held here, which stays mounted across tabs: the season's end screen must outlast the game
@@ -87,6 +95,11 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
         onGameUpdate={onGameUpdate}
         sortState={squadListSortState}
         onSortStateChange={onSquadListSortChange}
+        filterControl={
+          onSquadListFiltersChange
+            ? { value: squadListFilters, onChange: onSquadListFiltersChange }
+            : undefined
+        }
       />
     );
   } else if (activeTab === "Tactics") {

@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::staff::{CoachingSpecialization, Staff, StaffAttributes, StaffRole};
 use rusqlite::{Connection, params};
 
@@ -9,8 +10,8 @@ const GAME_PERSISTENCE_WRITE_ERROR: &str = "be.error.gamePersistence.writeFailed
 pub fn upsert_staff(conn: &Connection, s: &Staff) -> Result<(), String> {
     let attrs_json = serde_json::to_string(&s.attributes)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let role_str = format!("{:?}", s.role);
-    let spec_str = s.specialization.as_ref().map(|sp| format!("{:?}", sp));
+    let role_str = s.role.stored().to_string();
+    let spec_str = s.specialization.as_ref().map(|sp| sp.stored().to_string());
 
     conn.execute(
         "INSERT OR REPLACE INTO staff
@@ -49,10 +50,11 @@ pub fn upsert_staff_list(conn: &Connection, staff: &[Staff]) -> Result<(), Strin
 /// Make the stored staff exactly `staff`, dropping anyone no longer in the game.
 ///
 /// Upserting alone cannot express a removal, so anyone dropped from `game.staff`
-/// in memory reappeared on the next load. The visible cost is the free-agent
-/// staff market: `generator::replace_available_staff_market` clears it and draws
-/// a fresh batch every 30 days, but the clear never reached disk, so a loaded
-/// save listed every candidate the market had ever offered.
+/// in memory reappeared on the next load. The visible cost was the free-agent
+/// staff market: the monthly turnover of `generator::process_available_staff_market`
+/// removes a tenth of each role's pool, and a hired or turned-over candidate that
+/// was never deleted on disk came back, so a loaded save listed people the game had
+/// let go.
 ///
 /// Clearing first is the shape `replace_national_teams` and the competition and
 /// league repositories already use for a table the game owns outright.
@@ -62,26 +64,31 @@ pub fn replace_staff_list(conn: &Connection, staff: &[Staff]) -> Result<(), Stri
     upsert_staff_list(conn, staff)
 }
 
+stored_enum!(StaffRole {
+    Coach => "Coach",
+    AssistantManager => "AssistantManager",
+    Scout => "Scout",
+    Physio => "Physio",
+});
+
+stored_enum!(CoachingSpecialization {
+    Fitness => "Fitness",
+    Technique => "Technique",
+    Tactics => "Tactics",
+    Defending => "Defending",
+    Attacking => "Attacking",
+    GoalKeeping => "GoalKeeping",
+    Youth => "Youth",
+});
+
+/// A name no variant has loads as a coach.
 fn parse_role(s: &str) -> StaffRole {
-    match s {
-        "AssistantManager" => StaffRole::AssistantManager,
-        "Scout" => StaffRole::Scout,
-        "Physio" => StaffRole::Physio,
-        _ => StaffRole::Coach,
-    }
+    StaffRole::from_stored(s).unwrap_or(StaffRole::Coach)
 }
 
+/// A name no variant has loads as no specialization.
 fn parse_specialization(s: &str) -> Option<CoachingSpecialization> {
-    match s {
-        "Fitness" => Some(CoachingSpecialization::Fitness),
-        "Technique" => Some(CoachingSpecialization::Technique),
-        "Tactics" => Some(CoachingSpecialization::Tactics),
-        "Defending" => Some(CoachingSpecialization::Defending),
-        "Attacking" => Some(CoachingSpecialization::Attacking),
-        "GoalKeeping" => Some(CoachingSpecialization::GoalKeeping),
-        "Youth" => Some(CoachingSpecialization::Youth),
-        _ => None,
-    }
+    CoachingSpecialization::from_stored(s)
 }
 
 /// Load all staff.
@@ -147,6 +154,15 @@ fn row_to_staff(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Staf
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_staff_enum_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_role("NoSuchRole"), StaffRole::Coach);
+        assert_eq!(parse_specialization("NoSuchSpecialization"), None);
+    }
     use crate::game_database::GameDatabase;
     use rusqlite::Connection;
 
@@ -164,7 +180,7 @@ mod tests {
                     ("Physio", R::Physio),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_role,
         );
     }
@@ -186,7 +202,7 @@ mod tests {
                     ("Youth", S::Youth),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_specialization(stored)
                     .unwrap_or_else(|| panic!("{stored:?} does not load back"))

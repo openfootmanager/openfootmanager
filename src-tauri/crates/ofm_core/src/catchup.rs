@@ -9,9 +9,9 @@ use crate::game::Game;
 use crate::turn::matchday_lookups::MatchdayLookups;
 use chrono::{DateTime, NaiveDate, Utc};
 use domain::league::{CompetitionType, FixtureStatus, League, MatchResult};
-use domain::player::Player;
+use domain::player::{Player, Position};
 use rand::Rng;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const CATCHUP_XI: usize = 11;
 
@@ -73,7 +73,7 @@ fn squad_strength(
     lookups: Option<&MatchdayLookups>,
 ) -> f64 {
     let selection = crate::turn::squad::match_day_selection(game, club_id, squad, lookups);
-    eleven_strength(&selection.formation, &selection.eleven)
+    eleven_strength(&selection.slots, &selection.eleven)
 }
 
 /// `club_id`'s strength in `strengths` (as [`club_strengths`] finds them); neutral for a club
@@ -82,12 +82,12 @@ pub(crate) fn strength_in(strengths: &HashMap<String, f64>, club_id: &str) -> f6
     strengths.get(club_id).copied().unwrap_or(NEUTRAL_STRENGTH)
 }
 
-/// The mean rating of `eleven`, entry `i` in slot `i` of `formation`; neutral for an empty one.
-fn eleven_strength(formation: &str, eleven: &[&Player]) -> f64 {
+/// The mean rating of `eleven`, entry `i` in slot `i` of `slots` (the club's own, a moved slot as
+/// the manager moved it); neutral for an empty one.
+fn eleven_strength(slots: &[Position], eleven: &[&Player]) -> f64 {
     if eleven.is_empty() {
         return NEUTRAL_STRENGTH;
     }
-    let slots = crate::player_rating::formation_slots(formation);
     let total: f64 = eleven
         .iter()
         .enumerate()
@@ -185,20 +185,13 @@ fn apply_simulated_result(
         away_penalties: penalties.map(|(_, away)| away),
     });
     if counts {
-        if let Some(entry) = competition
-            .standings
-            .iter_mut()
-            .find(|e| e.team_id == home_team_id)
-        {
-            entry.record_result(home_goals, away_goals);
-        }
-        if let Some(entry) = competition
-            .standings
-            .iter_mut()
-            .find(|e| e.team_id == away_team_id)
-        {
-            entry.record_result(away_goals, home_goals);
-        }
+        crate::competition_results::record_result(
+            &mut competition.standings,
+            home_team_id,
+            away_team_id,
+            home_goals,
+            away_goals,
+        );
     }
     crate::group_stage::process_completed_fixture(competition, fixture_index);
     crate::schedule::advance_knockout_competition_round(competition);
@@ -355,6 +348,7 @@ fn stranded_international_dates(game: &Game, today: NaiveDate) -> Vec<String> {
 /// One repair pass. Returns how many fixtures it resolved; zero means nothing moved.
 fn repair_one_pass(game: &mut Game, today: NaiveDate, pass: usize) -> usize {
     let mut resolved = 0;
+    let before = scheduled_national_dates(game);
 
     // Club football: a scoreline sweep per competition, skipping the ones with nothing stranded so
     // an ordinary load does not pay to rank every squad in the world.
@@ -395,37 +389,28 @@ fn repair_one_pass(game: &mut Game, today: NaiveDate, pass: usize) -> usize {
     // can deliver months-old international news.
     for date in stranded_international_dates(game, today) {
         resolved += crate::national_team::process_national_team_fixtures_due(game, &date);
-        resolved += crate::world_cup::process_world_cup_fixtures_due(game, &date);
+        resolved += crate::national_tournament::process_fixtures_due(game, &date);
     }
 
-    // A national-team competition the processors above cannot reach at all:
-    // `process_world_cup_fixtures_due` serves international *scope* only, and a package may author a
-    // national-team competition at continental scope (`competition.scope` comes straight from the
-    // definition file). For those, the scoreline sweep is worse football than a squad-strength
-    // result but better than a fixture stranded for good — which is the bug, not a lesser form of it.
-    //
-    // Excluding what those processors *do* serve is not a nicety. The dates were collected before
-    // this pass played anything, so a round the national path has just seeded — the final of a
-    // bracket, the knockouts after a group stage — is stranded-in-the-past and not yet on the list.
-    // Without this filter the fallback would resolve it here, by coin flip between two sides scored
-    // at 50.0 apiece, before the next pass could hand it to the engine that owns it.
-    let mut competitions = std::mem::take(&mut game.competitions);
-    for competition in competitions.iter_mut().filter(|competition| {
-        is_national_team_competition(competition)
-            && !crate::world_cup::is_world_cup_competition(competition)
-            && stranded_in(competition, today) > 0
-    }) {
-        let mut rng = crate::seed::rng_for_seed(
-            game.seed,
-            &format!("catchup/{}/pass{pass}", competition.id),
-            &today.to_string(),
-        );
-        resolved +=
-            simulate_past_fixtures_with(competition, &strengths, game.clock.current_date, &mut rng);
-    }
-    game.competitions = competitions;
+    // Moving the only stranded match into the future is also a persistent repair, even though
+    // it must not be simulated yet. Count it once; matches played in this pass are counted above.
+    resolved += scheduled_national_dates(game)
+        .into_iter()
+        .filter(|(id, date)| before.get(id).is_some_and(|original| original != date))
+        .count();
 
     resolved
+}
+
+fn scheduled_national_dates(game: &Game) -> HashMap<(String, String), String> {
+    game.competitions
+        .iter()
+        .filter(|c| is_national_team_competition(c))
+        .flat_map(|c| &c.fixtures)
+        .chain(game.national_teams.iter().flat_map(|n| &n.fixtures))
+        .filter(|f| f.status == FixtureStatus::Scheduled)
+        .map(|f| ((f.competition_id.clone(), f.id.clone()), f.date.clone()))
+        .collect()
 }
 
 /// Returns how many fixtures were repaired, for the caller to log and to decide whether to resave.
@@ -438,18 +423,26 @@ pub fn repair_stranded_fixtures(game: &mut Game) -> usize {
         return 0;
     }
 
-    let mut repaired = 0;
+    let mut repaired = HashSet::new();
     for pass in 0..MAX_REPAIR_PASSES {
+        let before = fixture_states(game);
         let resolved = repair_one_pass(game, today, pass);
+        for (key, state) in fixture_states(game) {
+            let changed = before
+                .get(&key)
+                .map_or(state.0 == FixtureStatus::Completed, |old| old != &state);
+            if changed {
+                repaired.insert(key);
+            }
+        }
         if resolved == 0 {
             // Nothing moved, so nothing will. Stop instead of spinning: an unplayable fixture stays
             // as it is rather than costing the load a bounded-but-pointless sixty-four passes.
             break;
         }
-        repaired += resolved;
     }
 
-    if repaired > 0 {
+    if !repaired.is_empty() {
         // The repair rewrote `competitions`, and `game.league` is a *mirror* of the user's — the one
         // the home dashboard reads for the next match and the league table. Left un-synced it shows
         // the player a fixture that has just been played as still to come, above a table that
@@ -461,7 +454,22 @@ pub fn repair_stranded_fixtures(game: &mut Game) -> usize {
         game.sync_legacy_league();
     }
 
-    repaired
+    repaired.len()
+}
+
+// A postponed match played on a later pass is still one repaired fixture, not two repairs.
+fn fixture_states(game: &Game) -> HashMap<(String, String), (FixtureStatus, String)> {
+    game.competitions
+        .iter()
+        .flat_map(|c| &c.fixtures)
+        .chain(game.national_teams.iter().flat_map(|n| &n.fixtures))
+        .map(|f| {
+            (
+                (f.competition_id.clone(), f.id.clone()),
+                (f.status.clone(), f.date.clone()),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1063,8 +1071,7 @@ mod tests {
     /// Given a national-team competition a package authored at continental scope, with one tie
     ///       stranded in June while the clock reads December
     /// When stranded fixtures are repaired
-    /// Then the tie is resolved: the World Cup's processors serve international scope only, so
-    ///      this one is the fallback sweep's to settle, or nobody's
+    /// Then the shared national-tournament processor resolves the tie regardless of scope
     #[test]
     fn repairs_a_stranded_fixture_in_a_continental_national_team_competition() {
         let mut game = game_with_two_national_squads("2030-12-01");
@@ -1132,6 +1139,34 @@ mod tests {
             drawn_league && drawn_tie && decided_tie,
             "every case must occur: {drawn_league} {drawn_tie} {decided_tie}"
         );
+    }
+
+    /// Given one overdue tie blocked by a completed national match, When repair moves it into
+    /// the future, Then that one persistent change is counted without playing it or applying wear.
+    #[test]
+    fn a_move_only_national_repair_is_counted_once_without_playing_early() {
+        let mut game = game_with_two_national_squads("2030-06-11");
+        add_national_squad(&mut game, "nt-fra", "France", "fra", 75);
+        let mut fixed = international_fixture("fixed", "2030-06-10", "nt-eng", "nt-bra");
+        fixed.status = FixtureStatus::Completed;
+        fixed.result = Some(Default::default());
+        let mut competition =
+            League::new("wc-2030".into(), "Continental nations".into(), 2030, &[]);
+        competition.kind = CompetitionType::InternationalNation;
+        competition.scope = CompetitionScope::Continental;
+        competition.fixtures = vec![
+            fixed,
+            international_fixture("overdue", "2030-06-09", "nt-eng", "nt-fra"),
+        ];
+        game.competitions = vec![competition];
+        let players = serde_json::to_value(&game.players).unwrap();
+        assert_eq!(super::repair_stranded_fixtures(&mut game), 1);
+        let fixture = &game.competitions[0].fixtures[1];
+        assert_eq!(fixture.date, "2030-06-13");
+        assert_eq!(fixture.status, FixtureStatus::Scheduled);
+        assert!(fixture.result.is_none());
+        assert_eq!(super::repair_stranded_fixtures(&mut game), 0);
+        assert_eq!(serde_json::to_value(&game.players).unwrap(), players);
     }
 
     #[test]
@@ -1405,7 +1440,7 @@ mod club_strength_tests {
         let selection = crate::turn::squad::match_day_selection(game, club_id, &players, None);
         (
             selection.eleven.len(),
-            eleven_strength(&selection.formation, &selection.eleven),
+            eleven_strength(&selection.slots, &selection.eleven),
         )
     }
 
@@ -1430,6 +1465,28 @@ mod club_strength_tests {
 
         assert_eq!(strength, fielded_side_rating(&game, "user").1);
         assert!(strength < 70.0, "{strength}: the bench was rated");
+    }
+
+    /// Given the user's club with a natural defensive midfielder saved in the first central-midfield
+    ///       slot, and the same club with that slot moved by the manager to defensive midfield
+    /// When its strength is worked out
+    /// Then the moved arm rates him in his own position and is stronger: the strength reads the
+    ///      club's slots, the same ones the match is played in.
+    #[test]
+    fn a_moved_slot_is_what_the_clubs_strength_rates_its_player_in() {
+        let strength = |moved: bool| {
+            let mut starters = eleven("xi", "user", 70);
+            starters[6] = player("xi6", "user", Position::DefensiveMidfielder, 70);
+            let mut team = with_saved_eleven(club("user"), &starters);
+            if moved {
+                let mut slots = formation_slots("4-4-2");
+                slots[6] = Position::DefensiveMidfielder;
+                team.slot_positions = slots;
+            }
+            club_strength(&game(vec![team], starters), "user", None)
+        };
+
+        assert!(strength(true) > strength(false));
     }
 
     /// Given an AI club with a saved XI of eleven naturals rated 60 and eleven more rated 80

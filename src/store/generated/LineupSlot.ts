@@ -18,4 +18,9 @@ role: PlayerRole,
 /**
  * How he stands at the slot: natural, can play, or out of position.
  */
-familiarity: Familiarity, };
+familiarity: Familiarity, 
+/**
+ * The positions the slot may take: those of its own line, the slot's current one included. The
+ * one list a screen offers a manager moving the slot, so no screen holds the line rule itself.
+ */
+can_become: Array<Position>, };

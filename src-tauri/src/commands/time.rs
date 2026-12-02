@@ -138,11 +138,8 @@ pub fn skip_to_match_day_internal(
     career: Career,
 ) -> Result<serde_json::Value, String> {
     let _operation = crate::application::live_session::idle_operation(state)?;
-    info!("[cmd] skip_to_match_day");
-    // Precondition: manager must be employed at entry — guarantees that any later
-    // `team_id.is_none()` inside the loop is a real firing transition, not a stale state.
-    // Clock date before any processing — every match dated on/after this was
-    // played during the skip, which is what the results recap shows.
+    // Require employment at entry so a later missing team means a sacking.
+    // The starting date bounds the skip recap.
     let (user_team_id, start_date) = state
         .get_game(|g| {
             (
@@ -157,93 +154,12 @@ pub fn skip_to_match_day_internal(
         start_date, user_team_id
     );
 
-    // One day per update_game call: each day is processed and persisted
-    // atomically under the game lock, so concurrent GUI/MCP writes between
-    // days are seen by the next iteration instead of being clobbered by a
-    // single stale whole-loop clone — while never holding the lock for the
-    // entire (up to 60-day) skip.
-    enum Step {
-        /// Stop before processing: it's the user's match day.
-        MatchDay,
-        /// The skip ends here with this response (fired / blocked).
-        Terminal(serde_json::Value),
-        /// Quiet day processed; keep skipping.
-        Advanced,
-    }
-
-    let mut days_skipped = 0u32;
-    loop {
-        if days_skipped >= 60 {
-            break;
-        }
-
-        let mut captures = Vec::new();
-        let step = state.update_game_for(career, |game| {
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-
-            // Stop on the user's match day so it can be played interactively
-            // rather than auto-simulated. Detect it across the user's
-            // competitions (the source of truth) — not the legacy `league`
-            // mirror, which misses cups.
-            if game.user_has_scheduled_match_on(&today) {
-                info!(
-                    "[cmd] skip_to_match_day: found match_day={}, days_skipped={}",
-                    today, days_skipped
-                );
-                return Step::MatchDay;
-            }
-
-            ofm_core::turn::process_day_with_capture(game, &mut |capture| {
-                captures.push(capture);
-            });
-
-            // Detect a firing that happened *during* this skip. Because the
-            // function errors out above when the manager starts unemployed,
-            // seeing `team_id.is_none()` here can only mean a real
-            // employed → unemployed transition.
-            if game.manager.team_id.is_none() {
-                info!(
-                    "[cmd] skip_to_match_day: manager fired after {} days",
-                    days_skipped + 1
-                );
-                let results = collect_advance_results(game, &start_date);
-                return Step::Terminal(serde_json::json!({
-                    "action": "fired",
-                    "game": game.clone(),
-                    "days_skipped": days_skipped + 1,
-                    "results": results
-                }));
-            }
-
-            // After processing, check if blocking actions arose
-            let blockers = stopping_blockers(game);
-            if !blockers.is_empty() {
-                info!(
-                    "[cmd] skip_to_match_day: blocked_after_days={}, date={}, blocker_count={}",
-                    days_skipped + 1,
-                    game.clock.current_date.format("%Y-%m-%d"),
-                    blockers.len()
-                );
-                let results = collect_advance_results(game, &start_date);
-                return Step::Terminal(serde_json::json!({
-                    "action": "blocked",
-                    "game": game.clone(),
-                    "blockers": blockers,
-                    "days_skipped": days_skipped + 1,
-                    "results": results
-                }));
-            }
-
-            Step::Advanced
-        })?;
-        for capture in captures {
-            state.append_stats_state(capture);
-        }
-
-        match step {
-            Step::MatchDay => break,
-            Step::Terminal(response) => return Ok(response),
-            Step::Advanced => days_skipped += 1,
+    let mut days_skipped = 0;
+    for day in 0..60 {
+        match skip_match_day_step(state, career, &start_date, day)? {
+            MatchDaySkipStep::MatchDay => break,
+            MatchDaySkipStep::Terminal(response) => return Ok(response),
+            MatchDaySkipStep::Advanced => days_skipped = day + 1,
         }
     }
 
@@ -265,6 +181,76 @@ pub fn skip_to_match_day_internal(
         "days_skipped": days_skipped,
         "results": results
     }))
+}
+
+enum MatchDaySkipStep {
+    MatchDay,
+    Terminal(serde_json::Value),
+    Advanced,
+}
+
+/// Process one day under the game lock so each iteration sees intervening writes.
+fn skip_match_day_step(
+    state: &StateManager,
+    career: Career,
+    start_date: &str,
+    days_skipped: u32,
+) -> Result<MatchDaySkipStep, String> {
+    let blocked = |game: &Game, days_skipped| {
+        let blockers = stopping_blockers(game);
+        if blockers.is_empty() {
+            return None;
+        }
+        info!(
+            "[cmd] skip_to_match_day: blocked_after_days={}, date={}, blocker_count={}",
+            days_skipped,
+            game.clock.current_date.format("%Y-%m-%d"),
+            blockers.len()
+        );
+        Some(MatchDaySkipStep::Terminal(serde_json::json!({
+            "action": "blocked",
+            "game": game,
+            "blockers": blockers,
+            "days_skipped": days_skipped,
+            "results": collect_advance_results(game, start_date)
+        })))
+    };
+    let mut captures = Vec::new();
+    let step = state.update_game_for(career, |game| {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        if game.user_has_scheduled_match_on(&today) {
+            info!("[cmd] skip_to_match_day: found match_day={today}, days_skipped={days_skipped}");
+            return MatchDaySkipStep::MatchDay;
+        }
+
+        // The player can confirm a warning before the first day. Later days
+        // must respect blockers from writes that land between game locks.
+        if days_skipped > 0 {
+            if let Some(step) = blocked(game, days_skipped) {
+                return step;
+            }
+        }
+
+        ofm_core::turn::process_day_with_capture(game, &mut |capture| {
+            captures.push(capture);
+        });
+
+        let advanced = days_skipped + 1;
+        if game.manager.team_id.is_none() {
+            info!("[cmd] skip_to_match_day: manager fired after {advanced} days");
+            return MatchDaySkipStep::Terminal(serde_json::json!({
+                "action": "fired",
+                "game": game,
+                "days_skipped": advanced,
+                "results": collect_advance_results(game, start_date)
+            }));
+        }
+        blocked(game, advanced).unwrap_or(MatchDaySkipStep::Advanced)
+    })?;
+    for capture in captures {
+        state.append_stats_state(capture);
+    }
+    Ok(step)
 }
 
 /// Whether the skip ended on the user's match day, rather than out of days (the 60-day limit). Read
@@ -906,24 +892,12 @@ mod tests {
     }
 
     fn mark_player_let_expire(game: &mut Game, player_id: &str) {
-        let player = game
-            .players
+        game.players
             .iter_mut()
             .find(|player| player.id == player_id)
-            .unwrap();
-        player.stage_contract_end(Some("2025-08-01".to_string()));
-        player.morale_core.renewal_state = Some(ContractRenewalState {
-            status: RenewalSessionStatus::Blocked,
-            manager_blocked_until: None,
-            last_attempt_date: Some("2025-06-15".to_string()),
-            last_assistant_attempt_date: None,
-            last_outcome: None,
-            conversation_round: 0,
-            exit_intent: Some(ContractExitIntent::LetExpire {
-                set_on: "2025-06-15".to_string(),
-                reason: Some("test".to_string()),
-            }),
-        });
+            .unwrap()
+            .stage_contract_end(Some("2025-08-01".into()));
+        ofm_core::contracts::set_contract_exit_intent(game, player_id, None).unwrap();
     }
 
     #[test]
@@ -1125,16 +1099,17 @@ mod tests {
         );
     }
 
-    /// Given a saved career on Sunday 15 June 2025 with Auto-Save on
-    /// When the screen's skip to the next match day (skip_to_match_day) moves the game on
-    /// Then the save on disk reads the day the skip stopped on: any later day is a new week, and
-    ///      this command saves it through its own call, not the other two commands' (#1181 review).
+    /// Given an auto-saving career with its next fixture on Monday
+    /// When the player skips from Sunday to match day
+    /// Then the skip counts one day and saves the career at Monday.
     #[test]
     fn the_skip_to_match_day_saves_the_week_it_crosses() {
         use crate::commands::wrapper_testkit::WrapperApp;
-        let app = WrapperApp::new(make_game(11), true);
+        let (state, sunday) = state_with_a_cup_tie_in(1);
+        let monday = sunday + chrono::Duration::days(1);
+        let app = WrapperApp::new(state.get_game(Clone::clone).unwrap(), true);
 
-        tauri::async_runtime::block_on(super::skip_to_match_day(
+        let outcome = tauri::async_runtime::block_on(super::skip_to_match_day(
             app.state(),
             app.saves(),
             app.handle(),
@@ -1142,12 +1117,26 @@ mod tests {
         ))
         .expect("the skip runs");
 
-        let stopped_on = app
-            .state()
-            .get_game(|game| game.clock.current_date.date_naive())
-            .unwrap();
-        assert!(stopped_on > chrono::NaiveDate::from_ymd_opt(2025, 6, 15).unwrap());
-        assert_eq!(app.saved_game().clock.current_date.date_naive(), stopped_on);
+        assert_eq!(outcome["action"], "arrived");
+        assert_eq!(outcome["days_skipped"], 1);
+        assert_eq!(app.saved_game().clock.current_date, monday);
+    }
+
+    /// Given a healthy team with no fixtures
+    /// When the player skips to match day
+    /// Then the game advances exactly sixty days and reports no match reached.
+    #[test]
+    fn the_skip_caps_at_sixty_days_without_a_match() {
+        let mut game = make_game(30);
+        game.teams[0].starting_xi_ids.clear();
+        let end = game.clock.current_date + chrono::Duration::days(60);
+        let state = StateManager::new();
+        state.set_game(game);
+        let outcome =
+            super::skip_to_match_day_internal(&state, ofm_core::state::Career::Active).unwrap();
+        assert_eq!(outcome["days_skipped"], 60);
+        assert_eq!(outcome["reached_match_day"], false);
+        assert_eq!(state.get_game(|game| game.clock.current_date), Some(end));
     }
 
     /// Given a game with nobody injured, and one where two starters are injured
@@ -1158,25 +1147,6 @@ mod tests {
     #[test]
     fn skipping_and_continuing_stop_on_a_blocker_and_only_then() {
         use ofm_core::state::Career;
-        let blocker_ids = |outcome: &Value| -> Vec<String> {
-            outcome["blockers"]
-                .as_array()
-                .map(|blockers| {
-                    blockers
-                        .iter()
-                        .map(|blocker| blocker["id"].as_str().unwrap().to_string())
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        let blocker_severities = |outcome: &Value| -> Vec<String> {
-            outcome["blockers"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|blocker| blocker["severity"].as_str().unwrap().to_string())
-                .collect()
-        };
         let blocked_game = || {
             let mut game = make_game(11);
             for player_id in ["p2", "p5"] {
@@ -1202,7 +1172,7 @@ mod tests {
             assert_eq!(blocked["action"], "blocked", "{blocked}");
             assert_eq!(blocked["days_skipped"], 1, "{blocked}");
             assert!(
-                blocker_ids(&blocked).contains(&"injured_xi".to_string()),
+                blocker_by_id(blocked["blockers"].as_array().unwrap(), "injured_xi").is_some(),
                 "{blocked}"
             );
 
@@ -1210,10 +1180,52 @@ mod tests {
             // stops it, it is never the informational mail.
             let healthy = run(make_game(11), advance);
             assert!(
-                blocker_severities(&healthy).iter().all(|s| s != "info"),
+                healthy["blockers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .all(|blocker| blocker["severity"] != "info"),
                 "an informational blocker stopped time: {healthy}"
             );
         }
+    }
+
+    /// Given a skip in progress
+    /// When an intervening contract decision makes the next day's squad unsafe
+    /// Then the skip reports that blocker before advancing another day.
+    #[test]
+    fn skip_checks_a_contract_blocker_added_between_days() {
+        use ofm_core::state::Career;
+
+        let mut game = make_game(11);
+        game.players[10].stage_contract_end(Some("2025-08-01".into()));
+        let start = game.clock.current_date;
+        let start_date = start.format("%Y-%m-%d").to_string();
+        let state = StateManager::new();
+        state.set_game(game);
+        let career = Career::Active;
+        assert!(matches!(
+            super::skip_match_day_step(&state, career, &start_date, 0).unwrap(),
+            super::MatchDaySkipStep::Advanced
+        ));
+        crate::commands::contracts::set_contract_exit_intent_internal(&state, career, "p11", None)
+            .unwrap();
+        let super::MatchDaySkipStep::Terminal(result) =
+            super::skip_match_day_step(&state, career, &start_date, 1).unwrap()
+        else {
+            panic!("the skip should stop on the contract blocker");
+        };
+        assert_eq!(result["action"], "blocked");
+        assert_eq!(result["days_skipped"], 1);
+        assert!(blocker_by_id(
+            result["blockers"].as_array().unwrap(),
+            "planned_contract_exit_crisis",
+        )
+        .is_some());
+        assert_eq!(
+            state.get_game(|game| game.clock.current_date),
+            Some(start + chrono::Duration::days(1))
+        );
     }
 
     /// Given a healthy game whose only blocker is unread urgent mail, which is informational
@@ -1352,7 +1364,10 @@ mod tests {
         assert_eq!(state.get_game(|g| g.clock.current_date), Some(date));
     }
 
-    /// Given a clean game whose next match is thirty days away
+    /// Given a clean game whose next match is thirty days away, in a world whose dice bring a
+    ///       blocker inside that month (the day's training injury at the user's club, which empties
+    ///       a spot of his eleven: found over a few seeds, because which day it falls on is the
+    ///       dice's business, not this test's)
     /// When the MCP skip runs
     /// Then it stops after the first day that brings a real blocker, with that blocker listed,
     ///      having advanced exactly that many days: the screen's skip loop stops there too.
@@ -1362,35 +1377,44 @@ mod tests {
         use crate::application::time_blockers::stopping_blockers;
         use crate::mcp_server::tools_impl::time::skip_to_match_day_in;
         use mcp_results::time::SkipToMatchDay;
-        let mut game = make_game_with_matchday();
-        let start = game.clock.current_date;
-        let far = (start + chrono::Duration::days(30))
-            .format("%Y-%m-%d")
-            .to_string();
-        game.league.as_mut().unwrap().fixtures[0].date = far;
-        assert!(
-            stopping_blockers(&game).is_empty(),
-            "the game should start clean"
-        );
-        let state = StateManager::new();
-        state.set_game(game);
 
-        let outcome = skip_to_match_day_in(&state).expect("the skip answers");
+        let skip_in_world = |seed: u64| {
+            let mut game = make_game_with_matchday();
+            game.seed = seed;
+            let start = game.clock.current_date;
+            let far = (start + chrono::Duration::days(30))
+                .format("%Y-%m-%d")
+                .to_string();
+            game.league.as_mut().unwrap().fixtures[0].date = far;
+            assert!(
+                stopping_blockers(&game).is_empty(),
+                "the game should start clean"
+            );
+            let state = StateManager::new();
+            state.set_game(game);
+            let outcome = skip_to_match_day_in(&state).expect("the skip answers");
+            let moved = state.get_game(|g| g.clock.current_date - start).unwrap();
+            (outcome, moved)
+        };
+        let (outcome, moved) = (0..50)
+            .map(skip_in_world)
+            .find(|(outcome, _)| {
+                matches!(outcome, SkipToMatchDay::Blocked { days_advanced, .. } if (1..30).contains(days_advanced))
+            })
+            .expect("no seed of fifty brought a blocker inside the month");
 
         let SkipToMatchDay::Blocked {
             days_advanced,
             blockers,
         } = outcome
         else {
-            panic!("a blocker should have stopped the skip, got {outcome:?}");
+            panic!("a blocker should have stopped the skip");
         };
-        assert!((1..30).contains(&days_advanced), "{days_advanced}");
         assert!(!blockers.is_empty());
         assert!(
             blockers.iter().all(|b| b.severity != "info"),
             "{blockers:?}"
         );
-        let moved = state.get_game(|g| g.clock.current_date - start).unwrap();
         assert_eq!(moved.num_days(), i64::from(days_advanced));
     }
 
@@ -1422,7 +1446,6 @@ mod tests {
 
     /// A game whose user's club has a cup tie `cup_in_days` from today, in `game.competitions` only
     /// (the `game.league` mirror never holds a cup), and its next league match twenty days away.
-    #[cfg(feature = "mcp")]
     fn state_with_a_cup_tie_in(cup_in_days: i64) -> (StateManager, chrono::DateTime<chrono::Utc>) {
         let mut game = make_game_with_matchday();
         let start = game.clock.current_date;
@@ -1477,10 +1500,9 @@ mod tests {
         assert_eq!(clock_and_cup_tie(&state), (start, FixtureStatus::Scheduled));
     }
 
-    /// Given the game's date is the user's match day, and then a date with no match of his
-    /// When the skip's arrival is read
-    /// Then it reached the match day on the first and not on the second: a skip whose 60th day is
-    ///      its match day arrived on it (15076519 told the agent it had not reached a match)
+    /// Given a match day and a day without a match
+    /// When the skip recap checks arrival
+    /// Then only the match day counts as reaching the fixture.
     #[test]
     fn a_skip_ending_on_the_users_match_day_arrived_on_it_whichever_day_it_is() {
         let mut game = make_game_with_matchday();
@@ -1790,6 +1812,71 @@ mod tests {
                 .and_then(|params| params.get("players"))
                 .and_then(Value::as_str),
             Some("Player 10, Player 11")
+        );
+    }
+
+    /// Given a club with no saved eleven whose manager moved both central-midfield slots of its
+    ///       4-4-2 to defensive midfield, with an expiring natural centre midfielder and an expiring
+    ///       natural defensive midfielder (and one more of each, not expiring)
+    /// When the blockers are computed
+    /// Then the key-contract risk names the defensive midfielder the match selects, and not the
+    ///      centre midfielder it benches: it reads the eleven the match picks from the club's slots.
+    #[test]
+    fn the_contract_risk_reads_the_eleven_the_match_picks_from_the_slots_the_manager_moved() {
+        let mut game = make_game(11);
+        let slots = ofm_core::player_rating::formation_slots("4-4-2");
+        // The four competitors first, so the stable sort by rating keeps them at the front.
+        let mut roster = vec![
+            make_player(
+                "dm_exp",
+                "DM Expiring",
+                "team1",
+                Position::DefensiveMidfielder,
+            ),
+            make_player(
+                "cm_exp",
+                "CM Expiring",
+                "team1",
+                Position::CentralMidfielder,
+            ),
+            make_player("dm_b", "DM Other", "team1", Position::DefensiveMidfielder),
+            make_player("cm_b", "CM Other", "team1", Position::CentralMidfielder),
+        ];
+        for (index, slot) in slots.iter().enumerate() {
+            if index != 6 && index != 7 {
+                roster.push(make_player(
+                    &format!("n{index}"),
+                    &format!("Natural {index}"),
+                    "team1",
+                    slot.clone(),
+                ));
+            }
+        }
+        for player in &mut roster {
+            player.natural_position = player.position.clone();
+        }
+        for id in ["dm_exp", "cm_exp"] {
+            let player = roster.iter_mut().find(|player| player.id == id).unwrap();
+            player.stage_contract_end(Some("2025-08-01".to_string()));
+        }
+        game.players = roster;
+        let mut moved = slots;
+        moved[6] = Position::DefensiveMidfielder;
+        moved[7] = Position::DefensiveMidfielder;
+        let team = &mut game.teams[0];
+        team.formation = "4-4-2".to_string();
+        team.starting_xi_ids.clear();
+        team.slot_positions = moved;
+
+        let blockers = compute_blocking_actions(&game);
+
+        let risk =
+            blocker_by_id(&blockers, "key_contract_risk").expect("a selected player expires");
+        assert_eq!(
+            risk.get("text_params")
+                .and_then(|params| params.get("players"))
+                .and_then(Value::as_str),
+            Some("DM Expiring")
         );
     }
 
@@ -2495,6 +2582,114 @@ mod tests {
         );
     }
 
+    fn forward_waiting_on_bench_but_saved_at_left_back() -> (StateManager, String) {
+        let state = StateManager::new();
+        let forward = forward_swapped_into_left_back(&state);
+        let left_back = state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_bench
+                    .iter()
+                    .find(|p| p.position == engine::Position::Defender)
+                    .unwrap()
+                    .id
+                    .clone()
+            })
+            .unwrap();
+        state
+            .update_game(|game| {
+                game.teams[0].starting_xi_ids.resize(11, String::new());
+                game.teams[0].starting_xi_ids[1] = forward.clone();
+            })
+            .unwrap();
+        crate::application::live_match::apply_match_command(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::PreMatchSwap {
+                side: engine::Side::Home,
+                player_off_id: forward.clone(),
+                player_on_id: left_back,
+            },
+        )
+        .unwrap();
+        (state, forward)
+    }
+
+    /// Given a forward saved at left-back but on the waiting bench, when Poacher is saved,
+    /// then his natural position admits it and the saved and waiting roles both change.
+    #[test]
+    fn a_waiting_bench_players_natural_role_can_be_saved() {
+        let (state, forward) = forward_waiting_on_bench_but_saved_at_left_back();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            forward.clone(),
+            Some("Poacher".into()),
+        )
+        .unwrap();
+        assert_eq!(
+            state
+                .get_game(|game| game.teams[0].player_roles.get(&forward).cloned())
+                .unwrap(),
+            Some(domain::team::PlayerRole::Poacher)
+        );
+        assert_eq!(
+            state
+                .with_live_match(|session| session
+                    .snapshot()
+                    .home_bench
+                    .iter()
+                    .find(|p| p.id == forward)
+                    .unwrap()
+                    .role)
+                .unwrap(),
+            engine::PlayerRole::Poacher
+        );
+    }
+
+    /// Given a benched forward who is saved at left-back and plays Poacher, when AttackingFB is
+    /// saved, then it is refused and both the saved and waiting roles remain Poacher.
+    #[test]
+    fn a_waiting_bench_player_refuses_a_role_his_natural_position_rejects() {
+        let (state, forward) = forward_waiting_on_bench_but_saved_at_left_back();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            forward.clone(),
+            Some("Poacher".into()),
+        )
+        .unwrap();
+        let refused = crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            forward.clone(),
+            Some("AttackingFB".into()),
+        );
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.roleNotValidForPosition")
+        );
+        assert_eq!(
+            state
+                .get_game(|game| game.teams[0].player_roles.get(&forward).cloned())
+                .unwrap(),
+            Some(domain::team::PlayerRole::Poacher)
+        );
+        assert_eq!(
+            state
+                .with_live_match(|session| session
+                    .snapshot()
+                    .home_bench
+                    .iter()
+                    .find(|p| p.id == forward)
+                    .unwrap()
+                    .role)
+                .unwrap(),
+            engine::PlayerRole::Poacher
+        );
+    }
+
     /// Given the same swapped-in forward, in a match that belongs to another career than the
     /// game now open (the game was swapped for another while the match waited),
     /// When the user saves him as an Attacking Full-Back,
@@ -2612,6 +2807,423 @@ mod tests {
         );
     }
 
+    /// Given a saved role on a waiting bench player, when his contract is terminated and he is
+    /// swapped into a compatible slot, then the removed role is not restored in the session.
+    #[test]
+    fn a_terminated_players_saved_role_is_removed_from_the_waiting_match() {
+        let mut game = make_round_summary_game();
+        game.teams[0].starting_xi_ids = game
+            .players
+            .iter()
+            .filter(|p| p.team_id.as_deref() == Some("team1"))
+            .map(|p| p.id.clone())
+            .collect();
+        for (id, position) in [
+            ("spare-gk", Position::Goalkeeper),
+            ("spare-def", Position::Defender),
+            ("spare-def2", Position::Defender),
+            ("spare-mid", Position::Midfielder),
+            ("spare-mid2", Position::Midfielder),
+            ("spare-fwd", Position::Forward),
+        ] {
+            game.players.push(make_player(id, id, "team1", position));
+        }
+        let target = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "spare-def")
+            .unwrap();
+        target.stage_contract_end(Some("2027-06-15".into()));
+        target.stage_wage(1000);
+        game.teams[0]
+            .player_roles
+            .insert("spare-def".into(), domain::team::PlayerRole::AttackingFB);
+        let state = StateManager::new();
+        state.set_game(game);
+        advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "live").unwrap();
+        let bench_role = state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_bench
+                    .iter()
+                    .find(|p| p.id == "spare-def")
+                    .unwrap()
+                    .role
+            })
+            .unwrap();
+        assert_eq!(bench_role, engine::PlayerRole::AttackingFB);
+        crate::commands::contracts::terminate_contract_now_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "spare-def",
+        )
+        .unwrap();
+        assert!(!state
+            .get_game(|game| game.teams[0].player_roles.contains_key("spare-def"))
+            .unwrap());
+        assert_eq!(
+            waiting_bench_role(&state, "spare-def", engine::Side::Home),
+            engine::PlayerRole::Standard
+        );
+        swap_into_left_back(&state, "spare-def");
+        assert_eq!(
+            role_in_the_waiting_match(&state, "spare-def"),
+            engine::PlayerRole::Standard
+        );
+    }
+
+    fn waiting_match_with_transfer_targets() -> StateManager {
+        let mut game = make_round_summary_game();
+        for team_id in ["team1", "team2"] {
+            let team = game.teams.iter_mut().find(|t| t.id == team_id).unwrap();
+            team.starting_xi_ids = game
+                .players
+                .iter()
+                .filter(|p| p.team_id.as_deref() == Some(team_id))
+                .map(|p| p.id.clone())
+                .collect();
+            team.finance = 20_000_000;
+            team.transfer_budget = 20_000_000;
+            team.reputation = if team_id == "team1" { 700 } else { 350 };
+            for (suffix, position) in [
+                ("gk", Position::Goalkeeper),
+                ("def", Position::Defender),
+                ("def2", Position::Defender),
+                ("mid", Position::Midfielder),
+                ("mid2", Position::Midfielder),
+                ("fwd", Position::Forward),
+            ] {
+                let id = format!("spare-{team_id}-{suffix}");
+                let mut player = make_player(&id, &id, team_id, position);
+                player.stage_contract_end(Some("2028-06-30".into()));
+                player.stage_wage(1_000);
+                player.market_value = 1_000_000;
+                player.morale = 35;
+                player.stats.appearances = 1;
+                if suffix == "def" {
+                    team.player_roles
+                        .insert(id.clone(), domain::team::PlayerRole::AttackingFB);
+                    if team_id == "team1" {
+                        player.transfer_offers.push(domain::player::TransferOffer {
+                            id: "offer-1".into(),
+                            from_team_id: "team2".into(),
+                            fee: 1_050_000,
+                            wage_offered: 0,
+                            last_manager_fee: None,
+                            negotiation_round: 1,
+                            suggested_counter_fee: None,
+                            status: domain::player::TransferOfferStatus::Pending,
+                            date: "2025-06-15".into(),
+                            registration_date: None,
+                            closed_on: None,
+                            registration_failure_reason: None,
+                        });
+                    }
+                }
+                game.players.push(player);
+            }
+        }
+        let state = StateManager::new();
+        state.set_game(game);
+        advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "live").unwrap();
+        state
+            .update_game(|game| {
+                game.season_context.transfer_window.status =
+                    domain::season::TransferWindowStatus::Open
+            })
+            .unwrap();
+        state
+    }
+
+    fn waiting_bench_role(
+        state: &StateManager,
+        player_id: &str,
+        side: engine::Side,
+    ) -> engine::PlayerRole {
+        state
+            .with_live_match(|session| {
+                let snapshot = session.snapshot();
+                let bench = if side == engine::Side::Home {
+                    snapshot.home_bench
+                } else {
+                    snapshot.away_bench
+                };
+                bench
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .unwrap()
+                    .role
+            })
+            .unwrap()
+    }
+
+    /// Given an opponent's saved bench role, when the player is bought immediately, then both copies are cleared.
+    #[test]
+    fn purchasing_an_opponents_bench_player_clears_his_waiting_role() {
+        let state = waiting_match_with_transfer_targets();
+        let id = "spare-team2-def";
+        assert_eq!(
+            waiting_bench_role(&state, id, engine::Side::Away),
+            engine::PlayerRole::AttackingFB
+        );
+        crate::application::live_session::ROLE_INITIAL_SNAPSHOTS.with(|count| count.set(0));
+        crate::application::live_session::ROLE_HANDOFF_PROJECTIONS.with(|count| count.set(0));
+        let result = crate::commands::transfers::make_transfer_bid_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            id,
+            1_050_000,
+        )
+        .unwrap();
+        crate::application::live_session::ROLE_INITIAL_SNAPSHOTS
+            .with(|count| assert_eq!(count.get(), 1));
+        crate::application::live_session::ROLE_HANDOFF_PROJECTIONS
+            .with(|count| assert_eq!(count.get(), 1));
+        assert_eq!(
+            result.decision,
+            ofm_core::transfers::TransferNegotiationDecision::Accepted
+        );
+        assert!(!result.game.teams[1].player_roles.contains_key(id));
+        assert_eq!(
+            waiting_bench_role(&state, id, engine::Side::Away),
+            engine::PlayerRole::Standard
+        );
+    }
+
+    /// Given the user's saved bench role, when his sale is accepted, then both copies are cleared.
+    #[test]
+    fn selling_a_user_bench_player_clears_his_waiting_role() {
+        let state = waiting_match_with_transfer_targets();
+        let id = "spare-team1-def";
+        assert_eq!(
+            waiting_bench_role(&state, id, engine::Side::Home),
+            engine::PlayerRole::AttackingFB
+        );
+        let game = crate::commands::transfers::respond_to_offer_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            id,
+            "offer-1",
+            true,
+        )
+        .unwrap();
+        assert!(!game.teams[0].player_roles.contains_key(id));
+        assert_eq!(
+            waiting_bench_role(&state, id, engine::Side::Home),
+            engine::PlayerRole::Standard
+        );
+    }
+
+    /// Given a session-only role, when another player is sold, then the session choice survives.
+    #[test]
+    fn selling_a_bench_player_preserves_an_unrelated_session_choice() {
+        let state = waiting_match_with_transfer_targets();
+        let id = state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .last()
+                    .unwrap()
+                    .id
+                    .clone()
+            })
+            .unwrap();
+        crate::application::live_match::apply_match_command(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::ChangePlayerRole {
+                side: engine::Side::Home,
+                player_id: id.clone(),
+                role: engine::PlayerRole::Poacher,
+            },
+        )
+        .unwrap();
+        crate::commands::transfers::respond_to_offer_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "spare-team1-def",
+            "offer-1",
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            role_in_the_waiting_match(&state, &id),
+            engine::PlayerRole::Poacher
+        );
+    }
+
+    /// Given a session-only role on a bench player, when his contract ends, then the waiting
+    /// session drops the role immediately and does not restore it on a later swap.
+    #[test]
+    fn terminating_a_player_clears_his_session_only_role() {
+        let state = waiting_match_with_transfer_targets();
+        let target = "spare-team1-def2";
+        let left_back = state
+            .with_live_match(|session| session.snapshot().home_team.players[1].id.clone())
+            .unwrap();
+        swap_into_left_back(&state, target);
+        crate::application::live_match::apply_match_command(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::ChangePlayerRole {
+                side: engine::Side::Home,
+                player_id: target.into(),
+                role: engine::PlayerRole::AttackingFB,
+            },
+        )
+        .unwrap();
+        swap_into_left_back(&state, &left_back);
+        assert_eq!(
+            waiting_bench_role(&state, target, engine::Side::Home),
+            engine::PlayerRole::AttackingFB
+        );
+        assert!(!state
+            .get_game(|game| game.teams[0].player_roles.contains_key(target))
+            .unwrap());
+        crate::commands::contracts::terminate_contract_now_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            target,
+        )
+        .unwrap();
+        assert_eq!(
+            waiting_bench_role(&state, target, engine::Side::Home),
+            engine::PlayerRole::Standard
+        );
+        swap_into_left_back(&state, target);
+        assert_eq!(
+            role_in_the_waiting_match(&state, target),
+            engine::PlayerRole::Standard
+        );
+    }
+
+    /// Given a saved tactic with a Standard role, when a session-only role is chosen and the
+    /// tactic is applied, then the tactic restores Standard for that player.
+    #[test]
+    fn a_saved_tactics_standard_role_replaces_a_session_only_choice() {
+        let state = waiting_match_with_transfer_targets();
+        let target = state
+            .with_live_match(|session| session.snapshot().home_team.players[1].id.clone())
+            .unwrap();
+        let tactic = domain::custom_tactic::CustomTactic {
+            id: "standard".into(),
+            name: "Standard".into(),
+            description: String::new(),
+            formation: "4-4-2".into(),
+            play_style: "Balanced".into(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &tactic,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::application::live_match::apply_match_command(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::ChangePlayerRole {
+                side: engine::Side::Home,
+                player_id: target.clone(),
+                role: engine::PlayerRole::AttackingFB,
+            },
+        )
+        .unwrap();
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "standard",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        assert_eq!(
+            role_in_the_waiting_match(&state, &target),
+            engine::PlayerRole::Standard
+        );
+        swap_into_left_back(&state, "spare-team1-def2");
+        swap_into_left_back(&state, &target);
+        assert_eq!(
+            role_in_the_waiting_match(&state, &target),
+            engine::PlayerRole::Standard
+        );
+    }
+
+    fn save_standard_tactic_with_session_role() -> (StateManager, String) {
+        let state = waiting_match_with_transfer_targets();
+        let target = state
+            .with_live_match(|session| session.snapshot().home_team.players[1].id.clone())
+            .unwrap();
+        let tactic = domain::custom_tactic::CustomTactic {
+            id: "standard".into(),
+            name: "Standard".into(),
+            description: String::new(),
+            formation: "4-4-2".into(),
+            play_style: "Balanced".into(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &tactic,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::application::live_match::apply_match_command(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::ChangePlayerRole {
+                side: engine::Side::Home,
+                player_id: target.clone(),
+                role: engine::PlayerRole::AttackingFB,
+            },
+        )
+        .unwrap();
+        (state, target)
+    }
+
+    /// Given a Standard saved tactic and a session role, when its id has spaces, then the
+    /// hand-off finds the same tactic that the save applies.
+    #[test]
+    fn a_tactic_id_with_spaces_still_hands_off_its_standard_role() {
+        let (state, target) = save_standard_tactic_with_session_role();
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            " standard ",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        assert_eq!(
+            role_in_the_waiting_match(&state, &target),
+            engine::PlayerRole::Standard
+        );
+    }
+
+    /// Given a tactic with an invalid duplicate lineup, when it is applied, then a session role
+    /// on the unchanged lineup is not overwritten by the rejected saved slots.
+    #[test]
+    fn a_rejected_saved_lineup_does_not_overwrite_a_session_role() {
+        let (state, target) = save_standard_tactic_with_session_role();
+        state
+            .update_game(|game| {
+                let slots = &mut game.custom_tactics[0].contents.as_mut().unwrap().slots;
+                slots[2].player_id = slots[1].player_id.clone();
+            })
+            .unwrap();
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "standard",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        assert_eq!(
+            role_in_the_waiting_match(&state, &target),
+            engine::PlayerRole::AttackingFB
+        );
+    }
+
     /// The eleven the waiting match starts, which is a valid eleven to save.
     fn current_eleven(state: &StateManager) -> Vec<String> {
         state
@@ -2663,6 +3275,7 @@ mod tests {
                 ofm_core::state::Career::Active,
                 "4-4-2",
                 "Balanced",
+                false,
             )
             .expect("the preset is applied");
         });
@@ -2863,6 +3476,7 @@ mod tests {
                     ofm_core::state::Career::Active,
                     "3-5-2",
                     "Defensive",
+                    false,
                 )
                 .expect("the preset is applied");
             },

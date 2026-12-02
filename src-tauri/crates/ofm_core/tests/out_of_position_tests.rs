@@ -562,3 +562,141 @@ fn a_shape_the_game_cannot_lay_out_is_refused_and_changes_nothing() {
     assert_eq!(session.match_state.team(Side::Home).formation, "4-4-2");
     assert_eq!(familiarity_of(&session, "alpha_lm"), before);
 }
+
+/// The user's match at kick-off, with alpha built from `alpha` and its centre-midfield slot
+/// (index 6) moved, or not, to defensive midfield.
+fn at_kick_off_with_the_slot_moved(alpha: Vec<Player>, moved: bool) -> LiveMatchSession {
+    let mut game = game(1, alpha);
+    if moved {
+        let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+        slots[6] = Position::DefensiveMidfielder;
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "alpha")
+            .expect("alpha is in the game")
+            .slot_positions = slots;
+    }
+    live_match_manager::create_live_match(&game, 0, MatchMode::Live, false)
+        .expect("the fixture starts")
+}
+
+/// Given alpha's natural 4-4-2 with the manager having moved the first central-midfield slot to
+/// defensive midfield, and a natural defensive midfielder on the bench,
+/// When the manager swaps him in for the central midfielder before kick-off,
+/// Then he plays midfield at his own position's factor, 1.0: the slot he took is a defensive
+/// midfield slot, not a central one.
+#[test]
+fn a_bench_player_swapped_into_a_slot_the_manager_moved_plays_at_that_positions_factor() {
+    let mut alpha = natural_side("alpha");
+    alpha.push(player("alpha", "dm", Position::DefensiveMidfielder));
+    let mut session = at_kick_off_with_the_slot_moved(alpha, true);
+
+    swap(&mut session, "alpha_cm1", "alpha_dm").expect("the swap is valid");
+
+    assert_eq!(session.snapshot().home_team.players[6].id, "alpha_dm");
+    let midfield = familiarity_of(&session, "alpha_dm")[MID];
+    assert!(
+        (midfield - 1.0).abs() < 1e-12,
+        "a defensive midfielder at a moved defensive-midfield slot plays midfield at {midfield}"
+    );
+}
+
+/// Given the user's match waiting at kick-off, built with no slot moved, and the manager moving a
+///       central-midfield slot to defensive midfield in the saved team afterwards
+/// When the waiting match follows the saved slots
+/// Then the central midfielder in that slot plays it at the "can play" factor: the match reads the
+///      moved slot, as one built after the move does.
+#[test]
+fn a_slot_moved_while_the_match_waits_reaches_the_match() {
+    let mut game = game(1, natural_side("alpha"));
+    let mut session = live_match_manager::create_live_match(&game, 0, MatchMode::Live, false)
+        .expect("the fixture starts");
+    assert!((familiarity_of(&session, "alpha_cm1")[MID] - 1.0).abs() < 1e-12);
+
+    let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+    slots[6] = Position::DefensiveMidfielder;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "alpha")
+        .expect("alpha is in the game")
+        .slot_positions = slots;
+    session
+        .follow_saved_slots_before_kick_off(&game)
+        .expect("the match follows");
+
+    let midfield = familiarity_of(&session, "alpha_cm1")[MID];
+    assert!(
+        (midfield - CAN_PLAY).abs() < 1e-12,
+        "a central midfielder at the moved slot plays midfield at {midfield}"
+    );
+}
+
+/// Given the AI-run club bravo holding slots a previous manager moved (a central-midfield slot to
+///       defensive midfield)
+/// When the match is built
+/// Then bravo lines up in the formation's own slots: its midfielder at slot 6 stands at home, as for
+///      any club the user does not manage.
+#[test]
+fn an_ai_run_clubs_stored_moves_are_not_played_in_the_match() {
+    let mut game = game(1, natural_side("alpha"));
+    let mut slots = ofm_core::player_rating::formation_slots("4-4-2");
+    slots[6] = Position::DefensiveMidfielder;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "bravo")
+        .expect("bravo is in the game")
+        .slot_positions = slots;
+
+    let session = live_match_manager::create_live_match(&game, 0, MatchMode::Live, false)
+        .expect("the fixture starts");
+
+    let at_slot_six = &session.snapshot().away_team.players[6];
+    assert!(
+        (at_slot_six.line_familiarity[MID] - 1.0).abs() < 1e-12,
+        "bravo's midfielder at slot 6 plays midfield at {}",
+        at_slot_six.line_familiarity[MID]
+    );
+}
+
+/// Given alpha's 4-4-2 at kick-off with the manager having moved a central-midfield slot to
+/// defensive midfield, and a natural defensive midfielder on the bench,
+/// When the manager changes the shape to a 4-3-3 and back to the 4-4-2 before kick-off, and then
+///      swaps the midfielder in that slot for the defensive midfielder,
+/// Then the moved slot is gone: a change of shape clears the moves (as the club's own
+///      `change_formation` does), so he plays the formation's own central-midfield slot at the
+///      "can play" factor and not the moved slot at 1.0.
+#[test]
+fn a_change_of_shape_before_kick_off_drops_the_slots_the_manager_moved() {
+    let mut alpha = natural_side("alpha");
+    alpha.push(player("alpha", "dm", Position::DefensiveMidfielder));
+    let mut session = at_kick_off_with_the_slot_moved(alpha, true);
+
+    change_shape(&mut session, "4-3-3").expect("the shape is valid");
+    change_shape(&mut session, "4-4-2").expect("the shape is valid");
+    let at_slot_six = session.snapshot().home_team.players[6].id.clone();
+    swap(&mut session, &at_slot_six, "alpha_dm").expect("the swap is valid");
+
+    let midfield = familiarity_of(&session, "alpha_dm")[MID];
+    assert!(
+        (midfield - CAN_PLAY).abs() < 1e-12,
+        "back in a 4-4-2 the slot is central midfield again, and he plays it at {midfield}"
+    );
+}
+
+/// The same swap with no slot moved: the slot is the formation's central midfield, a position a
+/// defensive midfielder can play (1 - 0.10 / 3), so the moved slot above is what made the
+/// difference.
+#[test]
+fn the_same_swap_into_a_central_midfield_slot_plays_at_a_can_play_factor() {
+    let mut alpha = natural_side("alpha");
+    alpha.push(player("alpha", "dm", Position::DefensiveMidfielder));
+    let mut session = at_kick_off_with_the_slot_moved(alpha, false);
+
+    swap(&mut session, "alpha_cm1", "alpha_dm").expect("the swap is valid");
+
+    let midfield = familiarity_of(&session, "alpha_dm")[MID];
+    assert!(
+        (midfield - CAN_PLAY).abs() < 1e-12,
+        "a defensive midfielder at central midfield plays midfield at {midfield}"
+    );
+}

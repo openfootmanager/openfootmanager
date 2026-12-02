@@ -43,8 +43,13 @@ const SEED: u64 = 11;
 
 /// A career on a compact generated world, at the start of its first season.
 fn career() -> (Game, StatsState) {
+    career_with_seed(SEED)
+}
+
+/// The same career on the compact world `seed` generates.
+fn career_with_seed(seed: u64) -> (Game, StatsState) {
     let world = generate_world_data_seeded_with(
-        SEED,
+        seed,
         &WorldGenConfig::compact(),
         &DefinitionSources::embedded_only(),
     );
@@ -69,7 +74,7 @@ fn career() -> (Game, StatsState) {
         world.staff,
         vec![],
     );
-    game.seed = SEED;
+    game.seed = seed;
     game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
     repair_opening_youth_academies(&mut game);
     let stats = begin_career(
@@ -256,7 +261,7 @@ struct LoadRepairs {
 /// - the cash journal: `backfill_opening_balances` gives every club the opening balance post a
 ///   journal that was never posted to does not have yet (the live game writes it with a club's
 ///   first post);
-/// - stranded fixtures, as in [`LoadRepairs`] (the remaining #1321 known bug). The calendar
+/// - stranded fixtures, as in [`LoadRepairs`]. The calendar
 ///   repair is measured on a separate clone: the actual round trip must detect any load-time move.
 fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
     let mut settled = game.clone();
@@ -418,6 +423,80 @@ fn a_career_after_a_free_agent_signing_loads_back_unchanged() {
     assert_nothing_lost(&game, &stats, "after a free-agent signing");
 }
 
+/// Given a career saved after one rollover, then rolled over again and saved to the same career,
+/// When it is loaded by a fresh reader,
+/// Then the season preview is the latest season's, not the article stored under the same id.
+#[test]
+fn a_season_preview_replaced_under_the_same_id_loads_back_current() {
+    let (mut game, mut stats) = career();
+    let saves = tempfile::tempdir().unwrap();
+    let mut writer = SaveManager::init(saves.path()).unwrap();
+
+    play_a_season(&mut game, &mut stats, 1);
+    let first_preview = game
+        .news
+        .iter()
+        .find(|article| article.id == "season_preview")
+        .cloned()
+        .expect("the first rollover wrote a season preview");
+    let save_id = writer
+        .create_save_with_stats(&game, &stats, "Two seasons")
+        .unwrap();
+
+    play_a_season(&mut game, &mut stats, 2);
+    let second_preview = game
+        .news
+        .iter()
+        .find(|article| article.id == "season_preview")
+        .cloned()
+        .expect("the second rollover wrote a season preview");
+    assert_ne!(
+        second_preview.date, first_preview.date,
+        "the two seasons have different previews"
+    );
+    writer
+        .save_game_with_stats(&game, &stats, &save_id)
+        .unwrap();
+
+    let mut reader = SaveManager::init(saves.path()).unwrap();
+    let loaded = reader
+        .load_game(&save_id)
+        .unwrap_or_else(|error| panic!("the save did not load back: {error}"));
+    let loaded_preview = loaded
+        .news
+        .iter()
+        .find(|article| article.id == "season_preview")
+        .expect("the preview loaded");
+    assert_eq!(loaded_preview.date, second_preview.date);
+    assert_eq!(loaded_preview.headline, second_preview.headline);
+    assert_eq!(loaded_preview.body, second_preview.body);
+    assert_eq!(loaded_preview.i18n_params, second_preview.i18n_params);
+}
+
+/// The harness's loop for one season: a day at a time until the season is complete, then the
+/// rollover.
+fn play_a_season(game: &mut Game, stats: &mut StatsState, season: usize) {
+    for _ in 0..600 {
+        if is_season_complete(game) {
+            break;
+        }
+        // A user reads their mail and answers it; the inbox archive takes the read,
+        // answered mail that is old enough.
+        for message in &mut game.messages {
+            message.read = true;
+            for action in &mut message.actions {
+                action.resolved = true;
+            }
+        }
+        turn::process_day_with_capture(game, &mut |day_stats| stats.append(day_stats));
+    }
+    assert!(
+        is_season_complete(game),
+        "season {season} finished in 600 days"
+    );
+    advance_to_next_season(game).expect("the season rolls over");
+}
+
 /// A career played through one whole season and its rollover, with what the season did: the stats
 /// it recorded, the differences a save and load makes, and the players the world began with. Built
 /// once for every test that reads it (a season of the generated world is the cost of this file).
@@ -441,27 +520,7 @@ fn rolled_over() -> &'static RolledOver {
         // rollover. Two seasons, because a season of the compact world is about four months and
         // the inbox archive takes only mail more than 180 days old.
         for season in 1..=2 {
-            for _ in 0..600 {
-                if is_season_complete(&game) {
-                    break;
-                }
-                // A user reads their mail and answers it; the inbox archive takes the read,
-                // answered mail that is old enough.
-                for message in &mut game.messages {
-                    message.read = true;
-                    for action in &mut message.actions {
-                        action.resolved = true;
-                    }
-                }
-                turn::process_day_with_capture(&mut game, &mut |day_stats| {
-                    stats.append(day_stats)
-                });
-            }
-            assert!(
-                is_season_complete(&game),
-                "season {season} finished in 600 days"
-            );
-            advance_to_next_season(&mut game).expect("the season rolls over");
+            play_a_season(&mut game, &mut stats, season);
         }
         assert!(
             game.last_season_rollover_on.is_some(),
@@ -549,6 +608,40 @@ fn a_new_career_has_no_calendar_repairs() {
     );
 }
 
+/// Given careers on three other compact worlds (seeds 3, 7 and 10), at their start and after two
+///       rollovers,
+/// When the load-time calendar repair is measured on each,
+/// Then it neither moves, drops nor plays out a fixture, at any of the three moments: the 0 of
+///      the seed above is not the luck of one world (#1265; measured on twelve worlds, compact seeds
+///      1 to 10 and the shipped 440-club world, all 36 moments 0).
+#[test]
+fn careers_on_other_seeds_have_no_calendar_repairs() {
+    for seed in [3, 7, 10] {
+        let (mut game, mut stats) = career_with_seed(seed);
+        let start = settled_as_a_load_settles_it(&game).1;
+        play_a_season(&mut game, &mut stats, 1);
+        let after_one = settled_as_a_load_settles_it(&game).1;
+        play_a_season(&mut game, &mut stats, 2);
+        let after_two = settled_as_a_load_settles_it(&game).1;
+
+        for (moment, repairs) in [
+            ("at career start", start),
+            ("after one season", after_one),
+            ("after two seasons", after_two),
+        ] {
+            assert_eq!(
+                (
+                    repairs.calendar_moved,
+                    repairs.calendar_dropped,
+                    repairs.stranded
+                ),
+                (0, 0, 0),
+                "#1265: seed {seed} {moment}: (moved, dropped, stranded)"
+            );
+        }
+    }
+}
+
 /// Given a career played through two rollovers, when the load-time calendar repair is measured,
 /// then it neither moves nor drops fixtures.
 #[test]
@@ -558,8 +651,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let rolled = rolled_over();
     let game = &rolled.calendar_game;
     let today = game.clock.current_date.date_naive();
-    let blackout =
-        ofm_core::national_team::international_blackout_around(&game.competitions, today);
+    let blackout = ofm_core::national_team::international_blackout_around(game, today);
     let mut checked = 0;
     for fixture in game.competitions.iter().flat_map(|c| &c.fixtures) {
         if fixture.status != FixtureStatus::Scheduled
@@ -607,18 +699,16 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     );
 }
 
-/// KNOWN BUG #1321 (stranded fixtures). "No fixture stays Scheduled in the past" is an
-/// invariant the load enforces (`repair_stranded_fixtures`), but the live game does not keep it: after
-/// two seasons national-team fixtures are still Scheduled with a date behind the clock, and a reload
-/// plays them out (status Completed, a result, an advancing team). The counts are measured; delete
-/// this test with the fix.
+/// Given a career played through two seasons,
+/// When the load repair checks for fixtures scheduled before the current date,
+/// Then it finds none to play out.
 #[test]
-fn known_bug_the_live_game_leaves_fixtures_scheduled_in_the_past() {
+fn the_live_game_leaves_no_fixtures_scheduled_in_the_past() {
     let stranded = rolled_over().repairs.stranded;
 
-    assert!(
-        stranded > 0,
-        "#1321: a reload played out {stranded} fixtures left scheduled in the past"
+    assert_eq!(
+        stranded, 0,
+        "a reload played out fixtures left scheduled in the past"
     );
 }
 

@@ -616,7 +616,7 @@ describe("ScoutingTab", () => {
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("preview_transfer_bid_financial_impact", {
         playerId: "player-1",
-        fee: 300000,
+        fee: 350000,
       });
     });
 
@@ -630,7 +630,7 @@ describe("ScoutingTab", () => {
       expect(invokeMock).toHaveBeenCalledWith("make_transfer_bid", {
         careerToken: 0,
         playerId: "player-1",
-        fee: 300000,
+        fee: 350000,
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });

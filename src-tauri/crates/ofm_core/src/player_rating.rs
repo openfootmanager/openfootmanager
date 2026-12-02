@@ -25,7 +25,144 @@ pub fn formation_slots(formation: &str) -> Vec<Position> {
 /// encode the deployed slot.
 pub fn deployed_position(team: &domain::team::Team, player_id: &str) -> Option<Position> {
     let slot_index = team.starting_xi_ids.iter().position(|id| id == player_id)?;
-    formation_slots(&team.formation).get(slot_index).cloned()
+    team_slots(team).get(slot_index).cloned()
+}
+
+/// The slots `team` fields, in the order `formation_slots` lists them: its formation's, each with
+/// the position the manager moved it to where they did (`Team::slot_positions`, a centre
+/// midfielder asked to play as a defensive midfielder).
+///
+/// An override is taken only as a whole and only within a line: a list that is not one per slot of
+/// the formation (a save from before the formation changed, or no override at all) gives the
+/// formation's own slots, and one slot that names another line's position keeps its own. A slot
+/// never leaves its line, so the match engine, which knows lines and not slots, plays the side as it
+/// always has; what moves is the slot's position-specific rating, familiarity and roles.
+pub fn team_slots(team: &domain::team::Team) -> Vec<Position> {
+    slots_with_overrides(formation_slots(&team.formation), &team.slot_positions)
+}
+
+/// The positions of `slot`'s line, in the game's own order: what a manager may move that slot to (a
+/// slot never leaves its line). The one definition of the line rule for a screen to be offered.
+pub(crate) fn positions_of_line(slot: &Position) -> Vec<Position> {
+    Position::ALL
+        .iter()
+        .filter(|position| {
+            position.to_group_position() == slot.to_group_position()
+                && !is_legacy_outfield_bucket(position)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The three outfield buckets an unmigrated player may still hold as his position (defender,
+/// midfielder, forward). Not `Position::is_legacy_bucket`, which includes the goalkeeper on purpose
+/// (a player's position defaults to it): a slot can be the goalkeeper's, never a bucket.
+fn is_legacy_outfield_bucket(position: &Position) -> bool {
+    matches!(
+        position,
+        Position::Defender | Position::Midfielder | Position::Forward
+    )
+}
+
+/// The error for a slot index the team's formation has no slot for.
+pub const SLOT_OUT_OF_RANGE_ERROR: &str = "be.error.slotOutOfRange";
+/// The error for a position in another line than the slot's own.
+pub const SLOT_POSITION_OTHER_LINE_ERROR: &str = "be.error.slotPositionOtherLine";
+/// The error for a word that names no position a slot can take (not a position, or one of the
+/// legacy buckets: defender, midfielder, forward).
+pub const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
+
+/// Drops from every club's stored moves the ones no slot can play (a legacy bucket where a granular
+/// position belongs), at load. Returns whether anything changed.
+pub fn drop_unplayable_slot_moves(teams: &mut [domain::team::Team]) -> bool {
+    let mut changed = false;
+    for team in teams {
+        let playable = normalized_slot_positions(&team.formation, &team.slot_positions);
+        if playable != team.slot_positions {
+            team.slot_positions = playable;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Moves slot `slot_index` of `team`'s formation to `position`, within its line: the one rule for a
+/// manager moving a slot (a centre midfielder asked to play as a defensive midfielder), whoever asks.
+///
+/// The slot must exist in the formation and `position` must be one of its own line, else nothing is
+/// stored and the error is a translation key. The list stored is the whole one, one position per slot;
+/// it is empty again when no slot differs from the formation's own. The roles a moved slot no longer
+/// admits are the caller's to reconcile.
+pub fn set_slot_position(
+    team: &mut domain::team::Team,
+    slot_index: usize,
+    position: Position,
+) -> Result<(), String> {
+    let own = formation_slots(&team.formation);
+    let Some(own_slot) = own.get(slot_index) else {
+        return Err(SLOT_OUT_OF_RANGE_ERROR.to_string());
+    };
+    if is_legacy_outfield_bucket(&position) {
+        return Err(SLOT_POSITION_UNKNOWN_ERROR.to_string());
+    }
+    if own_slot.to_group_position() != position.to_group_position() {
+        return Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string());
+    }
+    let mut slots = team_slots(team);
+    slots[slot_index] = position;
+    team.slot_positions = moved_slots_of(&team.formation, slots);
+    Ok(())
+}
+
+/// The slots of `formation` with the moves in `moves` (a saved tactic's list): the formation's own
+/// where the list is not one per slot, and a stray slot keeps its own, as for a team's.
+pub(crate) fn slots_with_moves(formation: &str, moves: &[Position]) -> Vec<Position> {
+    slots_with_overrides(formation_slots(formation), moves)
+}
+
+/// What a team stores for `formation` played with `moves`: the slots it fields when any is moved,
+/// else an empty list (no slot is moved). A list that is not one per slot, or whose every entry is
+/// the formation's own, is none.
+pub(crate) fn normalized_slot_positions(formation: &str, moves: &[Position]) -> Vec<Position> {
+    moved_slots_of(formation, slots_with_moves(formation, moves))
+}
+
+fn moved_slots_of(formation: &str, slots: Vec<Position>) -> Vec<Position> {
+    if slots == formation_slots(formation) {
+        Vec::new()
+    } else {
+        slots
+    }
+}
+
+/// The slots of `formation` as `team` fields them when it plays that formation, else as the
+/// formation lists them (a club with no overrides, or one playing another shape than its own).
+pub fn team_slots_for(team: Option<&domain::team::Team>, formation: &str) -> Vec<Position> {
+    match team {
+        Some(team) if team.formation == formation => team_slots(team),
+        _ => formation_slots(formation),
+    }
+}
+
+fn slots_with_overrides(slots: Vec<Position>, overrides: &[Position]) -> Vec<Position> {
+    if overrides.len() != slots.len() {
+        return slots;
+    }
+    slots
+        .into_iter()
+        .zip(overrides)
+        .map(|(own, moved)| {
+            // A move stays within the slot's line and is a granular position: a stored legacy
+            // bucket is not played.
+            if own.to_group_position() == moved.to_group_position()
+                && !is_legacy_outfield_bucket(moved)
+            {
+                moved.clone()
+            } else {
+                own
+            }
+        })
+        .collect()
 }
 
 /// Refresh a player's derived fields: `ovr`, `potential`, and `traits`.
@@ -482,108 +619,154 @@ fn footedness_penalty(player: &Player, slot_position: &Position) -> f64 {
     }
 }
 
-fn weighted_score(attrs: &PlayerAttributes, position: &Position) -> f64 {
+// How much of a position's rating each attribute is worth, in percent: the one table the rating
+// (`weighted_score`) is read from and the profile shows (`position_weights`). Each adds up to 100.
+const GOALKEEPER: [(AttributeKey, u8); 7] = [
+    (AttributeKey::Handling, 28),
+    (AttributeKey::Reflexes, 28),
+    (AttributeKey::Aerial, 14),
+    (AttributeKey::Positioning, 10),
+    (AttributeKey::Decisions, 10),
+    (AttributeKey::Composure, 5),
+    (AttributeKey::Strength, 5),
+];
+
+const FULL_BACK: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Pace, 18),
+    (AttributeKey::Stamina, 16),
+    (AttributeKey::Tackling, 17),
+    (AttributeKey::Defending, 16),
+    (AttributeKey::Positioning, 12),
+    (AttributeKey::Passing, 10),
+    (AttributeKey::Dribbling, 6),
+    (AttributeKey::Decisions, 5),
+];
+
+const CENTRE_BACK: [(AttributeKey, u8); 7] = [
+    (AttributeKey::Defending, 24),
+    (AttributeKey::Tackling, 18),
+    (AttributeKey::Positioning, 18),
+    (AttributeKey::Strength, 14),
+    (AttributeKey::Aerial, 12),
+    (AttributeKey::Decisions, 8),
+    (AttributeKey::Composure, 6),
+];
+
+const WING_BACK: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Pace, 18),
+    (AttributeKey::Stamina, 18),
+    (AttributeKey::Tackling, 14),
+    (AttributeKey::Defending, 12),
+    (AttributeKey::Passing, 13),
+    (AttributeKey::Dribbling, 11),
+    (AttributeKey::Vision, 7),
+    (AttributeKey::Decisions, 7),
+];
+
+const DEFENSIVE_MIDFIELD: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Tackling, 18),
+    (AttributeKey::Positioning, 18),
+    (AttributeKey::Decisions, 16),
+    (AttributeKey::Passing, 14),
+    (AttributeKey::Defending, 12),
+    (AttributeKey::Stamina, 10),
+    (AttributeKey::Vision, 7),
+    (AttributeKey::Strength, 5),
+];
+
+const CENTRAL_MIDFIELD: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Passing, 20),
+    (AttributeKey::Vision, 16),
+    (AttributeKey::Decisions, 16),
+    (AttributeKey::Stamina, 12),
+    (AttributeKey::Dribbling, 10),
+    (AttributeKey::Positioning, 9),
+    (AttributeKey::Teamwork, 9),
+    (AttributeKey::Tackling, 8),
+];
+
+const ATTACKING_MIDFIELD: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Vision, 20),
+    (AttributeKey::Passing, 18),
+    (AttributeKey::Dribbling, 16),
+    (AttributeKey::Decisions, 14),
+    (AttributeKey::Shooting, 10),
+    (AttributeKey::Positioning, 8),
+    (AttributeKey::Composure, 8),
+    (AttributeKey::Pace, 6),
+];
+
+const WIDE_MIDFIELD: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Pace, 17),
+    (AttributeKey::Stamina, 16),
+    (AttributeKey::Passing, 15),
+    (AttributeKey::Dribbling, 14),
+    (AttributeKey::Vision, 10),
+    (AttributeKey::Decisions, 10),
+    (AttributeKey::Positioning, 10),
+    (AttributeKey::Tackling, 8),
+];
+
+const WINGER: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Pace, 22),
+    (AttributeKey::Dribbling, 22),
+    (AttributeKey::Passing, 14),
+    (AttributeKey::Shooting, 12),
+    (AttributeKey::Vision, 10),
+    (AttributeKey::Decisions, 8),
+    (AttributeKey::Positioning, 6),
+    (AttributeKey::Stamina, 6),
+];
+
+const STRIKER: [(AttributeKey, u8); 8] = [
+    (AttributeKey::Shooting, 26),
+    (AttributeKey::Positioning, 18),
+    (AttributeKey::Decisions, 14),
+    (AttributeKey::Pace, 12),
+    (AttributeKey::Dribbling, 10),
+    (AttributeKey::Strength, 8),
+    (AttributeKey::Composure, 8),
+    (AttributeKey::Aerial, 4),
+];
+
+/// What the game weighs at `position`, attribute by attribute, in percent and summing to 100: the
+/// table `ovr_from_attributes` rates a player there by, so what a screen shows of it is what the
+/// rating is built from. A legacy bucket reads as its granular position, as `canonical_position`
+/// maps it.
+pub fn position_weights(position: &Position) -> &'static [(AttributeKey, u8)] {
     match position {
-        Position::Goalkeeper => weighted_average(&[
-            (attrs.handling, 28),
-            (attrs.reflexes, 28),
-            (attrs.aerial, 14),
-            (attrs.positioning, 10),
-            (attrs.decisions, 10),
-            (attrs.composure, 5),
-            (attrs.strength, 5),
-        ]),
-        Position::RightBack | Position::LeftBack => weighted_average(&[
-            (attrs.pace, 18),
-            (attrs.stamina, 16),
-            (attrs.tackling, 17),
-            (attrs.defending, 16),
-            (attrs.positioning, 12),
-            (attrs.passing, 10),
-            (attrs.dribbling, 6),
-            (attrs.decisions, 5),
-        ]),
-        Position::CenterBack => weighted_average(&[
-            (attrs.defending, 24),
-            (attrs.tackling, 18),
-            (attrs.positioning, 18),
-            (attrs.strength, 14),
-            (attrs.aerial, 12),
-            (attrs.decisions, 8),
-            (attrs.composure, 6),
-        ]),
-        Position::RightWingBack | Position::LeftWingBack => weighted_average(&[
-            (attrs.pace, 18),
-            (attrs.stamina, 18),
-            (attrs.tackling, 14),
-            (attrs.defending, 12),
-            (attrs.passing, 13),
-            (attrs.dribbling, 11),
-            (attrs.vision, 7),
-            (attrs.decisions, 7),
-        ]),
-        Position::DefensiveMidfielder => weighted_average(&[
-            (attrs.tackling, 18),
-            (attrs.positioning, 18),
-            (attrs.decisions, 16),
-            (attrs.passing, 14),
-            (attrs.defending, 12),
-            (attrs.stamina, 10),
-            (attrs.vision, 7),
-            (attrs.strength, 5),
-        ]),
-        Position::CentralMidfielder => weighted_average(&[
-            (attrs.passing, 20),
-            (attrs.vision, 16),
-            (attrs.decisions, 16),
-            (attrs.stamina, 12),
-            (attrs.dribbling, 10),
-            (attrs.positioning, 9),
-            (attrs.teamwork, 9),
-            (attrs.tackling, 8),
-        ]),
-        Position::AttackingMidfielder => weighted_average(&[
-            (attrs.vision, 20),
-            (attrs.passing, 18),
-            (attrs.dribbling, 16),
-            (attrs.decisions, 14),
-            (attrs.shooting, 10),
-            (attrs.positioning, 8),
-            (attrs.composure, 8),
-            (attrs.pace, 6),
-        ]),
-        Position::RightMidfielder | Position::LeftMidfielder => weighted_average(&[
-            (attrs.pace, 17),
-            (attrs.stamina, 16),
-            (attrs.passing, 15),
-            (attrs.dribbling, 14),
-            (attrs.vision, 10),
-            (attrs.decisions, 10),
-            (attrs.positioning, 10),
-            (attrs.tackling, 8),
-        ]),
-        Position::RightWinger | Position::LeftWinger => weighted_average(&[
-            (attrs.pace, 22),
-            (attrs.dribbling, 22),
-            (attrs.passing, 14),
-            (attrs.shooting, 12),
-            (attrs.vision, 10),
-            (attrs.decisions, 8),
-            (attrs.positioning, 6),
-            (attrs.stamina, 6),
-        ]),
-        Position::Striker => weighted_average(&[
-            (attrs.shooting, 26),
-            (attrs.positioning, 18),
-            (attrs.decisions, 14),
-            (attrs.pace, 12),
-            (attrs.dribbling, 10),
-            (attrs.strength, 8),
-            (attrs.composure, 8),
-            (attrs.aerial, 4),
-        ]),
-        Position::Defender | Position::Midfielder | Position::Forward => unreachable!(),
+        Position::Goalkeeper => &GOALKEEPER,
+        Position::RightBack | Position::LeftBack => &FULL_BACK,
+        Position::CenterBack | Position::Defender => &CENTRE_BACK,
+        Position::RightWingBack | Position::LeftWingBack => &WING_BACK,
+        Position::DefensiveMidfielder => &DEFENSIVE_MIDFIELD,
+        Position::CentralMidfielder | Position::Midfielder => &CENTRAL_MIDFIELD,
+        Position::AttackingMidfielder => &ATTACKING_MIDFIELD,
+        Position::RightMidfielder | Position::LeftMidfielder => &WIDE_MIDFIELD,
+        Position::RightWinger | Position::LeftWinger => &WINGER,
+        Position::Striker | Position::Forward => &STRIKER,
     }
+}
+
+/// How much an attribute counts at a position, in three steps, from its weight there: 3 for 16 percent
+/// and more, 2 for 8 to 15, 1 for anything else the position weighs, 0 for an attribute it does not
+/// weigh. The one place the steps are cut: the profile's weight dots read this and never cut the
+/// percentages themselves.
+pub(crate) fn weight_importance(weight: u8) -> u8 {
+    match weight {
+        0 => 0,
+        1..=7 => 1,
+        8..=15 => 2,
+        _ => 3,
+    }
+}
+
+fn weighted_score(attrs: &PlayerAttributes, position: &Position) -> f64 {
+    position_weights(position)
+        .iter()
+        .map(|(key, weight)| key.value_in(attrs) as f64 * *weight as f64)
+        .sum::<f64>()
+        / 100.0
 }
 
 /// The three attributes a player in `position` cannot do without: a weakness in any of them costs
@@ -630,14 +813,6 @@ fn critical_penalty(attrs: &PlayerAttributes, position: &Position) -> f64 {
     } else {
         (45 - critical_min) as f64 * 0.6
     }
-}
-
-fn weighted_average(values: &[(u8, i32)]) -> f64 {
-    values
-        .iter()
-        .map(|(value, weight)| *value as f64 * *weight as f64)
-        .sum::<f64>()
-        / 100.0
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -785,6 +960,244 @@ mod tests {
                     player.natural_position
                 );
             }
+        }
+    }
+
+    /// The average the old inline weights were read through, kept for the oracle below.
+    fn weighted_average(values: &[(u8, i32)]) -> f64 {
+        values
+            .iter()
+            .map(|(value, weight)| *value as f64 * *weight as f64)
+            .sum::<f64>()
+            / 100.0
+    }
+
+    /// `weighted_score` before its weights became `position_weights`, kept verbatim as the oracle
+    /// the refactor is held to.
+    fn weighted_score_before(attrs: &PlayerAttributes, position: &Position) -> f64 {
+        match position {
+            Position::Goalkeeper => weighted_average(&[
+                (attrs.handling, 28),
+                (attrs.reflexes, 28),
+                (attrs.aerial, 14),
+                (attrs.positioning, 10),
+                (attrs.decisions, 10),
+                (attrs.composure, 5),
+                (attrs.strength, 5),
+            ]),
+            Position::RightBack | Position::LeftBack => weighted_average(&[
+                (attrs.pace, 18),
+                (attrs.stamina, 16),
+                (attrs.tackling, 17),
+                (attrs.defending, 16),
+                (attrs.positioning, 12),
+                (attrs.passing, 10),
+                (attrs.dribbling, 6),
+                (attrs.decisions, 5),
+            ]),
+            Position::CenterBack => weighted_average(&[
+                (attrs.defending, 24),
+                (attrs.tackling, 18),
+                (attrs.positioning, 18),
+                (attrs.strength, 14),
+                (attrs.aerial, 12),
+                (attrs.decisions, 8),
+                (attrs.composure, 6),
+            ]),
+            Position::RightWingBack | Position::LeftWingBack => weighted_average(&[
+                (attrs.pace, 18),
+                (attrs.stamina, 18),
+                (attrs.tackling, 14),
+                (attrs.defending, 12),
+                (attrs.passing, 13),
+                (attrs.dribbling, 11),
+                (attrs.vision, 7),
+                (attrs.decisions, 7),
+            ]),
+            Position::DefensiveMidfielder => weighted_average(&[
+                (attrs.tackling, 18),
+                (attrs.positioning, 18),
+                (attrs.decisions, 16),
+                (attrs.passing, 14),
+                (attrs.defending, 12),
+                (attrs.stamina, 10),
+                (attrs.vision, 7),
+                (attrs.strength, 5),
+            ]),
+            Position::CentralMidfielder => weighted_average(&[
+                (attrs.passing, 20),
+                (attrs.vision, 16),
+                (attrs.decisions, 16),
+                (attrs.stamina, 12),
+                (attrs.dribbling, 10),
+                (attrs.positioning, 9),
+                (attrs.teamwork, 9),
+                (attrs.tackling, 8),
+            ]),
+            Position::AttackingMidfielder => weighted_average(&[
+                (attrs.vision, 20),
+                (attrs.passing, 18),
+                (attrs.dribbling, 16),
+                (attrs.decisions, 14),
+                (attrs.shooting, 10),
+                (attrs.positioning, 8),
+                (attrs.composure, 8),
+                (attrs.pace, 6),
+            ]),
+            Position::RightMidfielder | Position::LeftMidfielder => weighted_average(&[
+                (attrs.pace, 17),
+                (attrs.stamina, 16),
+                (attrs.passing, 15),
+                (attrs.dribbling, 14),
+                (attrs.vision, 10),
+                (attrs.decisions, 10),
+                (attrs.positioning, 10),
+                (attrs.tackling, 8),
+            ]),
+            Position::RightWinger | Position::LeftWinger => weighted_average(&[
+                (attrs.pace, 22),
+                (attrs.dribbling, 22),
+                (attrs.passing, 14),
+                (attrs.shooting, 12),
+                (attrs.vision, 10),
+                (attrs.decisions, 8),
+                (attrs.positioning, 6),
+                (attrs.stamina, 6),
+            ]),
+            Position::Striker => weighted_average(&[
+                (attrs.shooting, 26),
+                (attrs.positioning, 18),
+                (attrs.decisions, 14),
+                (attrs.pace, 12),
+                (attrs.dribbling, 10),
+                (attrs.strength, 8),
+                (attrs.composure, 8),
+                (attrs.aerial, 4),
+            ]),
+            Position::Defender | Position::Midfielder | Position::Forward => unreachable!(),
+        }
+    }
+
+    /// Given every granular position and attribute blocks that reach every branch of the penalty
+    /// When the weighted score is read through `position_weights`
+    /// Then it is what it was before, to the last bit, so no rating in the game moves
+    #[test]
+    fn the_weighted_score_is_unchanged_by_reading_its_weights_from_a_table() {
+        for attrs in characterization_blocks() {
+            for position in Position::ALL {
+                if matches!(
+                    position,
+                    Position::Defender | Position::Midfielder | Position::Forward
+                ) {
+                    continue;
+                }
+                assert_eq!(
+                    weighted_score(&attrs, &position),
+                    weighted_score_before(&attrs, &position),
+                    "{position:?} {attrs:?}"
+                );
+            }
+        }
+    }
+
+    /// Given every position, the legacy buckets included
+    /// When the attributes it weighs are read
+    /// Then each is named once, with a weight, and the weights add up to 100: the score divides
+    ///      by 100, so a table that does not add up would rate every player there too high or low
+    #[test]
+    fn every_position_weighs_each_attribute_once_and_the_weights_add_up_to_a_hundred() {
+        for position in Position::ALL {
+            let weights = position_weights(&position);
+            let mut keys: Vec<_> = weights.iter().map(|(key, _)| *key).collect();
+            keys.sort_by_key(|key| format!("{key:?}"));
+            keys.dedup();
+            assert_eq!(
+                keys.len(),
+                weights.len(),
+                "{position:?} repeats an attribute"
+            );
+            assert!(
+                weights.iter().all(|(_, weight)| *weight > 0),
+                "{position:?}"
+            );
+            assert_eq!(
+                weights
+                    .iter()
+                    .map(|(_, weight)| u32::from(*weight))
+                    .sum::<u32>(),
+                100,
+                "{position:?}"
+            );
+        }
+    }
+
+    /// Given every position
+    /// When its three key attributes (the ones whose weakness costs rating) are read against what
+    ///      it weighs
+    /// Then each is one the position weighs: the two lists cannot disagree about what matters
+    #[test]
+    fn a_positions_key_attributes_are_among_the_attributes_it_weighs() {
+        for position in Position::ALL {
+            let weighed: Vec<_> = position_weights(&position)
+                .iter()
+                .map(|(key, _)| *key)
+                .collect();
+            for key in key_attributes(&position) {
+                assert!(
+                    weighed.contains(&key),
+                    "{position:?} does not weigh its key {key:?}"
+                );
+            }
+        }
+    }
+
+    /// Given weights across the range the tables hold (4 to 28 percent), and one the position does
+    ///       not weigh
+    /// When each is turned into an importance
+    /// Then 16 and more is 3, 8 to 15 is 2, 1 to 7 is 1 and none is 0: the one place the three
+    ///      steps are cut, which the profile's weight dots read and never recompute
+    #[test]
+    fn a_weight_is_one_to_three_in_importance_and_none_is_zero() {
+        assert_eq!(weight_importance(28), 3);
+        assert_eq!(weight_importance(16), 3);
+        assert_eq!(weight_importance(15), 2);
+        assert_eq!(weight_importance(8), 2);
+        assert_eq!(weight_importance(7), 1);
+        assert_eq!(weight_importance(4), 1);
+        assert_eq!(weight_importance(1), 1);
+        assert_eq!(weight_importance(0), 0);
+    }
+
+    /// Given every position
+    /// When the importance of each attribute it weighs is read
+    /// Then the heaviest attribute of a position is always 3 and none is 0: a position's table has
+    ///      something that matters most
+    #[test]
+    fn every_position_has_a_most_important_attribute_and_weighs_nothing_at_zero() {
+        for position in Position::ALL {
+            let weights = position_weights(&position);
+            let heaviest = weights.iter().map(|(_, weight)| *weight).max().unwrap();
+            assert_eq!(weight_importance(heaviest), 3, "{position:?}");
+            assert!(
+                weights
+                    .iter()
+                    .all(|(_, weight)| weight_importance(*weight) >= 1),
+                "{position:?}"
+            );
+        }
+    }
+
+    /// Given a legacy bucket (Defender, Midfielder, Forward)
+    /// When its weights are read
+    /// Then they are those of the granular position it reads as, as its key attributes are
+    #[test]
+    fn a_legacy_bucket_weighs_what_its_granular_position_does() {
+        for bucket in [Position::Defender, Position::Midfielder, Position::Forward] {
+            assert_eq!(
+                position_weights(&bucket),
+                position_weights(&canonical_position(&bucket)),
+                "{bucket:?}"
+            );
         }
     }
 
@@ -1190,6 +1603,248 @@ mod tests {
         assert_eq!(deployed_position(&team, "rb"), Some(Position::RightBack));
         // Not in the starting XI -> no deployed slot.
         assert_eq!(deployed_position(&team, "bench"), None);
+    }
+
+    fn slots_team() -> domain::team::Team {
+        let mut team = domain::team::Team::new(
+            "t1".to_string(),
+            "Test FC".to_string(),
+            "TFC".to_string(),
+            "England".to_string(),
+            "London".to_string(),
+            "Ground".to_string(),
+            25_000,
+        );
+        team.formation = "4-4-2".to_string();
+        team.starting_xi_ids = (0..11).map(|i| format!("p{i}")).collect();
+        team
+    }
+
+    /// Given a team that has moved no slot
+    /// When its slots are read
+    /// Then they are its formation's own.
+    #[test]
+    fn a_team_with_no_slot_positions_fields_its_formations_slots() {
+        let team = slots_team();
+
+        assert_eq!(team_slots(&team), formation_slots("4-4-2"));
+    }
+
+    /// Given a centre midfielder slot (index 6) moved to a defensive midfielder, and a left back
+    ///       slot (index 1) moved to a left wing-back
+    /// When the team's slots and a player's deployed position are read
+    /// Then exactly those two slots changed, and the player in slot 6 is deployed as a defensive
+    ///      midfielder.
+    #[test]
+    fn a_slot_position_moves_its_slot_within_the_line() {
+        let mut team = slots_team();
+        let mut moved = formation_slots("4-4-2");
+        moved[1] = Position::LeftWingBack;
+        moved[6] = Position::DefensiveMidfielder;
+        team.slot_positions = moved.clone();
+
+        let slots = team_slots(&team);
+
+        assert_eq!(slots, moved);
+        assert_eq!(slots[5], Position::LeftMidfielder);
+        assert_eq!(
+            deployed_position(&team, "p6"),
+            Some(Position::DefensiveMidfielder)
+        );
+        assert_eq!(deployed_position(&team, "p1"), Some(Position::LeftWingBack));
+    }
+
+    /// Given a slot position that is another line's (a striker for a defender), and a list that is
+    ///       not one per slot
+    /// When the slots are read
+    /// Then the stray slot keeps its own position, and the wrong-length list is ignored whole.
+    #[test]
+    fn a_slot_position_from_another_line_or_a_list_of_the_wrong_length_is_ignored() {
+        let mut team = slots_team();
+        let mut stray = formation_slots("4-4-2");
+        stray[2] = Position::Striker;
+        stray[7] = Position::DefensiveMidfielder;
+        team.slot_positions = stray;
+
+        let slots = team_slots(&team);
+
+        assert_eq!(slots[2], Position::CenterBack);
+        assert_eq!(slots[7], Position::DefensiveMidfielder);
+        team.slot_positions = vec![Position::Goalkeeper; 3];
+        assert_eq!(team_slots(&team), formation_slots("4-4-2"));
+    }
+
+    /// Given a 4-4-2 team
+    /// When a central-midfield slot (6) is moved to defensive midfield, and another slot (1) to a
+    ///      left wing-back
+    /// Then both show in its slots, the others are the formation's own, and the stored list is one
+    ///      per slot.
+    #[test]
+    fn a_slot_is_moved_within_its_line_and_a_second_move_keeps_the_first() {
+        let mut team = slots_team();
+
+        set_slot_position(&mut team, 6, Position::DefensiveMidfielder).unwrap();
+        set_slot_position(&mut team, 1, Position::LeftWingBack).unwrap();
+
+        let mut expected = formation_slots("4-4-2");
+        expected[6] = Position::DefensiveMidfielder;
+        expected[1] = Position::LeftWingBack;
+        assert_eq!(team_slots(&team), expected);
+        assert_eq!(team.slot_positions, expected);
+    }
+
+    /// Given a team that moved a slot
+    /// When it moves it back to the formation's own position
+    /// Then the stored list is empty again (no slot is moved), not a list equal to the formation's.
+    #[test]
+    fn moving_the_only_moved_slot_back_clears_the_list() {
+        let mut team = slots_team();
+        set_slot_position(&mut team, 6, Position::DefensiveMidfielder).unwrap();
+
+        set_slot_position(&mut team, 6, Position::CentralMidfielder).unwrap();
+
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take a position of another line, and a slot the formation has not
+    /// Then both are refused with their own error, and nothing is stored.
+    #[test]
+    fn a_slot_cannot_leave_its_line_or_the_formation() {
+        let mut team = slots_team();
+
+        let other_line = set_slot_position(&mut team, 6, Position::Striker);
+        let beyond = set_slot_position(&mut team, 11, Position::CentralMidfielder);
+
+        assert_eq!(other_line, Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string()));
+        assert_eq!(beyond, Err(SLOT_OUT_OF_RANGE_ERROR.to_string()));
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a slot of each line
+    /// When the positions it may become are asked for
+    /// Then each line lists its granular positions in the game's order, and not the legacy bucket
+    ///      (defender, midfielder, forward); the goalkeeper's line is the goalkeeper alone.
+    #[test]
+    fn a_line_offers_its_granular_positions_and_not_the_legacy_bucket() {
+        assert_eq!(
+            positions_of_line(&Position::LeftBack),
+            vec![
+                Position::RightBack,
+                Position::CenterBack,
+                Position::LeftBack,
+                Position::RightWingBack,
+                Position::LeftWingBack,
+            ]
+        );
+        assert_eq!(
+            positions_of_line(&Position::CentralMidfielder),
+            vec![
+                Position::DefensiveMidfielder,
+                Position::CentralMidfielder,
+                Position::AttackingMidfielder,
+                Position::RightMidfielder,
+                Position::LeftMidfielder,
+            ]
+        );
+        assert_eq!(
+            positions_of_line(&Position::Striker),
+            vec![
+                Position::RightWinger,
+                Position::LeftWinger,
+                Position::Striker,
+            ]
+        );
+        assert_eq!(
+            positions_of_line(&Position::Goalkeeper),
+            vec![Position::Goalkeeper]
+        );
+    }
+
+    /// Given a 4-4-2 team
+    /// When a defender slot, a midfield slot and an attack slot are each asked to take their line's
+    ///      legacy bucket
+    /// Then each is refused as not a position a slot can take, and nothing is stored.
+    #[test]
+    fn a_slot_cannot_take_a_legacy_bucket() {
+        let mut team = slots_team();
+
+        let refused = [
+            set_slot_position(&mut team, 1, Position::Defender),
+            set_slot_position(&mut team, 6, Position::Midfielder),
+            set_slot_position(&mut team, 9, Position::Forward),
+        ];
+
+        for refusal in refused {
+            assert_eq!(refusal, Err(SLOT_POSITION_UNKNOWN_ERROR.to_string()));
+        }
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a stored list (a save from the days a bucket could be written) that moves slot 6 to the
+    ///       midfield bucket and slot 7 to defensive midfield
+    /// When the team's slots are read and the list is normalized
+    /// Then slot 6 plays the formation's own position, slot 7 keeps its real move; a list whose only
+    ///      move is a bucket is no move at all.
+    #[test]
+    fn a_stored_bucket_plays_the_formations_own_slot() {
+        let mut team = slots_team();
+        let mut stored = formation_slots("4-4-2");
+        stored[6] = Position::Midfielder;
+        stored[7] = Position::DefensiveMidfielder;
+        team.slot_positions = stored;
+        let mut only_a_bucket = formation_slots("4-4-2");
+        only_a_bucket[6] = Position::Midfielder;
+
+        let slots = team_slots(&team);
+
+        assert_eq!(slots[6], Position::CentralMidfielder);
+        assert_eq!(slots[7], Position::DefensiveMidfielder);
+        assert!(normalized_slot_positions("4-4-2", &only_a_bucket).is_empty());
+    }
+
+    /// Given two clubs, one holding a stored bucket next to a real move and one holding no move
+    /// When a save is loaded (`drop_unplayable_slot_moves`)
+    /// Then the first club's list holds only the real move (the bucket is the formation's own
+    ///      position again) and the load says it changed something; the second changes nothing, and
+    ///      a second pass changes nothing.
+    #[test]
+    fn loading_drops_the_moves_no_slot_can_play() {
+        let mut dirty = slots_team();
+        let mut stored = formation_slots("4-4-2");
+        stored[6] = Position::Midfielder;
+        stored[7] = Position::DefensiveMidfielder;
+        dirty.slot_positions = stored;
+        let mut clean = slots_team();
+        clean.id = "t2".to_string();
+        let mut teams = vec![dirty, clean];
+
+        let changed = drop_unplayable_slot_moves(&mut teams);
+
+        let mut expected = formation_slots("4-4-2");
+        expected[7] = Position::DefensiveMidfielder;
+        assert!(changed);
+        assert_eq!(teams[0].slot_positions, expected);
+        assert!(teams[1].slot_positions.is_empty());
+        assert!(!drop_unplayable_slot_moves(&mut teams));
+    }
+
+    /// Given a team that has moved a slot, asked for in its own formation and in another one
+    /// When `team_slots_for` reads them
+    /// Then its own formation has the move and another formation is the formation's own.
+    #[test]
+    fn team_slots_for_applies_the_overrides_only_to_the_teams_own_formation() {
+        let mut team = slots_team();
+        let mut moved = formation_slots("4-4-2");
+        moved[6] = Position::DefensiveMidfielder;
+        team.slot_positions = moved.clone();
+
+        assert_eq!(team_slots_for(Some(&team), "4-4-2"), moved);
+        assert_eq!(
+            team_slots_for(Some(&team), "4-3-3"),
+            formation_slots("4-3-3")
+        );
+        assert_eq!(team_slots_for(None, "4-4-2"), formation_slots("4-4-2"));
     }
 
     #[test]

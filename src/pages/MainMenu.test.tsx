@@ -132,9 +132,14 @@ vi.mock("../components/ui/ThemeToggle", () => ({
   ThemeToggle: () => <div data-testid="theme-toggle" />,
 }));
 
-// Tested on its own; here it would only add a backend call these tests do not expect.
-vi.mock("../components/diagnostics/CrashReportPrompt", () => ({
-  CrashReportPrompt: () => null,
+// Tested on their own; here they would only add backend calls these tests do not expect. The
+// mock keeps the menu's "careers were copied" callback so a test can fire it.
+let announceSavesCopied: (() => void) | undefined;
+vi.mock("../components/menu/StartupPrompts", () => ({
+  StartupPrompts: ({ onSavesCopied }: { onSavesCopied?: () => void }) => {
+    announceSavesCopied = onSavesCopied;
+    return null;
+  },
 }));
 vi.mock("../components/menu/SavesList", () => ({
   default: ({
@@ -1151,6 +1156,47 @@ describe("MainMenu routing of an active career", () => {
     fireEvent.click(await screen.findByText("Abandoned"));
 
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/select-team"));
+  });
+
+  /**
+   * Given the Load Game list open and empty, because the stable careers had not been copied yet
+   * When the copy offer brings careers over
+   * Then the list is fetched again and shows them, without leaving and reopening it.
+   */
+  it("an_open_load_list_shows_careers_copied_from_stable", async () => {
+    let copied = false;
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return copied
+          ? [
+              {
+                id: "save-1",
+                name: "Copied Career",
+                manager_name: "Ada Lovelace",
+                db_filename: "save-1.db",
+                checksum: "abc",
+                created_at: "2026-01-01T00:00:00Z",
+                last_played_at: "2026-02-01T00:00:00Z",
+              },
+            ]
+          : [];
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByText("menu.loadGame"));
+    await waitFor(() => expect(mockedInvoke).toHaveBeenCalledWith("get_saves"));
+    expect(screen.queryByText("Copied Career")).toBeNull();
+
+    copied = true;
+    await act(async () => {
+      announceSavesCopied?.();
+    });
+
+    expect(await screen.findByText("Copied Career")).toBeVisible();
   });
 
   /**

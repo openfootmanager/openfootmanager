@@ -44,6 +44,46 @@ function renderTable(props: Partial<Parameters<typeof DataTable<Player>>[0]> = {
 
 describe("DataTable", () => {
   /**
+   * Given a column marked `wrap` and a club with a long name
+   * When the table is drawn
+   * Then that cell may wrap and break a long word, and so is not held to one line; a cell that
+   *      is not marked stays on one line. jsdom does no layout, so the classes are what is checked.
+   */
+  it("lets a wrap column's cells wrap and keeps every other cell on one line", () => {
+    renderTable({
+      columns: [{ ...COLUMNS[0], wrap: true }, COLUMNS[1]],
+      rows: [{ ...PLAYERS[0], name: "Northbridge Athletic Football Club" }],
+    });
+
+    const nameCell = screen.getByText("Northbridge Athletic Football Club").closest("td");
+    expect(nameCell).toHaveClass("whitespace-normal", "[overflow-wrap:anywhere]");
+    expect(nameCell).not.toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("31").closest("td")).toHaveClass("whitespace-nowrap");
+  });
+
+  /**
+   * Given a table to choose a row from, with one row chosen
+   * When it is drawn
+   * Then each row's open button says whether it is the chosen one (`aria-pressed`), so the choice
+   *      is not a colour alone; a table that does not choose sets no `aria-pressed`.
+   */
+  it("says which row is chosen from its open button", () => {
+    renderTable({ onOpen: vi.fn(), rowPressed: (player) => player.id === "p2" });
+
+    expect(screen.getByRole("button", { name: "Navarro" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Anderson" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("sets no aria-pressed on a table that does not choose", () => {
+    renderTable({ onOpen: vi.fn() });
+
+    expect(screen.getByRole("button", { name: "Anderson" })).not.toHaveAttribute("aria-pressed");
+  });
+
+  /**
    * Given a table whose cells carry text only a screen reader reads (a starter's "Starting XI" on
    *       Squad's names, the action column's header), which `sr-only` places absolutely
    * When the table is drawn
@@ -321,6 +361,65 @@ describe("DataTable", () => {
    * Given starters, then their rows carry the starter accent, and the others don't. The edge is
    * the selected role (a chosen row is never "positive", maintainer 28 Oct), in its text strength.
    */
+  /**
+   * Given rows in two groups, the starters first
+   * When the table draws them
+   * Then each group is a row group of its own (a `tbody`) opened by a header row that names it and
+   *      spans the table, so a screen reader announces the group and the rows inside it; the
+   *      column headers stay the only column headers.
+   */
+  it("opens each group of rows with a row-group header in a body of its own", () => {
+    renderTable({
+      groupOf: (p) =>
+        p.starter
+          ? { key: "xi", title: "Starting eleven" }
+          : { key: "bench", title: "Substitutes" },
+    });
+
+    // Found by role and name: the header is a row header, spanning the table, in a row group of its own.
+    const xi = screen.getByRole("rowheader", { name: "Starting eleven" });
+    const bench = screen.getByRole("rowheader", { name: "Substitutes" });
+    expect(xi).toHaveAttribute("colspan", "3");
+    const groupOf = (header: HTMLElement) =>
+      within(
+        screen.getAllByRole("rowgroup").find((group) => group.contains(header)) as HTMLElement,
+      );
+    expect(groupOf(xi).getByText("Anderson")).toBeInTheDocument();
+    expect(groupOf(xi).queryByText("Navarro")).toBeNull();
+    expect(groupOf(bench).getByText("Navarro")).toBeInTheDocument();
+    expect(groupOf(bench).queryByText("Anderson")).toBeNull();
+    // Not a column header: only the header row's cells are.
+    expect(screen.getAllByRole("columnheader").every((th) => !th.getAttribute("colspan"))).toBe(
+      true,
+    );
+  });
+
+  /**
+   * Given a table for a screen that never scrolls the page
+   * When it is drawn to scroll inside itself
+   * Then its box scrolls and fills its height, and the header cells stay in view.
+   */
+  it("scrolls inside itself with its header kept in view when asked", () => {
+    const { container } = renderTable({ scrollsItself: true });
+
+    expect(container.firstElementChild).toHaveClass("h-full", "overflow-auto");
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(header).toHaveClass("sticky", "top-0");
+    }
+  });
+
+  /**
+   * Given a table that doesn't ask to scroll itself
+   * When it is drawn
+   * Then it scrolls sideways only, inside the page, with no sticky header.
+   */
+  it("scrolls sideways only by default", () => {
+    const { container } = renderTable();
+
+    expect(container.firstElementChild).toHaveClass("overflow-x-auto");
+    expect(screen.getAllByRole("columnheader")[0]).not.toHaveClass("sticky");
+  });
+
   it("marks a row with its accent", () => {
     renderTable({ rowAccent: (p) => (p.starter ? "selected" : null) });
     expect(screen.getByRole("row", { name: /Anderson/ })).toHaveAttribute(

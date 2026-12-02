@@ -10,8 +10,10 @@ import LoanOfferModal from "./LoanOfferModal";
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
-    t: (key: string, options?: { wage?: string }) =>
-      options?.wage === undefined ? key : `${key}(${options.wage})`,
+    t: (key: string, options?: { wage?: string; value?: string }) => {
+      if (key === "transfers.playerValue") return `Value ${options?.value}`;
+      return options?.wage === undefined ? key : `${key}(${options.wage})`;
+    },
     i18n: { language: "en" },
   }),
 }));
@@ -182,5 +184,38 @@ describe("LoanOfferModal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     opener.remove();
+  });
+
+  /**
+   * Given a loan target the club values at €794,000
+   * When the loan panel names his value
+   * Then it is the exact amount, not "€794K".
+   */
+  it("names the market value exactly", () => {
+    render(
+      <LoanOfferModal
+        loanTarget={createPlayer({ market_value: 794000 })}
+        visibleWage={{ kind: "hidden" }}
+        teams={[createTeam()]}
+        periodId=""
+        periodOptions={[]}
+        selectedEndDate="2027-01-01"
+        onPeriodChange={vi.fn()}
+        wageContributionPct={50}
+        onWageContributionChange={vi.fn()}
+        buyOptionEnabled={false}
+        buyOptionFee=""
+        onBuyOptionEnabledChange={vi.fn()}
+        onBuyOptionFeeChange={vi.fn()}
+        result={null}
+        error={null}
+        loading={false}
+        submitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(new RegExp(`Value ${formatExactMoney(794000)}`))).toBeInTheDocument();
   });
 });

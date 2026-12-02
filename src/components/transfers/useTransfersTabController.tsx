@@ -31,7 +31,7 @@ export function useTransfersTabController({
     onGameUpdate,
     transferWindowBlocksRegistration,
   });
-  const transferCounterFlow = useTransferCounterFlow({ onGameUpdate, t });
+  const transferCounterFlow = useTransferCounterFlow({ gameState, onGameUpdate, t });
   const transferResponses = useTransferResponses({ onGameUpdate });
   const transferActions = useTransferActions({ gameState, userTeamId, onGameUpdate });
   const dealWorkspaceFlow = useDealWorkspaceFlow({

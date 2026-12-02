@@ -214,7 +214,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | — | `Game` | Advance one day |
 | `advance_time_with_mode` | mode | `{action, game?, snapshot?}` | Advance with match mode preference |
-| `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward day by day until a day the user's club has a match in any competition, stopping before it; `fired` if the board sacks him on the way, `blocked` after a day that brings a blocker, `arrived` on the match day or after 60 days without one (`reached_match_day` says which). The MCP `time_skip_to_match_day` runs this same skip |
+| `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
 | `save_game` | — | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `exit_to_menu` | — | — | Save and clear active game |
@@ -241,16 +241,19 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_visible_wage` | player_id | `exact` (the club's own player), `approximate` (a scouted player: two significant figures) or `hidden`, each with `weekly` where shown; null for an id no player has | `ofm_core::player_knowledge::visible_wage`; for one player's profile only, never a list |
 | `get_potential_opinion` | player_id | The club's opinion of his potential: `low`–`high` (a range that held the true value on the day it was formed: today for the coaches, the report's day for a scout), `band` (the tier of its middle), `certainty` (`confident`, `fairly_sure`, `unsure`, `guess`: the judge's eye, read off the range's width) and `source` (`scout` with `scout_name`, `scouted_on` and `current`: false for a report from before the last season end, shown as an old report; or `coaches`); null when the club holds none | `ofm_core::player_knowledge::potential_opinion`: the coaches' live opinion of a player who has trained with the club for 42 days, otherwise the range a scout wrote into his report (v062). Never the true potential, and never on a list |
 | `get_youth_prospect_opinions` | message_id | The reporting scout's opinion of each prospect in a youth scouting report, by prospect id, in `get_potential_opinion`'s shape (always a `scout` source); empty for a report written before reports carried opinions | `ofm_core::player_knowledge::youth_prospect_opinions`: the range the scout gave each prospect when the report was written (`MessageContext.youth_prospect_opinions`), read as a scout report. Signing a prospect hands the same opinion to his scout report |
-| `get_position_ratings` | player_id | What he is worth at each position he plays: `source` (`live`, or `report` with `scouted_on` and `current`) and `rows` of `position`, `rating`, `familiarity` (`natural`, `can_play`, `out_of_position`), `deployed` and `key_attributes` (`attribute`, `value`): natural first, then alternates, then (own player only) the slot he is played in; null for a player the club knows nothing of | `ofm_core::position_ratings::position_ratings`, through the knowledge rule: live attributes for the club's own player and a division rival, the report's for a scouted one. The key attributes are `player_rating::key_attributes`, the list the rating's critical penalty reads. No "fit" verdict (maintainer, 21 Oct) |
+| `get_player_career` | player_id | His career for the profile: `by_season` (newest first; each item is tagged `kind`: a `season` row of `season`, `club_id`, `club_name`, `appearances`, `goals`, `assists`, `in_progress` and `on_loan`, or a `move` line of `date`, `movement`, `from_club_name`, `to_club_name`, `fee` and `loan_end`, placed where the move happened), `by_club` (the same rows summed per club: first and last season and the sums, the latest stint first among clubs that share their seasons) and `totals`; an archived retiree's is his saved seasons with none in progress; null for an id neither an active player nor a retiree has | `ofm_core::player_career`: the world's statistics season (the rollover division's calendar; the season in progress began on `Game::last_season_rollover_on`) places each row at the ledger visit that began on the day the row's stint did (rows carry `from`, `until` and the season's own start, `season_began_on`, stamped by the rollover); a row from a save older than those days is matched to a visit by club in order (a stint with no appearance has no row, so that one case stays ambiguous: #1402); the season in progress is split by club from the player's stints; a renewal, a loan's return and a move with no date are not lines |
+| `get_position_ratings` | player_id | What he is worth at each position he plays: `source` (`live`, or `report` with `scouted_on` and `current`) and `rows` of `position`, `rating`, `familiarity` (`natural`, `can_play`, `out_of_position`), `deployed`, `key_attributes` (`attribute`, `value`) and `weights` (`attribute`, `weight`: what the game weighs at that position, in percent, the same for every player there): natural first, then alternates, then (own player only) the slot he is played in; null for a player the club knows nothing of | `ofm_core::position_ratings::position_ratings`, through the knowledge rule: live attributes for the club's own player and a division rival, the report's for a scouted one. The key attributes are `player_rating::key_attributes`, the list the rating's critical penalty reads. The weights are `player_rating::position_weights`, the table `ovr_from_attributes` is computed from, so the profile shows what the rating is built from. No "fit" verdict (maintainer, 21 Oct) |
 | `get_tactics_lineup` | (none) | The side the manager's club will field: `formation`; `eleven`, slot by slot, of `position`, `player_id`, the `role` he plays there (his own if the slot admits it, else `Standard`) and his `familiarity` there; `substitutes`, the bench as the match builds it (every other available player, best first); `reserves`, everyone else at the club. Player details come from `get_squad`. No club is `be.error.noTeamAssigned` | `ofm_core::tactics_lineup::tactics_lineup`, which reads `turn::squad::match_day_selection`, the selection the kick-off uses, so the Tactics screen shows the side that will play |
 | `get_familiarity` | (none) | How each of the manager's club's players stands at every position: `players` of `player_id` and `by_position`, a map from the 17 position names to `natural`, `can_play` or `out_of_position`. Only the club's own players; no club is `be.error.noTeamAssigned` | `ofm_core::familiarity_projection::familiarity_projection`, which calls `player_rating::familiarity` for each (player, position): no screen reads it yet: the squad and tactics screens still grade locally, and slices 2-4 of #589 connect them (slice 4 rewrites this row) |
 | `get_manager_standing` | (none) | `board` (`very_pleased`, `satisfied`, `concerned`, `under_threat`) `fans` (`adore`, `behind`, `mixed`, `restless`, `unrest`) and `warning` (`none`, `warned`, `final_warning`: the board's warning on record, which lapses once the board is satisfied again, at 50, the same constant as the `satisfied` band) for the user's manager | `ofm_core::manager_standing`: the board is under threat at or below `firing`'s warning threshold (25), where the board actually warns; the Manager tab shows these words instead of picking them from the numbers |
 | `get_managers_page` | status (`all`, `employed`, `unemployed`) | `managers`: every active manager (`id`, `display_name`, `nationality`, `club` `{id, name}` or null, `interim`, `reputation` `{value, band, tone}`, `record` `{matches, trophies}`), by club name then name, those between jobs last; `vacancies`: every club with no manager (`club_id`, `club_name`, `club_reputation`) | `ofm_core::slices::managers::query_managers_page`. The band is `manager_reputation::ReputationBand` (seven words: World class ≥670, Established, Great, Good, Average, Below average, Unknown <250) and its `RatedTone`; managers retired into the archive are not listed. The record is public, so there is no knowledge gate |
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
 | `set_formation` | formation | `Game` | Change team formation |
+| `set_slot_position` | slot_index, position | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
 | `set_play_style` | play_style | `Game` | Change play style |
-| `apply_tactic_preset` | formation, play_style | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default |
+| `apply_tactic_preset` | formation, play_style, keep_instructions? | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |
+| `get_custom_tactic_differences` | id | `TacticDifferences` | Which parts of the manager's tactic (formation, style, instructions, eleven, roles, takers) differ from the saved tactic; the unsaved badge reads it |
 | `save_custom_tactic` | tactic, careerToken | `CustomTactic[]` | Add a saved tactic, or replace the one with the same id; returns the library |
 | `save_current_tactic` | tactic, careerToken | `CustomTactic[]` | Save the team's tactic as it stands, whole (#1189: formation, style, every instruction, the eleven slot by slot with their roles, the set-piece takers), under the draft's id and name; returns the library |
 | `apply_custom_tactic` | id, careerToken | `Game` | Put a saved tactic on the team: its formation and style, and for a tactic that holds them its instructions, eleven, roles and takers. A player who has left gives his slot and his armband back to the team's current choice |
@@ -270,6 +273,9 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years }` | The terms the contract form opens on for a free agent: the wage he expects from the manager's club, for the years a player his age expects (`expected_wage` and `expected_contract_years` in `ofm_core::contracts`). Never under the wage that would insult him; the manager may still offer less. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
 | `hire_staff` | staff_id | `Game` | Hire an unattached staff member |
 | `release_staff` | staff_id | `Game` | Release a staff member |
+| `get_finance_snapshot` | team_id? | snapshot | Canonical club finance snapshot |
+| `request_board_support` | careerToken | `{ game, result }` | Emergency cash from the board; once per season |
+| `reallocate_board_envelopes` | wage_delta_weekly, careerToken | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
 
 ### Settings Commands
 
@@ -289,6 +295,10 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_submitted_reports` | — | `Vec<SubmittedReport>` | Reference codes from `reports.json`, newest first |
 | `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
+| `stable_save_copy_offer` | — | `Option<SaveCopyPlan>` | Nightly only, once: the stable build's saves this build can open, plus those left behind (newer or unreadable). `None` on stable, once answered, or when the nightly already has saves (#583) |
+| `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
+| `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
+| `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
 
 ---
 
@@ -460,6 +470,46 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 - No URL changes for tab navigation (clean URLs)
 - Profile views (player/team) overlay on top of the current tab with a back-navigation stack
 
+### 8. One Game Window Per App Identifier
+
+A second launch of the same build exits at once, and the running window is restored, shown and
+focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
+#1486), except in the cases listed below: an MCP launch, a Linux session bus the plugin cannot
+use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data folder and both write the saves index, the save files
+and the settings, with nothing to tell either of the other.
+
+What it guarantees, and what it does not:
+
+- **It is keyed on the app identifier**: a D-Bus name on Linux, a named mutex on Windows, a unix
+  socket on macOS. Builds with different identifiers do not see each other, so a stable build and a
+  nightly build that has its own identifier (#1481) can run side by side, each with its own data
+  folder. It does not cover a nightly reading the stable folder: #1481's cross-process lock does.
+- **A launch that asks for the MCP server is not guarded** (`--mcp-port`). Agent instances run side
+  by side on purpose (`docs/MCP_SERVER.md`, "Multi-Instance Competition Setup"). An MCP launch that
+  does not have its own data folder shares it with a GUI instance and nothing stops that; the
+  competition setup gives each instance its own.
+- **It is left out on Linux when the session address zbus builds is invalid** (`DBUS_SESSION_BUS_ADDRESS`
+  set to something that is not a bus address, an empty value say, or no such variable and an
+  `XDG_RUNTIME_DIR` that makes an invalid one): the plugin builds the session address with an
+  `unwrap` while the app starts, so registering it there would stop the game from starting. A bus that is merely not
+  running is not that: the plugin swallows it and the game starts unguarded, as it does in a
+  sandboxed package (Flatpak, Snap) that is not allowed to own the name
+  `<identifier>.SingleInstance` on the session bus.
+- **On Windows a second launch in the first instant of the first can slip through**: the plugin
+  creates its mutex a moment before the window it notifies, and a second launch that finds the mutex
+  but no window carries on. #1481's cross-process lock is what stays between the two writers then.
+- **On macOS two launches started together can both continue**: plugin 2.4.5 binds its unix socket
+  in a spawned task, so a second launch that connects before the first has bound it finds no one to
+  hand over to and carries on. A second launch started after the first has settled is stopped.
+  The same lock is what stays between the two writers then.
+- **A launch the guard stops records nothing about graphics.** On Linux the startup attempt
+  (`docs/LINUX_GRAPHICS.md`) is written by a plugin registered right after the guard
+  (`platform::startup_attempt_plugin`), not by `configure_graphics`: a second launch exits inside
+  the guard's setup, never reaches the code that clears the record, and would otherwise count as a
+  failed startup and push the next real launch onto CPU compositing.
+- A deep link or a file association, if one is added, would arrive through the same second-launch
+  callback.
+
 ---
 
 ## Modding System
@@ -510,12 +560,13 @@ This means CLI validation results are guaranteed to match in-game validation res
 
 ### Package Editor Tauri Commands
 
-Four commands in `src-tauri/src/commands/package_editor.rs` expose package authoring to the React frontend:
+Package authoring commands expose the editor to the React frontend:
 
 | Command | What it does |
 |---------|-------------|
 | `create_package_project` | `mkdir` + write `package.json` manifest + empty stub files for each entity type |
 | `read_package_project` | `load_world_package(dir)` → return `PackageProjectData` (meta, confederations, countries, teams, players, names, competitions, issues) |
+| `get_worlds_library` | Read project counts by path with per-project errors and list installed packages with their counts |
 | `validate_package_project` | same loading and refusals as `read_package_project`, returns only `issues` and `warnings` (no entities); the editor's Validate button |
 | `save_package_project` | Takes one `SavePackageRequest` (`dir` plus each collection as optional): a collection left out is untouched on disk, one sent empty is written empty. Writes only what was sent (write to temp → rename, as a set) and returns a receipt of the collections written, which the editor marks clean |
 | `build_ofm` | Save → validate → `export_directory_to_ofm(dir, output)` |
@@ -528,3 +579,17 @@ All entity types (`WorldMetaDef`, `ConfederationDef`, `CountryDef`, `TeamDef`, `
 - Size limits: 256 MB compressed, 1 GB uncompressed, 10,000 files
 - Security: paths validated against zip-slip attacks and symlinks
 - `read_package_manifest_from_ofm()` reads only `package.json` without full extraction (used by `ofm-cli info` and the world selector)
+
+### Build identity
+
+`src-tauri/src/build_info.rs` names the build a binary came from: the semver, the channel
+(`stable`, `nightly`, or `dev` for a build nothing labelled), the short commit and the build date.
+They are read at compile time from `OFM_CHANNEL`, `OFM_BUILD_COMMIT` and `OFM_BUILD_DATE`, which
+the release workflows set on the tauri-action step; a test reads both workflows as YAML and pins
+them. Its display version is `0.3.0-nightly.20261130+abc1234` for a nightly, built as
+`prepare-nightly` builds the release's version from the same date and commit, and the bare semver
+for a stable release.
+
+Bug-report diagnostics and the crash record carry it (#1487); `X-OFM-Version` sends as much of it
+as the hub accepts (`report::hub::version_header`). It is a label: behaviour that differs on a
+nightly reads `release_channel::ReleaseChannel`, from the identifier the app runs with (#1481).

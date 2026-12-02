@@ -1,6 +1,7 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
 import { usePositionTable } from "../hooks/usePositionGroups";
+import { useClubLineup } from "../hooks/useTacticsLineupProjection";
 import { routeForActiveCareer } from "../services/careerService";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyExtraTranslations } from "../lib/extraTranslations";
@@ -20,6 +21,7 @@ import DashboardOverlays from "../components/dashboard/DashboardOverlays";
 import FiredModal from "../components/dashboard/FiredModal";
 import DashboardSidebar from "../components/dashboard/DashboardSidebar";
 import DashboardWorkspaceContent from "../components/dashboard/DashboardWorkspaceContent";
+import { useRetiredPlayer } from "../components/playerProfile/useRetiredPlayer";
 import {
   createDashboardProfileNavigationState,
   goBackDashboardProfile,
@@ -33,10 +35,7 @@ import {
   type DashboardNavigateContext,
 } from "../components/dashboard/dashboardProfileNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
-import {
-  DEFAULT_SQUAD_LIST_SORT_STATE,
-  type SquadListSortState,
-} from "../components/squad/SquadRosterView.state";
+import { useSquadListState } from "../components/squad/SquadRosterView.state";
 import {
   isOnboardingPageTab,
   loadVisitedOnboardingTabs,
@@ -44,7 +43,6 @@ import {
 } from "../components/home/HomeTab.helpers";
 import {
   getDashboardAlerts,
-  getDashboardSearchResults,
   clubCompetitionLabel,
   getManagerTeamName,
   getTodayMatchFixture,
@@ -99,9 +97,14 @@ const TAB_TRANSLATION_KEYS: Record<string, string> = {
 interface DashboardProps {
   /** The tab it opens on. The app always opens on Home; the dev page harness mounts other pages. */
   initialTab?: string;
+  /** A player whose profile it opens on; the dev page harness mounts one. */
+  initialPlayerId?: string;
 }
 
-export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.Element {
+export default function Dashboard({
+  initialTab = "Home",
+  initialPlayerId,
+}: DashboardProps): JSX.Element {
   const navigate = useNavigate();
   const {
     hasActiveGame,
@@ -115,6 +118,8 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
   } = useGameStore();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  // The club's slots as the backend has them, shared with every other screen that asks.
+  const clubLineup = useClubLineup(gameState).lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -135,19 +140,16 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
   // navigation that didn't come from the drawer.
   const [drawerChoices, setDrawerChoices] = useState(0);
   const [profileNavigation, setProfileNavigation] = useState(() =>
-    createDashboardProfileNavigationState(initialTab),
+    createDashboardProfileNavigationState(initialTab, initialPlayerId ?? null),
   );
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [isExitingToMenu, setIsExitingToMenu] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [visitedOnboardingTabs, setVisitedOnboardingTabs] = useState<Set<string>>(
     new Set<string>(),
   );
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
-  const [squadListSortState, setSquadListSortState] = useState<SquadListSortState>(
-    DEFAULT_SQUAD_LIST_SORT_STATE,
-  );
+  // The roster's sort and filters have this one owner, and a different career starts them afresh.
+  const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
@@ -274,10 +276,6 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
 
     setVisitedOnboardingTabs(loadVisitedOnboardingTabs(gameState, undefined, activeSaveId));
   }, [gameState, activeSaveId]);
-
-  useEffect(() => {
-    setSquadListSortState(DEFAULT_SQUAD_LIST_SORT_STATE);
-  }, [activeSaveId]);
 
   useEffect(() => {
     if (!backgroundPortraitPrewarmKey) {
@@ -478,26 +476,12 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
     setProfileNavigation((currentState) => selectDashboardTeam(currentState, id));
   }
 
-  function handleSearchFocus(): void {
-    setSearchOpen(true);
-  }
-
-  function handleSearchBlur(): void {
-    setTimeout(() => setSearchOpen(false), 200);
-  }
-
-  function handleSearchQueryChange(query: string): void {
-    setSearchQuery(query);
-  }
-
   function handleSelectSearchPlayer(playerId: string): void {
     setProfileNavigation((currentState) => openDashboardSearchPlayer(currentState, playerId));
-    setSearchQuery("");
   }
 
   function handleSelectSearchTeam(teamId: string): void {
     setProfileNavigation((currentState) => openDashboardSearchTeam(currentState, teamId));
-    setSearchQuery("");
   }
 
   function handleToggleContinueMenu(): void {
@@ -517,12 +501,20 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
     gameState?.manager.team_id ?? "",
     gameState?.clock.current_date ?? "",
   );
+  // A profile opened on a player who is in no roster is a retired one: fetched once here, for the
+  // page and for the top bar's title.
+  const openPlayerId = profileNavigation.selectedPlayerId;
+  const retiredPlayer = useRetiredPlayer(
+    openPlayerId !== null && !gameState?.players.some((player) => player.id === openPlayerId)
+      ? openPlayerId
+      : null,
+  );
 
   if (!gameState) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-page">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-700 border-t-transparent motion-reduce:animate-none" />
+          <div className="h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-primary-700 border-t-transparent motion-reduce:animate-none" />
           <span className="font-heading text-body uppercase tracking-label text-fg-muted">
             {t("dashboard.loading")}
           </span>
@@ -537,7 +529,6 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
     sessionState?.unread_messages_count ?? getUnreadMessagesCount(gameState);
   const myTeamName = getManagerTeamName(gameState);
   const myCompetitionName = clubCompetitionLabel(gameState, clubStanding.standing, t);
-  const searchResults = getDashboardSearchResults(gameState, searchQuery);
   const currentFinanceVerdict =
     financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
   const dashboardAlerts = getDashboardAlerts(
@@ -547,27 +538,30 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
     t,
     currentFinanceVerdict,
     squadFitness,
+    clubLineup,
   );
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
     ? t(TAB_TRANSLATION_KEYS[profileNavigation.activeTab])
     : profileNavigation.activeTab;
   const headerTitle =
-    openProfileTitle(profileNavigation, gameState) ??
+    openProfileTitle(profileNavigation, gameState, retiredPlayer) ??
     (profileNavigation.selectedPlayerId !== null ? t("common.player") : activeTabLabel);
   const dashboardTabContentModel = createDashboardTabContentModel({
     activeTab: profileNavigation.activeTab,
     gameState,
     seasonComplete,
     visitedOnboardingTabs,
-    squadListSortState,
+    squadListSortState: squadList.sort,
+    squadListFilters: squadList.filters,
     initialMessageId: profileNavigation.initialMessageId,
     handlers: {
       onSelectPlayer: selectPlayer,
       onSelectTeam: selectTeam,
       onGameUpdate: setGameState,
       onNavigate: handleNavigate,
-      onSquadListSortChange: setSquadListSortState,
+      onSquadListSortChange: squadList.setSort,
+      onSquadListFiltersChange: squadList.setFilters,
     },
   });
 
@@ -648,23 +642,17 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
           isAdvancing={isAdvancing}
           isSaving={isSaving}
           matchMode={matchMode}
-          matchedPlayers={searchResults.matchedPlayers}
-          matchedTeams={searchResults.matchedTeams}
           modeMeta={MODE_META}
+          players={gameState.players}
           onBack={handleBack}
           onContinue={handleContinue}
           onSave={handleSave}
-          onSearchBlur={handleSearchBlur}
-          onSearchFocus={handleSearchFocus}
-          onSearchQueryChange={handleSearchQueryChange}
           onSelectMatchMode={handleSelectMatchMode}
           onSelectSearchPlayer={handleSelectSearchPlayer}
           onSelectSearchTeam={handleSelectSearchTeam}
           onSkipToMatchDay={handleSkipToMatchDay}
           onToggleContinueMenu={handleToggleContinueMenu}
           saveFlash={saveFlash}
-          searchOpen={searchOpen}
-          searchQuery={searchQuery}
           seasonComplete={seasonComplete}
           showContinueMenu={showContinueMenu}
           isUnemployed={isUnemployed ?? false}
@@ -675,6 +663,7 @@ export default function Dashboard({ initialTab = "Home" }: DashboardProps): JSX.
           dashboardAlerts={dashboardAlerts}
           gameState={gameState}
           profileNavigation={profileNavigation}
+          retiredPlayer={retiredPlayer}
           dashboardTabContentModel={dashboardTabContentModel}
           onNavigate={handleNavigate}
           onSelectPlayer={selectPlayer}

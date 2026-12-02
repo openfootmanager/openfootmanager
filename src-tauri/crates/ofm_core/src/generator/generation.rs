@@ -5,28 +5,13 @@ use rand::{Rng, RngExt};
 
 use super::authored_player::{is_valid_date_of_birth, resolve_authored_contract};
 use super::definitions::{NamePool, NamesDefinition};
+use super::staff_wages::{UNATTACHED_STAFF_REPUTATION, assign_generated_staff_wage};
+use crate::contracts::{contract_end_after, iso};
 use crate::nations;
 use crate::player_rating::{
     WONDERKID_MAX_AGE, generate_potential, move_attributes_to, natural_ovr, ovr_from_attributes,
     refresh_player_derived, roll_growth_headroom,
 };
-
-pub(super) fn standard_available_staff_roles() -> [StaffRole; 12] {
-    [
-        StaffRole::Coach,
-        StaffRole::Scout,
-        StaffRole::Physio,
-        StaffRole::Coach,
-        StaffRole::AssistantManager,
-        StaffRole::Scout,
-        StaffRole::Physio,
-        StaffRole::Coach,
-        StaffRole::Coach,
-        StaffRole::Physio,
-        StaffRole::Scout,
-        StaffRole::AssistantManager,
-    ]
-}
 
 // ---------------------------------------------------------------------------
 // Helper functions for world generation
@@ -1061,7 +1046,10 @@ pub(super) fn generate_random_player_from_def(
     } else {
         2
     };
-    let contract_end = format!("{}-06-30", opening_year.saturating_add(contract_years));
+    let contract_end = i32::try_from(opening_year)
+        .ok()
+        .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, 1, 1))
+        .and_then(|start| contract_end_after(start, contract_years));
 
     let mut player = Player::new(
         p_id,
@@ -1075,7 +1063,7 @@ pub(super) fn generate_random_player_from_def(
     player.team_id = Some(team_id.to_string());
     player.market_value = market_value;
     player.stage_wage(wage);
-    player.stage_contract_end(Some(contract_end));
+    player.stage_contract_end(contract_end.map(iso));
     player.condition = rng.random_range(75..100);
     player.morale = rng.random_range(40..76);
 
@@ -1137,6 +1125,7 @@ pub(super) fn generate_random_staff_from_def(
     opening_year: u32,
     names_def: &NamesDefinition,
     rng: &mut impl Rng,
+    club_reputation: u32,
 ) -> Staff {
     let (first_name, last_name) = pick_name_from_def(nationality, names_def, rng);
     let age = rng.random_range(30..60);
@@ -1153,6 +1142,7 @@ pub(super) fn generate_random_staff_from_def(
     let mut s = Staff::new(seeded_id(rng), first_name, last_name, dob, role, attributes);
     s.nationality = nationality.to_string();
     s.team_id = Some(team_id.to_string());
+    assign_generated_staff_wage(&mut s, club_reputation);
     s
 }
 
@@ -1173,11 +1163,14 @@ pub(super) fn generate_random_staff_unattached_from_def(
         rng.random_range(1..29)
     );
 
-    let attributes = super::staff_bell::free_agent_staff_attributes(&role, rng);
+    // The clubs' own bell, so a club that hires from the market is not hiring from a weaker pool than
+    // the one it came from (#1490).
+    let attributes = super::staff_bell::club_staff_attributes(&role, rng);
 
     let mut s = Staff::new(seeded_id(rng), first_name, last_name, dob, role, attributes);
     s.nationality = nationality.to_string();
     crate::football_identity::initialize_unattached_staff_identity(&mut s);
+    assign_generated_staff_wage(&mut s, UNATTACHED_STAFF_REPUTATION);
     s
 }
 
@@ -1193,6 +1186,7 @@ pub(super) fn generate_staff_from_authored_def(
     opening_year: u32,
     names_def: &NamesDefinition,
     rng: &mut impl Rng,
+    club_reputation: u32,
 ) -> Staff {
     let nationality = if def.nationality.is_empty() {
         "ENG"
@@ -1238,6 +1232,7 @@ pub(super) fn generate_staff_from_authored_def(
             opening_year,
             names_def,
             rng,
+            club_reputation,
         )
         .attributes
     });
@@ -1252,6 +1247,7 @@ pub(super) fn generate_staff_from_authored_def(
     s.team_id = team_id.map(|t| t.to_string());
     s.specialization = def.specialization.clone();
     s.set_known_as(def.known_as.clone());
+    assign_generated_staff_wage(&mut s, club_reputation);
     s
 }
 
@@ -1577,7 +1573,10 @@ pub(super) fn generate_player_from_def(
     } else {
         rng.random_range(1..4)
     };
-    let generated_contract_end = format!("{}-06-30", opening_year.saturating_add(contract_years));
+    let generated_contract_end = i32::try_from(opening_year)
+        .ok()
+        .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, 1, 1))
+        .and_then(|start| contract_end_after(start, contract_years));
     // Validation is what tells an author their contract cannot be resolved. Generation
     // never panics on one and falls back to the roll, as it would for no contract.
     let authored_contract =
@@ -1610,12 +1609,7 @@ pub(super) fn generate_player_from_def(
     player.market_value = market_value;
     player.stage_wage(wage);
     player.stage_contract_start(authored_contract.start.map(contract_date));
-    player.stage_contract_end(Some(
-        authored_contract
-            .end
-            .map(contract_date)
-            .unwrap_or(generated_contract_end),
-    ));
+    player.stage_contract_end(authored_contract.end.or(generated_contract_end).map(iso));
     player.condition = def.condition.unwrap_or_else(|| rng.random_range(75..100));
     player.morale = def.morale.unwrap_or_else(|| rng.random_range(40..76));
     if let Some(ref foot_str) = def.footedness {
@@ -1643,6 +1637,7 @@ pub(super) fn generate_player_from_def(
             appearances: entry.appearances,
             goals: entry.goals,
             assists: entry.assists,
+            ..Default::default()
         })
         .collect();
     if def.youth {
@@ -2357,6 +2352,7 @@ mod tests {
                 2026,
                 &names_def,
                 &mut rand::rng(),
+                UNATTACHED_STAFF_REPUTATION,
             )
         };
 
@@ -2500,6 +2496,7 @@ mod tests {
             2026,
             &names_def,
             &mut rand::rngs::StdRng::seed_from_u64(7),
+            UNATTACHED_STAFF_REPUTATION,
         );
 
         assert_eq!(staff.date_of_birth, "1995-01-01");
@@ -2704,6 +2701,9 @@ mod tests {
         }
     }
 
+    /// Given a player whose new contract length is agreed
+    /// When the real signing or generation entry point completes
+    /// Then the calculated employment contract ends on 30 June.
     #[test]
     fn a_contract_length_counts_from_an_authored_start() {
         let player = generate_from_json(
@@ -2715,12 +2715,15 @@ mod tests {
         );
 
         assert_eq!(player.contract_start(), Some("2024-01-15"));
-        assert_eq!(player.contract_end(), Some("2026-01-15"));
+        assert_eq!(player.contract_end(), Some("2026-06-30"));
     }
 
     /// A start alone is half an interval. Rather than invent an end date, the engine
     /// rolls a length the way it always has, counted from the author's start, so the
     /// interval is whole and the start is the author's.
+    /// Given a player whose new contract length is agreed
+    /// When the real signing or generation entry point completes
+    /// Then the calculated employment contract ends on 30 June.
     #[test]
     fn a_start_with_no_end_keeps_the_start_and_rolls_a_length_from_it() {
         let player = generate_from_json(
@@ -2732,12 +2735,12 @@ mod tests {
         let end = player.contract_end().expect("an end was rolled");
         assert!(end > "2024-01-15", "ended {end}, not after the start");
         assert!(
-            end <= "2029-01-15",
+            end <= "2029-06-30",
             "{end} is more than five years from the start"
         );
         assert!(
-            end.ends_with("-01-15"),
-            "{end}: the length should count in whole years from the start"
+            end.ends_with("-06-30"),
+            "{end}: the calculated contract should end on 30 June"
         );
     }
 

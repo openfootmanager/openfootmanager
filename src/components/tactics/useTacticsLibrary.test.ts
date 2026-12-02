@@ -24,6 +24,7 @@ function renderLibrary(gameState: GameStateData | null) {
       activePlayStyle: "Balanced",
       initialPreset: null,
       onApplyPreset: vi.fn(),
+      onKeepInstructions: vi.fn(),
       onGameUpdate: vi.fn(),
       onWriteError: vi.fn(),
       onWriteSaved: vi.fn(),
@@ -228,6 +229,7 @@ describe("useTacticsLibrary custom tactics and the save", () => {
           activePlayStyle: "Balanced",
           initialPreset: null,
           onApplyPreset: vi.fn(),
+          onKeepInstructions: vi.fn(),
           onGameUpdate: vi.fn(),
           onWriteError: vi.fn(),
           onWriteSaved: vi.fn(),
@@ -425,6 +427,7 @@ describe("useTacticsLibrary deleting and the old browser library", () => {
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset,
+        onKeepInstructions: vi.fn(),
         onGameUpdate: vi.fn(),
         onWriteError: vi.fn(),
         onWriteSaved: vi.fn(),
@@ -556,6 +559,7 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset: vi.fn(),
+        onKeepInstructions: vi.fn(),
         onGameUpdate: vi.fn(),
         onWriteError,
         onWriteSaved,
@@ -596,6 +600,7 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset: vi.fn(),
+        onKeepInstructions: vi.fn(),
         onGameUpdate: vi.fn(),
         onWriteError,
         onWriteSaved: vi.fn(),
@@ -664,6 +669,7 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset: vi.fn(),
+        onKeepInstructions: vi.fn(),
         onGameUpdate: vi.fn(),
         onWriteError,
         onWriteSaved,
@@ -694,6 +700,7 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset,
+        onKeepInstructions: vi.fn(),
         onGameUpdate,
         onWriteError: vi.fn(),
         onWriteSaved: vi.fn(),
@@ -735,6 +742,7 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset: vi.fn(),
+        onKeepInstructions: vi.fn(),
         onGameUpdate,
         onWriteError: vi.fn(),
         onWriteSaved: vi.fn(),
@@ -746,6 +754,11 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
     act(() => {
       applying = result.current.applyTacticSelection(result.current.tacticLibrary[0]);
     });
+    // The request has to be on its way before the career changes: this pins the guard after the
+    // await (a request never sent proves nothing about it).
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenCalledWith("apply_custom_tactic", expect.anything()),
+    );
     act(() => useGameStore.getState().clearGame());
     await act(async () => {
       answer.resolve(appliedGame);
@@ -772,6 +785,7 @@ describe("useTacticsLibrary saving and applying the whole tactic (#1189)", () =>
         activePlayStyle: "Balanced",
         initialPreset: null,
         onApplyPreset: vi.fn(),
+        onKeepInstructions: vi.fn(),
         onGameUpdate,
         onWriteError,
         onWriteSaved: vi.fn(),

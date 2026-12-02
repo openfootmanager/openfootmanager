@@ -1,10 +1,23 @@
 use crate::game::Game;
-use crate::player_rating::{formation_slots, natural_ovr};
+use crate::player_rating::{natural_ovr, team_slots};
 use domain::player::{Footedness, Player, Position, default_weak_foot};
 use std::collections::HashMap;
 
 pub fn upgrade_game_player_identities(game: &mut Game) -> bool {
     upgrade_game_identities(game, false)
+}
+
+/// Backfills weak foot for saves created before the field existed.
+pub fn backfill_game_player_weak_feet(game: &mut Game) -> bool {
+    let mut changed = upgrade_game_player_identities(game);
+    for player in &mut game.players {
+        let weak_foot = infer_weak_foot(player, &player.alternate_positions, player.footedness);
+        if player.weak_foot != weak_foot {
+            player.weak_foot = weak_foot;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// A saved weak foot is authoritative, even when other identity fields need upgrading.
@@ -126,7 +139,7 @@ fn build_assigned_slot_map(game: &Game) -> HashMap<String, Position> {
     let mut slot_map = HashMap::new();
 
     for team in &game.teams {
-        let slots = formation_slots(&team.formation);
+        let slots = team_slots(team);
         for (index, player_id) in team.starting_xi_ids.iter().enumerate() {
             if let Some(slot) = slots.get(index) {
                 slot_map.insert(player_id.clone(), slot.clone());

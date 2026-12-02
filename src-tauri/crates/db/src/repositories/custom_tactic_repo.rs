@@ -171,6 +171,10 @@ mod tests {
                 corner_taker: Some("keeper".into()),
                 ..MatchRoles::default()
             },
+            slot_positions: vec![
+                domain::player::Position::Goalkeeper,
+                domain::player::Position::DefensiveMidfielder,
+            ],
         });
 
         replace_custom_tactics(db.conn(), std::slice::from_ref(&whole)).unwrap();
