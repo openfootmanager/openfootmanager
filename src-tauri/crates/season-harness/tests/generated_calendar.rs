@@ -36,3 +36,26 @@ fn a_rollover_generates_a_clash_free_calendar_that_survives_a_reload() {
         "after a reload"
     );
 }
+
+/// Given a generated world whose players have potentials
+/// When it is saved and reloaded the way the harness does between seasons
+/// Then every player keeps his potential: a reload that zeroed them would make training treat each
+///      player as already at his ceiling.
+#[test]
+fn a_reload_keeps_every_players_potential() {
+    let game = WorldSpec::gate(1).build().expect("the world builds");
+    assert!(
+        game.players.iter().any(|player| player.potential > 0),
+        "the world has players with a potential to keep"
+    );
+
+    let reloaded = reloaded(&game);
+
+    let potentials = |game: &ofm_core::game::Game| -> Vec<(String, u8)> {
+        game.players
+            .iter()
+            .map(|player| (player.id.clone(), player.potential))
+            .collect()
+    };
+    assert_eq!(potentials(&reloaded), potentials(&game));
+}

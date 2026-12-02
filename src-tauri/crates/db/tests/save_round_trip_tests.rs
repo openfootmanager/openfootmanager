@@ -296,7 +296,9 @@ fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
 /// are not in its JSON), the five fields kept in tables of their own, and the stats.
 fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 7] {
     [
-        ("game", serde_json::to_value(game).unwrap()),
+        // The truthful form: the game's own JSON is a reader's copy with every potential at 0,
+        // so a potential lost on reload would compare 0 with 0 and pass.
+        ("game", ofm_core::wire::truthful_value(game).unwrap()),
         (
             "edition_archive",
             serde_json::to_value(&game.edition_archive).unwrap(),
@@ -745,4 +747,26 @@ fn a_key_lost_with_a_null_value_is_a_difference() {
     assert_eq!(differences(&with_key, &without_key).len(), 1);
     assert_eq!(differences(&without_key, &with_key).len(), 1);
     assert!(differences(&with_key, &with_key).is_empty());
+}
+
+/// Given a game, and the same game whose first player has lost his potential (77 to 0) on a reload
+/// When the saved and the loaded game are compared the way the round trip compares them
+/// Then the lost potential is a difference: the control that the comparison can see a potential at all.
+#[test]
+fn a_potential_lost_on_reload_is_a_difference() {
+    let (mut game, stats) = career();
+    game.players[0].potential = 77;
+    let mut lost = game.clone();
+    lost.players[0].potential = 0;
+
+    let saved = parts(&game, &stats);
+    let read_back = parts(&lost, &stats);
+    let found = differences(&saved[0].1, &read_back[0].1);
+
+    assert!(
+        found
+            .iter()
+            .any(|difference| difference.path.contains("potential")),
+        "a potential of 77 read back as 0 compared equal: {found:?}"
+    );
 }

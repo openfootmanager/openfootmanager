@@ -27,6 +27,8 @@ fitness: number, injury: Injury | null, team_id: string | null, retired: boolean
 ovr: number, 
 /**
  * Player's ceiling rating (1–99). Set at generation; higher than ovr for young players.
+ * The game's hidden truth: a screen always receives 0 here (`ofm_core::wire`), and reads the
+ * club's opinion of it from `get_potential_opinion` instead.
  */
 potential: number, market_value: number, stats: PlayerSeasonStats, 
 /**
