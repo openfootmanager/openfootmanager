@@ -3,9 +3,15 @@
 //! Staff retire at a season's end (`staff_retirement`), so a club can be left without a coach,
 //! physio, scout or assistant. On its weekly review day, and for every club at a season's end, an
 //! AI club that has no one in a role hires the best candidate on the market it can attract
-//! (`staff_signing`: its reputation caps the tier) and pay (`contract_wage_policy`: the same wage
-//! rule the player's own hire meets). It hires only into an empty role, never replaces a member it
-//! has, and never touches the player's club: the player fills their own vacancies.
+//! (`staff_signing`: its reputation caps the tier). It hires only into an empty role, never
+//! replaces a member it has, and never touches the player's club: the player fills their own
+//! vacancies.
+//!
+//! It does not ask the board's wage cap (`contract_wage_policy`), which the player's own hire
+//! meets: in a 20-season run (`season-harness`, `measure_staff_churn`) AI clubs' wage bills
+//! already stand 1.2 to 2 times their wage budgets from season 2 on, so a club held to the cap
+//! never refilled a role (a coach is about 1% of such a bill). Hiring by budget, and replacing a
+//! weak member, are the plan's later slices.
 //!
 //! The assistant who stands in as an AI club's interim manager keeps his staff record
 //! (`ai_hiring`), so his club is not missing an assistant and hires none.
@@ -16,8 +22,6 @@
 
 use domain::staff::{Staff, StaffRole};
 
-use crate::contract_wage_policy::hire_wage_policy_allows;
-use crate::finances::calc_wages;
 use crate::game::Game;
 use crate::staff_rating::staff_rating;
 use crate::staff_signing::signing_refusal;
@@ -66,19 +70,14 @@ fn fill_empty_roles(game: &mut Game, club_ids: &[String]) {
     }
 }
 
-/// Where in `game.staff` the best market candidate of `role` stands whom `club` may sign and
-/// afford: the highest rated, the cheaper and then the lower id between equals.
+/// Where in `game.staff` the best market candidate of `role` stands whom `club` may sign: the
+/// highest rated, the cheaper and then the lower id between equals.
 fn best_candidate(game: &Game, club: &str, role: &StaffRole) -> Option<usize> {
-    let team = game.teams.iter().find(|team| team.id == club)?;
-    let bill = calc_wages(game, club);
     game.staff
         .iter()
         .enumerate()
         .filter(|(_, candidate)| candidate.team_id.is_none() && &candidate.role == role)
         .filter(|(_, candidate)| may_sign(game, club, candidate))
-        .filter(|(_, candidate)| {
-            hire_wage_policy_allows(team, bill.saturating_add(i64::from(candidate.wage)))
-        })
         .max_by(|(_, a), (_, b)| {
             staff_rating(a)
                 .cmp(&staff_rating(b))
@@ -286,12 +285,13 @@ mod tests {
         );
     }
 
-    /// Given "low" without a coach, a wage budget its bill already fills, and one coach asking for
-    ///       a wage the board's cap would not allow, one asking for little
+    /// Given "low" without a coach, a wage bill far over its wage budget, and two coaches on the
+    ///       market (rated 74 and 60, the better one dearer)
     /// When every AI club reviews its staff
-    /// Then it hires the one it can pay.
+    /// Then it hires the better one: an empty role is filled whatever the budget (hiring by
+    ///      budget is a later slice, and AI wage bills already stand over their budgets).
     #[test]
-    fn a_club_does_not_hire_a_wage_its_board_would_refuse() {
+    fn a_club_over_its_wage_budget_still_fills_an_empty_role() {
         let mut staff = full_staff("top");
         staff.extend(full_staff("user"));
         staff.extend(
@@ -306,15 +306,15 @@ mod tests {
 
         hire_for_every_ai_club(&mut game);
 
-        assert_eq!(holder_of(&game, "cheap"), Some("low"));
-        assert_eq!(holder_of(&game, "dear"), None);
+        assert_eq!(holder_of(&game, "dear"), Some("low"));
+        assert_eq!(holder_of(&game, "cheap"), None);
     }
 
-    /// Given "low" without a coach and only coaches it cannot pay
+    /// Given "low" without a coach and two equally rated coaches on the market, one asking more
     /// When every AI club reviews its staff
-    /// Then the role stays empty: no one is hired past the board's cap.
+    /// Then it hires the cheaper.
     #[test]
-    fn a_club_that_can_pay_nobody_stays_without_the_role() {
+    fn between_equals_a_club_hires_the_cheaper() {
         let mut staff = full_staff("top");
         staff.extend(full_staff("user"));
         staff.extend(
@@ -322,13 +322,14 @@ mod tests {
                 .into_iter()
                 .filter(|member| member.role != StaffRole::Coach),
         );
-        staff.push(member("dear", StaffRole::Coach, 74, 500_000, None));
+        staff.push(member("a-asks-more", StaffRole::Coach, 70, 900, None));
+        staff.push(member("z-asks-less", StaffRole::Coach, 70, 400, None));
         let mut game = game_of(staff);
-        game.teams[2].wage_budget = 1_000;
 
         hire_for_every_ai_club(&mut game);
 
-        assert_eq!(holder_of(&game, "dear"), None);
+        assert_eq!(holder_of(&game, "z-asks-less"), Some("low"));
+        assert_eq!(holder_of(&game, "a-asks-more"), None);
     }
 
     /// Given the player's own club without a coach, and a coach on the market
