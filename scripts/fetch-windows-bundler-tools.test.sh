@@ -65,7 +65,9 @@ function fetchTools({ failures = 0, corruptNsis = false, existing = {} } = {}) {
     const bin = join(directory, "bin");
     mkdirSync(bin);
     for (const tool of ["bash", "unzip", "sha1sum", "sha256sum", "mkdir", "mv", "rm", "mktemp", "cp", "tr", "cut", "cat", "basename", "dirname"]) {
-      const found = spawnSync("/bin/bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+      // From the system directories only, never the caller's PATH: a wrapper earlier on PATH (an
+      // rm guard in a sandbox, a shim) would be linked in and fail inside the stripped PATH.
+      const found = ["/usr/bin", "/bin"].map((directory) => join(directory, tool)).find((path) => existsSync(path));
       if (found) symlinkSync(found, join(bin, tool));
     }
     writeFileSync(join(bin, "sleep"), "#!/bin/bash\nexit 0\n");
