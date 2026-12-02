@@ -182,6 +182,42 @@ describe("PlayerProfileActionsMenu", () => {
   });
 
   /**
+   * Given the manager's own player, whom the saved eleven does not name but the backend's lineup
+   *       fields
+   * When the menu is opened once the lineup has answered
+   * Then it offers "Send to bench": who starts is the backend's eleven, not the saved one.
+   */
+  it("reads who starts from the backend's lineup, not from the saved eleven", async () => {
+    const player = buildPlayer();
+    const game = buildGameState([player]);
+    const team = game.teams[0] as { formation: string; starting_xi_ids: string[] };
+    team.formation = "3-5-2";
+    team.starting_xi_ids = [];
+    vi.mocked(getTacticsLineup).mockResolvedValue({
+      formation: "3-5-2",
+      eleven: [
+        {
+          position: "Striker",
+          player_id: player.id,
+          role: "Standard",
+          familiarity: "natural",
+          can_become: ["Striker"],
+        },
+      ],
+      slot_positions: ["Striker"],
+      substitutes: [],
+      reserves: [],
+    });
+
+    render(<PlayerProfileActionsMenu {...baseProps(player, game)} isManagerOwnedProfile />);
+    await act(async () => {});
+    openMenu();
+
+    expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
+    expect(screen.queryByText("squad.makeStarter")).not.toBeInTheDocument();
+  });
+
+  /**
    * Given the manager's own player, in the XI, and the position table loaded or not
    * When the menu is opened
    * Then "Send to bench" is enabled once the table has loaded and disabled before: a lineup change

@@ -322,7 +322,16 @@ describe("dashboardHelpers", (): void => {
     // The backend counts three players in a critical state (injured ones are not in the squad that
     // can play, so they are not among them).
     const fitness = createSquadFitness({ exhausted_count: 3, critical_count: 3 });
-    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, null, fitness);
+    // The backend's lineup fields the whole roster, the two injured players among them.
+    const lineup = lineupOf(roster.map((player) => player.id));
+    const alerts = getDashboardAlerts(
+      gameState,
+      true,
+      translateDashboardAlert,
+      null,
+      fitness,
+      lineup,
+    );
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).toContain("exhausted");
