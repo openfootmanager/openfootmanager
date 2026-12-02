@@ -1731,4 +1731,37 @@ mod tests {
 
         assert_eq!(snapshot(stable.path()), before);
     }
+
+    /// Given a stable save cut short mid-write whose journal cannot be read (a directory stands
+    /// where the journal should be, which no user, root included, can read as a file),
+    /// when the saves are copied,
+    /// then nothing is published: without the journal the copy could hold half a write. It is
+    /// refused with an error a later attempt may not meet, and the offer is not closed for it.
+    #[test]
+    fn a_save_whose_journal_cannot_be_read_is_not_copied() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Unreadable Journal"]);
+        let save = stable.path().join(&files[0]);
+        write_cut_short(&save);
+        let journal = sidecar(&save, "-journal");
+        fs::remove_file(&journal).unwrap();
+        fs::create_dir(&journal).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty(), "{:?}", report.copied);
+        assert_eq!(
+            refusals(&report.failed),
+            vec![(files[0].as_str(), COPY_FAILED_ERROR)]
+        );
+        assert!(!report.failed[0].is_permanent());
+        let left_in_nightly: Vec<String> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(files[0].as_str()))
+            .collect();
+        assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
+    }
 }
