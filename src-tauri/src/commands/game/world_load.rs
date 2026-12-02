@@ -78,13 +78,38 @@ pub(super) fn definition_sources(
     ofm_core::generator::DefinitionSources::searching(dirs)
 }
 
+/// The environment variable a debug build reads to pin the random world's seed.
+const WORLD_SEED_ENV: &str = "OFM_WORLD_SEED";
+
+/// The seed `raw` pins: a whole number, else none (a mistyped value draws a fresh world).
+fn pinned_seed(_raw: Option<&str>) -> Option<u64> {
+    None
+}
+
+/// The seed the real-UI end-to-end suite pins the random world to, so a red night replays.
+fn pinned_world_seed() -> Option<u64> {
+    if cfg!(debug_assertions) {
+        pinned_seed(std::env::var(WORLD_SEED_ENV).ok().as_deref())
+    } else {
+        None
+    }
+}
+
+/// A random world: from `pinned` when the suite pins one, else from a fresh seed.
+fn random_world(
+    _pinned: Option<u64>,
+    sources: &ofm_core::generator::DefinitionSources,
+) -> ofm_core::generator::WorldData {
+    ofm_core::generator::generate_world_data(sources)
+}
+
 pub(super) fn load_world_data(
     world_source: Option<&str>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> Result<LoadedWorld, String> {
     match world_source {
         None | Some("random") => Ok((
-            ofm_core::generator::generate_world_data(sources),
+            random_world(pinned_world_seed(), sources),
             AuthoredReputations::new(),
         )),
         Some(source) => {
@@ -222,6 +247,35 @@ mod tests {
     use crate::commands::game::testkit::{make_historical_snapshot_world, temp_pkg_dir};
     use crate::commands::game::DEFAULT_GENERATED_HISTORY_DEPTH_YEARS;
     use ofm_core::career::StartPhase;
+
+    /// Given the value of the world-seed variable in each shape a person could set it
+    /// When it is read
+    /// Then a whole number pins the seed (spaces ignored), and anything else (unset, empty, text,
+    ///      negative) pins none, so a typo draws a fresh world instead of failing the new game.
+    #[test]
+    fn the_world_seed_is_a_whole_number_or_nothing() {
+        assert_eq!(pinned_seed(Some("20261202")), Some(20_261_202));
+        assert_eq!(pinned_seed(Some(" 7 ")), Some(7));
+        for raw in [None, Some(""), Some("seed"), Some("-3"), Some("1.5")] {
+            assert_eq!(pinned_seed(raw), None, "{raw:?}");
+        }
+    }
+
+    /// Given a pinned seed
+    /// When the random world is drawn
+    /// Then the world records that seed, the one a replay of the game starts from; unpinned, it
+    ///      still records the seed it drew.
+    #[test]
+    fn a_pinned_seed_is_the_one_the_random_world_is_drawn_from() {
+        let sources = ofm_core::generator::DefinitionSources::embedded_only();
+
+        let pinned = random_world(Some(7), &sources);
+        let unpinned = random_world(None, &sources);
+
+        assert_eq!(pinned.generation_seed, Some(7));
+        assert!(unpinned.generation_seed.is_some());
+        assert_ne!(unpinned.generation_seed, Some(7));
+    }
 
     /// A patch package directory that signs a player for a club no package defines.
     fn ghost_club_patch(tag: &str) -> std::path::PathBuf {
