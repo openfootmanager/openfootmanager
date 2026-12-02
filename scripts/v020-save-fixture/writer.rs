@@ -39,11 +39,12 @@ mod write_v020_save_fixture {
         dest: *mut u8,
         len: usize,
     ) -> Result<(), core::num::NonZeroI32> {
-        let out = unsafe { std::slice::from_raw_parts_mut(dest, len) };
         let mut stream = STREAM.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let state = stream.get_or_insert_with(seed);
-        for byte in out.iter_mut() {
-            *byte = next(state) as u8;
+        // `dest` may be uninitialised, so no `&mut [u8]` is ever made over it: each byte is
+        // written through the pointer. Same bytes, in the same order, as before.
+        for offset in 0..len {
+            unsafe { dest.add(offset).write(next(state) as u8) };
         }
         BYTES_DRAWN.fetch_add(len, Ordering::SeqCst);
         Ok(())
