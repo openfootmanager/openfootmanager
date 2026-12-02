@@ -111,19 +111,20 @@ test("each stable upload rechecks the release immediately before tauri-action", 
   assert.doesNotMatch(guard, /RELEASE_TAG:/);
 });
 
-// Given a nightly rerun or override, when uploading, then the already resolved tag is checked unchanged.
-test("each nightly upload checks its resolved tag immediately before tauri-action", () => {
+// Given a nightly leg re-run after its draft was published or discarded, when uploading, then it
+// checks that release by id first (the tag was checked once, in prepare-nightly; a leg uploads by id).
+test("each nightly upload checks its draft by id immediately before tauri-action", () => {
   const guard = precedingUploadStep(nightly, "publish-tauri-nightly");
   assert.match(guard, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(guard, /RELEASE_TAG: \$\{\{ needs\.prepare-nightly\.outputs\.tag \}\}/);
-  assert.match(guard, /run: bash scripts\/check-release-state\.sh/);
+  assert.match(guard, /run: node \.github\/scripts\/nightly-releases\.mjs assert-draft "\$\{\{ needs\.create-nightly-draft\.outputs\.release_id \}\}"/);
 });
 
-// Given a nightly override targeting a stable tag, when scheduled, then it shares the stable queue without cancelling it.
-test("stable-tag nightly overrides share stable serialization while normal nightlies retain cancellation", () => {
+// Given a nightly override targeting a stable tag, when scheduled, then it shares the stable queue;
+// and no nightly run is cancelled (maintainer, 2 Dec 2026: a cancelled run left a half-uploaded draft).
+test("stable-tag nightly overrides share stable serialization and no nightly is cancelled", () => {
   const header = nightly.split("\njobs:")[0];
   assert.match(header, /group: \$\{\{ startsWith\(inputs\.release_tag, 'v'\) && 'stable-release' \|\| 'nightly-release' \}\}/);
-  assert.match(header, /cancel-in-progress: \$\{\{ !startsWith\(inputs\.release_tag, 'v'\) \}\}/);
+  assert.match(header, /\n  cancel-in-progress: false\n/);
 });
 
 // Given raw override metadata, when preparation runs, then validation precedes outputs and verification.
