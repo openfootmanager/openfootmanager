@@ -76,6 +76,9 @@ vi.mock("../components/ui", async () => ({
   Dialog: (
     await vi.importActual<typeof import("../components/ui/Dialog")>("../components/ui/Dialog")
   ).Dialog,
+  Spinner: (
+    await vi.importActual<typeof import("../components/ui/Spinner")>("../components/ui/Spinner")
+  ).Spinner,
   Button: ({
     children,
     iconRight: _iconRight,
