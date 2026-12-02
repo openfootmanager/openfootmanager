@@ -56,13 +56,11 @@ describe("TacticsTab slot positions", () => {
   });
 
   /**
-   * Given the club's lineup answered, a centre midfielder in slot 6, and a parent that keeps the game
-   *       the backend answers
-   * When the manager chooses defensive midfield for his slot
-   * Then the one set_slot_position command is asked for slot 6, and the screen shows the slot at
-   *      defensive midfield from the game the backend answered (its slots changed), not the old one.
+   * A club whose backend answers the lineup for the slots it holds, and a parent that keeps the
+   * game the backend answers to a move: moving a slot changes the game, so the lineup is asked for
+   * again, as it is in the app.
    */
-  it("moves the slot the manager chose and shows the game the backend answers", async () => {
+  function renderMovableLineup() {
     const gameState = makeGameState();
     const roster = gameState.players.filter((p) => p.team_id === "team1");
     const ids = gameState.teams[0].starting_xi_ids;
@@ -84,6 +82,17 @@ describe("TacticsTab slot positions", () => {
       return <TacticsTab gameState={game} onSelectPlayer={vi.fn()} onGameUpdate={setGame} />;
     }
     render(<Parent />);
+  }
+
+  /**
+   * Given the club's lineup answered, a centre midfielder in slot 6, and a parent that keeps the game
+   *       the backend answers
+   * When the manager chooses defensive midfield for his slot
+   * Then the one set_slot_position command is asked for slot 6, and the screen shows the slot at
+   *      defensive midfield from the game the backend answered (its slots changed), not the old one.
+   */
+  it("moves the slot the manager chose and shows the game the backend answers", async () => {
+    renderMovableLineup();
 
     const select = await screen.findByRole("combobox", { name: "tactics.slotPositionLabel: M2" });
     expect(select).toHaveTextContent("common.posAbbr.CentralMidfielder");
@@ -102,5 +111,29 @@ describe("TacticsTab slot positions", () => {
         screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" }),
       ).toHaveTextContent("common.posAbbr.DefensiveMidfielder"),
     );
+  });
+
+  /**
+   * Given a keyboard user with the focus on a slot's select
+   * When he commits a new position and the lineup is asked for again (the game's moves changed, so
+   *      for a moment the backend has not said what the slot may become)
+   * Then once the lineup has answered the select is the focused control again: the control that was
+   *      replaced while the answer was awaited does not leave him on the page's body.
+   */
+  it("keeps the focus on the slot's select across the refresh a move causes", async () => {
+    renderMovableLineup();
+    const select = await screen.findByRole("combobox", { name: "tactics.slotPositionLabel: M2" });
+    select.focus();
+    expect(select).toHaveFocus();
+
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name: "common.posAbbr.DefensiveMidfielder" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" }),
+      ).toHaveTextContent("common.posAbbr.DefensiveMidfielder"),
+    );
+    expect(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" })).toHaveFocus();
   });
 });
