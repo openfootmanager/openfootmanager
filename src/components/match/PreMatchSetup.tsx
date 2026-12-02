@@ -1,5 +1,6 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -235,7 +236,7 @@ export default function PreMatchSetup({
       )
     : t("match.matchDay");
 
-  const allSquadPlayers = gameState.players.filter((p) => p.team_id === userTeam.id);
+  const allSquadPlayers = knownPlayers(gameState.players.filter((p) => p.team_id === userTeam.id));
   const userBench = userSide === "Home" ? (snapshot.home_bench ?? []) : (snapshot.away_bench ?? []);
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);

@@ -2,10 +2,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
-import { getPlayerOvr } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import { calcAgeOnDate } from "../../lib/valueFormatting";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { careerRevision } from "./PlayerProfile.careerKey";
 import { clubStateKey } from "./PlayerProfile.contract";
 import { getPlayerTeamName } from "./PlayerProfile.helpers";
@@ -22,7 +21,7 @@ import { usePlayerProfileData } from "./usePlayerProfileData";
 import { usePlayerProfileKnowledge } from "./usePlayerProfileKnowledge";
 
 interface PlayerProfileProps {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   isOwnClub: boolean;
   startWithRenewalModal?: boolean;
@@ -87,7 +86,7 @@ export default function PlayerProfile({
     <div>
       <PlayerProfileNameCard
         player={player}
-        ovr={knowledge.ratingKnown ? getPlayerOvr(player) : null}
+        ovr={knowledge.ratingKnown ? (player.ovr ?? null) : null}
         primaryPosition={naturalPositionOf(player)}
         age={calcAgeOnDate(player.date_of_birth, gameState.clock.current_date)}
         teamName={getPlayerTeamName(gameState.teams, player.team_id, {

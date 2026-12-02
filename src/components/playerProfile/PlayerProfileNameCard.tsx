@@ -5,7 +5,7 @@ import { countryName } from "../../lib/countries";
 import { formatDateFull } from "../../lib/helpers";
 import { kitStyle } from "../../lib/kitStyle";
 import { visibleRatingText } from "../../lib/playerKnowledge";
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import type { TeamData } from "../../store/types";
 import ContextMenu from "../ContextMenu";
 import PlayerPositionBadge from "../PlayerPositionBadge";
@@ -18,7 +18,7 @@ import type { Retirement } from "./retirement";
 type TranslateFn = (key: string, options?: Record<string, string | number>) => string;
 
 interface PlayerProfileNameCardProps {
-  player: PlayerData;
+  player: GamePlayerData;
   /** Null when the club does not know his rating: the chip then reads "–" and takes no tier tone. */
   ovr: number | null;
   primaryPosition: string;

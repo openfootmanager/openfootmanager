@@ -5,8 +5,9 @@ import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { ChevronDown, Repeat, RotateCcw, TimerOff, Trash2, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import type { ContractRiskLevel } from "../../lib/contractUtils";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
 import {
   buildDelegateToYouthAcademyMenuItem,
@@ -33,7 +34,7 @@ import { Button } from "../ui";
 import { terminationBlockedBy } from "./PlayerProfile.contract";
 
 interface PlayerProfileActionsMenuProps {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   isManagerOwnedProfile: boolean;
   isFreeAgent: boolean;
@@ -122,7 +123,8 @@ export default function PlayerProfileActionsMenu({
 
   if (isInManagerSquad) {
     const roster =
-      fetchedSquad ?? gameState.players.filter((candidate) => candidate.team_id === managerTeamId);
+      fetchedSquad ??
+      knownPlayers(gameState.players.filter((candidate) => candidate.team_id === managerTeamId));
     const available = roster.filter(isMatchDayEligible);
     // The XI is drawn from everyone not ruled out, so it shows before get_squad answers; only the
     // strict pool above feeds a lineup change.

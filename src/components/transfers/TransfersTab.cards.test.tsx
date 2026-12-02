@@ -7,6 +7,7 @@ import en from "../../i18n/locales/en.json";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
 import type { VisibleFigures } from "../../lib/playerKnowledge";
 import { useSettingsStore } from "../../store/settingsStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import TransfersTab from "./TransfersTab";
 import {
   createGameState,
@@ -98,7 +99,7 @@ const FIGURES: Record<string, VisibleFigures> = {
   startable: { ovr: 68, wage: { kind: "hidden" } },
 };
 
-function withFigures(players: typeof MARKET) {
+function withFigures(players: GamePlayerData[]) {
   const page = marketPageOf(players);
   return { ...page, items: page.items.map((item) => ({ ...item, ...FIGURES[item.id] })) };
 }
