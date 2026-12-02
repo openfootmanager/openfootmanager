@@ -18,6 +18,13 @@ const CATCHUP_XI: usize = 11;
 /// The strength of a club that can field nobody.
 const NEUTRAL_STRENGTH: f64 = 50.0;
 
+/// [`club_strengths`] of one club, for tests that rate a club alone.
+#[cfg(test)]
+pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&MatchdayLookups>) -> f64 {
+    let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
+    squad_strength(game, club_id, &squad, lookups)
+}
+
 /// The strength a scoreline is simulated from: the side a club would field today, rated as it would
 /// play, tired legs included. Every scoreline settled without the match engine reads it (the
 /// dormant tier, a stranded fixture, the catch-up of a season a career joins under way).
@@ -34,12 +41,8 @@ const NEUTRAL_STRENGTH: f64 = 50.0;
 /// The one exception is the catch-up of a season already under way while a world is still being
 /// built ([`simulate_past_fixtures`]): there is no game yet to pick a side in, so each club is
 /// rated on its best eleven by OVR ([`best_eleven_strength`]).
-pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&MatchdayLookups>) -> f64 {
-    let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
-    squad_strength(game, club_id, &squad, lookups)
-}
-
-/// [`club_strength`] for each of `club_ids`, with the world's matchday lookups found once and its
+///
+/// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
 /// players grouped by club once, not scanned again for every club (the dormant tier asks for every
 /// club playing that day). A club named twice is rated once, and no club at all costs nothing: a
 /// save load asks with an empty list when nothing is stranded.
@@ -67,7 +70,7 @@ pub(crate) fn club_strengths<'a>(
         .collect()
 }
 
-/// [`club_strength`] of club `club_id`, whose players are `squad` (in the order of
+/// [`club_strengths`] of club `club_id`, whose players are `squad` (in the order of
 /// `game.players`, as `match_day_eligibility` finds them).
 fn squad_strength(
     game: &Game,
@@ -97,7 +100,7 @@ fn eleven_strength(slots: &[Position], eleven: &[&Player]) -> f64 {
 }
 
 /// Average OVR of the best eleven among club `club_id`'s eligible players; neutral when it has
-/// none. Only the catch-up of a world still being built reads it ([`club_strength`] says why).
+/// none. Only the catch-up of a world still being built reads it ([`club_strengths`] says why).
 fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
     let club = crate::match_day_eligibility::club_players(players, club_id);
     let mut ovrs: Vec<u8> = crate::match_day_eligibility::eligible_among(&club)
@@ -118,7 +121,7 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 /// result applied to the fixture, the table and any bracket. How the dormant
 /// tier plays every fixture, and how an active one is settled when a side
 /// cannot be fielded at all.
-/// Each club's strength is read from `strength_of` (by [`club_strength`], found once for
+/// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
 /// every fixture the caller settles).
 pub(crate) fn resolve_fixture_with_strengths(
     competition: &mut League,
@@ -202,7 +205,7 @@ fn apply_simulated_result(
 /// Returns how many fixtures it resolved in all.
 ///
 /// This form is for a world still being built, with no game to pick a side in: each club is rated
-/// on its best eleven ([`club_strength`] says why). A career's catch-up uses
+/// on its best eleven ([`club_strengths`] says why). A career's catch-up uses
 /// [`simulate_past_fixtures_with`] and the clubs' [`club_strengths`].
 pub fn simulate_past_fixtures(
     competition: &mut League,

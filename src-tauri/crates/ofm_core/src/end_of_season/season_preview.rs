@@ -9,8 +9,8 @@ use super::user_division;
 
 /// Writes the preview of the user's division as the new season has it: the clubs in the race with
 /// their Club OVR at full strength (`club_rating`), and the division's name, key, country, edition,
-/// tier and phase. A club that cannot field eleven is left out of the race. Nothing is written for
-/// a user with no division.
+/// tier and phase. A club that cannot field eleven is listed unrated, never favourite over a rated
+/// club. Nothing is written for a user with no division.
 pub(super) fn publish(game: &mut Game) {
     let preview_date = game.clock.current_date.to_rfc3339();
     let Some(division) = user_division(game) else {
@@ -20,16 +20,13 @@ pub(super) fn publish(game: &mut Game) {
         .participant_ids
         .iter()
         .filter_map(|club_id| game.teams.iter().find(|team| &team.id == club_id))
-        .filter_map(|team| {
-            let strength = crate::club_rating::club_ovr(
+        .map(|team| crate::news::PreviewClub {
+            name: team.name.clone(),
+            strength: crate::club_rating::club_ovr(
                 game,
                 &team.id,
                 crate::club_rating::Availability::FullStrength,
-            )?;
-            Some(crate::news::PreviewClub {
-                name: team.name.clone(),
-                strength,
-            })
+            ),
         })
         .collect();
     let preview = crate::news::season_preview_article(
