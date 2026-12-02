@@ -110,9 +110,10 @@ Six rules. CI checks some mechanically; the review requirements and evidence are
    the project's central architectural decision — see `docs/ARCHITECTURE.md` §"Engine Isolation".
    → checked by the `ofm-architecture-reviewer` agent.
 
-4. **Every new serialized field gets `#[serde(default)]`.** Old save files must keep loading.
-   For fields that also hit SQLite, `serde(default)` alone is not enough — see
-   [`src-tauri/CLAUDE.md`](src-tauri/CLAUDE.md).
+4. **Every new field of a type that is read back gets `#[serde(default)]`** (a save, a request, a
+   package). Old save files must keep loading. A type that is only sent out (an output DTO that
+   derives `Serialize` and nothing else) is exempt. For fields that also hit SQLite,
+   `serde(default)` alone is not enough — see [`src-tauri/CLAUDE.md`](src-tauri/CLAUDE.md).
 
 5. **No `any` in TypeScript. Tailwind utilities, not raw CSS.** Design tokens live in
    `src/App.css` under `@theme`; use the token classes, never hex literals.
@@ -129,7 +130,7 @@ These are merge requirements. A green linter does not prove architecture or test
 describe an unrun check as passing. **CI** = a required job goes red. **test** = a named test in the
 suite goes red. **review** = a read-only agent reports it and a human decides.
 
-### Size and shape (new and changed production code; limits are ceilings, not targets)
+### Size and shape (new production code, and code a change pushes over a ceiling; limits are ceilings, not targets)
 
 | Rule | Rust | Frontend | Enforced by |
 |---|---|---|---|
@@ -143,7 +144,9 @@ suite goes red. **review** = a read-only agent reports it and a human decides.
 
 Extract cohesive operations, not arbitrary chunks that only satisfy a line limit. Do not shorten
 names, delete useful comments, or weaken tests to meet a limit. A limit that is not yet machine-
-enforced for a crate or directory is still a review requirement for the units you change.
+enforced for a crate or directory is still a review requirement for new units and for units your
+change pushes over a ceiling. A unit that was already over one is tracked on #1459 and is not
+flagged for an unrelated edit.
 
 The PR numbers above and below refer to the enforcement programme sequence, not GitHub PR IDs.
 The starting limits will be tightened in PR 11 (Rust cognitive 15, nesting 4, files 1,000;
