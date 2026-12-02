@@ -390,6 +390,53 @@ mod tests {
         assert_eq!(READER.with(Cell::get), None, "nothing is left set");
     }
 
+    /// Given an outer truthful scope that is still alive
+    /// When `truthful_value` runs inside it (its own, inner scope ends) and an ordinary
+    ///      serialization follows while the outer scope lives
+    /// Then that serialization is still truthful (the inner scope restored the outer reader, not
+    ///      "no reader"), and once the outer scope ends the next one is a reader's copy again
+    #[test]
+    fn an_inner_scope_ending_leaves_the_outer_reader_set() {
+        let game = world();
+
+        let (during, after_outer) = {
+            let _outer = ReaderScope::enter(Reader::Truthful);
+            truthful_value(&game).unwrap();
+            let during = serde_json::to_value(&game).unwrap();
+            (during, READER.with(Cell::get))
+        };
+        let after = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(after_outer, Some(Reader::Truthful));
+        assert_eq!(during["players"][0]["potential"], 88);
+        assert_eq!(after["players"][0]["potential"], 0);
+        assert_eq!(READER.with(Cell::get), None, "nothing is left set");
+    }
+
+    /// Given a truthful scope alive when the code holding it panics, and the panic is caught
+    /// When the game is serialized afterwards on the same thread
+    /// Then no reader is left set, and it is a reader's copy: the potential reads 0 and the
+    ///      Wonderkid tag is gone (a panic must not leave the thread writing the truth)
+    #[test]
+    fn a_panic_inside_a_truthful_scope_leaves_no_reader_set() {
+        let game = world();
+
+        let outcome = std::panic::catch_unwind(|| {
+            let _scope = ReaderScope::enter(Reader::Truthful);
+            panic!("a failure while the truthful scope is alive");
+        });
+        let after = serde_json::to_value(&game).unwrap();
+
+        assert!(outcome.is_err(), "the closure did panic");
+        assert_eq!(
+            READER.with(Cell::get),
+            None,
+            "the unwind restored the reader"
+        );
+        assert_eq!(after["players"][0]["potential"], 0);
+        assert_eq!(after["players"][0]["traits"], serde_json::json!([]));
+    }
+
     /// Given the same world
     /// When it is written as the truthful form and as a reader's copy
     /// Then the two differ only in the potentials and the Wonderkid tags, which the truthful form
