@@ -808,6 +808,7 @@
       "CompleteForward": "Vollständiger Stürmer"
     },
     "playerRoleLabel": "Rolle",
+    "slotPositionLabel": "Position in der Formation",
     "teamRoles": "Teamrollen",
     "viceCaptain": "Vizekapitän",
     "setPiecesSection": "Standards",
@@ -1132,6 +1133,7 @@
     "youthSearch": "Jugendsuche",
     "youthSearches": "Jugendsuchen",
     "hireStaff": "Staffmitglied einstellen",
+    "outOfReach": "Außer Reichweite",
     "best": "Bester",
     "staffActions": "Aktionen für {{name}}",
     "roles": {
@@ -3008,6 +3010,8 @@
       "kitChangesLockedInSeason": "Das Trikotdesign kann nur in der Vorsaison geändert werden",
       "staffMemberNotFound": "Mitarbeiter nicht gefunden",
       "staffMemberAlreadyEmployed": "Dieser Mitarbeiter ist bereits bei einem Team angestellt",
+      "staffTierOutOfReachS": "Nur Vereine unter den besten 10 % beim Ruf können ein Staffmitglied der Stufe S einstellen.",
+      "staffTierOutOfReachA": "Nur Vereine unter den besten 40 % beim Ruf können ein Staffmitglied der Stufe A einstellen.",
       "playerNotInSquad": "Spieler ist nicht in deinem Kader",
       "playerNotInClub": "Der Spieler gehoert nicht zu deinem Verein",
       "invalidDateOfBirth": "Ungültiges Geburtsdatum",

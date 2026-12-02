@@ -808,6 +808,7 @@
       "CompleteForward": "全能前锋"
     },
     "playerRoleLabel": "角色",
+    "slotPositionLabel": "阵型中的位置",
     "teamRoles": "球队角色",
     "viceCaptain": "副队长",
     "setPiecesSection": "定位球",
@@ -1132,6 +1133,7 @@
     "youthSearch": "项青训搜索",
     "youthSearches": "项青训搜索",
     "hireStaff": "聘用员工",
+    "outOfReach": "无法签下",
     "best": "最佳",
     "staffActions": "{{name}} 的员工操作",
     "roles": {
@@ -3008,6 +3010,8 @@
       "kitChangesLockedInSeason": "球衣设计只能在赛季前修改",
       "staffMemberNotFound": "未找到职员",
       "staffMemberAlreadyEmployed": "该职员已受雇于某支球队",
+      "staffTierOutOfReachS": "只有声望排名前 10% 的俱乐部才能聘用 S 级员工。",
+      "staffTierOutOfReachA": "只有声望排名前 40% 的俱乐部才能聘用 A 级员工。",
       "playerNotInSquad": "球员不在你的阵容中",
       "playerNotInClub": "该球员不属于你的俱乐部",
       "invalidDateOfBirth": "出生日期无效",

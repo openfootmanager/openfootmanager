@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { i18nReady } from "../../i18n";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import type { PlayerData } from "../../store/gameStore";
+import { lineupOf } from "../../test-utils/slotPositionLineup";
 import {
   commandsCalled,
   ControlledTacticsTab,
@@ -159,5 +160,35 @@ describe("TacticsTab while a tactic write is out", { timeout: TACTICS_TAB_CASE_T
 
     await waitFor(() => expect(commandsCalled()).toContain("apply_tactic_preset"));
     await waitFor(() => expectBar(false));
+  });
+
+  /**
+   * Given a saved tactic being applied (the request is out) and the table's slot select on screen
+   * When the manager moves a slot while the apply is out
+   * Then the move is not asked for until the apply has landed, and then it is: a shape-changing
+   *      apply clears the moved slots, so a move sent first would be silently lost.
+   */
+  it("holds a slot move made while a tactic is being applied until it has landed", async () => {
+    seedSavedTactics([SAVED]);
+    const apply = gate();
+    knobs.applyCustomTacticGate = apply.held;
+    knobs.lineup = (team) => lineupOf(team.starting_xi_ids);
+    fakeBackend();
+    render(<ControlledTacticsTab />);
+    // The Formation and Play style selects are there at once; the slot's waits for the lineup.
+    const [select] = await screen.findAllByRole("combobox", { name: /^Slot position: / });
+    fireEvent.click(screen.getByRole("button", { name: "Choose tactic" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Saved custom/ }));
+    await waitFor(() => expect(commandsCalled()).toContain("apply_custom_tactic"));
+
+    fireEvent.click(select);
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    await act(async () => {});
+    expect(commandsCalled()).not.toContain("set_slot_position");
+    apply.release();
+
+    await waitFor(() => expect(commandsCalled()).toContain("set_slot_position"));
+    const calls = commandsCalled();
+    expect(calls.indexOf("apply_custom_tactic")).toBeLessThan(calls.indexOf("set_slot_position"));
   });
 });

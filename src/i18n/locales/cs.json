@@ -922,6 +922,7 @@
       "CompleteForward": "Komplexní útočník"
     },
     "playerRoleLabel": "Role",
+    "slotPositionLabel": "Pozice v rozestavení",
     "teamRoles": "Týmové role",
     "viceCaptain": "Zástupce kapitána",
     "setPiecesSection": "Standardní situace",
@@ -1132,6 +1133,7 @@
     "youthSearch": "vyhledávání mládeže",
     "youthSearches": "vyhledávání mládeže",
     "hireStaff": "Najmout člena personálu",
+    "outOfReach": "Mimo dosah",
     "best": "Nejlepší",
     "staffActions": "Akce člena personálu {{name}}",
     "roles": {
@@ -3043,6 +3045,8 @@
       "kitChangesLockedInSeason": "Vzhled dresů lze měnit pouze během předsezónního období",
       "staffMemberNotFound": "Člen realizačního týmu nebyl nalezen",
       "staffMemberAlreadyEmployed": "Člen realizačního týmu již je zaměstnán v jiném týmu",
+      "staffTierOutOfReachS": "Člena personálu úrovně S mohou najmout jen kluby z nejlepších 10 % podle reputace.",
+      "staffTierOutOfReachA": "Člena personálu úrovně A mohou najmout jen kluby z nejlepších 40 % podle reputace.",
       "playerNotInSquad": "Hráč není ve vašem kádru",
       "playerNotInClub": "Hráč nepatří do vašeho klubu",
       "invalidDateOfBirth": "Neplatné datum narození",

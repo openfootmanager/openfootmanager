@@ -808,6 +808,7 @@
       "CompleteForward": "Delantero Completo"
     },
     "playerRoleLabel": "Rol",
+    "slotPositionLabel": "Posición en la formación",
     "teamRoles": "Roles del equipo",
     "viceCaptain": "Vicecapitán",
     "setPiecesSection": "Balón parado",
@@ -1132,6 +1133,7 @@
     "youthSearch": "búsqueda juvenil",
     "youthSearches": "búsquedas juveniles",
     "hireStaff": "Contratar miembro del staff",
+    "outOfReach": "Fuera de alcance",
     "best": "Mejor",
     "staffActions": "Acciones para {{name}}",
     "roles": {
@@ -3008,6 +3010,8 @@
       "kitChangesLockedInSeason": "El diseño de equipación solo se puede cambiar durante la pretemporada",
       "staffMemberNotFound": "Miembro del personal no encontrado",
       "staffMemberAlreadyEmployed": "Ese miembro del personal ya está contratado por un equipo",
+      "staffTierOutOfReachS": "Solo los clubes del 10 % con mayor reputación pueden fichar a un miembro del staff de nivel S.",
+      "staffTierOutOfReachA": "Solo los clubes del 40 % con mayor reputación pueden fichar a un miembro del staff de nivel A.",
       "playerNotInSquad": "El jugador no está en tu plantilla",
       "playerNotInClub": "El jugador no pertenece a tu club",
       "invalidDateOfBirth": "Fecha de nacimiento no válida",
