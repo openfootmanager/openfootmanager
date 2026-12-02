@@ -90,6 +90,8 @@ jobs:
           node-version: 24 # pinned with the frontend job; see the reason there
       - name: Check stable releases wait for AppImage validation
         run: bash scripts/check-stable-release.test.sh
+      - name: Check an unfinished nightly's draft is removed, and nothing else
+        run: bash scripts/discard-unfinished-nightly.test.sh
 
   # Also its own job, and for the same reason: `cargo fmt --check` compiles nothing, so it can
   # answer in well under a minute rather than sitting behind `backend`'s twenty. Finding out
