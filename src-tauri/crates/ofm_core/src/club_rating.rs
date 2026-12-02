@@ -158,7 +158,8 @@ mod tests {
         players.extend(natural_eleven("best", "user", 80));
         let game = game_with_user_at_user(vec![team], players);
 
-        let rating = club_ovr(&game, "user", Availability::FullStrength).unwrap_or_default();
+        let rating = club_ovr(&game, "user", Availability::FullStrength)
+            .expect("a club of twenty-two is rated");
 
         assert!(rating > 75.0, "{rating}: the saved reserves were rated");
     }
@@ -175,8 +176,10 @@ mod tests {
         players.push(rated_player("reserve", "ai", Position::Forward, 50));
         let game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("ai")], players);
 
-        let full = club_ovr(&game, "ai", Availability::FullStrength).unwrap_or_default();
-        let today = club_ovr(&game, "ai", Availability::Today).unwrap_or_default();
+        let full =
+            club_ovr(&game, "ai", Availability::FullStrength).expect("the full squad is rated");
+        let today = club_ovr(&game, "ai", Availability::Today)
+            .expect("today's eleven, with the reserve in, is rated");
 
         assert!(full > today, "{full} against {today}");
     }
@@ -191,7 +194,8 @@ mod tests {
         let rating = |players: Vec<Player>| {
             let game =
                 game_with_user_at_user(vec![club_in_442("user"), club_in_442("ai")], players);
-            club_ovr(&game, "ai", Availability::FullStrength).unwrap_or_default()
+            club_ovr(&game, "ai", Availability::FullStrength)
+                .expect("eleven players are rated, keeper or not")
         };
         let balanced = natural_eleven("xi", "ai", 70);
         let mut no_keeper = balanced.clone();
