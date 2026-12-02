@@ -118,6 +118,7 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
         team_name.clone(),
         date.to_string(),
     ));
+    crate::board_state::open_stint(game, &manager_id, team_id, date);
 
     // Reset satisfaction to neutral
     game.manager.satisfaction = 50;
@@ -230,6 +231,8 @@ pub fn switch_manager_team(
         t.manager_id = None;
     }
     game.manager.fire(date);
+    let manager_id = game.manager.id.clone();
+    crate::board_state::close_stint(game, &manager_id, &previous_team_id, date);
 
     info!(
         "[job_offers] Manager {} resigning from {} to take new role",
@@ -1175,6 +1178,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
 
         let msg = InboxMessage::new(
@@ -1290,6 +1294,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
 
         let result = switch_manager_team(&mut game, "team3", "2026-11-01");
@@ -1475,6 +1480,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
 
         appoint_manager(&mut game, "team3", "2026-11-01").unwrap();

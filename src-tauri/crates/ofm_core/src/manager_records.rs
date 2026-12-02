@@ -60,6 +60,7 @@ pub(crate) fn credit_league_season(manager: &mut Manager, season: &LeagueSeason)
             draws: season.drawn,
             losses: season.lost,
             best_league_position: Some(season.position),
+            stint_id: None,
         }),
     }
 }
@@ -359,6 +360,7 @@ mod tests {
             draws: 30,
             losses: 34,
             best_league_position: Some(2),
+            stint_id: None,
         });
 
         credit_league_season(

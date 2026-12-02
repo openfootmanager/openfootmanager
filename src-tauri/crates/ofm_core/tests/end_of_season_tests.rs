@@ -2288,6 +2288,7 @@ fn manager_career_history_entry_updated_on_second_season() {
             draws: 3,
             losses: 2,
             best_league_position: Some(3),
+            stint_id: None,
         });
 
     process_end_of_season(&mut game);
@@ -2919,5 +2920,43 @@ fn season_end_board_message_top_four_uses_correct_body_key() {
     assert!(
         !msg.i18n_params.contains_key("suffix"),
         "topFour must not carry an English ordinal suffix"
+    );
+}
+
+/// Given a board forecast for team1's edition of the first division, not yet closed
+/// When the season rolls over
+/// Then the forecast holds team1's final points and games from that edition's table, read before
+///      the competitions are regenerated
+#[test]
+fn the_rollover_closes_the_boards_forecasts_with_the_final_table() {
+    let mut game = make_two_division_game("team1");
+    let edition = game.competitions[0].clone();
+    let row = edition
+        .standings
+        .iter()
+        .find(|row| row.team_id == "team1")
+        .expect("team1 in the table")
+        .clone();
+    game.board
+        .forecasts
+        .push(domain::board::ClubEditionForecast {
+            club_id: "team1".into(),
+            competition_id: edition.id.clone(),
+            season: edition.season,
+            ..Default::default()
+        });
+
+    process_end_of_season(&mut game);
+
+    let forecast = game
+        .board
+        .forecasts
+        .iter()
+        .find(|forecast| forecast.club_id == "team1" && forecast.season == edition.season)
+        .expect("the closed forecast is kept");
+    assert!(row.points > 0);
+    assert_eq!(
+        (forecast.actual_points, forecast.actual_games),
+        (Some(row.points), Some(row.played))
     );
 }

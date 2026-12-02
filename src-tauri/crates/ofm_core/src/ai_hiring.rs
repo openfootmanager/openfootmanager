@@ -372,7 +372,10 @@ pub fn seed_ai_managers(game: &mut Game) {
             team.manager_id = Some(manager.id.clone());
         }
         crate::job_offers::expire_outstanding_job_offers_for_team(game, &team_id);
+        let manager_id = manager.id.clone();
+        let started_on = game.clock.current_date.format("%Y-%m-%d").to_string();
         game.managers.push(manager);
+        crate::board_state::open_stint(game, &manager_id, &team_id, &started_on);
     }
 
     game.sync_user_manager_record();
@@ -440,7 +443,9 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
             &team_name,
             &today,
         ));
+        let manager_id = manager.id.clone();
         game.managers.push(manager);
+        crate::board_state::open_stint(game, &manager_id, &team_id, &today);
         game.vacant_team_days.remove(&team_id);
     }
 

@@ -232,6 +232,11 @@ fn repair_legacy_roster_and_managers(game: &mut Game) -> bool {
     if ofm_core::retirees::archive_legacy_retirees(game) > 0 {
         needs_resave = true;
     }
+    // Before any path below that appoints a manager, so the managers already in post are
+    // adopted with their real start dates and not the day of this load.
+    if ofm_core::board_state::adopt(game) {
+        needs_resave = true;
+    }
     let manager_count_before = game.managers.len();
     let assigned_manager_count_before = game
         .teams
@@ -932,6 +937,10 @@ impl SaveManager {
             }
         }
         ofm_core::transfers::seed_opening_ai_loan_market(&mut game);
+
+        // The stints and forecasts are the old career's history: the new one starts from the
+        // managers now in post, on the reset clock.
+        ofm_core::board_state::restart(&mut game);
 
         // Clear league (will be regenerated)
         game.league = None;
@@ -3811,6 +3820,182 @@ mod tests {
             Some("team-003"),
             "the stored assistant left the club"
         );
+    }
+
+    /// A board state with nothing at its default: a closed and an open stint, a forecast closed
+    /// with its real points and one still open, the next id and the adoption step moved on.
+    fn a_board_nothing_like_the_default() -> domain::board::BoardState {
+        use domain::board::{BoardState, ClubEditionForecast, Stint};
+        let forecast = |club: &str, season: u32, actual: Option<(u32, u32)>| ClubEditionForecast {
+            club_id: club.into(),
+            competition_id: "league-1".into(),
+            season,
+            model_version: 1,
+            issued_on: format!("{season}-07-01"),
+            club_ovr: 68.125,
+            ovr_rank: 4,
+            clubs: 18,
+            games: 34,
+            ovr_points: 51.75,
+            residual_points: -3.25,
+            partial: actual.is_none(),
+            actual_points: actual.map(|(points, _)| points),
+            actual_games: actual.map(|(_, games)| games),
+        };
+        BoardState {
+            adoption_version: 1,
+            next_stint_id: 7,
+            stints: vec![
+                Stint {
+                    id: 5,
+                    manager_id: "mgr-ai".into(),
+                    club_id: "team-002".into(),
+                    started_on: "2025-08-01".into(),
+                    ended_on: Some("2026-03-09".into()),
+                    finance_used: 2,
+                    finance_last_applied: Some("2026-01-05".into()),
+                },
+                Stint {
+                    id: 6,
+                    manager_id: "mgr-user".into(),
+                    club_id: "team-001".into(),
+                    started_on: "2026-07-01".into(),
+                    ..Stint::default()
+                },
+            ],
+            forecasts: vec![
+                forecast("team-001", 2025, Some((58, 34))),
+                forecast("team-001", 2026, None),
+            ],
+        }
+    }
+
+    /// Given a career whose board state has stints (one ended) and forecasts (one closed)
+    /// When it is saved and loaded by a fresh manager
+    /// Then the board state is exactly what was saved, and it sits in the board_json cell
+    #[test]
+    fn the_board_state_survives_a_save_and_a_fresh_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.board = a_board_nothing_like_the_default();
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Board")
+            .unwrap();
+
+        let stored: String = rusqlite::Connection::open(saves.join(format!("{id}.db")))
+            .unwrap()
+            .query_row("SELECT board_json FROM game_meta", [], |row| row.get(0))
+            .unwrap();
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+
+        assert_ne!(stored, "{}");
+        assert_eq!(loaded.board, game.board);
+    }
+
+    /// Given a save written by the build before the board existed: its game_meta has no
+    /// board_json column and the database is at the previous migration, and its user is in
+    /// charge of a club since 1 July 2026
+    /// When it is loaded
+    /// Then the board state is the default, adopted: one stint for that club from that date, the
+    /// career entry carrying its id, and the adoption step set
+    #[test]
+    fn a_save_from_before_the_board_loads_with_the_default_state_and_is_adopted() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.teams[0].manager_id = Some("mgr-user".to_string());
+        game.manager
+            .career_history
+            .push(domain::manager::ManagerCareerEntry::open(
+                "team-001".into(),
+                "London FC".into(),
+                "2026-07-01".into(),
+            ));
+        game.sync_user_manager_record();
+        game.board = domain::board::BoardState::default();
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Before the board")
+            .unwrap();
+        {
+            let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
+            old.execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
+                .unwrap();
+            old.pragma_update(
+                None,
+                "user_version",
+                (crate::migrations::MIGRATION_COUNT - 1) as i64,
+            )
+            .unwrap();
+        }
+
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+
+        assert_eq!(loaded.board.adoption_version, 1);
+        assert_eq!(loaded.board.stints.len(), 1);
+        let stint = &loaded.board.stints[0];
+        assert_eq!(
+            (stint.manager_id.as_str(), stint.club_id.as_str()),
+            ("mgr-user", "team-001")
+        );
+        assert_eq!(stint.started_on, "2026-07-01");
+        assert_eq!(
+            loaded.manager.current_stint("team-001").unwrap().stint_id,
+            Some(stint.id)
+        );
+        let reloaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        assert_eq!(reloaded.board, loaded.board, "adopted once, and saved");
+    }
+
+    /// Given a save whose board_json no longer parses
+    /// When it is loaded
+    /// Then the load fails, and does not start the board over from the default
+    #[test]
+    fn a_save_whose_board_state_does_not_read_does_not_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.board = a_board_nothing_like_the_default();
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Broken board")
+            .unwrap();
+        rusqlite::Connection::open(saves.join(format!("{id}.db")))
+            .unwrap()
+            .execute("UPDATE game_meta SET board_json = '{\"stints\": [oops'", [])
+            .unwrap();
+
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id);
+
+        assert!(loaded.is_err());
+    }
+
+    /// Given a career with stints and forecasts, and a manager in post at a club
+    /// When a new career is started from its save
+    /// Then the old career's stints and forecasts are gone and the managers now in post are
+    ///      adopted afresh
+    #[test]
+    fn a_new_career_from_a_save_does_not_inherit_the_old_boards_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        game.teams[0].manager_id = Some("mgr-user".to_string());
+        game.board = a_board_nothing_like_the_default();
+        let id = manager.create_save(&game, "Old career").unwrap();
+
+        let fresh = manager.new_game_from_save(&id).unwrap();
+
+        assert!(fresh.board.forecasts.is_empty());
+        let stints: Vec<(u64, &str)> = fresh
+            .board
+            .stints
+            .iter()
+            .map(|stint| (stint.id, stint.manager_id.as_str()))
+            .collect();
+        assert_eq!(stints, vec![(1, "mgr-user")]);
+        assert_eq!(fresh.board.adoption_version, 1);
     }
 
     /// Given an active job-offer cooldown

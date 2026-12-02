@@ -617,6 +617,8 @@ export interface ManagerCareerEntry {
   draws: number;
   losses: number;
   best_league_position: number | null;
+  /** The board's stint this spell is; absent for a spell kept from before stints. Nothing reads it yet. */
+  stint_id?: number;
 }
 
 export interface ManagerData {
