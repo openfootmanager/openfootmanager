@@ -204,9 +204,11 @@ fn reserves_do_not_drag_a_clubs_ovr_down() {
     let game = managing(two_divisions(), "mine");
     let before = directory_card(&game, "mine").club_ovr;
     let mut with_reserves = game;
-    with_reserves
-        .players
-        .extend((0..10).map(|index| make_player(&format!("res{index}"), Some("mine"), 30, 1)));
+    with_reserves.players.extend((0..10).map(|index| {
+        let mut reserve = make_player(&format!("res{index}"), Some("mine"), 30, 1);
+        reserve.attributes = uniform_attrs(30);
+        reserve
+    }));
 
     assert_eq!(directory_card(&with_reserves, "mine").club_ovr, before);
 }
@@ -648,31 +650,44 @@ fn search_drops_empty_leagues_and_regions() {
     assert!(dir.regions.is_empty());
 }
 
+/// Given club "a" with an eleven rated 60 worth 1 each, and club "b" with an eleven rated 90 worth
+///       100 each
+/// When the clubs directory shows their cards
+/// Then each card counts only its own players: a's Club OVR is what it is with b's players gone,
+///      and each roster size and value is its own
 #[test]
 fn roster_stats_use_only_team_members() {
     let team_a = make_team("a", "Alpha FC", "ENG", "A");
     let team_b = make_team("b", "Beta FC", "ENG", "B");
-    let players = vec![
-        make_player("ap1", Some("a"), 90, 1_000_000),
-        make_player("bp1", Some("b"), 50, 100_000),
-        make_player("bp2", Some("b"), 60, 200_000),
-    ];
+    let alone = make_eleven("ap", "a", 60);
+    let mut players = alone.clone();
+    players.extend(make_eleven("bp", "b", 90).into_iter().map(|mut player| {
+        player.market_value = 100;
+        player
+    }));
     let league = make_domestic_league("epl", "Premier", "ENG", Some("UEFA"), &["a", "b"]);
-    // The manager runs "a", so both squads are his division's and both averages show.
-    let game = managing(make_game(vec![team_a, team_b], players, vec![league]), "a");
+    // The manager runs "a", so both squads are his division's and both ratings show.
+    let game = managing(
+        make_game(
+            vec![team_a.clone(), team_b.clone()],
+            players,
+            vec![league.clone()],
+        ),
+        "a",
+    );
+    let only_a = managing(make_game(vec![team_a, team_b], alone, vec![league]), "a");
 
-    let dir = query_directory(&game, &empty_query());
-    let teams = &dir.regions[0].leagues[0].teams;
-    let card_a = teams.iter().find(|c| c.team.id == "a").unwrap();
-    let card_b = teams.iter().find(|c| c.team.id == "b").unwrap();
+    let card_a = directory_card(&game, "a");
+    let card_b = directory_card(&game, "b");
 
-    assert_eq!(card_a.roster_size, 1);
-    assert_eq!(card_a.club_ovr, None);
-    assert_eq!(card_a.total_value, 1_000_000);
+    assert_eq!(card_a.roster_size, 11);
+    assert_eq!(card_a.total_value, 11);
+    assert!(card_a.club_ovr.is_some());
+    assert_eq!(card_a.club_ovr, directory_card(&only_a, "a").club_ovr);
 
-    assert_eq!(card_b.roster_size, 2);
-    assert_eq!(card_b.club_ovr, None);
-    assert_eq!(card_b.total_value, 300_000);
+    assert_eq!(card_b.roster_size, 11);
+    assert_eq!(card_b.total_value, 1_100);
+    assert!(card_b.club_ovr > card_a.club_ovr);
 }
 
 fn with_points(mut league: League, points: &[(&str, u32)]) -> League {
