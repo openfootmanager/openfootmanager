@@ -1,12 +1,11 @@
 import type { SquadFitness } from "../../services/squadService";
-import type { PositionTable } from "../../lib/positionTable";
 import type { FixtureData, GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
 import { getActiveCompetitions } from "../../lib/helpers";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
-import { buildStartingXIIds, type LineupPositions } from "../squad/SquadTab.helpers";
+import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
 
 export interface DashboardAlert {
@@ -113,7 +112,6 @@ export function getDashboardSearchResults(
 
 export function getDashboardAlerts(
   gameState: GameStateData,
-  positionTable: PositionTable,
   hasMatchToday: boolean,
   t: DashboardAlertTranslator,
   financeSnapshot?: DashboardFinanceVerdict | null,
@@ -135,14 +133,7 @@ export function getDashboardAlerts(
   }).length;
   const savedStartingXi = myTeam?.starting_xi_ids ?? [];
   const effectiveStartingXi = myTeam
-    ? buildStartingXIIds(
-        roster,
-        savedStartingXi,
-        myTeam.formation,
-        positionTable,
-        undefined,
-        lineup,
-      )
+    ? startingXiIdsOf(lineup, myTeam.formation, savedStartingXi, roster)
     : [];
   const xiPlayersOnRoster = effectiveStartingXi.filter((playerId) => {
     return roster.some((player) => player.id === playerId);
@@ -179,7 +170,9 @@ export function getDashboardAlerts(
       });
     }
 
-    if (healthyXiCount < 11 && injuredInXiCount === 0 && roster.length >= 11) {
+    // Whether the eleven is complete is the backend's to say: before its lineup has answered only
+    // the saved players are drawn, so a short count then is not a short eleven.
+    if (lineup && healthyXiCount < 11 && injuredInXiCount === 0 && roster.length >= 11) {
       alerts.push({
         id: "xi",
         text: t("dashboard.alerts.incompleteStartingXi"),

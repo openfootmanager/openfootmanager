@@ -1,6 +1,5 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
-import { usePositionTable } from "../hooks/usePositionGroups";
 import { useClubLineup } from "../hooks/useTacticsLineupProjection";
 import { routeForActiveCareer } from "../services/careerService";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -117,7 +116,6 @@ export default function Dashboard({
     markClean,
   } = useGameStore();
   const { t } = useTranslation();
-  const positionTable = usePositionTable();
   // The club's slots as the backend has them, shared with every other screen that asks.
   const clubLineup = useClubLineup(gameState).lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
@@ -533,7 +531,6 @@ export default function Dashboard({
     financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
   const dashboardAlerts = getDashboardAlerts(
     gameState,
-    positionTable,
     hasMatchToday,
     t,
     currentFinanceVerdict,

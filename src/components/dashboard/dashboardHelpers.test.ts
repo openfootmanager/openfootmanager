@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { cannedPositionTable } from "../../test-utils/positionTable";
 import type { GameStateData, MessageData, PlayerData, TeamData } from "../../store/gameStore";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import {
@@ -323,14 +322,7 @@ describe("dashboardHelpers", (): void => {
     // The backend counts three players in a critical state (injured ones are not in the squad that
     // can play, so they are not among them).
     const fitness = createSquadFitness({ exhausted_count: 3, critical_count: 3 });
-    const alerts = getDashboardAlerts(
-      gameState,
-      cannedPositionTable(),
-      true,
-      translateDashboardAlert,
-      null,
-      fitness,
-    );
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, null, fitness);
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).toContain("exhausted");
@@ -394,7 +386,6 @@ describe("dashboardHelpers", (): void => {
 
     const alerts = getDashboardAlerts(
       gameState,
-      cannedPositionTable(),
       false,
       translateDashboardAlert,
       null,
@@ -416,15 +407,7 @@ describe("dashboardHelpers", (): void => {
   it("does not warn about today's eleven when the lineup has replaced the injured starter", (): void => {
     const { gameState, lineup } = replacedInjuredStarter();
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      cannedPositionTable(),
-      true,
-      translateDashboardAlert,
-      null,
-      null,
-      lineup,
-    );
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, null, null, lineup);
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).toContain("injured_xi");
@@ -453,7 +436,6 @@ describe("dashboardHelpers", (): void => {
 
     const alerts = getDashboardAlerts(
       gameState,
-      cannedPositionTable(),
       false,
       translateDashboardAlert,
       null,
@@ -483,14 +465,7 @@ describe("dashboardHelpers", (): void => {
     });
     const fitness = createSquadFitness({ exhausted_count: 5, critical_count: 1 });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      cannedPositionTable(),
-      false,
-      translateDashboardAlert,
-      null,
-      fitness,
-    );
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, null, fitness);
 
     expect(alerts.map((alert) => alert.id)).not.toContain("exhausted");
   });
@@ -507,7 +482,6 @@ describe("dashboardHelpers", (): void => {
 
     const alerts = getDashboardAlerts(
       gameState,
-      cannedPositionTable(),
       false,
       translateDashboardAlert,
       financeVerdict({
@@ -547,13 +521,7 @@ describe("dashboardHelpers", (): void => {
       ],
     });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      cannedPositionTable(),
-      false,
-      translateDashboardAlert,
-      financeVerdict(),
-    );
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, financeVerdict());
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).not.toContain("wage_pressure");
@@ -567,7 +535,6 @@ describe("dashboardHelpers", (): void => {
 
     const alerts = getDashboardAlerts(
       gameState,
-      cannedPositionTable(),
       false,
       translateDashboardAlert,
       financeVerdict({ projectedWeeklyNet: 5200 }),
@@ -582,12 +549,7 @@ describe("dashboardHelpers", (): void => {
       players: [createPlayer({ wage: 10000 })],
     });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      cannedPositionTable(),
-      false,
-      translateDashboardAlert,
-    );
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert);
 
     expect(alerts.some((alert) => alert.tab === "Finances")).toBe(false);
   });
@@ -597,7 +559,6 @@ describe("dashboardHelpers", (): void => {
 
     const alerts = getDashboardAlerts(
       gameState,
-      cannedPositionTable(),
       false,
       translateDashboardAlert,
       financeVerdict({ runwayStatus: "critical", cashRunwayWeeks: 2 }),
@@ -606,6 +567,13 @@ describe("dashboardHelpers", (): void => {
     expect(alerts.map((alert) => alert.id)).toContain("finance_crisis");
   });
 
+  /**
+   * Given a healthy squad of eleven and a saved eleven of only eight, with the backend's lineup
+   *       not answered yet
+   * When the alerts are built
+   * Then the eleven is not called incomplete: before the lineup answers only the saved eight are
+   *      drawn, so a short count is not a short eleven. Nobody is picked here to make it eleven.
+   */
   it("does not warn about an incomplete Starting XI when a healthy roster can normalize a partial saved lineup", (): void => {
     const roster = [
       createPlayer({ id: "p1", position: "Goalkeeper", natural_position: "Goalkeeper" }),
@@ -628,17 +596,48 @@ describe("dashboardHelpers", (): void => {
       players: roster,
     });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      cannedPositionTable(),
-      true,
-      translateDashboardAlert,
-    );
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert);
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).not.toContain("xi");
     expect(alertIds).not.toContain("matchxi");
     expect(alertIds).not.toContain("injured_xi");
+  });
+
+  /**
+   * Given the same squad of eleven healthy players and a saved eight, with the backend's lineup
+   *       answered and naming all eleven as the side it fields
+   * When the alerts are built
+   * Then there is no incomplete-eleven warning: the side that plays is the backend's, and it is full.
+   */
+  it("does not warn about an incomplete eleven when the backend's lineup fields all eleven", (): void => {
+    const positions = [
+      "Goalkeeper",
+      "Defender",
+      "Defender",
+      "Defender",
+      "Defender",
+      "Midfielder",
+      "Midfielder",
+      "Midfielder",
+      "Midfielder",
+      "Forward",
+      "Forward",
+    ];
+    const roster = positions.map((position, index) =>
+      createPlayer({ id: `p${index + 1}`, position, natural_position: position }),
+    );
+    const team = createTeam({ starting_xi_ids: roster.slice(0, 8).map((player) => player.id) });
+    const gameState = createGameState({ teams: [team], players: roster });
+    const lineup = {
+      formation: team.formation,
+      slot_positions: [],
+      eleven: roster.map((player) => ({ player_id: player.id })),
+    };
+
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, null, null, lineup);
+
+    expect(alerts.map((alert) => alert.id)).not.toContain("xi");
   });
 });
 
