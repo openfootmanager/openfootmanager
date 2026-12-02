@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { invokeForCareer } from "../../services/careerInvoke";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import {
@@ -20,7 +20,7 @@ import { useRenewalNegotiation } from "./useRenewalNegotiation";
 import { useRenewalProjection } from "./useRenewalProjection";
 
 interface UseContractRenewalFlowArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   /** Whether the manager's club employs an assistant who could take the talks. */
   hasAssistantManager: boolean;

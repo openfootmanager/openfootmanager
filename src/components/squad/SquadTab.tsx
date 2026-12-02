@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { type GameStateData, useGameStore } from "../../store/gameStore";
 import type { PlayerSelectionOptions } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import SquadRosterView from "./SquadRosterView";
 import type { SquadListSortState, SquadRosterFilterControl } from "./SquadRosterView.state";
 
@@ -37,12 +38,13 @@ export default function SquadTab({
 
   const team =
     sessionState?.team ?? gameState?.teams.find((t) => t.manager_id === managerId) ?? null;
-  const players = fetchedSquad ?? gameState?.players.filter((p) => p.team_id === teamId) ?? [];
+  const players =
+    fetchedSquad ?? knownPlayers(gameState?.players.filter((p) => p.team_id === teamId) ?? []);
 
   const handleMutationComplete = (game: GameStateData) => {
     onGameUpdate?.(game);
     if (teamId) {
-      setFetchedSquad(game.players.filter((p) => p.team_id === teamId));
+      setFetchedSquad(knownPlayers(game.players.filter((p) => p.team_id === teamId)));
     }
   };
 

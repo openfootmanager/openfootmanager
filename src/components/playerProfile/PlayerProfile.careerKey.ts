@@ -1,4 +1,4 @@
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 
 /**
  * What the profile's career answer depends on, as one string: the career the game holds (its
@@ -8,7 +8,7 @@ import type { PlayerData } from "../../store/gameStore";
  */
 export function careerRevision(
   careerToken: number,
-  player: PlayerData,
+  player: GamePlayerData,
   currentDate: string,
 ): string {
   const { appearances, goals, assists, minutes_played } = player.stats;

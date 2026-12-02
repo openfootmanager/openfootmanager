@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
 import type { GameStateData, PlayerSelectionOptions, TeamData } from "../../store/gameStore";
 
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { formatExactMoney } from "../../lib/helpers";
 import { weeklyWageAmount } from "../../lib/finance";
 import type { FinanceSnapshotData } from "../../services/financeService";
@@ -53,7 +54,7 @@ export function useFinanceView({
   } = useFinanceActions(onGameUpdate);
   // Every at-risk player starts selected; only explicit deselections are stored.
   const [deselectedRiskPlayerIds, setDeselectedRiskPlayerIds] = useState<string[]>([]);
-  const roster = gameState.players.filter((p) => p.team_id === myTeam.id);
+  const roster = knownPlayers(gameState.players.filter((p) => p.team_id === myTeam.id));
   const recoveryPreviews = previewsCurrent ? financeData.previews : null;
   const financeSnapshot = financeData.snapshot;
   const totalWages = financeSnapshot.weeklyWageSpend;
