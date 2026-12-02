@@ -19,6 +19,7 @@ pub mod career_stage;
 pub mod catchup;
 pub mod clock;
 pub mod club;
+pub(crate) mod club_rating;
 pub mod competition_completion;
 mod competition_results;
 #[cfg(test)]
