@@ -1,7 +1,13 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 #
-# What the repository tells CodeRabbit beyond its defaults: the standing rulings of CLAUDE.md and
-# AGENTS.md, which it should not raise again. Everything else is CodeRabbit's own default.
+# What the repository tells CodeRabbit beyond its settings: the standing rulings of CLAUDE.md and
+# AGENTS.md, which it should not raise again.
+#
+# `inheritance: true` takes every key this file does not set from the organisation and dashboard
+# settings. Without it the highest layer that exists supplies the whole configuration and the
+# unset keys fall to schema defaults, which would reset what the maintainer set in the dashboard
+# (https://docs.coderabbit.ai/configuration/configuration-inheritance).
+inheritance: true
 reviews:
   path_instructions:
     - path: "src-tauri/**/*.rs"
