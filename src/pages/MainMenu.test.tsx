@@ -390,7 +390,7 @@ describe("MainMenu", () => {
     render(<MainMenu />);
     const live = document.getElementById("saves-loading-status") as HTMLElement;
     expect(live).not.toBeNull();
-    expect(live).toHaveTextContent("");
+    expect(live).toBeEmptyDOMElement();
 
     fireEvent.click(screen.getByText("menu.loadGame"));
 

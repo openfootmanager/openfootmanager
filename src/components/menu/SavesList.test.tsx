@@ -114,7 +114,7 @@ describe("SavesList", () => {
   it("leaves the list-loading announcement to the parent", () => {
     renderList([], null, { isLoading: true });
 
-    expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   /** Given one save is being loaded, when the list renders, then it says that it is loading. */
@@ -142,7 +142,7 @@ describe("SavesList", () => {
     };
     const { rerender } = render(<SavesList {...props} loadingSaveId={null} />);
     const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("");
+    expect(status).toBeEmptyDOMElement();
 
     rerender(<SavesList {...props} loadingSaveId="save-1" />);
 
