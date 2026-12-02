@@ -798,6 +798,7 @@ mod tests {
         assert_eq!(json["build_date"], "20261130");
         assert_eq!(json["display_version"], "0.3.0-nightly.20261130+abc1234");
     }
+    use crate::application::online::ONLINE_OFF_ERROR;
     use chrono::{TimeZone, Utc};
     use db::save_manager::SaveManager;
     use domain::manager::Manager;
