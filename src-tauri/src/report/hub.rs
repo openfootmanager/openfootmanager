@@ -199,6 +199,8 @@ pub enum TransportFailure {
     Unreachable(String),
     /// The connection was open when it failed, so the server may have the report.
     Interrupted(String),
+    /// Online features went off before the request was made, so nothing was sent.
+    Offline,
 }
 
 pub trait Transport {
@@ -246,6 +248,10 @@ fn failure_of(failure: TransportFailure) -> UploadFailure {
         TransportFailure::Interrupted(detail) => {
             log::warn!("[report] upload interrupted, outcome unknown: {detail}");
             UploadFailure::key(UPLOAD_UNCONFIRMED)
+        }
+        TransportFailure::Offline => {
+            log::info!("[report] online features were turned off; nothing was sent");
+            UploadFailure::key(crate::application::online::ONLINE_OFF_ERROR)
         }
     }
 }

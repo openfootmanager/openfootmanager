@@ -808,6 +808,7 @@
       "CompleteForward": "全能前锋"
     },
     "playerRoleLabel": "角色",
+    "slotPositionLabel": "阵型中的位置",
     "teamRoles": "球队角色",
     "viceCaptain": "副队长",
     "setPiecesSection": "定位球",
@@ -1132,6 +1133,7 @@
     "youthSearch": "项青训搜索",
     "youthSearches": "项青训搜索",
     "hireStaff": "聘用员工",
+    "outOfReach": "无法签下",
     "best": "最佳",
     "staffActions": "{{name}} 的员工操作",
     "roles": {
@@ -2153,7 +2155,9 @@
     "yourReportsDesc": "你已发送报告的参考编号。提供编号即可询问报告情况或要求删除。",
     "noReports": "你还没有发送过任何报告。",
     "reportOutcomeUnknown": "结果未知：可能已送达。再次发送可能会送达两次。",
-    "reportIncludedSave": "附带存档"
+    "reportIncludedSave": "附带存档",
+    "onlineFeatures": "在线功能",
+    "onlineFeaturesDesc": "允许游戏连接互联网，把错误报告发送到 Openfoot Manager 中心。关闭时，游戏不会建立任何连接。你打开的链接仍会在浏览器中打开。"
   },
   "preMatch": {
     "formationFit": "阵型契合度",
@@ -3008,6 +3012,8 @@
       "kitChangesLockedInSeason": "球衣设计只能在赛季前修改",
       "staffMemberNotFound": "未找到职员",
       "staffMemberAlreadyEmployed": "该职员已受雇于某支球队",
+      "staffTierOutOfReachS": "只有声望排名前 10% 的俱乐部才能聘用 S 级员工。",
+      "staffTierOutOfReachA": "只有声望排名前 40% 的俱乐部才能聘用 A 级员工。",
       "playerNotInSquad": "球员不在你的阵容中",
       "playerNotInClub": "该球员不属于你的俱乐部",
       "invalidDateOfBirth": "出生日期无效",
@@ -3299,7 +3305,10 @@
       "anotherClubsSquad": "该阵容属于另一家俱乐部。",
       "startingXiPlayerNotEligible": "此阵容中有球员无法为你的俱乐部首发。",
       "startingXiDuplicatePlayer": "此阵容中同一名球员出现了两次。",
-      "startingXiWrongSize": "首发阵容必须正好有十一名球员；如果俱乐部球员不足，则为所有可出场球员。"
+      "startingXiWrongSize": "首发阵容必须正好有十一名球员；如果俱乐部球员不足，则为所有可出场球员。",
+      "online": {
+        "off": "在线功能已关闭。请在设置中开启后再使用。"
+      }
     },
     "sender": {
       "boardOfDirectors": "董事会",
@@ -4753,7 +4762,9 @@
     "referenceCodeSaved": "你可以在 设置 → 帮助 → 你的报告 中再次找到它。",
     "notRecorded": "无法将此编号添加到你的报告列表中，请把它记下来。",
     "copyCodeFor": "复制编号 {{code}}",
-    "codeCopied": "已复制"
+    "codeCopied": "已复制",
+    "onlineOff": "在线功能已关闭，因此游戏无法自行发送这份报告。你可以把它保存为文件或在 GitHub 上打开，也可以开启在线功能后从这里发送。",
+    "turnOnline": "开启在线功能以发送这份报告"
   },
   "crashPrompt": {
     "title": "游戏意外关闭",

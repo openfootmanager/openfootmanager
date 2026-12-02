@@ -1,6 +1,6 @@
 import { MoreVertical } from "lucide-react";
 import type { JSX } from "react";
-import { useRef, useState } from "react";
+import { type MutableRefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { contextMenuPoint } from "../../lib/contextMenuPoint";
@@ -48,6 +48,8 @@ interface TacticsPlayerTableProps {
   comparePlayerId: string | null;
   onTacticalSelect: (playerId: string, section: SquadSection) => void;
   onRoleChange: (playerId: string, role: PlayerRole) => void;
+  /** The manager moved a starter's slot to another position of its line. */
+  onSlotPositionChange: (slotIndex: number, position: string) => void;
   onOpenPlayerProfile: (playerId: string) => void;
   onAssignMatchRole?: (role: keyof TeamMatchRolesData, playerId: string) => void;
   onAssignBestFit: (playerId: string) => void;
@@ -79,7 +81,8 @@ export default function TacticsPlayerTable(props: TacticsPlayerTableProps): JSX.
     substitutes: t("preMatch.substitutes"),
     reserves: t("tactics.reserves"),
   };
-  const columns = tableColumns(props, t, tierOf);
+  const slotFocus = useRef<SlotFocus | null>(null);
+  const columns = tableColumns(props, t, tierOf, slotFocus);
 
   return (
     <DataTable
@@ -160,6 +163,7 @@ function tableColumns(
   props: TacticsPlayerTableProps,
   t: Translate,
   tierOf: ReturnType<typeof useRatingTiers>,
+  slotFocus: MutableRefObject<SlotFocus | null>,
 ): DataTableColumn<TableRow>[] {
   const describe = (position: string) => ({
     label: translatePositionAbbreviation(t, position),
@@ -176,14 +180,42 @@ function tableColumns(
     {
       key: "position",
       header: t("common.position"),
-      cell: (row) =>
-        row.position ? (
-          <span className="font-heading font-bold tracking-label">
-            {describe(row.position).label}
-          </span>
-        ) : (
-          <span className="text-fg-subtle">—</span>
-        ),
+      cell: (row) => {
+        if (!row.position) return <span className="text-fg-subtle">—</span>;
+        const { position, slotIndex, canBecome } = row;
+        // A starter's slot can be moved within its line, to what the backend says it may become; a
+        // slot with one position (the keeper's) or one the lineup has not described stays text.
+        // The position it shows must be one of the list: a select falls back to its first option, and
+        // would then name a position the slot does not have.
+        if (
+          row.group === "xi" &&
+          slotIndex !== null &&
+          canBecome &&
+          canBecome.length > 1 &&
+          canBecome.includes(position)
+        ) {
+          return (
+            <SlotPositionSelect
+              playerId={row.player.id}
+              position={position}
+              options={canBecome}
+              label={`${t("tactics.slotPositionLabel")}: ${row.player.match_name}`}
+              title={describe(position).name}
+              optionLabel={(option) => describe(option).label}
+              focusToRestore={slotFocus}
+              onChange={(next) => {
+                // The select is replaced while the backend answers what the slot may become; the
+                // one who moved it by keyboard gets the focus back when it returns.
+                slotFocus.current = { playerId: row.player.id, at: Date.now() };
+                props.onSlotPositionChange(slotIndex, next);
+              }}
+            />
+          );
+        }
+        return (
+          <span className="font-heading font-bold tracking-label">{describe(position).label}</span>
+        );
+      },
     },
     {
       key: "player",
@@ -301,5 +333,75 @@ function PlayerName({
         {row.player.match_name || row.player.full_name}
       </span>
     </button>
+  );
+}
+
+/** The player whose slot select the manager just committed, and when: the focus returns to it. */
+interface SlotFocus {
+  playerId: string;
+  at: number;
+}
+
+/** How long after a commit a returning select takes the focus back, in milliseconds. */
+const SLOT_FOCUS_WINDOW_MS = 5_000;
+
+interface SlotPositionSelectProps {
+  playerId: string;
+  position: string;
+  options: readonly string[];
+  label: string;
+  title: string;
+  optionLabel: (option: string) => string;
+  focusToRestore: MutableRefObject<SlotFocus | null>;
+  onChange: (position: string) => void;
+}
+
+/**
+ * The select of a starter's slot position. A move changes the game, so for a moment the backend has
+ * not said what the slot may become and the select is drawn as text; when it comes back it takes the
+ * focus again if its own commit just took it away, so a keyboard user is not left on the page.
+ */
+function SlotPositionSelect({
+  playerId,
+  position,
+  options,
+  label,
+  title,
+  optionLabel,
+  focusToRestore,
+  onChange,
+}: SlotPositionSelectProps): JSX.Element {
+  const wrapper = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const pending = focusToRestore.current;
+    if (!pending || pending.playerId !== playerId) return;
+    focusToRestore.current = null;
+    if (Date.now() - pending.at > SLOT_FOCUS_WINDOW_MS) return;
+    // Only when the focus was lost with the old control: another the user moved to is kept.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    wrapper.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+  }, [focusToRestore, playerId]);
+
+  return (
+    <span ref={wrapper}>
+      <Select
+        selectSize="2xs"
+        value={position}
+        title={title}
+        aria-label={label}
+        onChange={(event) => {
+          const next = options.find((option) => option === event.target.value);
+          // Choosing the position it already has asks for nothing (Enter on the highlighted
+          // current option commits it).
+          if (next && next !== position) onChange(next);
+        }}
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {optionLabel(option)}
+          </option>
+        ))}
+      </Select>
+    </span>
   );
 }

@@ -186,6 +186,24 @@ describe("Settings: the choices", () => {
   });
 });
 
+describe("Settings: online features", () => {
+  /**
+   * Given a player who never chose (online features are off for everyone by default)
+   * When they turn online features on in Settings
+   * Then the setting is saved on, and the switch says so.
+   */
+  it("starts off and saves online features on when the player turns them on", async () => {
+    renderSettings();
+
+    const toggle = await screen.findByRole("switch", { name: "settings.onlineFeatures" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(lastSaved()?.online_features).toBe(true));
+    expect(toggle).toBeChecked();
+  });
+});
+
 describe("Settings: copying careers from the stable build", () => {
   const PLAN = {
     copyable: [

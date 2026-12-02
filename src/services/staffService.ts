@@ -11,7 +11,15 @@ import { invokeForCareer } from "./careerInvoke";
  * role (ofm_core's staff_rating) and that rating's tier among his role (staff_tier). Both are
  * absent on the game state's own staff, which the page draws before the slice arrives.
  */
-export type StaffRow = StaffData & { rating?: number; tier?: RatingTier };
+export type StaffRow = StaffData & {
+  rating?: number;
+  tier?: RatingTier;
+  /**
+   * The translation key that says why the club cannot sign him (his tier is above what its
+   * reputation can attract), set by the backend on the hiring market's rows only.
+   */
+  refusal?: string | null;
+};
 
 export interface StaffSlice {
   team_staff: StaffRow[];
