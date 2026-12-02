@@ -2046,9 +2046,10 @@ mod tests {
         );
     }
 
-    /// Given a generated club whose first forward wears a particular shirt
-    /// When a package authors a striker who replaces that forward
-    /// Then the replacement inherits that exact number, not merely a free one.
+    /// Given a generated club whose six forwards wear particular shirts, one number (21) left free
+    /// When a package authors six strikers who replace them all
+    /// Then each inherits its slot's exact number: the last keeps 24 rather than the lowest free
+    ///      21, so the test distinguishes inheritance from lowest-free allocation.
     #[test]
     fn an_authored_replacement_inherits_the_generated_slot_shirt() {
         let tdef = test_team_def();
@@ -2064,26 +2065,44 @@ mod tests {
             &names_def,
             &mut generated_rng,
         );
-        let generated_slot = generated
+        let generated_forwards: Vec<u8> = generated
             .iter()
-            .find(|player| player.position.to_group_position() == Position::Forward)
-            .expect("the generated squad has a forward");
-        let expected = generated_slot
-            .jersey_number
-            .expect("the generated forward has a shirt");
-
-        let authored = vec![authored_player_born(0, Position::Forward, 2000)];
-        let players = build_test_package_club(&authored);
-        let replacement = players
-            .iter()
-            .find(|player| player.match_name == "Authored0")
-            .expect("the authored striker is in the squad");
-
+            .filter(|player| player.position.to_group_position() == Position::Forward)
+            .filter_map(|player| player.jersey_number)
+            .collect();
         assert_eq!(
-            replacement.jersey_number,
-            Some(expected),
-            "the replacement inherits the generated slot's shirt"
+            generated_forwards.len(),
+            6,
+            "the generated squad has six forward slots"
         );
+        assert!(
+            generated_forwards.last() == Some(&24),
+            "the fixture needs the last forward on 24, got {generated_forwards:?}"
+        );
+        assert!(
+            !generated_forwards.contains(&21),
+            "21 must stay free, or lowest-free allocation would equal inheritance"
+        );
+
+        let authored: Vec<_> = (0..6)
+            .map(|index| authored_player_born(index, Position::Forward, 2000))
+            .collect();
+        let players = build_test_package_club(&authored);
+        let shirt_of = |name: String| {
+            players
+                .iter()
+                .find(|player| player.match_name == name)
+                .unwrap_or_else(|| panic!("{name} is in the squad"))
+                .jersey_number
+        };
+
+        for (index, expected) in generated_forwards.iter().enumerate() {
+            assert_eq!(
+                shirt_of(format!("Authored{index}")),
+                Some(*expected),
+                "Authored{index} inherits its slot's shirt"
+            );
+        }
     }
 
     #[test]
