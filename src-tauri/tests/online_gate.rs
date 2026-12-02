@@ -7,6 +7,9 @@
 //! updater, say) goes through `ensure_online` and is added here on purpose.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
 
 /// Crates that can open a connection on their own.
 const NETWORK_CRATES: &[&str] = &[
@@ -43,30 +46,54 @@ fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The crate names declared under any non-dev dependency table of a manifest.
-fn shipped_dependencies(manifest: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut in_dependencies = false;
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_dependencies = line.ends_with("dependencies]")
-                && !line.ends_with("dev-dependencies]")
-                && !line.ends_with("build-dependencies]");
-            continue;
-        }
-        if !in_dependencies || line.starts_with('#') {
-            continue;
-        }
-        if let Some((name, _)) = line.split_once('=') {
-            names.push(name.trim().trim_matches('"').to_owned());
-        }
-    }
-    names
-}
-
-/// The crate names a manifest on disk declares under any non-dev dependency table.
+/// The crate names a manifest on disk declares under any non-dev dependency table: normal ones,
+/// target-specific ones included. Read through `cargo metadata`, not a line match, for the reasons
+/// `tests/architecture.rs` gives: a dotted `[dependencies.hyper]` table and a rename such as
+/// `http_client = { package = "reqwest" }` both evade one. Cargo reports the real crate name.
 fn shipped_dependencies_at(manifest: &Path) -> Vec<String> {
-    shipped_dependencies(&std::fs::read_to_string(manifest).expect("manifest reads"))
+    // `CARGO`, the toolchain running these tests, rather than whichever `cargo` is first on PATH.
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| String::from("cargo"));
+    let output = Command::new(cargo)
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--manifest-path",
+        ])
+        .arg(manifest)
+        .output()
+        .expect("could not run `cargo metadata`");
+    assert!(
+        output.status.success(),
+        "`cargo metadata` failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let metadata: Value =
+        serde_json::from_slice(&output.stdout).expect("`cargo metadata` emitted invalid JSON");
+
+    // A member's manifest reports the whole workspace; keep the package this manifest describes.
+    let wanted = manifest.canonicalize().expect("manifest path resolves");
+    let package = metadata["packages"]
+        .as_array()
+        .expect("`cargo metadata` output has a packages array")
+        .iter()
+        .find(|package| {
+            package["manifest_path"]
+                .as_str()
+                .and_then(|path| Path::new(path).canonicalize().ok())
+                .is_some_and(|path| path == wanted)
+        })
+        .expect("the manifest's own package is in the metadata");
+
+    package["dependencies"]
+        .as_array()
+        .expect("package has a dependencies array")
+        .iter()
+        // null kind = a normal dependency; "dev" and "build" do not ship in the game.
+        .filter(|dependency| dependency["kind"].is_null())
+        .filter_map(|dependency| dependency["name"].as_str().map(String::from))
+        .collect()
 }
 
 /// A source file's path below the app's folder, spelled the same on every platform.
@@ -75,6 +102,8 @@ fn source_name(path: &Path, root: &Path) -> String {
         .unwrap_or(path)
         .display()
         .to_string()
+        // Backslashes on Windows; the check compares with forward slashes.
+        .replace('\\', "/")
 }
 
 fn rust_files_under(dir: &Path, found: &mut Vec<PathBuf>) {

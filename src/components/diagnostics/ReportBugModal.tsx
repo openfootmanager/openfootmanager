@@ -148,7 +148,12 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
   const canUpload = onlineFeatures && uploadAvailable === true;
   // The one-tap opt-in the maintainer allowed (#583): the player turns online features on for good,
   // from the place where they find out they need them.
+  // The button unmounts as the setting turns on, so the focus would fall out of the dialog: it goes
+  // to the heading, then to the consent box once the hub says it takes reports.
+  const [optedInHere, setOptedInHere] = useState(false);
   const turnOnlineOn = useCallback(() => {
+    setOptedInHere(true);
+    headingRef.current?.focus();
     void updateSettings({ online_features: true });
   }, [updateSettings]);
   // Consent is to a list of files, so it cannot be given before that list has been read and shown.
@@ -194,6 +199,7 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
 
   const handleBack = () => {
     setConsent(false);
+    setOptedInHere(false);
     submission.clearFailure();
     setStep("describe");
   };
@@ -235,6 +241,7 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
           canUpload={canUpload}
           onlineOff={!onlineFeatures}
           onTurnOnlineOn={turnOnlineOn}
+          focusConsentOnArrival={optedInHere}
           consent={consent}
           canConsent={canConsent}
           onConsentChange={setConsent}

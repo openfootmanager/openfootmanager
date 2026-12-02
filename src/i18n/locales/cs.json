@@ -4762,7 +4762,7 @@
     "copyCodeFor": "Kopírovat kód {{code}}",
     "codeCopied": "Zkopírováno",
     "onlineOff": "Online funkce jsou vypnuté, takže hra toto hlášení sama odeslat nemůže. Uložte ho do souboru nebo ho otevřete na GitHubu, případně zapněte online funkce a odešlete ho odsud.",
-    "turnOnline": "Zapnout online funkce a odeslat toto hlášení"
+    "turnOnline": "Zapnout online funkce pro odeslání tohoto hlášení"
   },
   "crashPrompt": {
     "title": "Hra se neočekávaně ukončila",
