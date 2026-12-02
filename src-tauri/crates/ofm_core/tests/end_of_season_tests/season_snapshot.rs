@@ -149,6 +149,12 @@ fn a_split_season_gives_each_clubs_row_its_own_figures_and_the_one_snapshot() {
         (Some(900), Some(6.5))
     );
     assert_eq!(career[1].minutes, Some(500));
+    // 8 rated at 6.5 and 4 more at 7.7 average 6.9 over the twelve: the second club's own average
+    // is 7.7, neither none nor the season's.
+    let second = career[1]
+        .average_rating
+        .expect("the second club's matches were rated");
+    assert!((second - 7.7).abs() < 0.001, "{second}");
     assert!(
         career
             .iter()
