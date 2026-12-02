@@ -2286,6 +2286,7 @@ fn manager_career_history_entry_updated_on_second_season() {
             draws: 3,
             losses: 2,
             best_league_position: Some(3),
+            stint_id: None,
         });
 
     process_end_of_season(&mut game);
