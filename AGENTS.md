@@ -30,8 +30,10 @@ Tauri command tests live in the `openfootmanager_lib` lib target — use
    `src/i18n/localeCoverage.test.ts`. Backend text a player sees (a Tauri command's error) is a translation *key*, never English prose. MCP tool output, `src-tauri/crates/ofm-cli/` and `docs/` are read by agents and modders, not players, and stay English.
 3. **`engine` never imports `domain`.** The match engine keeps its own mirror types on purpose;
    `ofm_core/turn/` is the only bridge. See `docs/ARCHITECTURE.md` §"Engine Isolation".
-4. **`#[serde(default)]` on every new serialized field.** Old saves must keep loading. Fields
-   that reach SQLite need repository and migration edits too — see `src-tauri/CLAUDE.md`.
+4. **`#[serde(default)]` on every new field of a type that is read back** (a save, a request, a
+   package). Old saves must keep loading. A type that is only sent out (an output DTO that
+   derives `Serialize` and nothing else) is exempt. Fields that reach SQLite need repository and
+   migration edits too — see `src-tauri/CLAUDE.md`.
 5. **No `any` in TypeScript; Tailwind utilities, not raw CSS.** Design tokens are defined in
    `src/App.css` under `@theme`; use token classes, never hex literals.
 6. **Conventional commits on a branch off `develop`**, e.g. `fix(ui):`, `feat(world-cup):`,
@@ -45,7 +47,7 @@ These are merge requirements. A green linter does not prove architecture or test
 describe an unrun check as passing. **CI** = a required job goes red. **test** = a named test in the
 suite goes red. **review** = a read-only agent reports it and a human decides.
 
-### Size and shape (new and changed production code; limits are ceilings, not targets)
+### Size and shape (new production code, and code a change pushes over a ceiling; limits are ceilings, not targets)
 
 | Rule | Rust | Frontend | Enforced by |
 |---|---|---|---|
@@ -59,7 +61,9 @@ suite goes red. **review** = a read-only agent reports it and a human decides.
 
 Extract cohesive operations, not arbitrary chunks that only satisfy a line limit. Do not shorten
 names, delete useful comments, or weaken tests to meet a limit. A limit that is not yet machine-
-enforced for a crate or directory is still a review requirement for the units you change.
+enforced for a crate or directory is still a review requirement for new units and for units your
+change pushes over a ceiling. A unit that was already over one is tracked on #1459 and is not
+flagged for an unrelated edit.
 
 The PR numbers above and below refer to the enforcement programme sequence, not GitHub PR IDs.
 The starting limits will be tightened in PR 11 (Rust cognitive 15, nesting 4, files 1,000;
