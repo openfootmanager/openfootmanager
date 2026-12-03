@@ -2097,6 +2097,9 @@ pub fn qualify_package_asset_paths(package: &mut WorldPackage, package_id: &str)
     for player in &mut package.players {
         qualify(&mut player.photo);
     }
+    for competition in &mut package.competitions {
+        qualify(&mut competition.logo);
+    }
     if let Some(meta) = package.meta.as_mut() {
         qualify(&mut meta.logo);
     }
@@ -3577,6 +3580,69 @@ mod tests {
         assert_eq!(
             package.teams[0].logo.as_deref(),
             Some("brazil-1962/assets/images/santos.png"),
+        );
+    }
+
+    /// Given a package whose competition carries a badge
+    /// When its asset paths are qualified
+    /// Then the competition's logo is prefixed with the owning package, like a club's.
+    #[test]
+    fn qualifying_asset_paths_qualifies_a_competition_logo() {
+        let mut package = WorldPackage {
+            competitions: fixture_competitions(serde_json::json!([{
+                "id": "tr-cup", "name": "Turkish Cup", "type": "Cup", "scope": "Domestic",
+                "format": { "kind": "Knockout" },
+                "participants": { "explicit": ["a", "b"] },
+                "logo": "  assets/images/cup.png  "
+            }])),
+            ..Default::default()
+        };
+
+        qualify_package_asset_paths(&mut package, "turkish-pack");
+
+        assert_eq!(
+            package.competitions[0].logo.as_deref(),
+            Some("turkish-pack/assets/images/cup.png"),
+        );
+    }
+
+    /// Given a package whose competition carries a badge
+    /// When the world is built
+    /// Then the competition carries the qualified path, so a screen can render it.
+    #[test]
+    fn a_competition_badge_reaches_the_built_world() {
+        let mut package = WorldPackage {
+            teams: vec![
+                fixture_club("a", "ENG", [500, 500]),
+                fixture_club("b", "ENG", [500, 500]),
+            ],
+            competitions: fixture_competitions(serde_json::json!([{
+                "id": "eng-cup", "name": "English Cup", "type": "Cup", "scope": "Domestic",
+                "format": { "kind": "Knockout" },
+                "participants": { "explicit": ["a", "b"] },
+                "logo": "assets/images/cup.png"
+            }])),
+            ..Default::default()
+        };
+        qualify_package_asset_paths(&mut package, "eng-pack");
+
+        let world =
+            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let definitions = world
+            .competition_definitions
+            .clone()
+            .expect("the package's definitions are embedded");
+        use chrono::TimeZone;
+        let start = chrono::Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let competitions = crate::generator::resolve_definitions(&definitions, &world, 2026, start);
+        let competition = competitions
+            .iter()
+            .find(|competition| competition.id == "eng-cup")
+            .expect("the authored cup is built");
+
+        assert_eq!(
+            competition.logo.as_deref(),
+            Some("eng-pack/assets/images/cup.png"),
         );
     }
 

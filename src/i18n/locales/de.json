@@ -1688,6 +1688,7 @@
     },
     "noGoals": "Noch keine Tore erzielt.",
     "worldCupChampion": "Weltmeister",
+    "competitionLogoAlt": "Wappen von {{competition}}",
     "competitions": {
       "title": "Alle Wettbewerbe",
       "statusNotStarted": "Nicht begonnen",
