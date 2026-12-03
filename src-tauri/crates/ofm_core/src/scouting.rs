@@ -571,6 +571,45 @@ pub(crate) fn prospect_report(prospect: &Player, opinion: &ProspectOpinion) -> S
     }
 }
 
+/// The stored name of a group position: the spelling the inbox already translates.
+fn stored_group_position(position: &Position) -> &'static str {
+    match position {
+        Position::Goalkeeper => "Goalkeeper",
+        Position::Defender
+        | Position::RightBack
+        | Position::CenterBack
+        | Position::LeftBack
+        | Position::RightWingBack
+        | Position::LeftWingBack => "Defender",
+        Position::Midfielder
+        | Position::DefensiveMidfielder
+        | Position::CentralMidfielder
+        | Position::AttackingMidfielder
+        | Position::RightMidfielder
+        | Position::LeftMidfielder => "Midfielder",
+        Position::Forward | Position::RightWinger | Position::LeftWinger | Position::Striker => {
+            "Forward"
+        }
+    }
+}
+
+/// The stored name of a youth-search region, as messages have always held it.
+fn stored_youth_region(region: YouthScoutingRegion) -> &'static str {
+    match region {
+        YouthScoutingRegion::Domestic => "Domestic",
+        YouthScoutingRegion::International => "International",
+    }
+}
+
+/// The stored name of a youth-search objective, as messages have always held it.
+fn stored_youth_objective(objective: YouthScoutingObjective) -> &'static str {
+    match objective {
+        YouthScoutingObjective::Balanced => "Balanced",
+        YouthScoutingObjective::HighPotential => "HighPotential",
+        YouthScoutingObjective::ReadySoon => "ReadySoon",
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_youth_recruitment_report(
     assignment_id: &str,
@@ -610,9 +649,9 @@ fn build_youth_recruitment_report(
         team_id: Some(team_id.to_string()),
         youth_target_position: target_position
             .as_ref()
-            .map(|position| format!("{:?}", position)),
-        youth_search_region: Some(format!("{:?}", region)),
-        youth_search_objective: Some(format!("{:?}", objective)),
+            .map(|position| stored_group_position(position).to_string()),
+        youth_search_region: Some(stored_youth_region(region).to_string()),
+        youth_search_objective: Some(stored_youth_objective(objective).to_string()),
         youth_prospects: Some(prospects.to_vec()),
         ..MessageContext::default()
     });
@@ -1177,8 +1216,8 @@ fn build_scout_report(
 #[cfg(test)]
 mod tests {
     use super::build_scout_report;
-    use domain::message::{ActionType, MessageCategory, MessagePriority};
-    use domain::player::PlayerAttributes;
+    use domain::message::{ActionType, MessageCategory, MessageContext, MessagePriority};
+    use domain::player::{PlayerAttributes, Position};
 
     fn sample_attrs() -> PlayerAttributes {
         PlayerAttributes {
@@ -1481,5 +1520,95 @@ mod tests {
             ),
             ((85, 90), (90, 40), (40, 90))
         );
+    }
+
+    /// Given a youth assignment targeting central defenders at home for high potential
+    /// When its inbox report is built
+    /// Then the saved context holds the explicit names the inbox translates, not the enums' Debug text.
+    #[test]
+    fn a_youth_report_stores_explicit_context_names() {
+        let message = super::build_youth_recruitment_report(
+            "assignment-1",
+            "Scout",
+            "team-1",
+            "Test FC",
+            &[],
+            super::YouthScoutingRegion::Domestic,
+            super::YouthScoutingObjective::HighPotential,
+            Some(&Position::CenterBack),
+            "2026-08-01",
+        );
+
+        assert_eq!(
+            message.context.youth_target_position.as_deref(),
+            Some("Defender")
+        );
+        assert_eq!(
+            message.context.youth_search_region.as_deref(),
+            Some("Domestic")
+        );
+        assert_eq!(
+            message.context.youth_search_objective.as_deref(),
+            Some("HighPotential")
+        );
+    }
+
+    /// Given every youth-search context value a message can carry
+    /// When its stored name is asked for
+    /// Then it is the exact spelling the inbox already translates, with no Rust variant names leaking.
+    #[test]
+    fn every_youth_context_name_is_explicit() {
+        use super::{stored_group_position, stored_youth_objective, stored_youth_region};
+
+        for (position, expected) in [
+            (Position::Goalkeeper, "Goalkeeper"),
+            (Position::CenterBack, "Defender"),
+            (Position::LeftBack, "Defender"),
+            (Position::Midfielder, "Midfielder"),
+            (Position::RightMidfielder, "Midfielder"),
+            (Position::Striker, "Forward"),
+        ] {
+            assert_eq!(stored_group_position(&position), expected, "{position:?}");
+        }
+        for (region, expected) in [
+            (super::YouthScoutingRegion::Domestic, "Domestic"),
+            (super::YouthScoutingRegion::International, "International"),
+        ] {
+            assert_eq!(stored_youth_region(region), expected);
+        }
+        for (objective, expected) in [
+            (super::YouthScoutingObjective::Balanced, "Balanced"),
+            (
+                super::YouthScoutingObjective::HighPotential,
+                "HighPotential",
+            ),
+            (super::YouthScoutingObjective::ReadySoon, "ReadySoon"),
+        ] {
+            assert_eq!(stored_youth_objective(objective), expected);
+        }
+    }
+
+    /// Given a message context saved before these names were written explicitly
+    /// When it is read back
+    /// Then the three values are still the strings the inbox translates.
+    #[test]
+    fn an_old_youth_context_still_reads_its_names() {
+        let context: MessageContext = serde_json::from_value(serde_json::json!({
+            "team_id": "team-1",
+            "player_id": null,
+            "fixture_id": null,
+            "match_result": null,
+            "youth_target_position": "Goalkeeper",
+            "youth_search_region": "International",
+            "youth_search_objective": "ReadySoon",
+        }))
+        .expect("an old message context loads");
+
+        assert_eq!(context.youth_target_position.as_deref(), Some("Goalkeeper"));
+        assert_eq!(
+            context.youth_search_region.as_deref(),
+            Some("International")
+        );
+        assert_eq!(context.youth_search_objective.as_deref(), Some("ReadySoon"));
     }
 }
