@@ -949,11 +949,13 @@ fn build_package_club(
 
     let mut placed = vec![false; players.len()];
     let mut authored_ids = HashSet::new();
+    let mut authored_shirt_ids = HashSet::new();
     for def in authored {
         let authored_player = generate_player_from_def(def, &team.id, opening_year, names_def, rng);
         if authored_player::authors_a_contract(def) {
             authored_ids.insert(authored_player.id.clone());
         }
+        authored_shirt_ids.insert(authored_player.id.clone());
         let group = authored_player.position.to_group_position();
         let slot = players
             .iter()
@@ -962,10 +964,22 @@ fn build_package_club(
             .map(|(index, _)| index);
         match slot {
             Some(index) => {
+                // The authored player takes the slot and the shirt the generated player there
+                // wore, so a club's authored squad keeps the numbers its backfill had (#1450).
+                let shirt = players[index].jersey_number.or_else(|| {
+                    crate::roster::jersey_among(
+                        players.iter().filter_map(|player| player.jersey_number),
+                        None,
+                    )
+                });
                 players[index] = authored_player;
+                players[index].jersey_number = shirt;
                 placed[index] = true;
             }
             None => {
+                // Numbered after trimming: the backfill players still hold numbers that the
+                // trim releases, and numbering now could leave an appended player with none
+                // (#1450).
                 players.push(authored_player);
                 placed.push(true);
             }
@@ -973,6 +987,23 @@ fn build_package_club(
     }
 
     trim_backfill_players(&mut players, &placed, authored.len(), opening_year as i32);
+
+    // Every authored player still without a shirt takes the lowest number the final squad
+    // leaves free, so a squad at the 99-number limit is numbered only once the trim has
+    // released what the backfill no longer needs.
+    let mut numbered: HashSet<u8> = players
+        .iter()
+        .filter_map(|player| player.jersey_number)
+        .collect();
+    for player in &mut players {
+        if player.jersey_number.is_none()
+            && authored_shirt_ids.contains(&player.id)
+            && let Some(number) = crate::roster::jersey_among(numbered.iter().copied(), None)
+        {
+            player.jersey_number = Some(number);
+            numbered.insert(number);
+        }
+    }
 
     // Authored wages may differ from the players they replaced, so re-normalise
     // the opening wage budget to the final squad. The authored players are named so
@@ -1861,6 +1892,131 @@ mod tests {
 
         assert_eq!(players.len(), 28, "authored squad should not be padded");
         assert_eq!(count_authored(&players), 28, "every authored player kept");
+    }
+
+    /// Given a package with seven authored strikers, one more than the generated squad's forward
+    /// slots
+    /// When the club is built
+    /// Then the appended striker wears the lowest number the final squad leaves free, and every
+    /// player's number is unique.
+    #[test]
+    fn an_appended_authored_player_takes_the_lowest_free_shirt() {
+        let authored = authored_squad(0, 0, 0, 7);
+        let players = build_test_package_club(&authored);
+
+        let appended = players
+            .iter()
+            .find(|player| player.match_name == "Authored6")
+            .expect("the seventh striker is the one appended to the squad");
+        let number = appended
+            .jersey_number
+            .expect("the appended striker wears a shirt number");
+        let others: std::collections::HashSet<u8> = players
+            .iter()
+            .filter(|player| player.id != appended.id)
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        let lowest_free = (1u8..=99).find(|candidate| !others.contains(candidate));
+        assert_eq!(
+            Some(number),
+            lowest_free,
+            "the appended striker takes the lowest free number"
+        );
+        let all: std::collections::HashSet<u8> = players
+            .iter()
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        assert_eq!(
+            all.len(),
+            players.len(),
+            "every player wears a unique number"
+        );
+    }
+
+    /// Given 99 authored players, one per shirt number, and a generated academy keeper that
+    /// trimming removes
+    /// When the club is built
+    /// Then all 99 players wear a number exactly once, including those appended at the limit.
+    #[test]
+    fn a_squad_at_the_shirt_limit_numbers_every_player() {
+        let authored = authored_squad(2, 33, 32, 32);
+        assert_eq!(
+            authored.len(),
+            99,
+            "the fixture is one player per shirt number"
+        );
+
+        let players = build_test_package_club(&authored);
+
+        assert_eq!(players.len(), 99, "the trimmed squad is the authored 99");
+        let numbers: std::collections::HashSet<u8> = players
+            .iter()
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        assert_eq!(numbers.len(), 99, "all 99 numbers are worn exactly once");
+        assert!(
+            players.iter().all(|player| player.jersey_number.is_some()),
+            "no authored player is left without a shirt at the limit"
+        );
+    }
+
+    /// Given a generated club whose six forwards wear particular shirts, one number (21) left free
+    /// When a package authors six strikers who replace them all
+    /// Then each inherits its slot's exact number: the last keeps 24 rather than the lowest free
+    ///      21, so the test distinguishes inheritance from lowest-free allocation.
+    #[test]
+    fn an_authored_replacement_inherits_the_generated_slot_shirt() {
+        let tdef = test_team_def();
+        let names_def = default_names_definition();
+        let country_codes = generation::nationality_distribution();
+        let reputations = reputation_scale_of(std::slice::from_ref(&tdef));
+        let mut generated_rng = StdRng::seed_from_u64(42);
+        let (_team, generated, _staff) = build_club(
+            &tdef,
+            &reputations,
+            country_codes,
+            TEST_OPENING_YEAR,
+            &names_def,
+            &mut generated_rng,
+        );
+        let generated_forwards: Vec<u8> = generated
+            .iter()
+            .filter(|player| player.position.to_group_position() == Position::Forward)
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        assert_eq!(
+            generated_forwards.len(),
+            6,
+            "the generated squad has six forward slots"
+        );
+        assert!(
+            generated_forwards.last() == Some(&24),
+            "the fixture needs the last forward on 24, got {generated_forwards:?}"
+        );
+        assert!(
+            !generated_forwards.contains(&21),
+            "21 must stay free, or lowest-free allocation would equal inheritance"
+        );
+
+        let authored: Vec<_> = (0..6)
+            .map(|index| authored_player_born(index, Position::Forward, 2000))
+            .collect();
+        let players = build_test_package_club(&authored);
+        let shirt_of = |name: String| {
+            players
+                .iter()
+                .find(|player| player.match_name == name)
+                .unwrap_or_else(|| panic!("{name} is in the squad"))
+                .jersey_number
+        };
+
+        for (index, expected) in generated_forwards.iter().enumerate() {
+            assert_eq!(
+                shirt_of(format!("Authored{index}")),
+                Some(*expected),
+                "Authored{index} inherits its slot's shirt"
+            );
+        }
     }
 
     #[test]
