@@ -27,11 +27,16 @@ function save(overrides: Partial<{ id: string; name: string }> = {}) {
   };
 }
 
-function renderList(saves: ReturnType<typeof save>[], confirmDeleteId: string | null = null) {
+function renderList(
+  saves: ReturnType<typeof save>[],
+  confirmDeleteId: string | null = null,
+  options: { isLoading?: boolean; loadingSaveId?: string | null } = {},
+) {
   render(
     <SavesList
       saves={saves}
-      isLoading={false}
+      isLoading={options.isLoading ?? false}
+      loadingSaveId={options.loadingSaveId}
       confirmDeleteId={confirmDeleteId}
       onLoad={vi.fn()}
       onDelete={vi.fn()}
@@ -98,5 +103,50 @@ describe("SavesList", () => {
 
     const close = screen.getByRole("button", { name: "Close" });
     expect(close).toHaveClass("focus-visible:ring-focus");
+  });
+
+  /**
+   * Given the list is fetching saves
+   * When it renders
+   * Then its own status stays empty: MainMenu's persistent region owns the list announcement,
+   *      so the first populated status is not mounted inside the list.
+   */
+  it("leaves the list-loading announcement to the parent", () => {
+    renderList([], null, { isLoading: true });
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  /** Given one save is being loaded, when the list renders, then it says that it is loading. */
+  it("announces the save it is loading", () => {
+    renderList([save()], null, { loadingSaveId: "save-1" });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  });
+
+  /**
+   * Given the list is already shown and no save is loading
+   * When one save starts loading
+   * Then the status region that was mounted before says so: its text changed, rather than a new
+   *      region appearing, which screen readers can miss.
+   */
+  it("announces a save loading through the region that was already mounted", () => {
+    const props = {
+      saves: [save()],
+      isLoading: false,
+      confirmDeleteId: null,
+      onLoad: vi.fn(),
+      onDelete: vi.fn(),
+      onConfirmDelete: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(<SavesList {...props} loadingSaveId={null} />);
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(<SavesList {...props} loadingSaveId="save-1" />);
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Loading...");
   });
 });
