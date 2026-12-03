@@ -245,7 +245,7 @@ impl CompetitionField {
                     id: team.id.clone(),
                     nation: team_country(team).to_string(),
                     reputation: team.reputation,
-                    anonymous: false,
+                    anonymous: world.anonymous_club_ids.contains(&team.id),
                 })
                 .collect(),
             world.regions.clone(),
