@@ -56,11 +56,6 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
-# One game window at a time (#1486). Pinned exactly: on Linux its setup builds the D-Bus session
-# address with an `unwrap` (`single_instance::session_address_usable` keeps that from being reached
-# with an address zbus cannot parse), so a new release is read before it is taken, not picked up by
-# a `cargo update`.
-tauri-plugin-single-instance = "=2.4.5"
 log = "0.4"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
@@ -97,6 +92,14 @@ tempfile = "3"
 # outside the `mcp` feature. `rustls` (ring + bundled webpki roots) rather than native TLS, so the
 # three platforms trust the same roots and no system OpenSSL is linked.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Desktop only: a phone runs one foreground app and the plugin has no mobile implementation.
+# One game window at a time (#1486). Pinned exactly: on Linux its setup builds the D-Bus session
+# address with an `unwrap` (`single_instance::session_address_usable` keeps that from being reached
+# with an address zbus cannot parse), so a new release is read before it is taken, not picked up by
+# a `cargo update`.
+tauri-plugin-single-instance = "=2.4.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # WebKitGTK exposes child-process termination; reuse the version Tauri already links.
