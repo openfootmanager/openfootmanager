@@ -5,16 +5,21 @@
 //! them. A save's SQLite `user_version` is the number of migrations it has had; one above this
 //! build's `MIGRATION_COUNT` was written by a newer build and stays where it is.
 //!
-//! The source folder belongs to another build, which may be running, and is never written. No
-//! SQLite connection is opened on a source file: opening one can leave a journal behind, and
-//! `GameDatabase::open` migrates. Its index is read as plain JSON, and a save's version is read
-//! from the SQLite header bytes. Only the copy is ever opened, once it sits in this build's
-//! folder, where it is validated and indexed exactly as an index rebuild would read it.
+//! The source folder belongs to another build, which may be running, and is never written. The
+//! source is opened read-only and read through SQLite's own snapshot machinery (the online backup
+//! API), not copied as bytes: a byte copy taken while the stable build writes can mix pages from
+//! before and after a transaction that later rolls back (#1536). No migration runs on the source,
+//! and the read-only connection holds its lock only for the snapshot. A save's version for the plan
+//! is still read from the SQLite header bytes. Only the copy is ever opened for this build's schema,
+//! once it sits in this build's folder, where it is validated and indexed exactly as an index
+//! rebuild would read it.
 
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
+use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -22,8 +27,8 @@ use crate::migrations::MIGRATION_COUNT;
 use crate::save_index::{SaveIndex, load_index};
 use crate::save_manager::SaveManager;
 
-/// The source save has a rollback journal or WAL beside it: a write was in progress, or the
-/// build that owns it crashed mid-write. Copying the file alone would copy half a write.
+/// The source save could not be read because another connection is writing to it or holding a
+/// lock on it. The copy is refused rather than taken mid-write.
 const SOURCE_IN_USE_ERROR: &str = "be.error.saveCopy.sourceInUse";
 /// The file could not be copied into this build's folder (disk full, permissions).
 const COPY_FAILED_ERROR: &str = "be.error.saveCopy.copyFailed";
@@ -166,19 +171,8 @@ fn copy_one(
         return adopt_published(manager, &destination, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
-    let before = fingerprint(&source);
 
-    let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
-        return Err(COPY_FAILED_ERROR.to_string());
-    };
-    // The stable build may be running. A journal or WAL beside the save means a write was under
-    // way (or was cut short by a crash), and a write that began during the copy leaves pages from
-    // before and after it in the copy, which can still read as a save and only fail on load.
-    // Checked once, after the copy, so there is one rule for both.
-    if !copied_cleanly(before, &source) {
-        remove_leftover(&staging);
-        return Err(SOURCE_IN_USE_ERROR.to_string());
-    }
+    let staging = snapshot_into(&source, manager.saves_dir(), &save.db_filename)?;
     match publish_without_replacing(&staging, &destination) {
         Ok(true) => {}
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
@@ -215,26 +209,95 @@ fn adopt_published(
     }
 }
 
-/// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
-/// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique
-/// and the file is created exclusively, because nothing stops two nightly windows copying the
-/// same save at once: the save manager's lock is per process.
-fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
-    fs::create_dir_all(dir)?;
+/// Snapshot `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
+/// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique,
+/// and SQLite creates the destination.
+///
+/// The source is opened read-only and never migrated. SQLite's online backup reads one committed
+/// state through its own locks, so a writer that spills and rolls back during the snapshot cannot
+/// leave one of its uncommitted pages in the copy (#1536).
+fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(dir).map_err(|_| COPY_FAILED_ERROR.to_string())?;
     let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
-    let mut target = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&staging)?;
-    let copied = fs::File::open(source)
-        .and_then(|mut from| std::io::copy(&mut from, &mut target))
-        .and_then(|_| target.sync_all());
-    drop(target);
-    if let Err(error) = copied {
-        remove_leftover(&staging);
-        return Err(error);
+    let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|error| snapshot_error(&error))?;
+    // A copy runs at first launch: wait only long enough for a writer that is finishing a page,
+    // not for a whole save.
+    from.busy_timeout(Duration::from_millis(100))
+        .map_err(|error| snapshot_error(&error))?;
+
+    let result = (|| -> Result<bool, rusqlite::Error> {
+        let mut copy = Connection::open(&staging)?;
+        let backup = rusqlite::backup::Backup::new(&from, &mut copy)?;
+        // A writer that spills a page holds the source exclusively until it commits or rolls
+        // back; retry briefly so a rollback during the copy is simply waited out, then give up
+        // rather than hold the copy open on a save that is genuinely busy.
+        let deadline = Instant::now() + Duration::from_millis(250);
+        loop {
+            match backup.step(128)? {
+                rusqlite::backup::StepResult::Done => return Ok(true),
+                rusqlite::backup::StepResult::More => {}
+                // Busy, Locked, or a future non-exhaustive result: retry until the deadline.
+                _ => {
+                    if Instant::now() >= deadline {
+                        return Ok(false);
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        }
+    })();
+    match result {
+        Ok(true) => {}
+        Ok(false) => {
+            remove_leftover(&staging);
+            return Err(SOURCE_IN_USE_ERROR.to_string());
+        }
+        Err(error) => {
+            remove_leftover(&staging);
+            return Err(snapshot_error(&error));
+        }
     }
-    Ok(staging)
+    drop(from);
+
+    let consistent = Connection::open(&staging).and_then(|copy| {
+        copy.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+    });
+    if !matches!(&consistent, Ok(result) if result == "ok") {
+        remove_leftover(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
+    }
+    match fs::OpenOptions::new()
+        .write(true)
+        .open(&staging)
+        .and_then(|file| file.sync_all())
+    {
+        Ok(()) => Ok(staging),
+        Err(_) => {
+            remove_leftover(&staging);
+            Err(COPY_FAILED_ERROR.to_string())
+        }
+    }
+}
+
+/// Why a snapshot could not be taken: a source another connection is writing, or a source that is
+/// no longer readable as a database. A busy source is not a corrupt one, and the player is told the
+/// stable build is using it rather than that the save is broken.
+fn snapshot_error(error: &rusqlite::Error) -> String {
+    use rusqlite::ErrorCode;
+    let in_use = matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if matches!(
+                failure.code,
+                ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::ReadOnly
+            )
+    );
+    if in_use {
+        SOURCE_IN_USE_ERROR.to_string()
+    } else {
+        COPY_FAILED_ERROR.to_string()
+    }
 }
 
 /// Put `staging` at `destination` unless something is already there, then drop the staging
@@ -250,20 +313,6 @@ fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Res
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error),
     }
-}
-
-/// The source's length and modification time, taken before a copy.
-type Fingerprint = Option<(u64, std::time::SystemTime)>;
-
-fn fingerprint(path: &Path) -> Fingerprint {
-    let metadata = fs::metadata(path).ok()?;
-    Some((metadata.len(), metadata.modified().ok()?))
-}
-
-/// Whether the source stayed still while it was copied: no write began, and its length and
-/// modification time are what they were before.
-fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
-    before.is_some() && !has_write_in_progress(source) && fingerprint(source) == before
 }
 
 fn remove_leftover(path: &Path) {
@@ -339,15 +388,6 @@ fn schema_version_of(path: &Path) -> Option<i64> {
         .try_into()
         .ok()?;
     Some(i64::from(i32::from_be_bytes(bytes)))
-}
-
-/// A rollback journal or WAL beside a database means a write was in progress or was cut short.
-fn has_write_in_progress(db_path: &Path) -> bool {
-    ["-journal", "-wal"].iter().any(|suffix| {
-        let mut sidecar = db_path.as_os_str().to_owned();
-        sidecar.push(suffix);
-        Path::new(&sidecar).exists()
-    })
 }
 
 #[cfg(test)]
@@ -1123,22 +1163,30 @@ mod tests {
         );
     }
 
-    /// Given two copies of the same save running at once (two nightly windows),
-    /// when both stage it,
-    /// then each writes a staging file of its own, so neither can corrupt the other's.
+    /// Given two snapshots of the same save starting at once (two nightly windows),
+    /// when both take it,
+    /// then each writes a copy of its own, so neither can corrupt the other's.
     #[test]
-    fn two_copies_of_one_save_stage_to_different_files() {
+    fn two_snapshots_of_one_save_stage_to_different_files() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
         let files = stable_saves(stable.path(), &["Twice"]);
         let source = stable.path().join(&files[0]);
 
-        let first = stage_copy(&source, nightly.path(), &files[0]).unwrap();
-        let second = stage_copy(&source, nightly.path(), &files[0]).unwrap();
+        let first = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
+        let second = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
 
         assert_ne!(first, second);
-        assert_eq!(fs::read(&first).unwrap(), fs::read(&source).unwrap());
-        assert_eq!(fs::read(&second).unwrap(), fs::read(&source).unwrap());
+        assert_eq!(schema_version_of(&first), schema_version_of(&source));
+        assert_eq!(schema_version_of(&second), schema_version_of(&source));
+        // Both are readable databases, not a byte copy that only might be.
+        for staged in [&first, &second] {
+            let copy = Connection::open(staged).unwrap();
+            let check: String = copy
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(check, "ok");
+        }
     }
 
     /// Given a save that another copy (a second nightly window) put in place after this copy
@@ -1196,22 +1244,32 @@ mod tests {
         assert!(manager.load_saves().unwrap().is_empty());
     }
 
-    /// Given a stable save with a write-ahead log beside it (a write not yet checkpointed),
+    /// Given a stable save in WAL mode with a committed write still in its log, not checkpointed
     /// when the saves are copied,
-    /// then it is reported as mid-write and not copied, as with a rollback journal.
+    /// then the copy includes that write: the snapshot reads through the log instead of copying
+    /// the database file alone.
     #[test]
-    fn copy_leaves_a_save_with_a_write_ahead_log() {
+    fn copy_includes_a_committed_write_ahead_log() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
         let files = stable_saves(stable.path(), &["Logged"]);
-        fs::write(stable.path().join(format!("{}-wal", files[0])), b"").unwrap();
+        let path = stable.path().join(&files[0]);
+        let writer = Connection::open(&path).unwrap();
+        writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+        writer
+            .execute_batch("CREATE TABLE logged (x); INSERT INTO logged VALUES (7);")
+            .unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, stable.path());
 
-        assert!(report.copied.is_empty());
-        assert_eq!(report.failed[0].error, SOURCE_IN_USE_ERROR);
-        assert!(!nightly.path().join(&files[0]).exists());
+        assert_eq!(filenames(&report.copied), vec![files[0].as_str()]);
+        let copy = Connection::open(nightly.path().join(&files[0])).unwrap();
+        let logged: i64 = copy
+            .query_row("SELECT x FROM logged", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(logged, 7);
+        drop(writer);
     }
 
     /// Given a save the nightly already lists under another file name,
@@ -1239,56 +1297,100 @@ mod tests {
         assert_eq!(manager.load_saves().unwrap().len(), 1);
     }
 
-    /// Given a source save copied while nothing touched it,
-    /// when the copy is checked against the source,
-    /// then it counts as a clean copy.
+    /// Given a source save nobody is using
+    /// When it is snapshotted
+    /// Then the copy is a consistent database at the same schema version.
     #[test]
-    fn a_source_left_alone_is_a_clean_copy() {
+    fn a_snapshot_of_a_quiet_save_is_consistent() {
         let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
-        let before = fingerprint(&path);
 
-        assert!(copied_cleanly(before, &path));
+        let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
+
+        assert_eq!(schema_version_of(&staged), schema_version_of(&path));
+        let copy = Connection::open(&staged).unwrap();
+        let check: String = copy
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(check, "ok");
     }
 
-    /// Given the stable build writing to a save while it is copied (its length changes),
-    /// when the copy is checked against the source,
-    /// then it is not a clean copy, so it is not kept.
+    /// Given the stable build writing to a save while it is snapshotted, with rows spilled out of
+    ///       its cache and the transaction then rolled back
+    /// When the snapshot is read
+    /// Then it holds only the committed state: the uncommitted table is absent, and the copy passes
+    ///      its integrity check.
     #[test]
-    fn a_source_written_during_the_copy_is_not_a_clean_copy() {
+    fn a_snapshot_during_a_writer_that_rolls_back_has_no_uncommitted_rows() {
         let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
-        let before = fingerprint(&path);
 
-        let conn = Connection::open(&path).unwrap();
-        conn.execute_batch(
-            "CREATE TABLE written_meanwhile (x); INSERT INTO written_meanwhile VALUES (1);",
-        )
-        .unwrap();
-        drop(conn);
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch("PRAGMA cache_size = 1; BEGIN IMMEDIATE;")
+            .unwrap();
+        writer
+            .execute_batch("CREATE TABLE uncommitted_rows (x);")
+            .unwrap();
+        {
+            let mut insert = writer
+                .prepare("INSERT INTO uncommitted_rows VALUES (?1)")
+                .unwrap();
+            for value in 0..500 {
+                insert.execute([value]).unwrap();
+            }
+        }
 
-        assert!(!copied_cleanly(before, &path));
+        // The writer spills and then rolls back while the snapshot is being taken.
+        let rollback = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            writer.execute_batch("ROLLBACK").unwrap();
+        });
+        let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
+        rollback.join().unwrap();
+
+        let copy = Connection::open(&staged).unwrap();
+        let check: String = copy
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(check, "ok");
+        let uncommitted: i64 = copy
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'uncommitted_rows'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            uncommitted, 0,
+            "the rolled-back table must not be in the copy"
+        );
     }
 
-    /// Given the stable build starting a write while a save is copied (its journal appears),
-    /// when the copy is checked against the source,
-    /// then it is not a clean copy.
+    /// Given the stable build holding an exclusive lock on a save (a write in progress)
+    /// When it is snapshotted
+    /// Then the copy is refused as a source in use rather than taken mid-write.
     #[test]
-    fn a_source_whose_write_began_during_the_copy_is_not_a_clean_copy() {
+    fn a_snapshot_of_a_locked_save_is_refused() {
         let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
-        let before = fingerprint(&path);
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
 
-        fs::write(source.path().join("career.db-journal"), b"").unwrap();
+        let error = snapshot_into(&path, destination.path(), "career.db").unwrap_err();
 
-        assert!(!copied_cleanly(before, &path));
+        assert_eq!(error, SOURCE_IN_USE_ERROR);
+        writer.execute_batch("ROLLBACK").unwrap();
     }
 
-    /// Given a stable folder with a good save, a database that holds no career, a save with a
-    /// journal beside it (a write in progress), and a file that is not a database,
+    /// Given a stable folder with a good save, a database that holds no career, a save a writer
+    /// holds exclusively, and a file that is not a database,
     /// when the saves are copied,
     /// then the good save is copied and each of the others is reported with its own reason,
     /// and none of them is left half-copied in the nightly's folder.
@@ -1305,13 +1407,15 @@ mod tests {
             stable.path().join("00-mid-write.db"),
         )
         .unwrap();
-        fs::write(stable.path().join("00-mid-write.db-journal"), b"").unwrap();
         database_at_version(&stable.path().join("00-empty.db"), MIGRATION_COUNT);
         fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
+        let writer = Connection::open(stable.path().join("00-mid-write.db")).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, stable.path());
 
+        writer.execute_batch("ROLLBACK").unwrap();
         assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
         let reasons: BTreeMap<&str, &str> = report
             .failed
