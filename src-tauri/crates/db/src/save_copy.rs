@@ -231,15 +231,22 @@ fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf
         let backup = rusqlite::backup::Backup::new(&from, &mut copy)?;
         // A writer that spills a page holds the source exclusively until it commits or rolls
         // back; retry briefly so a rollback during the copy is simply waited out, then give up
-        // rather than hold the copy open on a save that is genuinely busy.
-        let deadline = Instant::now() + Duration::from_millis(250);
+        // rather than hold the copy open on a save that is genuinely busy. `More` gets its own,
+        // longer budget: SQLite restarts a backup whenever the source changes, so a source that
+        // keeps committing could otherwise restart forever without ever returning `Busy`.
+        let busy_deadline = Instant::now() + Duration::from_millis(250);
+        let work_deadline = Instant::now() + Duration::from_secs(30);
         loop {
             match backup.step(128)? {
                 rusqlite::backup::StepResult::Done => return Ok(true),
-                rusqlite::backup::StepResult::More => {}
-                // Busy, Locked, or a future non-exhaustive result: retry until the deadline.
+                rusqlite::backup::StepResult::More => {
+                    if Instant::now() >= work_deadline {
+                        return Ok(false);
+                    }
+                }
+                // Busy, Locked, or a future non-exhaustive result: retry until the lock budget.
                 _ => {
-                    if Instant::now() >= deadline {
+                    if Instant::now() >= busy_deadline {
                         return Ok(false);
                     }
                     std::thread::sleep(Duration::from_millis(10));
