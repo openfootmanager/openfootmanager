@@ -82,13 +82,18 @@ fn session_address_usable() -> bool {
 }
 
 /// Whether this machine can take the guard. Only Linux has anything to look at; Windows and macOS
-/// use a mutex and a socket, which the plugin takes without a lookup that can panic.
+/// use a mutex and a socket, which the plugin takes without a lookup that can panic. Android and
+/// iOS keep one instance per app already.
 fn guard_can_start() -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(mobile, not(test)))]
+    {
+        false
+    }
+    #[cfg(all(target_os = "linux", not(all(mobile, not(test)))))
     {
         session_address_usable()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(all(not(target_os = "linux"), not(all(mobile, not(test)))))]
     {
         true
     }
@@ -112,11 +117,18 @@ fn mcp_launch_requested(_args: impl IntoIterator<Item = String>) -> bool {
 }
 
 /// The plugin itself: it takes the second launch's callback and, on Linux, the session bus name.
-#[cfg(not(test))]
+#[cfg(all(not(test), not(mobile)))]
 fn single_instance_plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri_plugin_single_instance::init(|app, _args, _cwd| {
         focus_main_window(app);
     })
+}
+
+/// A phone never takes the guard (`guard_can_start` is false there), so this is only the type the
+/// shared code needs; it registers nothing.
+#[cfg(all(not(test), mobile))]
+fn single_instance_plugin<R: Runtime>() -> TauriPlugin<R> {
+    tauri::plugin::Builder::new("single-instance-unused").build()
 }
 
 /// Under test the plugin is a stand-in that notes its setup in the building thread's log, so a
