@@ -5,16 +5,22 @@
 //! them. A save's SQLite `user_version` is the number of migrations it has had; one above this
 //! build's `MIGRATION_COUNT` was written by a newer build and stays where it is.
 //!
-//! The source folder belongs to another build, which may be running, and is never written. No
-//! SQLite connection is opened on a source file: opening one can leave a journal behind, and
-//! `GameDatabase::open` migrates. Its index is read as plain JSON, and a save's version is read
-//! from the SQLite header bytes. Only the copy is ever opened, once it sits in this build's
-//! folder, where it is validated and indexed exactly as an index rebuild would read it.
+//! The source folder belongs to another build, which may be running, and is never written. The
+//! source is opened read-only and read through SQLite's own snapshot machinery (the online backup
+//! API), not copied as bytes: a byte copy taken while the stable build writes can mix pages from
+//! before and after a transaction that later rolls back (#1536). No migration runs on the source,
+//! and the read-only connection holds its lock only for the snapshot. A WAL-mode source is refused
+//! instead: reading one read-only creates its `-shm`/`-wal` sidecars in the source folder. A save's
+//! version for the plan is still read from the SQLite header bytes. Only the copy is ever opened
+//! for this build's schema, once it sits in this build's folder, where it is validated and indexed
+//! exactly as an index rebuild would read it.
 
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
+use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -22,8 +28,10 @@ use crate::migrations::MIGRATION_COUNT;
 use crate::save_index::{SaveIndex, load_index};
 use crate::save_manager::SaveManager;
 
-/// The source save has a rollback journal or WAL beside it: a write was in progress, or the
-/// build that owns it crashed mid-write. Copying the file alone would copy half a write.
+/// The source save could not be read because another connection is writing to it or holding a
+/// lock on it, or because it is a WAL database: a read-only connection to a WAL source creates
+/// its `-shm`/`-wal` sidecars in the source folder, which another build owns. The copy is refused
+/// rather than written to the source or taken mid-write.
 const SOURCE_IN_USE_ERROR: &str = "be.error.saveCopy.sourceInUse";
 /// The file could not be copied into this build's folder (disk full, permissions).
 const COPY_FAILED_ERROR: &str = "be.error.saveCopy.copyFailed";
@@ -166,19 +174,8 @@ fn copy_one(
         return adopt_published(manager, &destination, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
-    let before = fingerprint(&source);
 
-    let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
-        return Err(COPY_FAILED_ERROR.to_string());
-    };
-    // The stable build may be running. A journal or WAL beside the save means a write was under
-    // way (or was cut short by a crash), and a write that began during the copy leaves pages from
-    // before and after it in the copy, which can still read as a save and only fail on load.
-    // Checked once, after the copy, so there is one rule for both.
-    if !copied_cleanly(before, &source) {
-        remove_leftover(&staging);
-        return Err(SOURCE_IN_USE_ERROR.to_string());
-    }
+    let staging = snapshot_into(&source, manager.saves_dir(), &save.db_filename)?;
     match publish_without_replacing(&staging, &destination) {
         Ok(true) => {}
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
@@ -215,26 +212,192 @@ fn adopt_published(
     }
 }
 
-/// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
-/// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique
-/// and the file is created exclusively, because nothing stops two nightly windows copying the
-/// same save at once: the save manager's lock is per process.
-fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
-    fs::create_dir_all(dir)?;
-    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
-    let mut target = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&staging)?;
-    let copied = fs::File::open(source)
-        .and_then(|mut from| std::io::copy(&mut from, &mut target))
-        .and_then(|_| target.sync_all());
-    drop(target);
-    if let Err(error) = copied {
-        remove_leftover(&staging);
-        return Err(error);
+/// TEST-ONLY: tells a writer's thread that the snapshot has met its lock, so a rollback can be
+/// released into the copy instead of racing a fixed sleep.
+#[cfg(test)]
+mod test_busy_hook {
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::{Mutex, OnceLock};
+
+    type BusySlot = Option<(PathBuf, Sender<()>)>;
+
+    static BUSY: OnceLock<Mutex<BusySlot>> = OnceLock::new();
+
+    fn slot() -> &'static Mutex<BusySlot> {
+        BUSY.get_or_init(|| Mutex::new(None))
     }
-    Ok(staging)
+
+    /// Watch `path` for its first Busy result. Only one test may watch at a time.
+    pub(super) fn install(path: &Path) -> Receiver<()> {
+        let (sender, receiver) = channel();
+        *slot().lock().expect("the busy hook lock") = Some((path.to_path_buf(), sender));
+        receiver
+    }
+
+    pub(super) fn clear() {
+        *slot().lock().expect("the busy hook lock") = None;
+    }
+
+    pub(super) fn notify(path: &Path) {
+        let guard = slot().lock().expect("the busy hook lock");
+        if let Some((watched, sender)) = guard.as_ref()
+            && watched == path
+        {
+            let _ = sender.send(());
+        }
+    }
+}
+
+/// SQLite's file-format version is 2 in WAL mode (and 1 for a rollback journal). Read from the
+/// header without opening the file as a database.
+fn is_wal(path: &Path) -> bool {
+    let mut header = [0u8; 20];
+    if fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_err()
+    {
+        return false;
+    }
+    &header[..SQLITE_MAGIC.len()] == SQLITE_MAGIC && (header[18] == 2 || header[19] == 2)
+}
+
+/// How long the source may stay locked before the copy gives up, in one continuous stretch.
+const LOCK_WAIT: Duration = Duration::from_millis(250);
+/// How much total work one snapshot may do. SQLite restarts a backup whenever the source changes,
+/// so repeated `More` results need their own bound, separate from the lock wait.
+const WORK_BUDGET: Duration = Duration::from_secs(30);
+
+/// The time budgets for one backup.
+struct BackupBudget {
+    work_deadline: Instant,
+    busy_since: Option<Instant>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum BackupVerdict {
+    Continue,
+    Stop,
+}
+
+impl BackupBudget {
+    fn new(now: Instant) -> Self {
+        Self {
+            work_deadline: now + WORK_BUDGET,
+            busy_since: None,
+        }
+    }
+
+    /// Judge a step that is not `Done`. `More` means progress, so it clears any lock wait; a
+    /// retryable result starts the lock clock, which only counts continuous contention.
+    fn judge(&mut self, step: &rusqlite::backup::StepResult, now: Instant) -> BackupVerdict {
+        if matches!(step, rusqlite::backup::StepResult::More) {
+            self.busy_since = None;
+            if now >= self.work_deadline {
+                return BackupVerdict::Stop;
+            }
+            return BackupVerdict::Continue;
+        }
+        let since = *self.busy_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= LOCK_WAIT {
+            BackupVerdict::Stop
+        } else {
+            BackupVerdict::Continue
+        }
+    }
+}
+
+/// Snapshot `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
+/// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique,
+/// and SQLite creates the destination.
+///
+/// The source is opened read-only and never migrated. SQLite's online backup reads one committed
+/// state through its own locks, so a writer that spills and rolls back during the snapshot cannot
+/// leave one of its uncommitted pages in the copy (#1536). A WAL-mode source is refused before it
+/// is opened, because a read-only connection would create its sidecars in the source folder.
+fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf, String> {
+    if is_wal(source) {
+        return Err(SOURCE_IN_USE_ERROR.to_string());
+    }
+    fs::create_dir_all(dir).map_err(|_| COPY_FAILED_ERROR.to_string())?;
+    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|error| snapshot_error(&error))?;
+    // A copy runs at first launch: wait only long enough for a writer that is finishing a page,
+    // not for a whole save.
+    from.busy_timeout(Duration::from_millis(100))
+        .map_err(|error| snapshot_error(&error))?;
+
+    let result = (|| -> Result<bool, rusqlite::Error> {
+        let mut copy = Connection::open(&staging)?;
+        let backup = rusqlite::backup::Backup::new(&from, &mut copy)?;
+        let mut budget = BackupBudget::new(Instant::now());
+        loop {
+            let step = backup.step(128)?;
+            if matches!(step, rusqlite::backup::StepResult::Done) {
+                return Ok(true);
+            }
+            if matches!(budget.judge(&step, Instant::now()), BackupVerdict::Stop) {
+                return Ok(false);
+            }
+            if !matches!(step, rusqlite::backup::StepResult::More) {
+                #[cfg(test)]
+                test_busy_hook::notify(source);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    })();
+    match result {
+        Ok(true) => {}
+        Ok(false) => {
+            remove_leftover(&staging);
+            return Err(SOURCE_IN_USE_ERROR.to_string());
+        }
+        Err(error) => {
+            remove_leftover(&staging);
+            return Err(snapshot_error(&error));
+        }
+    }
+    drop(from);
+
+    let consistent = Connection::open(&staging).and_then(|copy| {
+        copy.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+    });
+    if !matches!(&consistent, Ok(result) if result == "ok") {
+        remove_leftover(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
+    }
+    match fs::OpenOptions::new()
+        .write(true)
+        .open(&staging)
+        .and_then(|file| file.sync_all())
+    {
+        Ok(()) => Ok(staging),
+        Err(_) => {
+            remove_leftover(&staging);
+            Err(COPY_FAILED_ERROR.to_string())
+        }
+    }
+}
+
+/// Why a snapshot could not be taken: a source another connection is writing, or a source that is
+/// no longer readable as a database. A busy source is not a corrupt one, and the player is told the
+/// stable build is using it rather than that the save is broken.
+fn snapshot_error(error: &rusqlite::Error) -> String {
+    use rusqlite::ErrorCode;
+    let in_use = matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if matches!(
+                failure.code,
+                ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::ReadOnly
+            )
+    );
+    if in_use {
+        SOURCE_IN_USE_ERROR.to_string()
+    } else {
+        COPY_FAILED_ERROR.to_string()
+    }
 }
 
 /// Put `staging` at `destination` unless something is already there, then drop the staging
@@ -250,20 +413,6 @@ fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Res
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error),
     }
-}
-
-/// The source's length and modification time, taken before a copy.
-type Fingerprint = Option<(u64, std::time::SystemTime)>;
-
-fn fingerprint(path: &Path) -> Fingerprint {
-    let metadata = fs::metadata(path).ok()?;
-    Some((metadata.len(), metadata.modified().ok()?))
-}
-
-/// Whether the source stayed still while it was copied: no write began, and its length and
-/// modification time are what they were before.
-fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
-    before.is_some() && !has_write_in_progress(source) && fingerprint(source) == before
 }
 
 fn remove_leftover(path: &Path) {
@@ -339,15 +488,6 @@ fn schema_version_of(path: &Path) -> Option<i64> {
         .try_into()
         .ok()?;
     Some(i64::from(i32::from_be_bytes(bytes)))
-}
-
-/// A rollback journal or WAL beside a database means a write was in progress or was cut short.
-fn has_write_in_progress(db_path: &Path) -> bool {
-    ["-journal", "-wal"].iter().any(|suffix| {
-        let mut sidecar = db_path.as_os_str().to_owned();
-        sidecar.push(suffix);
-        Path::new(&sidecar).exists()
-    })
 }
 
 #[cfg(test)]
@@ -1123,22 +1263,30 @@ mod tests {
         );
     }
 
-    /// Given two copies of the same save running at once (two nightly windows),
-    /// when both stage it,
-    /// then each writes a staging file of its own, so neither can corrupt the other's.
+    /// Given two snapshots of the same save starting at once (two nightly windows),
+    /// when both take it,
+    /// then each writes a copy of its own, so neither can corrupt the other's.
     #[test]
-    fn two_copies_of_one_save_stage_to_different_files() {
+    fn two_snapshots_of_one_save_stage_to_different_files() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
         let files = stable_saves(stable.path(), &["Twice"]);
         let source = stable.path().join(&files[0]);
 
-        let first = stage_copy(&source, nightly.path(), &files[0]).unwrap();
-        let second = stage_copy(&source, nightly.path(), &files[0]).unwrap();
+        let first = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
+        let second = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
 
         assert_ne!(first, second);
-        assert_eq!(fs::read(&first).unwrap(), fs::read(&source).unwrap());
-        assert_eq!(fs::read(&second).unwrap(), fs::read(&source).unwrap());
+        assert_eq!(schema_version_of(&first), schema_version_of(&source));
+        assert_eq!(schema_version_of(&second), schema_version_of(&source));
+        // Both are readable databases, not a byte copy that only might be.
+        for staged in [&first, &second] {
+            let copy = Connection::open(staged).unwrap();
+            let check: String = copy
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(check, "ok");
+        }
     }
 
     /// Given a save that another copy (a second nightly window) put in place after this copy
@@ -1196,21 +1344,41 @@ mod tests {
         assert!(manager.load_saves().unwrap().is_empty());
     }
 
-    /// Given a stable save with a write-ahead log beside it (a write not yet checkpointed),
-    /// when the saves are copied,
-    /// then it is reported as mid-write and not copied, as with a rollback journal.
+    /// Given a stable save in WAL mode and a closed writer, so its sidecars are gone
+    /// When the saves are copied
+    /// Then it is refused, and the copy creates no `-wal`/`-shm` beside it: the source folder is
+    ///      another build's and is never written.
     #[test]
-    fn copy_leaves_a_save_with_a_write_ahead_log() {
+    fn a_wal_source_is_refused_without_creating_sidecars() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
         let files = stable_saves(stable.path(), &["Logged"]);
-        fs::write(stable.path().join(format!("{}-wal", files[0])), b"").unwrap();
+        let path = stable.path().join(&files[0]);
+        {
+            let writer = Connection::open(&path).unwrap();
+            writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+            writer
+                .execute_batch("CREATE TABLE logged (x); INSERT INTO logged VALUES (7);")
+                .unwrap();
+        }
+        let sidecar = |suffix: &str| {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            PathBuf::from(name)
+        };
+        assert!(!sidecar("-wal").exists(), "the writer closed cleanly");
+        assert!(!sidecar("-shm").exists(), "the writer closed cleanly");
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, stable.path());
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed[0].error, SOURCE_IN_USE_ERROR);
+        assert!(!sidecar("-wal").exists(), "the copy must not create a WAL");
+        assert!(
+            !sidecar("-shm").exists(),
+            "the copy must not create a shared-memory file"
+        );
         assert!(!nightly.path().join(&files[0]).exists());
     }
 
@@ -1239,56 +1407,175 @@ mod tests {
         assert_eq!(manager.load_saves().unwrap().len(), 1);
     }
 
-    /// Given a source save copied while nothing touched it,
-    /// when the copy is checked against the source,
-    /// then it counts as a clean copy.
+    /// Given a source save nobody is using
+    /// When it is snapshotted
+    /// Then the copy is a consistent database at the same schema version.
     #[test]
-    fn a_source_left_alone_is_a_clean_copy() {
+    fn a_snapshot_of_a_quiet_save_is_consistent() {
         let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
-        let before = fingerprint(&path);
 
-        assert!(copied_cleanly(before, &path));
+        let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
+
+        assert_eq!(schema_version_of(&staged), schema_version_of(&path));
+        let copy = Connection::open(&staged).unwrap();
+        let check: String = copy
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(check, "ok");
     }
 
-    /// Given the stable build writing to a save while it is copied (its length changes),
-    /// when the copy is checked against the source,
-    /// then it is not a clean copy, so it is not kept.
+    /// Given the stable build writing to a save while it is snapshotted, with rows spilled out of
+    ///       its cache and the transaction then rolled back
+    /// When the snapshot is read
+    /// Then it holds only the committed state: the uncommitted table is absent, and the copy passes
+    ///      its integrity check.
     #[test]
-    fn a_source_written_during_the_copy_is_not_a_clean_copy() {
+    fn a_snapshot_during_a_writer_that_rolls_back_has_no_uncommitted_rows() {
         let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
-        let before = fingerprint(&path);
 
-        let conn = Connection::open(&path).unwrap();
-        conn.execute_batch(
-            "CREATE TABLE written_meanwhile (x); INSERT INTO written_meanwhile VALUES (1);",
-        )
-        .unwrap();
-        drop(conn);
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch("PRAGMA cache_size = 1; BEGIN IMMEDIATE;")
+            .unwrap();
+        writer
+            .execute_batch("CREATE TABLE uncommitted_rows (x);")
+            .unwrap();
+        {
+            let mut insert = writer
+                .prepare("INSERT INTO uncommitted_rows VALUES (?1)")
+                .unwrap();
+            for value in 0..500 {
+                insert.execute([value]).unwrap();
+            }
+        }
 
-        assert!(!copied_cleanly(before, &path));
+        // The writer spills and rolls back only once the snapshot has met its lock, so the two
+        // certainly overlap.
+        let busy = test_busy_hook::install(&path);
+        let rollback = std::thread::spawn(move || {
+            busy.recv_timeout(Duration::from_secs(5))
+                .expect("the snapshot must meet the writer's lock");
+            writer.execute_batch("ROLLBACK").unwrap();
+        });
+        let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
+        rollback.join().unwrap();
+        test_busy_hook::clear();
+
+        let copy = Connection::open(&staged).unwrap();
+        let check: String = copy
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(check, "ok");
+        let uncommitted: i64 = copy
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'uncommitted_rows'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            uncommitted, 0,
+            "the rolled-back table must not be in the copy"
+        );
     }
 
-    /// Given the stable build starting a write while a save is copied (its journal appears),
-    /// when the copy is checked against the source,
-    /// then it is not a clean copy.
+    /// Given the stable build holding an exclusive lock on a save (a write in progress)
+    /// When it is snapshotted
+    /// Then the copy is refused as a source in use rather than taken mid-write.
     #[test]
-    fn a_source_whose_write_began_during_the_copy_is_not_a_clean_copy() {
+    fn a_snapshot_of_a_locked_save_is_refused() {
         let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
-        let before = fingerprint(&path);
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
 
-        fs::write(source.path().join("career.db-journal"), b"").unwrap();
+        let error = snapshot_into(&path, destination.path(), "career.db").unwrap_err();
 
-        assert!(!copied_cleanly(before, &path));
+        assert_eq!(error, SOURCE_IN_USE_ERROR);
+        assert!(
+            fs::read_dir(destination.path()).unwrap().next().is_none(),
+            "a refused snapshot leaves no staging file behind"
+        );
+        writer.execute_batch("ROLLBACK").unwrap();
     }
 
-    /// Given a stable folder with a good save, a database that holds no career, a save with a
-    /// journal beside it (a write in progress), and a file that is not a database,
+    /// Given a backup that keeps making progress (`More`)
+    /// When it runs past the work budget
+    /// Then it stops, so a source that keeps committing cannot restart it forever.
+    #[test]
+    fn the_backup_stops_after_the_work_budget_of_more_results() {
+        use rusqlite::backup::StepResult;
+
+        let start = Instant::now();
+        let mut budget = BackupBudget::new(start);
+        assert_eq!(
+            budget.judge(
+                &StepResult::More,
+                start + WORK_BUDGET - Duration::from_millis(1)
+            ),
+            BackupVerdict::Continue
+        );
+        assert_eq!(
+            budget.judge(&StepResult::More, start + WORK_BUDGET),
+            BackupVerdict::Stop
+        );
+    }
+
+    /// Given a long successful pass and then contention
+    /// When the source is busy for less than the lock wait, and again after progress
+    /// Then only the continuous busy stretch counts, and it stops at the lock wait.
+    #[test]
+    fn the_lock_budget_counts_only_continuous_contention() {
+        use rusqlite::backup::StepResult;
+
+        let start = Instant::now();
+        let mut budget = BackupBudget::new(start);
+        let late = start + WORK_BUDGET - LOCK_WAIT;
+
+        // A long successful pass does not spend the lock budget.
+        assert_eq!(
+            budget.judge(&StepResult::More, late),
+            BackupVerdict::Continue
+        );
+        assert_eq!(
+            budget.judge(&StepResult::Busy, late + Duration::from_millis(1)),
+            BackupVerdict::Continue
+        );
+        // Progress clears the wait, so the next busy stretch starts over.
+        assert_eq!(
+            budget.judge(&StepResult::More, late + Duration::from_millis(200)),
+            BackupVerdict::Continue
+        );
+        assert_eq!(
+            budget.judge(&StepResult::Busy, late + Duration::from_millis(200)),
+            BackupVerdict::Continue
+        );
+        assert_eq!(
+            budget.judge(
+                &StepResult::Locked,
+                late + Duration::from_millis(200) + LOCK_WAIT - Duration::from_millis(1)
+            ),
+            BackupVerdict::Continue
+        );
+        assert_eq!(
+            budget.judge(
+                &StepResult::Locked,
+                late + Duration::from_millis(200) + LOCK_WAIT
+            ),
+            BackupVerdict::Stop
+        );
+    }
+
+    /// Given a stable folder with a good save, a database that holds no career, a save a writer
+    /// holds exclusively, and a file that is not a database,
     /// when the saves are copied,
     /// then the good save is copied and each of the others is reported with its own reason,
     /// and none of them is left half-copied in the nightly's folder.
@@ -1305,13 +1592,15 @@ mod tests {
             stable.path().join("00-mid-write.db"),
         )
         .unwrap();
-        fs::write(stable.path().join("00-mid-write.db-journal"), b"").unwrap();
         database_at_version(&stable.path().join("00-empty.db"), MIGRATION_COUNT);
         fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
+        let writer = Connection::open(stable.path().join("00-mid-write.db")).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, stable.path());
 
+        writer.execute_batch("ROLLBACK").unwrap();
         assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
         let reasons: BTreeMap<&str, &str> = report
             .failed

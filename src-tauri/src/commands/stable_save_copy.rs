@@ -233,6 +233,7 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
+    use rusqlite::Connection;
     use std::path::Path;
 
     struct Machine {
@@ -466,7 +467,8 @@ mod tests {
         let machine = machine(ReleaseChannel::Nightly);
         let stable_saves = machine.stable_saves_dir();
         let id = save_career(&stable_saves, "Mid Write");
-        std::fs::write(stable_saves.join(format!("{id}.db-journal")), b"").unwrap();
+        let writer = Connection::open(stable_saves.join(format!("{id}.db"))).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
         let mut own = own_saves(&machine.folders);
 
         let report =
@@ -475,7 +477,8 @@ mod tests {
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
         assert_eq!(recorded_answer(&machine.folders), None);
-        std::fs::remove_file(stable_saves.join(format!("{id}.db-journal"))).unwrap();
+        writer.execute_batch("ROLLBACK").unwrap();
+        drop(writer);
         let mut restarted = own_saves(&machine.folders);
         let offer = stable_save_copy_offer_internal(&machine.folders, &mut restarted).unwrap();
         assert!(offer.is_some());
@@ -507,7 +510,8 @@ mod tests {
         let stable_saves = machine.stable_saves_dir();
         save_career(&stable_saves, "Copied");
         let busy = save_career(&stable_saves, "Mid Write");
-        std::fs::write(stable_saves.join(format!("{busy}.db-journal")), b"").unwrap();
+        let writer = Connection::open(stable_saves.join(format!("{busy}.db"))).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
         let mut own = own_saves(&machine.folders);
 
         let report =
@@ -516,6 +520,8 @@ mod tests {
         assert_eq!(report.copied.len(), 1);
         assert_eq!(report.failed.len(), 1);
         assert_eq!(recorded_answer(&machine.folders), Some(Answer::Copied));
+        writer.execute_batch("ROLLBACK").unwrap();
+        drop(writer);
         let mut restarted = own_saves(&machine.folders);
         assert!(
             stable_save_copy_offer_internal(&machine.folders, &mut restarted)
