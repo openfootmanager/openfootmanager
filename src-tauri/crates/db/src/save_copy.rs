@@ -212,6 +212,43 @@ fn adopt_published(
     }
 }
 
+/// TEST-ONLY: tells a writer's thread that the snapshot has met its lock, so a rollback can be
+/// released into the copy instead of racing a fixed sleep.
+#[cfg(test)]
+mod test_busy_hook {
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::{Mutex, OnceLock};
+
+    type BusySlot = Option<(PathBuf, Sender<()>)>;
+
+    static BUSY: OnceLock<Mutex<BusySlot>> = OnceLock::new();
+
+    fn slot() -> &'static Mutex<BusySlot> {
+        BUSY.get_or_init(|| Mutex::new(None))
+    }
+
+    /// Watch `path` for its first Busy result. Only one test may watch at a time.
+    pub(super) fn install(path: &Path) -> Receiver<()> {
+        let (sender, receiver) = channel();
+        *slot().lock().expect("the busy hook lock") = Some((path.to_path_buf(), sender));
+        receiver
+    }
+
+    pub(super) fn clear() {
+        *slot().lock().expect("the busy hook lock") = None;
+    }
+
+    pub(super) fn notify(path: &Path) {
+        let guard = slot().lock().expect("the busy hook lock");
+        if let Some((watched, sender)) = guard.as_ref()
+            && watched == path
+        {
+            let _ = sender.send(());
+        }
+    }
+}
+
 /// SQLite's file-format version is 2 in WAL mode (and 1 for a rollback journal). Read from the
 /// header without opening the file as a database.
 fn is_wal(path: &Path) -> bool {
@@ -304,6 +341,8 @@ fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf
                 return Ok(false);
             }
             if !matches!(step, rusqlite::backup::StepResult::More) {
+                #[cfg(test)]
+                test_busy_hook::notify(source);
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
@@ -1416,13 +1455,17 @@ mod tests {
             }
         }
 
-        // The writer spills and then rolls back while the snapshot is being taken.
+        // The writer spills and rolls back only once the snapshot has met its lock, so the two
+        // certainly overlap.
+        let busy = test_busy_hook::install(&path);
         let rollback = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
+            busy.recv_timeout(Duration::from_secs(5))
+                .expect("the snapshot must meet the writer's lock");
             writer.execute_batch("ROLLBACK").unwrap();
         });
         let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
         rollback.join().unwrap();
+        test_busy_hook::clear();
 
         let copy = Connection::open(&staged).unwrap();
         let check: String = copy
