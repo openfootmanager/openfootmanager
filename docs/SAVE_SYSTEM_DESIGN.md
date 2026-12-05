@@ -32,15 +32,15 @@ managed through migrations.
 #### Stable and nightly keep separate folders (#583)
 
 The folder is Tauri's `app_data_dir()`: the OS data directory joined with the build's identifier.
-The stable build is `com.sturdyrobot.openfootmanager` (`src-tauri/tauri.conf.json`). The nightly
-build is `com.sturdyrobot.openfootmanager.nightly`, from the overlay
+The stable build is `com.napor.ufutmanager` (`src-tauri/tauri.conf.json`). The nightly
+build is `com.napor.ufutmanager.nightly`, from the overlay
 `src-tauri/tauri.nightly.conf.json` that only the nightly workflow passes to `tauri build --config`.
 
 | OS | Stable | Nightly |
 |---|---|---|
-| Linux | `~/.local/share/com.sturdyrobot.openfootmanager/` | `~/.local/share/com.sturdyrobot.openfootmanager.nightly/` |
-| macOS | `~/Library/Application Support/com.sturdyrobot.openfootmanager/` | `~/Library/Application Support/com.sturdyrobot.openfootmanager.nightly/` |
-| Windows | `%APPDATA%\com.sturdyrobot.openfootmanager\` | `%APPDATA%\com.sturdyrobot.openfootmanager.nightly\` |
+| Linux | `~/.local/share/com.napor.ufutmanager/` | `~/.local/share/com.napor.ufutmanager.nightly/` |
+| macOS | `~/Library/Application Support/com.napor.ufutmanager/` | `~/Library/Application Support/com.napor.ufutmanager.nightly/` |
+| Windows | `%APPDATA%\com.napor.ufutmanager\` | `%APPDATA%\com.napor.ufutmanager.nightly\` |
 
 Everything under the folder is separate: saves, `settings.json`, logs, reports and installed
 packages. The separation exists because a save opened in a nightly gains that build's migrations,

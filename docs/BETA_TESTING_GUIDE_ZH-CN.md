@@ -137,9 +137,9 @@ Openfoot Manager 是一款**开源足球经理模拟游戏**。你可以把它�
 
 **日志位置如下:**
 
-- **Windows:** `C:\Users\<你的用户名>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-- **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-- **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+- **Windows:** `C:\Users\<你的用户名>\AppData\Roaming\com.napor.ufutmanager\logs\`
+- **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+- **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
 
 请把整个 `logs` 文件夹打包成 zip 后附加到反馈中。
 

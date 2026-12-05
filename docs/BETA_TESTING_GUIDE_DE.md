@@ -134,9 +134,9 @@ Wenn du einen Bug meldest, **bitte leg deine Log-Dateien bei**. Sie enthalten de
 
 **Wo du deine Logs findest:**
 
-- **Windows:** `C:\Users\<DeinBenutzername>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-- **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-- **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+- **Windows:** `C:\Users\<DeinBenutzername>\AppData\Roaming\com.napor.ufutmanager\logs\`
+- **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+- **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
 
 Packe einfach den gesamten `logs`-Ordner als ZIP und häng ihn an deinen Bericht an.
 

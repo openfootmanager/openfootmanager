@@ -86,7 +86,7 @@ Severity: **P1** = accepted authored content silently lost or materially misinte
 
 **Locations:** `docs/modding/INSTALLING_PACKAGES.md:27`; `docs/SAVE_SYSTEM_DESIGN.md:21`, `:26`; `src-tauri/tauri.conf.json:5`; `src-tauri/src/commands/game/mod.rs:1582`; `src-tauri/src/lib.rs:52`; `src-tauri/crates/db/src/save_index_manager.rs:16`.
 
-**Drifted:** Installation instructions use an `openfootmanager` app-data directory; the configured identifier is `com.sturdyrobot.openfootmanager` and code uses Tauri's app-data resolver. The save design uses yet another identifier, `com.openfootmanager`, and places `save_index.json` beside `saves/`; code places it *inside* `saves/`. A player manually installing a package can put it where it will never be discovered; contributors can inspect the wrong save/index. Platform roots may be redirected by the environment, so the resolver is authoritative.
+**Drifted:** Installation instructions use an `openfootmanager` app-data directory; the configured identifier is `com.napor.ufutmanager` and code uses Tauri's app-data resolver. The save design uses yet another identifier, `com.openfootmanager`, and places `save_index.json` beside `saves/`; code places it *inside* `saves/`. A player manually installing a package can put it where it will never be discovered; contributors can inspect the wrong save/index. Platform roots may be redirected by the environment, so the resolver is authoritative.
 
 **Source of truth:** Tauri identifier plus the actual path resolver. Prefer an app action that opens the directory and generate examples from identifier/path constants. **Severity: P2.**
 

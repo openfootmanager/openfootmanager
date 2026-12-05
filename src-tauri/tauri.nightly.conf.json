@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Openfoot Manager Nightly",
+  "productName": "UFUT Nightly",
   "mainBinaryName": "openfootmanager-nightly",
-  "identifier": "com.sturdyrobot.openfootmanager.nightly"
+  "identifier": "com.napor.ufutmanager.nightly"
 }

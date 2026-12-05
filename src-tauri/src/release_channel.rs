@@ -12,10 +12,10 @@
 
 /// The stable build's identifier, as `tauri.conf.json` declares it. Its data folder is
 /// `<OS data dir>/<this>`, which is where a nightly looks for saves it can offer to copy.
-pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
+pub(crate) const STABLE_IDENTIFIER: &str = "com.napor.ufutmanager";
 
 /// The nightly build's identifier, as `tauri.nightly.conf.json` declares it.
-pub(crate) const NIGHTLY_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager.nightly";
+pub(crate) const NIGHTLY_IDENTIFIER: &str = "com.napor.ufutmanager.nightly";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReleaseChannel {
@@ -85,10 +85,7 @@ mod tests {
         let stable = config_file("tauri.conf.json");
         let overlay = config_file("tauri.nightly.conf.json");
 
-        assert_eq!(
-            string_field(&overlay, "productName"),
-            Some("Openfoot Manager Nightly")
-        );
+        assert_eq!(string_field(&overlay, "productName"), Some("UFUT Nightly"));
         assert_ne!(
             string_field(&overlay, "productName"),
             string_field(&stable, "productName")

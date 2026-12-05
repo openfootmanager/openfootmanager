@@ -94,9 +94,9 @@ body:
       label: "Günlük dosyaları"
       description: |
         Lütfen günlük dosyalarınızı ekleyin! Hataları çok daha hızlı düzeltmemizi sağlıyorlar.
-        **Windows:** `C:\Users\<Siz>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-        **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-        **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+        **Windows:** `C:\Users\<Siz>\AppData\Roaming\com.napor.ufutmanager\logs\`
+        **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+        **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
       options:
         - label: "Günlük dosyalarımı ekledim (sıkıştırılmış logs klasörünü aşağıya sürükleyin)"
           required: false

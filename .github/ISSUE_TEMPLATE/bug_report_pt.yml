@@ -95,9 +95,9 @@ body:
       label: "Ficheiros de log"
       description: |
         Por favor anexa os teus ficheiros de log! Ajudam-nos a corrigir bugs muito mais depressa.
-        **Windows:** `C:\Users\<Tu>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-        **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-        **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+        **Windows:** `C:\Users\<Tu>\AppData\Roaming\com.napor.ufutmanager\logs\`
+        **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+        **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
       options:
         - label: "Anexei os meus ficheiros de log (arrasta abaixo a pasta logs comprimida em zip)"
           required: false

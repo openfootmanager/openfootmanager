@@ -20,9 +20,9 @@ Definition files configure generation. Packages supply content. A curated list o
 The game searches for each definition file in this order and uses the first one it finds:
 
 1. **Your data directory** — `<app-data>/data/` — writable, and the one to use for your own edits:
-   - Linux: `~/.local/share/com.sturdyrobot.openfootmanager/data/`
-   - macOS: `~/Library/Application Support/com.sturdyrobot.openfootmanager/data/`
-   - Windows: `%APPDATA%\com.sturdyrobot.openfootmanager\data\`
+   - Linux: `~/.local/share/com.napor.ufutmanager/data/`
+   - macOS: `~/Library/Application Support/com.napor.ufutmanager/data/`
+   - Windows: `%APPDATA%\com.napor.ufutmanager\data\`
 2. **Bundled data** — `<app-resources>/data/`, shipped beside the installed game. Read-only — treat it as the reference copy to read and copy from, not to edit in place.
 3. **Built into the binary** — the same files as (2), compiled in, so the game always has a working set even if the install is incomplete.
 
@@ -398,7 +398,7 @@ loads half-broken. If the package has no `world` name, the folder name is used.
    or YAML.
 3. **Place** — put the edited file in **your** data directory (tier 1), *not*
    back into the bundled one. On Linux that is
-   `~/.local/share/com.sturdyrobot.openfootmanager/data/`. Create the folder if
+   `~/.local/share/com.napor.ufutmanager/data/`. Create the folder if
    it is not there. World databases still go in `databases/`.
 4. **Test** — start a new game and verify your changes appear. If they do not,
    check the log: a file that fails to parse is skipped with a warning and the

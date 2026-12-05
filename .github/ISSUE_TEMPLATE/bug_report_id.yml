@@ -94,9 +94,9 @@ body:
       label: "Berkas log"
       description: |
         Mohon lampirkan berkas log Anda! Log sangat mempercepat perbaikan bug.
-        **Windows:** `C:\Users\<Anda>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-        **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-        **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+        **Windows:** `C:\Users\<Anda>\AppData\Roaming\com.napor.ufutmanager\logs\`
+        **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+        **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
       options:
         - label: "Saya sudah melampirkan berkas log (seret folder logs yang sudah di-zip ke bawah ini)"
           required: false

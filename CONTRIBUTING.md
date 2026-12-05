@@ -303,7 +303,7 @@ carry them, so a report says which nightly it came from: `0.3.0-nightly.20261130
 
 `OFM_CHANNEL` only ever labels a build. The nightly is also a separate install: the nightly workflow
 passes `src-tauri/tauri.nightly.conf.json` to `tauri build --config`, which gives it its own
-identifier (`com.sturdyrobot.openfootmanager.nightly`), product name and binary name, so it can be
+identifier (`com.napor.ufutmanager.nightly`), product name and binary name, so it can be
 installed beside a stable build and keeps its own data folder. Anything the backend *does*
 differently on a nightly is decided by that identifier (`src-tauri/src/release_channel.rs`),
 never by `OFM_CHANNEL`. A local

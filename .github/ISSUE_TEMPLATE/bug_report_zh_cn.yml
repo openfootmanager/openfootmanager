@@ -95,9 +95,9 @@ body:
       label: "日志文件"
       description: |
         请尽量附上日志文件！这会帮助我们更快修复 bug。
-        **Windows:** `C:\Users\<你>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-        **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-        **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+        **Windows:** `C:\Users\<你>\AppData\Roaming\com.napor.ufutmanager\logs\`
+        **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+        **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
       options:
         - label: "我已经附上日志文件（请将压缩后的 logs 文件夹拖拽到下方）"
           required: false

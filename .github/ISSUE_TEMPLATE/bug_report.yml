@@ -94,9 +94,9 @@ body:
       label: "Log files"
       description: |
         Please attach your log files! They help us fix bugs much faster.
-        **Windows:** `C:\Users\<You>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-        **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-        **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+        **Windows:** `C:\Users\<You>\AppData\Roaming\com.napor.ufutmanager\logs\`
+        **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+        **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
       options:
         - label: "I have attached my log files (drag & drop the zipped logs folder below)"
           required: false

@@ -95,9 +95,9 @@ body:
       label: "Log-Dateien"
       description: |
         Bitte hänge deine Log-Dateien an! Sie helfen uns, Bugs viel schneller zu beheben.
-        **Windows:** `C:\Users\<Du>\AppData\Roaming\com.sturdyrobot.openfootmanager\logs\`
-        **macOS:** `~/Library/Application Support/com.sturdyrobot.openfootmanager/logs/`
-        **Linux:** `~/.local/share/com.sturdyrobot.openfootmanager/logs/`
+        **Windows:** `C:\Users\<Du>\AppData\Roaming\com.napor.ufutmanager\logs\`
+        **macOS:** `~/Library/Application Support/com.napor.ufutmanager/logs/`
+        **Linux:** `~/.local/share/com.napor.ufutmanager/logs/`
       options:
         - label: "Ich habe meine Log-Dateien angehängt (ziehe den gezippten logs-Ordner unten hinein)"
           required: false

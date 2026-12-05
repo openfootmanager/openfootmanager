@@ -77,7 +77,7 @@ jobs:
           base_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           display_version="${base_version}-nightly.${compact_date}+${short_sha}"
 
-          release_name="Openfoot Manager Nightly ${display_version}"
+          release_name="UFUT Nightly ${display_version}"
 
           compare_line=""
           last_stable="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
