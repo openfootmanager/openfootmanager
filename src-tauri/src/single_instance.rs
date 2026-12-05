@@ -89,7 +89,7 @@ fn guard_can_start() -> bool {
     {
         false
     }
-    #[cfg(all(target_os = "linux", not(all(mobile, not(test)))))
+    #[cfg(all(target_os = "linux", not(all(mobile, not(test)))))]
     {
         session_address_usable()
     }
