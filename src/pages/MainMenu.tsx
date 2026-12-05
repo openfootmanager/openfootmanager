@@ -10,6 +10,8 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
+import { UfutLoader } from "../components/ui/UfutLoader";
+import { UfutMark } from "../components/ui/UfutMark";
 import type { CareerStartPhase, CreateManagerFormData } from "../components/menu/CreateManagerForm";
 import type { PackageInfo, PackageIssue } from "../components/menu/WorldSelect";
 import type { ManagerProfile } from "../components/menu/types";
@@ -171,7 +173,7 @@ function focusFirstCreateManagerError(
 function MenuPanelFallback() {
   return (
     <div className="flex min-h-64 items-center justify-center">
-      <div className="h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-primary-500 border-t-transparent" />
+      <UfutLoader size="6rem" />
     </div>
   );
 }
@@ -620,11 +622,15 @@ export default function MainMenu() {
 
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
           {/* Logo */}
-          <img
-            src="/openfootlogo.svg"
-            alt={t("app.name")}
-            className="text-center w-full h-full object-cover"
-          />
+          <div className="flex flex-col items-center gap-2">
+            <UfutMark size="9rem" label={t("app.name")} />
+            <p className="bg-gradient-to-r from-accent-300 via-accent-100 to-accent-600 bg-clip-text font-heading text-display font-bold uppercase tracking-label text-transparent">
+              UFUT
+            </p>
+            <p className="pl-1 text-center font-heading text-caption font-semibold uppercase tracking-widest text-fg-muted">
+              Ultimate Fut Manager
+            </p>
+          </div>
 
           <div className="border-t border-gray-200 dark:border-navy-600 my-8 transition-colors duration-500" />
 
@@ -634,7 +640,7 @@ export default function MainMenu() {
               <button
                 type="button"
                 onClick={() => setMenuState("create")}
-                className="group flex items-center justify-between w-full p-4 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-500/20"
+                className="ufut-gold-move group flex items-center justify-between w-full p-4 text-navy-900 rounded-xl"
               >
                 <div className="flex items-center gap-3">
                   <PlusCircle className="w-6 h-6" />

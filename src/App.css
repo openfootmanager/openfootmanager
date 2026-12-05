@@ -114,29 +114,29 @@
   --font-sans: "Inter", "Avenir", "Helvetica", "Arial", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
   --font-heading: "Barlow Condensed", "Fira Sans Extra Condensed", "Inter", "Arial Narrow", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
 
-  /* Primary: Emerald Green */
-  --color-primary-50: #ecfdf5;
-  --color-primary-100: #d1fae5;
-  --color-primary-200: #a7f3d0;
-  --color-primary-300: #6ee7b7;
-  --color-primary-400: #34d399;
-  --color-primary-500: #10b981;
-  --color-primary-600: #059669;
-  --color-primary-700: #047857;
-  --color-primary-800: #065f46;
-  --color-primary-900: #064e3b;
+  /* Primary: Royal Blue (tema UFUT) */
+  --color-primary-50: #eef3ff;
+  --color-primary-100: #dbe5ff;
+  --color-primary-200: #bccdff;
+  --color-primary-300: #8fa9ff;
+  --color-primary-400: #5f80ff;
+  --color-primary-500: #3a5df0;
+  --color-primary-600: #1e46d8;
+  --color-primary-700: #1738b0;
+  --color-primary-800: #122c8a;
+  --color-primary-900: #0d2160;
 
-  /* Accent: Gold */
-  --color-accent-50: #fffbeb;
-  --color-accent-100: #fef3c7;
-  --color-accent-200: #fde68a;
-  --color-accent-300: #fcd34d;
-  --color-accent-400: #ffd60a;
-  --color-accent-500: #eab308;
-  --color-accent-600: #b8960a;
-  --color-accent-700: #a16207;
-  --color-accent-800: #854d0e;
-  --color-accent-900: #713f12;
+  /* Accent: Shiny Gold (tema UFUT) */
+  --color-accent-50: #fff4c2;
+  --color-accent-100: #fff0b0;
+  --color-accent-200: #ffe58a;
+  --color-accent-300: #ffd75e;
+  --color-accent-400: #ffd04a;
+  --color-accent-500: #f0b43c;
+  --color-accent-600: #d9981f;
+  --color-accent-700: #b9791a;
+  --color-accent-800: #9a6410;
+  --color-accent-900: #6e4509;
 
   /* Success: Green */
   --color-success-400: #06d6a0;
@@ -144,10 +144,10 @@
   --color-success-600: #059669;
 
   /* Navy (dark mode backgrounds) */
-  --color-navy-900: #0a1128;
-  --color-navy-800: #131b33;
-  --color-navy-700: #1a2340;
-  --color-navy-600: #243054;
+  --color-navy-900: #071447;
+  --color-navy-800: #0a1b5c;
+  --color-navy-700: #0d2160;
+  --color-navy-600: #1c3490;
 
   /* Type: role-named sizes, in rem so ui_scale moves every one of them. Nothing goes below 12px. */
   --text-caption: 0.75rem;
@@ -166,29 +166,29 @@
 
   /* Surfaces and text by role. Light values here; .dark and .high-contrast.dark redefine them
      below, so a component that uses a role colour needs no dark: partner. */
-  --color-page: #f3f4f6;
+  --color-page: #f1f4fb;
   --color-panel: #ffffff;
-  --color-sunken: #f9fafb;
-  --color-chrome: #131b33;
+  --color-sunken: #f6f8fd;
+  --color-chrome: #0a1b5c;
   --color-chrome-fg: #e5e7eb;
-  --color-chrome-fg-muted: #9ca3af;
-  --color-overlay: rgb(10 17 40 / 0.6);
-  --color-fg: #0a1128;
-  --color-fg-muted: #4b5563;
+  --color-chrome-fg-muted: #b6c3f0;
+  --color-overlay: rgb(7 20 71 / 0.6);
+  --color-fg: #071447;
+  --color-fg-muted: #475575;
   /* A shade darker than gray-500, so it reaches 4.5:1 on the page as well as on a panel. */
-  --color-fg-subtle: #646d7b;
-  --color-line: #e5e7eb;
-  --color-line-strong: #d1d5db;
+  --color-fg-subtle: #5c6887;
+  --color-line: #e1e7f5;
+  --color-line-strong: #c9d3ea;
   /* The focus ring. Themed so it reaches WCAG 1.4.11's 3:1 against the page and a panel in both themes. */
-  --color-focus: #047857;
+  --color-focus: #1738b0;
   /* Text and icons on the brand fill (primary-700), the selected fill, chrome, the turf or a dark hero. Never
      on a -solid colour: those are for bars, dots and fills that carry no text, and white on them
      falls under 4.5:1. */
   --color-on-brand: #ffffff;
   /* The surface under the pointer: a hovered row, menu item or ghost button. */
-  --color-hover: #e5e7eb;
+  --color-hover: #e3e9f7;
   /* An entity card's band of status rows, a step off the panel, and the card's lift. */
-  --color-card-band: #f6f8fb;
+  --color-card-band: #f3f6fc;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 20px -10px rgb(15 23 42 / 0.28);
   /* How much of a club's kit colour a card's header takes (the `kit-wash` token below). Dark takes
      more, and stays low enough that fg-muted keeps 4.5:1 on every fixture club's wash. */
@@ -196,13 +196,13 @@
   /* A control that is on or chosen, in one place (maintainer, 22 Oct). selected-fill is a switch
      that is on, a checked box, a strong segmented option or a count badge, and carries on-brand
      text; selected and selected-tint are the text and background of the chosen option in a list. */
-  --color-selected: #047857;
-  --color-selected-tint: #ecfdf5;
-  --color-selected-fill: #047857;
+  --color-selected: #1738b0;
+  --color-selected-tint: #eef3ff;
+  --color-selected-fill: #1738b0;
   /* Chart series, in order. Charts read these through var(), which SVG attributes resolve in
      WebKitGTK and Chromium alike, so a chart follows the theme with no colours in TypeScript. */
-  --color-series-1: #059669;
-  --color-series-2: #4f46e5;
+  --color-series-1: #1e46d8;
+  --color-series-2: #9a6410;
 
   /* Status: text, tint (backgrounds) and solid (bars and dots only; they carry no text). */
   --color-positive: #047857;
@@ -236,8 +236,8 @@
   --color-tone-bad-solid: #ef4444;
 
   /* Match. Kit colours come from the backend; these are only the fallbacks. Turf has no dark mode. */
-  --color-kit-home-fallback: #10b981;
-  --color-kit-away-fallback: #6366f1;
+  --color-kit-home-fallback: #1e46d8;
+  --color-kit-away-fallback: #d9981f;
   --color-turf-near: #116b40;
   --color-turf-far: #0d5733;
   --color-pitch-line: rgb(255 255 255 / 0.35);
@@ -287,26 +287,26 @@
 
 @layer base {
   .dark {
-    --color-page: #0a1128;
-    --color-panel: #1a2340;
-    --color-sunken: #131b33;
-    --color-fg: #f3f4f6;
-    --color-fg-muted: #a0aec0;
-    --color-fg-subtle: #8d99ae;
-    --color-line: #243054;
-    --color-line-strong: #2f3d66;
-    --color-focus: #34d399;
-    --color-hover: #243054;
-    --color-card-band: #212c4e;
+    --color-page: #071447;
+    --color-panel: #0d2160;
+    --color-sunken: #0a1b5c;
+    --color-fg: #f3f6ff;
+    --color-fg-muted: #b6c3f0;
+    --color-fg-subtle: #9dacdf;
+    --color-line: #1c3490;
+    --color-line-strong: #2b49b0;
+    --color-focus: #ffd75e;
+    --color-hover: #16297a;
+    --color-card-band: #112878;
     --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 24px -12px rgb(0 0 0 / 0.75);
     --kit-wash-mix: 26%;
     /* Lighter than primary-700, which is 2.8:1 against the panel here, so "on" reads; still dark
        enough for white text at 4.5:1. */
-    --color-selected: #34d399;
-    --color-selected-tint: rgb(16 185 129 / 0.1);
-    --color-selected-fill: #05805c;
-    --color-series-1: #10b981;
-    --color-series-2: #6366f1;
+    --color-selected: #ffd75e;
+    --color-selected-tint: rgb(255 215 94 / 0.12);
+    --color-selected-fill: #4068f5;
+    --color-series-1: #5f80ff;
+    --color-series-2: #ffd75e;
     --color-positive: #34d399;
     --color-positive-tint: rgb(6 78 59 / 0.55);
     --color-warning: #fbbf24;
@@ -336,9 +336,9 @@
   }
 
   .high-contrast.dark {
-    --color-fg-muted: #cfd8dc;
-    --color-fg-subtle: #b0bec5;
-    --color-line: #4a5a8c;
+    --color-fg-muted: #d6def7;
+    --color-fg-subtle: #bcc8ee;
+    --color-line: #5a72c8;
   }
 
   .density-compact {
@@ -410,11 +410,11 @@ input[type="number"] {
 
 /* Dark mode readability: boost low-contrast gray text on navy backgrounds */
 .dark .text-gray-500 {
-  color: #8d99ae;
+  color: #9dacdf;
 }
 
 .dark .text-gray-400 {
-  color: #a0aec0;
+  color: #b6c3f0;
 }
 
 /* High-contrast mode: further boost for accessibility */
@@ -441,6 +441,53 @@ input[type="number"] {
 @media (prefers-reduced-motion: reduce) {
   .digest-event-item {
     opacity: 1;
+    animation: none;
+  }
+}
+
+/* ---- Tema UFUT: ouro animado do botao principal do menu, e o ouro liso do resto ---- */
+.ufut-gold {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-accent-50) 0%,
+    var(--color-accent-300) 25%,
+    var(--color-accent-500) 50%,
+    var(--color-accent-100) 62%,
+    var(--color-accent-600) 80%,
+    var(--color-accent-800) 100%
+  );
+}
+
+.ufut-gold-move {
+  background-image: linear-gradient(
+    110deg,
+    var(--color-accent-600) 0%,
+    var(--color-accent-300) 14%,
+    var(--color-accent-50) 24%,
+    var(--color-accent-300) 34%,
+    var(--color-accent-500) 52%,
+    var(--color-accent-600) 70%,
+    var(--color-accent-300) 86%,
+    var(--color-accent-600) 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: repeat-x;
+  animation:
+    ufut-gold-slide 3.4s linear infinite,
+    ufut-gold-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes ufut-gold-slide {
+  to { background-position: 200% 0; }
+}
+
+@keyframes ufut-gold-glow {
+  0%, 100% { box-shadow: 0 8px 24px color-mix(in srgb, var(--color-accent-300) 30%, transparent); }
+  50% { box-shadow: 0 8px 36px color-mix(in srgb, var(--color-accent-300) 65%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ufut-gold-move {
     animation: none;
   }
 }

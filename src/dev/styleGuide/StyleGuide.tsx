@@ -42,6 +42,8 @@ import {
   TeamLogo,
   ThemeToggle,
   TONE_TEXT,
+  UfutLoader,
+  UfutMark,
 } from "../../components/ui";
 import { ChartContainer } from "../../components/ui/charts/ChartContainer";
 import type { ListView } from "../../store/settingsStore";
@@ -313,6 +315,11 @@ function DisplaySection() {
         <UnreadBadge count={3} />
         <UnreadBadge count={42} />
         <UnreadBadge count={120} />
+      </Row>
+      <Row>
+        <UfutMark label="UFUT" />
+        <UfutMark size="2rem" spin />
+        <UfutLoader size="6rem" />
       </Row>
       <Row>
         {/* The backend's tiers (S, A, B and the rest), at the row's size and a card's. */}

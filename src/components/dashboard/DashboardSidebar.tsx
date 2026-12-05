@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { UfutMark } from "../ui/UfutMark";
 import { useCallback, useEffect, useId, useRef, type JSX, type ReactNode } from "react";
 import {
   Users,
@@ -223,7 +224,7 @@ export default function DashboardSidebar({
             >
               <div className={`flex items-center ${rail ? "justify-center" : "gap-2"}`}>
                 <div className="w-8 h-8 flex items-center justify-center">
-                  <img src="../../openfootball.svg" alt={appName} className="w-8 h-8" />
+                  <UfutMark size="2rem" label={appName} />
                 </div>
                 {rail ? null : (
                   <div>

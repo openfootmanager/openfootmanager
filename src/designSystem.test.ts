@@ -59,6 +59,8 @@ const ARTWORK_FILES: Record<string, string> = {
   "./components/ui/GeneratedCrest.tsx": "paints a club's colours, or ones derived from its name",
   "./components/ui/GeneratedAvatar.tsx": "paints a player's generated portrait colours",
   "./components/ui/JerseyIcon.tsx": "paints a club's kit, with shading over the kit colours",
+  "./components/ui/UfutMark.tsx": "the UFUT symbol, drawn in viewBox units",
+  "./components/ui/UfutLoader.tsx": "the UFUT loading mark, its letters sized in viewBox units",
 };
 
 // The rules police what ships. A `*.harness.*` or `*.mocks.*` file is test-only support (its

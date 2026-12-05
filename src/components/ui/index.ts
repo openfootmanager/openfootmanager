@@ -32,3 +32,5 @@ export { ConditionMeter } from "./ConditionMeter";
 export { FormDots } from "./FormDots";
 export { FormResultMark, formResultOf } from "./FormResultMark";
 export { ViewSwitch } from "./ViewSwitch";
+export { UfutMark } from "./UfutMark";
+export { UfutLoader } from "./UfutLoader";

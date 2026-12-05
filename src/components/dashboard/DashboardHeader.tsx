@@ -85,9 +85,9 @@ function renderSaveButtonIcon(isSaving: boolean): JSX.Element {
   return <Save className="h-4 w-4" />;
 }
 
-// The game's one forward action (layout rule L3): the brand fill whatever the match mode, which
+// The game's one forward action (layout rule L3): the shiny-gold fill (UFUT theme) whatever the match mode, which
 // its label and icon name.
-const FORWARD_ACTION = `flex items-center gap-2 bg-primary-700 py-2.5 font-heading text-body font-bold uppercase tracking-label text-on-brand transition-colors hover:cursor-pointer hover:bg-primary-800 ${FOCUS_RING}`;
+const FORWARD_ACTION = `flex items-center gap-2 ufut-gold py-2.5 font-heading text-body font-bold uppercase tracking-label text-navy-900 transition hover:cursor-pointer hover:brightness-110 ${FOCUS_RING}`;
 
 function renderContinueButtonContent(
   t: (key: string) => string,
