@@ -280,8 +280,8 @@ describe("TacticsTab preset question", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS },
     });
     fakeBackend();
     render(<ControlledTacticsTab />);
-    fireEvent.click(screen.getByRole("combobox", { name: "Formation" }));
-    fireEvent.click(screen.getByRole("option", { name: "5-3-2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Formation" }));
+    fireEvent.click(screen.getByRole("button", { name: "5-3-2" }));
     await waitFor(() => expect(commandsCalled()).toContain("set_formation"));
 
     pickHighPress();

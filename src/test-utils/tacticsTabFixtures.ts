@@ -221,9 +221,17 @@ export const makeGameState = (): GameStateData => {
  * the table, pick the other, then confirm in the comparison.
  */
 export const swapBenchDefenderIn = () => {
+  // The table (where the swap's select-and-confirm lives) is the Data view tab. The name buttons
+  // (not the rows) select for the swap: the bench player's and the starter's.
+  fireEvent.click(screen.getByTestId("tactics-tab-data"));
   fireEvent.click(screen.getByTestId("pitch-bench-player-d5"));
   fireEvent.click(screen.getByTestId("xi-player-d1"));
   fireEvent.click(screen.getByRole("button", { name: "tactics.confirmSwap" }));
+};
+
+/** Back to the Tactics board tab (the pitch), from the Data view. */
+export const openTacticsBoardTab = () => {
+  fireEvent.click(screen.getByTestId("tactics-tab-board"));
 };
 
 /** Every element under `root` a keyboard could reach: native controls and anything given a tab stop. */

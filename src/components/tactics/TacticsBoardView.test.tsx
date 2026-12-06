@@ -50,7 +50,7 @@ function buildState(overrides: Partial<Record<string, unknown>> = {}) {
     xiActivePosition: new Map<string, string>(),
     pitchSlots,
     outOfPositionCount: 0,
-    effectiveMatchRoles: undefined,
+    effectiveMatchRoles: { captain: null, penalty_taker: null, free_kick_taker: null, corner_taker: null, vice_captain: null },
     autoSetPieces: { captain: null, penalty_taker: null, free_kick_taker: null, corner_taker: null, vice_captain: null },
     selectedPlayer: null,
     comparePlayer: null,
@@ -88,7 +88,6 @@ describe("TacticsBoardView", () => {
         state={state}
         playerRoles={{}}
         onRoleChange={vi.fn()}
-        onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
       />,
     );
@@ -110,7 +109,6 @@ describe("TacticsBoardView", () => {
         state={state}
         playerRoles={{}}
         onRoleChange={vi.fn()}
-        onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
       />,
     );
@@ -132,7 +130,6 @@ describe("TacticsBoardView", () => {
         state={state}
         playerRoles={{}}
         onRoleChange={vi.fn()}
-        onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
       />,
     );

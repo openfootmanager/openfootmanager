@@ -43,7 +43,9 @@ function buildState() {
     xiActivePosition: new Map<string, string>(),
     pitchSlots,
     outOfPositionCount: 0,
-    effectiveMatchRoles: undefined,
+    effectiveMatchRoles: {
+      captain: null, penalty_taker: null, free_kick_taker: null, corner_taker: null, vice_captain: null,
+    },
     autoSetPieces: {
       captain: null, penalty_taker: null, free_kick_taker: null, corner_taker: null, vice_captain: null,
     },

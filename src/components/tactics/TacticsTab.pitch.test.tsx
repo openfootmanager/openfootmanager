@@ -7,8 +7,10 @@ import {
   familiarityState,
   focusableIn,
   makeGameState,
+  openTacticsBoardTab,
   swapBenchDefenderIn,
 } from "../../test-utils/tacticsTabFixtures";
+import { openDataViewTab } from "./TacticsTab.harness";
 
 const positionTableState = vi.hoisted(() => ({ arrived: true }));
 
@@ -380,14 +382,14 @@ describe("TacticsTab pitch", () => {
     expect(screen.queryByText(/^\d+ squad\.outOfPosition$/)).toBeNull();
   });
 
-  it("offers no dragging anywhere: the table picks and the pitch only shows", () => {
+  it("makes the bench list and the pitch tokens draggable on the board", () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
 
-    expect(screen.queryByTestId("bench-player-drag-handle-d5")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("xi-player-drag-handle-d1")).not.toBeInTheDocument();
-    expect(screen.getByTestId("pitch-bench-player-d5")).not.toHaveAttribute("draggable");
+    // The board is the default tab: the bench list row and the pitch token are both drag handles.
+    expect(screen.getByTestId("bench-item-d5")).toBeInTheDocument();
+    expect(screen.getByTestId("pitch-player-d1")).toBeInTheDocument();
   });
 
   it("shows a bench player's natural position on the pitch bench cards when it differs from position", async () => {
@@ -409,6 +411,7 @@ describe("TacticsTab pitch", () => {
     });
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     // His positions are the row's "can play" badges, natural first.
     await screen.findByTestId("pitch-bench-player-d5");
@@ -448,10 +451,12 @@ describe("TacticsTab pitch", () => {
     });
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     expect(await screen.findByTestId("xi-player-d5")).toBeInTheDocument();
     expect(screen.queryByTestId("xi-player-f2")).not.toBeInTheDocument();
-    // The pitch draws the same eleven as the table.
+    // The pitch draws the same eleven as the table (it is the board tab, so switch back to it).
+    openTacticsBoardTab();
     expect(screen.getByTestId("pitch-player-d5")).toBeInTheDocument();
     expect(screen.queryByTestId("pitch-player-f2")).not.toBeInTheDocument();
   });
@@ -491,7 +496,8 @@ describe("TacticsTab pitch", () => {
     const { rerender } = render(
       <TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
-    await screen.findByTestId("xi-player-d1");
+    // The board is the default tab: wait for the pitch to draw the saved eleven.
+    await screen.findByTestId("pitch-player-d1");
     expect(screen.getByTestId("pitch-player-d1")).toBeInTheDocument();
 
     swapBenchDefenderIn();
@@ -511,6 +517,8 @@ describe("TacticsTab pitch", () => {
       />,
     );
     await act(async () => {});
+    // The swap was made in the table (Data view); the pitch is the board tab, so switch back to it.
+    openTacticsBoardTab();
 
     expect(lineupAsks).toBe(2);
     expect(screen.getByTestId("pitch-player-d5")).toBeInTheDocument();

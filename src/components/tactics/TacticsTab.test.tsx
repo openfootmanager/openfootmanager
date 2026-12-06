@@ -12,8 +12,10 @@ import {
   makeGameState,
   makePlayer,
   makeTeam,
+  openTacticsBoardTab,
   swapBenchDefenderIn,
 } from "../../test-utils/tacticsTabFixtures";
+import { openDataViewTab } from "./TacticsTab.harness";
 
 // Whether the backend's position table has arrived; a test says it has not.
 const positionTableState = vi.hoisted(() => ({ arrived: true }));
@@ -108,9 +110,12 @@ describe("TacticsTab", () => {
     expect(screen.getByRole("group", { name: "tactics.tacticBar" })).toBeInTheDocument();
     expect(screen.getByText("tactics.formation")).toBeInTheDocument();
     expect(screen.getByText("tactics.playStyle")).toBeInTheDocument();
+    // The bench lives in the board's right-hand list (the old pitch bench cards are gone).
+    expect(screen.getByTestId("bench-item-d5")).toBeInTheDocument();
+    // The table's bench row is the Data view tab.
+    openDataViewTab();
     expect(screen.getAllByText(/preMatch\.substitutes/).length).toBeGreaterThan(0);
     expect(screen.getByTestId("bench-player-d5")).toBeInTheDocument();
-    expect(screen.getByTestId("pitch-bench-player-d5")).toBeInTheDocument();
   });
 
   it("shows the compact tactics toolbar across the top of the lineup workspace", () => {
@@ -120,7 +125,8 @@ describe("TacticsTab", () => {
 
     expect(screen.getByRole("group", { name: "tactics.tacticBar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "tactics.chooseTactic" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "tactics.formation" })).toBeInTheDocument();
+    // The formation is now the visual picker (a button), not a combobox.
+    expect(screen.getByRole("button", { name: "tactics.formation" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "tactics.playStyle" })).toBeInTheDocument();
   });
 
@@ -173,6 +179,7 @@ describe("TacticsTab", () => {
     }
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     expect(screen.getByText("Ankle sprain")).toBeInTheDocument();
     expect(screen.getByText("6d")).toBeInTheDocument();
@@ -195,6 +202,7 @@ describe("TacticsTab", () => {
       command === "get_squad" ? state.players : state,
     );
     render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
     const [calledUp] = await screen.findAllByRole("button", { name: /Called Youth/i });
     fireEvent.click(calledUp);
     fireEvent.click(screen.getAllByRole("button", { name: /Bench DEF/ })[0]);
@@ -386,7 +394,8 @@ describe("TacticsTab", () => {
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
 
-    // Modal requires two players — select f1 then m1 to open comparison
+    // Modal requires two players — select f1 then m1 to open comparison (the table is the Data view tab).
+    openDataViewTab();
     fireEvent.click(screen.getByTestId("xi-player-f1"));
     fireEvent.click(screen.getByTestId("xi-player-m1"));
 
@@ -442,6 +451,7 @@ describe("TacticsTab", () => {
           <TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
         );
         await act(async () => {});
+        openDataViewTab();
         fireEvent.click(screen.getByTestId("pitch-bench-player-d5"));
         fireEvent.click(screen.getByTestId("xi-player-d2"));
         expect(screen.getByText("tactics.comparePlayer")).toBeInTheDocument();
@@ -503,6 +513,7 @@ describe("TacticsTab", () => {
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
     await act(async () => {}); // the squad has answered for this revision
+    openDataViewTab();
 
     fireEvent.click(screen.getByTestId("pitch-bench-player-d5"));
 
@@ -535,6 +546,7 @@ describe("TacticsTab", () => {
       />,
     );
     await act(async () => {}); // the squad has answered for this revision
+    openDataViewTab();
 
     fireEvent.click(screen.getByTestId("xi-player-d1"));
 
@@ -562,6 +574,7 @@ describe("TacticsTab", () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
+    openDataViewTab();
 
     fireEvent.click(screen.getByTestId("xi-player-d1"));
     fireEvent.click(screen.getByTestId("xi-player-m1"));
@@ -582,6 +595,7 @@ describe("TacticsTab", () => {
         onGameUpdate={vi.fn()}
       />,
     );
+    openDataViewTab();
 
     fireEvent.click(screen.getByTestId("xi-player-d1"));
 
@@ -606,6 +620,7 @@ describe("TacticsTab", () => {
     );
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     // The rating is the row's RatingChip, whose box carries the tier's tone.
     expect(within(screen.getByTestId("xi-row-f1")).getByText("77").parentElement).toHaveClass(
@@ -620,6 +635,7 @@ describe("TacticsTab", () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
+    openDataViewTab();
 
     expect(screen.getByTestId("xi-player-d1")).toBeInTheDocument();
     expect(screen.getByTestId("xi-player-gk1")).toBeInTheDocument();
@@ -645,6 +661,7 @@ describe("TacticsTab", () => {
     });
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     // The row's position cell is the slot he plays in, not his natural position (his natural one is
     // among the "can play" badges).
@@ -661,6 +678,7 @@ describe("TacticsTab", () => {
     });
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     const row = screen.getByTestId("xi-row-m4");
     fireEvent.click(within(row).getByRole("combobox"));
@@ -710,6 +728,7 @@ describe("TacticsTab", () => {
     });
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     const tableRole = await screen.findByRole("combobox", { name: /tactics.playerRoleLabel: M4/ });
     // The select is a button showing only its selected option's label (the options are drawn when it
@@ -717,7 +736,9 @@ describe("TacticsTab", () => {
     await waitFor(() => expect(tableRole).toHaveTextContent(/^tactics\.playerRoles\.Standard$/));
     expect(tableRole).not.toHaveTextContent("Poacher");
     // And the pitch's token carries no control to disagree with it: its drawing is hidden from the
-    // accessibility tree, so look past that (`hidden`) and at anything a keyboard could reach.
+    // accessibility tree, so look past that (`hidden`) and at anything a keyboard could reach. The
+    // pitch is the board tab, so switch back to it from the table.
+    openTacticsBoardTab();
     const token = screen.getByTestId("pitch-player-m4");
     expect(within(token).queryByRole("combobox", { hidden: true })).toBeNull();
     expect(focusableIn(token)).toEqual([]);
@@ -736,6 +757,7 @@ describe("TacticsTab", () => {
     );
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     fireEvent.contextMenu(screen.getByTestId("bench-player-d5"));
 
@@ -766,6 +788,7 @@ describe("TacticsTab", () => {
     );
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     fireEvent.click(await screen.findByTestId("pitch-bench-player-d5"));
     fireEvent.click(screen.getByTestId("xi-player-d1"));
@@ -798,6 +821,7 @@ describe("TacticsTab", () => {
     );
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     fireEvent.contextMenu(await screen.findByTestId("bench-player-d5"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "tactics.promoteToLineup" }));
@@ -820,6 +844,7 @@ describe("TacticsTab", () => {
     );
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    openDataViewTab();
 
     fireEvent.click(screen.getByTestId("pitch-bench-player-d5"));
     fireEvent.click(screen.getByTestId("xi-player-d2"));
@@ -832,6 +857,7 @@ describe("TacticsTab", () => {
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
     await act(async () => {}); // the squad has answered for this revision
+    openDataViewTab();
 
     const benchRow = screen.getByTestId("bench-player-d5");
     fireEvent.contextMenu(benchRow);
@@ -852,6 +878,7 @@ describe("TacticsTab", () => {
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
     await act(async () => {}); // the squad has answered for this revision
+    openDataViewTab();
 
     fireEvent.contextMenu(screen.getByTestId("xi-row-d1"));
     fireEvent.click(screen.getByRole("menuitem", { name: "tactics.moveToBench" }));

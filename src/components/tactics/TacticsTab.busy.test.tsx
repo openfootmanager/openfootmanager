@@ -11,6 +11,7 @@ import {
   knobs,
   mockedInvoke,
   openActionsMenu,
+  openDataViewTab,
   resetHarness,
   seedSavedTactics,
 } from "./TacticsTab.harness";
@@ -69,8 +70,10 @@ function expectBar(busy: boolean) {
     if (enabled) expect(control).toBeEnabled();
     else expect(control).toBeDisabled();
   }
-  for (const name of ["Formation", "Play style"]) {
-    const control = screen.getByRole("combobox", { name });
+  // Formation is the visual picker's button; Play style is still a select.
+  const formation = screen.getByRole("button", { name: "Formation" });
+  const playStyle = screen.getByRole("combobox", { name: "Play style" });
+  for (const control of [formation, playStyle]) {
     if (enabled) expect(control).toBeEnabled();
     else expect(control).toBeDisabled();
   }
@@ -175,7 +178,9 @@ describe("TacticsTab while a tactic write is out", { timeout: TACTICS_TAB_CASE_T
     knobs.lineup = (team) => lineupOf(team.starting_xi_ids);
     fakeBackend();
     render(<ControlledTacticsTab />);
-    // The Formation and Play style selects are there at once; the slot's waits for the lineup.
+    // The Formation and Play style controls are there at once; the slot's select waits for the
+    // lineup, and it lives in the table (the Data view tab).
+    openDataViewTab();
     const [select] = await screen.findAllByRole("combobox", { name: /^Slot position: / });
     fireEvent.click(screen.getByRole("button", { name: "Choose tactic" }));
     fireEvent.click(await screen.findByRole("option", { name: /Saved custom/ }));

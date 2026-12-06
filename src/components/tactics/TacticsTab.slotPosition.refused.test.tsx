@@ -7,6 +7,7 @@ import { changeAppLanguage, i18nReady } from "../../i18n";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import { lineupOf } from "../../test-utils/slotPositionLineup";
 import { familiarityState, makeGameState } from "../../test-utils/tacticsTabFixtures";
+import { openDataViewTab } from "./TacticsTab.harness";
 
 vi.mock("../../hooks/useFamiliarity", async () => {
   const { cannedFamiliarityModule } = await import("../../test-utils/familiarity");
@@ -70,6 +71,7 @@ describe("TacticsTab slot position refusals", () => {
     render(
       <TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={onGameUpdate} />,
     );
+    openDataViewTab();
 
     const select = await screen.findByRole("combobox", {
       name: `${de.tactics.slotPositionLabel}: M2`,

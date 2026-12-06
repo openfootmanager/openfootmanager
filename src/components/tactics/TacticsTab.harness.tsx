@@ -368,6 +368,15 @@ export function ControlledTacticsTab() {
   return <TacticsTab gameState={game} onSelectPlayer={vi.fn()} onGameUpdate={setGame} />;
 }
 
+/**
+ * Switches the lineup region to its Data view tab (the player table). The Tactics board tab is the
+ * default, so a suite that drives the table's controls opens this first.
+ */
+export function openDataViewTab() {
+  // By testid, so it works whatever language or i18n mock names the tab.
+  fireEvent.click(screen.getByTestId("tactics-tab-data"));
+}
+
 /** The with-the-ball dials sit in a section of the instructions panel; open it when it is closed. */
 export function openPhaseBlueprint() {
   const toggle = screen.getByRole("button", { name: /With Ball/i });

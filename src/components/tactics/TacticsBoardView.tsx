@@ -9,7 +9,7 @@ import type { PlayerRole } from "../../store/types";
 import { slotPositionsOf } from "../squad/SquadTab.helpers";
 import { Button } from "../ui";
 import { applyDropAction } from "./applyDropAction";
-import type { DragSource } from "./dragResolve";
+import type { DropTarget } from "./dragResolve";
 import TacticsBenchList from "./TacticsBenchList";
 import TacticsPitch from "./TacticsPitch";
 import TacticsPlayerDetailDrawer from "./TacticsPlayerDetailDrawer";
@@ -23,7 +23,6 @@ interface TacticsBoardViewProps {
   state: LineupState;
   playerRoles: Record<string, PlayerRole> | undefined;
   onRoleChange: (playerId: string, role: PlayerRole) => void;
-  onSlotPositionChange: (slotIndex: number, position: string) => void;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
 }
 
@@ -35,7 +34,6 @@ export default function TacticsBoardView({
   state,
   playerRoles,
   onRoleChange,
-  onSlotPositionChange,
   onSelectPlayer,
 }: TacticsBoardViewProps): JSX.Element {
   const { t } = useTranslation();
@@ -76,13 +74,14 @@ export default function TacticsBoardView({
         ) === "Goalkeeper",
       isGoalkeeper: (playerId: string) =>
         positionTable.groupOf(playersById.get(playerId)?.position ?? "") === "Goalkeeper",
-      isEligible: (playerId: string) => isMatchDayEligible(playersById.get(playerId)),
+      isEligible: (playerId: string) =>
+        isMatchDayEligible(playersById.get(playerId) ?? { match_day_eligible: false }),
     }),
     [pitchSlots, positionTable, playersById],
   );
 
   // 用指针坐标命中落点：槽位 > 替补区 > 球场外。
-  const hitTest = useCallback((x: number, y: number) => {
+  const hitTest = useCallback((x: number, y: number): DropTarget | null => {
     const el = document.elementFromPoint(x, y);
     const slotEl = el?.closest<HTMLElement>("[data-slot-index]");
     if (slotEl) return { kind: "slot", slotIndex: Number(slotEl.dataset.slotIndex) };

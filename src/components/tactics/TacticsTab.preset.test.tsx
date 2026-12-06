@@ -10,6 +10,7 @@ import {
   knobs,
   mockedInvoke,
   openActionsMenu,
+  openDataViewTab,
   openPhaseBlueprint,
   resetHarness,
   seedSavedTactics,
@@ -200,8 +201,8 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
       "a formation",
       "set_formation",
       async () => {
-        fireEvent.click(screen.getByRole("combobox", { name: "Formation" }));
-        fireEvent.click(screen.getByRole("option", { name: "3-4-3" }));
+        fireEvent.click(screen.getByRole("button", { name: "Formation" }));
+        fireEvent.click(screen.getByRole("button", { name: "3-4-3" }));
       },
     ],
     [
@@ -226,6 +227,8 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
       "a swap of two starters",
       "set_starting_xi",
       async () => {
+        // The swap's select-and-confirm lives in the table (the Data view tab).
+        openDataViewTab();
         fireEvent.click(await screen.findByTestId("xi-player-d1"));
         fireEvent.click(screen.getByTestId("xi-player-d2"));
         fireEvent.click(await screen.findByRole("button", { name: "Confirm swap" }));
@@ -235,6 +238,8 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
       "a player role",
       "set_player_role",
       async () => {
+        // The role select is in the table (the Data view tab).
+        openDataViewTab();
         const select = (await screen.findAllByRole("combobox")).find((control) =>
           control.getAttribute("aria-label")?.startsWith("Role:"),
         ) as HTMLElement;
@@ -362,8 +367,8 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
       );
       fireEvent.click(screen.getByRole("combobox", { name: "Play style" }));
       fireEvent.click(screen.getByRole("option", { name: /Balanced/ }));
-      fireEvent.click(screen.getByRole("combobox", { name: "Formation" }));
-      fireEvent.click(screen.getByRole("option", { name: "4-4-2" }));
+      fireEvent.click(screen.getByRole("button", { name: "Formation" }));
+      fireEvent.click(screen.getByRole("button", { name: "4-4-2" }));
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Choose tactic" })).toHaveTextContent(
           "Saved custom",
@@ -424,8 +429,8 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
   it("resets a customised preset with apply_tactic_preset", async () => {
     fakeBackend();
     render(<ControlledTacticsTab />);
-    fireEvent.click(screen.getByRole("combobox", { name: "Formation" }));
-    fireEvent.click(screen.getByRole("option", { name: "5-3-2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Formation" }));
+    fireEvent.click(screen.getByRole("button", { name: "5-3-2" }));
     await waitFor(() =>
       expect(mockedInvoke).toHaveBeenCalledWith("set_formation", {
         careerToken: 0,
@@ -520,8 +525,8 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
         "Saved custom",
       ),
     );
-    fireEvent.click(screen.getByRole("combobox", { name: "Formation" }));
-    fireEvent.click(screen.getByRole("option", { name: "5-3-2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Formation" }));
+    fireEvent.click(screen.getByRole("button", { name: "5-3-2" }));
     await waitFor(() =>
       expect(mockedInvoke).toHaveBeenCalledWith("set_formation", {
         careerToken: 0,
@@ -541,7 +546,7 @@ describe("TacticsTab preset selection", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }
       }),
     );
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Formation" })).toHaveTextContent("4-4-2"),
+      expect(screen.getByRole("button", { name: "Formation" })).toHaveTextContent("4-4-2"),
     );
     expect(commandsCalled()).not.toContain("apply_tactic_preset");
   });

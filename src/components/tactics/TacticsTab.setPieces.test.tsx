@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import TacticsTab from "./TacticsTab";
+import { openDataViewTab } from "./TacticsTab.harness";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import { makeGameState } from "../../test-utils/tacticsTabFixtures";
 
@@ -91,6 +92,7 @@ describe("TacticsTab set pieces and match roles", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("auto_select_set_pieces", expect.anything());
     });
     await waitFor(() => expect(screen.getAllByText("match.notAssigned")).toHaveLength(1));
+    openDataViewTab();
 
     fireEvent.contextMenu(screen.getByTestId("xi-player-d1"));
     fireEvent.click(screen.getByRole("menuitem", { name: "tactics.makeCaptain" }));
@@ -125,6 +127,7 @@ describe("TacticsTab set pieces and match roles", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("auto_select_set_pieces", expect.anything());
     });
     await waitFor(() => expect(screen.getAllByText("match.notAssigned")).toHaveLength(1));
+    openDataViewTab();
 
     fireEvent.contextMenu(screen.getByTestId("xi-row-d1"));
     fireEvent.click(screen.getByRole("menuitem", { name: "tactics.makeCaptain" }));

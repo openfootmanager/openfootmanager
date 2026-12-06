@@ -48,6 +48,7 @@ export default function TacticsLineupSection({
         <button
           type="button"
           role="tab"
+          data-testid="tactics-tab-board"
           aria-selected={tab === "board"}
           onClick={() => setTab("board")}
           className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
@@ -59,6 +60,7 @@ export default function TacticsLineupSection({
         <button
           type="button"
           role="tab"
+          data-testid="tactics-tab-data"
           aria-selected={tab === "data"}
           onClick={() => setTab("data")}
           className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
@@ -74,7 +76,6 @@ export default function TacticsLineupSection({
             state={state}
             playerRoles={playerRoles}
             onRoleChange={onRoleChange}
-            onSlotPositionChange={onSlotPositionChange}
             onSelectPlayer={onSelectPlayer}
           />
         ) : (

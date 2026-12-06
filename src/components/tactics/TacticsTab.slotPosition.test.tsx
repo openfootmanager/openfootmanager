@@ -7,6 +7,7 @@ import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection"
 import { lineupOf } from "../../test-utils/slotPositionLineup";
 import type { GameStateData } from "../../store/gameStore";
 import { familiarityState, makeGameState } from "../../test-utils/tacticsTabFixtures";
+import { openDataViewTab } from "./TacticsTab.harness";
 
 vi.mock("../../hooks/useFamiliarity", async () => {
   const { cannedFamiliarityModule } = await import("../../test-utils/familiarity");
@@ -93,6 +94,7 @@ describe("TacticsTab slot positions", () => {
    */
   it("moves the slot the manager chose and shows the game the backend answers", async () => {
     renderMovableLineup();
+    openDataViewTab();
 
     const select = await screen.findByRole("combobox", { name: "tactics.slotPositionLabel: M2" });
     expect(select).toHaveTextContent("common.posAbbr.CentralMidfielder");
@@ -122,6 +124,7 @@ describe("TacticsTab slot positions", () => {
    */
   it("keeps the focus on the slot's select across the refresh a move causes", async () => {
     renderMovableLineup();
+    openDataViewTab();
     const select = await screen.findByRole("combobox", { name: "tactics.slotPositionLabel: M2" });
     select.focus();
     expect(select).toHaveFocus();
