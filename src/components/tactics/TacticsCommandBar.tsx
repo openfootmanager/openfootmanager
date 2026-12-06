@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
 import { Badge, Button, Card, Select } from "../ui";
 import TacticPicker, { FIELD_LABEL, type TacticsLibraryEntry } from "./TacticPicker";
+import TacticsFormationPicker from "./TacticsFormationPicker";
 import TacticsDeleteDialog from "./TacticsDeleteDialog";
 import TacticsRenameDialog from "./TacticsRenameDialog";
 import { useSavedCue } from "./useSavedCue";
@@ -153,19 +154,11 @@ export default function TacticsCommandBar({
 
         <div className="min-w-32 flex-[1_1_9rem]">
           <span className={FIELD_LABEL}>{t("tactics.formation")}</span>
-          <Select
+          <TacticsFormationPicker
             value={FORMATIONS.includes(formation) ? formation : FORMATIONS[0]}
-            onChange={(e) => onFormationChange(e.target.value)}
-            fullWidth
+            onChange={onFormationChange}
             disabled={busy}
-            aria-label={t("tactics.formation")}
-          >
-            {FORMATIONS.map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
-          </Select>
+          />
         </div>
 
         <div className="min-w-32 flex-[1_1_10rem]">

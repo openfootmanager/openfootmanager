@@ -87,7 +87,7 @@ describe("TacticsCommandBar", () => {
 
     expect(group).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "tactics.chooseTactic" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "tactics.formation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "tactics.formation" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "tactics.playStyle" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "tactics.tacticActions" })).toBeDisabled();
     expect(screen.getByText("tactics.loadingTactics")).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe("TacticsCommandBar", () => {
 
     expect(group).toHaveAttribute("aria-busy", "false");
     expect(screen.getByRole("button", { name: "tactics.chooseTactic" })).toBeEnabled();
-    expect(screen.getByRole("combobox", { name: "tactics.formation" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "tactics.formation" })).toBeEnabled();
     expect(screen.getByRole("combobox", { name: "tactics.playStyle" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "tactics.tacticActions" })).toBeEnabled();
     expect(screen.queryByText("tactics.loadingTactics")).toBeNull();
@@ -356,7 +356,7 @@ describe("TacticsCommandBar", () => {
     const bar = screen.getByRole("group", { name: "tactics.tacticBar" });
     for (const control of [
       screen.getByRole("button", { name: "tactics.chooseTactic" }),
-      screen.getByRole("combobox", { name: "tactics.formation" }),
+      screen.getByRole("button", { name: "tactics.formation" }),
       screen.getByRole("combobox", { name: "tactics.playStyle" }),
       screen.getByRole("button", { name: "tactics.tacticActions" }),
       screen.getByRole("button", { name: "tactics.updateTactic" }),
