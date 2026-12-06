@@ -15,6 +15,7 @@ import {
 } from "../squad/SquadTab.helpers";
 import type { TacticsPitchSlot } from "./TacticsTab.helpers";
 import type { TacticsPhaseSettings } from "../../store/types";
+import type { DragSource } from "./dragResolve";
 import { MATCH_ROLE_LABEL_KEYS } from "./TacticsRoles.helpers";
 import TacticsPitchMarkings from "./TacticsPitchMarkings";
 
@@ -33,6 +34,16 @@ interface TacticsPitchProps {
   /** Null until the lineup can be graded: the badge then claims no count. */
   outOfPositionCount: number | null;
   pitchSlots: TacticsPitchSlot[];
+  /** 拖拽起点：token 的 pointerdown 回调（不传则球场纯展示）。 */
+  onBeginDrag?: (source: DragSource, event: React.PointerEvent) => void;
+  /** 点选球员（未超拖拽阈值的轻点）。 */
+  onSelectPlayer?: (playerId: string) => void;
+  /** 被拖球员的幽灵坐标（由 useTacticsDrag 提供，渲染在容器层）。 */
+  ghost?: { x: number; y: number } | null;
+  /** 正被拖的球员 id：其 token 变暗。 */
+  draggingPlayerId?: string | null;
+  /** 拖拽悬停命中的槽位索引：高亮落点。 */
+  hoverSlot?: number | null;
 }
 
 interface RoleMarker {
@@ -157,6 +168,10 @@ export default function TacticsPitch({
   comparePlayerId,
   outOfPositionCount,
   pitchSlots,
+  onBeginDrag,
+  onSelectPlayer,
+  draggingPlayerId,
+  hoverSlot,
 }: TacticsPitchProps): JSX.Element {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
@@ -250,16 +265,33 @@ export default function TacticsPitch({
                 >
                   <div
                     data-testid={`pitch-slot-${slot.index}`}
-                    className={getSlotTargetClassName(!!player)}
+                    data-slot-index={slot.index}
+                    className={`${getSlotTargetClassName(!!player)} ${
+                      hoverSlot === slot.index ? "ring-2 ring-accent-300/70" : ""
+                    }`}
                   />
 
                   {player ? (
                     <div
                       data-testid={`pitch-player-${player.id}`}
-                      className={getPitchMarkerClassName(
+                      onPointerDown={
+                        onBeginDrag
+                          ? (event) =>
+                              onBeginDrag(
+                                { kind: "starter", playerId: player.id, fromSlot: slot.index },
+                                event,
+                              )
+                          : undefined
+                      }
+                      onClick={
+                        onSelectPlayer ? () => onSelectPlayer(player.id) : undefined
+                      }
+                      className={`${getPitchMarkerClassName(
                         selectedPlayerId === player.id,
                         comparePlayerId === player.id,
-                      )}
+                      )} ${draggingPlayerId === player.id ? "opacity-50" : ""} ${
+                        onBeginDrag ? "cursor-grab" : ""
+                      }`}
                     >
                       <PitchToken
                         name={getPitchDisplayName(player)}
