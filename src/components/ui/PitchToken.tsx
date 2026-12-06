@@ -250,20 +250,22 @@ export function PitchToken({
       onMouseEnter={startHover}
       onMouseLeave={endHover}
     >
+      {/* Role markers: a row above the avatar. A corner stack hangs past the disc with three
+          markers and collides with the position badge and the name. */}
+      {markers && markers.length > 0 && (
+        <div className="flex flex-row flex-wrap justify-center gap-0.5">
+          {markers.slice(0, 3).map((marker) => (
+            <span
+              key={marker.key}
+              className={`rounded-full border px-1.5 py-0.5 text-caption font-heading font-bold leading-4 ${marker.toneClassName}`}
+            >
+              {marker.shortLabel}
+            </span>
+          ))}
+        </div>
+      )}
       {/* Avatar with overlaid badges */}
       <div className="relative">
-        {markers && markers.length > 0 && (
-          <div className="absolute -left-1.5 -top-1.5 z-10 flex flex-col gap-0.5">
-            {markers.slice(0, 3).map((marker) => (
-              <span
-                key={marker.key}
-                className={`rounded-full border px-1.5 py-0.5 text-caption font-heading font-bold leading-4 ${marker.toneClassName}`}
-              >
-                {marker.shortLabel}
-              </span>
-            ))}
-          </div>
-        )}
         <div className="absolute -right-1.5 -top-1.5 z-10">
           <span className="relative">
             <span

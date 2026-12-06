@@ -200,8 +200,10 @@ export default function TacticsPitch({
   }
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-gray-100 bg-linear-to-r from-navy-700 to-navy-800 px-5 py-4 dark:border-navy-600">
+    // The card fills the board's column and the drawing fills the card: height-driven, so the
+    // title and legend can never be clipped off the top on a short window.
+    <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-gray-100 bg-linear-to-r from-navy-700 to-navy-800 px-5 py-4 dark:border-navy-600">
         <h3 className="flex items-center gap-2 text-sm font-heading font-bold uppercase tracking-wide text-white">
           <Star className="h-4 w-4 fill-current text-accent-400" />
           {title}
@@ -224,7 +226,7 @@ export default function TacticsPitch({
         </div>
       </div>
 
-      <div className="p-5 sm:p-6 lg:p-7">
+      <div className="flex min-h-0 flex-1 items-center justify-center p-5 sm:p-6 lg:p-7">
         {/* The pitch only shows the eleven; every change is made in the player table. Its words
             for a screen reader are the list below, so the drawing itself is hidden from them. */}
         <ul aria-label={title} className="sr-only">
@@ -243,9 +245,9 @@ export default function TacticsPitch({
         <div
           aria-hidden="true"
           data-testid="pitch-drawing"
-          className="relative mx-auto w-full max-w-[40rem] overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner"
+          className="relative mx-auto aspect-[8/10] h-full max-w-full overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner"
         >
-          <div className="aspect-[8/10] min-h-[35rem] w-full">
+          <div className="h-full w-full">
             <TacticsPitchMarkings tacticsPhase={tacticsPhase} />
 
             {pitchSlots.map((slot) => {

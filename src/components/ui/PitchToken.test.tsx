@@ -257,6 +257,47 @@ describe("pitchTokenSummary", () => {
   });
 });
 
+describe("PitchToken role markers", () => {
+  beforeAll(async () => {
+    await i18nReady;
+  });
+
+  const markers = [
+    { key: "captain", shortLabel: "C", toneClassName: "border-accent-500 bg-accent-500 text-white" },
+    { key: "penalty_taker", shortLabel: "PK", toneClassName: "border-primary-500 bg-primary-500 text-white" },
+    { key: "free_kick_taker", shortLabel: "FK", toneClassName: "border-success-600 bg-success-600 text-white" },
+  ];
+
+  /**
+   * Given a player holding three match roles (C, PK, FK)
+   * When the token renders
+   * Then the markers sit in a row above the avatar, not stacked over it: a vertical stack
+   *      hangs past the disc and collides with the position badge and the name.
+   */
+  it("lays the role markers out in a row above the avatar", () => {
+    render(
+      <PitchToken
+        name="坦丘"
+        positionAbbr="前腰"
+        position="AttackingMidfielder"
+        ovr={84}
+        condition={94}
+        hidePortrait
+        markers={markers}
+      />,
+    );
+
+    const markerRow = screen.getByText("PK").parentElement!;
+    expect(markerRow).not.toHaveClass("absolute");
+    expect(markerRow).not.toHaveClass("flex-col");
+    expect(markerRow).toHaveClass("flex-row");
+    // The row precedes the avatar's position badge in document order (above it).
+    expect(
+      markerRow.compareDocumentPosition(screen.getByText("前腰")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
 describe("PitchToken position badge", () => {
   beforeAll(async () => {
     await i18nReady;

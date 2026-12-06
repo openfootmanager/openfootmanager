@@ -205,9 +205,34 @@ describe("TacticsBoardView", () => {
       />,
     );
 
-    expect(screen.getByTestId("pitch-drawing")).toHaveClass("max-w-[40rem]");
     const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
     expect(autoPick.parentElement?.parentElement).toHaveClass("max-w-[40rem]");
+  });
+
+  /**
+   * Given 战术板已渲染
+   * When 查看球场卡片的高度布局
+   * Then 卡片填满列高、球场按高度驱动尺寸（不再固定宽度+最小高度，
+   *      否则卡片超出可用高度时标题和工具条会被裁掉）。
+   */
+  it("sizes the pitch from the available height so the card header stays visible", () => {
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    const drawing = screen.getByTestId("pitch-drawing");
+    expect(drawing).toHaveClass("h-full", "aspect-[8/10]");
+    expect(drawing).not.toHaveClass("min-h-[35rem]");
+    const card = drawing.closest(".bg-panel");
+    expect(card).toHaveClass("flex-1", "min-h-0", "flex-col");
+    const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
+    expect(autoPick.parentElement?.parentElement).toHaveClass("h-full", "flex-col");
   });
 
   /**

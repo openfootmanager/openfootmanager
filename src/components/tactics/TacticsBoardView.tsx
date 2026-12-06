@@ -192,9 +192,9 @@ export default function TacticsBoardView({
     <div className="flex h-full min-h-0 gap-4">
       {/* 球场：主操作面，充满可用高度。 */}
       <div className="flex min-w-0 flex-1 items-center justify-center">
-        <div className="w-full max-w-[40rem]">
+        <div className="flex h-full w-full max-w-[40rem] flex-col">
           {/* 一键最佳首发 + 撤销：球场上方工具条（不再绝对定位盖住卡片标题）。 */}
-          <div className="mb-2 flex gap-2">
+          <div className="mb-2 flex shrink-0 gap-2">
             <Button size="sm" variant="outline" onClick={handleAutoPick} disabled={!lineupReady || undo.isReplaying}>
               {t("tactics.autoPick")}
             </Button>
