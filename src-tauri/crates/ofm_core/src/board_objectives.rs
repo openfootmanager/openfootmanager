@@ -780,7 +780,7 @@ mod tests {
         let mut league = game.league.take().expect("make_game builds a league");
         let mut friendly_one = played("p1", 0, "2025-07-10", "team1", "team2", 2, 1);
         friendly_one.competition = FixtureCompetition::Friendly;
-        let mut friendly_two = played("p2", 0, "2025-07-17", "team2", "team1", 0, 3);
+        let mut friendly_two = played("p2", 0, "2025-07-17", "team2", "team1", 0, 2);
         friendly_two.competition = FixtureCompetition::Friendly;
         league.fixtures = vec![
             friendly_one,
