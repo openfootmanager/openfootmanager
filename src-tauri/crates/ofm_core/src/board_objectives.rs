@@ -253,7 +253,9 @@ fn season_totals(game: &Game, team_id: &str) -> (u32, u32) {
     let goals = league
         .fixtures
         .iter()
-        .filter(|fixture| fixture.status == FixtureStatus::Completed)
+        .filter(|fixture| {
+            fixture.competition.is_competitive() && fixture.status == FixtureStatus::Completed
+        })
         .map(|fixture| {
             fixture.result.as_ref().map_or(0, |result| {
                 if fixture.home_team_id == team_id {
@@ -276,7 +278,11 @@ fn matches_left(game: &Game, team_id: &str) -> Option<(u32, u32)> {
     let mut total = 0;
     let mut left = 0;
     for fixture in &league.fixtures {
-        if fixture.home_team_id != team_id && fixture.away_team_id != team_id {
+        // Pre-season friendlies live in the league's fixture list but do not count as league
+        // matches, so they must not make the run-in look longer (#1511).
+        if !fixture.competition.is_competitive()
+            || (fixture.home_team_id != team_id && fixture.away_team_id != team_id)
+        {
             continue;
         }
         total += 1;
@@ -699,14 +705,34 @@ mod tests {
             StandingEntry::new("team3".to_string()),
             StandingEntry::new("team4".to_string()),
         ];
-        league.fixtures = vec![
-            played("f1", 1, "2025-08-01", "team1", "team2", 4, 0),
-            played("f2", 2, "2025-08-08", "team3", "team1", 0, 3),
-            played("f3", 3, "2025-08-15", "team1", "team4", 5, 0),
-            scheduled("f4", 4, "2025-08-22", "team2", "team1"),
-            scheduled("f5", 5, "2025-08-29", "team1", "team3"),
-            scheduled("f6", 6, "2025-09-05", "team4", "team1"),
-        ];
+        let mut fixtures = Vec::new();
+        let mut matchday = 0;
+        for home in ["team1", "team2", "team3", "team4"] {
+            for away in ["team1", "team2", "team3", "team4"] {
+                if home == away {
+                    continue;
+                }
+                matchday += 1;
+                let id = format!("f{}", matchday);
+                // The opening three matches are the club's pre-appointment results.
+                let fixture = if matchday <= 3 {
+                    let goals = [4u8, 3, 5][matchday as usize - 1];
+                    played(
+                        &id,
+                        matchday,
+                        "2025-08-01",
+                        home,
+                        away,
+                        u8::from(home == "team1") * goals,
+                        u8::from(away == "team1") * goals,
+                    )
+                } else {
+                    scheduled(&id, matchday, "2025-08-01", home, away)
+                };
+                fixtures.push(fixture);
+            }
+        }
+        league.fixtures = fixtures;
         game.league = Some(league);
 
         generate_objectives(&mut game);
@@ -738,8 +764,37 @@ mod tests {
 
         update_objective_progress(&mut game);
 
+        // The position is met, proving progress ran on a complete season; the run-in targets
+        // are not, because the banked results do not count toward them.
+        assert!(objective_by_id(&game, "obj_position").met);
         assert!(!objective_by_id(&game, "obj_wins").met);
         assert!(!objective_by_id(&game, "obj_goals").met);
+    }
+
+    /// Given a league season with pre-season friendlies mixed into its fixture list
+    /// When the board sets run-in objectives
+    /// Then only competitive matches count toward the run-in
+    #[test]
+    fn friendlies_do_not_count_toward_the_run_in() {
+        let mut game = make_game(800, 1, 2);
+        let mut league = game.league.take().expect("make_game builds a league");
+        let mut friendly_one = played("p1", 0, "2025-07-10", "team1", "team2", 2, 1);
+        friendly_one.competition = FixtureCompetition::Friendly;
+        let mut friendly_two = played("p2", 0, "2025-07-17", "team2", "team1", 0, 3);
+        friendly_two.competition = FixtureCompetition::Friendly;
+        league.fixtures = vec![
+            friendly_one,
+            friendly_two,
+            played("f1", 1, "2025-08-01", "team1", "team2", 0, 0),
+            scheduled("f2", 2, "2025-08-08", "team2", "team1"),
+        ];
+        game.league = Some(league);
+
+        generate_objectives(&mut game);
+
+        // Half of a two-match league season: one win and ten goals, with no friendly goals.
+        assert_eq!(objective_by_id(&game, "obj_wins").target, 1);
+        assert_eq!(objective_by_id(&game, "obj_goals").target, 10);
     }
 
     /// Given a club whose league has already finished
@@ -764,7 +819,7 @@ mod tests {
         ];
         league.fixtures = vec![
             played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
-            played("f2", 2, "2025-08-08", "team3", "team1", 0, 1),
+            played("f2", 2, "2025-08-08", "team2", "team1", 0, 1),
         ];
         game.league = Some(league);
 
