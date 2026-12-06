@@ -810,6 +810,8 @@
     "reserves": "Rezervler",
     "playerTable": "Oyuncular",
     "benchList": "Yedek listesi",
+    "autoPick": "En iyi onbiri otomatik seç",
+    "undo": "Geri al",
     "instructionsPanel": {
       "title": "Takım talimatları",
       "show": "Takım talimatlarını göster",

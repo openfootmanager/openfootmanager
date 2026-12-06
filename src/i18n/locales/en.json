@@ -810,6 +810,8 @@
     "reserves": "Reserves",
     "playerTable": "Players",
     "benchList": "Bench list",
+    "autoPick": "Auto-pick best XI",
+    "undo": "Undo",
     "instructionsPanel": {
       "title": "Team instructions",
       "show": "Show team instructions",

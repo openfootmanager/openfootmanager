@@ -810,6 +810,8 @@
     "reserves": "Rezervy",
     "playerTable": "Hráči",
     "benchList": "Seznam lavičky",
+    "autoPick": "Automaticky nejlepší jedenáct",
+    "undo": "Zpět",
     "instructionsPanel": {
       "title": "Týmové pokyny",
       "show": "Zobrazit týmové pokyny",

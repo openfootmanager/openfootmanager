@@ -810,6 +810,8 @@
     "reserves": "Tim cadangan",
     "playerTable": "Pemain",
     "benchList": "Daftar cadangan",
+    "autoPick": "Susun XI terbaik otomatis",
+    "undo": "Urungkan",
     "instructionsPanel": {
       "title": "Instruksi tim",
       "show": "Tampilkan instruksi tim",

@@ -865,6 +865,8 @@
     "reserves": "Não relacionados",
     "playerTable": "Jogadores",
     "benchList": "Lista do banco",
+    "autoPick": "Melhor onze automático",
+    "undo": "Desfazer",
     "instructionsPanel": {
       "title": "Instruções da equipe",
       "show": "Mostrar as instruções da equipe",

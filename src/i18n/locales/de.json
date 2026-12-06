@@ -865,6 +865,8 @@
     "reserves": "Reservisten",
     "playerTable": "Spieler",
     "benchList": "Bankliste",
+    "autoPick": "Beste Elf automatisch",
+    "undo": "Rückgängig",
     "instructionsPanel": {
       "title": "Mannschaftsanweisungen",
       "show": "Mannschaftsanweisungen anzeigen",

@@ -865,6 +865,8 @@
     "reserves": "Reservas",
     "playerTable": "Jugadores",
     "benchList": "Lista del banquillo",
+    "autoPick": "Mejor once automático",
+    "undo": "Deshacer",
     "instructionsPanel": {
       "title": "Instrucciones de equipo",
       "show": "Mostrar las instrucciones de equipo",

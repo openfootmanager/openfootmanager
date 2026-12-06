@@ -865,6 +865,8 @@
     "reserves": "Réservistes",
     "playerTable": "Joueurs",
     "benchList": "Liste du banc",
+    "autoPick": "Meilleur XI auto",
+    "undo": "Annuler",
     "instructionsPanel": {
       "title": "Consignes d'équipe",
       "show": "Afficher les consignes d'équipe",

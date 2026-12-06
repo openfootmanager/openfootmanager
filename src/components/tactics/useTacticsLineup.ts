@@ -213,6 +213,14 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     roster,
     startingXI,
     bench,
+    /** 按 id 查球员（拖拽判定与落点应用需要）。 */
+    playersById,
+    /** 可上场的全部球员（撤下自动补位需要）。 */
+    available,
+    /** 位置表（拖拽判定与最佳首发需要）。 */
+    positionTable,
+    /** 持久化一个新的首发数组（拖拽落点与最佳首发需要）。 */
+    persistStartingXI: writes.persistStartingXI,
     xiActivePosition,
     pitchSlots,
     outOfPositionCount,

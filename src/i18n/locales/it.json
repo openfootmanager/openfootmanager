@@ -884,6 +884,8 @@
     "reserves": "Non convocati",
     "playerTable": "Giocatori",
     "benchList": "Lista della panchina",
+    "autoPick": "Migliore XI automatico",
+    "undo": "Annulla",
     "instructionsPanel": {
       "title": "Istruzioni di squadra",
       "show": "Mostra le istruzioni di squadra",
