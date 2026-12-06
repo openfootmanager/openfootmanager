@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { i18nReady } from "../../i18n";
 import { makePlayer, makeTeam } from "../../test-utils/tacticsTabFixtures";
 import type { PlayerData } from "../../store/gameStore";
 import TacticsBoardView from "./TacticsBoardView";
@@ -18,7 +19,7 @@ function buildState(overrides: Partial<Record<string, unknown>> = {}) {
   const rm = makePlayer("rm", "RightMidfielder");
   const f1 = makePlayer("f1", "Forward");
   const f2 = makePlayer("f2", "Forward");
-  const sub = makePlayer("sub", "LeftBack");
+  const sub = makePlayer("sub", "LeftBack", { alternate_positions: ["Forward"] });
   const players: PlayerData[] = [gk, lb, cb1, cb2, rb, lm, cm, cm2, rm, f1, f2, sub];
   const playersById = new Map(players.map((p) => [p.id, p]));
   const pitchSlots: TacticsPitchSlot[] = [
@@ -163,6 +164,72 @@ describe("TacticsBoardView", () => {
     });
 
     expect(persistStartingXI).toHaveBeenCalledWith(["gk", "lb", "sub"]);
+  });
+
+  /**
+   * Given 战术板已渲染
+   * When 查看一键最佳首发/撤销工具条
+   * Then 工具条不绝对定位盖在球场卡片标题上，而是排在球场之前（上方）。
+   */
+  it("keeps the auto-pick and undo toolbar clear of the pitch card", () => {
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
+    const toolbar = autoPick.parentElement!;
+    expect(toolbar).not.toHaveClass("absolute");
+    const pitchTitle = screen.getByRole("heading", { name: /starting xi|首发/i });
+    expect(toolbar.compareDocumentPosition(pitchTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  /**
+   * Given 战术板已渲染
+   * When 查看球场尺寸上限
+   * Then 球场与它的容器都用更大的宽度上限，球场占满板面。
+   */
+  it("gives the pitch the board's full width", () => {
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("pitch-drawing")).toHaveClass("max-w-[40rem]");
+    const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
+    expect(autoPick.parentElement?.parentElement).toHaveClass("max-w-[40rem]");
+  });
+
+  /**
+   * Given 替补 sub 可踢左后卫与前锋
+   * When 查看右侧人员列表
+   * Then 名字下方默认显示他的可踢位置。
+   */
+  it("shows each bench player's playable positions under their name", async () => {
+    await i18nReady;
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    const item = screen.getByTestId("bench-item-sub");
+    expect(item).toHaveTextContent("Left Back");
+    expect(item).toHaveTextContent("Forward");
   });
 
   /**

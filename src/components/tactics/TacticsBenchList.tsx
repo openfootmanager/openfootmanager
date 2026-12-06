@@ -2,6 +2,7 @@ import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { PlayerData } from "../../store/gameStore";
+import { getPreferredPositions, translatePositionLabel } from "../squad/SquadTab.helpers";
 import { PlayerAvatar } from "../ui";
 import type { DragSource } from "./dragResolve";
 
@@ -41,8 +42,16 @@ export default function TacticsBenchList({
           }`}
         >
           <PlayerAvatar player={player} />
-          <span className="truncate text-sm font-semibold">
-            {player.match_name || player.full_name}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold">
+              {player.match_name || player.full_name}
+            </span>
+            {/* 可踢位置（自然位 + 备选位）：不点开详情也能看出谁能顶哪个槽。 */}
+            <span className="truncate text-caption text-fg-muted">
+              {getPreferredPositions(player)
+                .map((position) => translatePositionLabel(t, position))
+                .join(" · ")}
+            </span>
           </span>
         </li>
       ))}

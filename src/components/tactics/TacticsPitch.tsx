@@ -242,7 +242,8 @@ export default function TacticsPitch({
         </ul>
         <div
           aria-hidden="true"
-          className="relative mx-auto w-full max-w-[36rem] overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner"
+          data-testid="pitch-drawing"
+          className="relative mx-auto w-full max-w-[40rem] overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner"
         >
           <div className="aspect-[8/10] min-h-[35rem] w-full">
             <TacticsPitchMarkings tacticsPhase={tacticsPhase} />

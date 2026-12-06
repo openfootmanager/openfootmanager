@@ -191,8 +191,17 @@ export default function TacticsBoardView({
   return (
     <div className="flex h-full min-h-0 gap-4">
       {/* 球场：主操作面，充满可用高度。 */}
-      <div className="relative flex min-w-0 flex-1 items-center justify-center">
-        <div className="relative w-full max-w-[30rem]">
+      <div className="flex min-w-0 flex-1 items-center justify-center">
+        <div className="w-full max-w-[40rem]">
+          {/* 一键最佳首发 + 撤销：球场上方工具条（不再绝对定位盖住卡片标题）。 */}
+          <div className="mb-2 flex gap-2">
+            <Button size="sm" variant="outline" onClick={handleAutoPick} disabled={!lineupReady || undo.isReplaying}>
+              {t("tactics.autoPick")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void undo.undo()} disabled={!undo.canUndo || undo.isReplaying}>
+              {t("tactics.undo")}
+            </Button>
+          </div>
           <TacticsPitch
             familiarity={familiarity}
             lineupReady={lineupReady}
@@ -209,15 +218,6 @@ export default function TacticsBoardView({
             draggingPlayerId={drag.dragging?.playerId ?? null}
             hoverSlot={null}
           />
-          {/* 一键最佳首发 + 撤销：球场角落工具条。 */}
-          <div className="absolute left-2 top-2 flex gap-2">
-            <Button size="sm" variant="outline" onClick={handleAutoPick} disabled={!lineupReady || undo.isReplaying}>
-              {t("tactics.autoPick")}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => void undo.undo()} disabled={!undo.canUndo || undo.isReplaying}>
-              {t("tactics.undo")}
-            </Button>
-          </div>
         </div>
       </div>
 
