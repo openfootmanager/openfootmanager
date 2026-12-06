@@ -883,6 +883,7 @@
     "phaseBlueprint": "Schema per fasi",
     "reserves": "Non convocati",
     "playerTable": "Giocatori",
+    "benchList": "Lista della panchina",
     "instructionsPanel": {
       "title": "Istruzioni di squadra",
       "show": "Mostra le istruzioni di squadra",

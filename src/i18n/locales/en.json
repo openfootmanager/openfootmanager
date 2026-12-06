@@ -809,6 +809,7 @@
     "phaseBlueprint": "Phase blueprint",
     "reserves": "Reserves",
     "playerTable": "Players",
+    "benchList": "Bench list",
     "instructionsPanel": {
       "title": "Team instructions",
       "show": "Show team instructions",

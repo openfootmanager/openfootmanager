@@ -864,6 +864,7 @@
     "phaseBlueprint": "Plano por fases",
     "reserves": "Reservas",
     "playerTable": "Jugadores",
+    "benchList": "Lista del banquillo",
     "instructionsPanel": {
       "title": "Instrucciones de equipo",
       "show": "Mostrar las instrucciones de equipo",

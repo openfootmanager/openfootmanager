@@ -864,6 +864,7 @@
     "phaseBlueprint": "План по фазам",
     "reserves": "Резерв",
     "playerTable": "Игроки",
+    "benchList": "Список запасных",
     "instructionsPanel": {
       "title": "Командные установки",
       "show": "Показать командные установки",

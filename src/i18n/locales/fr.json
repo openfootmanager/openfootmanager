@@ -864,6 +864,7 @@
     "phaseBlueprint": "Plan par phase",
     "reserves": "Réservistes",
     "playerTable": "Joueurs",
+    "benchList": "Liste du banc",
     "instructionsPanel": {
       "title": "Consignes d'équipe",
       "show": "Afficher les consignes d'équipe",

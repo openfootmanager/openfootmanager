@@ -864,6 +864,7 @@
     "phaseBlueprint": "阶段蓝图",
     "reserves": "预备队",
     "playerTable": "球员",
+    "benchList": "替补列表",
     "instructionsPanel": {
       "title": "球队指令",
       "show": "显示球队指令",
