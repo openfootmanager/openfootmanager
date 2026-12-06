@@ -267,7 +267,7 @@ export function PitchToken({
         <div className="absolute -right-1.5 -top-1.5 z-10">
           <span className="relative">
             <span
-              className={`rounded-full ${position ? getPositionColor(position) : "bg-chrome"} px-2 py-0.5 text-caption font-heading font-bold uppercase leading-4 text-on-brand ring-1 ring-on-brand/40`}
+              className={`whitespace-nowrap rounded-full ${position ? getPositionColor(position) : "bg-chrome"} px-2 py-0.5 text-caption font-heading font-bold uppercase leading-4 text-on-brand ring-1 ring-on-brand/40`}
             >
               {positionAbbr}
             </span>

@@ -256,3 +256,29 @@ describe("pitchTokenSummary", () => {
     expect(pitchTokenSummary(t, condition, fitTone)).toBe(expected);
   });
 });
+
+describe("PitchToken position badge", () => {
+  beforeAll(async () => {
+    await i18nReady;
+  });
+
+  /**
+   * Given a multi-character position abbreviation (a CJK label such as 左中场)
+   * When the token renders
+   * Then the badge keeps it on one line: a wrapped label overlaps the role markers and the name.
+   */
+  it("keeps a multi-character position abbreviation on one line", () => {
+    render(
+      <PitchToken
+        name="坦丘"
+        positionAbbr="左中场"
+        position="LeftMidfielder"
+        ovr={84}
+        condition={94}
+        hidePortrait
+      />,
+    );
+
+    expect(screen.getByText("左中场")).toHaveClass("whitespace-nowrap");
+  });
+});

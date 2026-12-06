@@ -260,12 +260,15 @@ export default function TacticsPitch({
               return (
                 <div
                   key={slot.index}
+                  // The drop hit-test walks up from whatever the pointer is over; the token sits
+                  // above the slot circle as its sibling, so the marker lives on their common
+                  // parent or a drop on an occupied slot never finds its slot.
+                  data-slot-index={slot.index}
                   className="absolute"
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                 >
                   <div
                     data-testid={`pitch-slot-${slot.index}`}
-                    data-slot-index={slot.index}
                     className={`${getSlotTargetClassName(!!player)} ${
                       hoverSlot === slot.index ? "ring-2 ring-accent-300/70" : ""
                     }`}

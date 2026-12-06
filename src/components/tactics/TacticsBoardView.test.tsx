@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { makePlayer, makeTeam } from "../../test-utils/tacticsTabFixtures";
 import type { PlayerData } from "../../store/gameStore";
@@ -24,7 +24,7 @@ function buildState(overrides: Partial<Record<string, unknown>> = {}) {
   const pitchSlots: TacticsPitchSlot[] = [
     { index: 0, player: gk, position: "Goalkeeper", rowLabel: "GK", x: 50, y: 90 },
     { index: 1, player: lb, position: "LeftBack", rowLabel: "DEF", x: 20, y: 75 },
-    { index: 5, player: cm, position: "CentralMidfielder", rowLabel: "MID", x: 50, y: 50 },
+    { index: 2, player: cm, position: "CentralMidfielder", rowLabel: "MID", x: 50, y: 50 },
   ];
   return {
     lineupReady: true,
@@ -76,6 +76,95 @@ function buildState(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe("TacticsBoardView", () => {
+  // jsdom 没有实现 elementFromPoint；给个默认值，拖拽测试再逐个 spy。
+  beforeAll(() => {
+    if (!document.elementFromPoint) {
+      document.elementFromPoint = () => null;
+    }
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Given 场上有两名首发（lb 在槽 1，cm 在槽 2）
+   * When 把 lb 拖到 cm 的 token 上松手（token 盖住了槽位圆圈，指针命中的是 token 而非圆圈）
+   * Then 两人互换并持久化。
+   */
+  it("swaps two starters when one is dropped on the other's token", async () => {
+    const persistStartingXI = vi.fn().mockResolvedValue(true);
+    const state = buildState({ persistStartingXI });
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    // 指针落在 cm 的 token 上：elementFromPoint 返回 token 元素。
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(
+      screen.getByTestId("pitch-player-cm"),
+    );
+
+    // 每一步一个 act：beginDrag 的状态提交后 effect 才挂上指针监听。
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId("pitch-player-lb"), { clientX: 10, clientY: 10 });
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointerup", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+
+    expect(persistStartingXI).toHaveBeenCalledWith(["gk", "cm", "lb"]);
+  });
+
+  /**
+   * Given 场上 cm 占着槽 2，替补 sub 在右侧列表
+   * When 把 sub 拖到 cm 的 token 上松手
+   * Then sub 顶替 cm 上场并持久化。
+   */
+  it("promotes a bench player dropped on an occupied slot's token", async () => {
+    const persistStartingXI = vi.fn().mockResolvedValue(true);
+    const state = buildState({ persistStartingXI });
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(
+      screen.getByTestId("pitch-player-cm"),
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId("bench-item-sub"), { clientX: 10, clientY: 10 });
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointerup", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+
+    expect(persistStartingXI).toHaveBeenCalledWith(["gk", "lb", "sub"]);
+  });
+
   /**
    * Given 一个完整 lineup 状态
    * When 渲染
