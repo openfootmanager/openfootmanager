@@ -5,6 +5,7 @@ import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
 import type { PlayerRole } from "../../store/types";
 import { Button, Dialog, DialogCloseButton, Select } from "../ui";
+import PlayerAttributes from "./PlayerAttributes";
 
 interface TacticsPlayerDetailDrawerProps {
   player: PlayerData;
@@ -99,6 +100,7 @@ export default function TacticsPlayerDetailDrawer(props: TacticsPlayerDetailDraw
             {t("squad.viewProfile")}
           </Button>
         </div>
+        <PlayerAttributes player={player} />
       </div>
     </Dialog>
   );

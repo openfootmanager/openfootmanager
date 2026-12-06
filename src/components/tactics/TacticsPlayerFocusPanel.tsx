@@ -8,6 +8,7 @@ import { calcAge, getPlayerOvr } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PositionTable } from "../../lib/positionTable";
 import PlayerPositionBadge from "../PlayerPositionBadge";
+import PlayerAttributes from "./PlayerAttributes";
 import type { SwapBlockedReason } from "./swapBlockedReason";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 
@@ -90,52 +91,6 @@ function PlayerSummary({ label, player }: { label: string; player: PlayerData })
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function SinglePlayerAttributes({ player }: { player: PlayerData }) {
-  const tierOf = useRatingTiers();
-  const { t } = useTranslation();
-  const positions = usePositionTable();
-  const isGoalkeeper = getNormalizedPlayerPosition(player, positions) === "Goalkeeper";
-
-  return (
-    <div className="space-y-4">
-      {ATTRIBUTE_GROUPS.filter(
-        (group) => group.labelKey !== "common.attrGroups.goalkeeper" || isGoalkeeper,
-      ).map((group) => (
-        <div key={group.labelKey}>
-          <h4 className="text-sm font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 mb-2">
-            {t(group.labelKey)}
-          </h4>
-          <div className="space-y-2">
-            {group.attrs.map((attr) => {
-              const value = player.attributes[attr];
-              return (
-                <div key={attr} className="grid grid-cols-[minmax(0,1fr)_40px] gap-3 items-center">
-                  <div>
-                    <div className="text-xs text-gray-600 dark:text-gray-300 mb-1">
-                      {t(`common.attributes.${attr}`)}
-                    </div>
-                    <div className="h-2 rounded-full bg-gray-100 dark:bg-navy-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${ratingTierClass(tierOf(value), "bar")}`}
-                        style={{ width: `${value}%` }}
-                      />
-                    </div>
-                  </div>
-                  <span
-                    className={`text-sm font-heading font-bold tabular-nums ${ratingTierClass(tierOf(value), "text")}`}
-                  >
-                    {value}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
@@ -317,7 +272,7 @@ export default function TacticsPlayerFocusPanel({
               <div className="rounded-xl border border-dashed border-gray-200 dark:border-navy-600 px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
                 {t("tactics.selectSecondPlayer")}
               </div>
-              <SinglePlayerAttributes player={selectedPlayer} />
+              <PlayerAttributes player={selectedPlayer} />
             </div>
           )
         ) : (
