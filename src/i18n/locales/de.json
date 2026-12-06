@@ -869,6 +869,11 @@
     "undo": "Rückgängig",
     "boardTab": "Taktikbrett",
     "dataViewTab": "Datenansicht",
+    "dragAnnounce": {
+      "swap": "{{a}} und {{b}} getauscht",
+      "promote": "{{player}} startet jetzt",
+      "demote": "{{player}} geht auf die Bank"
+    },
     "instructionsPanel": {
       "title": "Mannschaftsanweisungen",
       "show": "Mannschaftsanweisungen anzeigen",

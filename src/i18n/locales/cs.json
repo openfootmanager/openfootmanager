@@ -814,6 +814,11 @@
     "undo": "Zpět",
     "boardTab": "Taktická tabule",
     "dataViewTab": "Pohled na data",
+    "dragAnnounce": {
+      "swap": "Vyměněno {{a}} a {{b}}",
+      "promote": "{{player}} teď nastupuje",
+      "demote": "{{player}} odešel na lavičku"
+    },
     "instructionsPanel": {
       "title": "Týmové pokyny",
       "show": "Zobrazit týmové pokyny",

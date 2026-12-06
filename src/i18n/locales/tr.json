@@ -814,6 +814,11 @@
     "undo": "Geri al",
     "boardTab": "Taktik tahtası",
     "dataViewTab": "Veri görünümü",
+    "dragAnnounce": {
+      "swap": "{{a}} ve {{b}} değiştirildi",
+      "promote": "{{player}} artık ilk onbirde",
+      "demote": "{{player}} yedeğe çekildi"
+    },
     "instructionsPanel": {
       "title": "Takım talimatları",
       "show": "Takım talimatlarını göster",

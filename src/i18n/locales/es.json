@@ -869,6 +869,11 @@
     "undo": "Deshacer",
     "boardTab": "Tablero táctico",
     "dataViewTab": "Vista de datos",
+    "dragAnnounce": {
+      "swap": "Intercambiados {{a}} y {{b}}",
+      "promote": "{{player}} ahora es titular",
+      "demote": "{{player}} pasó al banquillo"
+    },
     "instructionsPanel": {
       "title": "Instrucciones de equipo",
       "show": "Mostrar las instrucciones de equipo",

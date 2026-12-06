@@ -869,6 +869,11 @@
     "undo": "撤销",
     "boardTab": "战术板",
     "dataViewTab": "数据视图",
+    "dragAnnounce": {
+      "swap": "已交换 {{a}} 和 {{b}}",
+      "promote": "{{player}} 已首发",
+      "demote": "{{player}} 已撤下"
+    },
     "instructionsPanel": {
       "title": "球队指令",
       "show": "显示球队指令",

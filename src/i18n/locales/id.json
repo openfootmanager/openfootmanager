@@ -814,6 +814,11 @@
     "undo": "Urungkan",
     "boardTab": "Papan taktik",
     "dataViewTab": "Tampilan data",
+    "dragAnnounce": {
+      "swap": "{{a}} dan {{b}} ditukar",
+      "promote": "{{player}} sekarang starting",
+      "demote": "{{player}} pindah ke cadangan"
+    },
     "instructionsPanel": {
       "title": "Instruksi tim",
       "show": "Tampilkan instruksi tim",

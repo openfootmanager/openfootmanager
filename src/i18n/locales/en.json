@@ -814,6 +814,11 @@
     "undo": "Undo",
     "boardTab": "Tactics Board",
     "dataViewTab": "Data view",
+    "dragAnnounce": {
+      "swap": "Swapped {{a}} and {{b}}",
+      "promote": "{{player}} is now starting",
+      "demote": "{{player}} moved to the bench"
+    },
     "instructionsPanel": {
       "title": "Team instructions",
       "show": "Show team instructions",

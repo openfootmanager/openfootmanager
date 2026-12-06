@@ -61,6 +61,7 @@ export default function TacticsBoardView({
   } = state;
 
   const [selectedForDetail, setSelectedForDetail] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
 
   const startingXiIds = useMemo(() => startingXI.map((p) => p.id), [startingXI]);
 
@@ -133,6 +134,20 @@ export default function TacticsBoardView({
       if (!next) return;
       undo.push(snapshot());
       void persistStartingXI(next);
+      // 拖拽结果播报（无障碍）。
+      const nameOf = (id: string) => playersById.get(id)?.match_name ?? id;
+      if (action.type === "swap") {
+        setAnnouncement(
+          t("tactics.dragAnnounce.swap", {
+            a: nameOf(startingXiIds[action.a]),
+            b: nameOf(startingXiIds[action.b]),
+          }),
+        );
+      } else if (action.type === "promote") {
+        setAnnouncement(t("tactics.dragAnnounce.promote", { player: nameOf(action.playerId) }));
+      } else if (action.type === "demote") {
+        setAnnouncement(t("tactics.dragAnnounce.demote", { player: nameOf(action.playerId) }));
+      }
     },
     [startingXiIds, playersById, formation, positionTable, familiarity, lineup, available, persistStartingXI, undo, snapshot],
   );
@@ -235,6 +250,11 @@ export default function TacticsBoardView({
           canDemote={detailIsStarter}
         />
       ) : null}
+
+      {/* 拖拽结果播报（屏幕阅读器）。 */}
+      <div aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
 
       {/* 拖拽幽灵：跟随指针。 */}
       {drag.ghost && drag.dragging ? (

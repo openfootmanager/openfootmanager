@@ -888,6 +888,11 @@
     "undo": "Annulla",
     "boardTab": "Lavagna tattica",
     "dataViewTab": "Vista dati",
+    "dragAnnounce": {
+      "swap": "Scambiati {{a}} e {{b}}",
+      "promote": "{{player}} ora parte titolare",
+      "demote": "{{player}} è andato in panchina"
+    },
     "instructionsPanel": {
       "title": "Istruzioni di squadra",
       "show": "Mostra le istruzioni di squadra",

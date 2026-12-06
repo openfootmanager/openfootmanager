@@ -869,6 +869,11 @@
     "undo": "Desfazer",
     "boardTab": "Quadro tático",
     "dataViewTab": "Visão de dados",
+    "dragAnnounce": {
+      "swap": "Trocados {{a}} e {{b}}",
+      "promote": "{{player}} agora é titular",
+      "demote": "{{player}} foi para o banco"
+    },
     "instructionsPanel": {
       "title": "Instruções da equipa",
       "show": "Mostrar as instruções da equipa",
