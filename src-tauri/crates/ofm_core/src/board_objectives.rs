@@ -26,9 +26,16 @@ struct ObjectiveTargets {
 }
 
 impl ObjectiveTargets {
-    /// Scale the win and goal targets from the full season to the matches left, so a manager
-    /// taking a club over mid-season is judged on the run-in, not the whole campaign (#1511).
-    fn pro_rate(&mut self, matches_left: u32, total_matches: u32) {
+    /// Scale the win and goal targets from the full season to the matches left and add the
+    /// results the club had banked before the appointment, so only the run-in counts as progress
+    /// (#1511).
+    fn pro_rate(
+        &mut self,
+        matches_left: u32,
+        total_matches: u32,
+        wins_so_far: u32,
+        goals_so_far: u32,
+    ) {
         if total_matches == 0 || matches_left >= total_matches {
             return;
         }
@@ -40,8 +47,8 @@ impl ObjectiveTargets {
                     as u32
             }
         };
-        self.win_target = scale(self.win_target);
-        self.goals_target = scale(self.goals_target);
+        self.win_target = wins_so_far + scale(self.win_target);
+        self.goals_target = goals_so_far + scale(self.goals_target);
     }
 
     /// `legs` is how many times each club meets every other: the season is `(n - 1) * legs`
@@ -231,6 +238,37 @@ fn satisfaction_delta(met_count: usize, total: usize) -> i8 {
     }
 }
 
+/// The club's league wins and goals so far, measured the same way when objectives are set and
+/// when their progress is evaluated.
+fn season_totals(game: &Game, team_id: &str) -> (u32, u32) {
+    let league = match game.user_league() {
+        Some(league) => league,
+        None => return (0, 0),
+    };
+    let wins = league
+        .standings
+        .iter()
+        .find(|standing| standing.team_id == team_id)
+        .map_or(0, |standing| standing.won);
+    let goals = league
+        .fixtures
+        .iter()
+        .filter(|fixture| fixture.status == FixtureStatus::Completed)
+        .map(|fixture| {
+            fixture.result.as_ref().map_or(0, |result| {
+                if fixture.home_team_id == team_id {
+                    u32::from(result.home_goals)
+                } else if fixture.away_team_id == team_id {
+                    u32::from(result.away_goals)
+                } else {
+                    0
+                }
+            })
+        })
+        .sum();
+    (wins, goals)
+}
+
 /// How many of the club's league fixtures are left, and how many it has in all. `None` when the
 /// league has no fixtures yet, where the full season's targets still apply.
 fn matches_left(game: &Game, team_id: &str) -> Option<(u32, u32)> {
@@ -268,7 +306,8 @@ pub fn generate_objectives(game: &mut Game) {
 
     let mut targets = targets_for_club(game, team);
     if let Some((left, total)) = matches_left(game, &user_team_id) {
-        targets.pro_rate(left, total);
+        let (wins_so_far, goals_so_far) = season_totals(game, &user_team_id);
+        targets.pro_rate(left, total, wins_so_far, goals_so_far);
     }
 
     game.board_objectives = vec![
@@ -324,6 +363,9 @@ pub fn generate_objectives(game: &mut Game) {
 pub fn reassign_objectives(game: &mut Game) {
     game.board_objectives.clear();
     generate_objectives(game);
+    // The flags start false. An appointment after the last match would otherwise reach a
+    // rollover that judges the new manager on objectives that were never evaluated (#1511).
+    update_objective_progress(game);
 }
 
 /// Update objective progress based on current standings. Called daily.
@@ -344,28 +386,8 @@ pub fn update_objective_progress(game: &mut Game) {
         .position(|s| s.team_id == user_team_id)
         .map(|i| (i + 1) as u32)
         .unwrap_or(99);
-    let user_standing = standings.iter().find(|s| s.team_id == user_team_id);
-
     let league_complete = end_of_season::is_league_complete(league);
-
-    // Count user goals from completed fixtures
-    let user_goals: u32 = league
-        .fixtures
-        .iter()
-        .filter(|f| f.status == FixtureStatus::Completed && f.result.is_some())
-        .map(|f| {
-            let r = f.result.as_ref().unwrap();
-            if f.home_team_id == user_team_id {
-                r.home_goals as u32
-            } else if f.away_team_id == user_team_id {
-                r.away_goals as u32
-            } else {
-                0
-            }
-        })
-        .sum();
-
-    let user_wins = user_standing.map(|s| s.won).unwrap_or(0);
+    let (user_wins, user_goals) = season_totals(game, &user_team_id);
     let finance_snapshot = finances::team_finance_snapshot(game, &user_team_id);
 
     for obj in game.board_objectives.iter_mut() {
@@ -401,7 +423,9 @@ pub fn evaluate_objectives(game: &Game) -> i8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{evaluate_objectives, generate_objectives, update_objective_progress};
+    use super::{
+        evaluate_objectives, generate_objectives, reassign_objectives, update_objective_progress,
+    };
     use crate::clock::GameClock;
     use crate::game::{BoardObjective, Game, ObjectiveType};
     use chrono::{TimeZone, Utc};
@@ -636,9 +660,9 @@ mod tests {
         let mut game = make_game(800, 4, 4);
         let mut league = game.league.take().expect("make_game builds a league");
         league.fixtures = vec![
-            played("f1", 1, "2025-08-01", "team1", "team2", 1, 0),
-            played("f2", 2, "2025-08-08", "team3", "team1", 1, 1),
-            played("f3", 3, "2025-08-15", "team1", "team4", 2, 0),
+            played("f1", 1, "2025-08-01", "team1", "team2", 0, 0),
+            played("f2", 2, "2025-08-08", "team3", "team1", 0, 0),
+            played("f3", 3, "2025-08-15", "team1", "team4", 0, 0),
             scheduled("f4", 4, "2025-08-22", "team2", "team1"),
             scheduled("f5", 5, "2025-08-29", "team1", "team3"),
             scheduled("f6", 6, "2025-09-05", "team4", "team1"),
@@ -651,6 +675,103 @@ mod tests {
         assert_eq!(objective_by_id(&game, "obj_position").target, 1);
         assert_eq!(objective_by_id(&game, "obj_wins").target, 2);
         assert_eq!(objective_by_id(&game, "obj_goals").target, 10);
+    }
+
+    /// Given a club that already has three wins and twelve goals when a manager takes over
+    /// When the board sets run-in objectives and the club then loses every remaining match
+    /// Then the pre-appointment results do not meet the pro-rated targets
+    #[test]
+    fn pro_rated_targets_exclude_results_from_before_the_appointment() {
+        let mut game = make_game(800, 4, 4);
+        let mut league = game.league.take().expect("make_game builds a league");
+        league.standings = vec![
+            StandingEntry {
+                team_id: "team1".to_string(),
+                played: 3,
+                won: 3,
+                drawn: 0,
+                lost: 0,
+                goals_for: 12,
+                goals_against: 0,
+                points: 9,
+            },
+            StandingEntry::new("team2".to_string()),
+            StandingEntry::new("team3".to_string()),
+            StandingEntry::new("team4".to_string()),
+        ];
+        league.fixtures = vec![
+            played("f1", 1, "2025-08-01", "team1", "team2", 4, 0),
+            played("f2", 2, "2025-08-08", "team3", "team1", 0, 3),
+            played("f3", 3, "2025-08-15", "team1", "team4", 5, 0),
+            scheduled("f4", 4, "2025-08-22", "team2", "team1"),
+            scheduled("f5", 5, "2025-08-29", "team1", "team3"),
+            scheduled("f6", 6, "2025-09-05", "team4", "team1"),
+        ];
+        game.league = Some(league);
+
+        generate_objectives(&mut game);
+
+        // The run-in is two wins and ten goals, added to the three wins and twelve goals
+        // the club already had when the manager arrived.
+        assert_eq!(objective_by_id(&game, "obj_wins").target, 5);
+        assert_eq!(objective_by_id(&game, "obj_goals").target, 22);
+
+        let mut league = game.league.take().expect("the league");
+        for fixture in league
+            .fixtures
+            .iter_mut()
+            .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
+        {
+            let home_won = fixture.home_team_id == "team1";
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(MatchResult {
+                home_goals: u8::from(!home_won),
+                away_goals: u8::from(home_won),
+                home_scorers: vec![],
+                away_scorers: vec![],
+                report: None,
+                home_penalties: None,
+                away_penalties: None,
+            });
+        }
+        game.league = Some(league);
+
+        update_objective_progress(&mut game);
+
+        assert!(!objective_by_id(&game, "obj_wins").met);
+        assert!(!objective_by_id(&game, "obj_goals").met);
+    }
+
+    /// Given a club whose league has already finished
+    /// When a manager is appointed after the last match
+    /// Then the run-in's win and goal objectives are already met, not left to fail a rollover
+    #[test]
+    fn reassigning_after_the_last_match_marks_the_run_in_objectives_met() {
+        let mut game = make_game(60, 1, 2);
+        let mut league = game.league.take().expect("make_game builds a league");
+        league.standings = vec![
+            StandingEntry {
+                team_id: "team1".to_string(),
+                played: 2,
+                won: 2,
+                drawn: 0,
+                lost: 0,
+                goals_for: 3,
+                goals_against: 0,
+                points: 6,
+            },
+            StandingEntry::new("team2".to_string()),
+        ];
+        league.fixtures = vec![
+            played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
+            played("f2", 2, "2025-08-08", "team3", "team1", 0, 1),
+        ];
+        game.league = Some(league);
+
+        reassign_objectives(&mut game);
+
+        assert!(objective_by_id(&game, "obj_wins").met);
+        assert!(objective_by_id(&game, "obj_goals").met);
     }
 
     /// Given a manager whose old club expected the title
