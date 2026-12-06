@@ -867,6 +867,8 @@
     "benchList": "Lista do banco",
     "autoPick": "Melhor onze automático",
     "undo": "Desfazer",
+    "boardTab": "Quadro tático",
+    "dataViewTab": "Visão de dados",
     "instructionsPanel": {
       "title": "Instruções da equipe",
       "show": "Mostrar as instruções da equipe",

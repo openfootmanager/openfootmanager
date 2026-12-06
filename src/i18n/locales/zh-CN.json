@@ -867,6 +867,8 @@
     "benchList": "替补列表",
     "autoPick": "一键排出最佳首发",
     "undo": "撤销",
+    "boardTab": "战术板",
+    "dataViewTab": "数据视图",
     "instructionsPanel": {
       "title": "球队指令",
       "show": "显示球队指令",

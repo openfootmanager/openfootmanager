@@ -867,6 +867,8 @@
     "benchList": "Bankliste",
     "autoPick": "Beste Elf automatisch",
     "undo": "Rückgängig",
+    "boardTab": "Taktikbrett",
+    "dataViewTab": "Datenansicht",
     "instructionsPanel": {
       "title": "Mannschaftsanweisungen",
       "show": "Mannschaftsanweisungen anzeigen",

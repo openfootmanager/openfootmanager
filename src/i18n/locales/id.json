@@ -812,6 +812,8 @@
     "benchList": "Daftar cadangan",
     "autoPick": "Susun XI terbaik otomatis",
     "undo": "Urungkan",
+    "boardTab": "Papan taktik",
+    "dataViewTab": "Tampilan data",
     "instructionsPanel": {
       "title": "Instruksi tim",
       "show": "Tampilkan instruksi tim",

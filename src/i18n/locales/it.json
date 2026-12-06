@@ -886,6 +886,8 @@
     "benchList": "Lista della panchina",
     "autoPick": "Migliore XI automatico",
     "undo": "Annulla",
+    "boardTab": "Lavagna tattica",
+    "dataViewTab": "Vista dati",
     "instructionsPanel": {
       "title": "Istruzioni di squadra",
       "show": "Mostra le istruzioni di squadra",

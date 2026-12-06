@@ -812,6 +812,8 @@
     "benchList": "Seznam lavičky",
     "autoPick": "Automaticky nejlepší jedenáct",
     "undo": "Zpět",
+    "boardTab": "Taktická tabule",
+    "dataViewTab": "Pohled na data",
     "instructionsPanel": {
       "title": "Týmové pokyny",
       "show": "Zobrazit týmové pokyny",

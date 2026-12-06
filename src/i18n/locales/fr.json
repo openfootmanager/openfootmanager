@@ -867,6 +867,8 @@
     "benchList": "Liste du banc",
     "autoPick": "Meilleur XI auto",
     "undo": "Annuler",
+    "boardTab": "Tableau tactique",
+    "dataViewTab": "Vue des données",
     "instructionsPanel": {
       "title": "Consignes d'équipe",
       "show": "Afficher les consignes d'équipe",

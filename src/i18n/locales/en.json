@@ -812,6 +812,8 @@
     "benchList": "Bench list",
     "autoPick": "Auto-pick best XI",
     "undo": "Undo",
+    "boardTab": "Tactics Board",
+    "dataViewTab": "Data view",
     "instructionsPanel": {
       "title": "Team instructions",
       "show": "Show team instructions",

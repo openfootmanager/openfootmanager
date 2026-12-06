@@ -867,6 +867,8 @@
     "benchList": "Lista del banquillo",
     "autoPick": "Mejor once automático",
     "undo": "Deshacer",
+    "boardTab": "Tablero táctico",
+    "dataViewTab": "Vista de datos",
     "instructionsPanel": {
       "title": "Instrucciones de equipo",
       "show": "Mostrar las instrucciones de equipo",

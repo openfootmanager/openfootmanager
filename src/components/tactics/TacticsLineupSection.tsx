@@ -1,56 +1,35 @@
+import { useState } from "react";
 import type { JSX } from "react";
+import { useTranslation } from "react-i18next";
 
 import type { PlayerSelectionOptions } from "../../store/gameStore";
 import type { PlayerRole } from "../../store/types";
-import TacticsLineupFrame from "./TacticsLineupFrame";
-import TacticsPitch from "./TacticsPitch";
+import TacticsBoardView from "./TacticsBoardView";
 import TacticsPlayerTable from "./TacticsPlayerTable";
 import type { useTacticsLineup } from "./useTacticsLineup";
 
-/** Each slot's position by its index, whatever order the pitch draws them in. */
+type LineupState = ReturnType<typeof useTacticsLineup>;
+
+interface TacticsLineupSectionProps {
+  state: LineupState;
+  playerRoles: Record<string, PlayerRole> | undefined;
+  onRoleChange: (playerId: string, role: PlayerRole) => void;
+  onSlotPositionChange: (slotIndex: number, position: string) => void;
+  onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
+}
+
+type BoardTab = "board" | "data";
+
+/** 每个槽位按索引的位置（数据视图表格的后备）。 */
 function slotPositionsByIndex(slots: readonly { index: number; position: string }[]): string[] {
   const positions: string[] = [];
   for (const slot of slots) positions[slot.index] = slot.position;
   return positions;
 }
 
-/** What the lineup region reads and drives of the Tactics tab's lineup state. */
-export type TacticsLineupState = Pick<
-  ReturnType<typeof useTacticsLineup>,
-  | "startingXI"
-  | "bench"
-  | "pitchSlots"
-  | "lineup"
-  | "team"
-  | "formation"
-  | "familiarity"
-  | "lineupReady"
-  | "selectedPlayerId"
-  | "comparePlayerId"
-  | "effectiveMatchRoles"
-  | "outOfPositionCount"
-  | "clearLineupSelection"
-  | "handleAssignBestFit"
-  | "handleAssignMatchRole"
-  | "handleDemoteStarter"
-  | "handleLineupPlayerClick"
-  | "handlePromoteBenchPlayer"
->;
-
-interface TacticsLineupSectionProps {
-  state: TacticsLineupState;
-  /** The roles shown in the table: the match's own, not a stale stored one. */
-  playerRoles: Record<string, PlayerRole> | undefined;
-  /** A role chosen in the table: one write, whose refusal the tab shows. */
-  onRoleChange: (playerId: string, role: PlayerRole) => void;
-  onSlotPositionChange: (slotIndex: number, position: string) => void;
-  onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
-}
-
 /**
- * The lineup region of the Tactics tab: the player table, where every change is made, and the pitch
- * that only shows the eleven, inside their frame, with the table's callbacks that turn their events into the lineup state's operations (each is a promise the
- * screen does not wait on).
+ * 阵容区域：标签式容器。"战术板"标签是球场主操作面（拖拽/点选），
+ * "数据视图"标签是原球员表（下拉框与菜单，键盘可达路径）。
  */
 export default function TacticsLineupSection({
   state,
@@ -59,74 +38,77 @@ export default function TacticsLineupSection({
   onSlotPositionChange,
   onSelectPlayer,
 }: TacticsLineupSectionProps): JSX.Element {
-  const {
-    startingXI,
-    bench,
-    pitchSlots,
-    lineup,
-    team,
-    formation,
-    familiarity,
-    lineupReady,
-    selectedPlayerId,
-    comparePlayerId,
-    effectiveMatchRoles,
-    outOfPositionCount,
-    clearLineupSelection,
-    handleAssignBestFit,
-    handleAssignMatchRole,
-    handleDemoteStarter,
-    handleLineupPlayerClick,
-    handlePromoteBenchPlayer,
-  } = state;
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<BoardTab>("board");
+  const { startingXI, bench, pitchSlots, lineup, effectiveMatchRoles } = state;
 
   return (
-    <TacticsLineupFrame
-      table={
-        <TacticsPlayerTable
-          starters={startingXI}
-          others={bench}
-          slotPositions={slotPositionsByIndex(pitchSlots)}
-          lineup={lineup}
-          playerRoles={playerRoles}
-          matchRoles={effectiveMatchRoles}
-          selectedPlayerId={selectedPlayerId}
-          comparePlayerId={comparePlayerId}
-          onTacticalSelect={(playerId, section) => {
-            void handleLineupPlayerClick(playerId, section);
-          }}
-          onRoleChange={onRoleChange}
-          onSlotPositionChange={onSlotPositionChange}
-          onOpenPlayerProfile={onSelectPlayer}
-          onAssignMatchRole={(role, playerId) => {
-            void handleAssignMatchRole(role, playerId);
-          }}
-          onPromoteBench={(playerId) => {
-            void handlePromoteBenchPlayer(playerId);
-          }}
-          onDemoteStarter={(playerId) => {
-            void handleDemoteStarter(playerId);
-          }}
-          onAssignBestFit={(playerId) => {
-            void handleAssignBestFit(playerId);
-          }}
-          onClearSelection={clearLineupSelection}
-        />
-      }
-      pitch={
-        // The pitch shows the eleven; every change is made in the table.
-        <TacticsPitch
-          familiarity={familiarity}
-          lineupReady={lineupReady}
-          formation={formation}
-          comparePlayerId={comparePlayerId}
-          matchRoles={effectiveMatchRoles}
-          tacticsPhase={team?.tactics_phase}
-          outOfPositionCount={outOfPositionCount}
-          pitchSlots={pitchSlots}
-          selectedPlayerId={selectedPlayerId}
-        />
-      }
-    />
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div role="tablist" aria-label={t("tactics.playerTable")} className="flex gap-1">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "board"}
+          onClick={() => setTab("board")}
+          className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
+            tab === "board" ? "bg-accent-500/15 text-fg" : "text-fg-muted hover:text-fg"
+          }`}
+        >
+          {t("tactics.boardTab")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "data"}
+          onClick={() => setTab("data")}
+          className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
+            tab === "data" ? "bg-accent-500/15 text-fg" : "text-fg-muted hover:text-fg"
+          }`}
+        >
+          {t("tactics.dataViewTab")}
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden" role="tabpanel">
+        {tab === "board" ? (
+          <TacticsBoardView
+            state={state}
+            playerRoles={playerRoles}
+            onRoleChange={onRoleChange}
+            onSlotPositionChange={onSlotPositionChange}
+            onSelectPlayer={onSelectPlayer}
+          />
+        ) : (
+          <TacticsPlayerTable
+            starters={startingXI}
+            others={bench}
+            slotPositions={slotPositionsByIndex(pitchSlots)}
+            lineup={lineup}
+            playerRoles={playerRoles}
+            matchRoles={effectiveMatchRoles}
+            selectedPlayerId={state.selectedPlayerId}
+            comparePlayerId={state.comparePlayerId}
+            onTacticalSelect={(playerId, section) => {
+              void state.handleLineupPlayerClick(playerId, section);
+            }}
+            onRoleChange={onRoleChange}
+            onSlotPositionChange={onSlotPositionChange}
+            onOpenPlayerProfile={onSelectPlayer}
+            onAssignMatchRole={(role, playerId) => {
+              void state.handleAssignMatchRole(role, playerId);
+            }}
+            onPromoteBench={(playerId) => {
+              void state.handlePromoteBenchPlayer(playerId);
+            }}
+            onDemoteStarter={(playerId) => {
+              void state.handleDemoteStarter(playerId);
+            }}
+            onAssignBestFit={(playerId) => {
+              void state.handleAssignBestFit(playerId);
+            }}
+            onClearSelection={state.clearLineupSelection}
+          />
+        )}
+      </div>
+    </div>
   );
 }

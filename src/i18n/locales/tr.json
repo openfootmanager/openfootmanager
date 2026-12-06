@@ -812,6 +812,8 @@
     "benchList": "Yedek listesi",
     "autoPick": "En iyi onbiri otomatik seç",
     "undo": "Geri al",
+    "boardTab": "Taktik tahtası",
+    "dataViewTab": "Veri görünümü",
     "instructionsPanel": {
       "title": "Takım talimatları",
       "show": "Takım talimatlarını göster",
