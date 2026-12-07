@@ -90,6 +90,21 @@ impl CheckedThisLaunch {
     }
 }
 
+/// The main menu's check for this launch, when it may run now: `check_permit` first, and only
+/// then the launch's one check is claimed, so a menu that was not allowed to look (auto-check
+/// off) leaves it for a later menu in the same launch, once the player turns auto-check on.
+pub(crate) fn claim_check(
+    checked: &CheckedThisLaunch,
+    preferences: UpdatePreferences,
+    career_open: bool,
+    route: Option<UpdateRoute>,
+) -> Option<(OnlinePermit, UpdateRoute)> {
+    if !checked.first_check() {
+        return None;
+    }
+    check_permit(preferences, career_open, route)
+}
+
 /// The permit to install an update the player confirmed (or auto-install accepted). Read again at
 /// install time, so turning online features off, or opening a career, in between stops it.
 pub(crate) fn install_permit(
@@ -198,8 +213,13 @@ mod tests {
     /// Then it may, and it gets the permit to go online.
     #[test]
     fn the_main_menu_checks_when_the_player_allowed_it() {
-        assert!(check_permit(ALLOWED, false, Some(UpdateRoute::InApp)).is_some());
-        assert!(check_permit(ALLOWED, false, Some(UpdateRoute::DownloadPage)).is_some());
+        let route = |route| check_permit(ALLOWED, false, Some(route)).map(|(_, route)| route);
+
+        assert_eq!(route(UpdateRoute::InApp), Some(UpdateRoute::InApp));
+        assert_eq!(
+            route(UpdateRoute::DownloadPage),
+            Some(UpdateRoute::DownloadPage)
+        );
     }
 
     /// Given online features on but the automatic check off (how both start, #583)
@@ -254,6 +274,23 @@ mod tests {
         assert!(checked.first_check());
         assert!(!checked.first_check());
         assert!(!checked.first_check());
+    }
+
+    /// Given a launch whose first main menu was not allowed to look (auto-check off)
+    /// When the player turns auto-check on and the main menu opens again, and then once more
+    /// Then the second menu looks, because the refused one did not use up the launch's check,
+    ///      and the third does not.
+    #[test]
+    fn a_refused_check_leaves_the_launch_its_one_look() {
+        let checked = CheckedThisLaunch::default();
+        let auto_check_off = UpdatePreferences {
+            auto_check: false,
+            ..ALLOWED
+        };
+
+        assert!(claim_check(&checked, auto_check_off, false, Some(UpdateRoute::InApp)).is_none());
+        assert!(claim_check(&checked, ALLOWED, false, Some(UpdateRoute::InApp)).is_some());
+        assert!(claim_check(&checked, ALLOWED, false, Some(UpdateRoute::InApp)).is_none());
     }
 
     /// Given each format the bundler can record
@@ -359,6 +396,8 @@ mod tests {
         );
 
         assert!(!stable.install_without_asking);
+        assert_eq!(stable.route, UpdateRoute::DownloadPage);
+        assert_eq!(nightly.route, UpdateRoute::DownloadPage);
         assert_eq!(stable.download_page, STABLE_DOWNLOAD_PAGE);
         assert_eq!(nightly.download_page, NIGHTLY_DOWNLOAD_PAGE);
     }
@@ -381,6 +420,12 @@ mod tests {
 
         assert_eq!(with_notes.notes, "Faster matches.");
         assert_eq!(with_notes.version, "0.4.1");
+        assert_eq!(with_notes.current_version, "0.4.0");
+        assert_eq!(
+            with_notes.published_at.as_deref(),
+            Some("2027-01-10T03:40:00Z")
+        );
+        assert_eq!(with_notes.route, UpdateRoute::InApp);
         assert_eq!(without.notes, "");
     }
 

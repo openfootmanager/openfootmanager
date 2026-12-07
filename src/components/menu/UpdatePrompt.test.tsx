@@ -185,4 +185,122 @@ describe("UpdatePrompt", () => {
     expect(openUrl).toHaveBeenCalledWith(PACKAGE.download_page);
     expect(installUpdate).not.toHaveBeenCalled();
   });
+
+  /**
+   * Given a package install whose browser could not be opened,
+   * when the player asks for the download page,
+   * then they are told so, with the address to open themselves, and the failure is logged.
+   */
+  it("gives the address when the download page cannot be opened", async () => {
+    checkForUpdate.mockResolvedValue(PACKAGE);
+    openUrl.mockRejectedValue(new Error("no browser"));
+    render(<UpdatePrompt />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "updatePrompt.openDownloadPage" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(PACKAGE.download_page);
+    expect(logError).toHaveBeenCalled();
+  });
+
+  /**
+   * Given an install under way,
+   * when the player presses Escape,
+   * then the dialog stays: the download carries on, and its failure must still be seen.
+   */
+  it("cannot be dismissed with Escape while installing", async () => {
+    checkForUpdate.mockResolvedValue(IN_APP);
+    render(<UpdatePrompt />);
+    fireEvent.click(await screen.findByRole("button", { name: "updatePrompt.install" }));
+    await screen.findByRole("status");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("updatePrompt.installing");
+  });
+
+  /**
+   * Given the update offered,
+   * when the player presses Escape,
+   * then the dialog closes without installing, like "Later".
+   */
+  it("closes the offer with Escape without installing", async () => {
+    checkForUpdate.mockResolvedValue(IN_APP);
+    render(<UpdatePrompt />);
+    await screen.findByRole("dialog", { name: "updatePrompt.title" });
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(installUpdate).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given each step of the dialog (offer, installing, failed),
+   * when it appears,
+   * then focus is on its heading, so a screen reader reads the new step.
+   */
+  it("moves focus to the heading of each step", async () => {
+    checkForUpdate.mockResolvedValue(IN_APP);
+    let failInstall: (reason: unknown) => void = () => undefined;
+    installUpdate.mockReturnValue(
+      new Promise((_, reject) => {
+        failInstall = reject;
+      }),
+    );
+    render(<UpdatePrompt />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "updatePrompt.title" })).toHaveFocus(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "updatePrompt.install" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "updatePrompt.installingTitle" })).toHaveFocus(),
+    );
+    failInstall("be.error.update.installFailed");
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "updatePrompt.failedTitle" })).toHaveFocus(),
+    );
+  });
+
+  /**
+   * Given an install that fails while the player waits on the installing step,
+   * when the failure comes back,
+   * then it is announced at once, not left for the player to find.
+   */
+  it("announces a failed install", async () => {
+    checkForUpdate.mockResolvedValue({ ...IN_APP, install_without_asking: true });
+    installUpdate.mockRejectedValue("be.error.update.installFailed");
+    render(<UpdatePrompt />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "resolved:be.error.update.installFailed",
+    );
+  });
+
+  /**
+   * Given auto-install on, in a development build's strict mode (effects run twice),
+   * when the main menu finds an update,
+   * then it is installed once.
+   */
+  it("starts one install even when effects run twice", async () => {
+    checkForUpdate.mockResolvedValue({ ...IN_APP, install_without_asking: true });
+    render(<UpdatePrompt />, { reactStrictMode: true });
+
+    await screen.findByRole("status");
+    expect(installUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given an update published without release notes,
+   * when it is offered,
+   * then the player is told there are none, rather than shown an empty box.
+   */
+  it("says so when an update has no release notes", async () => {
+    checkForUpdate.mockResolvedValue({ ...IN_APP, notes: "  " });
+    render(<UpdatePrompt />);
+
+    const dialog = await screen.findByRole("dialog", { name: "updatePrompt.title" });
+    expect(dialog).toHaveTextContent("updatePrompt.noNotes");
+  });
 });

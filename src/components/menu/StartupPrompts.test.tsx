@@ -209,4 +209,17 @@ describe("StartupPrompts", () => {
     expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
     expect(checkForUpdate).toHaveBeenCalledTimes(1);
   });
+
+  /**
+   * Given a nightly whose stable-save copy offer cannot be read, and an update,
+   * when the main menu opens,
+   * then the update offer still appears: a failed courtesy must not hold up the next one.
+   */
+  it("offers the update when the copy offer cannot be read", async () => {
+    stableSaveCopyOffer.mockRejectedValue(new Error("no backend"));
+    checkForUpdate.mockResolvedValue(UPDATE);
+    render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+  });
 });
