@@ -7,6 +7,11 @@ import type { PlayerRole } from "../../store/types";
 import TacticsBoardView from "./TacticsBoardView";
 import TacticsPlayerTable from "./TacticsPlayerTable";
 import type { useTacticsLineup } from "./useTacticsLineup";
+import type { useTacticsDrag } from "./useTacticsDrag";
+import type { useTacticsUndo } from "./useTacticsUndo";
+
+type DragState = ReturnType<typeof useTacticsDrag>;
+type UndoState = ReturnType<typeof useTacticsUndo>;
 
 type LineupState = ReturnType<typeof useTacticsLineup>;
 
@@ -18,6 +23,14 @@ interface TacticsLineupSectionProps {
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
   /** 指令条（阵型/风格/战术/保存）：渲染在标签行右侧，两个标签下都可见。 */
   commandBar?: ReactNode;
+  /** 拖拽机（由 TacticsTab 持有，球场与人员列表共用）。 */
+  onBeginDrag: DragState["beginDrag"];
+  ghost: DragState["ghost"];
+  draggingPlayerId: string | null;
+  hoverSlot: number | null;
+  onDetailSelect: (playerId: string) => void;
+  handleAutoPick: () => void;
+  undo: UndoState;
 }
 
 type BoardTab = "board" | "data";
@@ -40,6 +53,13 @@ export default function TacticsLineupSection({
   onSlotPositionChange,
   onSelectPlayer,
   commandBar,
+  onBeginDrag,
+  ghost,
+  draggingPlayerId,
+  hoverSlot,
+  onDetailSelect,
+  handleAutoPick,
+  undo,
 }: TacticsLineupSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [tab, setTab] = useState<BoardTab>("board");
@@ -81,9 +101,13 @@ export default function TacticsLineupSection({
         {tab === "board" ? (
           <TacticsBoardView
             state={state}
-            playerRoles={playerRoles}
-            onRoleChange={onRoleChange}
-            onSelectPlayer={onSelectPlayer}
+            onBeginDrag={onBeginDrag}
+            ghost={ghost}
+            draggingPlayerId={draggingPlayerId}
+            hoverSlot={hoverSlot}
+            onDetailSelect={onDetailSelect}
+            handleAutoPick={handleAutoPick}
+            undo={undo}
           />
         ) : (
           <TacticsPlayerTable

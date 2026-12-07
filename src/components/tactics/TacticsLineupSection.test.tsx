@@ -6,6 +6,17 @@ import type { PlayerData } from "../../store/gameStore";
 import TacticsLineupSection from "./TacticsLineupSection";
 import type { TacticsPitchSlot } from "./TacticsTab.helpers";
 
+/** 拖拽机 mock：阵容区测试不真拖，只验布局与标签。 */
+const dragProps = {
+  onBeginDrag: vi.fn(),
+  ghost: null,
+  draggingPlayerId: null,
+  hoverSlot: null,
+  onDetailSelect: vi.fn(),
+  handleAutoPick: vi.fn(),
+  undo: { canUndo: false, isReplaying: false, undo: vi.fn(), push: vi.fn(), clear: vi.fn() },
+};
+
 function buildState() {
   const gk = makePlayer("gk", "Goalkeeper");
   const lb = makePlayer("lb", "LeftBack");
@@ -84,6 +95,7 @@ describe("TacticsLineupSection (tabs)", () => {
         onRoleChange={vi.fn()}
         onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
+        {...dragProps}
       />,
     );
     const boardTab = screen.getByRole("tab", { name: /tactics board|战术板/i });
@@ -104,6 +116,7 @@ describe("TacticsLineupSection (tabs)", () => {
         onRoleChange={vi.fn()}
         onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
+        {...dragProps}
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: /data view|数据视图/i }));
@@ -130,6 +143,7 @@ describe("TacticsLineupSection (tabs)", () => {
         onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
         commandBar={commandBar}
+        {...dragProps}
       />,
     );
     expect(screen.getByRole("group", { name: "tactics.tacticBar" })).toBeInTheDocument();
@@ -154,6 +168,7 @@ describe("TacticsLineupSection (tabs)", () => {
         onSlotPositionChange={vi.fn()}
         onSelectPlayer={vi.fn()}
         commandBar={commandBar}
+        {...dragProps}
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: /data view|数据视图/i }));

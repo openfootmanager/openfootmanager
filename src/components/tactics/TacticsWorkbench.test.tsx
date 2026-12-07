@@ -129,4 +129,29 @@ describe("TacticsWorkbench", () => {
     fireEvent.click(header);
     expect(screen.getByLabelText("tactics.phaseSettings.buildUpStyle")).toBeInTheDocument();
   });
+
+  /**
+   * Given a wide workbench with a right column supplied
+   * When it opens
+   * Then the right column is a third grid column, a sibling of the instructions and the lineup,
+   *      so its top aligns with theirs.
+   */
+  it("renders a right column as a third grid column beside the lineup", () => {
+    measureAs(1300);
+    const { container } = render(
+      <TacticsWorkbench onTacticsPhaseChange={vi.fn()} setPieces={<p>takers</p>} rightColumn={<p>bench</p>}>
+        <p>lineup</p>
+      </TacticsWorkbench>,
+    );
+
+    const grid = container.querySelector("[data-instructions]") as HTMLElement;
+    // Three columns: instructions, lineup, right column.
+    expect(grid.children).toHaveLength(3);
+    const right = grid.children[2];
+    expect(right).toContainElement(screen.getByText("bench"));
+    // The right column is a sibling of the lineup region, not nested inside it.
+    const lineup = screen.getByText("lineup").parentElement;
+    expect(right).not.toBe(lineup);
+    expect(right.parentElement).toBe(grid);
+  });
 });

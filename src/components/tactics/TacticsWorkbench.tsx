@@ -24,6 +24,11 @@ interface TacticsWorkbenchProps {
   setPieces: ReactNode;
   /** The lineup: the region beside the panel; it fills its height and does not scroll (its table does). */
   children: ReactNode;
+  /**
+   * An optional third column to the right of the lineup (the bench list). When present the grid
+   * gains a column and the right column's top aligns with the instructions' and the lineup's.
+   */
+  rightColumn?: ReactNode;
 }
 
 /**
@@ -37,6 +42,7 @@ export default function TacticsWorkbench({
   onTacticsPhaseChange,
   setPieces,
   children,
+  rightColumn,
 }: TacticsWorkbenchProps): JSX.Element {
   const workbenchRef = useRef<HTMLDivElement>(null);
   const wide = useWidthAtLeast(workbenchRef, PANEL_BESIDE_REM);
@@ -77,17 +83,25 @@ export default function TacticsWorkbench({
   // Beside the lineup only where there is room for both; elsewhere the rail, and a drawer when open.
   const beside = wide && mode !== "closed";
   const drawerOpen = !wide && mode === "open";
+  // Three columns only when the panel is beside the lineup and a right column is supplied; the
+  // right column's top then aligns with the instructions' and the lineup's.
+  const cols = beside && rightColumn
+    ? "grid-cols-[17rem_minmax(0,1fr)_16rem]"
+    : beside
+      ? "grid-cols-[17rem_minmax(0,1fr)]"
+      : "grid-cols-[3rem_minmax(0,1fr)]";
 
   return (
     <div
       ref={workbenchRef}
       data-instructions={beside ? "beside" : drawerOpen ? "drawer" : "rail"}
-      className={`grid min-h-0 w-full flex-1 gap-4 ${beside ? "grid-cols-[17rem_minmax(0,1fr)]" : "grid-cols-[3rem_minmax(0,1fr)]"}`}
+      className={`grid min-h-0 w-full flex-1 gap-4 ${cols}`}
     >
       <div className="min-h-0">{panel(beside)}</div>
       <div data-region="tactics-lineup" className="min-h-0 overflow-hidden">
         {children}
       </div>
+      {beside && rightColumn ? <div className="min-h-0 overflow-hidden">{rightColumn}</div> : null}
       {drawerOpen ? (
         <Dialog
           labelledBy={INSTRUCTIONS_TITLE_ID}
