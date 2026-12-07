@@ -21,8 +21,30 @@ use crate::generator::normalized_wage_budget;
 /// Set every AI club's weekly wage budget from its squad's worth now and its staff's wages. A club
 /// with neither keeps the budget it has.
 pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
-    let _ = (&game, player_worth, weekly_wage_for_worth, normalized_wage_budget);
-    let _: HashMap<String, i64> = HashMap::new();
+    let on = game.clock.current_date.date_naive();
+    let mut worth_bills: HashMap<String, i64> = HashMap::new();
+    for player in game.players.iter().filter(|player| !player.retired) {
+        if let Some(team_id) = &player.team_id {
+            let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
+            let worth = player_worth(u32::from(player.ovr), age);
+            *worth_bills.entry(team_id.clone()).or_default() +=
+                i64::from(weekly_wage_for_worth(worth));
+        }
+    }
+    for member in &game.staff {
+        if let Some(team_id) = &member.team_id {
+            *worth_bills.entry(team_id.clone()).or_default() += i64::from(member.wage);
+        }
+    }
+    let user_club = game.manager.team_id.clone();
+    for team in &mut game.teams {
+        if user_club.as_deref() == Some(team.id.as_str()) {
+            continue;
+        }
+        if let Some(&bill) = worth_bills.get(&team.id) {
+            team.wage_budget = normalized_wage_budget(bill, team.reputation);
+        }
+    }
 }
 
 #[cfg(test)]
