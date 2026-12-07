@@ -307,25 +307,47 @@ fn tauri_action(steps: &[Value]) -> usize {
 }
 
 /// Whether this part of a workflow hands over the private key, its password, or every secret at
-/// once. Expressions are free in spacing and in the case of names, so it is compared with the
-/// spaces taken out and in lower case. Any `secrets[...]` counts: a name in brackets can be built
-/// from anything. The one use that is not a hand-over is comparing the key, to ask if it is set.
+/// once. Any mention of the key's name counts, in any spacing or case, except the plan step's
+/// exact question `secrets.TAURI_SIGNING_PRIVATE_KEY != ''`, which yields only whether it is set.
+/// Any `secrets[...]` counts too (a bracketed name can be built from anything), and so do
+/// `toJSON(secrets)` and `secrets.*`. Each key and value is read as parsed, so YAML quoting never
+/// changes what is compared.
 fn holds_the_private_key(part: &Value) -> bool {
-    const KEY: &str = "secrets.tauri_signing_private_key";
-    let yaml: String = serde_yaml::to_string(part)
-        .expect("a workflow part serialises")
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .collect::<String>()
-        .to_lowercase();
-    if yaml.contains("secrets[") || yaml.contains("tojson(secrets)") {
-        return true;
-    }
-    yaml.match_indices(KEY).any(|(at, _)| {
-        let after = &yaml[at + KEY.len()..];
-        let after = after.strip_prefix("_password").unwrap_or(after);
-        !(after.starts_with("!=") || after.starts_with("=="))
+    const ASKS_IF_SET: &str = "secrets.tauri_signing_private_key!=''";
+    let mut texts = Vec::new();
+    collect_text(part, &mut texts);
+    texts.iter().any(|text| {
+        let text: String = text
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect::<String>()
+            .to_lowercase()
+            .replace(ASKS_IF_SET, "");
+        [
+            "tauri_signing_private_key",
+            "secrets[",
+            "tojson(secrets)",
+            "secrets.*",
+        ]
+        .iter()
+        .any(|needle| text.contains(needle))
     })
+}
+
+/// Every mapping key and scalar inside `part`, as text.
+fn collect_text(part: &Value, texts: &mut Vec<String>) {
+    match part {
+        Value::String(text) => texts.push(text.clone()),
+        Value::Sequence(items) => items.iter().for_each(|item| collect_text(item, texts)),
+        Value::Mapping(entries) => {
+            for (key, value) in entries {
+                collect_text(key, texts);
+                collect_text(value, texts);
+            }
+        }
+        Value::Tagged(tagged) => collect_text(&tagged.value, texts),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
 }
 
 /// Given the ways a workflow can write a secret into a step
@@ -386,7 +408,8 @@ fn a_job_passing_secrets_on_holds_the_private_key() {
 }
 
 /// Every place in the workflow that hands over the private signing key or its password: a step as
-/// `job/step-index`, a job's own `env` as `job/env`, the workflow's `env` as `env`.
+/// `job/step-index`, a job's own `env` as `job/env`, a job's `secrets` as `job/secrets`, and the
+/// workflow's `env` as `env`.
 fn steps_holding_the_private_key(workflow: &Value) -> Vec<String> {
     let mut holders = Vec::new();
     if holds_the_private_key(&workflow["env"]) {
@@ -395,6 +418,10 @@ fn steps_holding_the_private_key(workflow: &Value) -> Vec<String> {
     for (job, body) in workflow["jobs"].as_mapping().expect("jobs") {
         if holds_the_private_key(&body["env"]) {
             holders.push(format!("{}/env", text(job)));
+        }
+        // A reusable workflow called with `secrets: inherit` receives the key too.
+        if body["secrets"].as_str() == Some("inherit") || holds_the_private_key(&body["secrets"]) {
+            holders.push(format!("{}/secrets", text(job)));
         }
         let Some(steps) = body["steps"].as_sequence() else {
             continue;
