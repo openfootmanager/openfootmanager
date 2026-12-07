@@ -85,6 +85,7 @@ pub fn run() {
         .manage(state_manager.clone())
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
         .manage(updater::PendingUpdate::default())
+        .manage(application::updates::CheckedThisLaunch::default())
         .setup(move |app| {
             use tauri::Manager as TauriManager;
 

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use ofm_core::state::StateManager;
 use tauri::{AppHandle, State};
 
-use crate::application::updates::{self, UpdateOffer, UpdateRoute};
+use crate::application::updates::{self, CheckedThisLaunch, UpdateOffer, UpdateRoute};
 use crate::commands::settings::update_preferences;
 use crate::release_channel::ReleaseChannel;
 use crate::updater;
@@ -25,11 +25,13 @@ fn career_open(state: &StateManager) -> bool {
 }
 
 /// The update the main menu offers, or `None`: when the player has not allowed a check, a career
-/// is open, this build cannot be updated, or the feed has nothing newer for this channel.
+/// is open, this build cannot be updated, this launch already looked, or the feed has nothing
+/// newer for this channel.
 #[tauri::command]
 pub async fn check_for_update(
     app: AppHandle,
     state: State<'_, Arc<StateManager>>,
+    checked: State<'_, CheckedThisLaunch>,
 ) -> Result<Option<UpdateOffer>, String> {
     let preferences = update_preferences(&app);
     let Some((permit, route)) =
@@ -37,6 +39,11 @@ pub async fn check_for_update(
     else {
         return Ok(None);
     };
+    // Claimed only once a check is allowed: a player who turns auto-check on mid-launch still
+    // gets this launch's check the next time the main menu opens.
+    if !checked.first_check() {
+        return Ok(None);
+    }
     let channel = ReleaseChannel::from_identifier(&app.config().identifier);
     let found = updater::check(&app, &permit, channel).await?;
     Ok(found.map(|found| updates::offer(found, route, channel, preferences)))

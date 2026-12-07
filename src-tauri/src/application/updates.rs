@@ -86,8 +86,7 @@ pub(crate) struct CheckedThisLaunch(AtomicBool);
 impl CheckedThisLaunch {
     /// True the first time it is asked in a launch, false after.
     pub(crate) fn first_check(&self) -> bool {
-        let _ = &self.0;
-        true
+        !self.0.swap(true, Ordering::SeqCst)
     }
 }
 
