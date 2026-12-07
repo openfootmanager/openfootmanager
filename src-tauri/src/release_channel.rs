@@ -36,10 +36,11 @@ impl ReleaseChannel {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn config_file(name: &str) -> serde_json::Value {
+    /// A config file beside `Cargo.toml`, parsed. Shared with `updater`'s tests.
+    pub(crate) fn config_file(name: &str) -> serde_json::Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("{} must exist: {error}", path.display()));
@@ -103,10 +104,11 @@ mod tests {
 
     /// Given the overlay is a JSON merge patch, which replaces arrays whole,
     /// when it is merged over the stable config,
-    /// then it changes only the build's names: no window list (one entry would drop every other
-    /// window setting), no icons, no version.
+    /// then it changes only the build's names and the feed its updater reads: no window list (one
+    /// entry would drop every other window setting), no icons, no version, and of the updater's
+    /// settings only `endpoints`, so the public key and the signing rules stay the stable build's.
     #[test]
-    fn nightly_overlay_changes_only_the_names() {
+    fn nightly_overlay_changes_only_the_names_and_the_feed() {
         let overlay = config_file("tauri.nightly.conf.json");
         let keys: Vec<&str> = overlay
             .as_object()
@@ -117,10 +119,25 @@ mod tests {
 
         for key in &keys {
             assert!(
-                ["$schema", "identifier", "productName", "mainBinaryName"].contains(key),
+                [
+                    "$schema",
+                    "identifier",
+                    "productName",
+                    "mainBinaryName",
+                    "plugins"
+                ]
+                .contains(key),
                 "the nightly overlay must not override `{key}`"
             );
         }
+        let plugins = overlay["plugins"]
+            .as_object()
+            .expect("the overlay sets plugins");
+        assert_eq!(plugins.keys().collect::<Vec<_>>(), ["updater"]);
+        let updater = plugins["updater"]
+            .as_object()
+            .expect("the overlay sets plugins.updater");
+        assert_eq!(updater.keys().collect::<Vec<_>>(), ["endpoints"]);
     }
 
     const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";

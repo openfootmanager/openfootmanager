@@ -8,6 +8,7 @@ mod platform;
 mod release_channel;
 mod report;
 mod single_instance;
+mod updater;
 // Only the Linux tests change the environment (the session bus address, the graphics profile).
 #[cfg(test)]
 mod release_workflows;
@@ -15,6 +16,7 @@ mod release_workflows;
 mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
+pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
@@ -60,6 +62,9 @@ pub fn run() {
     let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Registered with no permission for the webview: checks go through Rust, behind the
+        // online-features gate (`updater`).
+        .plugin(updater::plugin())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -79,6 +84,7 @@ pub fn run() {
         )
         .manage(state_manager.clone())
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
+        .manage(updater::LaunchUpdate::default())
         .setup(move |app| {
             use tauri::Manager as TauriManager;
 
@@ -411,7 +417,10 @@ pub fn run() {
             commands::stable_save_copy::stable_save_copy_offer,
             commands::stable_save_copy::answer_stable_save_copy_offer,
             commands::stable_save_copy::stable_save_copy_plan,
-            commands::stable_save_copy::copy_stable_saves
+            commands::stable_save_copy::copy_stable_saves,
+            commands::updates::check_for_update,
+            commands::updates::install_update,
+            commands::updates::dismiss_update
         ])
         .run(tauri::generate_context!());
 
