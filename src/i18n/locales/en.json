@@ -3209,6 +3209,8 @@
         "sourceInUse": "The stable version was saving this career at the time, so the career was left where it is.",
         "copyFailed": "This career could not be copied into the nightly build's folder.",
         "unreadable": "This file is not a save the game can read.",
+        "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
+        "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
         "busy": "Another window of the nightly build is already copying these careers. Let it finish there.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },

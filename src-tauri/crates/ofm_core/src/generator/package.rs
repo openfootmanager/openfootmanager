@@ -1439,14 +1439,22 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
 /// reputation inside that range for each club, and ranking by the sample would change who
 /// qualifies from one career to the next.
 pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap<String, u32> {
+    let authored_ids: std::collections::HashSet<&str> =
+        package.teams.iter().map(|team| team.id.as_str()).collect();
     package
         .teams
         .iter()
-        .map(|team| {
+        .enumerate()
+        .map(|(index, team)| {
             let [min, max] = team
                 .reputation_range
                 .unwrap_or(super::DEFAULT_TEAM_REPUTATION_RANGE);
-            (team.id.clone(), min.midpoint(max))
+            let id = if team.id.is_empty() {
+                super::anonymous_club_id(&authored_ids, index)
+            } else {
+                team.id.clone()
+            };
+            (id, min.midpoint(max))
         })
         .collect()
 }
@@ -5912,6 +5920,127 @@ colors:
         .unwrap()
     }
 
+    /// Given a package with an id-less club,
+    /// When the world is built twice with different seeds and projected for validation,
+    /// Then the built club and the projection give it the same id and the same mid-range
+    ///      reputation, instead of a random id and a rolled reputation (#1312).
+    #[test]
+    fn an_id_less_club_has_one_identity_in_the_world_and_the_projection() {
+        use rand::SeedableRng;
+
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("fc-other", "ENG", [500, 500]),
+            ],
+            ..Default::default()
+        };
+        let build = |seed| {
+            crate::generator::build_world_data_from_package_with_rng(
+                &package,
+                Some(2026),
+                &embedded(),
+                &mut rand::rngs::StdRng::seed_from_u64(seed),
+            )
+        };
+        let first = build(1);
+        let second = build(2);
+        let projected = crate::generator::competition_field_of_package(&package)
+            .clubs
+            .into_iter()
+            .find(|club| club.anonymous)
+            .expect("the id-less club is in the projection");
+        assert_eq!(projected.id, "club-without-id-0");
+        assert_eq!(
+            projected.reputation, 500,
+            "the projection ranks the id-less club by the middle of 200..800"
+        );
+        assert!(first.anonymous_club_ids.contains(&projected.id));
+        assert!(second.anonymous_club_ids.contains(&projected.id));
+
+        let built = first
+            .teams
+            .iter()
+            .find(|team| team.id == projected.id)
+            .expect("the built world uses the projected id");
+        let built_again = second
+            .teams
+            .iter()
+            .find(|team| team.id == projected.id)
+            .expect("the same id under another seed");
+
+        // The literal, not the projected value: [200, 800] would roll either side of 500, so a
+        // builder that still sampled would fail here.
+        assert_eq!(built.reputation, 500);
+        assert_eq!(built_again.reputation, 500);
+        assert_eq!(
+            crate::generator::authored_reputations(&package).get(&projected.id),
+            Some(&500),
+            "the authored basis carries the anonymous club under the same id"
+        );
+    }
+
+    /// Given a package with two id-less clubs and no competitions
+    /// When the built world is exported to JSON and loaded back
+    /// Then it loads: the generated fallback does not name the placeholders, and the anonymous
+    ///      set survives the round trip (#1312).
+    #[test]
+    fn an_id_less_package_world_round_trips_through_json() {
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("", "ENG", [300, 700]),
+            ],
+            ..Default::default()
+        };
+        let world =
+            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        assert!(
+            world.competition_definitions.is_none(),
+            "no fallback league names an id-less club's placeholder"
+        );
+
+        let json = crate::generator::export_world_to_json(&world).expect("the world exports");
+        let loaded = crate::generator::load_world_from_json(&json).expect("the export loads");
+        assert_eq!(loaded.anonymous_club_ids, world.anonymous_club_ids);
+        assert_eq!(loaded.teams.len(), world.teams.len());
+    }
+
+    /// Given a package with two named clubs and one club without an id, and no competitions
+    /// When the fallback league is generated and the world is exported to JSON
+    /// Then the fallback names only the authored ids, and the export reloads (#1312).
+    #[test]
+    fn a_fallback_league_names_only_authored_ids() {
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("a", "ENG", [500, 500]),
+                fixture_club("b", "ENG", [500, 500]),
+            ],
+            ..Default::default()
+        };
+        let world =
+            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let definitions = world
+            .competition_definitions
+            .as_ref()
+            .expect("a fallback league is generated");
+        let fallback = definitions
+            .competitions
+            .iter()
+            .find(|competition| competition.id == "ofm-fallback-league")
+            .expect("the fallback is the generated competition");
+        assert_eq!(
+            fallback.participants.explicit,
+            Some(vec!["a".to_string(), "b".to_string()]),
+            "the anonymous club is not named"
+        );
+        assert!(world.anonymous_club_ids.contains("club-without-id-0"));
+
+        let json = crate::generator::export_world_to_json(&world).expect("the world exports");
+        crate::generator::load_world_from_json(&json).expect("the exported world reloads");
+    }
+
     /// Given a package that replaces the generated coach and appends a second authored coach
     /// When the world is built
     /// Then the club's wage cap and cash runway cover the five-person bill, including both coaches.
@@ -6347,14 +6476,12 @@ colors:
         assert_eq!(built["all"], projected["all"]);
     }
 
-    /// Known issue #1312, still happening: a club without an id ranks by its rolled reputation on
-    /// the built world (its generated id is not in the authored map), so which field it lands in
-    /// changes between builds, while the projection ranks it by the middle of its range. Packages
-    /// with such a club already fail validation (`missingId`). When #1312 is fixed this test is
-    /// deleted, and `the_projection_keeps_each_club_without_an_id_where_the_package_lists_it` gains
-    /// a ranked selector.
+    /// Given a club without an id whose range straddles an authored club's reputation
+    /// When a ranked selector runs on the projection and on the built world,
+    /// Then both rank it by the middle of its range, so the same club is picked under every
+    ///      seed (#1312).
     #[test]
-    fn known_issue_1312_a_club_without_an_id_is_ranked_by_its_roll_on_the_built_world() {
+    fn a_club_without_an_id_is_ranked_by_the_middle_of_its_range_in_both_paths() {
         use rand::SeedableRng;
         let package = WorldPackage {
             teams: vec![
@@ -6385,26 +6512,23 @@ colors:
             "the middle of 0..1000 is below 600"
         );
 
-        let built_top_is_the_anonymous_club = |seed: u64| {
+        for seed in 0..40 {
             let world = crate::generator::build_world_data_from_package_with_rng(
                 &package,
                 None,
                 &crate::generator::DefinitionSources::embedded_only(),
                 &mut rand::rngs::StdRng::seed_from_u64(seed),
             );
-            let anonymous_id = world.teams[0].id.clone();
             let built = super::super::competition_def::resolve_definition_participants(
                 &file,
                 &super::super::CompetitionField::of_world(&world),
                 basis,
             );
-            built["best"] == [anonymous_id]
-        };
-        let wins: Vec<bool> = (0..40).map(built_top_is_the_anonymous_club).collect();
-        assert!(
-            wins.iter().any(|won| *won) && wins.iter().any(|won| !*won),
-            "the built world's pick changes with the roll (#1312): {wins:?}"
-        );
+            assert_eq!(
+                built["best"], projected["best"],
+                "the built world's pick changed with the roll under seed {seed} (#1312)"
+            );
+        }
     }
 
     /// Given clubs of a nation the package never declares and the catalog does not know
