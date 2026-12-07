@@ -472,6 +472,31 @@ mod tests {
         );
     }
 
+    /// Given a followed league's forecast that records its settlement but was scored by an
+    ///       older model (a save from before a refit)
+    /// When the forecasts are checked
+    /// Then it is scored again with this model's constants
+    #[test]
+    fn a_forecast_with_its_settlement_recorded_is_scored_again_after_a_refit() {
+        let mut game = game_with_league(&[("a", Some(70)), ("b", Some(60))]);
+        issue_missing_forecasts(&mut game);
+        for forecast in &mut game.board.forecasts {
+            forecast.model_version = MODEL_VERSION - 1;
+            forecast.ovr_points = 0.0;
+        }
+
+        rescore_forecasts_on_changed_settlement(&mut game);
+
+        let rescored = forecast_of(&game, "a");
+        let match_engine = points_from_fixtures(&game, "a", Settlement::MatchEngine);
+        assert!(
+            (rescored.ovr_points - match_engine).abs() < 1e-9,
+            "{} against {match_engine}",
+            rescored.ovr_points
+        );
+        assert_eq!(rescored.model_version, MODEL_VERSION);
+    }
+
     fn a_closed_edition_of(game: &Game, club_id: &str, partial: bool) -> ClubEditionForecast {
         ClubEditionForecast {
             club_id: club_id.into(),
