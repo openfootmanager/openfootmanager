@@ -457,8 +457,8 @@ mod tests {
         );
     }
 
-    /// Given an AI club a player short of a side on the day its league's forecasts are issued
-    /// When the day's squad-floor repair fills its squad and the next day passes
+    /// Given a club a player short of a side on the day its league's forecasts are issued
+    /// When it is whole again (a signing, or the squad floor's top-up) and the next day passes
     /// Then that club has its forecast too
     #[test]
     fn a_club_short_of_a_side_on_the_day_its_league_is_forecast_gets_its_forecast_once_whole() {
@@ -487,8 +487,11 @@ mod tests {
         ));
 
         super::process_day(&mut game);
+        let short_on_the_day = game.board.forecasts.iter().all(|f| f.club_id != "c");
+        game.players.extend(natural_eleven("c-p", "c", 65).pop());
         super::process_day(&mut game);
 
+        assert!(short_on_the_day, "c was a player short on the first day");
         let mut forecast_clubs: Vec<&str> = game
             .board
             .forecasts
