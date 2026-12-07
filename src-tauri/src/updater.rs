@@ -1,7 +1,8 @@
-//! The in-app updater's plumbing (#583, slice C): the plugin, and the feed each build reads.
+//! The in-app updater (#583): the plugin, the feed each build reads (slice C), and the check and
+//! install the main menu runs (slice D). This is the only module that talks to the plugin.
 //!
-//! Nothing here checks for an update yet; slice D adds that check, from Rust, behind
-//! `application::online::ensure_online`. That is why `capabilities/` grants the webview no
+//! The check and the install run from Rust, each with an `OnlinePermit`, and only when
+//! `application::updates` allows them. That is why `capabilities/` grants the webview no
 //! `updater:` permission: a check started from JavaScript would go online without passing the
 //! online-features gate.
 //!
@@ -21,11 +22,121 @@
 //! (#583, C1). The release workflows refuse to publish a stable release with it, and a nightly
 //! built with it ships without updater files (`updater-release.mjs`, `signingPlan`).
 
+use std::sync::{Mutex, PoisonError};
+
+use tauri::{AppHandle, Manager, Runtime};
+use tauri_plugin_updater::UpdaterExt;
+
+use crate::application::online::OnlinePermit;
+use crate::application::updates::{may_offer, FoundUpdate};
+use crate::release_channel::ReleaseChannel;
+
 /// The updater plugin. Registering it reads `plugins.updater` from the config, so a build whose
 /// config lacks it, or carries one the plugin cannot read, fails at startup.
 pub(crate) fn plugin<R: tauri::Runtime>(
 ) -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
     tauri_plugin_updater::Builder::new().build()
+}
+
+/// The check could not reach or read the feed for a reason other than "there is none yet".
+pub(crate) const CHECK_FAILED_ERROR: &str = "be.error.update.checkFailed";
+/// The install asked for an update that is not the one the player was shown, or none was found.
+pub(crate) const NO_OFFER_ERROR: &str = "be.error.update.noOffer";
+/// The download, its signature check, or the installer failed.
+pub(crate) const INSTALL_FAILED_ERROR: &str = "be.error.update.installFailed";
+
+/// The update the last check found, kept until the player answers, so the install runs exactly
+/// the update they were shown (its signature included) rather than whatever the feed says by
+/// then.
+#[derive(Default)]
+pub(crate) struct PendingUpdate(Mutex<Option<tauri_plugin_updater::Update>>);
+
+impl PendingUpdate {
+    fn replace(&self, update: Option<tauri_plugin_updater::Update>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = update;
+    }
+
+    /// A copy of the pending update when it is the version the player confirmed. A copy, so the
+    /// lock is never held across the download, and a failed install can be tried again.
+    fn confirmed(&self, version: &str) -> Option<tauri_plugin_updater::Update> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .filter(|update| update.version == version)
+            .cloned()
+    }
+}
+
+/// The update this build's own feed offers, if any. The permit is the proof the online-features
+/// gate was passed. Only a version `may_offer` accepts is offered, so this build's channel and the
+/// "never older" rule are pinned by this crate's tests rather than the plugin's default.
+///
+/// No feed is not a failure: until the first signed release publishes one, the stable feed is a
+/// 404 and the nightly feed does not exist, and a feed may lack this platform. Each of those is
+/// "no update", logged; only other failures are errors, and the main menu shows none of them.
+pub(crate) async fn check<R: Runtime>(
+    app: &AppHandle<R>,
+    _permit: &OnlinePermit,
+    channel: ReleaseChannel,
+) -> Result<Option<FoundUpdate>, String> {
+    let updater = app
+        .updater_builder()
+        .version_comparator(move |current, release| may_offer(channel, &current, &release.version))
+        .build()
+        .map_err(|error| {
+            log::warn!("[updater] could not set up the check: {error}");
+            CHECK_FAILED_ERROR.to_string()
+        })?;
+    let update = match updater.check().await {
+        Ok(update) => update,
+        Err(
+            error @ (tauri_plugin_updater::Error::ReleaseNotFound
+            | tauri_plugin_updater::Error::TargetsNotFound(_)),
+        ) => {
+            log::info!("[updater] no update offered: {error}");
+            None
+        }
+        Err(error) => {
+            log::warn!("[updater] the check failed: {error}");
+            return Err(CHECK_FAILED_ERROR.to_string());
+        }
+    };
+    let found = update.as_ref().map(|update| FoundUpdate {
+        version: update.version.clone(),
+        current_version: update.current_version.clone(),
+        notes: update.body.clone(),
+        published_at: update
+            .raw_json
+            .get("pub_date")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+    });
+    app.state::<PendingUpdate>().replace(update);
+    Ok(found)
+}
+
+/// Download, verify and install the update the player confirmed, then relaunch. On Windows the
+/// installer closes the game itself; on macOS and Linux the game restarts into the new version.
+/// The signature is checked against the committed public key before anything is installed.
+pub(crate) async fn install<R: Runtime>(
+    app: &AppHandle<R>,
+    _permit: &OnlinePermit,
+    confirmed_version: &str,
+) -> Result<(), String> {
+    let update = app
+        .state::<PendingUpdate>()
+        .confirmed(confirmed_version)
+        .ok_or_else(|| NO_OFFER_ERROR.to_string())?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|error| {
+            log::warn!("[updater] the install of {confirmed_version} failed: {error}");
+            INSTALL_FAILED_ERROR.to_string()
+        })?;
+    log::info!("[updater] installed {confirmed_version}; restarting");
+    app.restart()
 }
 
 #[cfg(test)]

@@ -299,6 +299,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
 | `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
 | `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
+| `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
+| `install_update` | version | — | Install the update just offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build |
 
 ---
 
@@ -611,8 +613,20 @@ opens go to their browser and are outside the rule.
 
 `tauri-plugin-updater` is registered (`src-tauri/src/updater.rs`, #583 slice C) with no
 permission for the webview, so the frontend cannot start a check; checks run from Rust, in
-`updater.rs`, behind the online gate (`online_gate.rs` keeps the crate there). Slice C ships the
-plumbing only: nothing checks for updates yet.
+`updater.rs`, behind the online gate (`online_gate.rs` keeps the crate there).
+
+- **When it checks (slice D).** The main menu calls `check_for_update` once per launch. The rules
+  are in `application/updates.rs`, decided in Rust: online features and the automatic check both
+  on (both start off), no career open, and a build that can be updated. A dev build or an
+  unbundled binary never checks. A missing feed or platform is "no update", never an error shown
+  to the player, since no feed exists until the first signed release.
+- **What it offers.** Only a version newer than the running one, from this build's own channel: a
+  nightly only a later nightly, a stable build only a release (`may_offer`, set as the plugin's
+  comparator). The player sees the version and its notes as plain text, and installs, unless
+  auto-install is on. The install takes exactly the update shown, then relaunches.
+- **deb and rpm (D1).** The feed has no package for them, and the package manager owns the
+  files, so they are never installed in the app: the player gets a notice and the channel's
+  download page, a constant in the code rather than a URL from the unsigned feed.
 
 - **One feed per channel.** `plugins.updater` in `tauri.conf.json` points a stable build at
   `releases/latest/download/latest.json`, the newest stable release. The nightly overlay

@@ -60,18 +60,20 @@ pub(crate) fn update_route(dev_build: bool, bundle: Option<&BundleType>) -> Opti
     }
 }
 
-/// The permit for the main menu's check, when it may run: the player turned on online features
-/// and the automatic check, no career is open, and this build can be updated at all. `None`
-/// otherwise, and then nothing goes online.
+/// The permit for the main menu's check, with this build's route, when it may run: the player
+/// turned on online features and the automatic check, no career is open, and this build can be
+/// updated at all. `None` otherwise, and then nothing goes online.
 pub(crate) fn check_permit(
     preferences: UpdatePreferences,
     career_open: bool,
     route: Option<UpdateRoute>,
-) -> Option<OnlinePermit> {
-    if !preferences.auto_check || career_open || route.is_none() {
+) -> Option<(OnlinePermit, UpdateRoute)> {
+    let route = route?;
+    if !preferences.auto_check || career_open {
         return None;
     }
-    ensure_online(preferences.online_features).ok()
+    let permit = ensure_online(preferences.online_features).ok()?;
+    Some((permit, route))
 }
 
 /// The permit to install an update the player confirmed (or auto-install accepted). Read again at
