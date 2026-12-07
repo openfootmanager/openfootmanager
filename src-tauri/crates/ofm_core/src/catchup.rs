@@ -18,10 +18,20 @@ const CATCHUP_XI: usize = 11;
 /// The strength of a club that can field nobody.
 const NEUTRAL_STRENGTH: f64 = 50.0;
 
-/// How strong a club is: the one team-strength rule (maintainer, 4 Nov 2026), the side it would
-/// field, rated as it would play. The round summary's upset headlines read it, and so does every
-/// scoreline settled without the match engine (the dormant tier, a stranded fixture, the catch-up
-/// of a season a career joins under way).
+/// [`club_strengths`] of one club, for tests that rate a club alone.
+#[cfg(test)]
+pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&MatchdayLookups>) -> f64 {
+    let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
+    squad_strength(game, club_id, &squad, lookups)
+}
+
+/// The strength a scoreline is simulated from: the side a club would field today, rated as it would
+/// play, tired legs included. Every scoreline settled without the match engine reads it (the
+/// dormant tier, a stranded fixture, the catch-up of a season a career joins under way).
+///
+/// It is simulation, not a judgement of the club: the board, the upset headlines and the season
+/// preview read Club OVR (`club_rating`), which ignores condition and the user's lineup. Scorelines
+/// keep the fielded side (maintainer ruling D-1, 2 Dec 2026: "fix, not overhaul").
 ///
 /// The eleven is the one `turn::squad::match_day_selection` picks, the same pick kick-off makes:
 /// the user's saved XI with any gap filled, an AI club's own selection. Each player is rated in the
@@ -31,12 +41,8 @@ const NEUTRAL_STRENGTH: f64 = 50.0;
 /// The one exception is the catch-up of a season already under way while a world is still being
 /// built ([`simulate_past_fixtures`]): there is no game yet to pick a side in, so each club is
 /// rated on its best eleven by OVR ([`best_eleven_strength`]).
-pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&MatchdayLookups>) -> f64 {
-    let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
-    squad_strength(game, club_id, &squad, lookups)
-}
-
-/// [`club_strength`] for each of `club_ids`, with the world's matchday lookups found once and its
+///
+/// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
 /// players grouped by club once, not scanned again for every club (the dormant tier asks for every
 /// club playing that day). A club named twice is rated once, and no club at all costs nothing: a
 /// save load asks with an empty list when nothing is stranded.
@@ -64,7 +70,7 @@ pub(crate) fn club_strengths<'a>(
         .collect()
 }
 
-/// [`club_strength`] of club `club_id`, whose players are `squad` (in the order of
+/// [`club_strengths`] of club `club_id`, whose players are `squad` (in the order of
 /// `game.players`, as `match_day_eligibility` finds them).
 fn squad_strength(
     game: &Game,
@@ -85,25 +91,16 @@ pub(crate) fn strength_in(strengths: &HashMap<String, f64>, club_id: &str) -> f6
 /// The mean rating of `eleven`, entry `i` in slot `i` of `slots` (the club's own, a moved slot as
 /// the manager moved it); neutral for an empty one.
 fn eleven_strength(slots: &[Position], eleven: &[&Player]) -> f64 {
-    if eleven.is_empty() {
-        return NEUTRAL_STRENGTH;
-    }
-    let total: f64 = eleven
-        .iter()
-        .enumerate()
-        .map(|(index, player)| {
-            let slot = slots
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| player.natural_position.clone());
-            crate::player_rating::effective_rating_for_assignment(player, &slot)
-        })
-        .sum();
-    total / eleven.len() as f64
+    crate::club_rating::mean_slot_rating(
+        slots,
+        eleven,
+        crate::player_rating::effective_rating_for_assignment,
+    )
+    .unwrap_or(NEUTRAL_STRENGTH)
 }
 
 /// Average OVR of the best eleven among club `club_id`'s eligible players; neutral when it has
-/// none. Only the catch-up of a world still being built reads it ([`club_strength`] says why).
+/// none. Only the catch-up of a world still being built reads it ([`club_strengths`] says why).
 fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
     let club = crate::match_day_eligibility::club_players(players, club_id);
     let mut ovrs: Vec<u8> = crate::match_day_eligibility::eligible_among(&club)
@@ -124,7 +121,7 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 /// result applied to the fixture, the table and any bracket. How the dormant
 /// tier plays every fixture, and how an active one is settled when a side
 /// cannot be fielded at all.
-/// Each club's strength is read from `strength_of` (by [`club_strength`], found once for
+/// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
 /// every fixture the caller settles).
 pub(crate) fn resolve_fixture_with_strengths(
     competition: &mut League,
@@ -208,7 +205,7 @@ fn apply_simulated_result(
 /// Returns how many fixtures it resolved in all.
 ///
 /// This form is for a world still being built, with no game to pick a side in: each club is rated
-/// on its best eleven ([`club_strength`] says why). A career's catch-up uses
+/// on its best eleven ([`club_strengths`] says why). A career's catch-up uses
 /// [`simulate_past_fixtures_with`] and the clubs' [`club_strengths`].
 pub fn simulate_past_fixtures(
     competition: &mut League,
@@ -1373,65 +1370,25 @@ mod tests {
 #[cfg(test)]
 mod club_strength_tests {
     use super::{best_eleven_strength, club_strength, eleven_strength};
-    use crate::clock::GameClock;
     use crate::game::Game;
     use crate::player_rating::formation_slots;
-    use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
-    use domain::manager::Manager;
     use domain::player::{Player, Position};
     use domain::team::Team;
 
     fn club(id: &str) -> Team {
-        let mut team = Team::new(
-            id.into(),
-            id.into(),
-            id.into(),
-            "ENG".into(),
-            "Town".into(),
-            "Ground".into(),
-            10_000,
-        );
-        team.formation = "4-4-2".into();
-        team
+        crate::test_support::club_in_442(id)
     }
 
     fn player(id: &str, club_id: &str, position: Position, rating: u8) -> Player {
-        let mut player = Player::new(
-            id.into(),
-            id.into(),
-            id.into(),
-            "1995-01-01".into(),
-            "ENG".into(),
-            position,
-            uniform_attributes(rating),
-        );
-        player.team_id = Some(club_id.into());
-        player.ovr = rating;
-        player
+        crate::test_support::rated_player(id, club_id, position, rating)
     }
 
-    /// Eleven naturals for the 4-4-2's slots at `club_id`, rated `rating`, named `{prefix}0..10`.
     fn eleven(prefix: &str, club_id: &str, rating: u8) -> Vec<Player> {
-        formation_slots("4-4-2")
-            .into_iter()
-            .enumerate()
-            .map(|(index, slot)| player(&format!("{prefix}{index}"), club_id, slot, rating))
-            .collect()
+        crate::test_support::natural_eleven(prefix, club_id, rating)
     }
 
-    /// A game whose user manages club "user"; club "ai" is managed by nobody the user is.
     fn game(teams: Vec<Team>, players: Vec<Player>) -> Game {
-        let mut manager = Manager::new(
-            "mgr".into(),
-            "A".into(),
-            "B".into(),
-            "1980-01-01".into(),
-            "ENG".into(),
-        );
-        manager.hire("user".into());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap());
-        Game::new(clock, manager, teams, players, vec![], vec![])
+        crate::test_support::game_with_user_at_user(teams, players)
     }
 
     /// What kick-off would field for `club_id`, rated in its slots.

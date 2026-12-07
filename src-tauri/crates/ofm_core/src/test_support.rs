@@ -35,3 +35,75 @@ pub(crate) fn uniform_attributes(value: u8) -> PlayerAttributes {
         aerial: value,
     }
 }
+
+/// A club with id, name and short name `id`, lining up in a 4-4-2.
+pub(crate) fn club_in_442(id: &str) -> domain::team::Team {
+    let mut team = domain::team::Team::new(
+        id.into(),
+        id.into(),
+        id.into(),
+        "ENG".into(),
+        "Town".into(),
+        "Ground".into(),
+        10_000,
+    );
+    team.formation = "4-4-2".into();
+    team
+}
+
+/// A senior player at `club_id`, a natural `position`, with every attribute and his OVR at `rating`.
+pub(crate) fn rated_player(
+    id: &str,
+    club_id: &str,
+    position: domain::player::Position,
+    rating: u8,
+) -> domain::player::Player {
+    let mut player = domain::player::Player::new(
+        id.into(),
+        id.into(),
+        id.into(),
+        "1995-01-01".into(),
+        "ENG".into(),
+        position,
+        uniform_attributes(rating),
+    );
+    player.team_id = Some(club_id.into());
+    player.ovr = rating;
+    player
+}
+
+/// Eleven naturals for the 4-4-2's slots at `club_id`, rated `rating`, named `{prefix}0..10`.
+pub(crate) fn natural_eleven(
+    prefix: &str,
+    club_id: &str,
+    rating: u8,
+) -> Vec<domain::player::Player> {
+    crate::player_rating::formation_slots("4-4-2")
+        .into_iter()
+        .enumerate()
+        .map(|(index, slot)| rated_player(&format!("{prefix}{index}"), club_id, slot, rating))
+        .collect()
+}
+
+/// A game on 1 Sep 2026 whose user manages club "user"; every other club is the AI's.
+pub(crate) fn game_with_user_at_user(
+    teams: Vec<domain::team::Team>,
+    players: Vec<domain::player::Player>,
+) -> crate::game::Game {
+    use chrono::TimeZone;
+    let mut manager = domain::manager::Manager::new(
+        "mgr".into(),
+        "A".into(),
+        "B".into(),
+        "1980-01-01".into(),
+        "ENG".into(),
+    );
+    manager.hire("user".into());
+    let clock = crate::clock::GameClock::new(
+        chrono::Utc
+            .with_ymd_and_hms(2026, 9, 1, 12, 0, 0)
+            .single()
+            .unwrap_or_default(),
+    );
+    crate::game::Game::new(clock, manager, teams, players, vec![], vec![])
+}

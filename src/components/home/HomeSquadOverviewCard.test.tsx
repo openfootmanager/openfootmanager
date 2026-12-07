@@ -12,7 +12,7 @@ vi.mock("react-i18next", () => ({
       if (key === "dashboard.training") return "Training";
       if (key === "home.squadOverview") return "Squad Overview";
       if (key === "home.avgCondition") return "Avg Condition";
-      if (key === "home.avgOvr") return "Avg OVR";
+      if (key === "clubRating.label") return "Club OVR";
       if (key === "home.exhaustedPlayers") return `${params?.count} exhausted players`;
       if (key === "home.scheduleLabel") return "Schedule";
       if (key === "common.trainingFocuses.Physical") return "Physical";
@@ -27,7 +27,7 @@ describe("HomeSquadOverviewCard", () => {
       <HomeSquadOverviewCard
         avgCondition={78}
         avgConditionTone="good"
-        avgOvr={64}
+        clubOvr={64}
         exhaustedCount={2}
         scheduleIcon={<Scale className="w-3.5 h-3.5" />}
         scheduleColorClass="text-primary-500"
@@ -38,6 +38,7 @@ describe("HomeSquadOverviewCard", () => {
 
     expect(screen.getByText("Squad Overview")).toBeInTheDocument();
     expect(screen.getByText("78%")).toBeInTheDocument();
+    expect(screen.getByText("Club OVR")).toBeInTheDocument();
     expect(screen.getByText("64")).toBeInTheDocument();
     expect(screen.getByText("2 exhausted players")).toBeInTheDocument();
     expect(screen.getByText("Balanced")).toBeInTheDocument();
@@ -54,7 +55,7 @@ describe("HomeSquadOverviewCard", () => {
       <HomeSquadOverviewCard
         avgCondition={null}
         avgConditionTone={null}
-        avgOvr={64}
+        clubOvr={64}
         exhaustedCount={0}
         scheduleIcon={<Scale className="w-3.5 h-3.5" />}
         scheduleColorClass="text-primary-500"
@@ -91,6 +92,29 @@ describe("HomeSquadOverviewCard", () => {
   });
 
   /** Given no tone for the average yet, then the bar stays neutral rather than judge the number. */
+  /**
+   * Given a club the backend leaves unrated (it cannot field eleven) or has not answered for
+   * When the card renders
+   * Then its Club OVR reads "–", the dash every hidden rating uses, never 0
+   */
+  it("writes an unrated club's Club OVR as a dash", () => {
+    render(
+      <HomeSquadOverviewCard
+        avgCondition={78}
+        avgConditionTone="good"
+        clubOvr={null}
+        exhaustedCount={0}
+        scheduleIcon={<Scale className="w-3.5 h-3.5" />}
+        scheduleColorClass="text-primary-500"
+        scheduleLabel="Balanced"
+        focus="Physical"
+      />,
+    );
+
+    expect(screen.getByText("–")).toBeInTheDocument();
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
   it("leaves the average condition bar neutral without the backend's tone", () => {
     renderWithAverage(90, null);
     const fill = screen.getByRole("progressbar", { name: "Avg Condition" }).firstElementChild;
@@ -104,7 +128,7 @@ function renderWithAverage(avgCondition: number | null, avgConditionTone: RatedT
     <HomeSquadOverviewCard
       avgCondition={avgCondition}
       avgConditionTone={avgConditionTone}
-      avgOvr={64}
+      clubOvr={64}
       exhaustedCount={0}
       scheduleIcon={<Scale className="w-3.5 h-3.5" />}
       scheduleColorClass="text-primary-500"

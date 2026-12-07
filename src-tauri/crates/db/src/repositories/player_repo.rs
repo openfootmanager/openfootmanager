@@ -1262,6 +1262,45 @@ mod tests {
         assert_eq!(stored.season_stints.closed[0].team_id, "team-a");
     }
 
+    /// Given a player who left a club after 900 minutes with 8 matches rated at an average of 6.5
+    /// When he is saved to SQLite and read back by a fresh load of the table
+    /// Then the closed stint and the totals he arrived with keep their minutes and ratings: the
+    ///      rollover builds each club's snapshot from them
+    #[test]
+    fn a_stint_keeps_its_minutes_and_ratings_through_sqlite() {
+        let db = test_db();
+        let mut player = sample_player("p-stint-minutes", Some("team-b"));
+        player.stats.appearances = 10;
+        player.stats.minutes_played = 900;
+        player.stats.rated_appearances = 8;
+        player.stats.avg_rating = 6.5;
+        player
+            .record_movement(PlayerMovementEntry {
+                from_team_id: Some("team-a".to_string()),
+                from_team_name: Some("Alpha FC".to_string()),
+                to_team_id: Some("team-b".to_string()),
+                to_team_name: Some("Beta FC".to_string()),
+                ..PlayerMovementEntry::new("2026-01-12", PlayerMovementKind::PermanentTransfer)
+            })
+            .unwrap();
+
+        upsert_player(db.conn(), &player).unwrap();
+        let loaded = load_all_players(db.conn()).unwrap();
+        let stored = loaded.iter().find(|stored| stored.id == player.id).unwrap();
+
+        let closed = &stored.season_stints.closed[0].tally;
+        assert_eq!(
+            (
+                closed.minutes,
+                closed.rated_appearances,
+                closed.rating_milli
+            ),
+            (Some(900), 8, 52_000)
+        );
+        assert_eq!(stored.season_stints.stats_at_arrival.minutes, Some(900));
+        assert_eq!(stored.season_stints, player.season_stints);
+    }
+
     /// Given a player already saved, who then moves and is saved again under the same id
     /// When he is read back, and then saved once more with his stints cleared (a new season)
     /// Then the update path writes the stints each time: first the closed stint, then none.
@@ -1362,6 +1401,10 @@ mod tests {
             from: Some("2025-09-01".to_string()),
             until: Some("2026-01-05".to_string()),
             season_began_on: Some("2025-07-01".to_string()),
+            ovr: Some(71),
+            potential: Some(84),
+            minutes: Some(1620),
+            average_rating: Some(7.25),
         });
 
         upsert_player(db.conn(), &player).unwrap();
@@ -1369,6 +1412,16 @@ mod tests {
         let stored = loaded.iter().find(|stored| stored.id == player.id).unwrap();
 
         assert_eq!(stored.career, player.career);
+        // The snapshot of a season, each figure not its default, comes back as saved.
+        assert_eq!(
+            (
+                stored.career[0].ovr,
+                stored.career[0].potential,
+                stored.career[0].minutes,
+                stored.career[0].average_rating
+            ),
+            (Some(71), Some(84), Some(1620), Some(7.25))
+        );
         assert_eq!(stored.career[0].from.as_deref(), Some("2025-09-01"));
         assert_eq!(stored.career[0].until.as_deref(), Some("2026-01-05"));
         assert_eq!(

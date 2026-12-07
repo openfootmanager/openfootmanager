@@ -67,6 +67,36 @@ fn the_season_previews_favourite_is_the_strongest_club_in_the_division() {
     }
 }
 
+/// Given the first division as the next season has it: Test FC with a healthy squad rated 70, and
+///       Third FC whose first-choice squad, rated 90, is all injured for two months, with eleven
+///       healthy reserves rated 40
+/// When the season rolls over
+/// Then Third FC is the preview's favourite: a season is expected from the whole squad at full
+///      strength (Club OVR), not from the reserves who happen to be fit on the day
+#[test]
+fn the_season_previews_favourite_counts_injured_players_at_full_strength() {
+    let mut game = make_two_division_game("team1");
+    field_a_squad(&mut game, "team1", 70);
+    field_a_squad(&mut game, "team3", 90);
+    for player in game
+        .players
+        .iter_mut()
+        .filter(|player| player.id.starts_with("team3-xi-"))
+    {
+        player.injury = Some(domain::player::Injury {
+            name: "Knee".into(),
+            days_remaining: 60,
+        });
+        player.id = player.id.replace("-xi-", "-star-");
+    }
+    field_a_squad(&mut game, "team3", 40);
+
+    process_end_of_season(&mut game);
+
+    let (_, _, favourite, _) = season_preview(&game);
+    assert_eq!(favourite, "Third FC");
+}
+
 /// The season preview article the rollover published, with every param it carries.
 fn season_preview_params(game: &Game) -> std::collections::HashMap<String, String> {
     game.news

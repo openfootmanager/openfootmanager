@@ -247,7 +247,6 @@
     "objectivesMet": "{{done}}/{{total}} objetivos cumplidos — Satisfacción de la directiva: {{pct}}%",
     "squadOverview": "Resumen de Plantilla",
     "avgCondition": "Condición Media",
-    "avgOvr": "Media OVR",
     "exhaustedPlayers": "{{count}} jugador(es) agotado(s)",
     "recentResults": "Resultados Recientes",
     "noMatches": "No se han jugado partidos todavía.",
@@ -354,9 +353,7 @@
       "founded": "fundado en {{year}}"
     },
     "reputation": "Reputación",
-    "squad": "Plantilla",
     "finances": "Finanzas",
-    "avgOvr": "Media OVR",
     "seats": "{{name}} — {{capacity}} asientos",
     "repWorldClass": "Clase Mundial",
     "repStrong": "Fuerte",
@@ -698,7 +695,6 @@
     "reputation": "Reputación",
     "squad": "Plantilla",
     "finances": "Finanzas",
-    "avgOvr": "Media OVR",
     "worldClass": "Clase Mundial",
     "strong": "Fuerte",
     "average": "Medio",
@@ -1623,7 +1619,6 @@
     "otherClubs": "Otros clubes",
     "yourTeam": "Tu Equipo",
     "squad": "Plantilla",
-    "avgOvr": "Media OVR",
     "manager": "Entrenador",
     "rep": "Rep.",
     "est": "Fund."
@@ -3936,6 +3931,10 @@
       "savedDataSetAside": {
         "subject": "Se apartaron algunos datos guardados",
         "body": "Una parte de esta partida guardada no se pudo leer al cargarla. Se ha apartado en lugar de perderse, y su carrera continúa. Si echa algo en falta, un informe de error ({{settings}} → {{reportBug}}, con la partida adjunta) nos permitirá revisarlo."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} se retirará al final de la próxima temporada",
+        "body": "{{name}} ({{role}}) se retirará al final de la próxima temporada. Conviene buscar un reemplazo con tiempo."
       }
     },
     "news": {
@@ -4795,5 +4794,8 @@
     "settingsTitle": "Copiar carreras desde la versión estable",
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
     "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
+  },
+  "clubRating": {
+    "label": "OVR del club"
   }
 }

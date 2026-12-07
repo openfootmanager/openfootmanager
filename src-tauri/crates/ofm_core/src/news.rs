@@ -293,20 +293,21 @@ pub struct PreviewDivision<'a> {
     pub phase: Option<&'a str>,
 }
 
-/// A club in the race a preview describes, with its strength under the game's one rule
-/// (`catchup::club_strength`: the side it would field).
+/// A club in the race a preview describes, with its Club OVR at full strength (`club_rating`);
+/// `None` for a club that cannot field eleven, which is listed but never favourite over a rated club.
 pub struct PreviewClub {
     pub name: String,
-    pub strength: f64,
+    pub strength: Option<f64>,
 }
 
 /// The strongest club is the favourite; clubs level on strength go to the name that sorts first, so
 /// the pick does not depend on the order the clubs arrive in. The dark horse is drawn from the clubs
 /// named differently.
 fn preview_contenders<'a>(clubs: &'a [PreviewClub], rng: &mut impl Rng) -> (&'a str, &'a str) {
+    let rating = |club: &PreviewClub| club.strength.unwrap_or(f64::NEG_INFINITY);
     let Some(favourite) = clubs.iter().max_by(|left, right| {
-        left.strength
-            .total_cmp(&right.strength)
+        rating(left)
+            .total_cmp(&rating(right))
             .then_with(|| right.name.cmp(&left.name))
     }) else {
         return ("", "");
@@ -1091,8 +1092,31 @@ mod tests {
     fn club(name: &str, strength: f64) -> PreviewClub {
         PreviewClub {
             name: name.to_string(),
-            strength,
+            strength: Some(strength),
         }
+    }
+
+    /// Given a division with an unrated club (it cannot field eleven) whose name sorts first, and a
+    ///      rated club rated as low as a club can be
+    /// When the preview is written
+    /// Then the unrated club is listed but the rated club is the favourite
+    #[test]
+    fn an_unrated_club_is_listed_but_never_favourite_over_a_rated_one() {
+        let clubs = vec![
+            PreviewClub {
+                name: "Aardvark FC".to_string(),
+                strength: None,
+            },
+            club("Zebra FC", 0.0),
+        ];
+
+        let article = season_preview_article(&division(), &clubs, "2025-08-01");
+
+        assert_eq!(article.i18n_params.get("teamCount"), Some(&"2".to_string()));
+        assert_eq!(
+            article.i18n_params.get("favourite"),
+            Some(&"Zebra FC".to_string())
+        );
     }
 
     /// Given a division of three clubs
