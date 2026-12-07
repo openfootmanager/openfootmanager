@@ -17,9 +17,9 @@
 // same race that once gave one tag two drafts. Built once, from the signatures the legs uploaded,
 // it is complete or the release is not published.
 
-import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { api, ghCli, isNotFound, output, required } from "./gh.mjs";
 
 /** The fixed release a nightly build reads its updates from (the nightly overlay's endpoint). */
 export const FEED_TAG = "nightly-feed";
@@ -270,8 +270,7 @@ export function updaterFeed({
 
 // ---- GitHub, through gh ------------------------------------------------------------------------
 
-const isNotFound = (error) => /HTTP 404/.test(`${error.stderr ?? ""}${error.message ?? ""}`);
-
+// Throws on a 404, unlike nightly-releases.mjs's: every id given here is one this run made.
 function releaseById(gh, repo, id) {
   return JSON.parse(gh(["api", `repos/${repo}/releases/${id}`]));
 }
@@ -365,28 +364,16 @@ export function publishFeed(gh, { repo, channel, id, version, notes, pubkey, now
 function feedRelease(gh, repo, sha) {
   const existing = releaseByTag(gh, repo, FEED_TAG);
   if (existing) return existing;
-  return JSON.parse(
-    gh([
-      "api",
-      "--method",
-      "POST",
-      `repos/${repo}/releases`,
-      "-f",
-      `tag_name=${FEED_TAG}`,
-      "-f",
-      `target_commitish=${sha}`,
-      "-f",
-      "name=Nightly update feed",
-      "-f",
-      "body=The feed installed nightly builds read to find their update. Each published nightly replaces latest.json here; the installers stay on the nightly's own release.",
-      "-F",
-      "draft=false",
-      "-F",
-      "prerelease=true",
-      "-f",
-      "make_latest=false",
-    ]),
-  );
+  return api(gh, "POST", `repos/${repo}/releases`, {
+    tag_name: FEED_TAG,
+    target_commitish: sha,
+    name: "Nightly update feed",
+    body: "The feed installed nightly builds read to find their update. Each published nightly replaces latest.json here; the installers stay on the nightly's own release.",
+    draft: false,
+    prerelease: true,
+    // A string in the API's schema ("true", "false" or "legacy"), not a boolean.
+    make_latest: "false",
+  });
 }
 
 /** Copy a published nightly's latest.json to the nightly feed, only ever forward. */
@@ -414,25 +401,6 @@ export function promoteNightlyFeed(gh, { repo, id, sha }) {
 }
 
 // ---- Command line ------------------------------------------------------------------------------
-
-function ghCli(args, input) {
-  return execFileSync("gh", args, {
-    encoding: "utf8",
-    input,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-}
-
-function output(name, value) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-  console.log(`${name}=${value}`);
-}
-
-function required(name) {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-}
 
 const committedConfig = () => JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
 const committedPubkey = () => committedConfig().plugins?.updater?.pubkey ?? "";
