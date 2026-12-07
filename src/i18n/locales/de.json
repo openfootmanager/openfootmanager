@@ -2153,7 +2153,11 @@
     "reportOutcomeUnknown": "Ausgang unbekannt: Der Bericht ist möglicherweise angekommen. Erneutes Senden könnte ihn doppelt zustellen.",
     "reportIncludedSave": "Mit Spielstand",
     "onlineFeatures": "Online-Funktionen",
-    "onlineFeaturesDesc": "Erlaube dem Spiel, sich mit dem Internet zu verbinden, um Fehlerberichte an den Openfoot Manager Hub zu senden. Solange das aus ist, baut das Spiel überhaupt keine Verbindung auf. Links, die du öffnest, gehen weiterhin an deinen Browser."
+    "onlineFeaturesDesc": "Erlaube dem Spiel, sich mit dem Internet zu verbinden, um Fehlerberichte an den Openfoot Manager Hub zu senden. Solange das aus ist, baut das Spiel überhaupt keine Verbindung auf. Links, die du öffnest, gehen weiterhin an deinen Browser.",
+    "autoUpdateCheck": "Nach Updates suchen",
+    "autoUpdateCheckDesc": "Einmal pro Start beim Öffnen des Hauptmenüs nach einer neueren Version des Spiels suchen. Benötigt Online-Funktionen.",
+    "autoUpdateInstall": "Updates automatisch installieren",
+    "autoUpdateInstallDesc": "Ein gefundenes Update sofort installieren, ohne vorher zu fragen. Das Spiel startet danach neu. Benötigt Online-Funktionen und die Update-Suche. Eine deb- oder rpm-Installation bekommt stattdessen die Download-Seite."
   },
   "preMatch": {
     "formationFit": "Formationsanpassung",
@@ -3307,6 +3311,14 @@
       "startingXiWrongSize": "Die Startelf muss genau elf Spieler haben, oder alle spielberechtigten Spieler, wenn der Verein weniger hat.",
       "online": {
         "off": "Online-Funktionen sind ausgeschaltet. Schalte sie in den Einstellungen ein, um das zu nutzen."
+      },
+      "update": {
+        "careerOpen": "Updates werden nur im Hauptmenü installiert. Verlasse zuerst deine Karriere.",
+        "notSelfUpdating": "Diese Kopie des Spiels kann sich nicht selbst aktualisieren. Lade stattdessen die neue Version herunter.",
+        "checkFailed": "Die Suche nach Updates ist fehlgeschlagen. Versuche es später erneut.",
+        "noOffer": "Dieses Update wird nicht mehr angeboten. Starte das Spiel neu, um erneut zu suchen.",
+        "installFailed": "Das Update konnte nicht heruntergeladen oder installiert werden. Versuche es später erneut.",
+        "restartHeld": "Das Update ist installiert, aber eine Karriere wurde geöffnet, bevor das Spiel neu starten konnte. Die neue Version startet, wenn du das Spiel das nächste Mal öffnest."
       }
     },
     "sender": {
@@ -4800,5 +4812,20 @@
   },
   "clubRating": {
     "label": "Vereins-OVR"
+  },
+  "updatePrompt": {
+    "title": "Update verfügbar",
+    "available": "Version {{version}} ist verfügbar. Du hast {{current}}.",
+    "notesHeading": "Neuerungen",
+    "noNotes": "Zu diesem Update gibt es keine Versionshinweise.",
+    "install": "Installieren und neu starten",
+    "later": "Später",
+    "installingTitle": "Update wird installiert",
+    "installing": "Das Update wird heruntergeladen und installiert. Danach startet das Spiel neu.",
+    "failedTitle": "Update fehlgeschlagen",
+    "packageInstall": "Diese Kopie wurde aus einem deb- oder rpm-Paket installiert und kann sich daher nicht selbst aktualisieren. Lade die neue Version auf der Download-Seite herunter.",
+    "openDownloadPage": "Download-Seite öffnen",
+    "openFailed": "Dein Browser konnte nicht geöffnet werden. Die Download-Seite findest du unter {{url}}",
+    "installedTitle": "Update installiert"
   }
 }
