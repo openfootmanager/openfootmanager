@@ -78,7 +78,7 @@ fn http(timeout: Duration) -> Result<Http, CallError> {
         // An Err means another thread installed a provider first, which serves just as well.
         rustls::crypto::ring::default_provider()
             .install_default()
-            .unwrap_or_else(|_already_installed| ());
+            .unwrap_or(());
     }
     Http::builder()
         .timeout(timeout)
