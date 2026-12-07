@@ -1,4 +1,4 @@
-import type { PlayerData, StaffData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
 
 /** Why a contract cannot be ended now, when it cannot. */
 export type TerminationBlock = "no_contract" | "on_loan";
@@ -8,7 +8,7 @@ export type TerminationBlock = "no_contract" | "on_loan";
  * refusals (`playerHasNoActiveContract`, `playerOnActiveLoan`), so the sheet and the actions menu
  * say so before a click instead of after it. The missing contract is named first.
  */
-export function terminationBlockedBy(player: PlayerData): TerminationBlock | null {
+export function terminationBlockedBy(player: GamePlayerData): TerminationBlock | null {
   if (!player.contract_end) return "no_contract";
   if (player.active_loan) return "on_loan";
   return null;
@@ -16,7 +16,7 @@ export function terminationBlockedBy(player: PlayerData): TerminationBlock | nul
 
 /** What the club-wide previews read from the game. */
 export interface ClubStateInputs {
-  players: PlayerData[];
+  players: GamePlayerData[];
   staff: StaffData[];
   teams: Pick<TeamData, "id" | "wage_budget" | "formation" | "finance">[];
 }

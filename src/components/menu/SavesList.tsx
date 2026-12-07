@@ -1,17 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
-import { resolveBackendText } from "../../utils/backendI18n";
+import { saveDisplayName } from "../../utils/backendI18n";
 import { Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
-
-/**
- * A save created by the game stores its name as a translation key plus the
- * manager's name; one the player renamed is plain text and resolves to itself,
- * as does every save written before the key existed.
- */
-function saveDisplayName(name: string): string {
-  return resolveBackendText(name, name);
-}
 
 interface SaveEntry {
   id: string;

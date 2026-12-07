@@ -159,7 +159,8 @@
       "matchTodayStartingXi": "Bugün maç var, ilk 11'inizi ayarlayın",
       "financeCrisis": "Finansal durum kritik — bakiye {{balance}}, kalan süre {{weeks}} hafta",
       "financeRunway": "Nakit yeterliliği {{count}} haftaya düştü",
-      "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde"
+      "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde",
+      "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin"
     },
     "unemployedBanner": "Şu anda kulüpsüzsünüz. Gelen kutunuza iş teklifleri gelebilir.",
     "digestAdvancing": "İlerliyor...",
@@ -237,7 +238,6 @@
     "noLeague": "Henüz lig verisi yok.",
     "squadOverview": "Kadro Özeti",
     "avgCondition": "Ort. Kondisyon",
-    "avgOvr": "Ort. OVR",
     "exhaustedPlayers": "{{count}} oyuncu bitkin",
     "recentResults": "Son Sonuçlar",
     "noMatches": "Henüz maç oynanmadı.",
@@ -354,9 +354,7 @@
       "founded": "{{year}} yılında kuruldu"
     },
     "reputation": "İtibar",
-    "squad": "Kadro",
     "finances": "Finans",
-    "avgOvr": "Ort. OVR",
     "seats": "{{name}} - {{capacity}} koltuk",
     "repWorldClass": "Dünya Klasiği",
     "repStrong": "Güçlü",
@@ -698,7 +696,6 @@
     "reputation": "İtibar",
     "squad": "Kadro",
     "finances": "Finans",
-    "avgOvr": "Ort. OVR",
     "worldClass": "Dünya klası",
     "strong": "Güçlü",
     "average": "Orta",
@@ -1623,7 +1620,6 @@
     "otherClubs": "Diğer kulüpler",
     "yourTeam": "Takımın",
     "squad": "Kadro",
-    "avgOvr": "Ort. OVR",
     "manager": "Menajer",
     "rep": "İtb",
     "est": "Kur."
@@ -2244,6 +2240,7 @@
   },
   "match": {
     "live": "Canlı",
+    "backToLive": "Canlıya dön",
     "paused": "Duraklatıldı",
     "events": "Olaylar",
     "stats": "İstatistikler",
@@ -3217,6 +3214,8 @@
         "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
         "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
+        "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
+        "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
         "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
         "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },
@@ -3939,6 +3938,10 @@
       "savedDataSetAside": {
         "subject": "Bazı kayıtlı veriler bir kenara ayrıldı",
         "body": "Bu kaydın bir kısmı yüklenirken okunamadı. Kaybolmak yerine bir kenara ayrıldı ve kariyeriniz devam ediyor. Eksik bir şey görürseniz, kaydın eklendiği bir hata raporu ({{settings}} → {{reportBug}}) incelememizi sağlar."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} gelecek sezon sonunda emekli olacak",
+        "body": "{{name}} ({{role}}) gelecek sezon sonunda emekli olacak. Önceden bir yedek aramakta fayda var."
       }
     },
     "news": {
@@ -4798,5 +4801,8 @@
     "settingsTitle": "Kararlı sürümden kariyer kopyala",
     "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
     "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
+  },
+  "clubRating": {
+    "label": "Kulüp OVR"
   }
 }

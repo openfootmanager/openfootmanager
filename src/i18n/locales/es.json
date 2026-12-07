@@ -159,7 +159,8 @@
       "matchTodayStartingXi": "¡Hay partido hoy! Ajusta tu once inicial",
       "financeCrisis": "Finanzas críticas — saldo {{balance}}, margen {{weeks}} semana(s)",
       "financeRunway": "Margen de caja reducido a {{count}} semana(s)",
-      "wagePressure": "Masa salarial al {{percent}}% del presupuesto"
+      "wagePressure": "Masa salarial al {{percent}}% del presupuesto",
+      "lineupUnavailable": "No se pudo comprobar la alineación — inténtalo de nuevo en un momento"
     },
     "unemployedBanner": "Actualmente no tiene club. Las ofertas de trabajo pueden llegar a su bandeja de entrada.",
     "digestAdvancing": "Avanzando...",
@@ -247,7 +248,6 @@
     "objectivesMet": "{{done}}/{{total}} objetivos cumplidos — Satisfacción de la directiva: {{pct}}%",
     "squadOverview": "Resumen de Plantilla",
     "avgCondition": "Condición Media",
-    "avgOvr": "Media OVR",
     "exhaustedPlayers": "{{count}} jugador(es) agotado(s)",
     "recentResults": "Resultados Recientes",
     "noMatches": "No se han jugado partidos todavía.",
@@ -354,9 +354,7 @@
       "founded": "fundado en {{year}}"
     },
     "reputation": "Reputación",
-    "squad": "Plantilla",
     "finances": "Finanzas",
-    "avgOvr": "Media OVR",
     "seats": "{{name}} — {{capacity}} asientos",
     "repWorldClass": "Clase Mundial",
     "repStrong": "Fuerte",
@@ -698,7 +696,6 @@
     "reputation": "Reputación",
     "squad": "Plantilla",
     "finances": "Finanzas",
-    "avgOvr": "Media OVR",
     "worldClass": "Clase Mundial",
     "strong": "Fuerte",
     "average": "Medio",
@@ -1623,7 +1620,6 @@
     "otherClubs": "Otros clubes",
     "yourTeam": "Tu Equipo",
     "squad": "Plantilla",
-    "avgOvr": "Media OVR",
     "manager": "Entrenador",
     "rep": "Rep.",
     "est": "Fund."
@@ -2244,6 +2240,7 @@
   },
   "match": {
     "live": "En Vivo",
+    "backToLive": "Volver al directo",
     "paused": "Pausado",
     "events": "Eventos",
     "stats": "Estadísticas",
@@ -3174,6 +3171,8 @@
         "sourceInUse": "La versión estable estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
         "copyFailed": "No se pudo copiar esta carrera a la carpeta de la versión nightly.",
         "unreadable": "Este archivo no es una partida que el juego pueda leer.",
+        "developmentBuild": "La estructura de esta partida no coincide con ninguna versión que esta conozca, así que puede venir de una versión de desarrollo o estar dañada. No se puede copiar con seguridad, así que se ha quedado donde está.",
+        "legacyFormat": "Esta partida usa un formato antiguo de prelanzamiento que esta versión no puede leer, así que no se puede copiar. Se ha quedado donde está.",
         "busy": "Otra ventana de la versión nightly ya está copiando estas carreras. Deja que termine allí.",
         "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
@@ -3939,6 +3938,10 @@
       "savedDataSetAside": {
         "subject": "Se apartaron algunos datos guardados",
         "body": "Una parte de esta partida guardada no se pudo leer al cargarla. Se ha apartado en lugar de perderse, y su carrera continúa. Si echa algo en falta, un informe de error ({{settings}} → {{reportBug}}, con la partida adjunta) nos permitirá revisarlo."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} se retirará al final de la próxima temporada",
+        "body": "{{name}} ({{role}}) se retirará al final de la próxima temporada. Conviene buscar un reemplazo con tiempo."
       }
     },
     "news": {
@@ -4798,5 +4801,8 @@
     "settingsTitle": "Copiar carreras desde la versión estable",
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
     "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
+  },
+  "clubRating": {
+    "label": "OVR del club"
   }
 }

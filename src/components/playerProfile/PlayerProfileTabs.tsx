@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import type { PlayerRole } from "../../store/types";
 import { usePlayerCareer } from "../../hooks/usePlayerCareer";
 import { TabPanel, Tabs } from "../ui";
@@ -32,7 +32,7 @@ export type ProfileTab = (typeof PROFILE_TABS)[number];
 interface PlayerProfileTabsProps {
   tab: ProfileTab;
   onTabChange: (tab: ProfileTab) => void;
-  player: PlayerData;
+  player: GamePlayerData;
   /** The game's date, for the years left on his contract. */
   currentDate: string;
   /** The own club's player in a screen that can edit (the role select is his alone). */

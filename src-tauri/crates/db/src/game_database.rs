@@ -56,6 +56,41 @@ fn verify_layout_matches_version(
     }
 }
 
+/// Open the save at `path` without migrating it, and refuse it when this build cannot migrate it
+/// safely: written by a newer build, or holding tables that contradict its version. Returns the
+/// connection and the save's version.
+fn open_unmigrated_save(path: &Path) -> Result<(Connection, i64), SaveLoadError> {
+    let conn = Connection::open(path).map_err(|e| {
+        error!("[game_db] failed to open save at {:?}: {}", path, e);
+        SaveLoadError::Corrupted
+    })?;
+
+    // A save from a newer build carries a higher schema version than we can
+    // apply; detect it before migrating so the failure is explainable rather
+    // than a generic migration error.
+    let save_version: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap_or(0);
+    if save_version > MIGRATION_COUNT as i64 {
+        return Err(SaveLoadError::IncompatibleVersion {
+            save_version,
+            supported: MIGRATION_COUNT as i64,
+        });
+    }
+
+    // `user_version` alone decides which migrations run, so a file whose tables
+    // contradict it would be "migrated" into something half-built. Refuse it
+    // before touching a byte.
+    verify_layout_matches_version(&conn, save_version as usize, path)?;
+    Ok((conn, save_version))
+}
+
+/// The checks [`GameDatabase::open_save`] makes before it migrates, alone: whether this build can
+/// migrate the save at `path`. Nothing is written to the file.
+pub(crate) fn check_save_before_migrating(path: &Path) -> Result<(), SaveLoadError> {
+    open_unmigrated_save(path).map(|_| ())
+}
+
 /// Represents an open per-save game database with migrations applied.
 pub struct GameDatabase {
     conn: Connection,
@@ -96,28 +131,7 @@ impl GameDatabase {
     /// by the save-loading path; other callers use [`GameDatabase::open`].
     pub fn open_save(path: &Path) -> Result<Self, SaveLoadError> {
         debug!("[game_db] opening save at {:?}", path);
-        let mut conn = Connection::open(path).map_err(|e| {
-            error!("[game_db] failed to open save at {:?}: {}", path, e);
-            SaveLoadError::Corrupted
-        })?;
-
-        // A save from a newer build carries a higher schema version than we can
-        // apply; detect it before migrating so the failure is explainable rather
-        // than a generic migration error.
-        let save_version: i64 = conn
-            .pragma_query_value(None, "user_version", |row| row.get(0))
-            .unwrap_or(0);
-        if save_version > MIGRATION_COUNT as i64 {
-            return Err(SaveLoadError::IncompatibleVersion {
-                save_version,
-                supported: MIGRATION_COUNT as i64,
-            });
-        }
-
-        // `user_version` alone decides which migrations run, so a file whose tables
-        // contradict it would be "migrated" into something half-built. Refuse it
-        // before touching a byte.
-        verify_layout_matches_version(&conn, save_version as usize, path)?;
+        let (mut conn, save_version) = open_unmigrated_save(path)?;
 
         mark_missing_weak_foot(&conn, save_version).map_err(|_| SaveLoadError::Corrupted)?;
 

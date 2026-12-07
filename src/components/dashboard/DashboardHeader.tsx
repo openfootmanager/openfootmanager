@@ -9,7 +9,7 @@ import {
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import type { MatchModeType } from "../../hooks/useAdvanceTime";
 import { Spinner, ThemeToggle } from "../ui";
 import DashboardSearch from "./DashboardSearch";
@@ -34,7 +34,7 @@ interface DashboardHeaderProps {
   isSaving: boolean;
   matchMode: MatchModeType;
   /** Every player in the world: what the header search looks through. */
-  players: PlayerData[];
+  players: GamePlayerData[];
   modeMeta: Record<MatchModeType, DashboardMatchModeMeta>;
   onBack: () => void;
   onContinue: () => void;

@@ -25,6 +25,8 @@ use log::{debug, info};
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
 pub use news::generate_matchday_news;
+#[cfg(test)]
+pub(crate) use news::generate_weekly_rumours_for_test;
 pub use post_match::{apply_match_report, apply_match_report_with_capture};
 pub use round_summary::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
@@ -199,6 +201,8 @@ fn process_day_common(game: &mut Game, today: &str) {
     // registrations and the AI market — and the loan returns that opened the day.
     crate::ai_contracts::apply_ai_squad_planning(game, weekday_num);
     crate::squad_floor::keep_squads_at_the_floor(game);
+    // Before the market's upkeep, which refills a role the clubs have hired down.
+    crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);
     crate::generator::process_available_staff_market(game);
     crate::ai_hiring::update_ai_manager_satisfaction(game);
 

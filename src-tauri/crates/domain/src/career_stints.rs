@@ -19,13 +19,24 @@ fn day_of(date: &str) -> Option<String> {
         .map(|_| day.to_string())
 }
 
-/// Appearances, goals and assists: the three figures a career row carries.
+/// What a career row carries of a spell at a club: appearances, goals and assists, and the
+/// minutes and ratings its snapshot is made of.
+///
+/// A tally kept before the minutes were (an older release's save) has none: `minutes` is `None`,
+/// which is not `Some(0)`, the spell of a player brought on and taken off in the same minute.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StintTally {
     pub appearances: u32,
     pub goals: u32,
     pub assists: u32,
+    /// `None` when the tally did not record them.
+    pub minutes: Option<u32>,
+    /// The matches that were rated (`PlayerSeasonStats::rated_appearances`).
+    pub rated_appearances: u32,
+    /// Their ratings added up, in thousandths of a point: a whole number, so a tally stays `Eq`
+    /// and what a club's spell added is an exact difference of two totals.
+    pub rating_milli: u64,
 }
 
 /// One club's share of the season in progress, kept when he left it.
@@ -64,10 +75,15 @@ pub struct SeasonStints {
 
 impl StintTally {
     fn of(stats: &PlayerSeasonStats) -> Self {
+        let rating_total = f64::from(stats.avg_rating) * f64::from(stats.rated_appearances);
         Self {
             appearances: stats.appearances,
             goals: stats.goals,
             assists: stats.assists,
+            minutes: Some(stats.minutes_played),
+            rated_appearances: stats.rated_appearances,
+            // A rating is never negative; the cast cannot truncate a value this size.
+            rating_milli: (rating_total.max(0.0) * 1000.0).round() as u64,
         }
     }
 
@@ -78,7 +94,29 @@ impl StintTally {
             appearances: self.appearances.saturating_sub(earlier.appearances),
             goals: self.goals.saturating_sub(earlier.goals),
             assists: self.assists.saturating_sub(earlier.assists),
+            minutes: self
+                .minutes
+                .zip(earlier.minutes_at_baseline())
+                .map(|(now, then)| now.saturating_sub(then)),
+            rated_appearances: self
+                .rated_appearances
+                .saturating_sub(earlier.rated_appearances),
+            rating_milli: self.rating_milli.saturating_sub(earlier.rating_milli),
         }
+    }
+
+    /// The minutes a baseline stands for: the ones it kept, or none played when it had no
+    /// appearance (the start of a season, whose tally is all zeros). `None` for a baseline with
+    /// appearances and no minutes, one an older release kept.
+    fn minutes_at_baseline(self) -> Option<u32> {
+        self.minutes.or((self.appearances == 0).then_some(0))
+    }
+
+    /// The average of the ratings of the matches that were rated; `None` when none was.
+    fn average_rating(self) -> Option<f32> {
+        (self.rated_appearances > 0).then(|| {
+            (self.rating_milli as f64 / (f64::from(self.rated_appearances) * 1000.0)) as f32
+        })
     }
 }
 
@@ -127,10 +165,13 @@ impl SeasonStints {
             from: self.since.clone(),
             until: None,
         });
-        self.closed
-            .iter()
-            .cloned()
-            .chain(current_stint)
+        let spells: Vec<ClosedStint> = self.closed.iter().cloned().chain(current_stint).collect();
+        // Minutes and ratings are kept only when every spell of the season recorded them: a
+        // spell an older release closed has none, and the rows of a season that is part
+        // known would say less than it was.
+        let recorded = spells.iter().all(|spell| spell.tally.minutes.is_some());
+        spells
+            .into_iter()
             .map(|stint| CareerEntry {
                 season,
                 team_id: stint.team_id,
@@ -141,8 +182,16 @@ impl SeasonStints {
                 from: stint.from,
                 until: stint.until,
                 // The season's reset day is the game's to say, not the player's: the rollover
-                // stamps it on the rows it writes.
+                // stamps it on the rows it writes, with the rating and potential he ends it at.
                 season_began_on: None,
+                ovr: None,
+                potential: None,
+                minutes: if recorded { stint.tally.minutes } else { None },
+                average_rating: if recorded {
+                    stint.tally.average_rating()
+                } else {
+                    None
+                },
             })
             .collect()
     }
@@ -157,6 +206,18 @@ mod tests {
             appearances,
             goals,
             assists,
+            ..PlayerSeasonStats::default()
+        }
+    }
+
+    /// A season's totals with the minutes played and the `rated` matches whose ratings
+    /// average `average`.
+    fn played(appearances: u32, minutes: u32, rated: u32, average: f32) -> PlayerSeasonStats {
+        PlayerSeasonStats {
+            appearances,
+            minutes_played: minutes,
+            rated_appearances: rated,
+            avg_rating: average,
             ..PlayerSeasonStats::default()
         }
     }
@@ -189,6 +250,128 @@ mod tests {
             ]
         );
         assert!(rows.iter().all(|entry| entry.season == 2026));
+    }
+
+    /// Given a player who left a club after 10 matches (900 minutes, 8 of them rated, averaging
+    ///       6.5) and played 6 more at the next (500 minutes, 4 rated more, the season's
+    ///       average then 6.9)
+    /// When the season's rows are read
+    /// Then each row has its own club's minutes and the average of its own rated matches
+    #[test]
+    fn a_split_season_gives_each_row_its_own_minutes_and_average_rating() {
+        let mut stints = SeasonStints::default();
+        stints.close(
+            &played(10, 900, 8, 6.5),
+            "seller",
+            "Seller FC",
+            "2026-09-01",
+        );
+        // 8 rated at 6.5 and 4 more at 7.7: twelve in all, averaging 6.9.
+        let now = played(16, 1400, 12, 6.9);
+
+        let rows = stints.career_entries(2026, &now, "buyer", "Buyer FC");
+
+        let figures: Vec<_> = rows
+            .iter()
+            .map(|entry| (entry.minutes, entry.average_rating))
+            .collect();
+        assert_eq!(figures[0], (Some(900), Some(6.5)));
+        assert_eq!(figures[1].0, Some(500));
+        let second = figures[1].1.expect("the buyer's matches were rated");
+        assert!((second - 7.7).abs() < 0.001, "{second}");
+    }
+
+    /// Given a spell at a club in which no match was rated
+    /// When the season's row is read
+    /// Then it has its minutes and no average (not 0)
+    #[test]
+    fn a_spell_with_no_rated_match_has_no_average_rating() {
+        let stints = SeasonStints::default();
+
+        let rows = stints.career_entries(2026, &played(3, 90, 0, 0.0), "club", "Club FC");
+
+        assert_eq!((rows[0].minutes, rows[0].average_rating), (Some(90), None));
+    }
+
+    /// Given a stint an older release closed (it kept no minutes), and a spell at the next
+    ///       club that has them
+    /// When the season's rows are read
+    /// Then no row of that season claims minutes or an average: a season known in part is not
+    ///      written as the whole
+    #[test]
+    fn a_season_with_a_spell_that_kept_no_minutes_records_none() {
+        let mut stints = SeasonStints::default();
+        stints.closed.push(ClosedStint {
+            team_id: "seller".to_string(),
+            team_name: "Seller FC".to_string(),
+            tally: StintTally {
+                appearances: 10,
+                ..StintTally::default()
+            },
+            from: None,
+            until: None,
+        });
+        stints.stats_at_arrival = StintTally {
+            appearances: 10,
+            ..StintTally::default()
+        };
+
+        let rows = stints.career_entries(2026, &played(16, 1400, 12, 6.9), "buyer", "Buyer FC");
+
+        assert_eq!(rows.len(), 2);
+        assert!(
+            rows.iter()
+                .all(|entry| entry.minutes.is_none() && entry.average_rating.is_none())
+        );
+    }
+
+    /// Given a player who came on and was taken off in the same minute (an appearance, no
+    ///       minutes), and one at a club in a season with no baseline from an older release
+    /// When the season's row is read
+    /// Then the minutes are a recorded 0, not missing: the row has `Some(0)`
+    #[test]
+    fn an_appearance_of_no_minutes_is_a_recorded_season() {
+        let stints = SeasonStints::default();
+
+        let rows = stints.career_entries(2026, &played(1, 0, 0, 0.0), "club", "Club FC");
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].minutes, Some(0));
+    }
+
+    /// Given a player who moved after an appearance of no minutes, then played 90 at the next club
+    /// When the season's rows are read
+    /// Then the first club's row has `Some(0)` and the second `Some(90)`: neither is missing
+    #[test]
+    fn a_split_season_with_a_spell_of_no_minutes_keeps_both_rows_recorded() {
+        let mut stints = SeasonStints::default();
+        stints.close(&played(1, 0, 0, 0.0), "first", "First FC", "2026-09-01");
+
+        let rows = stints.career_entries(2026, &played(3, 90, 0, 0.0), "second", "Second FC");
+
+        assert_eq!(
+            rows.iter().map(|entry| entry.minutes).collect::<Vec<_>>(),
+            vec![Some(0), Some(90)]
+        );
+    }
+
+    /// Given a tally written before minutes and ratings were kept
+    /// When it is read
+    /// Then it loads, with none of them
+    #[test]
+    fn an_old_tally_loads_without_minutes_or_ratings() {
+        let tally: StintTally =
+            serde_json::from_str(r#"{"appearances":4,"goals":1,"assists":2}"#).unwrap();
+
+        assert_eq!(
+            tally,
+            StintTally {
+                appearances: 4,
+                goals: 1,
+                assists: 2,
+                ..StintTally::default()
+            }
+        );
     }
 
     /// Given a player who has played nothing at a club when he leaves it (or was a free agent)

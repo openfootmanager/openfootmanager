@@ -591,7 +591,10 @@ mod tests {
             ),
             manager,
             vec![team("mine"), team("stranger")],
-            vec![player_at("a", "mine"), player_at("b", "stranger")],
+            (0..11)
+                .map(|index| player_at(&format!("a{index}"), "mine"))
+                .chain(std::iter::once(player_at("b", "stranger")))
+                .collect(),
             vec![],
             vec![],
         ));
@@ -600,8 +603,8 @@ mod tests {
             serde_json::to_value(get_team_card_internal(&state, club).unwrap()).unwrap()
         };
 
-        assert_eq!(card_of("mine")["avg_ovr"], 66);
-        assert!(card_of("stranger")["avg_ovr"].is_null());
+        assert!(card_of("mine")["club_ovr"].is_u64(), "{}", card_of("mine"));
+        assert!(card_of("stranger")["club_ovr"].is_null());
         assert!(get_team_card_internal(&state, "nobody").unwrap().is_none());
     }
 

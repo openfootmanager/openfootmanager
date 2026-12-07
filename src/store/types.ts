@@ -230,6 +230,12 @@ export interface CareerEntry {
   from?: string | null;
   until?: string | null;
   season_began_on?: string | null;
+  /** How he stood at the season's end, kept for a club he appeared for. Left out when not recorded (a row from before they were kept, a package's, a generated past season). A reader never receives `potential`. */
+  ovr?: number | null;
+  potential?: number | null;
+  /** The minutes and the average match rating at this club that season. */
+  minutes?: number | null;
+  average_rating?: number | null;
 }
 
 export type PlayerMovementKind =
@@ -398,6 +404,17 @@ export interface PlayerData {
   potential?: number;
   /** Jersey/squad number (1–99). Null if unassigned. */
   jersey_number?: number | null;
+}
+
+/**
+ * A player as the game state carries him (`ofm_core::wire::ReaderPlayer`): his rating and attributes
+ * only when the club knows him, its own player or one in its division. Anyone else's are null; a
+ * scouted player's are in the scout's report. `PlayerData` is the full player, as the club's own
+ * squad (`get_squad`) sends him.
+ */
+export interface GamePlayerData extends Omit<PlayerData, "ovr" | "attributes"> {
+  attributes: PlayerData["attributes"] | null;
+  ovr?: number | null;
 }
 
 export interface TransferOfferData {
@@ -947,7 +964,7 @@ export interface GameStateData {
   manager: ManagerData;
   managers?: ManagerData[];
   teams: TeamData[];
-  players: PlayerData[];
+  players: GamePlayerData[];
   staff: StaffData[];
   messages: MessageData[];
   news: NewsArticle[];

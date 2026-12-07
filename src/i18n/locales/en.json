@@ -159,7 +159,8 @@
       "matchTodayStartingXi": "Match today! Set your starting XI",
       "financeCrisis": "Finances critical — balance {{balance}}, runway {{weeks}} week(s)",
       "financeRunway": "Cash runway down to {{count}} week(s)",
-      "wagePressure": "Wage bill at {{percent}}% of budget"
+      "wagePressure": "Wage bill at {{percent}}% of budget",
+      "lineupUnavailable": "Couldn't check your lineup — try again shortly"
     },
     "unemployedBanner": "You are currently without a club. Job offers may arrive in your inbox.",
     "digestAdvancing": "Advancing...",
@@ -237,7 +238,6 @@
     "noLeague": "No league data yet.",
     "squadOverview": "Squad Overview",
     "avgCondition": "Avg Condition",
-    "avgOvr": "Avg OVR",
     "exhaustedPlayers": "{{count}} player(s) exhausted",
     "recentResults": "Recent Results",
     "noMatches": "No matches played yet.",
@@ -354,9 +354,7 @@
       "founded": "founded {{year}}"
     },
     "reputation": "Reputation",
-    "squad": "Squad",
     "finances": "Finances",
-    "avgOvr": "Avg OVR",
     "seats": "{{name}} — {{capacity}} seats",
     "repWorldClass": "World Class",
     "repStrong": "Strong",
@@ -698,7 +696,6 @@
     "reputation": "Reputation",
     "squad": "Squad",
     "finances": "Finances",
-    "avgOvr": "Avg OVR",
     "worldClass": "World Class",
     "strong": "Strong",
     "average": "Average",
@@ -1623,7 +1620,6 @@
     "otherClubs": "Other clubs",
     "yourTeam": "Your Team",
     "squad": "Squad",
-    "avgOvr": "Avg OVR",
     "manager": "Manager",
     "rep": "Rep",
     "est": "Est."
@@ -2244,6 +2240,7 @@
   },
   "match": {
     "live": "Live",
+    "backToLive": "Back to live",
     "paused": "Paused",
     "events": "Events",
     "stats": "Stats",
@@ -3217,6 +3214,8 @@
         "sourceInUse": "The stable version was saving this career at the time, so the career was left where it is.",
         "copyFailed": "This career could not be copied into the nightly build's folder.",
         "unreadable": "This file is not a save the game can read.",
+        "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
+        "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
         "busy": "Another window of the nightly build is already copying these careers. Let it finish there.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },
@@ -3939,6 +3938,10 @@
       "savedDataSetAside": {
         "subject": "Some saved data was set aside",
         "body": "Part of this save couldn't be read when it loaded. It has been set aside rather than lost, and your career carries on. If something looks missing, a bug report ({{settings}} → {{reportBug}}, with the save attached) lets us look at it."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} will retire at the end of next season",
+        "body": "{{name}} ({{role}}) retires at the end of next season. It is worth looking for a replacement in good time."
       }
     },
     "news": {
@@ -4798,5 +4801,8 @@
     "settingsTitle": "Copy careers from the stable version",
     "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
     "nothingToCopy": "The stable version has no careers this build can take."
+  },
+  "clubRating": {
+    "label": "Club OVR"
   }
 }

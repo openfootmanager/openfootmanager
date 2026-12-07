@@ -159,7 +159,8 @@
       "matchTodayStartingXi": "Match aujourd'hui ! Définissez votre onze de départ",
       "financeCrisis": "Finances critiques — solde {{balance}}, autonomie {{weeks}} semaine(s)",
       "financeRunway": "Autonomie de trésorerie réduite à {{count}} semaine(s)",
-      "wagePressure": "Masse salariale à {{percent}}% du budget"
+      "wagePressure": "Masse salariale à {{percent}}% du budget",
+      "lineupUnavailable": "Impossible de vérifier la composition — réessayez dans un instant"
     },
     "unemployedBanner": "Vous êtes actuellement sans club. Des offres d'emploi pourraient arriver dans votre boîte de réception.",
     "digestAdvancing": "Avancement...",
@@ -237,7 +238,6 @@
     "noLeague": "Pas encore de données de ligue.",
     "squadOverview": "Aperçu de l'Effectif",
     "avgCondition": "Condition Moyenne",
-    "avgOvr": "OVR Moyen",
     "exhaustedPlayers": "{{count}} joueur(s) épuisé(s)",
     "recentResults": "Résultats Récents",
     "noMatches": "Aucun match joué.",
@@ -354,9 +354,7 @@
       "founded": "fondé en {{year}}"
     },
     "reputation": "Réputation",
-    "squad": "Effectif",
     "finances": "Finances",
-    "avgOvr": "Moy. OVR",
     "seats": "{{name}} — {{capacity}} places",
     "repWorldClass": "Classe Mondiale",
     "repStrong": "Solide",
@@ -698,7 +696,6 @@
     "reputation": "Réputation",
     "squad": "Effectif",
     "finances": "Finances",
-    "avgOvr": "OVR Moyen",
     "worldClass": "Classe Mondiale",
     "strong": "Fort",
     "average": "Moyen",
@@ -1623,7 +1620,6 @@
     "otherClubs": "Autres clubs",
     "yourTeam": "Votre Équipe",
     "squad": "Effectif",
-    "avgOvr": "OVR Moyen",
     "manager": "Entraîneur",
     "rep": "Rép",
     "est": "Fond."
@@ -2244,6 +2240,7 @@
   },
   "match": {
     "live": "En Direct",
+    "backToLive": "Retour au direct",
     "paused": "En Pause",
     "events": "Événements",
     "stats": "Statistiques",
@@ -3174,6 +3171,8 @@
         "sourceInUse": "La version stable était en train d'enregistrer cette carrière : cette carrière a donc été laissée en place.",
         "copyFailed": "Cette carrière n'a pas pu être copiée dans le dossier de la version nightly.",
         "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire.",
+        "developmentBuild": "La structure de cette sauvegarde ne correspond à aucune version que celle-ci connaît : elle provient peut-être d'une version de développement ou est endommagée. Elle ne peut pas être copiée sans risque et a été laissée en place.",
+        "legacyFormat": "Cette sauvegarde utilise un ancien format de préversion que cette version ne sait pas lire : elle ne peut donc pas être copiée. Elle a été laissée en place.",
         "busy": "Une autre fenêtre de la version nightly copie déjà ces carrières. Laissez-la terminer.",
         "answerNotRecorded": "Votre réponse n'a pas pu être enregistrée. Réessayez."
       },
@@ -3939,6 +3938,10 @@
       "savedDataSetAside": {
         "subject": "Des données de sauvegarde ont été mises de côté",
         "body": "Une partie de cette sauvegarde n'a pas pu être lue au chargement. Elle a été mise de côté plutôt que perdue, et votre carrière continue. S'il semble manquer quelque chose, un rapport de bug ({{settings}} → {{reportBug}}, sauvegarde jointe) nous permettra de l'examiner."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} prendra sa retraite à la fin de la saison prochaine",
+        "body": "{{name}} ({{role}}) prendra sa retraite à la fin de la saison prochaine. Mieux vaut préparer son remplacement à temps."
       }
     },
     "news": {
@@ -4798,5 +4801,8 @@
     "settingsTitle": "Copier des carrières depuis la version stable",
     "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
     "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
+  },
+  "clubRating": {
+    "label": "OVR du club"
   }
 }

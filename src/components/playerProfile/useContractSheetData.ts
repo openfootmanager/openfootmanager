@@ -6,7 +6,7 @@ import {
   previewRenewalProjection,
   type RenewalProjection,
 } from "../../services/contractService";
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import { terminationBlockedBy } from "./PlayerProfile.contract";
 
 /** An answer the Contract tab loads, and where it stands. */
@@ -26,7 +26,7 @@ export interface ContractSheetData {
 }
 
 interface UseContractSheetDataArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   /** The Contract tab is the one open: nothing is asked for before. */
   active: boolean;
   /** The manager holds his contract: only then is there anything to ask. */

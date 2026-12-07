@@ -77,6 +77,7 @@ pub fn export_world_database_internal(
         },
         extra_translations: game.extra_translations.clone(),
         build_notices: Vec::new(),
+        anonymous_club_ids: std::collections::HashSet::new(),
         generation_seed: None,
     };
 

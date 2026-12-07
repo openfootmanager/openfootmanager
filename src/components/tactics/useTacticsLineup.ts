@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useAutoSetPieces } from "../../hooks/useAutoSetPieces";
@@ -64,7 +65,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const [pendingStartingXiIds, setPendingStartingXiIds] = useState<string[] | null>(null);
 
   const team = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
-  const players = fetchedSquad ?? gameState?.players ?? [];
+  const players = fetchedSquad ?? knownPlayers(gameState?.players ?? []);
   const roster = team ? buildTacticsRoster(players, team.id, positionTable) : [];
 
   const formation = team?.formation || "4-4-2";

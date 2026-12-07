@@ -636,9 +636,23 @@ pub fn generate_world(
 
 /// Build a club (without players) from a definition. Uses the definition's
 /// stable `id` when set (world packages); otherwise one drawn from `rng`.
+#[cfg(test)]
 fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
+    build_team_with_identity(tdef, None, rng)
+}
+
+/// [`build_team`] with the identity a package's id-less club is given: a stable
+/// id and its authored (mid-range) reputation, so the world and the validation
+/// projection rank it the same way (#1312).
+fn build_team_with_identity(
+    tdef: &TeamDef,
+    anonymous: Option<&AnonymousClub>,
+    rng: &mut impl rand::Rng,
+) -> domain::team::Team {
     let team_id = if tdef.id.is_empty() {
-        generation::seeded_id(rng)
+        anonymous
+            .map(|club| club.id.clone())
+            .unwrap_or_else(|| generation::seeded_id(rng))
     } else {
         tdef.id.clone()
     };
@@ -694,7 +708,8 @@ fn build_team(tdef: &TeamDef, rng: &mut impl rand::Rng) -> domain::team::Team {
         rep_range[0].max(rep_range[1]),
     );
     team.finance = rng.random_range(fin_lo..=fin_hi);
-    team.reputation = rng.random_range(rep_lo..=rep_hi);
+    team.reputation =
+        anonymous.map_or_else(|| rng.random_range(rep_lo..=rep_hi), |club| club.reputation);
     team.wage_budget = (team.finance as f64 * 0.06) as i64;
     team.transfer_budget = (team.finance as f64 * 0.15) as i64;
     team.founded_year = tdef.founded_year.unwrap_or(rng.random_range(1880..1960));
@@ -726,6 +741,21 @@ fn reputation_scale_of(defs: &[TeamDef]) -> ReputationScale {
     }))
 }
 
+/// The identity an id-less package club is given: a stable placeholder id and the midpoint of its
+/// reputation range. `None` for a club whose author supplied an id.
+struct AnonymousClub {
+    id: String,
+    reputation: u32,
+}
+
+/// One package club as the builder needs it: the author's definition, the players authored for it,
+/// and the placeholder identity an id-less club is given.
+struct PackageClubInput<'a> {
+    def: &'a TeamDef,
+    authored: &'a [&'a package::PlayerDef],
+    anonymous: Option<AnonymousClub>,
+}
+
 /// Build a club with a full generated squad (22 players) and staff, normalised
 /// to a sensible opening wage budget. Shared by the random world and world
 /// packages.
@@ -737,7 +767,27 @@ fn build_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let mut team = build_team(tdef, rng);
+    build_club_with_identity(
+        tdef,
+        reputations,
+        country_codes,
+        opening_year,
+        names_def,
+        None,
+        rng,
+    )
+}
+
+fn build_club_with_identity(
+    tdef: &TeamDef,
+    reputations: &ReputationScale,
+    country_codes: &[String],
+    opening_year: u32,
+    names_def: &NamesDefinition,
+    anonymous: Option<&AnonymousClub>,
+    rng: &mut impl rand::Rng,
+) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
+    let mut team = build_team_with_identity(tdef, anonymous, rng);
     let team_id = team.id.clone();
 
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
@@ -927,20 +977,22 @@ fn trim_backfill_players(
 /// players left over are then trimmed back by [`trim_backfill_players`] — the
 /// generated squad is a backfill, not a floor to pad the authored squad on top of.
 fn build_package_club(
-    tdef: &TeamDef,
+    input: &PackageClubInput<'_>,
     reputations: &ReputationScale,
-    authored: &[&package::PlayerDef],
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let (mut team, mut players, staff) = build_club(
+    let tdef = input.def;
+    let authored = input.authored;
+    let (mut team, mut players, staff) = build_club_with_identity(
         tdef,
         reputations,
         country_codes,
         opening_year,
         names_def,
+        input.anonymous.as_ref(),
         rng,
     );
     if authored.is_empty() {
@@ -949,11 +1001,13 @@ fn build_package_club(
 
     let mut placed = vec![false; players.len()];
     let mut authored_ids = HashSet::new();
+    let mut authored_shirt_ids = HashSet::new();
     for def in authored {
         let authored_player = generate_player_from_def(def, &team.id, opening_year, names_def, rng);
         if authored_player::authors_a_contract(def) {
             authored_ids.insert(authored_player.id.clone());
         }
+        authored_shirt_ids.insert(authored_player.id.clone());
         let group = authored_player.position.to_group_position();
         let slot = players
             .iter()
@@ -962,10 +1016,22 @@ fn build_package_club(
             .map(|(index, _)| index);
         match slot {
             Some(index) => {
+                // The authored player takes the slot and the shirt the generated player there
+                // wore, so a club's authored squad keeps the numbers its backfill had (#1450).
+                let shirt = players[index].jersey_number.or_else(|| {
+                    crate::roster::jersey_among(
+                        players.iter().filter_map(|player| player.jersey_number),
+                        None,
+                    )
+                });
                 players[index] = authored_player;
+                players[index].jersey_number = shirt;
                 placed[index] = true;
             }
             None => {
+                // Numbered after trimming: the backfill players still hold numbers that the
+                // trim releases, and numbering now could leave an appended player with none
+                // (#1450).
                 players.push(authored_player);
                 placed.push(true);
             }
@@ -973,6 +1039,23 @@ fn build_package_club(
     }
 
     trim_backfill_players(&mut players, &placed, authored.len(), opening_year as i32);
+
+    // Every authored player still without a shirt takes the lowest number the final squad
+    // leaves free, so a squad at the 99-number limit is numbered only once the trim has
+    // released what the backfill no longer needs.
+    let mut numbered: HashSet<u8> = players
+        .iter()
+        .filter_map(|player| player.jersey_number)
+        .collect();
+    for player in &mut players {
+        if player.jersey_number.is_none()
+            && authored_shirt_ids.contains(&player.id)
+            && let Some(number) = crate::roster::jersey_among(numbered.iter().copied(), None)
+        {
+            player.jersey_number = Some(number);
+            numbered.insert(number);
+        }
+    }
 
     // Authored wages may differ from the players they replaced, so re-normalise
     // the opening wage budget to the final squad. The authored players are named so
@@ -1064,14 +1147,10 @@ fn regions_from_package<'a>(
 /// and resolved on), and the same regions. Meaningful for a package that declares competitions: with
 /// none, the builder pads and invents clubs that this does not.
 ///
-/// A club with no id is an anonymous entrant: the builder gives it a generated id nothing can name,
-/// so here it carries a placeholder that equals no authored id (it is lengthened until it does not)
-/// and is kept out of the ids a definition may reference.
-///
-/// Known divergence (#1312): the built world ranks such a club by its rolled reputation, which its
-/// generated id keeps out of the authored map, and breaks ties by that random id; here it ranks by
-/// the middle of its range and by the placeholder. A package with such a club already fails
-/// validation (`missingId`), and only a ranked selector can tell the two apart.
+/// A club with no id is an anonymous entrant: the builder gives it the same stable placeholder this
+/// projection does (and its mid-range reputation), so ranked selectors land on the same club in
+/// either path. The connected field marks the placeholder anonymous, so an explicit participant
+/// list still cannot name it; the id is a build decision, not an author's (#1312).
 pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> CompetitionField {
     let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
     let nations: Vec<String> = package
@@ -1088,13 +1167,11 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
                 .reputation_range
                 .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
             let anonymous = team.id.is_empty();
-            let mut id = team.id.clone();
-            if anonymous {
-                id = format!("club-without-id-{index}");
-                while authored_ids.contains(id.as_str()) {
-                    id.push('_');
-                }
-            }
+            let id = if anonymous {
+                anonymous_club_id(&authored_ids, index)
+            } else {
+                team.id.clone()
+            };
             competition_def::FieldClub {
                 id,
                 nation: nations[index].clone(),
@@ -1105,6 +1182,17 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
         .collect();
     let regions = regions_from_package(package, nations.iter().map(String::as_str));
     CompetitionField::new(clubs, regions)
+}
+
+/// The stable id a club declared without one is given, by its position in the package. The
+/// builder and the validation projection both use this id, so an id-less club ranks the same in
+/// either (#1312). The suffix keeps it from colliding with an authored id.
+pub(super) fn anonymous_club_id(authored_ids: &HashSet<&str>, index: usize) -> String {
+    let mut id = format!("club-without-id-{index}");
+    while authored_ids.contains(id.as_str()) {
+        id.push('_');
+    }
+    id
 }
 
 /// The football nation the builder gives a club declared in `country`: `Team::new` normalises the
@@ -1314,8 +1402,24 @@ pub fn build_world_data_from_package_with_rng(
     let mut teams = Vec::new();
     let mut players = Vec::new();
     let mut staff = Vec::new();
+    let mut anonymous_club_ids = HashSet::new();
+    let authored_ids: HashSet<&str> = package.teams.iter().map(|team| team.id.as_str()).collect();
     let reputations = reputation_scale_of(&package.teams);
-    for tdef in &package.teams {
+    for (index, tdef) in package.teams.iter().enumerate() {
+        let anonymous = if tdef.id.is_empty() {
+            let [min, max] = tdef
+                .reputation_range
+                .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
+            Some(AnonymousClub {
+                id: anonymous_club_id(&authored_ids, index),
+                reputation: min.midpoint(max),
+            })
+        } else {
+            None
+        };
+        if let Some(club) = &anonymous {
+            anonymous_club_ids.insert(club.id.clone());
+        }
         let authored = authored_by_club
             .get(tdef.id.as_str())
             .map(Vec::as_slice)
@@ -1325,9 +1429,12 @@ pub fn build_world_data_from_package_with_rng(
             .map(Vec::as_slice)
             .unwrap_or(NO_AUTHORED_STAFF);
         let (mut team, team_players, mut team_staff) = build_package_club(
-            tdef,
+            &PackageClubInput {
+                def: tdef,
+                authored,
+                anonymous,
+            },
             &reputations,
-            authored,
             &country_codes,
             opening_year,
             &names_def,
@@ -1411,24 +1518,33 @@ pub fn build_world_data_from_package_with_rng(
 
     let regions = regions_from_package(package, teams.iter().map(team_local_nationality));
 
+    // A generated fallback lists its entrants by id. An id-less club's placeholder is not an
+    // authored id, and the anonymous set keeps it unnameable, so leaving it in would make the
+    // exported definition fail its own embedded validation on reload. Valid packages have ids;
+    // an invalid package's anonymous clubs simply sit outside the fallback (#1312).
+    let fallback_entrants: Vec<String> = teams
+        .iter()
+        .filter(|team| !anonymous_club_ids.contains(&team.id))
+        .map(|team| team.id.clone())
+        .collect();
+
     let competition_definitions = if !package.competitions.is_empty() {
         Some(CompetitionDefinitionFile {
             format_version: SUPPORTED_DEFINITION_FORMAT_VERSION,
             competitions: package.competitions.clone(),
         })
-    } else if teams.len() >= 2 {
+    } else if fallback_entrants.len() >= 2 {
         // Auto-fallback: synthesise a single-division league over all authored teams.
         // A `package_type: "database"` package without any competition defs is
         // probably a work-in-progress; generate a playable default so the game
         // can still start. The notice key is collected on WorldData.build_notices
         // for the frontend to surface; it is not persisted to the save.
         build_notices.push("be.error.notice.fallbackLeagueGenerated".to_string());
-        let explicit: Vec<String> = teams.iter().map(|t| t.id.clone()).collect();
         let cfg = package
             .meta
             .as_ref()
             .and_then(|m| m.fallback_league.as_ref());
-        let fallback = build_fallback_competition(cfg, explicit);
+        let fallback = build_fallback_competition(cfg, fallback_entrants);
         Some(CompetitionDefinitionFile {
             format_version: SUPPORTED_DEFINITION_FORMAT_VERSION,
             competitions: vec![fallback],
@@ -1454,6 +1570,7 @@ pub fn build_world_data_from_package_with_rng(
         default_active_competitions: meta.default_active_competitions.clone(),
         extra_translations: package.extra_translations.clone(),
         build_notices,
+        anonymous_club_ids,
         ..WorldData::default()
     };
     if let Some(base_year) = meta.base_year {
@@ -1826,9 +1943,12 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(42);
         let refs: Vec<&package::PlayerDef> = authored.iter().collect();
         let (_team, players, _staff) = build_package_club(
-            &tdef,
+            &PackageClubInput {
+                def: &tdef,
+                authored: &refs,
+                anonymous: None,
+            },
             &reputation_scale_of(std::slice::from_ref(&tdef)),
-            &refs,
             country_codes,
             opening_year,
             &names_def,
@@ -1861,6 +1981,131 @@ mod tests {
 
         assert_eq!(players.len(), 28, "authored squad should not be padded");
         assert_eq!(count_authored(&players), 28, "every authored player kept");
+    }
+
+    /// Given a package with seven authored strikers, one more than the generated squad's forward
+    /// slots
+    /// When the club is built
+    /// Then the appended striker wears the lowest number the final squad leaves free, and every
+    /// player's number is unique.
+    #[test]
+    fn an_appended_authored_player_takes_the_lowest_free_shirt() {
+        let authored = authored_squad(0, 0, 0, 7);
+        let players = build_test_package_club(&authored);
+
+        let appended = players
+            .iter()
+            .find(|player| player.match_name == "Authored6")
+            .expect("the seventh striker is the one appended to the squad");
+        let number = appended
+            .jersey_number
+            .expect("the appended striker wears a shirt number");
+        let others: std::collections::HashSet<u8> = players
+            .iter()
+            .filter(|player| player.id != appended.id)
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        let lowest_free = (1u8..=99).find(|candidate| !others.contains(candidate));
+        assert_eq!(
+            Some(number),
+            lowest_free,
+            "the appended striker takes the lowest free number"
+        );
+        let all: std::collections::HashSet<u8> = players
+            .iter()
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        assert_eq!(
+            all.len(),
+            players.len(),
+            "every player wears a unique number"
+        );
+    }
+
+    /// Given 99 authored players, one per shirt number, and a generated academy keeper that
+    /// trimming removes
+    /// When the club is built
+    /// Then all 99 players wear a number exactly once, including those appended at the limit.
+    #[test]
+    fn a_squad_at_the_shirt_limit_numbers_every_player() {
+        let authored = authored_squad(2, 33, 32, 32);
+        assert_eq!(
+            authored.len(),
+            99,
+            "the fixture is one player per shirt number"
+        );
+
+        let players = build_test_package_club(&authored);
+
+        assert_eq!(players.len(), 99, "the trimmed squad is the authored 99");
+        let numbers: std::collections::HashSet<u8> = players
+            .iter()
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        assert_eq!(numbers.len(), 99, "all 99 numbers are worn exactly once");
+        assert!(
+            players.iter().all(|player| player.jersey_number.is_some()),
+            "no authored player is left without a shirt at the limit"
+        );
+    }
+
+    /// Given a generated club whose six forwards wear particular shirts, one number (21) left free
+    /// When a package authors six strikers who replace them all
+    /// Then each inherits its slot's exact number: the last keeps 24 rather than the lowest free
+    ///      21, so the test distinguishes inheritance from lowest-free allocation.
+    #[test]
+    fn an_authored_replacement_inherits_the_generated_slot_shirt() {
+        let tdef = test_team_def();
+        let names_def = default_names_definition();
+        let country_codes = generation::nationality_distribution();
+        let reputations = reputation_scale_of(std::slice::from_ref(&tdef));
+        let mut generated_rng = StdRng::seed_from_u64(42);
+        let (_team, generated, _staff) = build_club(
+            &tdef,
+            &reputations,
+            country_codes,
+            TEST_OPENING_YEAR,
+            &names_def,
+            &mut generated_rng,
+        );
+        let generated_forwards: Vec<u8> = generated
+            .iter()
+            .filter(|player| player.position.to_group_position() == Position::Forward)
+            .filter_map(|player| player.jersey_number)
+            .collect();
+        assert_eq!(
+            generated_forwards.len(),
+            6,
+            "the generated squad has six forward slots"
+        );
+        assert!(
+            generated_forwards.last() == Some(&24),
+            "the fixture needs the last forward on 24, got {generated_forwards:?}"
+        );
+        assert!(
+            !generated_forwards.contains(&21),
+            "21 must stay free, or lowest-free allocation would equal inheritance"
+        );
+
+        let authored: Vec<_> = (0..6)
+            .map(|index| authored_player_born(index, Position::Forward, 2000))
+            .collect();
+        let players = build_test_package_club(&authored);
+        let shirt_of = |name: String| {
+            players
+                .iter()
+                .find(|player| player.match_name == name)
+                .unwrap_or_else(|| panic!("{name} is in the squad"))
+                .jersey_number
+        };
+
+        for (index, expected) in generated_forwards.iter().enumerate() {
+            assert_eq!(
+                shirt_of(format!("Authored{index}")),
+                Some(*expected),
+                "Authored{index} inherits its slot's shirt"
+            );
+        }
     }
 
     #[test]
