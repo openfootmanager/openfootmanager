@@ -409,6 +409,7 @@ pub(super) fn make_historical_snapshot_world() -> WorldData {
         },
         extra_translations: std::collections::HashMap::new(),
         build_notices: Vec::new(),
+        anonymous_club_ids: std::collections::HashSet::new(),
         generation_seed: None,
     }
 }

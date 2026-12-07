@@ -2236,6 +2236,7 @@
   },
   "match": {
     "live": "Ao Vivo",
+    "backToLive": "Voltar ao direto",
     "paused": "Pausado",
     "events": "Eventos",
     "stats": "Estatísticas",
@@ -3166,6 +3167,8 @@
         "sourceInUse": "A versão estável estava a meio de guardar esta carreira, por isso a carreira ficou onde está.",
         "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
         "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler.",
+        "developmentBuild": "A estrutura deste jogo guardado não corresponde a nenhuma versão que esta conheça, por isso pode vir de uma versão de desenvolvimento ou estar danificado. Não pode ser copiado em segurança, por isso ficou onde está.",
+        "legacyFormat": "Este jogo guardado usa um formato antigo de pré-lançamento que esta versão não consegue ler, por isso não pode ser copiado. Ficou onde está.",
         "busy": "Outra janela da versão nightly já está a copiar estas carreiras. Deixa-a terminar.",
         "answerNotRecorded": "Não foi possível guardar a tua resposta. Tenta novamente."
       },

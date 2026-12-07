@@ -173,6 +173,10 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     crate::end_of_season::refresh_user_competition_scope(game);
     crate::season_context::refresh_game_context(game);
 
+    // Objectives belong to the club that set them. Starting the old club's targets would judge
+    // this tenure on another board's season, so every appointment replaces them (#1511).
+    crate::board_objectives::reassign_objectives(game);
+
     info!(
         "[job_offers] Manager {} hired at {} (satisfaction reset to 50)",
         game.manager.full_name(),
@@ -1305,6 +1309,53 @@ mod tests {
             Some("2026-11-01")
         );
         assert!(game.manager.career_history[1].end_date.is_none());
+    }
+
+    /// Given the user on an open board stint at team1, his career entry there naming it
+    /// When he switches to team3
+    /// Then the team1 stint ends on the day of the switch, a new stint opens at team3 that day,
+    ///      and each career entry names its own stint
+    #[test]
+    fn switch_manager_team_ends_the_old_board_stint_and_names_each_entry_its_own() {
+        let mut game = make_game(50, true);
+        game.manager.career_history.push(ManagerCareerEntry::open(
+            "team1".to_string(),
+            "Old FC".to_string(),
+            "2026-07-01".to_string(),
+        ));
+        let manager_id = game.manager.id.clone();
+        let old_stint =
+            crate::board_state::open_stint(&mut game, &manager_id, "team1", "2026-07-01");
+
+        switch_manager_team(&mut game, "team3", "2026-11-01").expect("the switch");
+
+        let stint = |id: u64| {
+            game.board
+                .stints
+                .iter()
+                .find(|stint| stint.id == id)
+                .expect("the stint")
+        };
+        let entries: Vec<(&str, Option<u64>)> = game
+            .manager
+            .career_history
+            .iter()
+            .map(|entry| (entry.team_id.as_str(), entry.stint_id))
+            .collect();
+        let new_stint = entries[1].1.expect("the new entry names its stint");
+        assert_eq!(
+            entries,
+            vec![("team1", Some(old_stint)), ("team3", Some(new_stint))]
+        );
+        assert_eq!(stint(old_stint).ended_on.as_deref(), Some("2026-11-01"));
+        assert_eq!(
+            (
+                stint(new_stint).club_id.as_str(),
+                stint(new_stint).started_on.as_str(),
+                stint(new_stint).ended_on.as_deref()
+            ),
+            ("team3", "2026-11-01", None)
+        );
     }
 
     #[test]

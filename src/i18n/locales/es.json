@@ -2236,6 +2236,7 @@
   },
   "match": {
     "live": "En Vivo",
+    "backToLive": "Volver al directo",
     "paused": "Pausado",
     "events": "Eventos",
     "stats": "Estadísticas",
@@ -3166,6 +3167,8 @@
         "sourceInUse": "La versión estable estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
         "copyFailed": "No se pudo copiar esta carrera a la carpeta de la versión nightly.",
         "unreadable": "Este archivo no es una partida que el juego pueda leer.",
+        "developmentBuild": "La estructura de esta partida no coincide con ninguna versión que esta conozca, así que puede venir de una versión de desarrollo o estar dañada. No se puede copiar con seguridad, así que se ha quedado donde está.",
+        "legacyFormat": "Esta partida usa un formato antiguo de prelanzamiento que esta versión no puede leer, así que no se puede copiar. Se ha quedado donde está.",
         "busy": "Otra ventana de la versión nightly ya está copiando estas carreras. Deja que termine allí.",
         "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
