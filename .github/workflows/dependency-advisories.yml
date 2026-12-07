@@ -43,7 +43,7 @@ jobs:
       # Same pin as `build-check.yml`, and it has to stay the same: cargo-deny's advisory
       # handling changes between releases, so two versions would give two answers.
       - name: Install cargo-deny
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: cargo-deny@0.20.2
 
