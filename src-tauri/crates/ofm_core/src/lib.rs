@@ -6,6 +6,7 @@ pub mod ai_manager_appointments;
 mod ai_math;
 mod ai_roles;
 mod ai_staff_hiring;
+mod ai_wage_budget;
 pub mod ai_tactics;
 pub mod ai_training;
 pub mod board_objectives;
