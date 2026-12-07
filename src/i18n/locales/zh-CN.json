@@ -3317,7 +3317,8 @@
         "notSelfUpdating": "此游戏副本无法自行更新。请改为下载新版本。",
         "checkFailed": "无法检查更新。请稍后再试。",
         "noOffer": "该更新已不再提供。请重新启动游戏以再次检查。",
-        "installFailed": "无法下载或安装更新。请稍后再试。"
+        "installFailed": "无法下载或安装更新。请稍后再试。",
+        "restartHeld": "更新已安装，但在游戏重新启动前打开了一个生涯。新版本将在你下次打开游戏时启动。"
       }
     },
     "sender": {
@@ -4824,6 +4825,7 @@
     "failedTitle": "更新失败",
     "packageInstall": "此副本是通过 deb 或 rpm 软件包安装的，无法自行更新。请从下载页面下载新版本。",
     "openDownloadPage": "打开下载页面",
-    "openFailed": "无法打开浏览器。下载页面地址为 {{url}}"
+    "openFailed": "无法打开浏览器。下载页面地址为 {{url}}",
+    "installedTitle": "更新已安装"
   }
 }

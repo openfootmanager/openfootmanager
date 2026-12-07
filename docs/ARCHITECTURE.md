@@ -299,8 +299,9 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
 | `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
 | `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
-| `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
-| `install_update` | version | — | Install the update just offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build |
+| `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
+| `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |
+| `dismiss_update` | — | — | The player answered the update offer without installing ("Later", or closing it): it is not offered again this launch |
 
 ---
 
@@ -615,15 +616,24 @@ opens go to their browser and are outside the rule.
 permission for the webview, so the frontend cannot start a check; checks run from Rust, in
 `updater.rs`, behind the online gate (`online_gate.rs` keeps the crate there).
 
-- **When it checks (slice D).** The main menu calls `check_for_update` once per launch. The rules
-  are in `application/updates.rs`, decided in Rust: online features and the automatic check both
-  on (both start off), no career open, and a build that can be updated. A dev build or an
-  unbundled binary never checks. A missing feed or platform is "no update", never an error shown
-  to the player, since no feed exists until the first signed release.
+- **When it checks (slice D).** The main menu calls `check_for_update`, and the feed is read once
+  per launch. The rules are in `application/updates.rs`, decided in Rust: online features and the
+  automatic check both on (both start off), no career open, and a build that can be updated. A dev
+  build or an unbundled binary never checks; on macOS, where the bundler records an unbundled
+  binary as `App`, the binary must also run from `<name>.app/Contents/MacOS/`. A missing feed or
+  platform is "no update", never an error shown to the player, since no feed exists until the
+  first signed release. The update found is kept in the backend (`LaunchUpdate`) until the player
+  answers it, so a main menu that went away before the answer arrived loses nothing: the next one
+  offers it, built from the settings of that moment.
 - **What it offers.** Only a version newer than the running one, from this build's own channel: a
   nightly only a later nightly, a stable build only a release (`may_offer`, set as the plugin's
   comparator). The player sees the version and its notes as plain text, and installs, unless
-  auto-install is on. The install takes exactly the update shown, then relaunches.
+  auto-install is on. The install takes exactly the update shown, then relaunches. The permit is
+  asked again after the download and after the install (`install_then_restart`): a career that
+  opened meanwhile (a new game generating, a load, an agent) stops the install, or holds the
+  restart until the game is next opened. On Windows the installer closes the game itself, so the
+  check after the download is the only gate there. The main menu also holds the offer while a
+  career is starting or loading.
 - **deb and rpm (D1).** The feed has no package for them, and the package manager owns the
   files, so they are never installed in the app: the player gets a notice and the channel's
   download page, a constant in the code rather than a URL from the unsigned feed.

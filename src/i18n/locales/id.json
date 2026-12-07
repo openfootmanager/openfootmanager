@@ -3317,7 +3317,8 @@
         "notSelfUpdating": "Salinan game ini tidak bisa memperbarui dirinya sendiri. Unduh versi barunya saja.",
         "checkFailed": "Tidak bisa memeriksa pembaruan. Coba lagi nanti.",
         "noOffer": "Pembaruan itu sudah tidak ditawarkan. Mulai ulang game untuk memeriksa lagi.",
-        "installFailed": "Pembaruan tidak bisa diunduh atau dipasang. Coba lagi nanti."
+        "installFailed": "Pembaruan tidak bisa diunduh atau dipasang. Coba lagi nanti.",
+        "restartHeld": "Pembaruan sudah terpasang, tetapi sebuah karier terbuka sebelum game sempat dimulai ulang. Versi baru akan berjalan saat kamu membuka game berikutnya."
       }
     },
     "sender": {
@@ -4824,6 +4825,7 @@
     "failedTitle": "Pembaruan gagal",
     "packageInstall": "Salinan ini dipasang dari paket deb atau rpm, jadi tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman unduhan.",
     "openDownloadPage": "Buka halaman unduhan",
-    "openFailed": "Browser tidak bisa dibuka. Halaman unduhan ada di {{url}}"
+    "openFailed": "Browser tidak bisa dibuka. Halaman unduhan ada di {{url}}",
+    "installedTitle": "Pembaruan terpasang"
   }
 }

@@ -294,7 +294,9 @@ describe("StartupPrompts", () => {
 
     rerender(<StartupPrompts onReport={vi.fn()} suspended={false} busy={false} />);
 
-    expect(await screen.findByRole("dialog", { name: "updatePrompt.installingTitle" })).toBeVisible();
+    expect(
+      await screen.findByRole("dialog", { name: "updatePrompt.installingTitle" }),
+    ).toBeVisible();
     expect(installUpdate).toHaveBeenCalledTimes(1);
   });
 });

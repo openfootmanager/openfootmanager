@@ -3317,7 +3317,8 @@
         "notSelfUpdating": "Cette copie du jeu ne peut pas se mettre à jour seule. Téléchargez plutôt la nouvelle version.",
         "checkFailed": "Impossible de rechercher les mises à jour. Réessayez plus tard.",
         "noOffer": "Cette mise à jour n'est plus proposée. Redémarrez le jeu pour vérifier à nouveau.",
-        "installFailed": "La mise à jour n'a pas pu être téléchargée ou installée. Réessayez plus tard."
+        "installFailed": "La mise à jour n'a pas pu être téléchargée ou installée. Réessayez plus tard.",
+        "restartHeld": "La mise à jour est installée, mais une carrière s'est ouverte avant que le jeu ne redémarre. La nouvelle version se lancera la prochaine fois que vous ouvrirez le jeu."
       }
     },
     "sender": {
@@ -4824,6 +4825,7 @@
     "failedTitle": "Échec de la mise à jour",
     "packageInstall": "Cette copie a été installée depuis un paquet deb ou rpm : elle ne peut pas se mettre à jour seule. Téléchargez la nouvelle version depuis la page de téléchargement.",
     "openDownloadPage": "Ouvrir la page de téléchargement",
-    "openFailed": "Impossible d'ouvrir votre navigateur. La page de téléchargement se trouve à l'adresse {{url}}"
+    "openFailed": "Impossible d'ouvrir votre navigateur. La page de téléchargement se trouve à l'adresse {{url}}",
+    "installedTitle": "Mise à jour installée"
   }
 }

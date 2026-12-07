@@ -61,25 +61,29 @@ pub enum UpdateRoute {
 pub(crate) fn update_route(
     dev_build: bool,
     bundle: Option<&BundleType>,
-    _in_app_bundle: bool,
+    in_app_bundle: bool,
 ) -> Option<UpdateRoute> {
     if dev_build {
         return None;
     }
     match bundle? {
         BundleType::Deb | BundleType::Rpm => Some(UpdateRoute::DownloadPage),
-        BundleType::AppImage
-        | BundleType::Msi
-        | BundleType::Nsis
-        | BundleType::App
-        | BundleType::Dmg => Some(UpdateRoute::InApp),
+        BundleType::AppImage | BundleType::Msi | BundleType::Nsis => Some(UpdateRoute::InApp),
+        BundleType::App | BundleType::Dmg => in_app_bundle.then_some(UpdateRoute::InApp),
     }
 }
 
 /// Whether `executable` runs from inside a macOS app bundle (`<name>.app/Contents/MacOS/<binary>`),
 /// the only place the updater may replace on macOS.
-pub(crate) fn runs_inside_app_bundle(_executable: &Path) -> bool {
-    true
+pub(crate) fn runs_inside_app_bundle(executable: &Path) -> bool {
+    let mut folders = executable
+        .ancestors()
+        .skip(1)
+        .map(|folder| folder.file_name().and_then(OsStr::to_str));
+    matches!(
+        (folders.next(), folders.next(), folders.next()),
+        (Some(Some("MacOS")), Some(Some("Contents")), Some(Some(bundle))) if bundle.ends_with(".app")
+    )
 }
 
 /// The permit for the main menu's check, with this build's route, when it may run: the player
@@ -120,11 +124,13 @@ impl<T> Default for LaunchUpdate<T> {
     }
 }
 
-impl<T: Clone> LaunchUpdate<T> {
+impl<T> LaunchUpdate<T> {
     fn look(&self) -> MutexGuard<'_, Look<T>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
 
+impl<T: Clone> LaunchUpdate<T> {
     /// The update found this launch, while the player has not answered it.
     pub(crate) fn unanswered(&self) -> Option<T> {
         match &*self.look() {
@@ -168,16 +174,68 @@ where
     let Some((permit, route)) = check_permit(menu.preferences, menu.career_open, menu.route) else {
         return Ok(None);
     };
-    {
-        let mut look = launch.look();
-        if !matches!(*look, Look::NotYet) {
-            return Ok(None);
-        }
-        *look = Look::Looking;
-    }
-    let found = fetch(permit).await?;
-    *launch.look() = Look::Found(found.clone());
+    let found = match claim_look(launch) {
+        Claim::Found(found) => found,
+        Claim::Nothing => return Ok(None),
+        Claim::Look => finish_look(launch, fetch(permit)).await?,
+    };
     Ok(found.map(|update| offer(describe(&update), route, menu.channel, menu.preferences)))
+}
+
+/// What a main menu's ask gets from the launch's look.
+enum Claim<T> {
+    /// The look ended: its update, or none.
+    Found(Option<T>),
+    /// Another menu's look is waiting for the feed, or the player answered.
+    Nothing,
+    /// No look yet: this ask makes it.
+    Look,
+}
+
+fn claim_look<T: Clone>(launch: &LaunchUpdate<T>) -> Claim<T> {
+    let mut look = launch.look();
+    match &*look {
+        Look::Found(found) => Claim::Found(found.clone()),
+        Look::Looking | Look::Answered => Claim::Nothing,
+        Look::NotYet => {
+            *look = Look::Looking;
+            Claim::Look
+        }
+    }
+}
+
+/// Wait for the feed and keep its answer. A failed read is kept as "nothing found", so the launch
+/// does not look again; an abandoned one (its request dropped) is put back to "not yet".
+async fn finish_look<T: Clone>(
+    launch: &LaunchUpdate<T>,
+    fetched: impl Future<Output = Result<Option<T>, String>>,
+) -> Result<Option<T>, String> {
+    let mut under_way = LookUnderWay {
+        launch,
+        finished: false,
+    };
+    let result = fetched.await;
+    under_way.finished = true;
+    *launch.look() = Look::Found(result.as_ref().ok().cloned().flatten());
+    result
+}
+
+/// Puts a look that never finished back to "not yet" when it is dropped.
+struct LookUnderWay<'a, T> {
+    launch: &'a LaunchUpdate<T>,
+    finished: bool,
+}
+
+impl<T> Drop for LookUnderWay<'_, T> {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        let mut look = self.launch.look();
+        if matches!(*look, Look::Looking) {
+            *look = Look::NotYet;
+        }
+    }
 }
 
 /// Download the update, install it, and restart into it, asking `still_allowed` again before the
@@ -195,7 +253,15 @@ where
 {
     let permit = still_allowed()?;
     let package = download(permit).await?;
+    // A career opened during the download: nothing is installed, and the update stays offered
+    // for the next main menu. On Windows the install closes the game itself, so this is the only
+    // gate there.
+    still_allowed()?;
     install(package)?;
+    // A career opened during the install (macOS and Linux replace the files, then restart).
+    if still_allowed().is_err() {
+        return Err(RESTART_HELD_ERROR.to_string());
+    }
     restart();
     Ok(())
 }

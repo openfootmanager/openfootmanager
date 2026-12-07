@@ -3317,7 +3317,8 @@
         "notSelfUpdating": "Questa copia del gioco non può aggiornarsi da sola. Scarica invece la nuova versione.",
         "checkFailed": "Impossibile cercare aggiornamenti. Riprova più tardi.",
         "noOffer": "Quell'aggiornamento non è più disponibile. Riavvia il gioco per cercare di nuovo.",
-        "installFailed": "Impossibile scaricare o installare l'aggiornamento. Riprova più tardi."
+        "installFailed": "Impossibile scaricare o installare l'aggiornamento. Riprova più tardi.",
+        "restartHeld": "L'aggiornamento è installato, ma si è aperta una carriera prima che il gioco potesse riavviarsi. La nuova versione partirà la prossima volta che apri il gioco."
       }
     },
     "sender": {
@@ -4824,6 +4825,7 @@
     "failedTitle": "Aggiornamento non riuscito",
     "packageInstall": "Questa copia è stata installata da un pacchetto deb o rpm, quindi non può aggiornarsi da sola. Scarica la nuova versione dalla pagina dei download.",
     "openDownloadPage": "Apri la pagina dei download",
-    "openFailed": "Impossibile aprire il browser. La pagina dei download si trova all'indirizzo {{url}}"
+    "openFailed": "Impossibile aprire il browser. La pagina dei download si trova all'indirizzo {{url}}",
+    "installedTitle": "Aggiornamento installato"
   }
 }

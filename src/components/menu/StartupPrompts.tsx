@@ -8,6 +8,11 @@ interface StartupPromptsProps {
   onReport: () => void;
   /** Another dialog is open (the bug report), so nothing new may ask for focus. */
   suspended: boolean;
+  /**
+   * A career is starting or loading. The update offer waits, so no install starts and no restart
+   * comes under a career that is about to open (#583). The other questions are not held by it.
+   */
+  busy?: boolean;
   /** A copy brought careers over from the stable build. */
   onSavesCopied?: () => void;
 }
@@ -17,7 +22,12 @@ interface StartupPromptsProps {
  * nightly's offer to copy the stable saves, then the update offer (#583). Two modal dialogs at
  * once would fight over focus.
  */
-export function StartupPrompts({ onReport, suspended, onSavesCopied }: StartupPromptsProps) {
+export function StartupPrompts({
+  onReport,
+  suspended,
+  busy = false,
+  onSavesCopied,
+}: StartupPromptsProps) {
   const [crashPromptSettled, setCrashPromptSettled] = useState(false);
   const settleCrashPrompt = useCallback(() => setCrashPromptSettled(true), []);
   const [saveCopySettled, setSaveCopySettled] = useState(false);
@@ -31,7 +41,7 @@ export function StartupPrompts({ onReport, suspended, onSavesCopied }: StartupPr
       )}
       {/* Kept mounted through a suspension: the backend looks for an update once per launch, so a
           remount would find nothing left to offer. */}
-      {saveCopySettled && <UpdatePrompt suspended={suspended} />}
+      {saveCopySettled && <UpdatePrompt suspended={suspended || busy} />}
     </>
   );
 }

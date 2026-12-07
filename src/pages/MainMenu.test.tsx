@@ -881,7 +881,9 @@ describe("MainMenu", () => {
     fireEvent.click(await screen.findByText("My Save"));
 
     await waitFor(() => expect(startupBusy).toBe(true));
-    await act(async () => failLoad("be.error.saveLoad.failed"));
+    await act(async () =>
+      failLoad("be.error.saveLoad.incompatibleVersion?saveVersion=99&supported=29"),
+    );
     await waitFor(() => expect(startupBusy).toBe(false));
   });
 

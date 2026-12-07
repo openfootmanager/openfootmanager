@@ -3317,7 +3317,8 @@
         "notSelfUpdating": "Oyunun bu kopyası kendini güncelleyemez. Bunun yerine yeni sürümü indir.",
         "checkFailed": "Güncellemeler denetlenemedi. Daha sonra yeniden dene.",
         "noOffer": "Bu güncelleme artık sunulmuyor. Yeniden denetlemek için oyunu yeniden başlat.",
-        "installFailed": "Güncelleme indirilemedi ya da yüklenemedi. Daha sonra yeniden dene."
+        "installFailed": "Güncelleme indirilemedi ya da yüklenemedi. Daha sonra yeniden dene.",
+        "restartHeld": "Güncelleme yüklendi, ancak oyun yeniden başlamadan önce bir kariyer açıldı. Yeni sürüm, oyunu bir sonraki açışında başlayacak."
       }
     },
     "sender": {
@@ -4824,6 +4825,7 @@
     "failedTitle": "Güncelleme başarısız",
     "packageInstall": "Bu kopya bir deb ya da rpm paketinden kuruldu, bu yüzden kendini güncelleyemez. Yeni sürümü indirme sayfasından indir.",
     "openDownloadPage": "İndirme sayfasını aç",
-    "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}"
+    "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}",
+    "installedTitle": "Güncelleme yüklendi"
   }
 }

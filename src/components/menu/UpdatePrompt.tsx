@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download } from "lucide-react";
 
 import { logError } from "../../lib/logger";
-import { checkForUpdate, installUpdate } from "../../services/updateService";
+import { checkForUpdate, dismissUpdate, installUpdate } from "../../services/updateService";
 import type { UpdateOffer } from "../../store/generated/UpdateOffer";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { Button, Dialog } from "../ui";
@@ -12,7 +12,11 @@ import { Button, Dialog } from "../ui";
 /**
  * The main menu's update offer (#583, slice D). The backend decides whether there is one, for
  * this build's channel only, and whether it installs without asking; the dialog only shows it.
- * `suspended`: another dialog is open (the bug report), so the offer waits, still held.
+ * `suspended`: another dialog is open (the bug report), or a career is starting or loading, so
+ * the offer waits, still held, and nothing installs.
+ *
+ * The backend keeps the offer until the player answers it, so a menu that goes away before the
+ * answer (the player clicked Continue) loses nothing: the next main menu offers it again.
  */
 export function UpdatePrompt({ suspended = false }: { suspended?: boolean }) {
   const [offer, setOffer] = useState<UpdateOffer | null>(null);
@@ -33,13 +37,33 @@ export function UpdatePrompt({ suspended = false }: { suspended?: boolean }) {
     };
   }, []);
 
-  const close = useCallback(() => setOffer(null), []);
+  // The player's answer: no main menu offers this launch's update again.
+  const answer = useCallback(() => {
+    setOffer(null);
+    dismissUpdate().catch((error: unknown) =>
+      logError(`[updater] could not record the answer to the update offer: ${String(error)}`),
+    );
+  }, []);
 
   if (offer === null || suspended) return null;
-  return <UpdateDialog offer={offer} onClose={close} />;
+  return <UpdateDialog offer={offer} onClose={answer} />;
 }
 
-type Step = { kind: "offer" } | { kind: "installing" } | { kind: "failed"; message: string };
+type Step =
+  | { kind: "offer" }
+  | { kind: "installing" }
+  | { kind: "failed"; message: string }
+  /** Installed, but a career opened before the restart: the new version starts next time. */
+  | { kind: "installed"; message: string };
+
+const RESTART_HELD_ERROR = "be.error.update.restartHeld";
+
+const TITLES: Record<Step["kind"], string> = {
+  offer: "updatePrompt.title",
+  installing: "updatePrompt.installingTitle",
+  failed: "updatePrompt.failedTitle",
+  installed: "updatePrompt.installedTitle",
+};
 
 function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => void }) {
   const { t } = useTranslation();
@@ -58,17 +82,26 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
       setPageUnopened(true);
     });
   };
-  // One install per attempt, even when a development build's strict mode runs effects twice.
-  const installStarted = useRef(false);
+  // Each "Install" or "Try again" is one attempt, and starts one install, even when a development
+  // build's strict mode runs effects twice.
+  const [attempt, setAttempt] = useState(0);
+  const startedAttempt = useRef<number | null>(null);
+  const install = () => {
+    setAttempt((previous) => previous + 1);
+    setStep({ kind: "installing" });
+  };
 
-  // Installing is final: on success the game restarts, so the promise only settles on failure.
+  // On success the game restarts, so the promise only settles when the install did not finish.
   useEffect(() => {
-    if (!installing || installStarted.current) return;
-    installStarted.current = true;
-    installUpdate(offer.version).catch((error: unknown) =>
-      setStep({ kind: "failed", message: resolveBackendError(error) }),
-    );
-  }, [installing, offer.version]);
+    if (!installing || startedAttempt.current === attempt) return;
+    startedAttempt.current = attempt;
+    installUpdate(offer.version).catch((error: unknown) => {
+      const message = resolveBackendError(error);
+      setStep(
+        error === RESTART_HELD_ERROR ? { kind: "installed", message } : { kind: "failed", message },
+      );
+    });
+  }, [installing, attempt, offer.version]);
 
   // Each step mounts its own heading (keyed by the step), and focus moves to it, so a screen
   // reader hears the new step. Focusing the heading that already has focus would say nothing.
@@ -77,12 +110,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
   }, [step.kind]);
 
   const fromPackage = offer.route === "download_page";
-  const title =
-    step.kind === "installing"
-      ? t("updatePrompt.installingTitle")
-      : step.kind === "failed"
-        ? t("updatePrompt.failedTitle")
-        : t("updatePrompt.title");
+  const title = t(TITLES[step.kind]);
 
   return (
     <Dialog
@@ -110,6 +138,8 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
       <div id={bodyId} className="mt-3 space-y-3 text-body text-fg">
         {step.kind === "failed" ? (
           <p role="alert">{step.message}</p>
+        ) : step.kind === "installed" ? (
+          <p>{step.message}</p>
         ) : (
           <p>
             {t("updatePrompt.available", {
@@ -135,6 +165,15 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
 
       <div className="mt-6 flex gap-3">
         {step.kind === "failed" ? (
+          <>
+            <Button className="flex-1" onClick={install}>
+              {t("common.retry")}
+            </Button>
+            <Button variant="outline" onClick={onClose}>
+              {t("common.close")}
+            </Button>
+          </>
+        ) : step.kind === "installed" ? (
           <Button className="flex-1" onClick={onClose}>
             {t("common.close")}
           </Button>
@@ -145,7 +184,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
                 {t("updatePrompt.openDownloadPage")}
               </Button>
             ) : (
-              <Button className="flex-1" onClick={() => setStep({ kind: "installing" })}>
+              <Button className="flex-1" onClick={install}>
                 {t("updatePrompt.install")}
               </Button>
             )}

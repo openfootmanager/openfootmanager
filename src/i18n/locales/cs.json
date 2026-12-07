@@ -3317,7 +3317,8 @@
         "notSelfUpdating": "Tato kopie hry se nemůže aktualizovat sama. Stáhněte si místo toho novou verzi.",
         "checkFailed": "Aktualizace se nepodařilo vyhledat. Zkuste to později.",
         "noOffer": "Tato aktualizace už není nabízena. Restartujte hru a zkuste to znovu.",
-        "installFailed": "Aktualizaci se nepodařilo stáhnout ani nainstalovat. Zkuste to později."
+        "installFailed": "Aktualizaci se nepodařilo stáhnout ani nainstalovat. Zkuste to později.",
+        "restartHeld": "Aktualizace je nainstalovaná, ale než se hra stihla restartovat, otevřela se kariéra. Nová verze se spustí při příštím otevření hry."
       }
     },
     "sender": {
@@ -4824,6 +4825,7 @@
     "failedTitle": "Aktualizace se nezdařila",
     "packageInstall": "Tato kopie byla nainstalována z balíčku deb nebo rpm, takže se nemůže aktualizovat sama. Stáhněte novou verzi ze stránky ke stažení.",
     "openDownloadPage": "Otevřít stránku ke stažení",
-    "openFailed": "Prohlížeč se nepodařilo otevřít. Stránka ke stažení je na adrese {{url}}"
+    "openFailed": "Prohlížeč se nepodařilo otevřít. Stránka ke stažení je na adrese {{url}}",
+    "installedTitle": "Aktualizace nainstalována"
   }
 }
