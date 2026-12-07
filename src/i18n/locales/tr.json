@@ -3209,8 +3209,8 @@
         "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
         "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
-        "developmentBuild": "Bu kariyeri oyunun bir geliştirme sürümü oluşturdu ve kaydı bu sürümün bildiği hiçbir sürümle eşleşmiyor, bu yüzden güvenle kopyalanamıyor. Yerinde bırakıldı.",
-        "legacyFormat": "Bu kayıt, hiçbir yayımlanmış sürümün kullanmadığı eski bir geliştirme biçiminde, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
+        "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
+        "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
         "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
         "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },

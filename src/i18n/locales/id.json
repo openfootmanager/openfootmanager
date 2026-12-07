@@ -3209,8 +3209,8 @@
         "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
         "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
         "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
-        "developmentBuild": "Karier ini dibuat oleh versi pengembangan game, dan simpanannya tidak cocok dengan versi mana pun yang dikenal versi ini, jadi tidak bisa disalin dengan aman. Karier ini dibiarkan di tempatnya.",
-        "legacyFormat": "Simpanan ini memakai format pengembangan lama yang tidak pernah dipakai versi rilis mana pun, jadi tidak bisa disalin. Simpanan ini dibiarkan di tempatnya.",
+        "developmentBuild": "Struktur simpanan ini tidak cocok dengan versi mana pun yang dikenal versi ini, jadi mungkin berasal dari versi pengembangan atau rusak. Simpanan ini tidak bisa disalin dengan aman, jadi dibiarkan di tempatnya.",
+        "legacyFormat": "Simpanan ini memakai format pra-rilis lama yang tidak bisa dibaca versi ini, jadi tidak bisa disalin. Simpanan ini dibiarkan di tempatnya.",
         "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana.",
         "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
       },

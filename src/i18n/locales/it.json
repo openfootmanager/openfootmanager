@@ -3166,8 +3166,8 @@
         "sourceInUse": "La versione stabile stava salvando questa carriera proprio in quel momento, quindi la carriera è stata lasciata dov'è.",
         "copyFailed": "Non è stato possibile copiare questa carriera nella cartella della versione nightly.",
         "unreadable": "Questo file non è un salvataggio che il gioco possa leggere.",
-        "developmentBuild": "Una versione di sviluppo del gioco ha creato questa carriera e il suo salvataggio non corrisponde a nessuna versione che questa conosca, quindi non può essere copiato in sicurezza. È stato lasciato dov'è.",
-        "legacyFormat": "Questo salvataggio è in un vecchio formato di sviluppo che nessuna versione pubblicata ha usato, quindi non può essere copiato. È stato lasciato dov'è.",
+        "developmentBuild": "La struttura di questo salvataggio non corrisponde a nessuna versione che questa conosca, quindi potrebbe provenire da una versione di sviluppo o essere danneggiato. Non può essere copiato in sicurezza ed è stato lasciato dov'è.",
+        "legacyFormat": "Questo salvataggio usa un vecchio formato pre-release che questa versione non sa leggere, quindi non può essere copiato. È stato lasciato dov'è.",
         "busy": "Un'altra finestra della versione nightly sta già copiando queste carriere. Lascia che finisca lì.",
         "answerNotRecorded": "Non è stato possibile salvare la tua risposta. Riprova."
       },
