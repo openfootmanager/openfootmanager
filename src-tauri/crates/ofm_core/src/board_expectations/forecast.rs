@@ -10,7 +10,7 @@ use crate::world::ladder::is_ladder_table;
 use domain::board::{BoardState, ClubEditionForecast};
 use domain::league::League;
 
-use super::outcomes::{MODEL_VERSION, expected_points};
+use super::outcomes::{MODEL_VERSION, Settlement, expected_points};
 
 /// How much of what a club did beyond its rating last season is carried into this one, as a share
 /// of last season's per-game gap. One half: a season over- or under-performed is part luck.
@@ -75,7 +75,7 @@ fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditi
     }
     // Strongest first; level clubs by id, so the rank never depends on the order of the list.
     rated.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
-    let schedules = club_schedules(league, &rated);
+    let schedules = club_schedules(league, &rated, Settlement::of(game, league));
     let partial = season_has_started(league);
     let clubs = rated.len() as u32;
 
@@ -116,6 +116,7 @@ fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditi
 fn club_schedules<'a>(
     league: &'a League,
     rated: &[(&'a str, f64)],
+    settlement: Settlement,
 ) -> HashMap<&'a str, ClubSchedule> {
     let mean_ovr = rated.iter().map(|(_, ovr)| ovr).sum::<f64>() / rated.len() as f64;
     let ovr_by_club: HashMap<&str, f64> = rated.iter().copied().collect();
@@ -126,8 +127,11 @@ fn club_schedules<'a>(
         .iter()
         .filter(|fixture| fixture.counts_for_league_standings())
     {
-        let (home_points, away_points) =
-            expected_points(ovr_of(&fixture.home_team_id), ovr_of(&fixture.away_team_id));
+        let (home_points, away_points) = expected_points(
+            ovr_of(&fixture.home_team_id),
+            ovr_of(&fixture.away_team_id),
+            settlement,
+        );
         for (club_id, points) in [
             (fixture.home_team_id.as_str(), home_points),
             (fixture.away_team_id.as_str(), away_points),
@@ -335,7 +339,7 @@ mod tests {
             ("e", 55.9),
         ];
         let points_of_a = || {
-            club_schedules(league, &rated)
+            club_schedules(league, &rated, Settlement::MatchEngine)
                 .get("a")
                 .map(|schedule| schedule.points.to_bits())
                 .expect("a's schedule")
