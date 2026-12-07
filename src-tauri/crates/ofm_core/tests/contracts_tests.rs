@@ -1323,8 +1323,36 @@ fn renewal_is_blocked_when_offer_pushes_healthy_club_far_over_soft_cap() {
     assert_eq!(err, "be.error.contracts.boardWagePolicy?budget=200000");
 }
 
+/// Given a club whose bill of 88,000 is past its 110% cap (budget 50,000)
+/// When the manager renews a player at 70,000, 22,000 more than the 48,000 he earns
+/// Then the board refuses it: a club past its cap has no allowance for a rise, small or not
 #[test]
-fn renewal_allows_small_increase_for_legacy_over_budget_saves() {
+fn renewal_that_raises_the_bill_of_a_club_past_its_cap_is_refused() {
+    let mut game = make_game();
+    game.teams[0].wage_budget = 50_000;
+    game.players[0].stage_wage(48_000);
+    game.players
+        .push(make_player_with("player-2", 40_000, "2027-06-30"));
+    give_squad_depth(&mut game);
+
+    let err = propose_renewal(
+        &mut game,
+        "player-1",
+        RenewalOffer {
+            weekly_wage: 70_000,
+            contract_years: 2,
+        },
+    )
+    .expect_err("a rise past the cap is refused");
+
+    assert_eq!(err, "be.error.contracts.boardWagePolicy?budget=50000");
+}
+
+/// Given the same club past its cap
+/// When the manager renews the player at the 48,000 he already earns
+/// Then the board allows it: keeping him on what he costs does not raise the bill
+#[test]
+fn renewal_at_the_wage_a_club_past_its_cap_already_pays_is_allowed() {
     let mut game = make_game();
     game.teams[0].wage_budget = 50_000;
     game.players[0].stage_wage(48_000);
@@ -1335,15 +1363,12 @@ fn renewal_allows_small_increase_for_legacy_over_budget_saves() {
         &mut game,
         "player-1",
         RenewalOffer {
-            weekly_wage: 70_000,
+            weekly_wage: 48_000,
             contract_years: 2,
         },
     );
 
-    assert!(
-        outcome.is_ok(),
-        "legacy saves should allow manageable wage increases without policy lock"
-    );
+    assert!(outcome.is_ok(), "{outcome:?}");
 }
 
 #[test]

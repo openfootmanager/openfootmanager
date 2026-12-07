@@ -520,15 +520,19 @@ mod tests {
         assert_eq!(game_snapshot(&game), before);
     }
 
-    /// Given a borrower already over budget but within the existing legacy grace for this loan, when an incoming offer is accepted, then the shared policy still permits it.
+    /// Given a borrower past its 110% cap (a bill of 30,000 on a budget of 10,000), when an incoming
+    /// loan that adds 20,000 to it is accepted, then the shared policy refuses it: the board gives a
+    /// club past its cap no allowance for a rise.
     #[test]
-    fn accepting_a_loan_preserves_the_existing_legacy_wage_grace() {
+    fn accepting_a_loan_that_raises_a_bill_past_the_cap_is_refused() {
         let mut game = incoming_loan_game(10_000);
         game.players[0].stage_wage(40_000);
         game.players.last_mut().unwrap().stage_wage(30_000);
-        respond_to_loan_offer(&mut game, PLAYER_ID, OFFER_ID, true).unwrap();
-        assert_registered(&game, 50);
-        assert_eq!(calc_wages(&game, "team2"), 50_000);
+        let error = respond_to_loan_offer(&mut game, PLAYER_ID, OFFER_ID, true).unwrap_err();
+        assert_eq!(
+            error,
+            "be.error.transfers.loanBorrowerCannotAffordWages?budget=10000"
+        );
     }
 
     /// Given a zero-cost incoming loan and no borrower wage budget, when it is accepted, then the borrower can register without an invented minimum share.

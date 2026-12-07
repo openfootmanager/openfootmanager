@@ -7,8 +7,6 @@ use crate::game::Game;
 use domain::team::Team;
 
 const WAGE_SOFT_CAP_PCT: i64 = 110;
-const LEGACY_OVER_BUDGET_GRACE_PCT: i64 = 3;
-const LEGACY_OVER_BUDGET_GRACE_MIN: i64 = 25_000;
 const ERR_PLAYER_HAS_NO_TEAM: &str = "be.error.contracts.playerHasNoTeam";
 
 fn backend_error_with_param(key: &str, param_name: &str, param_value: i64) -> String {
@@ -77,21 +75,16 @@ pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
     projected_bill <= wage_soft_cap(team.wage_budget)
 }
 
+/// Whether the board lets a club pay what `projected_bill` comes to after a renewal, a signing or
+/// a purchase: its bill may reach 110% of the budget and no further, and a club already past
+/// that may keep or lower the bill it has but not raise it.
+///
+/// One total for the club and the same for every club, user or AI. A club over budget used to be
+/// allowed, for each decision, 25,000 (or 3% of the budget) over the bill it had at that moment,
+/// so each renewal passed however many came before it, and a club's bill climbed to twice its
+/// budget (#1535). The squad-floor exception in [`verdict_for_bills`] is the only way past it.
 pub fn wage_policy_allows_projection(team: &Team, current_bill: i64, projected_bill: i64) -> bool {
-    if !wage_bill_over_budget(current_bill, team.wage_budget) {
-        return projected_bill <= wage_soft_cap(team.wage_budget);
-    }
-
-    if projected_bill <= current_bill {
-        return true;
-    }
-
-    let legacy_grace = std::cmp::max(
-        (team.wage_budget * LEGACY_OVER_BUDGET_GRACE_PCT) / 100,
-        LEGACY_OVER_BUDGET_GRACE_MIN,
-    );
-
-    projected_bill <= current_bill + legacy_grace
+    projected_bill <= wage_soft_cap(team.wage_budget).max(current_bill)
 }
 
 pub fn renewal_wage_policy_allows(
