@@ -367,14 +367,6 @@ jobs:
           RELEASE_BODY: ${{ needs.prepare-nightly.outputs.release_body }}
         run: node .github/scripts/nightly-releases.mjs publish "${{ needs.create-nightly-draft.outputs.release_id }}"
 
-      # Installed nightlies read latest.json from the fixed `nightly-feed` release (the nightly
-      # overlay's endpoint). Copied there only now that the files it points at are public, and
-      # only forward: a late re-run of an older nightly leaves the feed where it is.
-      - name: Move the nightly feed to this nightly
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node .github/scripts/updater-release.mjs promote-nightly-feed "${{ needs.create-nightly-draft.outputs.release_id }}"
-
       - name: Dispatch nightly metadata workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -385,6 +377,17 @@ jobs:
           gh workflow run nightly-release-manifest.yml \
             -f release_tag="$RELEASE_TAG" \
             -f release_version="$RELEASE_VERSION"
+
+      # Installed nightlies read latest.json from the fixed `nightly-feed` release (the nightly
+      # overlay's endpoint). Copied there only now that the files it points at are public, and
+      # only forward: a late re-run of an older nightly leaves the feed where it is and fails here.
+      # Last, so that failure cannot cost the published nightly its manifest. Every step of this
+      # job can be re-run: a published release keeping its latest.json, and a feed already at
+      # this version, are both left alone.
+      - name: Move the nightly feed to this nightly
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs promote-nightly-feed "${{ needs.create-nightly-draft.outputs.release_id }}"
 
   # A run whose release did not finish (a platform failed, the run was cancelled, or finalize
   # found a platform missing) leaves a draft holding only what had uploaded. The maintainer saw

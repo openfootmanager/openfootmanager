@@ -643,6 +643,30 @@ describe("publishing the feed onto the release", () => {
       }),
     ).toThrow(/not a draft/);
   });
+
+  /** Given finalize re-run after it published the release with its feed, when the feed step runs again, then it leaves the published feed alone so the rest of finalize can finish. */
+  it("leaves a published release's feed alone on a re-run", () => {
+    const keynum = keyNumber();
+    const release = draftWithSignatures(keynum);
+    release.draft = false;
+    release.assets.push({ id: 500, name: "latest.json", content: "published feed" });
+    const { gh, calls } = fakeGh([release]);
+
+    const message = publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: "",
+      pubkey: publicKey(keynum),
+    });
+
+    expect(message).toMatch(/already published/);
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+    expect(release.assets.find((asset) => asset.name === "latest.json").content).toBe(
+      "published feed",
+    );
+  });
 });
 
 describe("moving the nightly feed to a published nightly", () => {
@@ -716,6 +740,30 @@ describe("moving the nightly feed to a published nightly", () => {
 
     expect(() => promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" })).toThrow(/411/);
     expect(JSON.parse(releases[1].assets[0].content).version).toBe(NIGHTLY_VERSION);
+  });
+
+  /** Given finalize re-run after the feed already moved to this nightly, when it is promoted again, then nothing changes and the step succeeds. */
+  it("leaves the feed alone when it already offers this nightly", () => {
+    const releases = [
+      releaseWith({
+        id: 7,
+        tag: NIGHTLY_TAG,
+        draft: false,
+        assets: [{ id: 1, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+      }),
+      releaseWith({
+        id: 3,
+        tag: FEED_TAG,
+        draft: false,
+        assets: [{ id: 2, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+      }),
+    ];
+    const { gh, calls } = fakeGh(releases);
+
+    const outcome = promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+    expect(outcome).toMatch(/already offers/);
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
   });
 
   /** Given an unsigned nightly (no latest.json), when it is promoted, then the feed is not touched and the step says why. */

@@ -331,6 +331,11 @@ export function publishFeed(gh, { repo, channel, id, version, notes, pubkey, now
     );
   }
   const release = releaseById(gh, repo, id);
+  // A re-run of finalize after it published: the feed went on with the release, so the steps
+  // after this one (which are idempotent) can finish.
+  if (!release.draft && release.assets.some((asset) => asset.name === FEED_FILE)) {
+    return `${release.tag_name} is already published with its ${FEED_FILE}; leaving it.`;
+  }
   if (!release.draft) {
     throw new Error(
       `Release ${id} (${release.tag_name}) is not a draft: the feed goes on before it is published.`,
@@ -400,6 +405,8 @@ export function promoteNightlyFeed(gh, { repo, id, sha }) {
   const feed = feedRelease(gh, repo, sha);
   const current = feed.assets.find((asset) => asset.name === FEED_FILE);
   const currentVersion = current ? JSON.parse(downloadAsset(gh, repo, current.id)).version : null;
+  // A re-run of finalize after this nightly was already promoted.
+  if (currentVersion === next) return `The nightly feed already offers ${next}; leaving it.`;
   const problem = feedVersionProblem(currentVersion, next);
   if (problem) throw new Error(problem);
   replaceAsset(gh, repo, feed, FEED_FILE, content);
