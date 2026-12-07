@@ -6,6 +6,7 @@ const crashNotice = vi.fn();
 const dismissCrashNotice = vi.fn();
 const stableSaveCopyOffer = vi.fn();
 const answerStableSaveCopyOffer = vi.fn();
+const checkForUpdate = vi.fn();
 
 vi.mock("../../services/reportService", () => ({
   crashNotice: () => crashNotice(),
@@ -15,6 +16,11 @@ vi.mock("../../services/stableSaveCopyService", () => ({
   stableSaveCopyOffer: () => stableSaveCopyOffer(),
   answerStableSaveCopyOffer: (copy: boolean) => answerStableSaveCopyOffer(copy),
 }));
+vi.mock("../../services/updateService", () => ({
+  checkForUpdate: () => checkForUpdate(),
+  installUpdate: () => new Promise(() => undefined),
+}));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -54,6 +60,15 @@ const OFFER = {
   newer: [],
   unreadable: [],
 };
+const UPDATE = {
+  version: "0.4.1",
+  current_version: "0.4.0",
+  notes: "Faster matches.",
+  published_at: null,
+  route: "in_app",
+  download_page: "https://github.com/openfootmanager/openfootmanager/releases/latest",
+  install_without_asking: false,
+};
 
 describe("StartupPrompts", () => {
   beforeEach(() => {
@@ -61,6 +76,7 @@ describe("StartupPrompts", () => {
     dismissCrashNotice.mockReset().mockResolvedValue(undefined);
     stableSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
     answerStableSaveCopyOffer.mockReset();
+    checkForUpdate.mockReset().mockResolvedValue(null);
   });
 
   /**
@@ -137,5 +153,60 @@ describe("StartupPrompts", () => {
 
     expect(await screen.findByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  /**
+   * Given no crash, no saves to copy, and an update,
+   * when the main menu opens,
+   * then the update offer appears.
+   */
+  it("offers the update when nothing else is asked", async () => {
+    stableSaveCopyOffer.mockResolvedValue(null);
+    checkForUpdate.mockResolvedValue(UPDATE);
+    render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+  });
+
+  /**
+   * Given stable saves to offer and an update,
+   * when the main menu opens,
+   * then the copy offer comes first, and the update offer only once it is answered: one modal
+   * dialog at a time.
+   */
+  it("offers the update after the copy offer is answered", async () => {
+    checkForUpdate.mockResolvedValue(UPDATE);
+    answerStableSaveCopyOffer.mockResolvedValue({ copied: [], already_present: [], failed: [] });
+    render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    await screen.findByRole("dialog", { name: "stableSaveCopy.title" });
+    expect(checkForUpdate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.decline" }));
+    });
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  /**
+   * Given an update found while the bug report is open,
+   * when the bug report closes,
+   * then the update offer appears, from the one check this launch makes: the backend looks once
+   * per launch, so the offer is held, never asked for again.
+   */
+  it("holds the update offer while the bug report is open", async () => {
+    stableSaveCopyOffer.mockResolvedValue(null);
+    checkForUpdate.mockResolvedValue(UPDATE);
+    const { rerender } = render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+    await screen.findByRole("dialog", { name: "updatePrompt.title" });
+
+    rerender(<StartupPrompts onReport={vi.fn()} suspended />);
+    expect(screen.queryByRole("dialog", { name: "updatePrompt.title" })).toBeNull();
+
+    rerender(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+    expect(checkForUpdate).toHaveBeenCalledTimes(1);
   });
 });
