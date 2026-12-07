@@ -457,6 +457,7 @@ fn upsert_manager_history(game: &mut Game, tables: &[Vec<StandingEntry>], season
                 lost: standing.lost,
                 position: *position,
                 on: &on,
+                board_stint: crate::board_state::open_stint_id(&game.board, &manager.id, &team_id),
             },
         );
     }

@@ -1123,6 +1123,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
             .map(|t| t.name.clone())
             .unwrap_or_default();
         let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let board_stint =
+            crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id);
         crate::manager_records::credit_league_season(
             &mut game.manager,
             &crate::manager_records::LeagueSeason {
@@ -1133,6 +1135,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
                 lost: standing.lost,
                 position: user_position,
                 on: &today,
+                board_stint,
             },
         );
     }

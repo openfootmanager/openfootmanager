@@ -44,6 +44,17 @@ pub(crate) fn open_stint(game: &mut Game, manager_id: &str, club_id: &str, on: &
     id
 }
 
+/// The id of the open stint of `manager_id` at `club_id`, if there is one.
+pub(crate) fn open_stint_id(board: &BoardState, manager_id: &str, club_id: &str) -> Option<u64> {
+    board
+        .stints
+        .iter()
+        .find(|stint| {
+            stint.ended_on.is_none() && stint.manager_id == manager_id && stint.club_id == club_id
+        })
+        .map(|stint| stint.id)
+}
+
 /// Ends the open stint of `manager_id` at `club_id`, if there is one.
 pub(crate) fn close_stint(game: &mut Game, manager_id: &str, club_id: &str, on: &str) {
     if let Some(open) = game.board.stints.iter_mut().find(|stint| {

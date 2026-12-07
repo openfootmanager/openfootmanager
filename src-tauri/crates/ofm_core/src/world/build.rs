@@ -193,9 +193,10 @@ pub fn build_game_from_world_data(
     // A world exported from a career keeps that career's stint ids in its records; this board
     // hands the same ids out again, so they are forgotten and the stints already open (a seeded
     // manager's) are named afresh.
+    // The reconcile runs last, so the stints opened here are held to "never after today" too.
     crate::board_state::forget_career_stint_ids(&mut game);
-    crate::board_state::reconcile_open_stints(&mut game);
     crate::board_state::open_missing_stints(&mut game);
+    crate::board_state::reconcile_open_stints(&mut game);
     crate::board_expectations::issue_missing_forecasts(&mut game);
     (game, stats)
 }
@@ -292,6 +293,57 @@ mod tests {
             .and_then(|m| m.current_stint(&club_id))
             .expect("his career entry there");
         assert_eq!(entry.stint_id, Some(stint.id));
+    }
+
+    /// Given a saved world whose first club's manager has a spell dated 1 March 2027, after the
+    ///       day the game opens on (1 July 2026), and no stint
+    /// When a game is built from it
+    /// Then his stint starts no later than the day the game opens on
+    #[test]
+    fn a_world_built_with_a_spell_dated_ahead_starts_no_stint_after_today() {
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        world.metadata.kind = crate::generator::WorldDataKind::HistoricalSnapshot;
+        world.competition_definitions = None;
+        let club_id = world.teams[0].id.clone();
+        let mut in_post = Manager::new(
+            "early-mgr".into(),
+            "Ear".into(),
+            "Ly".into(),
+            "1970-01-01".into(),
+            "England".into(),
+        );
+        in_post.hire(club_id.clone());
+        in_post
+            .career_history
+            .push(domain::manager::ManagerCareerEntry::open(
+                club_id.clone(),
+                club_id.clone(),
+                "2027-03-01".into(),
+            ));
+        world.teams[0].manager_id = Some(in_post.id.clone());
+        world.managers.push(in_post);
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let history = PastHistory {
+            start_year: 2026,
+            depth_years: 0,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
+
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == "early-mgr")
+            .expect("his stint");
+        assert!(
+            stint.started_on <= today,
+            "starts {} after {today}",
+            stint.started_on
+        );
     }
 
     /// Given a world exported from a career, whose records still name that career's stints: the

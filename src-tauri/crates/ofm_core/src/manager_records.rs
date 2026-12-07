@@ -18,6 +18,9 @@ pub(crate) struct LeagueSeason<'a> {
     pub position: u32,
     /// The day the stint is opened on, if the manager has none open at this club.
     pub on: &'a str,
+    /// The manager's open board stint at the club (`board_state::open_stint_id`), which a spell
+    /// this season opens is named by.
+    pub board_stint: Option<u64>,
 }
 
 /// Adds the season to the manager's totals and to his open stint at the club, opening one if he
@@ -60,7 +63,7 @@ pub(crate) fn credit_league_season(manager: &mut Manager, season: &LeagueSeason)
             draws: season.drawn,
             losses: season.lost,
             best_league_position: Some(season.position),
-            stint_id: None,
+            stint_id: season.board_stint,
         }),
     }
 }
@@ -80,6 +83,7 @@ pub(crate) fn credit_managers_of_newly_archived_leagues(game: &mut Game, first_n
         teams,
         managers,
         manager_id: users_manager_id,
+        board,
         ..
     } = game;
     let new_league_editions = edition_archive
@@ -106,6 +110,11 @@ pub(crate) fn credit_managers_of_newly_archived_leagues(game: &mut Game, first_n
                     lost: standing.lost,
                     position,
                     on: &edition.completed_on,
+                    board_stint: crate::board_state::open_stint_id(
+                        board,
+                        &manager.id,
+                        &standing.team_id,
+                    ),
                 },
             );
         }
@@ -255,6 +264,32 @@ mod tests {
         assert_eq!(third_boss.career_stats.trophies, 0);
     }
 
+    /// Given rival's manager on an open board stint at his club (adopted from an old save), with
+    ///       no career entry there yet
+    /// When his club's archived season is credited, which opens the entry
+    /// Then the new entry names that stint
+    #[test]
+    fn a_spell_opened_by_a_season_credit_names_the_open_board_stint() {
+        let mut game = world();
+        let stint_id =
+            crate::board_state::open_stint(&mut game, "rival-boss", "rival", "2026-08-01");
+        game.edition_archive.push(edition(
+            "division-one",
+            vec![
+                standing("rival", 20, 5, 3),
+                standing("mine", 15, 6, 7),
+                standing("third", 2, 4, 22),
+            ],
+        ));
+
+        credit_managers_of_newly_archived_leagues(&mut game, 0);
+
+        let entry = boss(&game, "rival-boss")
+            .current_stint("rival")
+            .expect("the entry the season opened");
+        assert_eq!(entry.stint_id, Some(stint_id));
+    }
+
     /// Given the same archived season
     /// When the managers are credited
     /// Then the user's manager is not, since his own season end already credited him
@@ -373,6 +408,7 @@ mod tests {
                 lost: 3,
                 position: 1,
                 on: "2027-05-22",
+                board_stint: None,
             },
         );
 

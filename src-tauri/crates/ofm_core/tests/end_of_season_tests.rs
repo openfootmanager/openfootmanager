@@ -2960,3 +2960,32 @@ fn the_rollover_closes_the_boards_forecasts_with_the_final_table() {
         (Some(row.points), Some(row.played))
     );
 }
+
+/// Given the user in charge of team1 on an open board stint (adopted from an old save), with no
+///       career entry at team1 yet
+/// When the season ends and credits him with team1's season, which opens the entry
+/// Then the new entry names that stint
+#[test]
+fn the_users_spell_opened_by_his_season_credit_names_his_board_stint() {
+    let mut game = make_two_division_game("team1");
+    game.manager.career_history.clear();
+    game.sync_user_manager_record();
+    game.board.stints.push(domain::board::Stint {
+        id: 5,
+        manager_id: game.manager.id.clone(),
+        club_id: "team1".into(),
+        started_on: "2025-08-01".into(),
+        ..Default::default()
+    });
+    game.board.next_stint_id = 6;
+
+    process_end_of_season(&mut game);
+
+    let entry = game
+        .manager
+        .career_history
+        .iter()
+        .find(|entry| entry.team_id == "team1")
+        .expect("the entry the season opened");
+    assert_eq!(entry.stint_id, Some(5));
+}

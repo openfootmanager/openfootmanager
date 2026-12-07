@@ -3919,6 +3919,9 @@ mod tests {
             .unwrap()
             .create_save(&game, "Before the board")
             .unwrap();
+        // One load first, so every other first-load repair is settled and saved: the load under
+        // test then has only the adoption to save.
+        SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
             old.execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
@@ -3945,8 +3948,12 @@ mod tests {
             loaded.manager.current_stint("team-001").unwrap().stint_id,
             Some(stint.id)
         );
-        let reloaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
-        assert_eq!(reloaded.board, loaded.board, "adopted once, and saved");
+        let stored: String = rusqlite::Connection::open(saves.join(format!("{id}.db")))
+            .unwrap()
+            .query_row("SELECT board_json FROM game_meta", [], |row| row.get(0))
+            .unwrap();
+        let stored: domain::board::BoardState = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored, loaded.board, "the adoption was saved");
     }
 
     /// Given a save whose board_json no longer parses
