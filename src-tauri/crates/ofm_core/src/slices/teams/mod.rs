@@ -1,4 +1,5 @@
 mod indices;
+pub(crate) use indices::league_member_ids;
 mod projection;
 pub(crate) use indices::index_players_by_team as players_by_club;
 

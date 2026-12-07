@@ -186,6 +186,8 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Board objectives (generate if missing, update progress)
     board_objectives::generate_objectives(game);
     board_objectives::update_objective_progress(game);
+    // Shadow forecasts only: kept on the board, read by nothing, and no dice.
+    crate::board_expectations::issue_missing_forecasts(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);
@@ -361,6 +363,89 @@ mod tests {
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
+
+    /// Given a domestic league whose fixtures are scheduled and whose two clubs can each field
+    /// eleven
+    /// When a day is processed
+    /// Then the board holds a shadow forecast for each club of that edition
+    #[test]
+    fn a_day_issues_the_boards_forecasts_for_a_scheduled_league() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// Given a club a player short of a side on the day its league's forecasts are issued
+    /// When it is whole again (a signing, or the squad floor's top-up) and the next day passes
+    /// Then that club has its forecast too
+    #[test]
+    fn a_club_short_of_a_side_on_the_day_its_league_is_forecast_gets_its_forecast_once_whole() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b", "c"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| {
+                let squad = natural_eleven(&format!("{id}-p"), id, 65);
+                let fielded = if *id == "c" { 10 } else { 11 };
+                squad.into_iter().take(fielded)
+            })
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+        let short_on_the_day = game.board.forecasts.iter().all(|f| f.club_id != "c");
+        game.players.extend(natural_eleven("c-p", "c", 65).pop());
+        super::process_day(&mut game);
+
+        assert!(short_on_the_day, "c was a player short on the first day");
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
 
     fn make_team() -> Team {
         let mut team = Team::new(
