@@ -208,8 +208,9 @@ jobs:
           node-version: lts/*
       # #583: installed stable builds read latest.json on the newest stable release. Built once
       # from the signatures every leg uploaded, refused unless every platform (the MSI included)
-      # has its updater file signed by the committed key for this version, and attached while the
-      # release is a draft, so the release is never the newest without its feed.
+      # has its updater file with a .sig naming the committed key and this version (the installed
+      # updater verifies the signature itself), and attached while the release is a draft, so the
+      # release is never the newest without its feed. A re-run after publishing does nothing.
       - name: Attach the updater feed to the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

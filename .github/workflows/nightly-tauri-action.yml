@@ -346,7 +346,8 @@ jobs:
           persist-credentials: false
 
       # #583: the feed is built once, here, from the signatures every leg uploaded, and refused
-      # unless every platform has its updater file signed by the committed key for this version.
+      # unless every platform has its updater file with a .sig naming the committed key and this
+      # version (the installed updater verifies the signature itself).
       # Attached while the release is a draft, so it is published with the files it points at.
       # A nightly built unsigned (the placeholder key) gets none, and this step says so. This job
       # cannot see the signing secret; it needs none, because the signing plan only lets a
