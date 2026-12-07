@@ -307,16 +307,25 @@ fn tauri_action(steps: &[Value]) -> usize {
 }
 
 /// Whether this part of a workflow hands over the private key, its password, or every secret at
-/// once. Spacing inside `${{ }}` is free, so it is compared with the spaces taken out.
+/// once. Expressions are free in spacing and in the case of names, so it is compared with the
+/// spaces taken out and in lower case. Any `secrets[...]` counts: a name in brackets can be built
+/// from anything. The one use that is not a hand-over is comparing the key, to ask if it is set.
 fn holds_the_private_key(part: &Value) -> bool {
+    const KEY: &str = "secrets.tauri_signing_private_key";
     let yaml: String = serde_yaml::to_string(part)
         .expect("a workflow part serialises")
         .chars()
         .filter(|character| !character.is_whitespace())
-        .collect();
-    yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY}}")
-        || yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD}}")
-        || yaml.contains("toJSON(secrets)")
+        .collect::<String>()
+        .to_lowercase();
+    if yaml.contains("secrets[") || yaml.contains("tojson(secrets)") {
+        return true;
+    }
+    yaml.match_indices(KEY).any(|(at, _)| {
+        let after = &yaml[at + KEY.len()..];
+        let after = after.strip_prefix("_password").unwrap_or(after);
+        !(after.starts_with("!=") || after.starts_with("=="))
+    })
 }
 
 /// Given the ways a workflow can write a secret into a step
