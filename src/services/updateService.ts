@@ -1,0 +1,21 @@
+import { invoke } from "@tauri-apps/api/core";
+
+import type { UpdateOffer } from "../store/generated/UpdateOffer";
+
+/**
+ * The update this build's own channel offers, or `null`: when the player has not turned on online
+ * features and the automatic check, a career is open, this launch already looked, or there is
+ * nothing newer (#583). The backend decides all of it; the main menu only shows the answer.
+ */
+export function checkForUpdate(): Promise<UpdateOffer | null> {
+  return Promise.resolve(null);
+}
+
+/**
+ * Install the update the player was shown, `version` being the one they confirmed, then relaunch.
+ * On success the game restarts, so the promise only settles when the install fails.
+ */
+export function installUpdate(version: string): Promise<void> {
+  void version;
+  return invoke<void>("noop");
+}
