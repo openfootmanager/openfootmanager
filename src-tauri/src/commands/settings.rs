@@ -181,28 +181,27 @@ fn settings_path<R: tauri::Runtime>(
     Ok(dir.join(SETTINGS_FILE))
 }
 
-/// Whether the player's Auto-Save setting is on, for the advance commands (#1181): the saved
-/// setting, or the default (on) when there is no settings file yet or it cannot be read.
-pub(crate) fn auto_save_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
-    // Read only: unlike settings_path, this never creates the app's data directory.
-    let stored = app_handle
+/// The saved settings file's text, or `None` when there is none yet or it cannot be read. Read
+/// only: unlike `settings_path`, this never creates the app's data directory.
+fn stored_settings_text<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> Option<String> {
+    app_handle
         .path()
         .app_data_dir()
         .ok()
-        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
-    auto_save_from(stored.as_deref())
+        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok())
+}
+
+/// Whether the player's Auto-Save setting is on, for the advance commands (#1181): the saved
+/// setting, or the default (on) when there is no settings file yet or it cannot be read.
+pub(crate) fn auto_save_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
+    auto_save_from(stored_settings_text(app_handle).as_deref())
 }
 
 /// Whether the player turned online features on: the saved setting, or off when there is no
 /// settings file yet or it cannot be read. Read where the network is about to be reached, so a
 /// change takes effect at once.
 pub(crate) fn online_features_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
-    let stored = app_handle
-        .path()
-        .app_data_dir()
-        .ok()
-        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
-    online_features_from(stored.as_deref())
+    online_features_from(stored_settings_text(app_handle).as_deref())
 }
 
 /// What the player allowed the updater to do (#583, slice D): the saved settings, or nothing at
@@ -211,12 +210,7 @@ pub(crate) fn online_features_enabled<R: tauri::Runtime>(app_handle: &tauri::App
 pub(crate) fn update_preferences<R: tauri::Runtime>(
     app_handle: &tauri::AppHandle<R>,
 ) -> UpdatePreferences {
-    let stored = app_handle
-        .path()
-        .app_data_dir()
-        .ok()
-        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
-    update_preferences_from(stored.as_deref())
+    update_preferences_from(stored_settings_text(app_handle).as_deref())
 }
 
 fn update_preferences_from(stored: Option<&str>) -> UpdatePreferences {
