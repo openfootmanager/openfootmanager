@@ -45,8 +45,9 @@ const REQUIRED_INSTALLERS = [
   ["Linux arm64", /_aarch64\.AppImage$/],
   ["Linux arm64", /_arm64\.deb$/],
   ["Linux arm64", /\.aarch64\.rpm$/],
+  // NSIS only: the MSI bundler refuses a pre-release version such as 0.3.0-nightly.412, so
+  // Windows nightlies no longer build one (#583, C3). Older nightlies that have an MSI still pass.
   ["Windows", /_x64-setup\.exe$/],
-  ["Windows", /_x64_.*\.msi$/],
 ];
 
 /** Each installer the release lacks, as "<platform> (<pattern>)". */

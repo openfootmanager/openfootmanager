@@ -135,6 +135,15 @@ jobs:
         shell: bash
         run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
+      # #583: a stable release is always signed. The tested script refuses the placeholder public
+      # key and a missing private key, and otherwise writes the overlay that turns the updater files
+      # on. It reads whether the secret is set, never the secret itself. Above the release recheck,
+      # which must stay the step right before tauri-action.
+      - name: Plan the updater signing
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: node .github/scripts/updater-release.mjs prepare stable
+
       # Individual matrix-job retries reuse successful dependencies, so the early check alone
       # cannot protect their uploads after a previous run published the release.
       - name: Refuse a published stable version before upload
@@ -151,6 +160,9 @@ jobs:
           # #1487: the binary's build identity (src-tauri/src/build_info.rs).
           OFM_BUILD_COMMIT: ${{ github.sha }}
           OFM_BUILD_DATE: ${{ steps.build_stamp.outputs.date }}
+          # #583: signs the updater files the overlay turns on. Only this step has the key.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Apple code-signing certificate (.p12 as base64) and identity.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -166,7 +178,12 @@ jobs:
           # Stable releases must not be prereleases, or GitHub has no release to
           # badge as "Latest" and the page falls back to tag-name ordering.
           prerelease: false
-          args: ${{ matrix.args }}
+          # The overlay "Plan the updater signing" wrote: the updater files, signed (#583).
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          # Each leg would download latest.json, merge its platform in and upload it again, and
+          # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
+          # finalize-stable builds the feed once, from the signatures every leg uploaded.
+          uploadUpdaterJson: false
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland. The details are in docs/LINUX_GRAPHICS.md.
@@ -189,6 +206,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
+      # #583: installed stable builds read latest.json on the newest stable release. Built once
+      # from the signatures every leg uploaded, refused unless every platform (the MSI included)
+      # has its updater file signed by the committed key for this version, and attached while the
+      # release is a draft, so the release is never the newest without its feed.
+      - name: Attach the updater feed to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs feed stable
       - name: Publish the validated stable release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

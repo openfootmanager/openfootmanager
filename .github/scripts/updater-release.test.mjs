@@ -542,6 +542,27 @@ describe("publishing the feed onto the release", () => {
     expect(feed.platforms["windows-x86_64"].url).toContain(`/download/${NIGHTLY_TAG}/`);
   });
 
+  /** Given no notes from the workflow (the stable release), when the feed is published, then it carries the release's own notes. */
+  it("takes the release's own notes when none are given", () => {
+    const keynum = keyNumber();
+    const draft = draftWithSignatures(keynum);
+    draft.body = "What this build brings";
+    const { gh } = fakeGh([draft]);
+
+    publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: undefined,
+      pubkey: publicKey(keynum),
+      now: new Date("2026-12-08T03:40:00Z"),
+    });
+
+    const feed = JSON.parse(draft.assets.find((asset) => asset.name === "latest.json").content);
+    expect(feed.notes).toBe("What this build brings");
+  });
+
   /** Given a re-run whose draft already holds a latest.json, when the feed is published again, then the old one is replaced. */
   it("replaces an earlier latest.json on a re-run", () => {
     const keynum = keyNumber();
