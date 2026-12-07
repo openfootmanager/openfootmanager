@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   skip_shootout_picker: false,
   list_view: "table",
   online_features: false,
+  generate_player_portraits: true,
 } as const;
 
 const SUPPORTED_CURRENCIES = [

@@ -2147,6 +2147,8 @@
     },
     "highContrast": "Vysoký kontrast",
     "highContrastDesc": "Zvýšit kontrast textu v tmavém motivu pro lepší čitelnost",
+    "playerPortraits": "Generované portréty hráčů",
+    "playerPortraitsDesc": "Nakreslí generovaný portrét pro hráče bez obličeje. Vypněte pro zobrazení zástupného symbolu s iniciálami.",
     "fullscreen": "Celá obrazovka",
     "fullscreenDesc": "Přepnout režim celé obrazovky pro lepší zážitek ze hry",
     "enterFullscreen": "Vstoupit",

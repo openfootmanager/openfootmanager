@@ -25,6 +25,8 @@ export interface AppSettings {
   list_view: ListView;
   /** Whether the game may connect to the internet (bug-report upload; updates later). Off by default. */
   online_features: boolean;
+  /** When a player has no face image, whether the game draws a generated portrait. Off, the initials placeholder shows. */
+  generate_player_portraits: boolean;
 }
 
 export type ListView = "table" | "cards";
@@ -59,6 +61,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   skip_shootout_picker: false,
   list_view: "table",
   online_features: false,
+  generate_player_portraits: true,
 };
 
 const DEFAULT_CURRENCY: CurrencyDefinition = {
