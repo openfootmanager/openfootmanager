@@ -335,8 +335,9 @@ const stagedName = (version) => `${FEED_FILE}.${version}`;
  * Make `content` the release's latest.json for `version`. A release cannot hold two assets of one
  * name, so the new feed is uploaded beside the old one as latest.json.<version>, and only then
  * does the old one go and the staged copy take its name. A failure at any step leaves either the
- * old feed serving, or the new one staged where the next attempt (and promoteNightlyFeed's rank
- * check) finds it. Uploads that never finished are cleared first; an identical staged copy is
+ * old feed serving, or (after the delete) only the new one staged, with no feed served until the
+ * next attempt finishes the rename; promoteNightlyFeed's rank check still counts the staged copy.
+ * Uploads that never finished are cleared first; an identical staged copy is
  * reused rather than uploaded again.
  */
 function replaceFeed(gh, repo, release, version, content) {

@@ -636,9 +636,12 @@ plumbing only: nothing checks for updates yet.
   whose `.sig` names the committed key and this version. That is a check of the signatures'
   metadata, not of the files: it does not download the installers. The cryptographic check, that
   the signature matches the bytes, is the installed updater's, before it installs anything. A
-  nightly's feed is then copied to `nightly-feed`, only ever forward: the new `latest.json` is
-  staged beside the old one as `latest.json.<version>` and renamed into place, so a failed move
-  leaves the old feed serving, and the highest version staged or live is the floor an older
+  nightly's feed is then copied to `nightly-feed`, only ever forward. The new `latest.json` is
+  uploaded beside the old one as `latest.json.<version>`; then the old one is deleted and the
+  staged copy renamed into place (a release cannot hold two assets of one name). A failure before
+  the delete leaves the old feed serving. A failure between the delete and the rename leaves only
+  the staged copy, so installed nightlies find no feed until a re-run of finalize-nightly
+  finishes the rename. Either way the highest version, staged or live, is the floor an older
   nightly cannot go below. deb and rpm installs have no entry of their own.
 
 **Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
