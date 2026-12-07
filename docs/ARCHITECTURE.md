@@ -606,3 +606,47 @@ other HTTP client crate out of the shipped manifests and `ureq` out of every mod
 `report/http.rs`; `src/onlineGate.test.ts` keeps `fetch`, XHR, sockets and beacons out of the
 shipped frontend. A new network feature (the updater) goes through the same gate. Links the player
 opens go to their browser and are outside the rule.
+
+### The updater: feeds, versions and signing
+
+`tauri-plugin-updater` is registered (`src-tauri/src/updater.rs`, #583 slice C) with no
+permission for the webview, so the frontend cannot start a check; checks run from Rust, in
+`updater.rs`, behind the online gate (`online_gate.rs` keeps the crate there). Slice C ships the
+plumbing only: nothing checks for updates yet.
+
+- **One feed per channel.** `plugins.updater` in `tauri.conf.json` points a stable build at
+  `releases/latest/download/latest.json`, the newest stable release. The nightly overlay
+  (`tauri.nightly.conf.json`) points a nightly at the fixed `nightly-feed` release, so the two
+  channels never offer each other's builds.
+- **Versions.** A nightly is built as `<base>-nightly.<run>` (`0.3.0-nightly.412`), the nightly
+  workflow's run number, so each run ranks above the one before and below the stable release of
+  that base. That version is what the updater compares; the in-app label is still the build
+  identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
+  then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
+  MSI bundler refuses a pre-release version. Stable releases keep both.
+- **Signatures.** `requireSignedVersion` is on: an update must be signed by the committed public
+  key *for the version it announces*, so an older signed installer cannot be replayed as a newer
+  one. The release workflows decide signing with `.github/scripts/updater-release.mjs prepare`,
+  which writes the build's overlay (`src-tauri/tauri.release.conf.json`, never committed): a stable
+  release is always signed; a nightly ships unsigned, with a warning, only while the whole keypair
+  is missing.
+- **The feed.** Each leg uploads its updater file and `.sig`; tauri-action's own `latest.json` is
+  off, because its per-leg merge races. `finalize` builds `latest.json` once, refusing unless every
+  platform has exactly one updater file signed by the committed key for this version, and attaches
+  it while the release is still a draft. A nightly's feed is then copied to `nightly-feed`, only
+  ever forward. deb and rpm installs have no entry of their own.
+
+**Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
+a placeholder, and the stable workflow refuses to build until it is replaced:
+
+1. `npm run tauri -- signer generate -w ~/.tauri/openfootmanager.key` and keep the private key and
+   its password somewhere safe. A lost key means installed builds can never update again.
+2. Put the private key's contents in the `TAURI_SIGNING_PRIVATE_KEY` secret and its password in
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, both in the `release` environment (or the one the
+   `RELEASE_ENVIRONMENT` variable names), the one the build legs
+   use.
+3. Commit the printed public key as `plugins.updater.pubkey`. From the next nightly on, builds are
+   signed and `nightly-feed` is created.
+
+Setting the secret without the public key, or the other way round, fails the build: half a
+keypair is always a mistake.
