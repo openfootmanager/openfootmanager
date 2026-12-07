@@ -326,13 +326,57 @@ mod tests {
     }
 
     /// Given the club is already on the 110% cap
-    /// When another hire is judged under the renewal over-budget grace
-    /// Then the hire policy still refuses.
+    /// When a renewal that would raise the bill is judged, and a hire
+    /// Then both are refused: a renewal has no grace over the hire policy
     #[test]
     fn hire_wage_policy_does_not_grant_renewal_grace() {
         let team = team_with_budget(10_000);
-        assert!(wage_policy_allows_projection(&team, 11_000, 12_000));
+        assert!(!wage_policy_allows_projection(&team, 11_000, 12_000));
         assert!(!hire_wage_policy_allows(&team, 12_000));
+    }
+
+    /// Given a club over its budget but under the 110% cap, with a bill of 10,500 on a budget of
+    ///       10,000
+    /// When a renewal that would take the bill to 11,000, and one to 11,001, are judged
+    /// Then the first is allowed and the second refused: the cap is one total for the club, whether it
+    ///      is a little over its budget or under it
+    #[test]
+    fn a_club_a_little_over_budget_may_raise_its_bill_up_to_the_cap_and_no_further() {
+        let team = team_with_budget(10_000);
+
+        assert_eq!(
+            [
+                wage_policy_allows_projection(&team, 10_500, 11_000),
+                wage_policy_allows_projection(&team, 10_500, 11_001),
+            ],
+            [true, false]
+        );
+    }
+
+    /// Given a club past the 110% cap, with a bill of 12,000 on a budget of 10,000
+    /// When a renewal that would raise the bill by one is judged
+    /// Then it is refused: no allowance is given for each decision, however small the rise
+    #[test]
+    fn a_club_past_the_cap_cannot_raise_its_bill_by_any_renewal() {
+        let team = team_with_budget(10_000);
+
+        assert!(!wage_policy_allows_projection(&team, 12_000, 12_001));
+    }
+
+    /// Given a club past the 110% cap, with a bill of 12,000
+    /// When a renewal that leaves the bill as it is, and one that lowers it, are judged
+    /// Then both are allowed: keeping a player at his wage or for less costs the board nothing
+    #[test]
+    fn a_club_past_the_cap_may_renew_at_or_below_the_wage_it_pays() {
+        let team = team_with_budget(10_000);
+
+        assert_eq!(
+            [
+                wage_policy_allows_projection(&team, 12_000, 12_000),
+                wage_policy_allows_projection(&team, 12_000, 9_000),
+            ],
+            [true, true]
+        );
     }
 
     /// Given a hire the board wage policy refuses
