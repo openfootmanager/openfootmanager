@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   FEED_TAG,
@@ -243,13 +244,20 @@ describe("the feed a signed release publishes", () => {
       "windows-x86_64",
       "windows-x86_64-nsis",
     ]);
-    expect(feed.platforms["windows-x86_64"]).toEqual({
-      url: `${base}_x64-setup.exe`,
-      signature:
-        release.signatures[`Openfoot.Manager.Nightly_${NIGHTLY_VERSION}_x64-setup.exe.sig`],
-    });
-    expect(feed.platforms["linux-x86_64-appimage"].url).toBe(`${base}_amd64.AppImage`);
-    expect(feed.platforms["darwin-aarch64"].url).toBe(`${base}_aarch64.app.tar.gz`);
+    // Each platform, and its installer-specific key, serves its own file with that file's signature.
+    const expected = [
+      ["darwin-aarch64", "app", "_aarch64.app.tar.gz"],
+      ["darwin-x86_64", "app", "_x64.app.tar.gz"],
+      ["linux-x86_64", "appimage", "_amd64.AppImage"],
+      ["linux-aarch64", "appimage", "_aarch64.AppImage"],
+      ["windows-x86_64", "nsis", "_x64-setup.exe"],
+    ];
+    for (const [platform, installer, suffix] of expected) {
+      const file = `Openfoot.Manager.Nightly_${NIGHTLY_VERSION}${suffix}`;
+      const entry = { url: `${base}${suffix}`, signature: release.signatures[`${file}.sig`] };
+      expect(feed.platforms[platform], platform).toEqual(entry);
+      expect(feed.platforms[`${platform}-${installer}`], `${platform}-${installer}`).toEqual(entry);
+    }
   });
 
   /** Given a deb or rpm install, when the feed is read, then it has no entry of its own: those get a notice, never an install (D1). */
@@ -449,10 +457,14 @@ describe("whether the nightly feed may move to a version", () => {
 
 /**
  * A fake `gh` over releases held in memory. It answers the calls the script makes the way the
- * REST API does: release by id or tag (404 when absent), asset download, asset delete, release
- * create and asset upload to a release's upload_url.
+ * REST API does: release by id or tag (404 when absent), asset download, delete and rename, release
+ * create and asset upload to a release's upload_url. An asset's `state` is "uploaded" unless a
+ * fixture says otherwise ("starter": an upload that never finished).
+ *
+ * `failUpload(name)` makes an upload of that name fail: "error" leaves nothing behind, "starter"
+ * leaves an unfinished asset under the name, as a 502 mid-upload can.
  */
-function fakeGh(releases) {
+function fakeGh(releases, { failUpload = () => false } = {}) {
   const calls = [];
   let nextId = 9000;
   const notFound = () =>
@@ -462,6 +474,9 @@ function fakeGh(releases) {
     if (!release) throw notFound();
     return release;
   };
+  const stateOf = (found) => found.state ?? "uploaded";
+  const nameTaken = (release, name, except) =>
+    release.assets.some((candidate) => candidate.name === name && candidate !== except);
   // Without `Accept: application/octet-stream` the API returns the asset's metadata, not its bytes.
   const asset = ({ args, method }, [, id]) => {
     for (const release of releases) {
@@ -471,8 +486,14 @@ function fakeGh(releases) {
         release.assets = release.assets.filter((candidate) => candidate !== found);
         return "";
       }
+      if (method === "PATCH") {
+        const { name } = fields(args);
+        if (nameTaken(release, name, found)) throw new Error("HTTP 422 already_exists");
+        found.name = name;
+        return JSON.stringify({ id: found.id, name, state: stateOf(found) });
+      }
       if (args.includes("Accept: application/octet-stream")) return found.content;
-      return JSON.stringify({ id: found.id, name: found.name, state: "uploaded" });
+      return JSON.stringify({ id: found.id, name: found.name, state: stateOf(found) });
     }
     throw notFound();
   };
@@ -481,15 +502,22 @@ function fakeGh(releases) {
     if (!release) throw notFound();
     return JSON.stringify(release);
   };
-  const upload = ({ input }, [, id, encodedName]) => {
+  // gh sends Content-Length only for a file (`--input -` streams stdin with none), and the
+  // upload host refuses a body without one.
+  const upload = ({ args }, [, id, encodedName]) => {
     const release = find(id);
     const name = decodeURIComponent(encodedName);
-    if (release.assets.some((candidate) => candidate.name === name)) {
-      throw new Error("HTTP 422 already_exists");
+    const source = args[args.indexOf("--input") + 1];
+    if (!args.includes("--input") || source === "-") throw new Error("HTTP 411 Length Required");
+    if (nameTaken(release, name)) throw new Error("HTTP 422 already_exists");
+    const failure = failUpload(name);
+    if (failure === "starter") {
+      release.assets.push({ id: nextId++, name, content: "", state: "starter" });
     }
-    const uploaded = { id: nextId++, name, content: input };
+    if (failure) throw new Error("HTTP 502 Bad Gateway");
+    const uploaded = { id: nextId++, name, content: readFileSync(source, "utf8") };
     release.assets.push(uploaded);
-    return JSON.stringify(uploaded);
+    return JSON.stringify({ ...uploaded, state: "uploaded" });
   };
   const byId = (_call, [, id]) => JSON.stringify(find(id));
   // Fields as `gh api` sends them: `-f` a string, `-F` typed (true/false become booleans, digits a
@@ -590,6 +618,26 @@ function draftWithSignatures(keynum, version = NIGHTLY_VERSION) {
   });
 }
 
+const STABLE_VERSION = "0.4.0";
+
+/** A stable release's draft as its legs leave it: every updater file, the MSI, and their signatures. */
+function stableDraft(keynum) {
+  const files = [
+    "Openfoot.Manager_0.4.0_aarch64.app.tar.gz",
+    "Openfoot.Manager_0.4.0_x64.app.tar.gz",
+    "Openfoot.Manager_0.4.0_amd64.AppImage",
+    "Openfoot.Manager_0.4.0_aarch64.AppImage",
+    "Openfoot.Manager_0.4.0_x64-setup.exe",
+    "Openfoot.Manager_0.4.0_x64_en-US.msi",
+  ];
+  let assetId = 300;
+  const assets = files.flatMap((name) => [
+    { id: assetId++, name, content: "binary" },
+    { id: assetId++, name: `${name}.sig`, content: signature(keynum, STABLE_VERSION) },
+  ]);
+  return { ...releaseWith({ id: 70, tag: "v0.4.0", draft: true, assets }), prerelease: false };
+}
+
 describe("finding the stable release's draft", () => {
   /** Given this version's draft beside a published release and another version's draft, when finalize-stable looks for it, then it finds only that draft. */
   it("finds the one draft for this version", () => {
@@ -612,6 +660,20 @@ describe("finding the stable release's draft", () => {
 
     expect(() => stableDraftId(none.gh, REPO, "0.3.0")).toThrow(/one draft for v0\.3\.0, found 0/);
     expect(() => stableDraftId(two.gh, REPO, "0.3.0")).toThrow(/found 2/);
+  });
+
+  /** Given finalize-stable re-run after it published the release with its feed (a lost response to `gh release edit`), when it looks for the draft, then there is nothing left to do. */
+  it("finds nothing to do once the release is published with its feed", () => {
+    const published = releaseWith({
+      id: 40,
+      tag: "v0.3.0",
+      draft: false,
+      assets: [{ id: 1, name: "latest.json", content: "{}" }],
+    });
+    const { gh, calls } = fakeGh([published]);
+
+    expect(stableDraftId(gh, REPO, "0.3.0")).toBeNull();
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
   });
 });
 
@@ -640,15 +702,15 @@ describe("publishing the feed onto the release", () => {
   /** Given no notes from the workflow (the stable release), when the feed is published, then it carries the release's own notes. */
   it("takes the release's own notes when none are given", () => {
     const keynum = keyNumber();
-    const draft = draftWithSignatures(keynum);
+    const draft = stableDraft(keynum);
     draft.body = "What this build brings";
     const { gh } = fakeGh([draft]);
 
     publishFeed(gh, {
       repo: REPO,
-      channel: "nightly",
-      id: 7,
-      version: NIGHTLY_VERSION,
+      channel: "stable",
+      id: draft.id,
+      version: STABLE_VERSION,
       notes: undefined,
       pubkey: publicKey(keynum),
       now: new Date("2026-12-08T03:40:00Z"),
@@ -832,9 +894,81 @@ describe("moving the nightly feed to a published nightly", () => {
 
     promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
 
-    const feeds = releases[1].assets.filter((a) => a.name === "latest.json");
-    expect(feeds).toHaveLength(1);
-    expect(JSON.parse(feeds[0].content).version).toBe(NIGHTLY_VERSION);
+    expect(releases[1].assets.map((a) => a.name)).toEqual(["latest.json"]);
+    expect(JSON.parse(releases[1].assets[0].content).version).toBe(NIGHTLY_VERSION);
+  });
+
+  /** The nightly at NIGHTLY_VERSION (id 7), and a feed release (id 3) holding `feedAssets`. */
+  const nightlyAndFeed = (feedAssets) => [
+    releaseWith({
+      id: 7,
+      tag: NIGHTLY_TAG,
+      draft: false,
+      assets: [{ id: 1, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+    }),
+    releaseWith({ id: 3, tag: FEED_TAG, draft: false, assets: feedAssets }),
+  ];
+
+  /** Given the new feed fails to upload, when the nightly is promoted, then installed nightlies keep the old feed and the step fails. */
+  it("keeps the old feed when the new one fails to upload", () => {
+    const releases = nightlyAndFeed([
+      { id: 2, name: "latest.json", content: feedOf("0.3.0-nightly.411") },
+    ]);
+    const { gh } = fakeGh(releases, { failUpload: () => "error" });
+
+    expect(() => promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" })).toThrow(/502/);
+    const live = releases[1].assets.find((a) => a.name === "latest.json");
+    expect(JSON.parse(live.content).version).toBe("0.3.0-nightly.411");
+  });
+
+  /** Given an upload that never finished (a "starter" asset, under the staged name or the live one), when the nightly is promoted again, then it is cleared and the feed moves. */
+  it("clears an upload that never finished, then moves the feed", () => {
+    for (const leftover of [`latest.json.${NIGHTLY_VERSION}`, "latest.json"]) {
+      const releases = nightlyAndFeed([{ id: 2, name: leftover, content: "", state: "starter" }]);
+      const { gh } = fakeGh(releases);
+
+      promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+      expect(
+        releases[1].assets.map((a) => a.name),
+        leftover,
+      ).toEqual(["latest.json"]);
+      expect(JSON.parse(releases[1].assets[0].content).version).toBe(NIGHTLY_VERSION);
+    }
+  });
+
+  /** Given a move that uploaded the new feed but stopped before it replaced the live one, when an older nightly is promoted, then it is refused: the feed's highest version is still on the release. */
+  it("will not go back after a move that stopped part-way", () => {
+    const staged = {
+      id: 2,
+      name: "latest.json.0.3.0-nightly.413",
+      content: feedOf("0.3.0-nightly.413"),
+    };
+    const releases = nightlyAndFeed([staged]);
+    const { gh } = fakeGh(releases);
+
+    expect(() => promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" })).toThrow(
+      /0\.3\.0-nightly\.413/,
+    );
+    expect(releases[1].assets).toEqual([staged]);
+  });
+
+  /** Given that same part-way move, when its own nightly is promoted again, then the staged feed goes live without a second upload. */
+  it("finishes a move that stopped part-way", () => {
+    const releases = nightlyAndFeed([
+      {
+        id: 2,
+        name: `latest.json.${NIGHTLY_VERSION}`,
+        content: feedOf(NIGHTLY_VERSION),
+      },
+    ]);
+    const { gh, calls } = fakeGh(releases);
+
+    promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+    expect(releases[1].assets.map((a) => a.name)).toEqual(["latest.json"]);
+    expect(JSON.parse(releases[1].assets[0].content).version).toBe(NIGHTLY_VERSION);
+    expect(calls.some((call) => call.includes("uploads.github.com"))).toBe(false);
   });
 
   /** Given a feed already at a newer run, when an older nightly is promoted (a late re-run), then the feed is left alone and the step fails. */
