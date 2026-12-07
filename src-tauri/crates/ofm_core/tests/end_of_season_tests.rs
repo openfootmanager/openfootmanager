@@ -3024,3 +3024,29 @@ fn the_users_spell_opened_by_his_season_credit_names_his_board_stint() {
         .expect("the entry the season opened");
     assert_eq!(entry.stint_id, Some(5));
 }
+
+/// Given the user's club below the squad floor when the season ends, not yet warned
+/// When the season rolls over
+/// Then the club is warned that day, keyed to the new season, so the first load of a save from
+///      that day has nothing to add to the warnings it reads (#1555)
+#[test]
+fn the_rollover_warns_the_users_short_club_as_a_load_would() {
+    let mut game = make_two_division_game("team1");
+    let users_markers = |game: &Game| -> Vec<String> {
+        game.emitted_events
+            .iter()
+            .filter(|marker| marker.starts_with("squad_floor_state:team1:"))
+            .cloned()
+            .collect()
+    };
+
+    process_end_of_season(&mut game);
+
+    let mut loaded = game.clone();
+    ofm_core::squad_floor::repair_squads_on_load(&mut loaded);
+    assert!(
+        !users_markers(&game).is_empty(),
+        "the short club was not warned on the day"
+    );
+    assert_eq!(users_markers(&game), users_markers(&loaded));
+}
