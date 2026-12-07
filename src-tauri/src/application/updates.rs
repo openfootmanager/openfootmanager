@@ -140,7 +140,6 @@ pub(crate) struct FoundUpdate {
     pub(crate) version: String,
     pub(crate) current_version: String,
     pub(crate) notes: Option<String>,
-    pub(crate) published_at: Option<String>,
 }
 
 /// The update the main menu shows the player.
@@ -150,8 +149,6 @@ pub struct UpdateOffer {
     pub current_version: String,
     /// The release notes from the feed, shown as plain text: the feed is not signed.
     pub notes: String,
-    /// When the update was published (RFC 3339), when the feed says.
-    pub published_at: Option<String>,
     pub route: UpdateRoute,
     /// This channel's download page, for a build that cannot install the update itself.
     pub download_page: String,
@@ -175,7 +172,6 @@ pub(crate) fn offer(
         version: found.version,
         current_version: found.current_version,
         notes: found.notes.unwrap_or_default(),
-        published_at: found.published_at,
         route,
         download_page: download_page.to_string(),
         install_without_asking: preferences.auto_install && route == UpdateRoute::InApp,
@@ -201,7 +197,6 @@ mod tests {
             version: String::from("0.4.1"),
             current_version: String::from("0.4.0"),
             notes: Some(String::from("Faster matches.")),
-            published_at: Some(String::from("2027-01-10T03:40:00Z")),
         }
     }
 
@@ -419,10 +414,6 @@ mod tests {
         assert_eq!(with_notes.notes, "Faster matches.");
         assert_eq!(with_notes.version, "0.4.1");
         assert_eq!(with_notes.current_version, "0.4.0");
-        assert_eq!(
-            with_notes.published_at.as_deref(),
-            Some("2027-01-10T03:40:00Z")
-        );
         assert_eq!(with_notes.route, UpdateRoute::InApp);
         assert_eq!(without.notes, "");
     }

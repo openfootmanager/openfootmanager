@@ -106,11 +106,6 @@ pub(crate) async fn check<R: Runtime>(
         version: update.version.clone(),
         current_version: update.current_version.clone(),
         notes: update.body.clone(),
-        published_at: update
-            .raw_json
-            .get("pub_date")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned),
     });
     app.state::<PendingUpdate>().replace(update);
     Ok(found)

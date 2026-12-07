@@ -64,7 +64,6 @@ const UPDATE = {
   version: "0.4.1",
   current_version: "0.4.0",
   notes: "Faster matches.",
-  published_at: null,
   route: "in_app",
   download_page: "https://github.com/openfootmanager/openfootmanager/releases/latest",
   install_without_asking: false,

@@ -30,7 +30,6 @@ const IN_APP = {
   version: "0.4.1",
   current_version: "0.4.0",
   notes: "Faster matches.\nNew kits.",
-  published_at: "2027-01-10T03:40:00Z",
   route: "in_app",
   download_page: "https://github.com/openfootmanager/openfootmanager/releases/latest",
   install_without_asking: false,
