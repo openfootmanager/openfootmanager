@@ -491,6 +491,12 @@ mod tests {
     #[test]
     fn restarting_an_employed_users_career_names_his_stint() {
         let mut game = game_with_clubs(&["alpha"]);
+        // As a saved game holds it: the club names the user as its manager.
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "user")
+            .unwrap()
+            .manager_id = Some("mgr".into());
         game.manager.career_history.clear();
         game.sync_user_manager_record();
 
