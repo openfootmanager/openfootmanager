@@ -204,6 +204,125 @@ describe("Settings: online features", () => {
   });
 });
 
+describe("Settings: updates", () => {
+  /**
+   * Given a player who never chose
+   * When they turn online features on
+   * Then the update check stays off: turning online features on never starts checks (25 Nov ruling).
+   */
+  it("leaves the update check off when the player turns online features on", async () => {
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole("switch", { name: "settings.onlineFeatures" }));
+    await waitFor(() => expect(lastSaved()?.online_features).toBe(true));
+
+    expect(lastSaved()?.auto_update_check).toBe(false);
+    expect(lastSaved()?.auto_update_install).toBe(false);
+    expect(screen.getByRole("switch", { name: "settings.autoUpdateCheck" })).not.toBeChecked();
+  });
+
+  /**
+   * Given the two update switches
+   * When a screen reader reaches them
+   * Then each reads its description, which says what it depends on.
+   */
+  it("describes each update switch by what it needs", async () => {
+    renderSettings();
+
+    expect(
+      await screen.findByRole("switch", { name: "settings.autoUpdateCheck" }),
+    ).toHaveAccessibleDescription("settings.autoUpdateCheckDesc");
+    expect(
+      screen.getByRole("switch", { name: "settings.autoUpdateInstall" }),
+    ).toHaveAccessibleDescription("settings.autoUpdateInstallDesc");
+  });
+
+  /**
+   * Given both update switches saved on, and then online features turned off
+   * When the player looks at them
+   * Then both show off, because neither can act; the saved choice comes back with online features.
+   */
+  it("shows the update switches off while online features are off", async () => {
+    answerWithSaved({ online_features: false, auto_update_check: true, auto_update_install: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeDisabled());
+    expect(check).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "settings.autoUpdateInstall" })).not.toBeChecked();
+  });
+
+  /**
+   * Given online features on, and auto-install saved on but the check off
+   * When the player looks at auto-install
+   * Then it shows off: it cannot act without the check.
+   */
+  it("shows auto-install off while the check is off", async () => {
+    answerWithSaved({ online_features: true, auto_update_check: false, auto_update_install: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(screen.getByRole("switch", { name: "settings.autoUpdateInstall" })).not.toBeChecked();
+  });
+
+  /**
+   * Given online features off (how every install starts)
+   * When the player opens Settings
+   * Then both update switches are off and cannot be turned on: nothing goes online without the
+   * master switch.
+   */
+  it("keeps both update switches off and unavailable while online features are off", async () => {
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    expect(check).not.toBeChecked();
+    expect(check).toBeDisabled();
+    expect(install).not.toBeChecked();
+    expect(install).toBeDisabled();
+  });
+
+  /**
+   * Given online features just turned on
+   * When the player looks at the update switches
+   * Then both are still off (they start off, 25 Nov ruling); the check can now be turned on, and
+   * auto-install only once the check is on.
+   */
+  it("starts both update switches off when online features are turned on", async () => {
+    answerWithSaved({ online_features: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(check).not.toBeChecked();
+    expect(install).not.toBeChecked();
+    expect(install).toBeDisabled();
+  });
+
+  /**
+   * Given online features on
+   * When the player turns on the check, then auto-install
+   * Then each is saved on in turn.
+   */
+  it("saves the check, then auto-install, as the player turns them on", async () => {
+    answerWithSaved({ online_features: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+    await waitFor(() => expect(lastSaved()?.auto_update_check).toBe(true));
+    expect(lastSaved()?.auto_update_install).toBe(false);
+
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    await waitFor(() => expect(install).toBeEnabled());
+    fireEvent.click(install);
+    await waitFor(() => expect(lastSaved()?.auto_update_install).toBe(true));
+  });
+});
+
 describe("Settings: copying careers from the stable build", () => {
   const PLAN = {
     copyable: [
