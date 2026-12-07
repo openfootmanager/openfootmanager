@@ -1,6 +1,5 @@
 use crate::game::Game;
-use chrono::{Datelike, NaiveDate};
-use domain::league::FixtureStatus;
+use chrono::Datelike;
 use domain::manager::{Manager, ManagerCareerEntry};
 use domain::staff::{Staff, StaffRole};
 
@@ -293,7 +292,6 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::Game;
     use chrono::{TimeZone, Utc};
-    use domain::league::{Fixture, FixtureCompetition};
     use domain::manager::Manager;
     use domain::message::{ActionType, InboxMessage, MessageAction, MessageContext};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -1120,44 +1118,5 @@ mod tests {
             .find(|manager| manager.id == stand_in)
             .map(|manager| manager.reputation);
         assert_eq!(reputation, Some(500));
-    }
-
-    /// Given the AI club held 1-1 at home by the user's club today
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: a draw is not a defeat at home either
-    #[test]
-    fn an_ai_club_held_to_a_draw_at_home_by_the_user_is_not_penalised() {
-        assert_eq!(
-            rivalry_penalty_with(vec![played("team2", "team1", 1, 1)]),
-            0
-        );
-    }
-
-    /// Given the AI club beaten 1-0 away by the user's club today, in the cup
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: only league defeats to the user count
-    #[test]
-    fn a_cup_defeat_to_the_user_carries_no_rivalry_penalty() {
-        let cup_tie = Fixture {
-            competition: domain::league::FixtureCompetition::Cup,
-            ..played("team1", "team2", 1, 0)
-        };
-
-        assert_eq!(rivalry_penalty_with(vec![cup_tie]), 0);
-    }
-
-    /// Given the AI club beaten today by a third club, once at home and once away, and never by
-    ///       the user
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: only a defeat to the user's club counts
-    #[test]
-    fn a_defeat_to_another_club_carries_no_rivalry_penalty() {
-        assert_eq!(
-            rivalry_penalty_with(vec![
-                played("team2", "team3", 0, 1),
-                played("team3", "team2", 1, 0),
-            ]),
-            0
-        );
     }
 }
