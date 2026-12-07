@@ -10,6 +10,7 @@ import {
   publishFeed,
   releaseOverlay,
   signingPlan,
+  stableDraftId,
   updaterFeed,
 } from "./updater-release.mjs";
 
@@ -380,6 +381,27 @@ describe("the feed a signed release publishes", () => {
     expect(() => nightlyFeed({ sigVersion: null })).toThrow(/no version/);
   });
 
+  /** Given a .sig asset whose content is not a signature (the asset's JSON metadata, say), when the feed is built, then it is refused, naming the file. */
+  it("refuses a signature file that is not a minisign signature", () => {
+    const keynum = keyNumber();
+    const release = signedRelease({ keynum });
+    const [sigName] = Object.keys(release.signatures);
+    release.signatures[sigName] = JSON.stringify({ id: 1, name: sigName });
+
+    expect(() =>
+      updaterFeed({
+        channel: "nightly",
+        repo: REPO,
+        tag: NIGHTLY_TAG,
+        version: NIGHTLY_VERSION,
+        notes: "",
+        pubDate: "2026-12-08T03:40:00Z",
+        pubkey: publicKey(keynum),
+        ...release,
+      }),
+    ).toThrow(new RegExp(`${sigName.replaceAll(".", "\\.")} is not a minisign signature`));
+  });
+
   /** Given two files that match one platform, when the feed is built, then it is refused rather than guessing. */
   it("refuses a platform with two candidate files", () => {
     const keynum = keyNumber();
@@ -392,6 +414,16 @@ describe("whether the nightly feed may move to a version", () => {
   /** Given an empty feed, when the first signed nightly publishes, then it may. */
   it("lets the first nightly in", () => {
     expect(feedVersionProblem(null, "0.3.0-nightly.412")).toBeNull();
+  });
+
+  /** Given a feed holding something that is not a nightly version (written by hand), when a nightly publishes, then it replaces it. */
+  it("replaces a feed that holds no nightly version", () => {
+    expect(feedVersionProblem("0.3.0", "0.3.0-nightly.412")).toBeNull();
+  });
+
+  /** Given a version that is not a nightly's, when it is offered to the nightly feed, then it is refused. */
+  it("refuses a version that is not a nightly's", () => {
+    expect(feedVersionProblem("0.3.0-nightly.411", "0.3.0")).toMatch(/0\.3\.0 is not a nightly/);
   });
 
   /** Given a newer run, when it publishes, then the feed moves. */
@@ -430,7 +462,8 @@ function fakeGh(releases) {
     if (!release) throw notFound();
     return release;
   };
-  const asset = ({ method }, [, id]) => {
+  // Without `Accept: application/octet-stream` the API returns the asset's metadata, not its bytes.
+  const asset = ({ args, method }, [, id]) => {
     for (const release of releases) {
       const found = release.assets.find((candidate) => String(candidate.id) === id);
       if (!found) continue;
@@ -438,7 +471,8 @@ function fakeGh(releases) {
         release.assets = release.assets.filter((candidate) => candidate !== found);
         return "";
       }
-      return found.content;
+      if (args.includes("Accept: application/octet-stream")) return found.content;
+      return JSON.stringify({ id: found.id, name: found.name, state: "uploaded" });
     }
     throw notFound();
   };
@@ -458,23 +492,59 @@ function fakeGh(releases) {
     return JSON.stringify(uploaded);
   };
   const byId = (_call, [, id]) => JSON.stringify(find(id));
+  // Fields as `gh api` sends them: `-f` a string, `-F` typed (true/false become booleans, digits a
+  // number). The API rejects a field of the wrong type with a 422.
+  const fields = (args) => {
+    const body = {};
+    for (const [index, flag] of args.entries()) {
+      if (flag !== "-f" && flag !== "-F") continue;
+      const [name, ...rest] = args[index + 1].split("=");
+      const value = rest.join("=");
+      if (flag === "-f") body[name] = value;
+      else if (value === "true" || value === "false") body[name] = value === "true";
+      else if (/^\d+$/.test(value)) body[name] = Number(value);
+      else body[name] = value;
+    }
+    return body;
+  };
+  const SHAPE = {
+    tag_name: "string",
+    target_commitish: "string",
+    name: "string",
+    body: "string",
+    draft: "boolean",
+    prerelease: "boolean",
+    make_latest: "string",
+  };
   const create = ({ args, method }) => {
     if (method !== "POST") throw new Error(`unexpected gh ${args.join(" ")}`);
-    const field = (name) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+    const body = fields(args);
+    for (const [name, value] of Object.entries(body)) {
+      if (typeof value !== SHAPE[name]) {
+        throw new Error(`HTTP 422: ${name} must be a ${SHAPE[name]}, got ${typeof value}`);
+      }
+    }
     const release = {
       id: nextId++,
-      tag_name: field("tag_name"),
-      name: field("name"),
-      draft: field("draft") === "true",
-      prerelease: field("prerelease") === "true",
-      make_latest: field("make_latest"),
+      tag_name: body.tag_name,
+      target_commitish: body.target_commitish,
+      name: body.name,
+      draft: body.draft ?? false,
+      prerelease: body.prerelease ?? false,
+      make_latest: body.make_latest,
       assets: [],
     };
     release.upload_url = `https://uploads.github.com/repos/${REPO}/releases/${release.id}/assets{?name,label}`;
     releases.push(release);
     return JSON.stringify(release);
   };
+  // `--paginate --slurp` wraps each page in an outer array.
+  const list = ({ args, method }) => {
+    if (method !== "GET") throw new Error(`unexpected gh ${args.join(" ")}`);
+    return JSON.stringify(args.includes("--slurp") ? [releases] : releases);
+  };
   const routes = [
+    [/\/releases\?per_page=100$/, list],
     [/releases\/assets\/(\d+)$/, asset],
     [/releases\/tags\/(.+)$/, byTag],
     [/^https:\/\/uploads\.github\.com\/repos\/.+\/releases\/(\d+)\/assets\?name=(.+)$/, upload],
@@ -520,6 +590,31 @@ function draftWithSignatures(keynum, version = NIGHTLY_VERSION) {
   });
 }
 
+describe("finding the stable release's draft", () => {
+  /** Given this version's draft beside a published release and another version's draft, when finalize-stable looks for it, then it finds only that draft. */
+  it("finds the one draft for this version", () => {
+    const { gh } = fakeGh([
+      releaseWith({ id: 40, tag: "v0.2.0", draft: false, assets: [] }),
+      releaseWith({ id: 41, tag: "v0.2.1", draft: true, assets: [] }),
+      releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+    ]);
+
+    expect(stableDraftId(gh, REPO, "0.3.0")).toBe(42);
+  });
+
+  /** Given no draft for this version, or two (a raced creation), when finalize-stable looks, then it refuses rather than guess. */
+  it("refuses when there is not exactly one draft", () => {
+    const none = fakeGh([releaseWith({ id: 40, tag: "v0.3.0", draft: false, assets: [] })]);
+    const two = fakeGh([
+      releaseWith({ id: 41, tag: "v0.3.0", draft: true, assets: [] }),
+      releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+    ]);
+
+    expect(() => stableDraftId(none.gh, REPO, "0.3.0")).toThrow(/one draft for v0\.3\.0, found 0/);
+    expect(() => stableDraftId(two.gh, REPO, "0.3.0")).toThrow(/found 2/);
+  });
+});
+
 describe("publishing the feed onto the release", () => {
   /** Given a signed nightly's draft, when the feed is published, then latest.json is attached to that draft. */
   it("attaches latest.json to the draft", () => {
@@ -561,6 +656,27 @@ describe("publishing the feed onto the release", () => {
 
     const feed = JSON.parse(draft.assets.find((asset) => asset.name === "latest.json").content);
     expect(feed.notes).toBe("What this build brings");
+  });
+
+  /** Given notes from the workflow (the nightly) and a release body, when the feed is published, then the workflow's notes win. */
+  it("prefers the notes it is given over the release's body", () => {
+    const keynum = keyNumber();
+    const draft = draftWithSignatures(keynum);
+    draft.body = "The draft's placeholder body";
+    const { gh } = fakeGh([draft]);
+
+    publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: "Rolling nightly build",
+      pubkey: publicKey(keynum),
+      now: new Date("2026-12-08T03:40:00Z"),
+    });
+
+    const feed = JSON.parse(draft.assets.find((asset) => asset.name === "latest.json").content);
+    expect(feed.notes).toBe("Rolling nightly build");
   });
 
   /** Given a re-run whose draft already holds a latest.json, when the feed is published again, then the old one is replaced. */
@@ -689,6 +805,7 @@ describe("moving the nightly feed to a published nightly", () => {
     expect(feed.prerelease).toBe(true);
     expect(feed.draft).toBe(false);
     expect(feed.make_latest).toBe("false");
+    expect(feed.target_commitish).toBe("3290f2564abc");
     expect(JSON.parse(feed.assets.find((a) => a.name === "latest.json").content).version).toBe(
       NIGHTLY_VERSION,
     );

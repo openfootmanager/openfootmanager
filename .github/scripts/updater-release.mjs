@@ -331,8 +331,8 @@ export function publishFeed(gh, { repo, channel, id, version, notes, pubkey, now
     );
   }
   const release = releaseById(gh, repo, id);
-  // A re-run of finalize after it published: the feed went on with the release, so the steps
-  // after this one (which are idempotent) can finish.
+  // A re-run of finalize-nightly after it published (stable stops earlier, in stableDraftId): the
+  // feed went on with the release, so the steps after this one (which are idempotent) can finish.
   if (!release.draft && release.assets.some((asset) => asset.name === FEED_FILE)) {
     return `${release.tag_name} is already published with its ${FEED_FILE}; leaving it.`;
   }
@@ -449,10 +449,15 @@ function prepare(channel) {
   console.log(`Wrote ${OVERLAY_PATH}: ${JSON.stringify(overlay)}`);
 }
 
-/** The one draft for this stable version; tauri-action (with a tag) is what made it. */
-function stableDraftId(repo, tag) {
+/**
+ * The one draft for this stable version; tauri-action (with a tag) is what made it. A re-run after
+ * publishing finds none and stops here: the stable release's feed is attached before it is
+ * published, so there is nothing left to do.
+ */
+export function stableDraftId(gh, repo, version) {
+  const tag = `v${version}`;
   const releases = JSON.parse(
-    ghCli(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
+    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
   ).flat();
   const drafts = releases.filter((release) => release.draft && release.tag_name === tag);
   if (drafts.length !== 1) throw new Error(`expected one draft for ${tag}, found ${drafts.length}`);
@@ -479,7 +484,7 @@ function feed(repo, [channel, id]) {
   return publishFeed(ghCli, {
     repo,
     channel,
-    id: stableDraftId(repo, `v${version}`),
+    id: stableDraftId(ghCli, repo, version),
     version,
     notes,
     pubkey,
