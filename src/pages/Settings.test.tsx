@@ -204,6 +204,64 @@ describe("Settings: online features", () => {
   });
 });
 
+describe("Settings: updates", () => {
+  /**
+   * Given online features off (how every install starts)
+   * When the player opens Settings
+   * Then both update switches are off and cannot be turned on: nothing goes online without the
+   * master switch.
+   */
+  it("keeps both update switches off and unavailable while online features are off", async () => {
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    expect(check).not.toBeChecked();
+    expect(check).toBeDisabled();
+    expect(install).not.toBeChecked();
+    expect(install).toBeDisabled();
+  });
+
+  /**
+   * Given online features just turned on
+   * When the player looks at the update switches
+   * Then both are still off (they start off, 25 Nov ruling); the check can now be turned on, and
+   * auto-install only once the check is on.
+   */
+  it("starts both update switches off when online features are turned on", async () => {
+    answerWithSaved({ online_features: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(check).not.toBeChecked();
+    expect(install).not.toBeChecked();
+    expect(install).toBeDisabled();
+  });
+
+  /**
+   * Given online features on
+   * When the player turns on the check, then auto-install
+   * Then each is saved on in turn.
+   */
+  it("saves the check, then auto-install, as the player turns them on", async () => {
+    answerWithSaved({ online_features: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+    await waitFor(() => expect(lastSaved()?.auto_update_check).toBe(true));
+    expect(lastSaved()?.auto_update_install).toBe(false);
+
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    await waitFor(() => expect(install).toBeEnabled());
+    fireEvent.click(install);
+    await waitFor(() => expect(lastSaved()?.auto_update_install).toBe(true));
+  });
+});
+
 describe("Settings: copying careers from the stable build", () => {
   const PLAN = {
     copyable: [
