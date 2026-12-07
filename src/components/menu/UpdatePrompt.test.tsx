@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const checkForUpdate = vi.fn();
 const installUpdate = vi.fn();
+const dismissUpdate = vi.fn();
 const openUrl = vi.fn();
 const logError = vi.fn();
 
 vi.mock("../../services/updateService", () => ({
   checkForUpdate: () => checkForUpdate(),
   installUpdate: (version: string) => installUpdate(version),
+  dismissUpdate: () => dismissUpdate(),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => openUrl(url) }));
 vi.mock("../../lib/logger", () => ({ logError: (message: string) => logError(message) }));
@@ -42,6 +44,7 @@ describe("UpdatePrompt", () => {
     // The install never settles on success: the game restarts.
     installUpdate.mockReset().mockReturnValue(new Promise(() => undefined));
     openUrl.mockReset().mockResolvedValue(undefined);
+    dismissUpdate.mockReset().mockResolvedValue(undefined);
     logError.mockReset();
   });
 
@@ -132,6 +135,7 @@ describe("UpdatePrompt", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(installUpdate).not.toHaveBeenCalled();
+    expect(dismissUpdate).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -163,6 +167,7 @@ describe("UpdatePrompt", () => {
     expect(await screen.findByText("resolved:be.error.update.installFailed")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "common.close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(dismissUpdate).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -232,6 +237,7 @@ describe("UpdatePrompt", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(installUpdate).not.toHaveBeenCalled();
+    expect(dismissUpdate).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -307,5 +313,55 @@ describe("UpdatePrompt", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "updatePrompt.title" });
     expect(dialog).toHaveTextContent("updatePrompt.noNotes");
+  });
+
+  /**
+   * Given an offer on screen,
+   * when the main menu goes away without the player answering (they clicked Continue),
+   * then nothing is recorded: the next main menu offers it again.
+   */
+  it("does not answer for the player when the menu goes away", async () => {
+    checkForUpdate.mockResolvedValue(IN_APP);
+    const { unmount } = render(<UpdatePrompt />);
+    await screen.findByRole("dialog", { name: "updatePrompt.title" });
+
+    unmount();
+
+    expect(dismissUpdate).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given an install that failed,
+   * when the player tries again,
+   * then the same version installs again.
+   */
+  it("installs the same version again when the player tries again", async () => {
+    checkForUpdate.mockResolvedValue(IN_APP);
+    installUpdate.mockRejectedValueOnce("be.error.update.installFailed");
+    render(<UpdatePrompt />);
+    fireEvent.click(await screen.findByRole("button", { name: "updatePrompt.install" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "common.retry" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("updatePrompt.installing");
+    expect(installUpdate).toHaveBeenCalledTimes(2);
+    expect(installUpdate).toHaveBeenLastCalledWith("0.4.1");
+  });
+
+  /**
+   * Given an update installed while a career opened, so the game did not restart under it,
+   * when that is reported,
+   * then the player reads that it is installed and starts next time, with no retry offered.
+   */
+  it("says an installed update starts next time when the restart was held", async () => {
+    checkForUpdate.mockResolvedValue({ ...IN_APP, install_without_asking: true });
+    installUpdate.mockRejectedValue("be.error.update.restartHeld");
+    render(<UpdatePrompt />);
+
+    expect(
+      await screen.findByRole("heading", { name: "updatePrompt.installedTitle" }),
+    ).toBeVisible();
+    expect(screen.getByRole("dialog")).toHaveTextContent("resolved:be.error.update.restartHeld");
+    expect(screen.queryByRole("button", { name: "common.retry" })).toBeNull();
   });
 });

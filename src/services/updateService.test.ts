@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import { checkForUpdate, installUpdate } from "./updateService";
+import { checkForUpdate, dismissUpdate, installUpdate } from "./updateService";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -58,5 +58,18 @@ describe("updateService", () => {
     await installUpdate("0.4.1");
 
     expect(mockedInvoke).toHaveBeenCalledWith("install_update", { version: "0.4.1" });
+  });
+
+  /**
+   * Given the player answered the offer without installing,
+   * when the answer is recorded,
+   * then the dismiss command is invoked with no arguments.
+   */
+  it("records that the player answered the offer", async () => {
+    mockedInvoke.mockResolvedValueOnce(undefined);
+
+    await dismissUpdate();
+
+    expect(mockedInvoke).toHaveBeenCalledWith("dismiss_update");
   });
 });

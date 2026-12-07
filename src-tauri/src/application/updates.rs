@@ -3,7 +3,10 @@
 //! the only module that talks to the updater plugin; everything here is a pure decision, so it is
 //! tested without a network.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::ffi::OsStr;
+use std::future::Future;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use tauri::utils::config::BundleType;
@@ -16,6 +19,9 @@ use crate::release_channel::ReleaseChannel;
 pub(crate) const CAREER_OPEN_ERROR: &str = "be.error.update.careerOpen";
 /// Refused because this build cannot replace itself (a deb or rpm install, or a dev build).
 pub(crate) const NOT_SELF_UPDATING_ERROR: &str = "be.error.update.notSelfUpdating";
+/// The update is installed, but a career opened before the restart, so the game did not restart
+/// under it: the new version starts next time.
+pub(crate) const RESTART_HELD_ERROR: &str = "be.error.update.restartHeld";
 
 /// Where a deb or rpm player downloads the stable build. A constant, never a URL from the feed:
 /// the feed itself is not signed, so a link in it could point anywhere.
@@ -48,7 +54,15 @@ pub enum UpdateRoute {
 
 /// How this build takes an update, from the format the bundler recorded in it. `None` means it
 /// never looks for one: a dev build, or a binary no installer made, has nothing to replace.
-pub(crate) fn update_route(dev_build: bool, bundle: Option<&BundleType>) -> Option<UpdateRoute> {
+///
+/// On macOS the bundler's record cannot tell those apart: an unbundled binary reads as `App`
+/// (tauri-utils' fallback), and the updater would then replace the folder the binary sits in. So
+/// `App` and `Dmg` update only when `in_app_bundle` says the binary really runs from a `.app`.
+pub(crate) fn update_route(
+    dev_build: bool,
+    bundle: Option<&BundleType>,
+    _in_app_bundle: bool,
+) -> Option<UpdateRoute> {
     if dev_build {
         return None;
     }
@@ -60,6 +74,12 @@ pub(crate) fn update_route(dev_build: bool, bundle: Option<&BundleType>) -> Opti
         | BundleType::App
         | BundleType::Dmg => Some(UpdateRoute::InApp),
     }
+}
+
+/// Whether `executable` runs from inside a macOS app bundle (`<name>.app/Contents/MacOS/<binary>`),
+/// the only place the updater may replace on macOS.
+pub(crate) fn runs_inside_app_bundle(_executable: &Path) -> bool {
+    true
 }
 
 /// The permit for the main menu's check, with this build's route, when it may run: the player
@@ -78,29 +98,106 @@ pub(crate) fn check_permit(
     Some((permit, route))
 }
 
-/// Whether this launch has looked for an update yet. The main menu mounts again every time the
-/// player leaves a career, and the offer is made once per launch, so "Later" holds until the next.
-#[derive(Debug, Default)]
-pub(crate) struct CheckedThisLaunch(AtomicBool);
+/// Where this launch's one look for an update has got to.
+enum Look<T> {
+    NotYet,
+    /// A main menu asked, and the feed has not answered yet.
+    Looking,
+    /// The feed answered: the update found, or none. A failed look counts: the launch looked.
+    Found(Option<T>),
+    /// The player answered the offer ("Later", or closing it), or the update is installed.
+    Answered,
+}
 
-impl CheckedThisLaunch {
-    /// True the first time it is asked in a launch, false after.
-    pub(crate) fn first_check(&self) -> bool {
-        !self.0.swap(true, Ordering::SeqCst)
+/// This launch's update, kept in the backend until the player answers it, so a main menu that
+/// went away before the answer came (the player clicked Continue) does not lose it: the next main
+/// menu shows it. `T` is the updater plugin's update in the game, and a stand-in in tests.
+pub(crate) struct LaunchUpdate<T>(Mutex<Look<T>>);
+
+impl<T> Default for LaunchUpdate<T> {
+    fn default() -> Self {
+        Self(Mutex::new(Look::NotYet))
     }
 }
 
-/// The main menu's check for this launch, when it may run now: `check_permit` first, and only
-/// then the launch's one check is claimed, so a menu that was not allowed to look (auto-check
-/// off) leaves it for a later menu in the same launch, once the player turns auto-check on.
-pub(crate) fn claim_check(
-    checked: &CheckedThisLaunch,
-    preferences: UpdatePreferences,
-    career_open: bool,
-    route: Option<UpdateRoute>,
-) -> Option<(OnlinePermit, UpdateRoute)> {
-    let permit = check_permit(preferences, career_open, route)?;
-    checked.first_check().then_some(permit)
+impl<T: Clone> LaunchUpdate<T> {
+    fn look(&self) -> MutexGuard<'_, Look<T>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The update found this launch, while the player has not answered it.
+    pub(crate) fn unanswered(&self) -> Option<T> {
+        match &*self.look() {
+            Look::Found(found) => found.clone(),
+            Look::NotYet | Look::Looking | Look::Answered => None,
+        }
+    }
+
+    /// The player answered the offer, or the update is installed: no main menu offers it again
+    /// this launch.
+    pub(crate) fn answer(&self) {
+        *self.look() = Look::Answered;
+    }
+}
+
+/// What a main menu asking for the update is, and what the player allows.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ThisMenu {
+    pub(crate) preferences: UpdatePreferences,
+    pub(crate) career_open: bool,
+    pub(crate) route: Option<UpdateRoute>,
+    pub(crate) channel: ReleaseChannel,
+}
+
+/// The offer for the main menu that asks, or `None`. Gated by `check_permit` on every ask. The
+/// launch looks once: the first allowed ask runs `fetch`, a menu that asks while it runs gets
+/// nothing (the next one gets its answer), and the update found is offered to every menu until
+/// the player answers it. The offer is built from the preferences of the ask, so auto-install
+/// turned off in between is honoured.
+pub(crate) async fn offer_for_this_menu<T, Fetch, Fetched>(
+    launch: &LaunchUpdate<T>,
+    menu: ThisMenu,
+    fetch: Fetch,
+    describe: impl Fn(&T) -> FoundUpdate,
+) -> Result<Option<UpdateOffer>, String>
+where
+    T: Clone,
+    Fetch: FnOnce(OnlinePermit) -> Fetched,
+    Fetched: Future<Output = Result<Option<T>, String>>,
+{
+    let Some((permit, route)) = check_permit(menu.preferences, menu.career_open, menu.route) else {
+        return Ok(None);
+    };
+    {
+        let mut look = launch.look();
+        if !matches!(*look, Look::NotYet) {
+            return Ok(None);
+        }
+        *look = Look::Looking;
+    }
+    let found = fetch(permit).await?;
+    *launch.look() = Look::Found(found.clone());
+    Ok(found.map(|update| offer(describe(&update), route, menu.channel, menu.preferences)))
+}
+
+/// Download the update, install it, and restart into it, asking `still_allowed` again before the
+/// install and before the restart: a career can open during the download (a new game
+/// generating, a load, an agent), and a restart under it would end it unsaved.
+pub(crate) async fn install_then_restart<Package, Download, Downloaded>(
+    still_allowed: impl Fn() -> Result<OnlinePermit, String>,
+    download: Download,
+    install: impl FnOnce(Package) -> Result<(), String>,
+    restart: impl FnOnce(),
+) -> Result<(), String>
+where
+    Download: FnOnce(OnlinePermit) -> Downloaded,
+    Downloaded: Future<Output = Result<Package, String>>,
+{
+    let permit = still_allowed()?;
+    let package = download(permit).await?;
+    install(package)?;
+    restart();
+    Ok(())
 }
 
 /// The permit to install an update the player confirmed (or auto-install accepted). Read again at
@@ -180,6 +277,9 @@ pub(crate) fn offer(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::task::{Context, Waker};
+
     use super::*;
 
     const ALLOWED: UpdatePreferences = UpdatePreferences {
@@ -257,36 +357,7 @@ mod tests {
         assert!(check_permit(ALLOWED, false, None).is_none());
     }
 
-    /// Given a launch in which the main menu already looked for an update
-    /// When the player leaves a career and the main menu opens again
-    /// Then it does not look again: the player who chose "Later" is not asked twice in a launch.
-    #[test]
-    fn the_main_menu_looks_once_per_launch() {
-        let checked = CheckedThisLaunch::default();
-
-        assert!(checked.first_check());
-        assert!(!checked.first_check());
-        assert!(!checked.first_check());
-    }
-
-    /// Given a launch whose first main menu was not allowed to look (auto-check off)
-    /// When the player turns auto-check on and the main menu opens again, and then once more
-    /// Then the second menu looks, because the refused one did not use up the launch's check,
-    ///      and the third does not.
-    #[test]
-    fn a_refused_check_leaves_the_launch_its_one_look() {
-        let checked = CheckedThisLaunch::default();
-        let auto_check_off = UpdatePreferences {
-            auto_check: false,
-            ..ALLOWED
-        };
-
-        assert!(claim_check(&checked, auto_check_off, false, Some(UpdateRoute::InApp)).is_none());
-        assert!(claim_check(&checked, ALLOWED, false, Some(UpdateRoute::InApp)).is_some());
-        assert!(claim_check(&checked, ALLOWED, false, Some(UpdateRoute::InApp)).is_none());
-    }
-
-    /// Given each format the bundler can record
+    /// Given each format the bundler can record, from a binary inside a macOS app bundle
     /// When the updater asks how this build takes an update
     /// Then deb and rpm go to the download page, the self-replacing formats install in the app,
     ///      and a dev build or an unbundled binary takes none.
@@ -302,13 +373,54 @@ mod tests {
             (BundleType::Dmg, UpdateRoute::InApp),
         ] {
             assert_eq!(
-                update_route(false, Some(&bundle)),
+                update_route(false, Some(&bundle), true),
                 Some(route),
                 "{bundle:?}"
             );
-            assert_eq!(update_route(true, Some(&bundle)), None, "dev {bundle:?}");
+            assert_eq!(
+                update_route(true, Some(&bundle), true),
+                None,
+                "dev {bundle:?}"
+            );
         }
-        assert_eq!(update_route(false, None), None);
+        assert_eq!(update_route(false, None, false), None);
+    }
+
+    /// Given a macOS binary built without a bundle (`tauri build --no-bundle`), which the bundler
+    ///      records as `App` all the same
+    /// When the updater asks how it takes an update
+    /// Then it takes none: installing would replace the build folder it runs from. Every other
+    ///      format's route does not depend on a macOS bundle.
+    #[test]
+    fn an_unbundled_macos_binary_never_updates() {
+        assert_eq!(update_route(false, Some(&BundleType::App), false), None);
+        assert_eq!(update_route(false, Some(&BundleType::Dmg), false), None);
+        assert_eq!(
+            update_route(false, Some(&BundleType::AppImage), false),
+            Some(UpdateRoute::InApp)
+        );
+        assert_eq!(
+            update_route(false, Some(&BundleType::Deb), false),
+            Some(UpdateRoute::DownloadPage)
+        );
+    }
+
+    /// Given where a binary runs from
+    /// When the updater asks whether it is inside a macOS app bundle
+    /// Then only `<name>.app/Contents/MacOS/<binary>` is: not a build folder, nor a folder that
+    ///      merely ends in `Contents/MacOS`.
+    #[test]
+    fn only_a_binary_inside_an_app_bundle_counts_as_bundled() {
+        let bundled = |path: &str| runs_inside_app_bundle(Path::new(path));
+
+        assert!(bundled(
+            "/Applications/OpenFoot Manager.app/Contents/MacOS/openfootmanager"
+        ));
+        assert!(!bundled(
+            "/Users/dev/openfootmanager/src-tauri/target/release/openfootmanager"
+        ));
+        assert!(!bundled("/Users/dev/Contents/MacOS/openfootmanager"));
+        assert!(!bundled("openfootmanager"));
     }
 
     /// Given a stable build at 0.4.0
@@ -450,5 +562,328 @@ mod tests {
             );
         }
         assert!(install_permit(no_auto_check, false, Some(UpdateRoute::InApp)).is_ok());
+    }
+
+    fn update(version: &str) -> FoundUpdate {
+        FoundUpdate {
+            version: version.to_string(),
+            ..found()
+        }
+    }
+
+    fn menu(preferences: UpdatePreferences) -> ThisMenu {
+        ThisMenu {
+            preferences,
+            career_open: false,
+            route: Some(UpdateRoute::InApp),
+            channel: ReleaseChannel::Stable,
+        }
+    }
+
+    /// Runs one main menu's ask, with a feed that answers `feed` and counts how often it is read.
+    fn ask(
+        launch: &LaunchUpdate<FoundUpdate>,
+        menu: ThisMenu,
+        feed: Result<Option<FoundUpdate>, String>,
+        reads: &Cell<u32>,
+    ) -> Result<Option<UpdateOffer>, String> {
+        tauri::async_runtime::block_on(offer_for_this_menu(
+            launch,
+            menu,
+            |_permit| {
+                reads.set(reads.get() + 1);
+                std::future::ready(feed)
+            },
+            Clone::clone,
+        ))
+    }
+
+    /// Given a launch whose first main menu was not allowed to look (auto-check off)
+    /// When the player turns auto-check on and the main menu opens again
+    /// Then that menu looks: a refused ask does not use up the launch's look.
+    #[test]
+    fn a_refused_ask_leaves_the_launch_its_look() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+        let auto_check_off = UpdatePreferences {
+            auto_check: false,
+            ..ALLOWED
+        };
+
+        let refused = ask(&launch, menu(auto_check_off), Ok(Some(found())), &reads);
+        let allowed = ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads);
+
+        assert_eq!(refused, Ok(None));
+        assert_eq!(
+            allowed.map(|offer| offer.map(|offer| offer.version)),
+            Ok(Some(String::from("0.4.1")))
+        );
+        assert_eq!(reads.get(), 1);
+    }
+
+    /// Given an update found for a main menu the player left before it could show it (they
+    ///      clicked Continue during the check)
+    /// When the main menu opens again in the same launch
+    /// Then it gets the same update, without reading the feed again.
+    #[test]
+    fn a_later_menu_gets_the_update_an_earlier_one_could_not_show() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+
+        let first = ask(&launch, menu(ALLOWED), Ok(Some(update("0.4.1"))), &reads);
+        let again = ask(&launch, menu(ALLOWED), Ok(Some(update("0.9.9"))), &reads);
+
+        assert_eq!(first, again);
+        assert_eq!(
+            again.map(|offer| offer.map(|offer| offer.version)),
+            Ok(Some(String::from("0.4.1")))
+        );
+        assert_eq!(reads.get(), 1);
+    }
+
+    /// Given an update found and offered, with auto-install on
+    /// When the player turns auto-install off in Settings and comes back to the main menu
+    /// Then the same update is offered, and now asks before installing.
+    #[test]
+    fn an_offer_follows_the_settings_of_the_menu_that_shows_it() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+        let auto_install = UpdatePreferences {
+            auto_install: true,
+            ..ALLOWED
+        };
+
+        let first = ask(&launch, menu(auto_install), Ok(Some(found())), &reads);
+        let again = ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads);
+
+        assert_eq!(
+            first.map(|offer| offer.map(|offer| offer.install_without_asking)),
+            Ok(Some(true))
+        );
+        assert_eq!(
+            again.map(|offer| offer.map(|offer| offer.install_without_asking)),
+            Ok(Some(false))
+        );
+    }
+
+    /// Given an update the player answered ("Later", or closing it after a failed install)
+    /// When the main menu opens again in the same launch
+    /// Then nothing is offered, and the feed is not read again.
+    #[test]
+    fn an_answered_update_is_not_offered_again_this_launch() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+
+        assert!(matches!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(Some(_))
+        ));
+        launch.answer();
+
+        assert_eq!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(None)
+        );
+        assert_eq!(launch.unanswered(), None);
+        assert_eq!(reads.get(), 1);
+    }
+
+    /// Given an update found
+    /// When a career is open, and then the player is back on the main menu
+    /// Then nothing is offered mid-career, and the update is offered again on the main menu.
+    #[test]
+    fn an_update_found_waits_out_a_career() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+        assert!(matches!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(Some(_))
+        ));
+
+        let mid_career = ThisMenu {
+            career_open: true,
+            ..menu(ALLOWED)
+        };
+
+        assert_eq!(ask(&launch, mid_career, Ok(None), &reads), Ok(None));
+        assert!(matches!(
+            ask(&launch, menu(ALLOWED), Ok(None), &reads),
+            Ok(Some(_))
+        ));
+    }
+
+    /// Given a check whose feed could not be read
+    /// When the main menu opens again in the same launch
+    /// Then it does not look again: a failed look is the launch's look, as the setting says.
+    #[test]
+    fn a_failed_look_is_the_launchs_look() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+
+        let failed = ask(
+            &launch,
+            menu(ALLOWED),
+            Err(String::from("be.error.update.checkFailed")),
+            &reads,
+        );
+        let again = ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads);
+
+        assert_eq!(failed, Err(String::from("be.error.update.checkFailed")));
+        assert_eq!(again, Ok(None));
+        assert_eq!(reads.get(), 1);
+    }
+
+    /// Given a main menu that asks while another menu's look is still waiting for the feed
+    /// When it asks
+    /// Then it gets nothing and reads nothing (the next menu gets the answer), and the first
+    ///      menu's look still ends with its update.
+    #[test]
+    fn a_menu_that_asks_during_the_look_gets_nothing_and_reads_nothing() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+
+        let first = tauri::async_runtime::block_on(offer_for_this_menu(
+            &launch,
+            menu(ALLOWED),
+            |_permit| async {
+                // Awaited, not `ask`: a nested `block_on` would panic inside this runtime.
+                let during = offer_for_this_menu(
+                    &launch,
+                    menu(ALLOWED),
+                    |_permit| {
+                        reads.set(reads.get() + 1);
+                        std::future::ready(Ok(Some(update("0.9.9"))))
+                    },
+                    Clone::clone,
+                )
+                .await;
+                assert_eq!(during, Ok(None));
+                Ok(Some(found()))
+            },
+            Clone::clone,
+        ));
+
+        assert_eq!(
+            first.map(|offer| offer.map(|offer| offer.version)),
+            Ok(Some(String::from("0.4.1")))
+        );
+        assert_eq!(reads.get(), 0);
+        assert_eq!(launch.unanswered(), Some(found()));
+    }
+
+    /// Given a look abandoned before the feed answered (its request was dropped)
+    /// When the main menu opens again
+    /// Then it looks: an abandoned look does not leave the launch stuck "looking".
+    #[test]
+    fn an_abandoned_look_is_tried_again() {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+        {
+            let abandoned = offer_for_this_menu(
+                &launch,
+                menu(ALLOWED),
+                |_permit| std::future::pending::<Result<Option<FoundUpdate>, String>>(),
+                Clone::clone,
+            );
+            let mut abandoned = std::pin::pin!(abandoned);
+            let mut context = Context::from_waker(Waker::noop());
+            assert!(abandoned.as_mut().poll(&mut context).is_pending());
+        }
+
+        assert!(matches!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(Some(_))
+        ));
+        assert_eq!(reads.get(), 1);
+    }
+
+    /// What `install_then_restart` did, with `still_allowed` refusing from its `refuse_from`th
+    /// call on (1-based; `None` never refuses).
+    struct Install {
+        result: Result<(), String>,
+        downloaded: bool,
+        installed: bool,
+        restarted: bool,
+    }
+
+    fn run_install(refuse_from: Option<u32>) -> Install {
+        let asks = Cell::new(0);
+        let downloaded = Cell::new(false);
+        let installed = Cell::new(false);
+        let restarted = Cell::new(false);
+        let result = tauri::async_runtime::block_on(install_then_restart(
+            || {
+                asks.set(asks.get() + 1);
+                if refuse_from.is_some_and(|from| asks.get() >= from) {
+                    Err(CAREER_OPEN_ERROR.to_string())
+                } else {
+                    ensure_online(true)
+                }
+            },
+            |_permit| {
+                downloaded.set(true);
+                std::future::ready(Ok::<_, String>(vec![1_u8, 2, 3]))
+            },
+            |package: Vec<u8>| {
+                assert_eq!(package, vec![1, 2, 3]);
+                installed.set(true);
+                Ok(())
+            },
+            || restarted.set(true),
+        ));
+        Install {
+            result,
+            downloaded: downloaded.get(),
+            installed: installed.get(),
+            restarted: restarted.get(),
+        }
+    }
+
+    /// Given an update the player confirmed, on the main menu throughout
+    /// When it installs
+    /// Then it downloads, installs, and restarts the game into it.
+    #[test]
+    fn the_game_restarts_into_an_installed_update() {
+        let install = run_install(None);
+
+        assert_eq!(install.result, Ok(()));
+        assert!(install.downloaded && install.installed && install.restarted);
+    }
+
+    /// Given an install refused before it starts (a career open, online features off)
+    /// When it is asked for
+    /// Then nothing is downloaded.
+    #[test]
+    fn a_refused_install_downloads_nothing() {
+        let install = run_install(Some(1));
+
+        assert_eq!(install.result, Err(CAREER_OPEN_ERROR.to_string()));
+        assert!(!install.downloaded && !install.installed && !install.restarted);
+    }
+
+    /// Given auto-install downloading, and the player starts a new game meanwhile, so a career
+    ///      opens before the download ends
+    /// When the download ends
+    /// Then nothing is installed and the game does not restart: the new career, not saved yet,
+    ///      is not ended. The update stays offered for the next main menu.
+    #[test]
+    fn a_career_opened_during_the_download_stops_the_install() {
+        let install = run_install(Some(2));
+
+        assert_eq!(install.result, Err(CAREER_OPEN_ERROR.to_string()));
+        assert!(install.downloaded);
+        assert!(!install.installed && !install.restarted);
+    }
+
+    /// Given an update installed while a career opened (macOS and Linux install, then restart)
+    /// When the game would restart into it
+    /// Then it does not: the career goes on, and the new version starts next time.
+    #[test]
+    fn a_career_opened_during_the_install_holds_the_restart() {
+        let install = run_install(Some(3));
+
+        assert_eq!(install.result, Err(RESTART_HELD_ERROR.to_string()));
+        assert!(install.installed);
+        assert!(!install.restarted);
     }
 }

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ const dismissCrashNotice = vi.fn();
 const stableSaveCopyOffer = vi.fn();
 const answerStableSaveCopyOffer = vi.fn();
 const checkForUpdate = vi.fn();
+const installUpdate = vi.fn();
 
 vi.mock("../../services/reportService", () => ({
   crashNotice: () => crashNotice(),
@@ -18,7 +19,8 @@ vi.mock("../../services/stableSaveCopyService", () => ({
 }));
 vi.mock("../../services/updateService", () => ({
   checkForUpdate: () => checkForUpdate(),
-  installUpdate: () => new Promise(() => undefined),
+  installUpdate: (version: string) => installUpdate(version),
+  dismissUpdate: () => Promise.resolve(),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
@@ -76,6 +78,8 @@ describe("StartupPrompts", () => {
     stableSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
     answerStableSaveCopyOffer.mockReset();
     checkForUpdate.mockReset().mockResolvedValue(null);
+    // The install never settles on success: the game restarts.
+    installUpdate.mockReset().mockReturnValue(new Promise(() => undefined));
   });
 
   /**
@@ -220,5 +224,77 @@ describe("StartupPrompts", () => {
     render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
 
     expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+  });
+
+  /**
+   * Given a stable build (no copy offer), a crash to report, and an update,
+   * when the main menu opens,
+   * then the crash prompt comes first and alone, nothing looks for the update while it is open,
+   * and the update offer follows once it is answered.
+   */
+  it("asks about the crash before looking for an update", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    stableSaveCopyOffer.mockResolvedValue(null);
+    checkForUpdate.mockResolvedValue(UPDATE);
+    render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "crashPrompt.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(checkForUpdate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.notNow" }));
+    });
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  /**
+   * Given a stable build, a crash the player chooses to report, and an update,
+   * when the bug report opens,
+   * then no update offer appears until the bug report is closed.
+   */
+  it("holds the update offer while the crash is being reported", async () => {
+    crashNotice.mockResolvedValue(CRASH);
+    stableSaveCopyOffer.mockResolvedValue(null);
+    checkForUpdate.mockResolvedValue(UPDATE);
+    render(<MenuWithBugReport />);
+    await screen.findByRole("dialog", { name: "crashPrompt.title" });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
+    });
+    await act(async () => {});
+
+    expect(screen.getByRole("dialog", { name: "bug report" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "updatePrompt.title" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "close bug report" }));
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  /**
+   * Given an update found with auto-install on, while the main menu is busy starting or loading
+   * a career,
+   * when the offer arrives,
+   * then nothing is shown or installed until the menu is free again.
+   */
+  it("holds the update offer while a career starts or loads", async () => {
+    stableSaveCopyOffer.mockResolvedValue(null);
+    checkForUpdate.mockResolvedValue({ ...UPDATE, install_without_asking: true });
+    const { rerender } = render(<StartupPrompts onReport={vi.fn()} suspended={false} busy />);
+    await waitFor(() => expect(checkForUpdate).toHaveBeenCalled());
+    await act(async () => {});
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(installUpdate).not.toHaveBeenCalled();
+
+    rerender(<StartupPrompts onReport={vi.fn()} suspended={false} busy={false} />);
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.installingTitle" })).toBeVisible();
+    expect(installUpdate).toHaveBeenCalledTimes(1);
   });
 });
