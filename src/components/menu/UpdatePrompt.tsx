@@ -50,6 +50,14 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
     offer.install_without_asking ? { kind: "installing" } : { kind: "offer" },
   );
   const installing = step.kind === "installing";
+  // The browser would not open the download page: the player is given its address instead.
+  const [pageUnopened, setPageUnopened] = useState(false);
+  const openDownloadPage = () => {
+    openUrl(offer.download_page).catch((error: unknown) => {
+      logError(`[updater] could not open the download page: ${String(error)}`);
+      setPageUnopened(true);
+    });
+  };
   // One install per attempt, even when a development build's strict mode runs effects twice.
   const installStarted = useRef(false);
 
@@ -62,7 +70,8 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
     );
   }, [installing, offer.version]);
 
-  // The heading changes with each step; focus follows it so a screen reader hears the new one.
+  // Each step mounts its own heading (keyed by the step), and focus moves to it, so a screen
+  // reader hears the new step. Focusing the heading that already has focus would say nothing.
   useEffect(() => {
     headingRef.current?.focus();
   }, [step.kind]);
@@ -88,6 +97,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
           <Download className="h-5 w-5" aria-hidden="true" />
         </span>
         <h2
+          key={step.kind}
           id={titleId}
           ref={headingRef}
           tabIndex={-1}
@@ -99,7 +109,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
 
       <div id={bodyId} className="mt-3 space-y-3 text-body text-fg">
         {step.kind === "failed" ? (
-          <p>{step.message}</p>
+          <p role="alert">{step.message}</p>
         ) : (
           <p>
             {t("updatePrompt.available", {
@@ -108,12 +118,17 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
             })}
           </p>
         )}
-        {installing && (
-          <p role="status" className="text-fg-muted">
-            {t("updatePrompt.installing")}
+        {/* Present from the start and filled in when the install starts: a live region that
+            appears already holding its text is often not read. */}
+        <p role="status" className={installing ? "text-fg-muted" : "sr-only"}>
+          {installing ? t("updatePrompt.installing") : ""}
+        </p>
+        {step.kind === "offer" && fromPackage && <p>{t("updatePrompt.packageInstall")}</p>}
+        {step.kind === "offer" && pageUnopened && (
+          <p role="alert" className="break-words">
+            {t("updatePrompt.openFailed", { url: offer.download_page })}
           </p>
         )}
-        {step.kind === "offer" && fromPackage && <p>{t("updatePrompt.packageInstall")}</p>}
       </div>
 
       {step.kind === "offer" && <ReleaseNotes notes={offer.notes} titleId={titleId} />}
@@ -126,7 +141,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
         ) : step.kind === "offer" ? (
           <>
             {fromPackage ? (
-              <Button className="flex-1" onClick={() => void openUrl(offer.download_page)}>
+              <Button className="flex-1" onClick={openDownloadPage}>
                 {t("updatePrompt.openDownloadPage")}
               </Button>
             ) : (

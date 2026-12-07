@@ -2155,9 +2155,9 @@
     "onlineFeatures": "Funciones en línea",
     "onlineFeaturesDesc": "Permite que el juego se conecte a internet para enviar informes de errores al hub de Openfoot Manager. Mientras esté desactivado, el juego no hace ninguna conexión. Los enlaces que abras siguen yendo a tu navegador.",
     "autoUpdateCheck": "Buscar actualizaciones",
-    "autoUpdateCheckDesc": "Al abrir el menú principal, busca una nueva versión de esta compilación. Requiere las funciones en línea.",
+    "autoUpdateCheckDesc": "Una vez por sesión, al abrir el menú principal, busca una versión más reciente del juego. Requiere las funciones en línea.",
     "autoUpdateInstall": "Instalar actualizaciones automáticamente",
-    "autoUpdateInstallDesc": "Instala una actualización en cuanto se encuentra, sin preguntar antes. El juego se reinicia después."
+    "autoUpdateInstallDesc": "Instala una actualización en cuanto se encuentra, sin preguntar antes. El juego se reinicia después. Requiere las funciones en línea y la búsqueda de actualizaciones."
   },
   "preMatch": {
     "formationFit": "Ajuste de Formación",
@@ -4823,6 +4823,7 @@
     "installing": "Descargando e instalando la actualización. El juego se reiniciará al terminar.",
     "failedTitle": "La actualización falló",
     "packageInstall": "Esta copia se instaló desde un paquete deb o rpm, así que no puede actualizarse sola. Descarga la nueva versión desde la página de descargas.",
-    "openDownloadPage": "Abrir la página de descargas"
+    "openDownloadPage": "Abrir la página de descargas",
+    "openFailed": "No se pudo abrir el navegador. La página de descargas está en {{url}}"
   }
 }

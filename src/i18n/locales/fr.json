@@ -2155,9 +2155,9 @@
     "onlineFeatures": "Fonctionnalités en ligne",
     "onlineFeaturesDesc": "Autorisez le jeu à se connecter à Internet pour envoyer des rapports de bug au hub d'Openfoot Manager. Tant que c'est désactivé, le jeu n'établit aucune connexion. Les liens que vous ouvrez passent toujours par votre navigateur.",
     "autoUpdateCheck": "Rechercher les mises à jour",
-    "autoUpdateCheckDesc": "À l'ouverture du menu principal, cherche une nouvelle version de cette édition. Nécessite les fonctionnalités en ligne.",
+    "autoUpdateCheckDesc": "Une fois par lancement, à l'ouverture du menu principal, rechercher une version plus récente du jeu. Nécessite les fonctionnalités en ligne.",
     "autoUpdateInstall": "Installer les mises à jour automatiquement",
-    "autoUpdateInstallDesc": "Installe une mise à jour dès qu'elle est trouvée, sans demander d'abord. Le jeu redémarre ensuite."
+    "autoUpdateInstallDesc": "Installer une mise à jour dès qu'elle est trouvée, sans demander d'abord. Le jeu redémarre ensuite. Nécessite les fonctionnalités en ligne et la recherche de mises à jour."
   },
   "preMatch": {
     "formationFit": "Ajustement Formation",
@@ -4823,6 +4823,7 @@
     "installing": "Téléchargement et installation de la mise à jour. Le jeu redémarrera une fois terminé.",
     "failedTitle": "Échec de la mise à jour",
     "packageInstall": "Cette copie a été installée depuis un paquet deb ou rpm : elle ne peut pas se mettre à jour seule. Téléchargez la nouvelle version depuis la page de téléchargement.",
-    "openDownloadPage": "Ouvrir la page de téléchargement"
+    "openDownloadPage": "Ouvrir la page de téléchargement",
+    "openFailed": "Impossible d'ouvrir votre navigateur. La page de téléchargement se trouve à l'adresse {{url}}"
   }
 }

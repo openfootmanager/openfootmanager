@@ -2155,9 +2155,9 @@
     "onlineFeatures": "Online features",
     "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser.",
     "autoUpdateCheck": "Check for updates",
-    "autoUpdateCheckDesc": "When the main menu opens, look for a new version of this build. Needs online features.",
+    "autoUpdateCheckDesc": "Once per launch, when the main menu opens, look for a newer version of the game. Needs online features.",
     "autoUpdateInstall": "Install updates automatically",
-    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards."
+    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards. Needs online features and the update check."
   },
   "preMatch": {
     "formationFit": "Formation Fit",
@@ -4823,6 +4823,7 @@
     "installing": "Downloading and installing the update. The game will restart when it is done.",
     "failedTitle": "Update failed",
     "packageInstall": "This copy was installed from a deb or rpm package, so it can't update itself. Download the new version from the download page.",
-    "openDownloadPage": "Open download page"
+    "openDownloadPage": "Open download page",
+    "openFailed": "Couldn't open your browser. The download page is at {{url}}"
   }
 }

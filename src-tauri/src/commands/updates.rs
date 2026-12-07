@@ -34,16 +34,14 @@ pub async fn check_for_update(
     checked: State<'_, CheckedThisLaunch>,
 ) -> Result<Option<UpdateOffer>, String> {
     let preferences = update_preferences(&app);
-    let Some((permit, route)) =
-        updates::check_permit(preferences, career_open(&state), installed_route())
-    else {
+    let Some((permit, route)) = updates::claim_check(
+        &checked,
+        preferences,
+        career_open(&state),
+        installed_route(),
+    ) else {
         return Ok(None);
     };
-    // Claimed only once a check is allowed: a player who turns auto-check on mid-launch still
-    // gets this launch's check the next time the main menu opens.
-    if !checked.first_check() {
-        return Ok(None);
-    }
     let channel = ReleaseChannel::from_identifier(&app.config().identifier);
     let found = updater::check(&app, &permit, channel).await?;
     Ok(found.map(|found| updates::offer(found, route, channel, preferences)))

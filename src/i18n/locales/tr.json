@@ -2155,9 +2155,9 @@
     "onlineFeatures": "Çevrimiçi özellikler",
     "onlineFeaturesDesc": "Hata raporlarını Openfoot Manager hub'ına göndermek için oyunun internete bağlanmasına izin ver. Bu kapalıyken oyun hiçbir bağlantı kurmaz. Açtığın bağlantılar yine tarayıcında açılır.",
     "autoUpdateCheck": "Güncellemeleri denetle",
-    "autoUpdateCheckDesc": "Ana menü açıldığında bu sürümün yeni bir sürümünü ara. Çevrimiçi özellikler gerekir.",
+    "autoUpdateCheckDesc": "Her açılışta bir kez, ana menü açıldığında oyunun daha yeni bir sürümünü ara. Çevrimiçi özellikler gerekir.",
     "autoUpdateInstall": "Güncellemeleri otomatik yükle",
-    "autoUpdateInstallDesc": "Bulunan güncellemeyi önce sormadan hemen yükle. Ardından oyun yeniden başlar."
+    "autoUpdateInstallDesc": "Bulunan güncellemeyi önce sormadan hemen yükle. Ardından oyun yeniden başlar. Çevrimiçi özellikler ve güncelleme denetimi gerekir."
   },
   "preMatch": {
     "formationFit": "Diziliş Uyumu",
@@ -4813,8 +4813,8 @@
     "label": "Kulüp OVR"
   },
   "updatePrompt": {
-    "title": "Güncelleme var",
-    "available": "{{version}} sürümü hazır. Sende {{current}} var.",
+    "title": "Güncelleme mevcut",
+    "available": "{{version}} sürümü mevcut. Yüklü sürümün: {{current}}.",
     "notesHeading": "Yenilikler",
     "noNotes": "Bu güncellemenin sürüm notu yok.",
     "install": "Yükle ve yeniden başlat",
@@ -4823,6 +4823,7 @@
     "installing": "Güncelleme indiriliyor ve yükleniyor. Bitince oyun yeniden başlayacak.",
     "failedTitle": "Güncelleme başarısız",
     "packageInstall": "Bu kopya bir deb ya da rpm paketinden kuruldu, bu yüzden kendini güncelleyemez. Yeni sürümü indirme sayfasından indir.",
-    "openDownloadPage": "İndirme sayfasını aç"
+    "openDownloadPage": "İndirme sayfasını aç",
+    "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}"
   }
 }

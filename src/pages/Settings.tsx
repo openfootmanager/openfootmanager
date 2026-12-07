@@ -464,10 +464,12 @@ export default function Settings() {
             label={t("settings.autoUpdateCheck")}
             description={t("settings.autoUpdateCheckDesc")}
           >
-            {(labelId) => (
+            {(labelId, descriptionId) => (
               <Switch
                 labelledBy={labelId}
-                checked={settings.auto_update_check}
+                describedBy={descriptionId}
+                // Shown off while it cannot act; the saved choice returns with online features.
+                checked={settings.online_features && settings.auto_update_check}
                 disabled={!settings.online_features}
                 onChange={(auto_update_check) => handleUpdate({ auto_update_check })}
               />
@@ -477,10 +479,15 @@ export default function Settings() {
             label={t("settings.autoUpdateInstall")}
             description={t("settings.autoUpdateInstallDesc")}
           >
-            {(labelId) => (
+            {(labelId, descriptionId) => (
               <Switch
                 labelledBy={labelId}
-                checked={settings.auto_update_install}
+                describedBy={descriptionId}
+                checked={
+                  settings.online_features &&
+                  settings.auto_update_check &&
+                  settings.auto_update_install
+                }
                 disabled={!settings.online_features || !settings.auto_update_check}
                 onChange={(auto_update_install) => handleUpdate({ auto_update_install })}
               />

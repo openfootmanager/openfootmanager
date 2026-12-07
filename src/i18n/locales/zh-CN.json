@@ -2155,9 +2155,9 @@
     "onlineFeatures": "在线功能",
     "onlineFeaturesDesc": "允许游戏连接互联网，把错误报告发送到 Openfoot Manager 中心。关闭时，游戏不会建立任何连接。你打开的链接仍会在浏览器中打开。",
     "autoUpdateCheck": "检查更新",
-    "autoUpdateCheckDesc": "打开主菜单时，查找此版本的新版本。需要开启在线功能。",
+    "autoUpdateCheckDesc": "每次启动游戏后，在打开主菜单时查找一次更新的游戏版本。需要开启在线功能。",
     "autoUpdateInstall": "自动安装更新",
-    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。"
+    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。需要开启在线功能和检查更新。"
   },
   "preMatch": {
     "formationFit": "阵型契合度",
@@ -4823,6 +4823,7 @@
     "installing": "正在下载并安装更新。完成后游戏会重新启动。",
     "failedTitle": "更新失败",
     "packageInstall": "此副本是通过 deb 或 rpm 软件包安装的，无法自行更新。请从下载页面下载新版本。",
-    "openDownloadPage": "打开下载页面"
+    "openDownloadPage": "打开下载页面",
+    "openFailed": "无法打开浏览器。下载页面地址为 {{url}}"
   }
 }

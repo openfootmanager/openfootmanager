@@ -257,9 +257,15 @@ describe("UpdatePrompt", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "updatePrompt.installingTitle" })).toHaveFocus(),
     );
+    const installingHeading = screen.getByRole("heading", { name: "updatePrompt.installingTitle" });
     failInstall("be.error.update.installFailed");
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "updatePrompt.failedTitle" })).toHaveFocus(),
+    );
+    // A new heading, not the old one retitled: focusing the element that already has focus
+    // announces nothing, and the installing step leaves nothing else to hold focus.
+    expect(screen.getByRole("heading", { name: "updatePrompt.failedTitle" })).not.toBe(
+      installingHeading,
     );
   });
 

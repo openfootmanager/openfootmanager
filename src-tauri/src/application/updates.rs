@@ -99,10 +99,8 @@ pub(crate) fn claim_check(
     career_open: bool,
     route: Option<UpdateRoute>,
 ) -> Option<(OnlinePermit, UpdateRoute)> {
-    if !checked.first_check() {
-        return None;
-    }
-    check_permit(preferences, career_open, route)
+    let permit = check_permit(preferences, career_open, route)?;
+    checked.first_check().then_some(permit)
 }
 
 /// The permit to install an update the player confirmed (or auto-install accepted). Read again at

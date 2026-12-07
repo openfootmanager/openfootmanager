@@ -2155,9 +2155,9 @@
     "onlineFeatures": "Online funkce",
     "onlineFeaturesDesc": "Povolte hře připojit se k internetu a posílat hlášení chyb do hubu Openfoot Manager. Dokud je to vypnuté, hra se nikam nepřipojuje. Odkazy, které otevřete, se dál otevírají v prohlížeči.",
     "autoUpdateCheck": "Hledat aktualizace",
-    "autoUpdateCheckDesc": "Při otevření hlavní nabídky hledat novou verzi tohoto sestavení. Vyžaduje online funkce.",
+    "autoUpdateCheckDesc": "Jednou za spuštění, při otevření hlavní nabídky, hledat novější verzi hry. Vyžaduje online funkce.",
     "autoUpdateInstall": "Instalovat aktualizace automaticky",
-    "autoUpdateInstallDesc": "Nalezenou aktualizaci nainstalovat hned, bez ptaní. Hra se poté restartuje."
+    "autoUpdateInstallDesc": "Nalezenou aktualizaci nainstalovat hned, bez ptaní. Hra se poté restartuje. Vyžaduje online funkce a hledání aktualizací."
   },
   "preMatch": {
     "formationFit": "Vhodnost rozestavení",
@@ -4823,6 +4823,7 @@
     "installing": "Aktualizace se stahuje a instaluje. Po dokončení se hra restartuje.",
     "failedTitle": "Aktualizace se nezdařila",
     "packageInstall": "Tato kopie byla nainstalována z balíčku deb nebo rpm, takže se nemůže aktualizovat sama. Stáhněte novou verzi ze stránky ke stažení.",
-    "openDownloadPage": "Otevřít stránku ke stažení"
+    "openDownloadPage": "Otevřít stránku ke stažení",
+    "openFailed": "Prohlížeč se nepodařilo otevřít. Stránka ke stažení je na adrese {{url}}"
   }
 }
