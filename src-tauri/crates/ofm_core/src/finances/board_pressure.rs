@@ -36,9 +36,10 @@ fn remaining(stint: &Stint) -> u32 {
     SEASON_CAP.saturating_sub(stint.finance_used)
 }
 
-/// The weekly charge due from `stint` today for finances at `status`: nothing in the grace, nothing
-/// twice on one day, never past the season's envelope.
-fn weekly_charge_due(stint: &Stint, status: FinanceHealthLevel, today: NaiveDate) -> u8 {
+/// The most `stint` can be charged today, whatever its club's finances: nothing in the grace,
+/// nothing twice on one day, never past the season's envelope. Cheap, so the club's finances are
+/// only read when it is above zero.
+fn chargeable_today(stint: &Stint, today: NaiveDate) -> u32 {
     let today_text = today.format("%Y-%m-%d").to_string();
     if stint.finance_last_applied.as_deref() == Some(today_text.as_str()) {
         return 0;
@@ -47,10 +48,12 @@ fn weekly_charge_due(stint: &Stint, status: FinanceHealthLevel, today: NaiveDate
         .map(|started_on| (today - started_on).num_days() < GRACE_DAYS)
         // A stint with no readable start is one the board cannot date; it gets the grace.
         .unwrap_or(true);
-    if in_grace {
-        return 0;
-    }
-    let due = u32::from(weekly_charge(status)).min(remaining(stint));
+    if in_grace { 0 } else { remaining(stint) }
+}
+
+/// The weekly charge due from `stint` today for finances at `status`.
+fn weekly_charge_due(stint: &Stint, status: FinanceHealthLevel, today: NaiveDate) -> u8 {
+    let due = u32::from(weekly_charge(status)).min(chargeable_today(stint, today));
     u8::try_from(due).unwrap_or(u8::MAX)
 }
 
@@ -78,6 +81,15 @@ pub(super) fn charge_weekly_finances(
     clubs.sort_unstable();
     let mut users_charge = None;
     for club_id in clubs {
+        let chargeable = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.ended_on.is_none() && stint.club_id == *club_id)
+            .is_some_and(|stint| chargeable_today(stint, today) > 0);
+        if !chargeable {
+            continue;
+        }
         let Some(status) = status_of(game, club_id) else {
             continue;
         };
