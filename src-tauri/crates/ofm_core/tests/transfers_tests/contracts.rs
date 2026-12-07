@@ -36,10 +36,11 @@ fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
         Some("2029-06-30"),
         "a 26-year-old's standard contract ends on 30 June in the third year after the move"
     );
-    assert!(
-        record.weekly_wage > 7_777 && record.weekly_wage.is_multiple_of(1_000),
-        "the wage is the buyer's standard wage, not the seller's 7,777: {}",
-        record.weekly_wage
+    // Rated 50 at 26: worth 1,500,000, a wage of 7,500, +5% under 28 and +10% for a worth of
+    // 750,000 or more, rounded up to the thousand.
+    assert_eq!(
+        record.weekly_wage, 9_000,
+        "the wage is the buyer's standard wage, not the seller's 7,777"
     );
     assert_eq!(player.contract_end(), Some("2029-06-30"));
     assert_eq!(player.wage(), record.weekly_wage);

@@ -23,7 +23,7 @@ use domain::team::Team;
 use crate::contract_wage_policy::wage_policy_verdict;
 use crate::contracts::{
     RenewalDecision, RenewalOffer, apply_agreed_renewal, evaluate_renewal_offer,
-    expected_renewal_years, expected_wage, next_renewal_round, remaining_contract_days,
+    expected_renewal_years, next_renewal_round, remaining_contract_days, renewal_ask,
 };
 use crate::game::Game;
 use crate::squad_floor::{
@@ -256,7 +256,7 @@ fn renew(game: &mut Game, team: &Team, player_index: usize, current_date: NaiveD
         return;
     };
     let offer = RenewalOffer {
-        weekly_wage: expected_wage(player, team, current_date),
+        weekly_wage: renewal_ask(player, team, current_date),
         contract_years,
     };
     if !wage_policy_verdict(game, team, player, offer.weekly_wage).permits() {
@@ -645,7 +645,7 @@ mod tests {
     fn verdict_for(game: &Game, id: &str) -> crate::contract_wage_policy::WagePolicyVerdict {
         let team = &game.teams[1];
         let player = game.players.iter().find(|p| p.id == id).unwrap();
-        wage_policy_verdict(game, team, player, expected_wage(player, team, today()))
+        wage_policy_verdict(game, team, player, renewal_ask(player, team, today()))
     }
 
     /// One other forward: without him the club is below the floor, so the board

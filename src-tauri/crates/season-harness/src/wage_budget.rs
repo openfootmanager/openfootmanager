@@ -22,8 +22,9 @@ pub struct ClubWages {
     pub is_user: bool,
     pub weekly_bill: i64,
     pub weekly_staff_bill: i64,
-    /// What the club's players would be paid at their worth now (`weekly_wage_for_worth`): the bill if
-    /// every wage followed ability and age exactly, with no premium on top.
+    /// What the club's players would be paid at their worth now (`weekly_wage_for_worth`), and its
+    /// staff what they are paid: the bill if every player's wage followed ability and age exactly,
+    /// with no premium on top.
     pub weekly_worth_bill: i64,
     pub weekly_budget: i64,
     pub cash: i64,
@@ -57,6 +58,10 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
             *worth_bills.entry(team_id).or_default() +=
                 i64::from(ofm_core::contracts::weekly_wage_for_worth(worth));
         }
+    }
+    // The bill includes the club's staff, so the worth bill does too: they are paid what they are paid.
+    for (team_id, staff_bill) in &staff_bills {
+        *worth_bills.entry(team_id).or_default() += staff_bill;
     }
     let divisions = game
         .competitions
@@ -137,7 +142,8 @@ pub struct SeasonWageFlows {
     pub departures_to_none: [WageFlow; 2],
 }
 
-type ClubAndWage = (Option<String>, i64);
+/// A player's club, weekly wage and the end of his contract.
+type ClubAndWage = (Option<String>, i64, Option<String>);
 
 /// Watches every day and keeps one [`SeasonWageFlows`] per season.
 #[derive(Default)]
@@ -159,8 +165,8 @@ impl WageFlowLog {
     fn record_changes(&mut self, now: &HashMap<String, ClubAndWage>, ai: &HashSet<String>) {
         let in_ai = |team: &Option<String>| team.as_ref().is_some_and(|id| ai.contains(id));
         let has_baseline = !self.before.is_empty();
-        for (id, (team, wage)) in now {
-            let Some((before_team, before_wage)) = self.before.get(id).cloned() else {
+        for (id, (team, wage, contract_end)) in now {
+            let Some((before_team, before_wage, before_end)) = self.before.get(id).cloned() else {
                 // A player the day before did not have: a youngster taken in, or one made. The
                 // first day has nothing to compare with, so it counts none.
                 if has_baseline && in_ai(team) {
@@ -170,7 +176,8 @@ impl WageFlowLog {
                 continue;
             };
             if &before_team == team {
-                if in_ai(team) && before_wage != *wage {
+                // A renewal at the wage he had is still a renewal: his contract now ends later.
+                if in_ai(team) && (before_wage != *wage || before_end != *contract_end) {
                     let over = self.over(team.as_deref());
                     self.current.renewals[over].add(before_wage, *wage);
                 }
@@ -211,7 +218,11 @@ impl WageFlowLog {
             .map(|player| {
                 (
                     player.id.clone(),
-                    (player.team_id.clone(), i64::from(player.wage())),
+                    (
+                        player.team_id.clone(),
+                        i64::from(player.wage()),
+                        player.contract_end().map(str::to_string),
+                    ),
                 )
             })
             .collect();
@@ -261,7 +272,16 @@ mod tests {
     fn state(entries: &[(&str, Option<&str>, i64)]) -> HashMap<String, ClubAndWage> {
         entries
             .iter()
-            .map(|(id, team, wage)| ((*id).to_string(), (team.map(str::to_string), *wage)))
+            .map(|(id, team, wage)| {
+                (
+                    (*id).to_string(),
+                    (
+                        team.map(str::to_string),
+                        *wage,
+                        Some("2027-06-30".to_string()),
+                    ),
+                )
+            })
             .collect()
     }
 
@@ -291,6 +311,24 @@ mod tests {
         log.record_changes(&state(&[("p", Some("a"), 1_000)]), &ai(&["a"]));
 
         assert_eq!(log.current, SeasonWageFlows::default());
+    }
+
+    /// Given a player of an AI club who is renewed at the wage he had, so that only his contract end moves
+    /// When the day is observed
+    /// Then it is a renewal, with the same wage before and after
+    #[test]
+    fn a_renewal_at_an_unchanged_wage_is_counted() {
+        let mut log = log_after(&[("p", Some("a"), 1_000)], &[]);
+        let mut now = state(&[("p", Some("a"), 1_000)]);
+        now.get_mut("p").unwrap().2 = Some("2029-06-30".to_string());
+
+        log.record_changes(&now, &ai(&["a"]));
+
+        let renewals = log.current.renewals[0];
+        assert_eq!(
+            (renewals.count, renewals.wage_before, renewals.wage_after),
+            (1, 1_000, 1_000)
+        );
     }
 
     /// Given a player of an AI club whose wage changes at the same club, once in a club within the

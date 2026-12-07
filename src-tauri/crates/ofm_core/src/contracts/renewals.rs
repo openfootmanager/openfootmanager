@@ -41,7 +41,7 @@ pub fn evaluate_renewal_offer(
     offer: &RenewalOffer,
 ) -> RenewalOutcome {
     let round = next_renewal_round(player, None);
-    let expected_wage = expected_wage(player, team, current_date);
+    let expected_wage = renewal_ask(player, team, current_date);
     let expected_years = expected_renewal_years(player, current_date);
     let minimum_wage = minimum_acceptable_wage(player.wage()).min(expected_wage);
 
@@ -174,7 +174,7 @@ fn non_extending_renewal_outcome(
         RenewalDecision::Rejected,
         RenewalSessionStatus::Stalled,
         round,
-        expected_wage(player, team, current_date),
+        renewal_ask(player, team, current_date),
         false,
     );
     feedback.mood = NegotiationMood::Firm;
@@ -267,7 +267,7 @@ pub fn propose_renewal(
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {
         let current_date = game.clock.current_date.date_naive();
         let round = next_renewal_round(&game.players[player_index], None);
-        let expected_wage = expected_wage(&game.players[player_index], &team, current_date);
+        let expected_wage = renewal_ask(&game.players[player_index], &team, current_date);
         return Ok(renewal_outcome(
             RenewalDecision::Rejected,
             None,
@@ -300,7 +300,7 @@ pub fn propose_renewal(
     let today = current_date.format("%Y-%m-%d").to_string();
     let round = next_renewal_round(&game.players[player_index], Some(today.as_str()));
 
-    let expected_wage = expected_wage(&game.players[player_index], &team, current_date);
+    let expected_wage = renewal_ask(&game.players[player_index], &team, current_date);
     let mut outcome =
         evaluate_renewal_offer(&game.players[player_index], &team, current_date, &offer);
     outcome.cooled_off = cooled_off;
