@@ -202,6 +202,14 @@ export default function TacticsCommandBar({
           </button>
         </ContextMenu>
 
+        {/* 战术配置（选择器/阵型/风格/操作）与保存状态之间的一条分隔线：
+            "我在编辑什么"与"提交它"读作两个簇。 */}
+        <span
+          aria-hidden="true"
+          data-testid="tactics-bar-divider"
+          className="mx-1 hidden h-6 w-px self-center bg-line-strong sm:block"
+        />
+
         <div className="ml-auto flex items-center gap-2">
           {/* Always on the page, so a change of what it says is announced. While the library loads it
               says why Save is off. */}

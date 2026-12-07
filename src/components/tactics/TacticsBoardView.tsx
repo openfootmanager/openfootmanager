@@ -1,7 +1,5 @@
 import type { JSX } from "react";
-import { useTranslation } from "react-i18next";
 
-import { Button } from "../ui";
 import TacticsPitch from "./TacticsPitch";
 import type { useTacticsLineup } from "./useTacticsLineup";
 import type { useTacticsDrag } from "./useTacticsDrag";
@@ -37,7 +35,6 @@ export default function TacticsBoardView({
   handleAutoPick,
   undo,
 }: TacticsBoardViewProps): JSX.Element {
-  const { t } = useTranslation();
   const {
     pitchSlots,
     formation,
@@ -53,15 +50,7 @@ export default function TacticsBoardView({
   return (
     <div className="flex h-full min-h-0 items-center justify-center">
       <div className="flex h-full w-full max-w-[40rem] flex-col">
-        {/* 一键最佳首发 + 撤销：球场上方工具条。 */}
-        <div className="mb-2 flex shrink-0 gap-2">
-          <Button size="sm" variant="outline" onClick={handleAutoPick} disabled={!lineupReady || undo.isReplaying}>
-            {t("tactics.autoPick")}
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => void undo.undo()} disabled={!undo.canUndo || undo.isReplaying}>
-            {t("tactics.undo")}
-          </Button>
-        </div>
+        {/* 一键最佳首发 + 撤销已移进球场卡片头部：球场是自包含的阵容工作台。 */}
         <TacticsPitch
           familiarity={familiarity}
           lineupReady={lineupReady}
@@ -77,6 +66,8 @@ export default function TacticsBoardView({
           ghost={ghost}
           draggingPlayerId={draggingPlayerId}
           hoverSlot={hoverSlot}
+          handleAutoPick={handleAutoPick}
+          undo={undo}
         />
       </div>
     </div>

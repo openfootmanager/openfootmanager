@@ -370,6 +370,26 @@ describe("TacticsCommandBar", () => {
 
   /**
    * Given a saved tactic
+   * When the bar renders
+   * Then a divider separates the tactic-config controls from the save state: the formation
+   *      precedes it and the save button follows it, so "what I'm editing" and "commit it"
+   *      read as two distinct clusters.
+   */
+  it("separates the tactic config from the save state with a divider", () => {
+    renderCommandBar();
+
+    const divider = screen.getByTestId("tactics-bar-divider");
+    const formation = screen.getByRole("button", { name: "tactics.formation" });
+    const save = screen.getByRole("button", { name: /tactics\.(updateTactic|saveAsTactic)/ });
+
+    expect(
+      divider.compareDocumentPosition(formation) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+    expect(save.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+
+  /**
+   * Given a saved tactic
    * When the actions menu is opened
    * Then it offers New, Duplicate, Rename, Reset and Delete, and the button says it opened the menu.
    */

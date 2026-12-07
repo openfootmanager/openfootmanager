@@ -84,17 +84,16 @@ describe("TacticsBoardView (pitch column)", () => {
 
   /**
    * Given 战术板球场列已渲染
-   * When 查看一键最佳首发/撤销工具条
-   * Then 工具条不绝对定位盖在球场卡片标题上，而是排在球场之前（上方）。
+   * When 查看一键最佳首发/撤销
+   * Then 两个按钮在球场卡片头部内、与标题同一行，不再是球场上方悬空的一行。
    */
-  it("keeps the auto-pick and undo toolbar clear of the pitch card", () => {
+  it("places the auto-pick and undo actions in the pitch card header", () => {
     render(<TacticsBoardView state={buildState()} {...dragProps} />);
 
     const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
-    const toolbar = autoPick.parentElement!;
-    expect(toolbar).not.toHaveClass("absolute");
-    const pitchTitle = screen.getByRole("heading", { name: /starting xi|首发/i });
-    expect(toolbar.compareDocumentPosition(pitchTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const header = autoPick.closest("[class*='rounded-t-xl']");
+    expect(header).not.toBeNull();
+    expect(header).toContainElement(screen.getByRole("heading", { name: /starting xi|首发/i }));
   });
 
   /**
@@ -105,14 +104,14 @@ describe("TacticsBoardView (pitch column)", () => {
   it("gives the pitch the board's full width", () => {
     render(<TacticsBoardView state={buildState()} {...dragProps} />);
 
-    const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
-    expect(autoPick.parentElement?.parentElement).toHaveClass("max-w-[40rem]");
+    const drawing = screen.getByTestId("pitch-drawing");
+    expect(drawing.closest("[class*='max-w-[40rem]']")).not.toBeNull();
   });
 
   /**
    * Given 战术板球场列已渲染
    * When 查看球场卡片的高度布局
-   * Then 卡片填满列高、球场按高度驱动尺寸。
+   * Then 卡片填满列高、球场按高度驱动尺寸，阵容操作在卡片头部内。
    */
   it("sizes the pitch from the available height so the card header stays visible", () => {
     render(<TacticsBoardView state={buildState()} {...dragProps} />);
@@ -123,7 +122,7 @@ describe("TacticsBoardView (pitch column)", () => {
     const card = drawing.closest(".bg-panel");
     expect(card).toHaveClass("flex-1", "min-h-0", "flex-col");
     const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
-    expect(autoPick.parentElement?.parentElement).toHaveClass("h-full", "flex-col");
+    expect(card).toContainElement(autoPick);
   });
 
   /**

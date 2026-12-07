@@ -80,3 +80,84 @@ describe("TacticsPitch (interactive)", () => {
     ).not.toThrow();
   });
 });
+
+describe("TacticsPitch (lineup actions in the card header)", () => {
+  const undoEmpty = { canUndo: false, isReplaying: false, undo: vi.fn() };
+
+  /**
+   * Given 传入了 handleAutoPick 与 undo
+   * When 渲染
+   * Then 一键最佳首发/撤销两个按钮都在球场卡片头部内，与标题同一行。
+   */
+  it("renders auto-pick and undo inside the card header when the props are provided", () => {
+    render(
+      <TacticsPitch
+        {...baseProps}
+        onBeginDrag={vi.fn()}
+        onSelectPlayer={vi.fn()}
+        handleAutoPick={vi.fn()}
+        undo={undoEmpty}
+      />,
+    );
+
+    const autoPick = screen.getByRole("button", { name: /auto.?pick|最佳首发/i });
+    const undo = screen.getByRole("button", { name: /undo|撤销/i });
+    const header = autoPick.closest("[class*='rounded-t-xl']");
+    expect(header).not.toBeNull();
+    expect(header).toContainElement(screen.getByRole("heading", { name: /starting xi|首发/i }));
+    expect(header).toContainElement(undo);
+  });
+
+  /**
+   * Given 未传入 handleAutoPick/undo（纯展示用法）
+   * When 渲染
+   * Then 头部没有一键最佳首发/撤销按钮。
+   */
+  it("renders no lineup actions when the props are omitted", () => {
+    const { pitchSlots, ...displayOnly } = baseProps;
+    render(<TacticsPitch {...displayOnly} pitchSlots={pitchSlots} />);
+
+    expect(screen.queryByRole("button", { name: /auto.?pick|最佳首发/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /undo|撤销/i })).toBeNull();
+  });
+
+  /**
+   * Given 传入了 handleAutoPick
+   * When 点一键最佳首发
+   * Then 触发 handleAutoPick。
+   */
+  it("auto-pick calls handleAutoPick", () => {
+    const handleAutoPick = vi.fn();
+    render(
+      <TacticsPitch
+        {...baseProps}
+        onBeginDrag={vi.fn()}
+        onSelectPlayer={vi.fn()}
+        handleAutoPick={handleAutoPick}
+        undo={undoEmpty}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /auto.?pick|最佳首发/i }));
+    expect(handleAutoPick).toHaveBeenCalled();
+  });
+
+  /**
+   * Given 撤销栈为空
+   * When 渲染
+   * Then 撤销按钮禁用。
+   */
+  it("disables undo when the stack is empty", () => {
+    render(
+      <TacticsPitch
+        {...baseProps}
+        onBeginDrag={vi.fn()}
+        onSelectPlayer={vi.fn()}
+        handleAutoPick={vi.fn()}
+        undo={undoEmpty}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /undo|撤销/i })).toBeDisabled();
+  });
+});

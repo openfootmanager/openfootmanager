@@ -7,7 +7,7 @@ import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
-import { Badge, Card, PitchToken, pitchTokenSummary, type PitchFitTone } from "../ui";
+import { Badge, Button, Card, PitchToken, pitchTokenSummary, type PitchFitTone } from "../ui";
 import {
   getSquadTacticalFit,
   translatePositionAbbreviation,
@@ -44,6 +44,10 @@ interface TacticsPitchProps {
   draggingPlayerId?: string | null;
   /** 拖拽悬停命中的槽位索引：高亮落点。 */
   hoverSlot?: number | null;
+  /** 一键排出最佳首发：传入则在卡片头部渲染该按钮（不传则球场纯展示）。 */
+  handleAutoPick?: () => void;
+  /** 撤销机：传入则在卡片头部渲染撤销按钮，与一键最佳首发同属阵容操作。 */
+  undo?: { canUndo: boolean; isReplaying: boolean; undo: () => void };
 }
 
 interface RoleMarker {
@@ -172,6 +176,8 @@ export default function TacticsPitch({
   onSelectPlayer,
   draggingPlayerId,
   hoverSlot,
+  handleAutoPick,
+  undo,
 }: TacticsPitchProps): JSX.Element {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
@@ -223,6 +229,18 @@ export default function TacticsPitch({
           <span className="rounded-full bg-red-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-red-300">
             {t("squad.outOfPosition")}
           </span>
+          {handleAutoPick && undo ? (
+            <>
+              {/* 图例是"读图例"，按钮是"做操作"：一条分隔线把两者分开。 */}
+              <span aria-hidden="true" className="mx-1 h-5 w-px bg-white/20" />
+              <Button size="sm" variant="outline" onClick={handleAutoPick} disabled={!lineupReady || undo.isReplaying}>
+                {t("tactics.autoPick")}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void undo.undo()} disabled={!undo.canUndo || undo.isReplaying}>
+                {t("tactics.undo")}
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
 
