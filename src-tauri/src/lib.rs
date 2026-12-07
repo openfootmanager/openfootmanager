@@ -8,6 +8,7 @@ mod platform;
 mod release_channel;
 mod report;
 mod single_instance;
+mod updater;
 // Only the Linux tests change the environment (the session bus address, the graphics profile).
 #[cfg(test)]
 mod release_workflows;
