@@ -3,6 +3,7 @@ use ofm_core::currency::{self, CurrencyDefinition};
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
 
+use crate::application::updates::UpdatePreferences;
 use crate::SAVE_MANAGER_UNAVAILABLE_ERROR;
 
 const SETTINGS_LOAD_FAILED_ERROR: &str = "be.error.settings.loadFailed";
@@ -45,6 +46,15 @@ pub struct AppSettings {
     /// install starts going online without the player choosing it.
     #[serde(default)]
     pub online_features: bool,
+    /// Whether the main menu looks for an update of this build's own channel (#583, slice D),
+    /// while online features are on. Off for every settings file written before it, so turning
+    /// online features on never starts update checks by itself (maintainer, 25 Nov).
+    #[serde(default)]
+    pub auto_update_check: bool,
+    /// Whether an update that check finds installs without asking first. Off by default: the
+    /// player is shown what the update brings and chooses.
+    #[serde(default)]
+    pub auto_update_install: bool,
     /// How every list (players, clubs, managers, staff) opens: "table" | "cards". One choice for
     /// the whole game, not one per page (maintainer, 21 Oct).
     #[serde(default = "default_list_view")]
@@ -119,6 +129,8 @@ impl Default for AppSettings {
             sidebar_collapsed: false,
             skip_shootout_picker: false,
             online_features: false,
+            auto_update_check: false,
+            auto_update_install: false,
             list_view: default_list_view(),
         }
     }
@@ -191,6 +203,25 @@ pub(crate) fn online_features_enabled<R: tauri::Runtime>(app_handle: &tauri::App
         .ok()
         .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
     online_features_from(stored.as_deref())
+}
+
+/// What the player allowed the updater to do (#583, slice D): the saved settings, or nothing at
+/// all when there is no settings file yet or it cannot be read. Read when the updater is about to
+/// act, so a change takes effect at once.
+pub(crate) fn update_preferences<R: tauri::Runtime>(
+    app_handle: &tauri::AppHandle<R>,
+) -> UpdatePreferences {
+    let stored = app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
+    update_preferences_from(stored.as_deref())
+}
+
+fn update_preferences_from(stored: Option<&str>) -> UpdatePreferences {
+    let _ = stored;
+    UpdatePreferences::default()
 }
 
 fn online_features_from(stored: Option<&str>) -> bool {
@@ -268,9 +299,71 @@ mod tests {
         assert!(auto_save_from(Some("not json")));
     }
 
+    /// Given a settings file written before the update settings existed, and one in which the
+    ///      player turned on online features only
+    /// When the updater reads what it may do
+    /// Then it may do nothing: both update switches start off, so turning online features on
+    ///      never starts checking by itself (#583).
+    #[test]
+    fn update_checks_and_installs_start_off() {
+        let before_the_setting = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live","auto_save":true,"match_speed":"normal","show_match_commentary":true,"confirm_advance":false,"online_features":true}"#;
+
+        assert_eq!(
+            update_preferences_from(Some(before_the_setting)),
+            UpdatePreferences {
+                online_features: true,
+                auto_check: false,
+                auto_install: false,
+            }
+        );
+        assert_eq!(update_preferences_from(None), UpdatePreferences::default());
+        assert_eq!(
+            update_preferences_from(Some("not json")),
+            UpdatePreferences::default()
+        );
+    }
+
+    /// Given a settings file in which the player turned on online features, the automatic check
+    ///      and auto-install
+    /// When the updater reads what it may do
+    /// Then it reads each switch as saved.
+    #[test]
+    fn update_preferences_follow_the_saved_settings() {
+        let all_on = serde_json::to_string(&AppSettings {
+            online_features: true,
+            auto_update_check: true,
+            auto_update_install: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+        let check_only = serde_json::to_string(&AppSettings {
+            online_features: true,
+            auto_update_check: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+
+        assert_eq!(
+            update_preferences_from(Some(&all_on)),
+            UpdatePreferences {
+                online_features: true,
+                auto_check: true,
+                auto_install: true,
+            }
+        );
+        assert_eq!(
+            update_preferences_from(Some(&check_only)),
+            UpdatePreferences {
+                online_features: true,
+                auto_check: true,
+                auto_install: false,
+            }
+        );
+    }
+
     use super::{
         auto_save_from, normalize_loaded_settings, online_features_from, response_for_settings,
-        validate_settings, AppSettings,
+        update_preferences_from, validate_settings, AppSettings, UpdatePreferences,
     };
 
     /// Given a fresh install (no settings file), a settings file written before online features
