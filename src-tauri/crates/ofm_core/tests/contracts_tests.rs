@@ -646,7 +646,9 @@ fn high_value_star_expects_more_than_fringe_player() {
     let mut star = make_player();
     star.stage_contract_end(Some("2028-08-01".to_string()));
     star.market_value = 2_500_000;
-    star.ovr = 80;
+    // Rated 70 at 26: worth 2,940,000, so he asks 19,000, more than the 14,000 offered but not so
+    // much more that the offer insults him (under 65% of his ask, 12,350).
+    star.ovr = 70;
     star.attributes.pace = 88;
     star.attributes.shooting = 90;
     star.attributes.dribbling = 87;
