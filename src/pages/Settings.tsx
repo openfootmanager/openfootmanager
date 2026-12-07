@@ -460,6 +460,32 @@ export default function Settings() {
               />
             )}
           </SettingRow>
+          <SettingRow
+            label={t("settings.autoUpdateCheck")}
+            description={t("settings.autoUpdateCheckDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.auto_update_check}
+                disabled={!settings.online_features}
+                onChange={(auto_update_check) => handleUpdate({ auto_update_check })}
+              />
+            )}
+          </SettingRow>
+          <SettingRow
+            label={t("settings.autoUpdateInstall")}
+            description={t("settings.autoUpdateInstallDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.auto_update_install}
+                disabled={!settings.online_features || !settings.auto_update_check}
+                onChange={(auto_update_install) => handleUpdate({ auto_update_install })}
+              />
+            )}
+          </SettingRow>
           <SettingRow label={t("settings.reportBug")} description={t("settings.reportBugDesc")}>
             <button
               type="button"
