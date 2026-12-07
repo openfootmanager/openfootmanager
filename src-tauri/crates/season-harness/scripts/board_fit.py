@@ -31,7 +31,8 @@ The rows come from `tests/measure_board_fit.rs`. Three commands:
       held-out row was read): the pooled constants stand if every band of every division and
       mechanism is within +-0.05 under them. Otherwise the per-mechanism constants (engine, and
       scoreline for dormant matches) are checked the same way, and the DECISION line says which
-      set passes.
+      set passes. The command exits 1 unless G-R, the match model and one calibration set pass,
+      and a gate with no rows to check fails.
 
   board_fit.py scopes ROWS...
       How a club-edition's league matches were settled: the share of club-editions whose matches
@@ -328,7 +329,11 @@ def holdout(constants_path, paths):
     records = club_seasons(constants, matches, editions)
 
     passed = True
-    for division, tables in sorted(gr_tables(records).items()):
+    divisions = gr_tables(records)
+    if not divisions:
+        print("G-R: no club-season of seasons 2 to 5 to check, FAIL")
+        passed = False
+    for division, tables in sorted(divisions.items()):
         coefficients = constants["gr"].get(division)
         if coefficients is None:
             print(f"G-R {division}: no fitted coefficients, FAIL")
@@ -361,7 +366,9 @@ def holdout(constants_path, paths):
             part = gaps[(row["comp"], row["mechanism"])][name]
             part.append(home_points - home_xp)
             part.append(away_points - away_xp)
-    match_ok = True
+    match_ok = bool(gaps)
+    if not gaps:
+        print("MATCH: no league match with both kick-off ratings to check, FAIL")
     for (comp, mechanism), by_input in sorted(gaps.items()):
         for name, values in sorted(by_input.items()):
             mean = float(np.mean(values))
@@ -377,13 +384,14 @@ def holdout(constants_path, paths):
     pooled_ok = calibration_by_gap("pooled", pooled, matches)
     if pooled_ok:
         print("DECISION pooled: every gap band within +-0.05")
-        return
+        return passed and match_ok
     split_ok = calibration_by_gap("by-mechanism", constants["by_mechanism"], matches)
     print(
         "DECISION "
         + ("by-mechanism: the pooled set misses a gap band, the per-mechanism sets do not" if split_ok
            else "NEITHER: both sets miss a gap band; back to the maintainer")
     )
+    return passed and match_ok and split_ok
 
 
 GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, math.inf)]
@@ -400,7 +408,9 @@ def calibration_by_gap(label, sets, matches):
         for gap, gain in ((home - away, home_points - home_xp), (away - home, away_points - away_xp)):
             band = next(i for i, (low, high) in enumerate(GAP_BANDS) if low <= gap < high)
             bands[(row["comp"], row["mechanism"], band)].append(gain)
-    ok = True
+    ok = bool(bands)
+    if not bands:
+        print(f"BAND {label}: no league match with both kick-off ratings to check, FAIL")
     for (comp, mechanism, band), values in sorted(bands.items()):
         mean = float(np.mean(values))
         band_ok = abs(mean) <= MATCH_TOLERANCE
@@ -460,6 +470,9 @@ def selftest():
     rho, _ = fit_rho(records)
     print(f"SELFTEST rho: {rho:.4f} (0.45)")
     assert abs(rho - 0.45) < 0.03
+
+    assert not calibration_by_gap("empty", {}, []), "no rows must not pass a calibration"
+    print("SELFTEST empty input fails the calibration")
     print("SELFTEST PASS")
 
 
@@ -470,7 +483,8 @@ if __name__ == "__main__":
     elif command == "fit":
         fit(arguments[0], arguments[1:])
     elif command == "holdout":
-        holdout(arguments[0], arguments[1:])
+        # Every gate must pass, the calibration through one of the two sets, or the command fails.
+        sys.exit(0 if holdout(arguments[0], arguments[1:]) else 1)
     elif command == "scopes":
         scopes(arguments)
     else:

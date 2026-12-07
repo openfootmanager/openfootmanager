@@ -379,10 +379,16 @@ fn run_in_parallel<J: Sync, R: Send>(jobs: &[J], work: impl Fn(&J) -> R + Sync) 
 #[ignore = "measurement, run by hand in release mode"]
 fn the_rows_the_boards_model_is_fitted_on() {
     let seeds = seeds();
+    let mut failed = Vec::new();
     for (seed, rows) in seeds.iter().zip(run_in_parallel(&seeds, |seed| run(*seed))) {
         match rows {
             Ok(rows) => rows.iter().for_each(|row| println!("{row}")),
-            Err(error) => println!("BOARD_FIT seed {seed}: RUN FAILED: {error}"),
+            Err(error) => {
+                println!("BOARD_FIT seed {seed}: RUN FAILED: {error}");
+                failed.push(*seed);
+            }
         }
     }
+    // A fit on a log missing a seed would look complete, so a failed seed fails the run.
+    assert!(failed.is_empty(), "seeds that failed: {failed:?}");
 }
