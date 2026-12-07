@@ -1865,10 +1865,11 @@ fn a_loan_to_buy_creates_a_new_contract_with_the_buyers_terms() {
         Some("2029-06-30"),
         "30 June in the third year after purchase"
     );
-    assert!(
-        record.weekly_wage != 520_000 && record.weekly_wage.is_multiple_of(1_000),
-        "the buyer's standard wage, not the parent's 520,000 carried across: {}",
-        record.weekly_wage
+    // Rated 62 at 26, a club of reputation 500: worth 2,306,400, a wage of 11,532, +5% under 28 and
+    // +18% for a worth of 2,000,000 or more, rounded up to the thousand.
+    assert_eq!(
+        record.weekly_wage, 15_000,
+        "the buyer's standard wage for him, not the parent's 520,000 carried across"
     );
     assert_eq!(player.contract_end(), Some("2029-06-30"));
 }

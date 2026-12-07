@@ -99,6 +99,21 @@ pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDat
     round_up_to_nearest_thousand(wage.ceil() as u32)
 }
 
+/// The least a player asks to stay at his club: three quarters of the wage he has. A player
+/// resists a big cut, so what he is worth now cannot take his ask lower than that in one renewal;
+/// wages come down by steps, and nothing about it compounds upward.
+fn least_a_player_asks_to_stay(current_wage: u32) -> u32 {
+    u32::try_from((u64::from(current_wage) * 3).div_ceil(4)).unwrap_or(u32::MAX)
+}
+
+/// What a player asks to be kept: what he is worth now ([`expected_wage`]), never under three
+/// quarters of his current wage. The one ask for the manager's renewals, the assistant's, and an AI
+/// club's. An offer below it is refused, and a player not kept leaves for free agency when his
+/// contract ends.
+pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
+    expected_wage(player, team, current_date).max(least_a_player_asks_to_stay(player.wage()))
+}
+
 pub(crate) fn reference_player_wage(player: &Player) -> u32 {
     if player.wage() > 0 {
         return player.wage();
@@ -346,8 +361,8 @@ mod tests {
     }
 
     /// Given a 30-year-old rated 60 paid 100,000 a week, far above what he is worth
-    /// When he is asked what he expects at renewal
-    /// Then he asks less than he is paid now: an ask can fall as well as rise
+    /// When he is asked what he is worth
+    /// Then it is less than he is paid now: a worth can fall as well as rise
     #[test]
     fn an_overpaid_player_asks_less_than_he_has() {
         let overpaid = rated_and_paid("1996-01-01", 60, 100_000);
@@ -371,14 +386,15 @@ mod tests {
         assert_eq!(ask, 33_000);
     }
 
-    /// Given a 30-year-old rated 60 paid 100,000 a week, whose ask is far below that
+    /// Given a 30-year-old rated 60 paid 100,000 a week, whose ask (three quarters of that) is
+    ///       below what he has
     /// When he is offered exactly what he asks, for the length he expects
     /// Then he accepts: no pay-cut floor is set above what he himself asks
     #[test]
-    fn a_player_accepts_an_offer_at_his_ask_even_when_it_is_far_below_his_wage() {
+    fn a_player_accepts_an_offer_at_his_ask_even_when_it_is_below_his_wage() {
         let player = rated_and_paid("1996-01-01", 60, 100_000);
         let team = club_of_standing();
-        let ask = expected_wage(&player, &team, first_of_august());
+        let ask = renewal_ask(&player, &team, first_of_august());
         let years = expected_renewal_years(&player, first_of_august()).expect("he can extend");
         let offer = crate::contracts::RenewalOffer {
             weekly_wage: ask,
@@ -387,6 +403,75 @@ mod tests {
 
         let outcome =
             crate::contracts::evaluate_renewal_offer(&player, &team, first_of_august(), &offer);
+
+        assert_eq!(
+            outcome.decision,
+            crate::contracts::RenewalDecision::Accepted
+        );
+    }
+
+    /// Given a 33-year-old rated 62 on 45,000 a week, far more than he is worth (his worth asks
+    ///       about 5,000), 100 days from the end of his contract
+    /// When he is asked what he wants to stay
+    /// Then it is 33,750, three quarters of his wage, and a player worth more than that asks his worth
+    #[test]
+    fn a_player_asks_at_least_three_quarters_of_his_wage_to_stay() {
+        let overpaid = rated_and_paid("1993-01-01", 62, 45_000);
+        let underpaid = rated_and_paid("2004-01-01", 80, 3_000);
+        let team = club_of_standing();
+
+        assert_eq!(
+            [
+                renewal_ask(&overpaid, &team, first_of_august()),
+                renewal_ask(&underpaid, &team, first_of_august()),
+            ],
+            [33_750, 33_000]
+        );
+    }
+
+    /// Given a 33-year-old rated 62 on 45,000 a week, far more than he is worth (his worth asks
+    ///       about 5,000), 100 days from the end of his contract
+    /// When he is offered 20,000 for the year he expects
+    /// Then he turns it down as an insult and does not stay: a player resists a big cut, and asks at
+    ///      least three quarters of what he has (33,750), so 20,000 is under two thirds of his ask
+    #[test]
+    fn a_player_resists_a_big_pay_cut_at_renewal() {
+        let player = rated_and_paid("1993-01-01", 62, 45_000);
+        let offer = crate::contracts::RenewalOffer {
+            weekly_wage: 20_000,
+            contract_years: 1,
+        };
+
+        let outcome = crate::contracts::evaluate_renewal_offer(
+            &player,
+            &club_of_standing(),
+            first_of_august(),
+            &offer,
+        );
+
+        assert_eq!(
+            outcome.decision,
+            crate::contracts::RenewalDecision::Rejected
+        );
+    }
+
+    /// Given the same 33-year-old on 45,000
+    /// When he is offered 33,750, three quarters of his wage, for the year he expects
+    /// Then he accepts: a cut he can bear is a cut he takes, and nothing asks him for more
+    #[test]
+    fn a_player_takes_a_cut_to_three_quarters_of_his_wage_at_renewal() {
+        let player = rated_and_paid("1993-01-01", 62, 45_000);
+        let offer = crate::contracts::RenewalOffer {
+            weekly_wage: 33_750,
+            contract_years: 1,
+        };
+
+        let outcome = crate::contracts::evaluate_renewal_offer(
+            &player,
+            &club_of_standing(),
+            first_of_august(),
+            &offer,
+        );
 
         assert_eq!(
             outcome.decision,
