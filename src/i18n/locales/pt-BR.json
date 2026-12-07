@@ -3166,6 +3166,8 @@
         "sourceInUse": "A versão estável estava salvando esta carreira naquele momento, então a carreira continua onde está.",
         "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
         "unreadable": "Este arquivo não é um save que o jogo consiga ler.",
+        "developmentBuild": "A estrutura deste save não corresponde a nenhuma versão que esta conheça, então ele pode ter vindo de uma versão de desenvolvimento ou estar danificado. Não pode ser copiado com segurança, então continua onde está.",
+        "legacyFormat": "Este save usa um formato antigo de pré-lançamento que esta versão não consegue ler, então não pode ser copiado. Ele continua onde está.",
         "busy": "Outra janela da versão nightly já está copiando estas carreiras. Deixe que ela termine.",
         "answerNotRecorded": "Não foi possível salvar sua resposta. Tente novamente."
       },
