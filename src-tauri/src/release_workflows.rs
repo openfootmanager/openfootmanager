@@ -306,19 +306,35 @@ fn tauri_action(steps: &[Value]) -> usize {
     })
 }
 
-/// Every step in the workflow that names the private signing key or its password, as
-/// `job/step-index`.
+/// Whether this part of a workflow hands over the private key, its password, or every secret at
+/// once. Spacing inside `${{ }}` is free, so it is compared with the spaces taken out.
+fn holds_the_private_key(part: &Value) -> bool {
+    let yaml: String = serde_yaml::to_string(part)
+        .expect("a workflow part serialises")
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY}}")
+        || yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD}}")
+        || yaml.contains("toJSON(secrets)")
+}
+
+/// Every place in the workflow that hands over the private signing key or its password: a step as
+/// `job/step-index`, a job's own `env` as `job/env`, the workflow's `env` as `env`.
 fn steps_holding_the_private_key(workflow: &Value) -> Vec<String> {
     let mut holders = Vec::new();
+    if holds_the_private_key(&workflow["env"]) {
+        holders.push(String::from("env"));
+    }
     for (job, body) in workflow["jobs"].as_mapping().expect("jobs") {
+        if holds_the_private_key(&body["env"]) {
+            holders.push(format!("{}/env", text(job)));
+        }
         let Some(steps) = body["steps"].as_sequence() else {
             continue;
         };
         for (index, step) in steps.iter().enumerate() {
-            let yaml = serde_yaml::to_string(step).expect("a step serialises");
-            if yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY }}")
-                || yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}")
-            {
+            if holds_the_private_key(step) {
                 holders.push(format!("{}/{index}", text(job)));
             }
         }
@@ -364,8 +380,12 @@ fn assert_the_build_is_signed_by_plan(file: &str, job: &str, channel: &str) {
         Some(false),
         "{file}"
     );
+    // Last, so its version wins over every committed config (`--config` merges in order).
     let args = text(&build["with"]["args"]);
-    assert!(args.contains(RELEASE_OVERLAY_ARG), "{file}: {args}");
+    assert!(
+        args.trim_end().ends_with(RELEASE_OVERLAY_ARG),
+        "{file}: {args}"
+    );
     assert_eq!(
         steps_holding_the_private_key(&workflow),
         [format!("{job}/{action}")],
@@ -441,7 +461,8 @@ fn windows_nightlies_ship_the_nsis_installer_only() {
 /// Given every nightly leg finished
 /// When finalize-nightly runs
 /// Then the feed is built and checked onto the draft before it is published, and the nightly
-///      feed moves to it only after: a feed moved first would point at files not yet public.
+///      feed moves to it only after: a feed moved first would point at files not yet public. The
+///      move is the job's last step, so a refused move cannot cost the nightly its manifest.
 #[test]
 fn the_nightly_feed_moves_only_to_a_published_nightly() {
     let workflow = parsed(NIGHTLY);
@@ -457,6 +478,7 @@ fn the_nightly_feed_moves_only_to_a_published_nightly() {
         feed < publish && publish < promote,
         "feed, publish, promote"
     );
+    assert_eq!(promote, steps.len() - 1, "moving the feed is the last step");
     for step in [feed_step, promote_step] {
         assert!(text(&step["run"]).contains("needs.create-nightly-draft.outputs.release_id"));
     }
