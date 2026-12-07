@@ -10,6 +10,7 @@
     "exitGame": "Выйти из игры",
     "noSaves": "Сохраненные игры не найдены.",
     "loadingSaves": "Загрузка сохранений...",
+    "saveProgress": "День {{days}}",
     "deleteConfirm": "Удалить <strong>{{name}}</strong>?",
     "delete": "Удалить",
     "cancel": "Отмена",

@@ -13,7 +13,9 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
-function save(overrides: Partial<{ id: string; name: string }> = {}) {
+function save(
+  overrides: Partial<{ id: string; name: string; game_date: string | null; days_elapsed: number | null }> = {},
+) {
   return {
     id: "save-1",
     name: "Old Save",
@@ -23,6 +25,8 @@ function save(overrides: Partial<{ id: string; name: string }> = {}) {
     checksum: "abc",
     created_at: "2026-08-01T00:00:00Z",
     last_played_at: "2026-08-02T00:00:00Z",
+    game_date: "2026-08-15T00:00:00Z",
+    days_elapsed: 45,
     ...overrides,
   };
 }
@@ -148,5 +152,30 @@ describe("SavesList", () => {
 
     expect(screen.getByRole("status")).toBe(status);
     expect(status).toHaveTextContent("Loading...");
+  });
+
+  /**
+   * Given a save that reports its in-game date and how many days have passed
+   * When the Load Game list renders it
+   * Then the in-game date and the day count are shown, distinct from the wall-clock last-played stamp.
+   */
+  it("shows a save's in-game date and days elapsed", () => {
+    renderList([save({ game_date: "2026-08-15T00:00:00Z", days_elapsed: 45 })]);
+
+    // en renders as en-GB (day-month-year), so the date reads "15 August 2026".
+    expect(screen.getByText("15 August 2026")).toBeInTheDocument();
+    expect(screen.getByText("Day 45")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a save whose database could not be read, so it has no in-game date
+   * When the Load Game list renders it
+   * Then the in-game time row is hidden rather than showing a blank or a zero.
+   */
+  it("hides the in-game time row when a save has no game date", () => {
+    renderList([save({ game_date: null, days_elapsed: null })]);
+
+    expect(screen.queryByText("Day 45")).not.toBeInTheDocument();
+    expect(screen.queryByText(/15 August 2026/)).not.toBeInTheDocument();
   });
 });
