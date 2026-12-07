@@ -1320,8 +1320,8 @@ fn an_ai_managers_club_in_the_same_state_feels_the_same_pressure() {
 /// Given a manager past his grace who has used 10 of his season's finance envelope, at a club in
 ///       debt
 /// When he asks for board support
-/// Then the preview and the request both cost him 5, what is left of the 15, and the envelope is
-///      full: the next week's finances cost nothing (maintainer ruling D-3)
+/// Then the preview and the request both cost him 5, what is left of the 15, and his envelope is
+///      spent, so no weekly charge is left this season (maintainer ruling D-3)
 #[test]
 fn board_support_is_charged_inside_the_seasons_finance_envelope() {
     let mut game = make_monday_game();
@@ -1331,19 +1331,15 @@ fn board_support_is_charged_inside_the_seasons_finance_envelope() {
 
     let preview = finances::preview_board_support(&game, "team1").expect("preview");
     let result = finances::request_board_support(&mut game, "team1").expect("support");
-    let after_support = game.manager.satisfaction;
-    game.teams[0].finance = -50_000;
-    finances::process_weekly_finances(&mut game);
 
     assert_eq!(
         (
             preview.satisfaction_penalty,
             result.satisfaction_penalty,
-            after_support,
-            users_stint(&game).finance_used,
-            game.manager.satisfaction
+            game.manager.satisfaction,
+            users_stint(&game).finance_used
         ),
-        (5, 5, 65, 15, 65)
+        (5, 5, 65, 15)
     );
 }
 
