@@ -886,6 +886,7 @@ pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate,
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);
+    crate::squad_floor::warn_users_club_after_the_rollover(game);
 }
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a

@@ -290,6 +290,18 @@ pub(crate) fn keep_squads_at_the_floor(game: &mut Game) {
     }
 }
 
+/// Warns the player's club of a shortage the season rollover left it with, on the day: aging
+/// retires players after that day's check has run, and otherwise the first load of a save from
+/// that day would be the first to notice, changing the game it loaded (#1555). AI clubs are
+/// planned back to the floor by the rollover itself.
+pub(crate) fn warn_users_club_after_the_rollover(game: &mut Game) {
+    let Some(team_id) = game.manager.team_id.clone() else {
+        return;
+    };
+    let shortfall = squad_shortfall(game, &team_id);
+    warn_user_club_is_short(game, &team_id, &shortfall);
+}
+
 /// Bring a loaded or freshly built world up to the floor.
 ///
 /// A save written before the floor was enforced, or a package whose author
@@ -1306,6 +1318,24 @@ mod tests {
             .iter()
             .filter(|m| m.id.starts_with("squad_below_floor_"))
             .count()
+    }
+
+    /// Given the player's club a defender short when the season rolls over, and not yet warned
+    /// When the rollover's squad turnover runs
+    /// Then the player is warned that day, so the first load of a save from that day has nothing
+    ///      to add to the game it loads (#1555)
+    #[test]
+    fn the_rollover_warns_the_players_club_of_a_shortage_on_the_day() {
+        let mut game = users_club_with([2, 3, 5, 5]);
+        let today = game.clock.current_date.date_naive();
+
+        crate::end_of_season::apply_season_end_squad_turnover(&mut game, today, 2026);
+
+        assert_eq!(bodies_of_warnings(&game), 1);
+        assert!(
+            !repair_squads_on_load(&mut game.clone()),
+            "the first load changed the game it loaded"
+        );
     }
 
     /// Given the player's club meets the floor, then loses its keeper
