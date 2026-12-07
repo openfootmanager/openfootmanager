@@ -2707,6 +2707,7 @@ dependencies = [
  "mcp-results",
  "ofm_core",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
