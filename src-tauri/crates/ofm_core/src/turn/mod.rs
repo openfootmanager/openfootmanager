@@ -440,14 +440,14 @@ mod tests {
                 .expect("c's forecast")
         };
         let dormant = forecast_of_c(&game);
-        assert_eq!(dormant.settlement, Settlement::Scoreline);
+        assert_eq!(dormant.settlement, Some(Settlement::Scoreline));
 
         let today = game.clock.current_date.format("%Y-%m-%d").to_string();
         crate::job_offers::switch_manager_team(&mut game, "c", &today).unwrap();
         super::process_day(&mut game);
 
         let followed = forecast_of_c(&game);
-        assert_eq!(followed.settlement, Settlement::MatchEngine);
+        assert_eq!(followed.settlement, Some(Settlement::MatchEngine));
         // The stronger side gains with the engine's steeper slope.
         assert!(
             followed.ovr_points > dormant.ovr_points + 0.5,
