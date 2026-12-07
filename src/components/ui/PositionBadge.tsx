@@ -24,7 +24,7 @@ const GROUP_VARIANT: Record<string, "accent" | "primary" | "success" | "danger">
 const OUTLINE_CLASS: Record<PositionFamiliarity, string> = {
   natural: "",
   adapted: "outline outline-1 outline-dashed outline-fg-subtle",
-  out: "outline outline-1 outline-warning-solid",
+  out: "outline outline-1 outline-danger-solid",
 };
 
 /**
@@ -35,7 +35,7 @@ const OUTLINE_CLASS: Record<PositionFamiliarity, string> = {
 export function FamiliarityDot({ familiarity }: { familiarity: PositionFamiliarity }) {
   if (familiarity === "natural") return null;
   const tone =
-    familiarity === "out" ? "bg-warning-solid border-warning-solid" : "bg-panel border-fg-subtle";
+    familiarity === "out" ? "bg-danger-solid border-danger-solid" : "bg-panel border-fg-subtle";
   return (
     <span
       data-testid="familiarity-dot"

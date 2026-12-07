@@ -56,26 +56,27 @@ describe("PositionBadge", () => {
     expect(screen.getByText("Winger, Can play there")).toBeInTheDocument();
     const dot = screen.getByTestId("familiarity-dot");
     expect(dot).toHaveClass("bg-panel", "border-fg-subtle");
-    expect(dot).not.toHaveClass("bg-warning-solid");
+    expect(dot).not.toHaveClass("bg-danger-solid");
     expect(container.firstElementChild).toHaveClass("outline-dashed");
   });
 
   /**
    * Given a player deployed out of position
    * When the badge renders
-   * Then it carries the filled warning dot and a solid warning outline, and its name says so.
+   * Then it carries the filled danger dot and a solid danger outline, and its name says so: the
+   *      screens' out-of-position counts are red, so the badge must be too.
    */
-  it("marks an out-of-position slot with the filled warning dot", () => {
+  it("marks an out-of-position slot with the filled danger dot", () => {
     const { container } = render(
       <PositionBadge position="CenterBack" label="CB" name="Center Back" familiarity="out" />,
     );
 
     expect(screen.getByText("Center Back, Out of position")).toBeInTheDocument();
     expect(screen.getByTestId("familiarity-dot")).toHaveClass(
-      "bg-warning-solid",
-      "border-warning-solid",
+      "bg-danger-solid",
+      "border-danger-solid",
     );
-    expect(container.firstElementChild).toHaveClass("outline-warning-solid");
+    expect(container.firstElementChild).toHaveClass("outline-danger-solid");
     expect(container.firstElementChild).not.toHaveClass("outline-dashed");
   });
 
@@ -209,7 +210,7 @@ describe("PositionBadges", () => {
 
     const items = badges(container);
     expect(items).toHaveLength(3);
-    expect(within(items[2]).getByTestId("familiarity-dot")).toHaveClass("bg-warning-solid");
+    expect(within(items[2]).getByTestId("familiarity-dot")).toHaveClass("bg-danger-solid");
     expect(items[2]).toHaveTextContent("CB");
   });
 

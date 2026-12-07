@@ -24,6 +24,16 @@ describe("PitchToken condition bar", () => {
   });
 
   /**
+   * Given any player
+   * When the token renders
+   * Then the condition track is a thin line (h-1), not a chunky bar.
+   */
+  it("draws the condition track as a thin line", () => {
+    const fill = renderToken(90, "exact");
+    expect(fill.parentElement).toHaveClass("h-1");
+  });
+
+  /**
    * Given a fully rested player playing out of position
    * When the token renders
    * Then the bar colour is the colour of 95% condition, not a fit warning
@@ -101,14 +111,15 @@ describe("PitchToken condition bar", () => {
   /**
    * Given a player deployed out of position
    * When the token renders
-   * Then the disc gets the warning ring and the position badge the filled warning dot.
+   * Then the disc gets the danger ring and the position badge the filled danger dot: the
+   *      pitch's legend and count say red for out of position, so the ring must too.
    */
-  it("rings an out-of-position player in the warning tone and fills the dot", () => {
+  it("rings an out-of-position player in the danger tone and fills the dot", () => {
     const container = portraitless("out");
 
-    expect(container.innerHTML).toContain("ring-2 ring-warning-solid");
-    expect(container.innerHTML).not.toContain("ring-danger");
-    expect(screen.getByTestId("familiarity-dot")).toHaveClass("bg-warning-solid");
+    expect(container.innerHTML).toContain("ring-2 ring-danger-solid");
+    expect(container.innerHTML).not.toContain("ring-warning");
+    expect(screen.getByTestId("familiarity-dot")).toHaveClass("bg-danger-solid");
   });
 
   /**
@@ -119,7 +130,7 @@ describe("PitchToken condition bar", () => {
   it("marks an adapted player with a hollow dot and no coloured ring", () => {
     const container = portraitless("adapted");
 
-    expect(container.innerHTML).not.toContain("ring-warning-solid");
+    expect(container.innerHTML).not.toContain("ring-danger-solid");
     expect(container.innerHTML).not.toContain("ring-accent");
     expect(screen.getByTestId("familiarity-dot")).toHaveClass("bg-panel");
   });
@@ -133,7 +144,7 @@ describe("PitchToken condition bar", () => {
     const container = portraitless("exact");
 
     expect(container.innerHTML).not.toContain("ring-success");
-    expect(container.innerHTML).not.toContain("ring-warning-solid");
+    expect(container.innerHTML).not.toContain("ring-danger-solid");
     expect(screen.queryByTestId("familiarity-dot")).not.toBeInTheDocument();
   });
 });
@@ -271,10 +282,11 @@ describe("PitchToken role markers", () => {
   /**
    * Given a player holding three match roles (C, PK, FK)
    * When the token renders
-   * Then the markers sit in a row above the avatar, not stacked over it: a vertical stack
-   *      hangs past the disc and collides with the position badge and the name.
+   * Then the markers sit in a column at the avatar's left, centred on it: overlaid in the
+   *      avatar's own box (like the position badge), not in flow, so the avatar stays on the
+   *      slot point and the name keeps its row.
    */
-  it("lays the role markers out in a row above the avatar", () => {
+  it("lays the role markers out in a column at the avatar's left", () => {
     render(
       <PitchToken
         name="坦丘"
@@ -287,14 +299,11 @@ describe("PitchToken role markers", () => {
       />,
     );
 
-    const markerRow = screen.getByText("PK").parentElement!;
-    expect(markerRow).not.toHaveClass("absolute");
-    expect(markerRow).not.toHaveClass("flex-col");
-    expect(markerRow).toHaveClass("flex-row");
-    // The row precedes the avatar's position badge in document order (above it).
-    expect(
-      markerRow.compareDocumentPosition(screen.getByText("前腰")) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const markerCol = screen.getByText("PK").parentElement!;
+    expect(markerCol).toHaveClass("absolute", "flex-col");
+    // The column and the position badge share the avatar's relative box.
+    const badgeBox = screen.getByText("前腰").parentElement!.parentElement!;
+    expect(markerCol.parentElement).toBe(badgeBox.parentElement);
   });
 });
 

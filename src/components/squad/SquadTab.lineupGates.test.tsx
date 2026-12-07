@@ -77,7 +77,7 @@ describe("SquadTab lineup loading gates", () => {
     // The fixture's coarse buckets read as adapted in granular slots; only the swapped pair is warned.
     const warned = screen
       .getAllByTestId("familiarity-dot")
-      .filter((dot) => dot.classList.contains("bg-warning-solid"));
+      .filter((dot) => dot.classList.contains("bg-danger-solid"));
     expect(warned).toHaveLength(2);
   });
 

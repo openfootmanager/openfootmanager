@@ -250,7 +250,7 @@ describe("TacticsTab pitch", () => {
     await act(async () => {}); // the squad has answered for this revision
 
     expect(screen.getByText("0 squad.outOfPosition")).toBeInTheDocument();
-    expect(container.querySelectorAll(".ring-warning-solid")).toHaveLength(0);
+    expect(container.querySelectorAll(".ring-danger-solid")).toHaveLength(0);
     // And no mid-grade mark either: a player the projection does not hold is not "adapted".
     for (const id of ["d1", "gk1"]) {
       const token = screen.getByTestId(`pitch-player-${id}`);
@@ -301,7 +301,7 @@ describe("TacticsTab pitch", () => {
       <TacticsTab gameState={swapped()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
     await act(async () => {}); // the squad has answered for this revision
-    expect(container.querySelectorAll(".ring-warning-solid")).toHaveLength(2);
+    expect(container.querySelectorAll(".ring-danger-solid")).toHaveLength(2);
     unmount();
 
     familiarityState.arrived = false;
@@ -310,7 +310,7 @@ describe("TacticsTab pitch", () => {
         <TacticsTab gameState={swapped()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
       );
 
-      expect(waiting.querySelectorAll(".ring-warning-solid")).toHaveLength(0);
+      expect(waiting.querySelectorAll(".ring-danger-solid")).toHaveLength(0);
       expect(screen.queryByText(/^\d+ squad\.outOfPosition$/)).toBeNull();
       // Nor does the swapped pair wear an "adapted" mark: no grade is no verdict, not a mid one.
       for (const id of ["d1", "gk1"]) {
@@ -378,7 +378,7 @@ describe("TacticsTab pitch", () => {
     );
     await act(async () => {});
 
-    expect(container.querySelectorAll(".ring-warning-solid")).toHaveLength(0);
+    expect(container.querySelectorAll(".ring-danger-solid")).toHaveLength(0);
     expect(screen.queryByText(/^\d+ squad\.outOfPosition$/)).toBeNull();
   });
 

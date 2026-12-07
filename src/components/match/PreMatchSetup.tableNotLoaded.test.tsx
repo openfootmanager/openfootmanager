@@ -105,7 +105,7 @@ describe("PreMatchSetup before the position table loads", () => {
   it("does not draw a granular-position player out of position", () => {
     renderNotLoaded();
     const token = screen.getByRole("button", { name: "Home RB" });
-    expect(token.querySelector(".ring-warning-solid")).toBeNull();
+    expect(token.querySelector(".ring-danger-solid")).toBeNull();
     expect(token.querySelector(".ring-1")).not.toBeNull();
   });
 

@@ -87,7 +87,8 @@ export function usePitchTokenFocus() {
 
 /** Only a slot he should not be in rings the disc; a natural or adapted one stays quiet. */
 function fitRingClass(fitTone: PitchFitTone): string {
-  return fitTone === "out" ? "ring-2 ring-warning-solid" : "ring-1 ring-on-brand/25";
+  // Danger, not warning: the pitch's legend and count badge read out-of-position as red.
+  return fitTone === "out" ? "ring-2 ring-danger-solid" : "ring-1 ring-on-brand/25";
 }
 
 /** What the badge's dot says; `empty` has no verdict, so no dot. */
@@ -250,22 +251,22 @@ export function PitchToken({
       onMouseEnter={startHover}
       onMouseLeave={endHover}
     >
-      {/* Role markers: a row above the avatar. A corner stack hangs past the disc with three
-          markers and collides with the position badge and the name. */}
-      {markers && markers.length > 0 && (
-        <div className="flex flex-row flex-wrap justify-center gap-0.5">
-          {markers.slice(0, 3).map((marker) => (
-            <span
-              key={marker.key}
-              className={`rounded-full border px-1.5 py-0.5 text-caption font-heading font-bold leading-4 ${marker.toneClassName}`}
-            >
-              {marker.shortLabel}
-            </span>
-          ))}
-        </div>
-      )}
       {/* Avatar with overlaid badges */}
       <div className="relative">
+        {/* Role markers: a column at the avatar's left, centred on it. Three chips overhang the
+            disc by a few pixels only, so none of them reaches the name's row below. */}
+        {markers && markers.length > 0 && (
+          <div className="absolute -left-7 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-0.5">
+            {markers.slice(0, 3).map((marker) => (
+              <span
+                key={marker.key}
+                className={`rounded-full border px-1 py-0 text-caption font-heading font-bold leading-3.5 ${marker.toneClassName}`}
+              >
+                {marker.shortLabel}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="absolute -right-1.5 -top-1.5 z-10">
           <span className="relative">
             <span
@@ -322,7 +323,7 @@ export function PitchToken({
             {summary}
           </span>
         )}
-        <div className="h-1.5 overflow-hidden rounded-full bg-on-brand/10">
+        <div className="h-1 overflow-hidden rounded-full bg-on-brand/10">
           <div
             data-testid="pitch-token-condition-fill"
             className={`h-full rounded-full ${condBgColor(condition)}`}
