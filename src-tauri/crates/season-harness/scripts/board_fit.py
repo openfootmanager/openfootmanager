@@ -12,7 +12,8 @@ The rows come from `tests/measure_board_fit.rs`. Three commands:
       - b, h, nu: the three-outcome match model, by maximum likelihood on each match's kick-off
         Club OVR gap (the players available that day), pooled over divisions and mechanisms;
       - rho: how much of last season's per-game gap to the forecast carries into this one, in the
-        same competition, measured against the OVR-only forecast recomputed with b, h, nu;
+        same competition, measured against the OVR-only forecast recomputed with the set of each
+        league's settlement (engine or scoreline);
       - sigma: the spread of a season's points around the forecast, scaled to 38 games;
       - for gate G-R, per division, the least-squares coefficients of points per game, centred
         within each table, on (OVR, last residual) and on (OVR, reputation at issue).
@@ -46,7 +47,9 @@ Requires numpy and scipy.
 
 import json
 import math
+import os
 import sys
+import tempfile
 from collections import defaultdict
 
 import numpy as np
@@ -70,6 +73,8 @@ def parse(paths):
         with open(path) as handle:
             for line in handle:
                 line = line.strip()
+                if line.startswith("BOARD_FIT seed") and "RUN FAILED" in line:
+                    sys.exit(f"{path}: a seed's run failed, so the log is incomplete: {line}")
                 kind, _, rest = line.partition(" ")
                 if kind not in ("BOARD_FIT_MATCH", "BOARD_FIT_EDITION"):
                     continue
@@ -85,13 +90,17 @@ def rating(value):
     return None if value == "-" else float(value)
 
 
-def require_seeds(rows, allowed, what):
+def require_seeds(rows, allowed, what, complete=True):
+    """The seeds of `rows`, which must all be in `allowed` and, when `complete`, cover it."""
     seen = sorted({row["seed"] for row in rows})
     stray = [seed for seed in seen if seed not in allowed]
     if stray:
         sys.exit(f"{what} reads seeds {allowed.start}-{allowed.stop - 1} only; got {stray}")
     if not seen:
         sys.exit(f"{what}: no rows")
+    missing = [seed for seed in allowed if seed not in seen]
+    if complete and missing:
+        sys.exit(f"{what} needs every seed of {allowed.start}-{allowed.stop - 1}; missing {missing}")
     return seen
 
 
@@ -155,9 +164,16 @@ def edition_key(row):
     return (row["seed"], row["scope"], row["comp"], row["edition"])
 
 
+def model_for(constants, mechanism):
+    """The constants a match settled by `mechanism` is expected with: its own set when the fit has
+    one (the sets the game ships, maintainer ruling of 7 Dec 2026), else the pooled set."""
+    model = constants.get("by_mechanism", {}).get(mechanism, constants)
+    return model["b"], model["h"], model["nu"]
+
+
 def forecast_points(constants, matches, editions):
-    """Each club-edition's OVR-only forecast, recomputed from its issue-time Club OVR."""
-    b, h, nu = constants["b"], constants["h"], constants["nu"]
+    """Each club-edition's OVR-only forecast, recomputed from its issue-time Club OVR with the
+    constants of how its league's matches were settled."""
     issue_ovr = {}
     for row in editions:
         issue_ovr.setdefault(edition_key(row), {})[row["club"]] = float(row["ovr"])
@@ -169,7 +185,7 @@ def forecast_points(constants, matches, editions):
         stand_in = sum(sorted(ratings.values())) / len(ratings)
         home = ratings.get(row["home"], stand_in)
         away = ratings.get(row["away"], stand_in)
-        home_xp, away_xp = expected_points(b, h, nu, home, away)
+        home_xp, away_xp = expected_points(*model_for(constants, row["mechanism"]), home, away)
         points[edition_key(row) + (row["home"],)] += float(home_xp)
         points[edition_key(row) + (row["away"],)] += float(away_xp)
     return points
@@ -325,7 +341,6 @@ def holdout(constants_path, paths):
         constants = json.load(handle)
     matches, editions = parse(paths)
     seeds = require_seeds(matches + editions, HOLDOUT_SEEDS, "holdout")
-    b, h, nu = constants["b"], constants["h"], constants["nu"]
     records = club_seasons(constants, matches, editions)
 
     passed = True
@@ -362,7 +377,8 @@ def holdout(constants_path, paths):
         if ratings and row["home"] in ratings and row["away"] in ratings:
             inputs["issue"] = (ratings[row["home"]], ratings[row["away"]])
         for name, (home_ovr, away_ovr) in inputs.items():
-            home_xp, away_xp = expected_points(b, h, nu, home_ovr, away_ovr)
+            model = model_for(constants, row["mechanism"])
+            home_xp, away_xp = expected_points(*model, home_ovr, away_ovr)
             part = gaps[(row["comp"], row["mechanism"])][name]
             part.append(home_points - home_xp)
             part.append(away_points - away_xp)
@@ -426,7 +442,7 @@ def calibration_by_gap(label, sets, matches):
 
 def scopes(paths):
     matches, _ = parse(paths)
-    require_seeds(matches, range(1, 41), "scopes")
+    require_seeds(matches, range(1, 41), "scopes", complete=False)
     mechanisms = defaultdict(set)
     switches = defaultdict(list)
     for row in sorted(matches, key=lambda row: row["date"]):
@@ -451,6 +467,14 @@ def scopes(paths):
         print(f"SCOPES {scope} {comp}: {total} club-editions: {shares}; mechanism switches {kinds['switches']}")
 
 
+def refused(call):
+    try:
+        call()
+    except SystemExit:
+        return True
+    return False
+
+
 def selftest():
     rng = np.random.default_rng(7)
     b, h, nu = 0.07, 0.12, 0.6
@@ -473,6 +497,18 @@ def selftest():
 
     assert not calibration_by_gap("empty", {}, []), "no rows must not pass a calibration"
     print("SELFTEST empty input fails the calibration")
+
+    missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
+    assert refused(lambda: require_seeds(missing_seed, FIT_SEEDS, "fit")), "a missing seed must be refused"
+    print("SELFTEST a missing seed is refused")
+
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as log:
+        log.write("BOARD_FIT seed 27: RUN FAILED: the world did not build\n")
+    try:
+        assert refused(lambda: parse([log.name])), "a log with a failed seed must be refused"
+    finally:
+        os.unlink(log.name)
+    print("SELFTEST a log with a failed seed is refused")
     print("SELFTEST PASS")
 
 
