@@ -3841,6 +3841,7 @@ mod tests {
             partial: actual.is_none(),
             actual_points: actual.map(|(points, _)| points),
             actual_games: actual.map(|(_, games)| games),
+            settlement: domain::board::Settlement::Scoreline,
         };
         BoardState {
             adoption_version: 1,

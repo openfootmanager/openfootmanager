@@ -61,6 +61,17 @@ pub struct Stint {
     pub finance_last_applied: Option<String>,
 }
 
+/// How a league's matches are settled in a career, which decides the per-match model a forecast
+/// of that league is scored with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Settlement {
+    /// Played by the match engine: a competition in the career's active scope.
+    #[default]
+    MatchEngine,
+    /// Settled by scoreline alone: a dormant competition, outside the active scope.
+    Scoreline,
+}
+
 /// What the club's Club OVR says its league points should be in one edition of one competition,
 /// issued once per edition and closed with the actual result when the edition ends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -101,6 +112,10 @@ pub struct ClubEditionForecast {
     pub actual_points: Option<u32>,
     #[serde(default)]
     pub actual_games: Option<u32>,
+    /// How the league's matches were settled when `ovr_points` was last scored. A league that
+    /// changes settlement mid-edition (the user takes a job there) is scored again.
+    #[serde(default)]
+    pub settlement: Settlement,
 }
 
 #[cfg(test)]
@@ -152,6 +167,7 @@ mod tests {
                 partial: true,
                 actual_points: Some(58),
                 actual_games: Some(38),
+                settlement: Settlement::Scoreline,
             }],
         };
 

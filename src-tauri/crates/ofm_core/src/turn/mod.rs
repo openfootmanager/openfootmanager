@@ -188,6 +188,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     board_objectives::update_objective_progress(game);
     // Shadow forecasts only: kept on the board, read by nothing, and no dice.
     crate::board_expectations::issue_missing_forecasts(game);
+    crate::board_expectations::rescore_forecasts_on_changed_settlement(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);
@@ -400,6 +401,60 @@ mod tests {
             .collect();
         forecast_clubs.sort_unstable();
         assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// Given a career that follows only the first division, and the second division's forecasts
+    ///       scored with the scoreline model
+    /// When the user takes a job at a second-division club mid-season and a day passes
+    /// Then that club's forecast is scored with the match engine model
+    #[test]
+    fn a_job_in_a_dormant_league_has_its_forecasts_scored_by_the_engine_the_next_day() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        use domain::board::Settlement;
+        let first = [("a", 65), ("b", 65)];
+        let second = [("c", 70), ("d", 60)];
+        let teams = std::iter::once("user")
+            .chain(first.iter().chain(&second).map(|(id, _)| *id))
+            .map(club_in_442)
+            .collect();
+        let players = first
+            .iter()
+            .chain(&second)
+            .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        for (name, clubs) in [("First Division", &first), ("Second Division", &second)] {
+            let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
+            game.competitions
+                .push(crate::schedule::generate_league(name, 2026, &ids, start));
+        }
+        game.active_competition_ids = vec![game.competitions[0].id.clone()];
+        super::process_day(&mut game);
+        let forecast_of_c = |game: &Game| {
+            game.board
+                .forecasts
+                .iter()
+                .find(|forecast| forecast.club_id == "c")
+                .cloned()
+                .expect("c's forecast")
+        };
+        let dormant = forecast_of_c(&game);
+        assert_eq!(dormant.settlement, Settlement::Scoreline);
+
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        crate::job_offers::switch_manager_team(&mut game, "c", &today).unwrap();
+        super::process_day(&mut game);
+
+        let followed = forecast_of_c(&game);
+        assert_eq!(followed.settlement, Settlement::MatchEngine);
+        // The stronger side gains with the engine's steeper slope.
+        assert!(
+            followed.ovr_points > dormant.ovr_points + 0.5,
+            "{} against {}",
+            followed.ovr_points,
+            dormant.ovr_points
+        );
     }
 
     fn make_team() -> Team {

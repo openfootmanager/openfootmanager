@@ -14,37 +14,33 @@
 //! kick-off Club OVR gap: 95,000 match engine matches and 41,800 dormant scorelines. One set does
 //! not fit both: a dormant scoreline follows the rating gap at under half the engine's rate
 //! (#1548), so each settlement has its own, chosen by the maintainer on 7 Dec 2026 after the
-//! held-out check on seeds 33 to 40. Known limit from that check: in England's second division
-//! the engine's favourites and underdogs miss by up to 0.16 points a match at gaps of 4 or more.
+//! held-out check on seeds 33 to 40. Known limits from that check, all in England's second
+//! division (mean points - xP per side, by the side's Club OVR gap to its opponent):
+//! - match engine: +0.119 below a gap of -4, -0.071 from +1.5 to +4, -0.161 above +4;
+//! - scoreline: +0.063 from -4 to -1.5, -0.067 from +1.5 to +4.
 
 /// The version stamped on every forecast the constants below produced, so a forecast can say
 /// which model it came from once the constants are refitted.
 pub(super) const MODEL_VERSION: u32 = 2;
 
-/// How a match is settled, which decides how much a rating gap is worth in it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Settlement {
-    /// Played by the match engine: a competition in the career's active scope.
-    MatchEngine,
-    /// Settled by scoreline alone: a dormant competition, outside the active scope.
-    Scoreline,
+pub(super) use domain::board::Settlement;
+
+/// How the matches of `league` are settled in this career now: the rule the turn plays them by.
+pub(super) fn settlement_of(
+    game: &crate::game::Game,
+    league: &domain::league::League,
+) -> Settlement {
+    if game.competition_in_active_scope(league) {
+        Settlement::MatchEngine
+    } else {
+        Settlement::Scoreline
+    }
 }
 
-impl Settlement {
-    /// How the matches of `league` are settled in this career.
-    pub(super) fn of(game: &crate::game::Game, league: &domain::league::League) -> Self {
-        if game.competition_in_active_scope(league) {
-            Self::MatchEngine
-        } else {
-            Self::Scoreline
-        }
-    }
-
-    fn model(self) -> &'static Model {
-        match self {
-            Self::MatchEngine => &MATCH_ENGINE,
-            Self::Scoreline => &SCORELINE,
-        }
+fn model(settlement: Settlement) -> &'static Model {
+    match settlement {
+        Settlement::MatchEngine => &MATCH_ENGINE,
+        Settlement::Scoreline => &SCORELINE,
     }
 }
 
@@ -81,7 +77,7 @@ pub(super) struct MatchOdds {
 }
 
 pub(super) fn match_odds(home_ovr: f64, away_ovr: f64, settlement: Settlement) -> MatchOdds {
-    let model = settlement.model();
+    let model = model(settlement);
     let z = model.slope_per_ovr_point * (home_ovr - away_ovr) + model.home_edge;
     let (home_weight, away_weight) = (z.exp(), (-z).exp());
     let total = home_weight + away_weight + model.draw_weight;
