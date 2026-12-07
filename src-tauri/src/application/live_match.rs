@@ -111,7 +111,7 @@ pub fn finish_live_match(
                 &mut |capture| captures.push(capture),
             );
 
-            // apply_match_report_with_capture mutates the legacy `game.league`
+            // apply_played_match_with_capture mutates the legacy `game.league`
             // mirror (fixture status, fixture.result, standings). The modern
             // `game.competitions` is the source of truth, and
             // finish_live_match_day's sync_legacy_league would otherwise

@@ -91,7 +91,9 @@ pub fn apply_match_report_with_capture<F>(
 {
     let expected_points = game.league.as_ref().and_then(|league| {
         let fixture = league.fixtures.get(fixture_index)?;
-        crate::board_judgement::expected_for_fixture(game, league, fixture)
+        let squad = |club: &str| crate::match_day_eligibility::club_players(&game.players, club);
+        let (home, away) = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
+        crate::board_judgement::expected_for_fixture(game, league, fixture, (&home, &away))
     });
     apply_played_match_with_capture(
         game,
@@ -121,7 +123,8 @@ pub fn apply_played_match_with_capture<F>(
         fixture_index,
         clubs,
         report,
-        (expected_points, None),
+        expected_points,
+        None,
         on_capture,
     );
 }
@@ -133,10 +136,8 @@ pub(super) fn apply_match_report_in<F>(
     fixture_index: usize,
     (home_team_id, away_team_id): (&str, &str),
     report: &engine::MatchReport,
-    (expected_points, lookups): (
-        Option<ExpectedPoints>,
-        Option<&super::matchday_lookups::MatchdayLookups>,
-    ),
+    expected_points: Option<ExpectedPoints>,
+    lookups: Option<&super::matchday_lookups::MatchdayLookups>,
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),

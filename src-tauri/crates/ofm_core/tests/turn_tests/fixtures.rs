@@ -243,9 +243,12 @@ pub(crate) fn make_game_with_match() -> Game {
     game
 }
 
-/// Opens a board stint `id` for `manager_id` at `club_id`, begun on 1 Jan 2025: the record a
-/// board judges its manager's league results against (#1509).
+/// Puts `manager_id` in post at `club_id` with an open board stint `id`, begun on 1 Jan 2025: the
+/// record a board judges its manager's league results against (#1509).
 pub(crate) fn open_stint(game: &mut Game, id: u64, manager_id: &str, club_id: &str) {
+    if let Some(team) = game.teams.iter_mut().find(|team| team.id == club_id) {
+        team.manager_id = Some(manager_id.to_string());
+    }
     game.board.stints.push(domain::board::Stint {
         id,
         manager_id: manager_id.to_string(),

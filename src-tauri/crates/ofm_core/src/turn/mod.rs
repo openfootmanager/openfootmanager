@@ -695,7 +695,8 @@ fn simulate_single_match_with_capture<F>(
             idx,
             (&played.home_team_id, &played.away_team_id),
             &played.report,
-            (played.expected_points.clone(), lookups.as_deref()),
+            played.expected_points.clone(),
+            lookups.as_deref(),
             on_capture,
         ),
         // A side nobody could field, after the kick-off gate found no academy
@@ -703,8 +704,8 @@ fn simulate_single_match_with_capture<F>(
         // ordinary squad management exists to prevent. The day still finishes —
         // the fixture is settled by scoreline, as the dormant tier settles every
         // fixture, rather than left scheduled in the past. No board judges it:
-        // a side that cannot field eleven has no Club OVR to set an
-        // expectation from (#1509).
+        // a side the kick-off could not field has fewer than eleven, so no
+        // Club OVR to set an expectation from (#1509).
         Err(error) => {
             log::error!(
                 "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"

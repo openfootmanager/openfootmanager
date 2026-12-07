@@ -1025,12 +1025,18 @@ fn create_live_match_with(
 
     let home_team_id = fixture.home_team_id.clone();
     let away_team_id = fixture.away_team_id.clone();
-    let expected_points = crate::board_judgement::expected_for_fixture(game, league, fixture);
 
-    // Each club's players are found once and serve its team, its bench and its set-piece takers.
+    // Each club's players are found once and serve its team, its bench, its set-piece takers and
+    // what the board expects of it.
     let (home_club, away_club) = (
         club_players_of(game, lookups, &home_team_id),
         club_players_of(game, lookups, &away_team_id),
+    );
+    let expected_points = crate::board_judgement::expected_for_fixture(
+        game,
+        league,
+        fixture,
+        (&home_club, &away_club),
     );
     let squad_players = home_club
         .iter()

@@ -9,29 +9,33 @@
 //! from before this rule.
 
 use crate::board_expectations::{match_expected_points, settlement_of};
-use crate::club_rating::{Availability, club_ovr};
+use crate::board_state::open_stint_id;
+use crate::club_rating::{Availability, club_ovr_among};
 use crate::game::Game;
 use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
 use domain::manager::Manager;
+use domain::player::Player;
 
 /// Satisfaction per league point taken above or below expectation: the reputation-era
 /// calibration's value (design §2), refitted with the rest of the board in the final calibration.
 const SATISFACTION_PER_POINT: f64 = 1.25;
 
 /// What each side of `fixture` in `league` is expected to take from it, as the two clubs can line
-/// up now, which is the moment it kicks off. `None` for a fixture that does not count for the
-/// league table, or when either club cannot field eleven.
+/// up now, which is the moment it kicks off. `squads` are the home and the away club's players.
+/// `None` for a fixture that does not count for the league table, or when either club cannot
+/// field eleven.
 pub(crate) fn expected_for_fixture(
     game: &Game,
     league: &League,
     fixture: &Fixture,
+    (home_squad, away_squad): (&[&Player], &[&Player]),
 ) -> Option<ExpectedPoints> {
     if !fixture.counts_for_league_standings() {
         return None;
     }
     let (home, away) = (fixture.home_team_id.as_str(), fixture.away_team_id.as_str());
-    let home_ovr = club_ovr(game, home, Availability::Today)?;
-    let away_ovr = club_ovr(game, away, Availability::Today)?;
+    let home_ovr = club_ovr_among(game, home, home_squad, Availability::Today)?;
+    let away_ovr = club_ovr_among(game, away, away_squad, Availability::Today)?;
     let (home_points, away_points) =
         match_expected_points(home_ovr, away_ovr, settlement_of(game, league));
     Some(ExpectedPoints {
@@ -42,13 +46,15 @@ pub(crate) fn expected_for_fixture(
     })
 }
 
-/// The board stint of the manager in post at `club_id`, if there is one.
+/// The open board stint of the manager in post at `club_id`, if there is one.
 fn stint_in_charge(game: &Game, club_id: &str) -> Option<u64> {
-    game.board
-        .stints
+    let manager_id = game
+        .teams
         .iter()
-        .find(|stint| stint.ended_on.is_none() && stint.club_id == club_id)
-        .map(|stint| stint.id)
+        .find(|team| team.id == club_id)?
+        .manager_id
+        .as_deref()?;
+    open_stint_id(&game.board, manager_id, club_id)
 }
 
 /// The boards of both sides of the league result at `fixture_index` of `game.league` answer it,
@@ -206,6 +212,14 @@ mod tests {
             stint(1, &game.manager.id.clone(), "a"),
             stint(2, "rival", "b"),
         ];
+        let user_id = game.manager.id.clone();
+        for team in &mut game.teams {
+            team.manager_id = match team.id.as_str() {
+                "a" => Some(user_id.clone()),
+                "b" => Some("rival".to_string()),
+                _ => team.manager_id.clone(),
+            };
+        }
         let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
         game.league = Some(crate::schedule::generate_league(
             "Test League",
@@ -241,6 +255,15 @@ mod tests {
         judge_league_result(game, index);
     }
 
+    /// What fixture `index` of the league is expected to give each side, as the clubs stand now.
+    fn expected_at(game: &Game, index: usize) -> Option<ExpectedPoints> {
+        let league = game.league.as_ref().unwrap();
+        let fixture = &league.fixtures[index];
+        let squad = |club: &str| crate::match_day_eligibility::club_players(&game.players, club);
+        let (home, away) = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
+        expected_for_fixture(game, league, fixture, (&home, &away))
+    }
+
     fn rival_satisfaction(game: &Game) -> u8 {
         game.managers
             .iter()
@@ -268,8 +291,7 @@ mod tests {
     fn both_boards_weigh_the_same_match_by_the_same_rule() {
         let mut game = two_club_game([Some(65), Some(65)]);
         let index = first_fixture_with_home(&game, "a");
-        let league = game.league.as_ref().unwrap();
-        let expected = expected_for_fixture(&game, league, &league.fixtures[index]);
+        let expected = expected_at(&game, index);
 
         played(&mut game, index, (1, 0), expected);
 
@@ -287,9 +309,8 @@ mod tests {
     fn the_stronger_side_is_expected_more_and_each_side_names_its_managers_stint() {
         let game = two_club_game([Some(75), Some(55)]);
         let index = first_fixture_with_home(&game, "a");
-        let league = game.league.as_ref().unwrap();
 
-        let expected = expected_for_fixture(&game, league, &league.fixtures[index]).unwrap();
+        let expected = expected_at(&game, index).unwrap();
 
         assert!(expected.home > expected.away, "{expected:?}");
         assert_eq!(
@@ -305,12 +326,8 @@ mod tests {
     fn a_club_that_cannot_field_eleven_leaves_its_match_unjudged() {
         let game = two_club_game([Some(65), None]);
         let index = first_fixture_with_home(&game, "a");
-        let league = game.league.as_ref().unwrap();
 
-        assert_eq!(
-            expected_for_fixture(&game, league, &league.fixtures[index]),
-            None
-        );
+        assert_eq!(expected_at(&game, index), None);
     }
 
     /// Given three home wins each 0.3 points above expectation (0.375 satisfaction apiece)

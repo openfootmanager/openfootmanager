@@ -297,6 +297,7 @@ fn a_club_whose_manager_is_unknown_does_not_borrow_the_users_record() {
 }
 
 fn with_users_stint(mut game: Game) -> Game {
+    game.teams[0].manager_id = Some("mgr1".to_string());
     game.board.stints.push(domain::board::Stint {
         id: 1,
         manager_id: "mgr1".to_string(),
