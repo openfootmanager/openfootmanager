@@ -8,11 +8,7 @@ export type UpdateOffer = { version: string, current_version: string,
 /**
  * The release notes from the feed, shown as plain text: the feed is not signed.
  */
-notes: string, 
-/**
- * When the update was published (RFC 3339), when the feed says.
- */
-published_at: string | null, route: UpdateRoute, 
+notes: string, route: UpdateRoute, 
 /**
  * This channel's download page, for a build that cannot install the update itself.
  */
