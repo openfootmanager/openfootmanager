@@ -113,18 +113,19 @@ pub(crate) fn answer_stable_save_copy_offer_internal(
     // or the stable saves gone since the offer): leave the offer open so the next launch can
     // try again.
     let nothing_arrived = report.copied.is_empty() && report.already_present.is_empty();
-    // Unless every save was refused as made by a newer version: asking again on every launch
+    // Unless every save was refused for a reason no later attempt can change (made by a newer
+    // version, a development build or in a legacy format; #1528): asking again on every launch
     // could never end differently, so that counts as answered.
-    let all_too_new = !report.failed.is_empty()
+    let all_refused_for_good = !report.failed.is_empty()
         && report
             .failed
             .iter()
-            .all(db::save_copy::SaveCopyFailure::made_by_a_newer_version);
-    if copy && nothing_arrived && !all_too_new {
+            .all(db::save_copy::SaveCopyFailure::is_permanent);
+    if copy && nothing_arrived && !all_refused_for_good {
         return Ok(report);
     }
     // Nothing to show for the answer but the file: a decline, or a copy that brought nothing
-    // over because every save was too new.
+    // over because every save was refused for good.
     let answer_is_all_there_is = answer == Answer::Declined || nothing_arrived;
     if let Err(error) =
         crate::atomic_file::write_json(&folders.answer_file(), &RecordedAnswer { answer })
@@ -233,7 +234,6 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
-    use rusqlite::Connection;
     use std::path::Path;
 
     struct Machine {
@@ -467,8 +467,8 @@ mod tests {
         let machine = machine(ReleaseChannel::Nightly);
         let stable_saves = machine.stable_saves_dir();
         let id = save_career(&stable_saves, "Mid Write");
-        let writer = Connection::open(stable_saves.join(format!("{id}.db"))).unwrap();
-        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        // A write-ahead log: a write the stable build has not checkpointed yet.
+        std::fs::write(stable_saves.join(format!("{id}.db-wal")), b"").unwrap();
         let mut own = own_saves(&machine.folders);
 
         let report =
@@ -477,8 +477,7 @@ mod tests {
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
         assert_eq!(recorded_answer(&machine.folders), None);
-        writer.execute_batch("ROLLBACK").unwrap();
-        drop(writer);
+        std::fs::remove_file(stable_saves.join(format!("{id}.db-wal"))).unwrap();
         let mut restarted = own_saves(&machine.folders);
         let offer = stable_save_copy_offer_internal(&machine.folders, &mut restarted).unwrap();
         assert!(offer.is_some());
@@ -510,8 +509,7 @@ mod tests {
         let stable_saves = machine.stable_saves_dir();
         save_career(&stable_saves, "Copied");
         let busy = save_career(&stable_saves, "Mid Write");
-        let writer = Connection::open(stable_saves.join(format!("{busy}.db"))).unwrap();
-        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        std::fs::write(stable_saves.join(format!("{busy}.db-wal")), b"").unwrap();
         let mut own = own_saves(&machine.folders);
 
         let report =
@@ -520,8 +518,6 @@ mod tests {
         assert_eq!(report.copied.len(), 1);
         assert_eq!(report.failed.len(), 1);
         assert_eq!(recorded_answer(&machine.folders), Some(Answer::Copied));
-        writer.execute_batch("ROLLBACK").unwrap();
-        drop(writer);
         let mut restarted = own_saves(&machine.folders);
         assert!(
             stable_save_copy_offer_internal(&machine.folders, &mut restarted)
@@ -618,6 +614,48 @@ mod tests {
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
+        assert_eq!(recorded_answer(&machine.folders), Some(Answer::Copied));
+        let mut restarted = own_saves(&machine.folders);
+        assert!(
+            stable_save_copy_offer_internal(&machine.folders, &mut restarted)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    /// Make a save's tables contradict its version, as a development build of an unmerged branch
+    /// left three on the maintainer's machine (#1528): a column this build's migrations never add.
+    fn mark_development_build(saves_dir: &Path, save_id: &str) {
+        let save = db::game_database::GameDatabase::open(&saves_dir.join(format!("{save_id}.db")))
+            .unwrap();
+        save.conn()
+            .execute_batch(
+                "ALTER TABLE teams ADD COLUMN slot_roles_json TEXT NOT NULL DEFAULT '[]'",
+            )
+            .unwrap();
+    }
+
+    /// Given a stable folder whose only career came from a development build (it is offered: its
+    /// version is one this build reads),
+    /// when the player accepts and the copy refuses it as such,
+    /// then the answer is recorded, so the offer does not come back on every launch for a career
+    /// no later attempt could copy.
+    #[test]
+    fn an_offer_whose_saves_all_came_from_development_builds_is_closed_after_the_copy() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let stable_saves = machine.stable_saves_dir();
+        let id = save_career(&stable_saves, "Branch Career");
+        mark_development_build(&stable_saves, &id);
+        let mut own = own_saves(&machine.folders);
+        assert!(stable_save_copy_offer_internal(&machine.folders, &mut own)
+            .unwrap()
+            .is_some());
+
+        let report =
+            answer_stable_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed[0].error, "be.error.saveCopy.developmentBuild");
         assert_eq!(recorded_answer(&machine.folders), Some(Answer::Copied));
         let mut restarted = own_saves(&machine.folders);
         assert!(

@@ -56,14 +56,33 @@ open them:
 - A save with a higher `user_version` was written by a newer build. It is listed as left where it
   is.
 - A file that is not an SQLite database is listed as unreadable.
-- A save with a `-journal` or `-wal` file beside it is mid-write, and is reported as not copied.
+- A file with tables but a `user_version` of 0 is in the format development builds wrote in early
+  March 2026, before the save index. No release wrote it. It is listed as left behind, with that
+  reason (`be.error.saveCopy.legacyFormat`), and nothing migrates it (#1528).
+- A save with a `-wal` file beside it, or a header that says WAL, is reported as not copied: a
+  read-only connection would create its `-shm`/`-wal` sidecars in the stable folder.
+- A save is copied through a read-only SQLite snapshot (the online backup API), so a write that
+  begins and rolls back during the copy is not included. Only continuous contention beyond 250 ms
+  refuses it.
+- A `-journal` file beside a save is read the way SQLite reads it. One that is empty or has a
+  zeroed first byte is what a finished write leaves (TRUNCATE or PERSIST mode), so the save is
+  snapshotted. One with a header is hot: a write is under way or was cut short. The save and the
+  journal are copied together, and SQLite rolls the write back on the copy, so the copy holds the
+  career as it was before that write. The stable folder keeps its journal.
 - Only regular files with text names are considered: no symlinks, no non-UTF-8 names.
-- Each copy must pass `load_game`'s own checks before it is listed: its save format
+- Before anything migrates a copy, its tables must match the version it claims (the check
+  `load_game` makes). A copy whose tables do not match came from a development build that numbered
+  its own migrations, and is refused as such (`be.error.saveCopy.developmentBuild`, #1528).
+- Each copy must then pass `load_game`'s own checks before it is listed: its save format
   (`readable_save_format`) and a career that reads back. A copy that fails is removed and reported.
+- A first-launch copy that brought nothing over leaves the offer open, unless every save was
+  refused for a reason no later attempt can change: too new, unreadable, the legacy format, or a
+  development build.
 
 It is a copy. The stable folder is never written: its index is read as plain JSON, each save's
-version comes from the SQLite header bytes, and no SQLite connection is opened on a stable file.
-Only saves are copied, never settings, logs or reports.
+version comes from the SQLite header bytes, and a read-only SQLite connection is opened only for
+the snapshot, which holds its lock just long enough to read one committed state and never
+migrates. Only saves are copied, never settings, logs or reports.
 
 Two nightly windows can be open at once, and the save manager's lock is per process. So an
 answer to the offer holds an OS file lock, `stable-save-copy.lock` in the nightly's folder, from

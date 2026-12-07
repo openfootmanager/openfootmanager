@@ -5,15 +5,22 @@
 //! them. A save's SQLite `user_version` is the number of migrations it has had; one above this
 //! build's `MIGRATION_COUNT` was written by a newer build and stays where it is.
 //!
-//! The source folder belongs to another build, which may be running, and is never written. The
-//! source is opened read-only and read through SQLite's own snapshot machinery (the online backup
-//! API), not copied as bytes: a byte copy taken while the stable build writes can mix pages from
-//! before and after a transaction that later rolls back (#1536). No migration runs on the source,
-//! and the read-only connection holds its lock only for the snapshot. A WAL-mode source is refused
-//! instead: reading one read-only creates its `-shm`/`-wal` sidecars in the source folder. A save's
-//! version for the plan is still read from the SQLite header bytes. Only the copy is ever opened
-//! for this build's schema, once it sits in this build's folder, where it is validated and indexed
-//! exactly as an index rebuild would read it.
+//! The source folder belongs to another build, which may be running, and is never written. A
+//! quiet source is opened read-only and read through SQLite's online backup, which snapshots one
+//! committed state even if the stable build writes and rolls back meanwhile (#1536). No migration
+//! runs on the source, and the read-only connection holds its lock only for the snapshot. Its
+//! index is read as plain JSON, and a save's version is read from the SQLite header bytes. Only
+//! the copy is ever opened for this build's schema, once it sits in this build's folder, where it
+//! is validated and indexed exactly as an index rebuild would read it.
+//!
+//! A rollback journal beside a source save is read the way SQLite reads it. One whose first byte
+//! is zero, or that is empty, is what a finished write leaves in PERSIST or TRUNCATE mode: there
+//! is nothing to roll back, and the save is snapshotted. One with a header is hot: a write is
+//! under way or was cut short. The save and that journal are copied together, and SQLite rolls
+//! the write back on the copy, leaving the career as it was before it; the source keeps its
+//! journal for the stable build to recover from. A write-ahead log, whether the header says WAL
+//! or a `-wal` file sits beside a rollback-mode save, is refused: a read-only connection would
+//! create its `-shm`/`-wal` sidecars in the source folder.
 
 use std::fs;
 use std::io::Read;
@@ -26,22 +33,33 @@ use ts_rs::TS;
 
 use crate::migrations::MIGRATION_COUNT;
 use crate::save_index::{SaveIndex, load_index};
+use crate::save_load_error::SaveLoadError;
 use crate::save_manager::SaveManager;
 
-/// The source save could not be read because another connection is writing to it or holding a
-/// lock on it, or because it is a WAL database: a read-only connection to a WAL source creates
-/// its `-shm`/`-wal` sidecars in the source folder, which another build owns. The copy is refused
-/// rather than written to the source or taken mid-write.
+/// The source save changed while it was copied (the stable build wrote to it), or has a
+/// write-ahead log beside it: a write not yet checkpointed into the file.
 const SOURCE_IN_USE_ERROR: &str = "be.error.saveCopy.sourceInUse";
 /// The file could not be copied into this build's folder (disk full, permissions).
 const COPY_FAILED_ERROR: &str = "be.error.saveCopy.copyFailed";
 /// The file is not an SQLite database, or is too short to have a header.
 const UNREADABLE_ERROR: &str = "be.error.saveCopy.unreadable";
+/// The format development builds wrote in early March 2026, before the save index (#1528): its
+/// own tables, and no migration of ours. No release wrote it, and nothing migrates it.
+const LEGACY_FORMAT_ERROR: &str = "be.error.saveCopy.legacyFormat";
+/// The save's tables are not those of the version it claims. Every such save found so far came
+/// from a development build of an unmerged branch that numbered its own migrations (#1528).
+const DEVELOPMENT_BUILD_ERROR: &str = "be.error.saveCopy.developmentBuild";
 
 /// Every SQLite 3 database starts with these 16 bytes.
 const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 /// `user_version` is the big-endian 32-bit integer at this offset of the 100-byte header.
 const USER_VERSION_OFFSET: usize = 60;
+/// The schema cookie, at this offset, changes whenever a table is created: zero for a file
+/// with no tables.
+const SCHEMA_COOKIE_OFFSET: usize = 40;
+/// The file change counter, at this offset, moves with every write SQLite commits to the file in
+/// rollback-journal mode, whatever the write does to its length or modification time.
+const CHANGE_COUNTER_OFFSET: usize = 24;
 const SQLITE_HEADER_LEN: usize = 100;
 
 /// One save in the source folder, described from the source's index (or its file name).
@@ -61,8 +79,9 @@ pub struct SaveCopyPlan {
     pub copyable: Vec<SaveCopyCandidate>,
     /// Written by a newer build. Left where they are.
     pub newer: Vec<SaveCopyCandidate>,
-    /// Not a save any build can read. Left where they are.
-    pub unreadable: Vec<SaveCopyCandidate>,
+    /// Not a save this build can read, each with the reason (a `be.error.*` key), so the player
+    /// is told why before choosing. Left where they are.
+    pub unreadable: Vec<SaveCopyFailure>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -83,6 +102,19 @@ impl SaveCopyFailure {
         .i18n_key();
         let key_of = |key: &str| key.split('?').next().map(str::to_owned);
         key_of(&self.error) == key_of(&newer)
+    }
+
+    /// Refused for a reason a later attempt cannot change: written by a newer build, not a save
+    /// this build can read, in the legacy development format, or from a development build. A
+    /// save mid-write, or a full disk, may copy next time.
+    pub fn is_permanent(&self) -> bool {
+        self.made_by_a_newer_version()
+            || [
+                UNREADABLE_ERROR,
+                LEGACY_FORMAT_ERROR,
+                DEVELOPMENT_BUILD_ERROR,
+            ]
+            .contains(&self.error.as_str())
     }
 }
 
@@ -107,15 +139,36 @@ pub fn plan_save_copy(source_saves_dir: &Path) -> SaveCopyPlan {
     let mut plan = SaveCopyPlan::default();
     for path in save_files_in(source_saves_dir) {
         let candidate = describe(&path, index.as_ref());
-        match schema_version_of(&path) {
-            Some(version) if (0..=MIGRATION_COUNT as i64).contains(&version) => {
-                plan.copyable.push(candidate);
-            }
-            Some(version) if version > MIGRATION_COUNT as i64 => plan.newer.push(candidate),
-            _ => plan.unreadable.push(candidate),
-        }
+        sort_into(&mut plan, candidate, header_of(&path));
     }
     plan
+}
+
+/// Put one save where the plan says it goes, by what its header read gave.
+fn sort_into(
+    plan: &mut SaveCopyPlan,
+    save: SaveCopyCandidate,
+    header: std::io::Result<Option<SqliteHeader>>,
+) {
+    let refuse = |save: SaveCopyCandidate, error: &str| SaveCopyFailure {
+        save,
+        error: error.to_string(),
+    };
+    match header {
+        Ok(Some(header)) if header.is_legacy_development_format() => {
+            plan.unreadable.push(refuse(save, LEGACY_FORMAT_ERROR));
+        }
+        Ok(Some(header)) if (0..=MIGRATION_COUNT as i64).contains(&header.user_version) => {
+            plan.copyable.push(save);
+        }
+        Ok(Some(header)) if header.user_version > MIGRATION_COUNT as i64 => {
+            plan.newer.push(save);
+        }
+        // Could not be read just now (access denied, say): a later attempt may read it, so it is
+        // not refused for good, and does not close the first-launch offer.
+        Err(_) => plan.unreadable.push(refuse(save, COPY_FAILED_ERROR)),
+        _ => plan.unreadable.push(refuse(save, UNREADABLE_ERROR)),
+    }
 }
 
 /// Copy every save this build can open from `source_saves_dir` into `manager`'s folder, and
@@ -124,14 +177,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source_saves_dir: &Path) -> Sa
     let plan = plan_save_copy(source_saves_dir);
     let mut report = SaveCopyReport {
         newer: plan.newer,
-        failed: plan
-            .unreadable
-            .into_iter()
-            .map(|save| SaveCopyFailure {
-                save,
-                error: UNREADABLE_ERROR.to_string(),
-            })
-            .collect(),
+        failed: plan.unreadable,
         ..SaveCopyReport::default()
     };
     if let Err(error) = manager.reread_index_before_adopting() {
@@ -174,8 +220,48 @@ fn copy_one(
         return adopt_published(manager, &destination, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
+    // A write-ahead log is refused whether its header says WAL or a `-wal` file is beside a
+    // rollback-mode file: opening either read-only can create `-shm` in the source folder.
+    if sidecar(&source, "-wal").exists() || is_wal(&source) {
+        return Err(SOURCE_IN_USE_ERROR.to_string());
+    }
+    let journal = sidecar(&source, "-journal");
+    // A journal that cannot be read may hold what a cut-short write replaced: refused, and the
+    // next attempt may read it.
+    let Ok(cut_short) = is_hot_journal(&journal) else {
+        return Err(COPY_FAILED_ERROR.to_string());
+    };
 
-    let staging = snapshot_into(&source, manager.saves_dir(), &save.db_filename)?;
+    let staging = if cut_short {
+        let before = fingerprint(&source);
+        let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
+            return Err(COPY_FAILED_ERROR.to_string());
+        };
+        // A write cut short (or under way) is in the file only in part; its journal holds what
+        // that part replaced. Both are copied, the save first: SQLite writes a page's original to
+        // the journal before it overwrites the page, so a journal copied after the save holds
+        // every page the copied save had overwritten.
+        if fs::copy(&journal, sidecar(&staging, "-journal")).is_err() {
+            discard_staging(&staging);
+            return Err(COPY_FAILED_ERROR.to_string());
+        }
+        // The stable build may be running. A write that began, ended or went on during the copy
+        // leaves pages from before and after it in the copy, which can still read as a save and
+        // only fail on load. Checked once, after the copy, for the save and its journal alike.
+        if !copied_cleanly(before, &source) {
+            discard_staging(&staging);
+            return Err(SOURCE_IN_USE_ERROR.to_string());
+        }
+        if roll_back_cut_short_write(&staging).is_err() {
+            discard_staging(&staging);
+            return Err(COPY_FAILED_ERROR.to_string());
+        }
+        staging
+    } else {
+        // A quiet (or live) source is read through SQLite's snapshot machinery, so a writer that
+        // spills and rolls back during the copy cannot leave an uncommitted page in it (#1536).
+        snapshot_into(&source, manager.saves_dir(), &save.db_filename)?
+    };
     match publish_without_replacing(&staging, &destination) {
         Ok(true) => {}
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
@@ -200,7 +286,14 @@ fn adopt_published(
     destination: &Path,
     published: Published,
 ) -> Result<CopyOutcome, String> {
-    let outcome = manager.adopt_save_file(destination);
+    // Before anything migrates it: a save whose tables contradict its version would be migrated
+    // into something half-built and then fail on a read with no useful reason (#1528).
+    let outcome = crate::game_database::check_save_before_migrating(destination)
+        .map_err(|error| match error {
+            SaveLoadError::IncompatibleLayout { .. } => DEVELOPMENT_BUILD_ERROR.to_string(),
+            other => other.i18n_key(),
+        })
+        .and_then(|()| manager.adopt_save_file(destination));
     // Already listed under another file (keep that one, so it is not listed twice), or refused.
     if !matches!(outcome, Ok(true)) && published == Published::Now {
         remove_leftover(destination);
@@ -212,41 +305,123 @@ fn adopt_published(
     }
 }
 
-/// TEST-ONLY: tells a writer's thread that the snapshot has met its lock, so a rollback can be
-/// released into the copy instead of racing a fixed sleep.
-#[cfg(test)]
-mod test_busy_hook {
-    use std::path::{Path, PathBuf};
-    use std::sync::mpsc::{Receiver, Sender, channel};
-    use std::sync::{Mutex, OnceLock};
-
-    type BusySlot = Option<(PathBuf, Sender<()>)>;
-
-    static BUSY: OnceLock<Mutex<BusySlot>> = OnceLock::new();
-
-    fn slot() -> &'static Mutex<BusySlot> {
-        BUSY.get_or_init(|| Mutex::new(None))
+/// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
+/// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique
+/// and the file is created exclusively, because nothing stops two nightly windows copying the
+/// same save at once: the save manager's lock is per process.
+fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
+    fs::create_dir_all(dir)?;
+    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    let mut target = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)?;
+    let copied = fs::File::open(source)
+        .and_then(|mut from| std::io::copy(&mut from, &mut target))
+        .and_then(|_| target.sync_all());
+    drop(target);
+    if let Err(error) = copied {
+        remove_leftover(&staging);
+        return Err(error);
     }
+    Ok(staging)
+}
 
-    /// Watch `path` for its first Busy result. Only one test may watch at a time.
-    pub(super) fn install(path: &Path) -> Receiver<()> {
-        let (sender, receiver) = channel();
-        *slot().lock().expect("the busy hook lock") = Some((path.to_path_buf(), sender));
-        receiver
+/// Put `staging` at `destination` unless something is already there, then drop the staging
+/// name. `Ok(false)` when the destination was taken, which another window's copy (since played
+/// and saved) can do after this copy checked it. `rename` would replace that file; a hard link
+/// is created atomically and never replaces one, on every file system the game's data folder
+/// lives on (ext4, btrfs, APFS, NTFS).
+fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    let linked = fs::hard_link(staging, destination);
+    remove_leftover(staging);
+    match linked {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
     }
+}
 
-    pub(super) fn clear() {
-        *slot().lock().expect("the busy hook lock") = None;
-    }
+/// A file's length and modification time, or `None` when it is not there.
+type FileStamp = Option<(u64, std::time::SystemTime)>;
 
-    pub(super) fn notify(path: &Path) {
-        let guard = slot().lock().expect("the busy hook lock");
-        if let Some((watched, sender)) = guard.as_ref()
-            && watched == path
-        {
-            let _ = sender.send(());
-        }
+fn stamp(path: &Path) -> FileStamp {
+    let metadata = fs::metadata(path).ok()?;
+    Some((metadata.len(), metadata.modified().ok()?))
+}
+
+/// The source save as it stood before a copy: the file, SQLite's change counter in it, its
+/// rollback journal, and whether a write-ahead log sat beside it. Length and modification time
+/// alone miss a write in place within one tick of the file system's clock; the counter does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Fingerprint {
+    save: FileStamp,
+    change_counter: Option<u32>,
+    journal: FileStamp,
+    has_wal: bool,
+}
+
+fn fingerprint(path: &Path) -> Fingerprint {
+    Fingerprint {
+        save: stamp(path),
+        change_counter: change_counter_of(path),
+        journal: stamp(&sidecar(path, "-journal")),
+        has_wal: sidecar(path, "-wal").exists(),
     }
+}
+
+/// SQLite's file change counter, read from the header bytes; `None` when they cannot be read.
+fn change_counter_of(path: &Path) -> Option<u32> {
+    let mut header = [0u8; CHANGE_COUNTER_OFFSET + 4];
+    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
+    let mut counter = [0u8; 4];
+    counter.copy_from_slice(&header[CHANGE_COUNTER_OFFSET..]);
+    Some(u32::from_be_bytes(counter))
+}
+
+/// Whether the source stayed still while it was copied: the save and its journal are what they
+/// were before, and no write-ahead log holds a write the file does not have yet.
+fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
+    before.save.is_some() && !before.has_wal && fingerprint(source) == before
+}
+
+/// The file SQLite keeps beside `db_path` under `suffix` (`-journal`, `-wal`).
+fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
+    let mut path = db_path.as_os_str().to_owned();
+    path.push(suffix);
+    PathBuf::from(path)
+}
+
+/// Whether SQLite would roll `journal` back: its first byte is not zero. One that is not there,
+/// is empty, or starts with a zero is not hot: a finished write in PERSIST mode zeroes the
+/// header, and in TRUNCATE mode empties the file. A journal that cannot be read is an error,
+/// never "not hot": the save copied without it could hold half a write.
+fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
+    let mut file = match fs::File::open(journal) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let mut first = [0u8; 1];
+    Ok(file.read(&mut first)? == 1 && first[0] != 0)
+}
+
+/// Roll back the write cut short in the staged copy, using the journal copied beside it, the way
+/// SQLite does when it next reads a database with a hot journal. Never run on a source file.
+fn roll_back_cut_short_write(staging: &Path) -> Result<(), rusqlite::Error> {
+    let conn = rusqlite::Connection::open(staging)?;
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+    drop(conn);
+    if sidecar(staging, "-journal").exists() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
+}
+
+/// Remove a staged copy and the journal staged beside it.
+fn discard_staging(staging: &Path) {
+    remove_leftover(staging);
+    remove_leftover(&sidecar(staging, "-journal"));
 }
 
 /// SQLite's file-format version is 2 in WAL mode (and 1 for a rollback journal). Read from the
@@ -316,7 +491,7 @@ impl BackupBudget {
 /// leave one of its uncommitted pages in the copy (#1536). A WAL-mode source is refused before it
 /// is opened, because a read-only connection would create its sidecars in the source folder.
 fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf, String> {
-    if is_wal(source) {
+    if is_wal(source) || sidecar(source, "-wal").exists() {
         return Err(SOURCE_IN_USE_ERROR.to_string());
     }
     fs::create_dir_all(dir).map_err(|_| COPY_FAILED_ERROR.to_string())?;
@@ -324,8 +499,8 @@ fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf
     let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| snapshot_error(&error))?;
     // A copy runs at first launch: wait only long enough for a writer that is finishing a page,
-    // not for a whole save.
-    from.busy_timeout(Duration::from_millis(100))
+    // not for a whole save. The loop below paces retries itself.
+    from.busy_timeout(Duration::ZERO)
         .map_err(|error| snapshot_error(&error))?;
 
     let result = (|| -> Result<bool, rusqlite::Error> {
@@ -360,13 +535,6 @@ fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf
     }
     drop(from);
 
-    let consistent = Connection::open(&staging).and_then(|copy| {
-        copy.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
-    });
-    if !matches!(&consistent, Ok(result) if result == "ok") {
-        remove_leftover(&staging);
-        return Err(COPY_FAILED_ERROR.to_string());
-    }
     match fs::OpenOptions::new()
         .write(true)
         .open(&staging)
@@ -400,18 +568,40 @@ fn snapshot_error(error: &rusqlite::Error) -> String {
     }
 }
 
-/// Put `staging` at `destination` unless something is already there, then drop the staging
-/// name. `Ok(false)` when the destination was taken, which another window's copy (since played
-/// and saved) can do after this copy checked it. `rename` would replace that file; a hard link
-/// is created atomically and never replaces one, on every file system the game's data folder
-/// lives on (ext4, btrfs, APFS, NTFS).
-fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
-    let linked = fs::hard_link(staging, destination);
-    remove_leftover(staging);
-    match linked {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(error),
+/// TEST-ONLY: tells a writer's thread that the snapshot has met its lock, so a rollback can be
+/// released into the copy instead of racing a fixed sleep.
+#[cfg(test)]
+mod test_busy_hook {
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::{Mutex, OnceLock};
+
+    type BusySlot = Option<(PathBuf, Sender<()>)>;
+
+    static BUSY: OnceLock<Mutex<BusySlot>> = OnceLock::new();
+
+    fn slot() -> &'static Mutex<BusySlot> {
+        BUSY.get_or_init(|| Mutex::new(None))
+    }
+
+    /// Watch `path` for its first Busy result. Only one test may watch at a time.
+    pub(super) fn install(path: &Path) -> Receiver<()> {
+        let (sender, receiver) = channel();
+        *slot().lock().expect("the busy hook lock") = Some((path.to_path_buf(), sender));
+        receiver
+    }
+
+    pub(super) fn clear() {
+        *slot().lock().expect("the busy hook lock") = None;
+    }
+
+    pub(super) fn notify(path: &Path) {
+        let guard = slot().lock().expect("the busy hook lock");
+        if let Some((watched, sender)) = guard.as_ref()
+            && watched == path
+        {
+            let _ = sender.send(());
+        }
     }
 }
 
@@ -476,18 +666,44 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
     }
 }
 
-/// The save's `user_version`, read from the file's header without opening it as a database.
-/// `None` when the file is not an SQLite database.
-fn schema_version_of(path: &Path) -> Option<i64> {
-    let mut header = [0u8; SQLITE_HEADER_LEN];
-    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
-    if &header[..SQLITE_MAGIC.len()] != SQLITE_MAGIC {
-        return None;
+/// What the planner reads of a save's SQLite header.
+struct SqliteHeader {
+    /// The number of migrations the save has had.
+    user_version: i64,
+    /// Zero for a file with no tables.
+    schema_cookie: u32,
+}
+
+impl SqliteHeader {
+    /// Tables, but no migration of ours: every save a release or this build writes has had at
+    /// least one, so this is the early development format (#1528).
+    fn is_legacy_development_format(&self) -> bool {
+        self.user_version == 0 && self.schema_cookie != 0
     }
-    let bytes: [u8; 4] = header[USER_VERSION_OFFSET..USER_VERSION_OFFSET + 4]
-        .try_into()
-        .ok()?;
-    Some(i64::from(i32::from_be_bytes(bytes)))
+}
+
+/// The save's header, read from the file without opening it as a database. `Ok(None)` when the
+/// file is not an SQLite database (or too short to have a header); an error when it could not be
+/// read at all.
+fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
+    let mut header = [0u8; SQLITE_HEADER_LEN];
+    match fs::File::open(path)?.read_exact(&mut header) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    if &header[..SQLITE_MAGIC.len()] != SQLITE_MAGIC {
+        return Ok(None);
+    }
+    let word_at = |offset: usize| -> [u8; 4] {
+        let mut word = [0u8; 4];
+        word.copy_from_slice(&header[offset..offset + 4]);
+        word
+    };
+    Ok(Some(SqliteHeader {
+        user_version: i64::from(i32::from_be_bytes(word_at(USER_VERSION_OFFSET))),
+        schema_cookie: u32::from_be_bytes(word_at(SCHEMA_COOKIE_OFFSET)),
+    }))
 }
 
 #[cfg(test)]
@@ -553,6 +769,13 @@ mod tests {
         all_migrations().to_version(&mut conn, migrations).unwrap();
     }
 
+    fn schema_version_of(path: &Path) -> Option<i64> {
+        header_of(path)
+            .ok()
+            .flatten()
+            .map(|header| header.user_version)
+    }
+
     /// A career written by an older build: the tables of `MIGRATION_COUNT - 1` migrations, a
     /// `user_version` that says so, and a whole career in it, so it reads back as `load_game`
     /// reads it once this build has migrated the copy.
@@ -562,6 +785,11 @@ mod tests {
     /// column for the columns both have. Whatever the next migration adds, the older file keeps
     /// the older layout, and this fixture does not need touching.
     fn older_save(path: &Path, save_id: &str, save_name: &str) {
+        older_save_at(path, save_id, save_name, MIGRATION_COUNT - 1);
+    }
+
+    /// A career written by a build at `migrations` migrations, the way [`older_save`] builds one.
+    fn older_save_at(path: &Path, save_id: &str, save_name: &str, migrations: usize) {
         let current = tempfile::tempdir().unwrap();
         let current_path = current.path().join("current.db");
         let db = crate::game_database::GameDatabase::open(&current_path).unwrap();
@@ -575,9 +803,7 @@ mod tests {
         drop(db);
 
         let mut conn = Connection::open(path).unwrap();
-        all_migrations()
-            .to_version(&mut conn, MIGRATION_COUNT - 1)
-            .unwrap();
+        all_migrations().to_version(&mut conn, migrations).unwrap();
         conn.execute(
             "ATTACH DATABASE ?1 AS current",
             [current_path.to_str().unwrap()],
@@ -611,6 +837,96 @@ mod tests {
         conn.execute("DETACH DATABASE current", []).unwrap();
     }
 
+    /// A career from a development build of an unmerged branch, as the maintainer's stable folder
+    /// held three (#1528): develop's layout at 42 migrations, plus the column that branch's own
+    /// 43rd migration added (`teams.slot_roles_json`), stamped 43. Develop's 43rd migration is a
+    /// different one, so the file's layout matches no version this build knows.
+    fn development_build_save(path: &Path, save_name: &str) {
+        older_save_at(path, "dev-build", save_name, 42);
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(
+            "ALTER TABLE teams ADD COLUMN slot_roles_json TEXT NOT NULL DEFAULT '[]';
+             PRAGMA user_version = 43;",
+        )
+        .unwrap();
+    }
+
+    /// A save in the format development builds wrote in early March 2026, before the save index
+    /// (#1528): tables kept by the `refinery` migrator, and a `user_version` it never set. No
+    /// release wrote it.
+    fn legacy_development_save(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE refinery_schema_history (
+                 version INTEGER PRIMARY KEY, name TEXT, applied_on TEXT, checksum TEXT);
+             INSERT INTO refinery_schema_history VALUES (1, 'initial_schema', '2026-03-04', '1');
+             CREATE TABLE game_metadata (id TEXT PRIMARY KEY, manager_name TEXT);
+             INSERT INTO game_metadata VALUES ('singleton', 'Joseph Morin');",
+        )
+        .unwrap();
+    }
+
+    /// Leave beside `db_path` the journal a finished write leaves in `journal_mode`: PERSIST
+    /// zeroes its header, TRUNCATE empties it. SQLite never rolls either back.
+    fn journal_of_a_finished_write(db_path: &Path, journal_mode: &str) -> PathBuf {
+        let conn = Connection::open(db_path).unwrap();
+        conn.pragma_update(None, "journal_mode", journal_mode)
+            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE finished_write (x); INSERT INTO finished_write VALUES (1);",
+        )
+        .unwrap();
+        drop(conn);
+        let mut journal = db_path.as_os_str().to_owned();
+        journal.push("-journal");
+        PathBuf::from(journal)
+    }
+
+    /// Leave `db_path` as a crash mid-write leaves it: pages of an unfinished transaction already
+    /// in the file (it zeroes every `ballast` row, more than the page cache holds, so SQLite has
+    /// to spill them), and beside it the hot journal holding what they replaced. Returns the
+    /// file's bytes from before the write.
+    fn write_cut_short(db_path: &Path) -> Vec<u8> {
+        let conn = Connection::open(db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE ballast (x BLOB);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+             INSERT INTO ballast SELECT randomblob(3000) FROM n;",
+        )
+        .unwrap();
+        drop(conn);
+        let before = fs::read(db_path).unwrap();
+
+        let mut journal = db_path.as_os_str().to_owned();
+        journal.push("-journal");
+        let journal = PathBuf::from(journal);
+        let crashed = tempfile::tempdir().unwrap();
+        let conn = Connection::open(db_path).unwrap();
+        conn.execute_batch(
+            "PRAGMA cache_size = 10;
+             BEGIN;
+             UPDATE ballast SET x = zeroblob(3000);
+             UPDATE managers SET first_name = 'Cut Short';",
+        )
+        .unwrap();
+        // The files as a crash at this moment would leave them.
+        fs::copy(db_path, crashed.path().join("db")).unwrap();
+        fs::copy(&journal, crashed.path().join("journal")).unwrap();
+        conn.execute_batch("ROLLBACK").unwrap();
+        drop(conn);
+        fs::copy(crashed.path().join("db"), db_path).unwrap();
+        fs::copy(crashed.path().join("journal"), &journal).unwrap();
+
+        // The fixture is only worth its name if the write reached the file and the journal is hot.
+        assert_ne!(
+            fs::read(db_path).unwrap(),
+            before,
+            "no page reached the file"
+        );
+        assert_ne!(fs::read(&journal).unwrap()[0], 0, "the journal is not hot");
+        before
+    }
+
     fn table_columns(conn: &Connection, schema: &str, table: &str) -> Vec<String> {
         conn.prepare(&format!("PRAGMA {schema}.table_info(\"{table}\")"))
             .unwrap()
@@ -626,6 +942,14 @@ mod tests {
 
     fn filenames(saves: &[SaveCopyCandidate]) -> Vec<&str> {
         saves.iter().map(|save| save.db_filename.as_str()).collect()
+    }
+
+    /// Each save left behind, by file name, with the reason given for it.
+    fn refusals(failures: &[SaveCopyFailure]) -> Vec<(&str, &str)> {
+        failures
+            .iter()
+            .map(|failure| (failure.save.db_filename.as_str(), failure.error.as_str()))
+            .collect()
     }
 
     /// Every file in a folder with its bytes and modification time, plus the folder's own mtime.
@@ -663,7 +987,7 @@ mod tests {
 
     /// Given a `.db` file that is not an SQLite database, and one cut short inside the header,
     /// when the copy is planned,
-    /// then both are listed as unreadable and neither as copyable.
+    /// then both are listed as unreadable, each with that reason, and neither as copyable.
     #[test]
     fn plan_lists_files_that_are_not_sqlite_as_unreadable() {
         let source = tempfile::tempdir().unwrap();
@@ -673,7 +997,13 @@ mod tests {
         let plan = plan_save_copy(source.path());
 
         assert!(plan.copyable.is_empty());
-        assert_eq!(filenames(&plan.unreadable), vec!["notes.db", "short.db"]);
+        assert_eq!(
+            refusals(&plan.unreadable),
+            vec![
+                ("notes.db", UNREADABLE_ERROR),
+                ("short.db", UNREADABLE_ERROR)
+            ]
+        );
     }
 
     /// Given a stable folder with an index, and a save file the index does not list,
@@ -1201,11 +1531,15 @@ mod tests {
             report.failed
         );
         assert_eq!(
-            schema_version_of(&stable.path().join("older.db")),
+            header_of(&stable.path().join("older.db"))
+                .unwrap()
+                .map(|header| header.user_version),
             Some(MIGRATION_COUNT as i64 - 1)
         );
         assert_eq!(
-            schema_version_of(&nightly.path().join("older.db")),
+            header_of(&nightly.path().join("older.db"))
+                .unwrap()
+                .map(|header| header.user_version),
             Some(MIGRATION_COUNT as i64)
         );
         let listed: Vec<String> = SaveManager::init(nightly.path())
@@ -1263,30 +1597,22 @@ mod tests {
         );
     }
 
-    /// Given two snapshots of the same save starting at once (two nightly windows),
-    /// when both take it,
-    /// then each writes a copy of its own, so neither can corrupt the other's.
+    /// Given two copies of the same save running at once (two nightly windows),
+    /// when both stage it,
+    /// then each writes a staging file of its own, so neither can corrupt the other's.
     #[test]
-    fn two_snapshots_of_one_save_stage_to_different_files() {
+    fn two_copies_of_one_save_stage_to_different_files() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
         let files = stable_saves(stable.path(), &["Twice"]);
         let source = stable.path().join(&files[0]);
 
-        let first = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
-        let second = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
+        let first = stage_copy(&source, nightly.path(), &files[0]).unwrap();
+        let second = stage_copy(&source, nightly.path(), &files[0]).unwrap();
 
         assert_ne!(first, second);
-        assert_eq!(schema_version_of(&first), schema_version_of(&source));
-        assert_eq!(schema_version_of(&second), schema_version_of(&source));
-        // Both are readable databases, not a byte copy that only might be.
-        for staged in [&first, &second] {
-            let copy = Connection::open(staged).unwrap();
-            let check: String = copy
-                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-                .unwrap();
-            assert_eq!(check, "ok");
-        }
+        assert_eq!(fs::read(&first).unwrap(), fs::read(&source).unwrap());
+        assert_eq!(fs::read(&second).unwrap(), fs::read(&source).unwrap());
     }
 
     /// Given a save that another copy (a second nightly window) put in place after this copy
@@ -1344,10 +1670,412 @@ mod tests {
         assert!(manager.load_saves().unwrap().is_empty());
     }
 
-    /// Given a stable save in WAL mode and a closed writer, so its sidecars are gone
-    /// When the saves are copied
-    /// Then it is refused, and the copy creates no `-wal`/`-shm` beside it: the source folder is
-    ///      another build's and is never written.
+    /// Given a stable save with a write-ahead log beside it (a write not yet checkpointed),
+    /// when the saves are copied,
+    /// then it is reported as mid-write and not copied, as with a rollback journal.
+    #[test]
+    fn copy_leaves_a_save_with_a_write_ahead_log() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Logged"]);
+        fs::write(stable.path().join(format!("{}-wal", files[0])), b"").unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(report.failed[0].error, SOURCE_IN_USE_ERROR);
+        assert!(!nightly.path().join(&files[0]).exists());
+    }
+
+    /// Given a save the nightly already lists under another file name,
+    /// when the stable saves are copied,
+    /// then it is reported as already present, not copied, and no second file of it is left in
+    /// the nightly's folder for a later index rebuild to list twice.
+    #[test]
+    fn copy_skips_a_save_already_listed_under_another_file_name() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Renamed"]);
+        fs::copy(
+            stable.path().join(&files[0]),
+            nightly.path().join("renamed.db"),
+        )
+        .unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty(), "{:?}", report.copied);
+        assert_eq!(names(&report.already_present), vec!["Renamed"]);
+        assert!(!nightly.path().join(&files[0]).exists());
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+    }
+
+    /// Given a source save copied while nothing touched it,
+    /// when the copy is checked against the source,
+    /// then it counts as a clean copy.
+    #[test]
+    fn a_source_left_alone_is_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let before = fingerprint(&path);
+
+        assert!(copied_cleanly(before, &path));
+    }
+
+    /// Given the stable build writing to a save while it is copied (its length changes),
+    /// when the copy is checked against the source,
+    /// then it is not a clean copy, so it is not kept.
+    #[test]
+    fn a_source_written_during_the_copy_is_not_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let before = fingerprint(&path);
+
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE written_meanwhile (x); INSERT INTO written_meanwhile VALUES (1);",
+        )
+        .unwrap();
+        drop(conn);
+
+        assert!(!copied_cleanly(before, &path));
+    }
+
+    /// Given the stable build starting a write while a save is copied (its journal appears),
+    /// when the copy is checked against the source,
+    /// then it is not a clean copy.
+    #[test]
+    fn a_source_whose_write_began_during_the_copy_is_not_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let before = fingerprint(&path);
+
+        fs::write(source.path().join("career.db-journal"), b"").unwrap();
+
+        assert!(!copied_cleanly(before, &path));
+    }
+
+    /// Given a stable folder with a good save, a database that holds no career, a save with a
+    /// write-ahead log beside it (a write in progress), and a file that is not a database,
+    /// when the saves are copied,
+    /// then the good save is copied and each of the others is reported with its own reason,
+    /// and none of them is left half-copied in the nightly's folder.
+    #[test]
+    fn copy_reports_each_failure_and_carries_on() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        // The failing files are named to sort before the good save's `<uuid>.db` ('-' sorts
+        // before every hex digit), so a copy that stopped at the first failure would never
+        // reach the good one.
+        let good = stable_saves(stable.path(), &["Good", "Mid Write"]);
+        fs::rename(
+            stable.path().join(&good[1]),
+            stable.path().join("00-mid-write.db"),
+        )
+        .unwrap();
+        fs::write(stable.path().join("00-mid-write.db-wal"), b"").unwrap();
+        database_at_version(&stable.path().join("00-empty.db"), MIGRATION_COUNT);
+        fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
+        let reasons: BTreeMap<&str, &str> = report
+            .failed
+            .iter()
+            .map(|failure| (failure.save.db_filename.as_str(), failure.error.as_str()))
+            .collect();
+        assert_eq!(
+            reasons,
+            BTreeMap::from([
+                ("00-empty.db", "be.error.gamePersistence.gameMetaMissing"),
+                ("00-junk.db", UNREADABLE_ERROR),
+                ("00-mid-write.db", SOURCE_IN_USE_ERROR),
+            ])
+        );
+        let left_in_nightly: Vec<String> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("00-"))
+            .collect();
+        assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
+    }
+
+    /// Given a save in the format development builds wrote in early March 2026 (#1528),
+    /// when the copy is planned,
+    /// then it is left behind with that reason, not offered as a save this build can migrate.
+    #[test]
+    fn plan_refuses_a_legacy_development_save_with_its_reason() {
+        let stable = tempfile::tempdir().unwrap();
+        legacy_development_save(&stable.path().join("save_85fed1d4.db"));
+
+        let plan = plan_save_copy(stable.path());
+
+        assert!(plan.copyable.is_empty());
+        assert_eq!(
+            refusals(&plan.unreadable),
+            vec![("save_85fed1d4.db", "be.error.saveCopy.legacyFormat")]
+        );
+    }
+
+    /// Given that legacy save beside a good career,
+    /// when the saves are copied,
+    /// then the career comes over, the legacy save is reported with its reason, and the stable
+    /// folder is unchanged.
+    #[test]
+    fn copy_leaves_a_legacy_development_save_with_its_reason() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let good = stable_saves(stable.path(), &["Good"]);
+        legacy_development_save(&stable.path().join("save_85fed1d4.db"));
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
+        assert_eq!(
+            refusals(&report.failed),
+            vec![("save_85fed1d4.db", "be.error.saveCopy.legacyFormat")]
+        );
+        assert!(!nightly.path().join("save_85fed1d4.db").exists());
+        assert_eq!(snapshot(stable.path()), before);
+    }
+
+    /// Given a career from a development build whose migrations were numbered differently from
+    /// this build's (develop's layout at 42 plus a branch's own column, stamped 43; #1528),
+    /// when the saves are copied,
+    /// then it is refused as made by a development build, before anything migrates it, and
+    /// nothing of it is kept or listed in the nightly.
+    #[test]
+    fn copy_refuses_a_save_from_a_development_build_as_such() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        development_build_save(&stable.path().join("dev-build.db"), "Branch Career");
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty());
+        assert_eq!(
+            refusals(&report.failed),
+            vec![("dev-build.db", "be.error.saveCopy.developmentBuild")]
+        );
+        assert!(!nightly.path().join("dev-build.db").exists());
+        assert!(manager.load_saves().unwrap().is_empty());
+        assert_eq!(snapshot(stable.path()), before);
+    }
+
+    /// Given a stable save with the journal a finished write leaves in PERSIST mode beside it
+    /// (its header zeroed, as on the maintainer's machine since 10 Mar 2026; #1528),
+    /// when the saves are copied,
+    /// then it is copied: no write is in progress, and SQLite would never roll that journal back.
+    #[test]
+    fn a_journal_left_by_a_finished_write_does_not_stop_the_copy() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Finished Write"]);
+        let journal = journal_of_a_finished_write(&stable.path().join(&files[0]), "PERSIST");
+        let leftover = fs::read(&journal).unwrap();
+        assert!(
+            !leftover.is_empty() && leftover[0] == 0,
+            "not a zeroed journal"
+        );
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Finished Write"],
+            "{:?}",
+            report.failed
+        );
+        assert_eq!(manager.load_saves().unwrap().len(), 1);
+    }
+
+    /// Given a stable save with the empty journal a finished write leaves in TRUNCATE mode,
+    /// when the saves are copied,
+    /// then it is copied.
+    #[test]
+    fn an_emptied_journal_does_not_stop_the_copy() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Emptied Journal"]);
+        let journal = journal_of_a_finished_write(&stable.path().join(&files[0]), "TRUNCATE");
+        assert_eq!(
+            fs::metadata(&journal).unwrap().len(),
+            0,
+            "not an emptied journal"
+        );
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Emptied Journal"],
+            "{:?}",
+            report.failed
+        );
+    }
+
+    /// Given a stable save whose write was cut short (part of it in the file, a hot journal
+    /// beside it),
+    /// when the saves are copied,
+    /// then the copy holds the career as it was before that write, as SQLite itself would roll
+    /// it back, and no journal is left in the nightly's folder.
+    #[test]
+    fn a_save_cut_short_mid_write_is_copied_as_it_was_before_the_write() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Cut Short"]);
+        write_cut_short(&stable.path().join(&files[0]));
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(
+            names(&report.copied),
+            vec!["Cut Short"],
+            "{:?}",
+            report.failed
+        );
+        let copy = Connection::open(nightly.path().join(&files[0])).unwrap();
+        let zeroed: i64 = copy
+            .query_row(
+                "SELECT count(*) FROM ballast WHERE x = zeroblob(3000)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(zeroed, 0, "the unfinished write survived in the copy");
+        drop(copy);
+        let id = manager.load_saves().unwrap()[0].id.clone();
+        assert_eq!(manager.load_game(&id).unwrap().manager.first_name, "Ada");
+        let journals: Vec<String> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with("-journal"))
+            .collect();
+        assert!(journals.is_empty(), "{journals:?}");
+    }
+
+    /// Given that save cut short mid-write,
+    /// when the saves are copied,
+    /// then the stable folder is exactly as it was: its journal is rolled back on the copy only,
+    /// and is still there for the stable build to recover from.
+    #[test]
+    fn a_save_cut_short_mid_write_is_rolled_back_on_the_copy_only() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Cut Short"]);
+        write_cut_short(&stable.path().join(&files[0]));
+        let before = snapshot(stable.path());
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        copy_saves_into(&mut manager, stable.path());
+
+        assert_eq!(snapshot(stable.path()), before);
+    }
+
+    /// Given a stable save cut short mid-write whose journal cannot be read (a directory stands
+    /// where the journal should be, which no user, root included, can read as a file),
+    /// when the saves are copied,
+    /// then nothing is published: without the journal the copy could hold half a write. It is
+    /// refused with an error a later attempt may not meet, and the offer is not closed for it.
+    #[test]
+    fn a_save_whose_journal_cannot_be_read_is_not_copied() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Unreadable Journal"]);
+        let save = stable.path().join(&files[0]);
+        write_cut_short(&save);
+        let journal = sidecar(&save, "-journal");
+        fs::remove_file(&journal).unwrap();
+        fs::create_dir(&journal).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, stable.path());
+
+        assert!(report.copied.is_empty(), "{:?}", report.copied);
+        assert_eq!(
+            refusals(&report.failed),
+            vec![(files[0].as_str(), COPY_FAILED_ERROR)]
+        );
+        assert!(!report.failed[0].is_permanent());
+        let left_in_nightly: Vec<String> = fs::read_dir(nightly.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(files[0].as_str()))
+            .collect();
+        assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
+    }
+
+    /// Given a stable save whose header could not be read just then (permission denied while
+    /// the player answered, say),
+    /// when the copy is planned,
+    /// then it is left behind for now with an error a later attempt may not meet, not as
+    /// unreadable for good: that would close the first-launch offer for a career that never came.
+    #[test]
+    fn a_save_that_cannot_be_read_just_now_stays_retryable() {
+        let mut plan = SaveCopyPlan::default();
+        let save = describe(Path::new("career.db"), None);
+
+        sort_into(
+            &mut plan,
+            save,
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        );
+
+        assert_eq!(
+            refusals(&plan.unreadable),
+            vec![("career.db", COPY_FAILED_ERROR)]
+        );
+        assert!(!plan.unreadable[0].is_permanent());
+    }
+
+    /// Given the stable build writing to a save while it is copied, in place, so that the file
+    /// keeps its length, and its modification time ends where it was (a coarse clock, or two
+    /// writes within one tick),
+    /// when the copy is checked against the source,
+    /// then it is not a clean copy: SQLite's change counter moved.
+    #[test]
+    fn a_write_that_keeps_the_length_and_time_is_not_a_clean_copy() {
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("career.db");
+        database_at_version(&path, MIGRATION_COUNT);
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE written (x INTEGER); INSERT INTO written VALUES (1);")
+            .unwrap();
+        let modified = fs::metadata(&path).unwrap().modified().unwrap();
+        let before = fingerprint(&path);
+
+        conn.execute("UPDATE written SET x = 2", []).unwrap();
+        drop(conn);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(
+            stamp(&path),
+            before.save,
+            "the write changed the length or time"
+        );
+
+        assert!(!copied_cleanly(before, &path));
+    }
+
     #[test]
     fn a_wal_source_is_refused_without_creating_sidecars() {
         let stable = tempfile::tempdir().unwrap();
@@ -1382,34 +2110,29 @@ mod tests {
         assert!(!nightly.path().join(&files[0]).exists());
     }
 
-    /// Given a save the nightly already lists under another file name,
-    /// when the stable saves are copied,
-    /// then it is reported as already present, not copied, and no second file of it is left in
-    /// the nightly's folder for a later index rebuild to list twice.
     #[test]
-    fn copy_skips_a_save_already_listed_under_another_file_name() {
+    fn two_snapshots_of_one_save_stage_to_different_files() {
         let stable = tempfile::tempdir().unwrap();
         let nightly = tempfile::tempdir().unwrap();
-        let files = stable_saves(stable.path(), &["Renamed"]);
-        fs::copy(
-            stable.path().join(&files[0]),
-            nightly.path().join("renamed.db"),
-        )
-        .unwrap();
-        let mut manager = SaveManager::init(nightly.path()).unwrap();
-        assert_eq!(manager.load_saves().unwrap().len(), 1);
+        let files = stable_saves(stable.path(), &["Twice"]);
+        let source = stable.path().join(&files[0]);
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let first = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
+        let second = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
 
-        assert!(report.copied.is_empty(), "{:?}", report.copied);
-        assert_eq!(names(&report.already_present), vec!["Renamed"]);
-        assert!(!nightly.path().join(&files[0]).exists());
-        assert_eq!(manager.load_saves().unwrap().len(), 1);
+        assert_ne!(first, second);
+        assert_eq!(schema_version_of(&first), schema_version_of(&source));
+        assert_eq!(schema_version_of(&second), schema_version_of(&source));
+        // Both are readable databases, not a byte copy that only might be.
+        for staged in [&first, &second] {
+            let copy = Connection::open(staged).unwrap();
+            let check: String = copy
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(check, "ok");
+        }
     }
 
-    /// Given a source save nobody is using
-    /// When it is snapshotted
-    /// Then the copy is a consistent database at the same schema version.
     #[test]
     fn a_snapshot_of_a_quiet_save_is_consistent() {
         let source = tempfile::tempdir().unwrap();
@@ -1427,11 +2150,6 @@ mod tests {
         assert_eq!(check, "ok");
     }
 
-    /// Given the stable build writing to a save while it is snapshotted, with rows spilled out of
-    ///       its cache and the transaction then rolled back
-    /// When the snapshot is read
-    /// Then it holds only the committed state: the uncommitted table is absent, and the copy passes
-    ///      its integrity check.
     #[test]
     fn a_snapshot_during_a_writer_that_rolls_back_has_no_uncommitted_rows() {
         let source = tempfile::tempdir().unwrap();
@@ -1485,9 +2203,6 @@ mod tests {
         );
     }
 
-    /// Given the stable build holding an exclusive lock on a save (a write in progress)
-    /// When it is snapshotted
-    /// Then the copy is refused as a source in use rather than taken mid-write.
     #[test]
     fn a_snapshot_of_a_locked_save_is_refused() {
         let source = tempfile::tempdir().unwrap();
@@ -1507,9 +2222,6 @@ mod tests {
         writer.execute_batch("ROLLBACK").unwrap();
     }
 
-    /// Given a backup that keeps making progress (`More`)
-    /// When it runs past the work budget
-    /// Then it stops, so a source that keeps committing cannot restart it forever.
     #[test]
     fn the_backup_stops_after_the_work_budget_of_more_results() {
         use rusqlite::backup::StepResult;
@@ -1529,9 +2241,6 @@ mod tests {
         );
     }
 
-    /// Given a long successful pass and then contention
-    /// When the source is busy for less than the lock wait, and again after progress
-    /// Then only the continuous busy stretch counts, and it stops at the lock wait.
     #[test]
     fn the_lock_budget_counts_only_continuous_contention() {
         use rusqlite::backup::StepResult;
@@ -1572,54 +2281,5 @@ mod tests {
             ),
             BackupVerdict::Stop
         );
-    }
-
-    /// Given a stable folder with a good save, a database that holds no career, a save a writer
-    /// holds exclusively, and a file that is not a database,
-    /// when the saves are copied,
-    /// then the good save is copied and each of the others is reported with its own reason,
-    /// and none of them is left half-copied in the nightly's folder.
-    #[test]
-    fn copy_reports_each_failure_and_carries_on() {
-        let stable = tempfile::tempdir().unwrap();
-        let nightly = tempfile::tempdir().unwrap();
-        // The failing files are named to sort before the good save's `<uuid>.db` ('-' sorts
-        // before every hex digit), so a copy that stopped at the first failure would never
-        // reach the good one.
-        let good = stable_saves(stable.path(), &["Good", "Mid Write"]);
-        fs::rename(
-            stable.path().join(&good[1]),
-            stable.path().join("00-mid-write.db"),
-        )
-        .unwrap();
-        database_at_version(&stable.path().join("00-empty.db"), MIGRATION_COUNT);
-        fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
-        let writer = Connection::open(stable.path().join("00-mid-write.db")).unwrap();
-        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
-        let mut manager = SaveManager::init(nightly.path()).unwrap();
-
-        let report = copy_saves_into(&mut manager, stable.path());
-
-        writer.execute_batch("ROLLBACK").unwrap();
-        assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
-        let reasons: BTreeMap<&str, &str> = report
-            .failed
-            .iter()
-            .map(|failure| (failure.save.db_filename.as_str(), failure.error.as_str()))
-            .collect();
-        assert_eq!(
-            reasons,
-            BTreeMap::from([
-                ("00-empty.db", "be.error.gamePersistence.gameMetaMissing"),
-                ("00-junk.db", UNREADABLE_ERROR),
-                ("00-mid-write.db", SOURCE_IN_USE_ERROR),
-            ])
-        );
-        let left_in_nightly: Vec<String> = fs::read_dir(nightly.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name.starts_with("00-"))
-            .collect();
-        assert!(left_in_nightly.is_empty(), "{left_in_nightly:?}");
     }
 }
