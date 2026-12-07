@@ -330,8 +330,9 @@ fn holds_the_private_key(part: &Value) -> bool {
 
 /// Given the ways a workflow can write a secret into a step
 /// When each is checked for the private key
-/// Then the dot form (any spacing or case), the bracket form, `format()`, every secret at once and
-///      the password are all caught, and only asking whether the key is set is not.
+/// Then the dot form (any spacing or case), the bracket form, `format()`, a fallback, any
+///      comparison but the plan's, every secret at once and the password are all caught, and only
+///      the plan's exact question, whether the key is set, is not.
 #[test]
 fn every_way_of_naming_the_private_key_is_caught() {
     let part = |yaml: &str| -> Value { serde_yaml::from_str(yaml).expect("a fixture parses") };
@@ -342,14 +343,46 @@ fn every_way_of_naming_the_private_key_is_caught() {
         "KEY: ${{ secrets['TAURI_SIGNING_PRIVATE_KEY'] }}",
         "KEY: ${{ secrets[\"TAURI_SIGNING_PRIVATE_KEY\"] }}",
         "KEY: ${{ format('{0}', secrets.TAURI_SIGNING_PRIVATE_KEY) }}",
+        "KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}",
+        "STARTS: ${{ startsWith(secrets.TAURI_SIGNING_PRIVATE_KEY, 'dW50') }}",
+        "GUESS: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == 'dW50cnVzdGVk' }}",
         "ALL: ${{ toJSON(secrets) }}",
+        "ALL: ${{ join(secrets.*, ',') }}",
         "PASS: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}",
+        "run: echo \"$TAURI_SIGNING_PRIVATE_KEY\"",
     ] {
         assert!(holds_the_private_key(&part(holds)), "missed: {holds}");
     }
     assert!(!holds_the_private_key(&part(
         "HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}"
     )));
+}
+
+/// Given a job that calls a reusable workflow with `secrets: inherit`, and one that names the key
+///      in its own `secrets`
+/// When the workflow is searched for holders of the private key
+/// Then both jobs are named: either hands the key to a workflow this test never reads.
+#[test]
+fn a_job_passing_secrets_on_holds_the_private_key() {
+    let workflow: Value = serde_yaml::from_str(
+        "jobs:
+           verify:
+             uses: ./.github/workflows/build-check.yml
+             secrets: inherit
+           check:
+             uses: ./.github/workflows/build-check.yml
+             secrets:
+               key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+           build:
+             steps:
+               - run: echo building",
+    )
+    .expect("a fixture parses");
+
+    assert_eq!(
+        steps_holding_the_private_key(&workflow),
+        ["verify/secrets", "check/secrets"]
+    );
 }
 
 /// Every place in the workflow that hands over the private signing key or its password: a step as
