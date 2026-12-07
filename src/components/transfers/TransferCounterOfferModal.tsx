@@ -11,11 +11,7 @@ import { naturalPositionOf } from "../../lib/positions";
 import TransferNegotiationHistory from "./TransferNegotiationHistory";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { parseTransferFeeInput } from "./TransfersTab.helpers";
-import {
-  displayCurrencySymbol,
-  displayMoneyToBase,
-  formatDisplayMoney,
-} from "../../lib/valueFormatting";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { Dialog } from "../ui";
 
@@ -30,6 +26,8 @@ interface TransferCounterOfferModalProps {
   counterTarget: TransferCounterTarget;
   teams: TeamData[];
   counterAmount: string;
+  /** The stored fee the amount stands for, from the flow that owns the prefill. */
+  counterFee: number | null;
   onCounterAmountChange: (value: string) => void;
   counterFeedback: NegotiationFeedbackPanelData | null;
   activeCounterOffer: TransferOfferData | null;
@@ -47,6 +45,7 @@ export default function TransferCounterOfferModal({
   counterTarget,
   teams,
   counterAmount,
+  counterFee,
   onCounterAmountChange,
   counterFeedback,
   activeCounterOffer,
@@ -60,9 +59,9 @@ export default function TransferCounterOfferModal({
   onClose,
 }: TransferCounterOfferModalProps) {
   const { t } = useTranslation();
-  // The field holds the chosen currency; the offer it is compared with is stored in euros.
+  // The field holds the chosen currency; the offer it is compared with is stored in euros, and the
+  // flow resolved the typed figure (an untouched prefill keeps its own stored amount).
   const parsedCounterAmount = parseTransferFeeInput(counterAmount);
-  const counterFee = parsedCounterAmount === null ? null : displayMoneyToBase(parsedCounterAmount);
   // The backend refuses a counter that is not above the club's current offer, and it stays the
   // authority; the dialog says so before the manager presses Submit (the default amount, with no
   // suggested counter, is the offer). Only for talks that are still going: an accepted counter

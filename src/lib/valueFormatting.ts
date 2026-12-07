@@ -110,6 +110,40 @@ export function formatDisplayMoney(displayAmount: number): string {
   return formatInDisplayCurrency(displayAmount, { maximumFractionDigits: 0 });
 }
 
+/**
+ * A money input's prefilled text and the stored amount it came from. Rounding a stored amount into
+ * the display currency and back can land one unit away, so an input the manager has not touched
+ * sends the stored amount itself rather than the round trip.
+ */
+export interface PrefilledMoney {
+  text: string;
+  baseAmount: number;
+}
+
+/** The text a money input opens with, and the stored amount that text stands for. */
+export function prefillMoney(
+  baseAmount: number,
+  format: (displayAmount: number) => string,
+): PrefilledMoney {
+  return { text: format(baseMoneyToDisplay(baseAmount)), baseAmount };
+}
+
+/** The stored amount an input stands for: the prefill's own when the text is untouched. */
+export function baseAmountForInput(
+  text: string,
+  prefilled: PrefilledMoney | null,
+  parse: (text: string) => number | null,
+): number | null {
+  const typed = parse(text);
+  if (typed === null) {
+    return null;
+  }
+  if (prefilled !== null && prefilled.text === text) {
+    return prefilled.baseAmount;
+  }
+  return displayMoneyToBase(typed);
+}
+
 /** The symbol the chosen currency is written with in the player's language, for an input label. */
 export function displayCurrencySymbol(): string {
   const { currency, language } = getFormattingSettings();
@@ -121,6 +155,20 @@ export function displayCurrencySymbol(): string {
     .formatToParts(0)
     .find((candidate) => candidate.type === "currency");
   return part?.value ?? currency.code;
+}
+
+/** A display amount as a whole-number money input value. */
+export function formatWholeMoneyInput(displayAmount: number): string {
+  return String(Math.round(displayAmount));
+}
+
+/** A whole-number money input's text as a display amount, or null when it is no amount. */
+export function parseWholeMoneyInput(text: string): number | null {
+  if (text.trim() === "") {
+    return null;
+  }
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
 }
 
 function presentMoney(

@@ -1,0 +1,181 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { JSX } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { GameStateData, LoanOfferData, PlayerData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
+import { counterLoanOffer } from "../../services/transfersService";
+import { createPlayer, createSeasonContext, createTeam } from "../../test-utils/factories";
+import { useLoanCounterFlow } from "./useLoanCounterFlow";
+
+vi.mock("../../services/transfersService", () => ({
+  counterLoanOffer: vi.fn(),
+}));
+
+const mockedCounterLoanOffer = vi.mocked(counterLoanOffer);
+
+const CURRENCIES = {
+  EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+  GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+} as const;
+
+function speak(currency: "EUR" | "GBP"): void {
+  useSettingsStore.setState((state) => ({
+    settings: { ...state.settings, currency },
+    currency: CURRENCIES[currency],
+    supportedCurrencies: CURRENCIES,
+  }));
+}
+
+afterEach(() => speak("EUR"));
+
+const OFFER: LoanOfferData = {
+  id: "loan-offer-1",
+  from_team_id: "team-2",
+  parent_team_id: "team-2",
+  start_date: "2026-08-01",
+  end_date: "2027-01-01",
+  wage_contribution_pct: 60,
+  buy_option_fee: 1_290_000,
+  status: "Pending",
+  date: "2026-08-01",
+};
+
+function gameWith(player: PlayerData): GameStateData {
+  return {
+    season_context: createSeasonContext(),
+    clock: { current_date: "2026-08-01T12:00:00Z", start_date: "2026-07-01T12:00:00Z" },
+    manager: {
+      display_name: "Jane Doe",
+      id: "manager-1",
+      first_name: "Jane",
+      last_name: "Doe",
+      date_of_birth: "1980-01-01",
+      nationality: "England",
+      reputation: 50,
+      satisfaction: 50,
+      fan_approval: 50,
+      team_id: "team-1",
+      career_stats: {
+        matches_managed: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        trophies: 0,
+        best_finish: null,
+      },
+      career_history: [],
+    },
+    teams: [createTeam({ id: "team-1" }), createTeam({ id: "team-2" })],
+    players: [player],
+    staff: [],
+    messages: [],
+    news: [],
+    league: { id: "league-1", name: "Premier Division", season: 1, fixtures: [], standings: [] },
+    scouting_assignments: [],
+    board_objectives: [],
+  };
+}
+
+function Harness({ player }: { player: PlayerData }): JSX.Element {
+  const flow = useLoanCounterFlow({
+    loanRegistrationDate: "2026-08-01",
+    onGameUpdate: undefined,
+    transferWindowBlocksRegistration: false,
+  });
+
+  return (
+    <div>
+      <button type="button" onClick={() => flow.openLoanCounterOffer(player, OFFER)}>
+        Open
+      </button>
+      <input
+        aria-label="Buy option fee"
+        value={flow.loanCounterBuyOptionFee}
+        onChange={(event) => flow.setLoanCounterBuyOptionFee(event.target.value)}
+      />
+      <button type="button" onClick={() => void flow.handleCounterLoanOffer()}>
+        Submit
+      </button>
+    </div>
+  );
+}
+
+describe("useLoanCounterFlow buy option fee", () => {
+  beforeEach(() => {
+    mockedCounterLoanOffer.mockReset();
+  });
+
+  /**
+   * Given a manager who chose pounds and a club's loan offer with a €1,290,000 buy option
+   * When the counter dialog opens and is submitted untouched
+   * Then the option reads £1,109,400, and the counter sends the club's own €1,290,000 rather than
+   *      a round trip of the display figure.
+   */
+  it("opens at the offer in pounds and sends the stored euros", async () => {
+    speak("GBP");
+    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const game = gameWith(player);
+    mockedCounterLoanOffer.mockResolvedValue({
+      decision: "accepted",
+      offer_id: OFFER.id,
+      suggested_wage_contribution_pct: null,
+      suggested_end_date: null,
+      suggested_buy_option_fee: null,
+      is_terminal: true,
+      game,
+    });
+
+    render(<Harness player={player} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.getByLabelText("Buy option fee")).toHaveValue("1109400");
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedCounterLoanOffer).toHaveBeenCalledWith(
+        player.id,
+        OFFER.id,
+        expect.any(String),
+        expect.any(Number),
+        1_290_000,
+      );
+    });
+  });
+
+  /**
+   * Given a manager who chose pounds and types £1,000,000 as the buy option
+   * When the counter is submitted
+   * Then the backend is asked for the euros that buys (€1,162,791).
+   */
+  it("sends the euros a typed pound figure buys", async () => {
+    speak("GBP");
+    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const game = gameWith(player);
+    mockedCounterLoanOffer.mockResolvedValue({
+      decision: "accepted",
+      offer_id: OFFER.id,
+      suggested_wage_contribution_pct: null,
+      suggested_end_date: null,
+      suggested_buy_option_fee: null,
+      is_terminal: true,
+      game,
+    });
+
+    render(<Harness player={player} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Buy option fee"), { target: { value: "1000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedCounterLoanOffer).toHaveBeenCalledWith(
+        player.id,
+        OFFER.id,
+        expect.any(String),
+        expect.any(Number),
+        1_162_791,
+      );
+    });
+  });
+});

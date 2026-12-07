@@ -10,7 +10,7 @@ import {
   type LoanPeriodOptionId,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
-import { baseMoneyToDisplay, displayMoneyToBase } from "../../lib/valueFormatting";
+import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 interface Input {
   gameState: GameStateData;
   loanRegistrationDate: string;
@@ -36,6 +36,7 @@ export function useLoanOfferFlow({
   const [loanWageContributionPct, setLoanWageContributionPct] = useState(100);
   const [loanBuyOptionEnabled, setLoanBuyOptionEnabled] = useState(false);
   const [loanBuyOptionFee, setLoanBuyOptionFee] = useState("");
+  const [loanBuyOptionPrefill, setLoanBuyOptionPrefill] = useState<PrefilledMoney | null>(null);
   const [loanLoading, setLoanLoading] = useState(false);
   const [loanError, setLoanError] = useState<string | null>(null);
   const [loanResult, setLoanResult] = useState<LoanOfferResponseData["decision"] | "error" | null>(
@@ -52,6 +53,7 @@ export function useLoanOfferFlow({
     setLoanWageContributionPct(100);
     setLoanBuyOptionEnabled(false);
     setLoanBuyOptionFee("");
+    setLoanBuyOptionPrefill(null);
     setLoanError(null);
     setLoanResult(null);
     setLoanSuggestedTerms(null);
@@ -62,6 +64,7 @@ export function useLoanOfferFlow({
     setLoanWageContributionPct(100);
     setLoanBuyOptionEnabled(false);
     setLoanBuyOptionFee("");
+    setLoanBuyOptionPrefill(null);
     setLoanError(null);
     setLoanResult(null);
     setLoanSuggestedTerms(null);
@@ -76,14 +79,14 @@ export function useLoanOfferFlow({
 
     try {
       // The dialog shows the chosen currency; the backend stores euros.
-      const typedBuyOptionFee = parseTransferFeeInput(loanBuyOptionFee);
+      const requestedBuyOptionFee = loanBuyOptionEnabled
+        ? baseAmountForInput(loanBuyOptionFee, loanBuyOptionPrefill, parseTransferFeeInput)
+        : null;
       const response = await makeLoanOffer(
         loanTarget.id,
         selectedLoanPeriodOption.endDate,
         Math.max(0, Math.min(100, Math.round(loanWageContributionPct))),
-        loanBuyOptionEnabled && typedBuyOptionFee !== null
-          ? displayMoneyToBase(typedBuyOptionFee)
-          : null,
+        requestedBuyOptionFee,
       );
       setLoanResult(response.decision);
       if (response.decision === "counter_offer") {
@@ -108,12 +111,13 @@ export function useLoanOfferFlow({
         }
         if (response.suggested_buy_option_fee !== null) {
           setLoanBuyOptionEnabled(true);
-          setLoanBuyOptionFee(
-            formatTransferFeeInput(baseMoneyToDisplay(response.suggested_buy_option_fee)),
-          );
+          const prefill = prefillMoney(response.suggested_buy_option_fee, formatTransferFeeInput);
+          setLoanBuyOptionFee(prefill.text);
+          setLoanBuyOptionPrefill(prefill);
         } else {
           setLoanBuyOptionEnabled(false);
           setLoanBuyOptionFee("");
+          setLoanBuyOptionPrefill(null);
         }
       }
       if (onGameUpdate) onGameUpdate(response.game);

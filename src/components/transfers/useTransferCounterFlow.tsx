@@ -12,7 +12,7 @@ import {
   normalizeTransferNegotiationFeedback,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
-import { baseMoneyToDisplay, displayMoneyToBase } from "../../lib/valueFormatting";
+import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 import type { TFunction } from "i18next";
 import type { CounterTarget } from "./TransfersTab.types";
 interface Input {
@@ -24,6 +24,7 @@ interface Input {
 export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
   const [counterTarget, setCounterTarget] = useState<CounterTarget | null>(null);
   const [counterAmount, setCounterAmount] = useState("");
+  const [counterPrefill, setCounterPrefill] = useState<PrefilledMoney | null>(null);
   const [counterLoading, setCounterLoading] = useState(false);
   const [counterError, setCounterError] = useState<string | null>(null);
   const [counterResult, setCounterResult] = useState<
@@ -37,17 +38,17 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
       fromTeamId: offer.from_team_id,
       fee: offer.fee,
     });
-    setCounterAmount(
-      formatTransferFeeInput(baseMoneyToDisplay(offer.suggested_counter_fee ?? offer.fee)),
-    );
+    const prefill = prefillMoney(offer.suggested_counter_fee ?? offer.fee, formatTransferFeeInput);
+    setCounterAmount(prefill.text);
+    setCounterPrefill(prefill);
     setCounterError(null);
     setCounterResult(null);
     setCounterFeedback(buildResumedCounterFeedback(offer));
   };
+  const counterFee = baseAmountForInput(counterAmount, counterPrefill, parseTransferFeeInput);
   const handleCounterOffer = async () => {
     // The dialog shows the chosen currency; the backend stores euros.
-    const typedFee = parseTransferFeeInput(counterAmount);
-    const requestedFee = typedFee === null ? null : displayMoneyToBase(typedFee);
+    const requestedFee = counterFee;
 
     if (!counterTarget || requestedFee === null || requestedFee <= 0) return;
 
@@ -67,7 +68,9 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
       setCounterResult(response.decision);
       setCounterFeedback(normalizeTransferNegotiationFeedback(response.feedback));
       if (response.suggested_fee !== null) {
-        setCounterAmount(formatTransferFeeInput(baseMoneyToDisplay(response.suggested_fee)));
+        const prefill = prefillMoney(response.suggested_fee, formatTransferFeeInput);
+        setCounterAmount(prefill.text);
+        setCounterPrefill(prefill);
       }
     } catch (err: unknown) {
       setCounterError(mapTransferNegotiationError(t, err) || "error");
@@ -90,6 +93,7 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
     setCounterTarget,
     counterAmount,
     setCounterAmount,
+    counterFee,
     counterLoading,
     counterError,
     setCounterError,

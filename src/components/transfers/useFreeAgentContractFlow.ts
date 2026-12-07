@@ -15,6 +15,13 @@ import {
   type FreeAgentContractResponseData,
 } from "../../services/freeAgentService";
 import { resolveBackendError } from "../../utils/backendI18n";
+import {
+  baseAmountForInput,
+  formatWholeMoneyInput,
+  parseWholeMoneyInput,
+  type PrefilledMoney,
+  prefillMoney,
+} from "../../lib/valueFormatting";
 
 interface UseFreeAgentContractFlowArgs {
   gameState: GameStateData;
@@ -57,6 +64,7 @@ export function useFreeAgentContractFlow({
       ? null
       : (gameState.players.find((player) => player.id === freeAgentTargetId) ?? null);
   const [contractWage, setContractWage] = useState("");
+  const [contractWagePrefill, setContractWagePrefill] = useState<PrefilledMoney | null>(null);
   const [contractLength, setContractLength] = useState("");
   const [contractStatus, setContractStatus] = useState<RenewalStatus>("idle");
   const [contractError, setContractError] = useState<string | null>(null);
@@ -73,6 +81,13 @@ export function useFreeAgentContractFlow({
   const [contractIsTerminal, setContractIsTerminal] = useState(false);
 
   const offeredWage = Number(contractWage);
+  // The field shows the chosen currency; the backend stores euros. An untouched prefill keeps the
+  // stored wage exactly.
+  const offeredBaseWage = baseAmountForInput(
+    contractWage,
+    contractWagePrefill,
+    parseWholeMoneyInput,
+  );
   const offeredYears = Number(contractLength);
   const isContractWageValid = Number.isFinite(offeredWage) && offeredWage > 0;
   const isContractLengthValid =
@@ -90,7 +105,10 @@ export function useFreeAgentContractFlow({
 
     const loadProjection = async (): Promise<void> => {
       try {
-        const result = await previewFreeAgentContractImpact(freeAgentTarget.id, offeredWage);
+        const result = await previewFreeAgentContractImpact(
+          freeAgentTarget.id,
+          offeredBaseWage ?? offeredWage,
+        );
 
         if (!cancelled) {
           setContractProjection(result.projection ?? null);
@@ -107,7 +125,7 @@ export function useFreeAgentContractFlow({
     return () => {
       cancelled = true;
     };
-  }, [freeAgentTarget, isContractWageValid, offeredWage]);
+  }, [freeAgentTarget, isContractWageValid, offeredWage, offeredBaseWage]);
 
   useEffect(() => {
     if (freeAgentTargetId === null) {
@@ -122,7 +140,9 @@ export function useFreeAgentContractFlow({
 
         if (!cancelled) {
           // Only a field still empty takes the offer: the manager may have typed while it loaded.
-          setContractWage((typed) => typed || String(offer.weekly_wage));
+          const prefill = prefillMoney(offer.weekly_wage, formatWholeMoneyInput);
+          setContractWage((typed) => typed || prefill.text);
+          setContractWagePrefill(prefill);
           setContractLength((typed) => typed || String(offer.contract_years));
         }
       } catch (error) {
@@ -143,6 +163,7 @@ export function useFreeAgentContractFlow({
   const openFreeAgentContract = (player: GamePlayerData): void => {
     setFreeAgentTargetId(player.id);
     setContractWage("");
+    setContractWagePrefill(null);
     setContractLength("");
     setContractStatus("idle");
     setContractError(null);
@@ -161,6 +182,7 @@ export function useFreeAgentContractFlow({
 
     setFreeAgentTargetId(null);
     setContractWage("");
+    setContractWagePrefill(null);
     setContractLength("");
     setContractStatus("idle");
     setContractError(null);
@@ -182,7 +204,11 @@ export function useFreeAgentContractFlow({
     setContractError(null);
 
     try {
-      const result = await offerFreeAgentContract(freeAgentTarget.id, offeredWage, offeredYears);
+      const result = await offerFreeAgentContract(
+        freeAgentTarget.id,
+        offeredBaseWage ?? offeredWage,
+        offeredYears,
+      );
 
       onGameUpdate?.(result.game);
       setContractStatus(result.outcome);
@@ -194,7 +220,9 @@ export function useFreeAgentContractFlow({
 
       if (result.outcome === "counter_offer") {
         if (result.suggested_wage !== null) {
-          setContractWage(String(result.suggested_wage));
+          const prefill = prefillMoney(result.suggested_wage, formatWholeMoneyInput);
+          setContractWage(prefill.text);
+          setContractWagePrefill(prefill);
         }
         if (result.suggested_years !== null) {
           setContractLength(String(result.suggested_years));

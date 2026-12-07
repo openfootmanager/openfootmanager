@@ -1,6 +1,7 @@
 import type { LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import type { TransferNegotiationFeedbackData } from "../../services/transfersService";
 import { formatExactMoney } from "../../lib/helpers";
+import { formatWholeMoneyInput } from "../../lib/valueFormatting";
 import { resolveBackendError } from "../../utils/backendI18n";
 
 type Translate = (key: string, options?: Record<string, string | number>) => string;
@@ -31,7 +32,7 @@ export function formatTransferFeeInput(fee: number | null | undefined): string {
     return "";
   }
 
-  return String(Math.round(fee));
+  return formatWholeMoneyInput(fee);
 }
 /**
  * The bid input's text for an amount already in the player's chosen currency: it counts in

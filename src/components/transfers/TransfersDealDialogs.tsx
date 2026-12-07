@@ -103,6 +103,7 @@ type TransferCounterDialogProps = {
     | "gameState"
     | "counterAmount"
     | "setCounterAmount"
+    | "counterFee"
     | "counterFeedback"
     | "activeCounterOffer"
     | "counterResult"
@@ -436,6 +437,7 @@ export function TransferCounterDialog({ state }: TransferCounterDialogProps) {
     gameState,
     counterAmount,
     setCounterAmount,
+    counterFee,
     counterFeedback,
     activeCounterOffer,
     counterResult,
@@ -456,6 +458,7 @@ export function TransferCounterDialog({ state }: TransferCounterDialogProps) {
         counterTarget={counterTarget}
         teams={gameState.teams}
         counterAmount={counterAmount}
+        counterFee={counterFee}
         onCounterAmountChange={setCounterAmount}
         counterFeedback={counterFeedback}
         activeCounterOffer={activeCounterOffer}

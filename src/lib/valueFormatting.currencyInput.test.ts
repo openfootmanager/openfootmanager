@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useSettingsStore } from "../store/settingsStore";
 import {
+  baseAmountForInput,
   baseMoneyToDisplay,
   displayCurrencySymbol,
   displayMoneyToBase,
   formatDisplayMoney,
+  prefillMoney,
 } from "./valueFormatting";
 
 const SUPPORTED_CURRENCIES = {
@@ -79,6 +81,38 @@ describe("money typed into an input", () => {
     speak("en", "GBP");
 
     expect(formatDisplayMoney(1_000_000)).toBe("£1,000,000");
+  });
+
+  /**
+   * Given a stored €1,004 and pounds
+   * When the prefilled text is submitted untouched
+   * Then the stored amount is sent exactly: €1,004 reads £863, and £863 converts back to €1,003.
+   */
+  it("keeps a prefilled amount exact when it is not touched", () => {
+    speak("en", "GBP");
+    const format = (amount: number) => String(Math.round(amount));
+    const parse = (text: string) => (text === "" ? null : Number(text));
+
+    const prefilled = prefillMoney(1_004, format);
+
+    expect(prefilled.text).toBe("863");
+    expect(baseAmountForInput(prefilled.text, prefilled, parse)).toBe(1_004);
+  });
+
+  /**
+   * Given a prefilled £863 and a manager who types £900
+   * When the amount is sent
+   * Then the typed figure is converted, not the prefill's: £900 is €1,047.
+   */
+  it("converts an amount the manager edited", () => {
+    speak("en", "GBP");
+    const format = (amount: number) => String(Math.round(amount));
+    const parse = (text: string) => (text === "" ? null : Number(text));
+
+    const prefilled = prefillMoney(1_004, format);
+
+    expect(baseAmountForInput("900", prefilled, parse)).toBe(1_047);
+    expect(baseAmountForInput("", prefilled, parse)).toBeNull();
   });
 
   /**

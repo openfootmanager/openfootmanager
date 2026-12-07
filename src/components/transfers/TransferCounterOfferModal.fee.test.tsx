@@ -5,6 +5,8 @@ import i18n, { i18nReady } from "../../i18n";
 import type { TransferOfferData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import { createPlayer, createTeam } from "../../test-utils/factories";
+import { displayMoneyToBase } from "../../lib/valueFormatting";
+import { parseTransferFeeInput } from "./TransfersTab.helpers";
 import TransferCounterOfferModal from "./TransferCounterOfferModal";
 
 /**
@@ -31,6 +33,7 @@ beforeAll(async () => {
 });
 
 function renderDialog(counterAmount: string, activeOffer: TransferOfferData | null = OFFER) {
+  const typed = parseTransferFeeInput(counterAmount);
   render(
     <TransferCounterOfferModal
       counterTarget={{
@@ -41,6 +44,7 @@ function renderDialog(counterAmount: string, activeOffer: TransferOfferData | nu
       }}
       teams={[createTeam({ id: "team-2", name: "Buying FC" })]}
       counterAmount={counterAmount}
+      counterFee={typed === null ? null : displayMoneyToBase(typed)}
       onCounterAmountChange={vi.fn()}
       counterFeedback={null}
       activeCounterOffer={activeOffer}
