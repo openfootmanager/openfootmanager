@@ -28,8 +28,15 @@ const NETWORK_CRATES: &[&str] = &[
     "tokio-tungstenite",
 ];
 
-/// The network crates each shipped manifest may declare. Only the app, and only `ureq`.
-const ALLOWED: &[(&str, &str)] = &[("Cargo.toml", "ureq")];
+/// The network crates each shipped manifest may declare: only the app's. `ureq` is the gated
+/// client. `tauri-plugin-updater` (#583) can reach the network only when called: the webview has
+/// no permission to call it (`updater.rs` tests that), and only `src/updater.rs` names the crate
+/// (`only_the_updater_module_uses_the_updater`). This build makes no check yet; the checks that
+/// come next (slice D) live there and take an `OnlinePermit`.
+const ALLOWED: &[(&str, &str)] = &[
+    ("Cargo.toml", "ureq"),
+    ("Cargo.toml", "tauri-plugin-updater"),
+];
 
 /// The manifests of what ships: the app and the crates it links. `mcp-e2e` (a test client),
 /// `sim-bench`, `season-harness` and `ofm-cli` do not ship in the game.
@@ -154,6 +161,26 @@ fn only_the_gated_module_uses_the_http_client() {
         .collect();
 
     assert_eq!(users, vec!["src/report/http.rs".to_owned()]);
+}
+
+/// Given the app's sources
+/// When they are searched for the updater plugin
+/// Then only `updater.rs` names it, so a check for updates cannot start anywhere the online gate
+///      is not asked first.
+#[test]
+fn only_the_updater_module_uses_the_updater() {
+    let mut files = Vec::new();
+    rust_files_under(&manifest_dir().join("src"), &mut files);
+    let users: Vec<String> = files
+        .iter()
+        .filter(|path| {
+            let source = std::fs::read_to_string(path).expect("a source file reads");
+            source.contains("tauri_plugin_updater") || source.contains("UpdaterExt")
+        })
+        .map(|path| source_name(path, manifest_dir()))
+        .collect();
+
+    assert_eq!(users, vec!["src/updater.rs".to_owned()]);
 }
 
 /// A throwaway crate holding `manifest`, so the reader is tested on a real manifest file.

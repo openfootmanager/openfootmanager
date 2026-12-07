@@ -842,6 +842,7 @@ export default function MainMenu() {
       <StartupPrompts
         onReport={() => setReportingBug(true)}
         suspended={reportingBug}
+        busy={isStarting || loadingSaveId !== null}
         onSavesCopied={handleSavesCopied}
       />
       {reportingBug && <ReportBugModal onClose={() => setReportingBug(false)} />}
