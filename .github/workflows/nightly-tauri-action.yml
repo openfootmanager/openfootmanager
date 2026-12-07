@@ -34,6 +34,8 @@ jobs:
       build_date: ${{ steps.release_settings.outputs.build_date }}
       release_name: ${{ steps.release_settings.outputs.release_name }}
       release_body: ${{ steps.release_settings.outputs.release_body }}
+      # The version every leg builds and the feed announces (#583, C3).
+      app_version: ${{ steps.app_version.outputs.app_version }}
     steps:
       # Read-only job: reads tauri.conf.json and calls gh api via GH_TOKEN, never
       # touches git, so the checkout credentials are not needed.
@@ -47,6 +49,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/nightly-releases.mjs should-build
+
+      # `<base>-nightly.<run>`: the app version the updater compares, so each run's build ranks
+      # above the one before (#583, C3). Every leg gets this one value; a leg reading the run
+      # number itself would agree, but a version decided once cannot differ between platforms.
+      - name: Resolve the nightly's app version
+        if: github.event_name != 'schedule' || steps.should_build.outputs.build == 'true'
+        id: app_version
+        run: node .github/scripts/updater-release.mjs nightly-version
 
       - name: Resolve nightly release metadata
         if: github.event_name != 'schedule' || steps.should_build.outputs.build == 'true'
@@ -163,8 +173,10 @@ jobs:
             args: ""
           - platform: "ubuntu-22.04-arm"
             args: ""
+          # NSIS only (#583, C3): the MSI bundler refuses a pre-release version such as
+          # 0.3.0-nightly.412 (tauri-bundler windows/msi convert_version). Stable keeps both.
           - platform: "windows-latest"
-            args: ""
+            args: "--bundles nsis"
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -234,6 +246,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/fetch-windows-bundler-tools.sh "$HOME/AppData/Local/tauri"
 
+      # Whether this build signs its updater files, decided by the tested script from the committed
+      # public key and whether the secret is set (never the secret itself): while the keypair does
+      # not exist yet the nightly ships unsigned, with a warning. Writes the overlay tauri-action
+      # builds with: this run's version, and the updater files when signed.
+      - name: Plan the updater signing
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          APP_VERSION: ${{ needs.prepare-nightly.outputs.app_version }}
+        run: node .github/scripts/updater-release.mjs prepare nightly
+
       # A re-run leg ("Re-run failed jobs") reuses the release id of the first attempt. Upload
       # only while that release is still this run's draft: never into a published nightly, and
       # never after discard-unfinished-nightly removed it.
@@ -254,6 +276,10 @@ jobs:
           # (`<semver>-nightly.<date>+<sha7>`) is built from prepare-nightly's date too.
           OFM_BUILD_COMMIT: ${{ github.sha }}
           OFM_BUILD_DATE: ${{ needs.prepare-nightly.outputs.build_date }}
+          # #583: signs the updater files when the overlay turns them on. Only this step has the
+          # key; while it is unset the plan above built the overlay without updater files.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -273,10 +299,16 @@ jobs:
           # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
           # while its own save list is empty and the player has not answered: a decline, or a
           # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
-          # overlay is a JSON merge patch over tauri.conf.json and changes names only: same
-          # icons, same windows, same version.
+          # overlay is a JSON merge patch over tauri.conf.json and changes the names and the
+          # updater's feed only: same icons, same windows, same public key.
           # The path is relative to the repository root, where tauri-action runs `tauri build`.
-          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json
+          # The second overlay, written by "Plan the updater signing", comes last so it wins: this
+          # run's version and, when signed, the updater files (#583).
+          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json --config src-tauri/tauri.release.conf.json
+          # Each leg would download latest.json, merge its platform in and upload it again, and
+          # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
+          # finalize-nightly builds the feed once, from the signatures every leg uploaded.
+          uploadUpdaterJson: false
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland (AMD, Intel, rolling distros). The details are
@@ -313,6 +345,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # #583: the feed is built once, here, from the signatures every leg uploaded, and refused
+      # unless every platform has its updater file with a .sig naming the committed key and this
+      # version (the installed updater verifies the signature itself).
+      # Attached while the release is a draft, so it is published with the files it points at.
+      # A nightly built unsigned (the placeholder key) gets none, and this step says so. This job
+      # cannot see the signing secret; it needs none, because the signing plan only lets a
+      # nightly be signed when the committed key is real.
+      - name: Attach the updater feed to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ needs.prepare-nightly.outputs.app_version }}
+          RELEASE_BODY: ${{ needs.prepare-nightly.outputs.release_body }}
+        run: node .github/scripts/updater-release.mjs feed nightly "${{ needs.create-nightly-draft.outputs.release_id }}"
+
       # By id, never by tag: a tag name can belong to more than one release (the race above
       # left 20 tags with two). GitHub creates the tag now, at the commit the draft was made for.
       - name: Publish the release once every platform is on it
@@ -332,6 +378,18 @@ jobs:
           gh workflow run nightly-release-manifest.yml \
             -f release_tag="$RELEASE_TAG" \
             -f release_version="$RELEASE_VERSION"
+
+      # Installed nightlies read latest.json from the fixed `nightly-feed` release (the nightly
+      # overlay's endpoint). Copied there only now that the files it points at are public, and
+      # only forward: a late re-run of an older nightly leaves the feed where it is and fails here.
+      # Last, so that failure cannot cost the published nightly its manifest. A re-run of this job
+      # leaves a published release's latest.json and a feed already at this version alone. It does
+      # dispatch the metadata workflow again; for an older nightly, after a newer one published,
+      # that republishes the older metadata, as it did before the updater.
+      - name: Move the nightly feed to this nightly
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs promote-nightly-feed "${{ needs.create-nightly-draft.outputs.release_id }}"
 
   # A run whose release did not finish (a platform failed, the run was cancelled, or finalize
   # found a platform missing) leaves a draft holding only what had uploaded. The maintainer saw

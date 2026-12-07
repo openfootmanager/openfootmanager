@@ -281,3 +281,318 @@ fn the_newest_30_nightlies_are_kept() {
     assert_eq!(needs(job), vec!["finalize-nightly"]);
     releases_command(&workflow, "nightly-retention", "retention");
 }
+
+// ---- The updater (#583, slice C) -------------------------------------------------------------
+
+const STABLE: &str = "tauri-action.yml";
+const UPDATER_SCRIPT: &str = ".github/scripts/updater-release.mjs";
+const RELEASE_OVERLAY_ARG: &str = "--config src-tauri/tauri.release.conf.json";
+const PRIVATE_KEY: &str = "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}";
+const PRIVATE_KEY_PASSWORD: &str = "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}";
+
+/// The step of the job that calls `updater-release.mjs <command>`, and its index.
+fn updater_command<'a>(workflow: &'a Value, job: &str, command: &str) -> (usize, &'a Value) {
+    let call = format!("{UPDATER_SCRIPT} {command}");
+    let steps = job_steps(workflow, job);
+    let index = position(steps, &format!("in {job} running `{call}`"), |step| {
+        text(&step["run"]).contains(&call)
+    });
+    (index, &steps[index])
+}
+
+fn tauri_action(steps: &[Value]) -> usize {
+    position(steps, "runs tauri-action", |step| {
+        text(&step["uses"]).starts_with("tauri-apps/tauri-action@")
+    })
+}
+
+/// Whether this part of a workflow hands over the private key, its password, or every secret at
+/// once. Any mention of the key's name counts, in any spacing or case, except the plan step's
+/// exact question `secrets.TAURI_SIGNING_PRIVATE_KEY != ''`, which yields only whether it is set.
+/// Any `secrets[...]` counts too (a bracketed name can be built from anything), and so do
+/// `toJSON(secrets)` and `secrets.*`. Each key and value is read as parsed, so YAML quoting never
+/// changes what is compared.
+fn holds_the_private_key(part: &Value) -> bool {
+    const ASKS_IF_SET: &str = "secrets.tauri_signing_private_key!=''";
+    let mut texts = Vec::new();
+    collect_text(part, &mut texts);
+    texts.iter().any(|text| {
+        let text: String = text
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect::<String>()
+            .to_lowercase()
+            .replace(ASKS_IF_SET, "");
+        [
+            "tauri_signing_private_key",
+            "secrets[",
+            "tojson(secrets)",
+            "secrets.*",
+        ]
+        .iter()
+        .any(|needle| text.contains(needle))
+    })
+}
+
+/// Every mapping key and scalar inside `part`, as text.
+fn collect_text(part: &Value, texts: &mut Vec<String>) {
+    match part {
+        Value::String(text) => texts.push(text.clone()),
+        Value::Sequence(items) => items.iter().for_each(|item| collect_text(item, texts)),
+        Value::Mapping(entries) => {
+            for (key, value) in entries {
+                collect_text(key, texts);
+                collect_text(value, texts);
+            }
+        }
+        Value::Tagged(tagged) => collect_text(&tagged.value, texts),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+/// Given the ways a workflow can write a secret into a step
+/// When each is checked for the private key
+/// Then the dot form (any spacing or case), the bracket form, `format()`, a fallback, any
+///      comparison but the plan's, every secret at once and the password are all caught, and only
+///      the plan's exact question, whether the key is set, is not.
+#[test]
+fn every_way_of_naming_the_private_key_is_caught() {
+    let part = |yaml: &str| -> Value { serde_yaml::from_str(yaml).expect("a fixture parses") };
+    for holds in [
+        "KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}",
+        "KEY: ${{secrets.TAURI_SIGNING_PRIVATE_KEY}}",
+        "KEY: ${{ secrets.tauri_signing_private_key }}",
+        "KEY: ${{ secrets['TAURI_SIGNING_PRIVATE_KEY'] }}",
+        "KEY: ${{ secrets[\"TAURI_SIGNING_PRIVATE_KEY\"] }}",
+        "KEY: ${{ format('{0}', secrets.TAURI_SIGNING_PRIVATE_KEY) }}",
+        "KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}",
+        "STARTS: ${{ startsWith(secrets.TAURI_SIGNING_PRIVATE_KEY, 'dW50') }}",
+        "GUESS: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == 'dW50cnVzdGVk' }}",
+        "ALL: ${{ toJSON(secrets) }}",
+        "ALL: ${{ join(secrets.*, ',') }}",
+        "PASS: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}",
+        "run: echo \"$TAURI_SIGNING_PRIVATE_KEY\"",
+    ] {
+        assert!(holds_the_private_key(&part(holds)), "missed: {holds}");
+    }
+    assert!(!holds_the_private_key(&part(
+        "HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}"
+    )));
+}
+
+/// Given a job that calls a reusable workflow with `secrets: inherit`, and one that names the key
+///      in its own `secrets`
+/// When the workflow is searched for holders of the private key
+/// Then both jobs are named: either hands the key to a workflow this test never reads.
+#[test]
+fn a_job_passing_secrets_on_holds_the_private_key() {
+    let workflow: Value = serde_yaml::from_str(
+        "jobs:
+           verify:
+             uses: ./.github/workflows/build-check.yml
+             secrets: inherit
+           check:
+             uses: ./.github/workflows/build-check.yml
+             secrets:
+               key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+           build:
+             steps:
+               - run: echo building",
+    )
+    .expect("a fixture parses");
+
+    assert_eq!(
+        steps_holding_the_private_key(&workflow),
+        ["verify/secrets", "check/secrets"]
+    );
+}
+
+/// Every place in the workflow that hands over the private signing key or its password: a step as
+/// `job/step-index`, a job's own `env` as `job/env`, a job's `secrets` as `job/secrets`, and the
+/// workflow's `env` as `env`.
+fn steps_holding_the_private_key(workflow: &Value) -> Vec<String> {
+    let mut holders = Vec::new();
+    if holds_the_private_key(&workflow["env"]) {
+        holders.push(String::from("env"));
+    }
+    for (job, body) in workflow["jobs"].as_mapping().expect("jobs") {
+        if holds_the_private_key(&body["env"]) {
+            holders.push(format!("{}/env", text(job)));
+        }
+        // A reusable workflow called with `secrets: inherit` receives the key too.
+        if body["secrets"].as_str() == Some("inherit") || holds_the_private_key(&body["secrets"]) {
+            holders.push(format!("{}/secrets", text(job)));
+        }
+        let Some(steps) = body["steps"].as_sequence() else {
+            continue;
+        };
+        for (index, step) in steps.iter().enumerate() {
+            if holds_the_private_key(step) {
+                holders.push(format!("{}/{index}", text(job)));
+            }
+        }
+    }
+    holders
+}
+
+/// Given a release workflow's publish job
+/// When its build step and the steps before it are read
+/// Then the tested script plans signing from the committed public key and whether the secret is
+///      set (never the secret itself) and writes the build's overlay; tauri-action builds with
+///      that overlay, holds the only copy of the private key and password, and uploads no
+///      `latest.json` of its own: each leg's merge-and-reupload races the others (tauri-action
+///      v1.0.0 src/upload-version-json.ts), so finalize builds the feed once.
+fn assert_the_build_is_signed_by_plan(file: &str, job: &str, channel: &str) {
+    let workflow = parsed(file);
+    let steps = job_steps(&workflow, job);
+    let action = tauri_action(steps);
+    let (prepare, plan) = updater_command(&workflow, job, &format!("prepare {channel}"));
+
+    assert!(
+        prepare < action,
+        "{file}: signing is planned before the build"
+    );
+    assert_eq!(
+        text(&plan["env"]["HAS_SIGNING_KEY"]),
+        "${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}",
+        "{file}"
+    );
+    let build = &steps[action];
+    assert_eq!(
+        text(&build["env"]["TAURI_SIGNING_PRIVATE_KEY"]),
+        PRIVATE_KEY,
+        "{file}"
+    );
+    assert_eq!(
+        text(&build["env"]["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]),
+        PRIVATE_KEY_PASSWORD,
+        "{file}"
+    );
+    assert_eq!(
+        build["with"]["uploadUpdaterJson"].as_bool(),
+        Some(false),
+        "{file}"
+    );
+    // Last, so its version wins over every committed config (`--config` merges in order).
+    let args = text(&build["with"]["args"]);
+    assert!(
+        args.trim_end().ends_with(RELEASE_OVERLAY_ARG),
+        "{file}: {args}"
+    );
+    assert_eq!(
+        steps_holding_the_private_key(&workflow),
+        [format!("{job}/{action}")],
+        "{file}: only tauri-action gets the private key"
+    );
+}
+
+/// Given the nightly's build legs
+/// When they build
+/// Then signing follows the plan and only tauri-action holds the private key.
+#[test]
+fn the_nightly_is_signed_by_plan() {
+    assert_the_build_is_signed_by_plan(NIGHTLY, "publish-tauri-nightly", "nightly");
+}
+
+/// Given the stable release's build legs
+/// When they build
+/// Then signing follows the plan, which refuses a stable release with the placeholder key, and
+///      only tauri-action holds the private key.
+#[test]
+fn the_stable_release_is_signed_by_plan() {
+    assert_the_build_is_signed_by_plan(STABLE, "publish-tauri", "stable");
+}
+
+/// Given a nightly about to be built
+/// When prepare-nightly resolves its metadata
+/// Then the tested script gives it the app version `<base>-nightly.<run>`, and every leg's plan
+///      receives that one value, so all platforms carry the same version and each run ranks above
+///      the one before (#583, C3).
+#[test]
+fn every_nightly_leg_builds_this_runs_version() {
+    let workflow = parsed(NIGHTLY);
+    let (_, version) = updater_command(&workflow, "prepare-nightly", "nightly-version");
+
+    assert_eq!(text(&version["id"]), "app_version");
+    assert_eq!(
+        text(&workflow["jobs"]["prepare-nightly"]["outputs"]["app_version"]),
+        "${{ steps.app_version.outputs.app_version }}"
+    );
+    let (_, plan) = updater_command(&workflow, "publish-tauri-nightly", "prepare nightly");
+    assert_eq!(
+        text(&plan["env"]["APP_VERSION"]),
+        "${{ needs.prepare-nightly.outputs.app_version }}"
+    );
+}
+
+/// The `args` of the matrix entry for `platform`.
+fn matrix_args<'a>(workflow: &'a Value, job: &str, platform: &str) -> &'a str {
+    workflow["jobs"][job]["strategy"]["matrix"]["include"]
+        .as_sequence()
+        .expect("a matrix include list")
+        .iter()
+        .find(|entry| text(&entry["platform"]) == platform)
+        .map(|entry| text(&entry["args"]))
+        .unwrap_or_else(|| panic!("{job} has a {platform} leg"))
+}
+
+/// Given a nightly's pre-release version, which the MSI bundler refuses (tauri-bundler
+/// windows/msi `convert_version`)
+/// When the Windows legs build
+/// Then the nightly builds the NSIS installer only, and the stable release still builds both.
+#[test]
+fn windows_nightlies_ship_the_nsis_installer_only() {
+    let nightly = parsed(NIGHTLY);
+    let stable = parsed(STABLE);
+
+    assert!(
+        matrix_args(&nightly, "publish-tauri-nightly", "windows-latest").contains("--bundles nsis")
+    );
+    assert!(!matrix_args(&stable, "publish-tauri", "windows-latest").contains("--bundles"));
+}
+
+/// Given every nightly leg finished
+/// When finalize-nightly runs
+/// Then the feed is built and checked onto the draft before it is published, and the nightly
+///      feed moves to it only after: a feed moved first would point at files not yet public. The
+///      move is the job's last step, so a refused move cannot cost the nightly its manifest.
+#[test]
+fn the_nightly_feed_moves_only_to_a_published_nightly() {
+    let workflow = parsed(NIGHTLY);
+    let (feed, feed_step) = updater_command(&workflow, "finalize-nightly", "feed nightly");
+    let steps = job_steps(&workflow, "finalize-nightly");
+    let publish = position(steps, "publishes the draft", |step| {
+        text(&step["run"]).contains(&format!("{RELEASES_SCRIPT} publish"))
+    });
+    let (promote, promote_step) =
+        updater_command(&workflow, "finalize-nightly", "promote-nightly-feed");
+
+    assert!(
+        feed < publish && publish < promote,
+        "feed, publish, promote"
+    );
+    assert_eq!(promote, steps.len() - 1, "moving the feed is the last step");
+    for step in [feed_step, promote_step] {
+        assert!(text(&step["run"]).contains("needs.create-nightly-draft.outputs.release_id"));
+    }
+    assert_eq!(
+        text(&feed_step["env"]["APP_VERSION"]),
+        "${{ needs.prepare-nightly.outputs.app_version }}"
+    );
+}
+
+/// Given every stable leg finished
+/// When finalize-stable runs
+/// Then the feed is built and checked onto the draft before the release is published, so a
+///      stable build never finds the newest release without its latest.json.
+#[test]
+fn the_stable_feed_is_on_the_release_before_it_is_published() {
+    let workflow = parsed(STABLE);
+    let (feed, _) = updater_command(&workflow, "finalize-stable", "feed stable");
+    let steps = job_steps(&workflow, "finalize-stable");
+    let publish = position(steps, "publishes the release", |step| {
+        text(&step["run"]).contains("gh release edit")
+    });
+
+    assert!(feed < publish);
+}

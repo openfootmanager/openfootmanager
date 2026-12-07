@@ -44,7 +44,7 @@ exit "$FIXTURE_EXIT"
     mkdirSync(join(directory, "src-tauri"));
     copyFileSync("scripts/check-release-state.sh", join(directory, "scripts/check-release-state.sh"));
     mkdirSync(join(directory, ".github/scripts"), { recursive: true });
-    for (const script of ["nightly-releases.mjs", "update-nightly-history.mjs"]) {
+    for (const script of ["nightly-releases.mjs", "update-nightly-history.mjs", "gh.mjs"]) {
       copyFileSync(`.github/scripts/${script}`, join(directory, ".github/scripts", script));
     }
     const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));

@@ -19,9 +19,9 @@
 // `gh release edit <tag>` found. Now the draft is created before any leg starts and every leg
 // uploads to it by id; with only a releaseId, tauri-action never creates a release.
 
-import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { api, ghCli, isNotFound, output, required } from "./gh.mjs";
 import { KEEP, NIGHTLY_TAG } from "./update-nightly-history.mjs";
 
 /** The rolling `nightly` tag and the `nightly-develop-<date>-<sha>` tags that came before per-build tags. */
@@ -45,8 +45,9 @@ const REQUIRED_INSTALLERS = [
   ["Linux arm64", /_aarch64\.AppImage$/],
   ["Linux arm64", /_arm64\.deb$/],
   ["Linux arm64", /\.aarch64\.rpm$/],
+  // NSIS only: the MSI bundler refuses a pre-release version such as 0.3.0-nightly.412, so
+  // Windows nightlies no longer build one (#583, C3). Older nightlies that have an MSI still pass.
   ["Windows", /_x64-setup\.exe$/],
-  ["Windows", /_x64_.*\.msi$/],
 ];
 
 /** Each installer the release lacks, as "<platform> (<pattern>)". */
@@ -95,17 +96,6 @@ export function nightlyTagProblem(tag, sha) {
 }
 
 // ---- GitHub, through gh -------------------------------------------------------------------------
-
-const isNotFound = (error) => /HTTP 404/.test(`${error.stderr ?? ""}${error.message ?? ""}`);
-
-function api(gh, method, path, fields = {}) {
-  const args = ["api", "--method", method, path];
-  for (const [name, value] of Object.entries(fields)) {
-    args.push(typeof value === "string" ? "-f" : "-F", `${name}=${value}`);
-  }
-  const out = gh(args);
-  return out.trim() ? JSON.parse(out) : null;
-}
 
 /** The release with this id, or null if there is none. */
 function releaseById(gh, repo, id) {
@@ -320,21 +310,6 @@ export function applyCleanup(gh, repo, plan) {
 }
 
 // ---- Command line --------------------------------------------------------------------------------
-
-function ghCli(args) {
-  return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-}
-
-function output(name, value) {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
-  console.log(`${name}=${value}`);
-}
-
-function required(name) {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is required`);
-  return value;
-}
 
 function printPlan(plan) {
   const reasons = ["draft", "incomplete", "beyond-30", "legacy"];
