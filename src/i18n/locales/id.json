@@ -2153,7 +2153,11 @@
     "reportOutcomeUnknown": "Hasil tidak diketahui: mungkin sudah sampai. Mengirim ulang bisa mengirimkannya dua kali.",
     "reportIncludedSave": "Dengan berkas simpanan",
     "onlineFeatures": "Fitur online",
-    "onlineFeaturesDesc": "Izinkan game terhubung ke internet untuk mengirim laporan bug ke hub Openfoot Manager. Selama ini mati, game tidak membuat koneksi apa pun. Tautan yang kamu buka tetap dibuka di browsermu."
+    "onlineFeaturesDesc": "Izinkan game terhubung ke internet untuk mengirim laporan bug ke hub Openfoot Manager. Selama ini mati, game tidak membuat koneksi apa pun. Tautan yang kamu buka tetap dibuka di browsermu.",
+    "autoUpdateCheck": "Periksa pembaruan",
+    "autoUpdateCheckDesc": "Saat menu utama dibuka, cari versi baru dari build ini. Memerlukan fitur online.",
+    "autoUpdateInstall": "Pasang pembaruan otomatis",
+    "autoUpdateInstallDesc": "Pasang pembaruan begitu ditemukan, tanpa bertanya dulu. Setelah itu game dimulai ulang."
   },
   "preMatch": {
     "formationFit": "Kecocokan Formasi",
@@ -3307,6 +3311,13 @@
       "startingXiWrongSize": "Starting eleven harus berisi tepat sebelas pemain, atau semua pemain yang memenuhi syarat jika klub memiliki lebih sedikit.",
       "online": {
         "off": "Fitur online mati. Nyalakan di Pengaturan untuk memakai ini."
+      },
+      "update": {
+        "careerOpen": "Pembaruan hanya bisa dipasang dari menu utama. Keluar dari kariermu dulu.",
+        "notSelfUpdating": "Salinan game ini tidak bisa memperbarui dirinya sendiri. Unduh versi barunya saja.",
+        "checkFailed": "Tidak bisa memeriksa pembaruan. Coba lagi nanti.",
+        "noOffer": "Pembaruan itu sudah tidak ditawarkan. Mulai ulang game untuk memeriksa lagi.",
+        "installFailed": "Pembaruan tidak bisa diunduh atau dipasang. Coba lagi nanti."
       }
     },
     "sender": {
@@ -4800,5 +4811,18 @@
   },
   "clubRating": {
     "label": "OVR klub"
+  },
+  "updatePrompt": {
+    "title": "Pembaruan tersedia",
+    "available": "Versi {{version}} sudah tersedia. Versimu {{current}}.",
+    "notesHeading": "Yang baru",
+    "noNotes": "Pembaruan ini tidak disertai catatan rilis.",
+    "install": "Pasang dan mulai ulang",
+    "later": "Nanti",
+    "installingTitle": "Memasang pembaruan",
+    "installing": "Mengunduh dan memasang pembaruan. Game akan dimulai ulang setelah selesai.",
+    "failedTitle": "Pembaruan gagal",
+    "packageInstall": "Salinan ini dipasang dari paket deb atau rpm, jadi tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman unduhan.",
+    "openDownloadPage": "Buka halaman unduhan"
   }
 }

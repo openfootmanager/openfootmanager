@@ -2153,7 +2153,11 @@
     "reportOutcomeUnknown": "Výsledek není znám: hlášení možná dorazilo. Opětovné odeslání ho může doručit dvakrát.",
     "reportIncludedSave": "S uloženou hrou",
     "onlineFeatures": "Online funkce",
-    "onlineFeaturesDesc": "Povolte hře připojit se k internetu a posílat hlášení chyb do hubu Openfoot Manager. Dokud je to vypnuté, hra se nikam nepřipojuje. Odkazy, které otevřete, se dál otevírají v prohlížeči."
+    "onlineFeaturesDesc": "Povolte hře připojit se k internetu a posílat hlášení chyb do hubu Openfoot Manager. Dokud je to vypnuté, hra se nikam nepřipojuje. Odkazy, které otevřete, se dál otevírají v prohlížeči.",
+    "autoUpdateCheck": "Hledat aktualizace",
+    "autoUpdateCheckDesc": "Při otevření hlavní nabídky hledat novou verzi tohoto sestavení. Vyžaduje online funkce.",
+    "autoUpdateInstall": "Instalovat aktualizace automaticky",
+    "autoUpdateInstallDesc": "Nalezenou aktualizaci nainstalovat hned, bez ptaní. Hra se poté restartuje."
   },
   "preMatch": {
     "formationFit": "Vhodnost rozestavení",
@@ -3307,6 +3311,13 @@
       "startingXiWrongSize": "Základní sestava musí mít přesně jedenáct hráčů, nebo všechny způsobilé hráče, pokud jich klub má méně.",
       "online": {
         "off": "Online funkce jsou vypnuté. Zapněte je v Nastavení, abyste to mohli použít."
+      },
+      "update": {
+        "careerOpen": "Aktualizace se instalují jen z hlavní nabídky. Nejdřív opusťte kariéru.",
+        "notSelfUpdating": "Tato kopie hry se nemůže aktualizovat sama. Stáhněte si místo toho novou verzi.",
+        "checkFailed": "Aktualizace se nepodařilo vyhledat. Zkuste to později.",
+        "noOffer": "Tato aktualizace už není nabízena. Restartujte hru a zkuste to znovu.",
+        "installFailed": "Aktualizaci se nepodařilo stáhnout ani nainstalovat. Zkuste to později."
       }
     },
     "sender": {
@@ -4800,5 +4811,18 @@
   },
   "clubRating": {
     "label": "Hodnocení klubu"
+  },
+  "updatePrompt": {
+    "title": "Je k dispozici aktualizace",
+    "available": "Je k dispozici verze {{version}}. Máte verzi {{current}}.",
+    "notesHeading": "Co je nového",
+    "noNotes": "Tato aktualizace nemá poznámky k vydání.",
+    "install": "Nainstalovat a restartovat",
+    "later": "Později",
+    "installingTitle": "Instalace aktualizace",
+    "installing": "Aktualizace se stahuje a instaluje. Po dokončení se hra restartuje.",
+    "failedTitle": "Aktualizace se nezdařila",
+    "packageInstall": "Tato kopie byla nainstalována z balíčku deb nebo rpm, takže se nemůže aktualizovat sama. Stáhněte novou verzi ze stránky ke stažení.",
+    "openDownloadPage": "Otevřít stránku ke stažení"
   }
 }
