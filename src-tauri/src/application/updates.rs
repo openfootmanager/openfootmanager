@@ -47,8 +47,17 @@ pub enum UpdateRoute {
 /// How this build takes an update, from the format the bundler recorded in it. `None` means it
 /// never looks for one: a dev build, or a binary no installer made, has nothing to replace.
 pub(crate) fn update_route(dev_build: bool, bundle: Option<&BundleType>) -> Option<UpdateRoute> {
-    let _ = (dev_build, bundle);
-    Some(UpdateRoute::InApp)
+    if dev_build {
+        return None;
+    }
+    match bundle? {
+        BundleType::Deb | BundleType::Rpm => Some(UpdateRoute::DownloadPage),
+        BundleType::AppImage
+        | BundleType::Msi
+        | BundleType::Nsis
+        | BundleType::App
+        | BundleType::Dmg => Some(UpdateRoute::InApp),
+    }
 }
 
 /// The permit for the main menu's check, when it may run: the player turned on online features
@@ -59,8 +68,10 @@ pub(crate) fn check_permit(
     career_open: bool,
     route: Option<UpdateRoute>,
 ) -> Option<OnlinePermit> {
-    let _ = (career_open, route);
-    ensure_online(preferences.online_features || true).ok()
+    if !preferences.auto_check || career_open || route.is_none() {
+        return None;
+    }
+    ensure_online(preferences.online_features).ok()
 }
 
 /// The permit to install an update the player confirmed (or auto-install accepted). Read again at
@@ -70,8 +81,13 @@ pub(crate) fn install_permit(
     career_open: bool,
     route: Option<UpdateRoute>,
 ) -> Result<OnlinePermit, String> {
-    let _ = (preferences, career_open, route);
-    ensure_online(true)
+    if career_open {
+        return Err(CAREER_OPEN_ERROR.to_string());
+    }
+    if route != Some(UpdateRoute::InApp) {
+        return Err(NOT_SELF_UPDATING_ERROR.to_string());
+    }
+    ensure_online(preferences.online_features)
 }
 
 /// Whether an announced version may be offered to this build: newer than the one running, and
@@ -82,8 +98,11 @@ pub(crate) fn may_offer(
     current: &semver::Version,
     offered: &semver::Version,
 ) -> bool {
-    let _ = (channel, current, offered);
-    true
+    let from_this_channel = match channel {
+        ReleaseChannel::Stable => offered.pre.is_empty(),
+        ReleaseChannel::Nightly => offered.pre.as_str().starts_with("nightly."),
+    };
+    from_this_channel && offered > current
 }
 
 /// An update a check found, as the updater reported it.
@@ -119,15 +138,18 @@ pub(crate) fn offer(
     channel: ReleaseChannel,
     preferences: UpdatePreferences,
 ) -> UpdateOffer {
-    let _ = (channel, preferences);
+    let download_page = match channel {
+        ReleaseChannel::Stable => STABLE_DOWNLOAD_PAGE,
+        ReleaseChannel::Nightly => NIGHTLY_DOWNLOAD_PAGE,
+    };
     UpdateOffer {
         version: found.version,
         current_version: found.current_version,
-        notes: String::new(),
+        notes: found.notes.unwrap_or_default(),
         published_at: found.published_at,
         route,
-        download_page: String::new(),
-        install_without_asking: true,
+        download_page: download_page.to_string(),
+        install_without_asking: preferences.auto_install && route == UpdateRoute::InApp,
     }
 }
 

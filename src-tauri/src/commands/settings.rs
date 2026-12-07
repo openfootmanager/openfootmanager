@@ -220,8 +220,13 @@ pub(crate) fn update_preferences<R: tauri::Runtime>(
 }
 
 fn update_preferences_from(stored: Option<&str>) -> UpdatePreferences {
-    let _ = stored;
-    UpdatePreferences::default()
+    stored
+        .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
+        .map_or_else(UpdatePreferences::default, |settings| UpdatePreferences {
+            online_features: settings.online_features,
+            auto_check: settings.auto_update_check,
+            auto_install: settings.auto_update_install,
+        })
 }
 
 fn online_features_from(stored: Option<&str>) -> bool {
