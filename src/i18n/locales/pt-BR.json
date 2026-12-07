@@ -2153,7 +2153,11 @@
     "reportOutcomeUnknown": "Resultado desconhecido: pode ter chegado. Enviar de novo pode entregá-lo duas vezes.",
     "reportIncludedSave": "Com save anexado",
     "onlineFeatures": "Recursos online",
-    "onlineFeaturesDesc": "Permita que o jogo se conecte à internet para enviar relatórios de bugs ao hub do Openfoot Manager. Enquanto estiver desligado, o jogo não faz nenhuma conexão. Os links que você abrir continuam indo para o seu navegador."
+    "onlineFeaturesDesc": "Permita que o jogo se conecte à internet para enviar relatórios de bugs ao hub do Openfoot Manager. Enquanto estiver desligado, o jogo não faz nenhuma conexão. Os links que você abrir continuam indo para o seu navegador.",
+    "autoUpdateCheck": "Procurar atualizações",
+    "autoUpdateCheckDesc": "Uma vez por sessão, ao abrir o menu principal, procurar uma versão mais recente do jogo. Requer os recursos online.",
+    "autoUpdateInstall": "Instalar atualizações automaticamente",
+    "autoUpdateInstallDesc": "Instalar uma atualização assim que ela for encontrada, sem perguntar antes. O jogo reinicia em seguida. Requer os recursos online e a procura de atualizações. Uma instalação deb ou rpm recebe a página de downloads em vez disso."
   },
   "preMatch": {
     "formationFit": "Ajuste da Formação",
@@ -3307,6 +3311,14 @@
       "startingXiWrongSize": "O time titular precisa ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos.",
       "online": {
         "off": "Os recursos online estão desligados. Ative-os nas Configurações para usar isto."
+      },
+      "update": {
+        "careerOpen": "As atualizações só são instaladas a partir do menu principal. Saia da sua carreira primeiro.",
+        "notSelfUpdating": "Esta cópia do jogo não consegue se atualizar sozinha. Baixe a nova versão.",
+        "checkFailed": "Não foi possível procurar atualizações. Tente mais tarde.",
+        "noOffer": "Essa atualização não está mais disponível. Reinicie o jogo para procurar de novo.",
+        "installFailed": "Não foi possível baixar ou instalar a atualização. Tente mais tarde.",
+        "restartHeld": "A atualização está instalada, mas uma carreira foi aberta antes que o jogo pudesse reiniciar. A nova versão vai iniciar na próxima vez que você abrir o jogo."
       }
     },
     "sender": {
@@ -4800,5 +4812,20 @@
   },
   "clubRating": {
     "label": "OVR do clube"
+  },
+  "updatePrompt": {
+    "title": "Atualização disponível",
+    "available": "A versão {{version}} está disponível. Você tem a {{current}}.",
+    "notesHeading": "Novidades",
+    "noNotes": "Esta atualização veio sem notas de versão.",
+    "install": "Instalar e reiniciar",
+    "later": "Mais tarde",
+    "installingTitle": "Instalando a atualização",
+    "installing": "Baixando e instalando a atualização. O jogo vai reiniciar quando terminar.",
+    "failedTitle": "A atualização falhou",
+    "packageInstall": "Esta cópia foi instalada a partir de um pacote deb ou rpm, então não consegue se atualizar sozinha. Baixe a nova versão na página de downloads.",
+    "openDownloadPage": "Abrir a página de downloads",
+    "openFailed": "Não foi possível abrir o navegador. A página de downloads está em {{url}}",
+    "installedTitle": "Atualização instalada"
   }
 }

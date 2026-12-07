@@ -31,7 +31,8 @@ export function Section({
 
 /**
  * A setting: its label and description, and its control. The control can name itself by the label:
- * pass a function, and it gets the label's id (a radio group's `labelledBy`, say).
+ * pass a function, and it gets the label's id (a radio group's `labelledBy`, say), then the
+ * description's id, for a control whose description says why it is unavailable.
  *
  * The row wraps. The label keeps at least 16rem, and a control too wide to sit beside it (four long
  * German or Russian options at a large UI scale) drops below it instead of crushing it.
@@ -45,9 +46,10 @@ export function SettingRow({
   label: string;
   description: string;
   danger?: boolean;
-  children: ReactNode | ((labelId: string) => ReactNode);
+  children: ReactNode | ((labelId: string, descriptionId: string) => ReactNode);
 }) {
   const labelId = useId();
+  const descriptionId = useId();
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0 grow basis-64">
@@ -57,10 +59,12 @@ export function SettingRow({
         >
           {label}
         </p>
-        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{description}</p>
+        <p id={descriptionId} className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+          {description}
+        </p>
       </div>
       <div className="max-w-full">
-        {typeof children === "function" ? children(labelId) : children}
+        {typeof children === "function" ? children(labelId, descriptionId) : children}
       </div>
     </div>
   );
