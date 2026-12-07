@@ -2141,6 +2141,8 @@
     },
     "highContrast": "高对比度",
     "highContrastDesc": "在深色模式下增强文字对比度以提升可读性",
+    "playerPortraits": "生成球员头像",
+    "playerPortraitsDesc": "为没有脸图的球员绘制生成的头像。关闭后改为显示首字母占位图。",
     "fullscreen": "全屏",
     "fullscreenDesc": "切换全屏模式以获得沉浸式体验",
     "enterFullscreen": "进入",

@@ -2141,6 +2141,8 @@
     },
     "highContrast": "Alto Contraste",
     "highContrastDesc": "Melhorar contraste do texto no modo escuro",
+    "playerPortraits": "Retratos gerados de jogadores",
+    "playerPortraitsDesc": "Desenha um retrato gerado para jogadores sem imagem facial. Desative para mostrar um marcador com iniciais.",
     "fullscreen": "Ecrã Inteiro",
     "fullscreenDesc": "Alternar modo de ecrã inteiro",
     "enterFullscreen": "Entrar",

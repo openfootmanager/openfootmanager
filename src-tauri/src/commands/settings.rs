@@ -59,6 +59,11 @@ pub struct AppSettings {
     /// the whole game, not one per page (maintainer, 21 Oct).
     #[serde(default = "default_list_view")]
     pub list_view: String,
+    /// When a player has no face image, whether the game draws a generated portrait. Off, the
+    /// initials placeholder shows instead. On by default, so a settings file written before this
+    /// setting existed keeps today's look.
+    #[serde(default = "default_generate_player_portraits")]
+    pub generate_player_portraits: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -89,6 +94,10 @@ const LIST_VIEWS: [&str; 2] = ["table", "cards"];
 
 fn default_list_view() -> String {
     "table".to_string()
+}
+
+fn default_generate_player_portraits() -> bool {
+    true
 }
 
 /// Like the sidebar's, a list view this build doesn't know falls back to the table.
@@ -132,6 +141,7 @@ impl Default for AppSettings {
             auto_update_check: false,
             auto_update_install: false,
             list_view: default_list_view(),
+            generate_player_portraits: default_generate_player_portraits(),
         }
     }
 }
@@ -557,6 +567,37 @@ mod tests {
         let read: AppSettings = serde_json::from_str(&json).expect("read back");
 
         assert_eq!(normalize_loaded_settings(read).list_view, "cards");
+    }
+
+    /// Given a settings file written before the player-portrait setting existed
+    /// When it is loaded
+    /// Then generated portraits are still on: existing players keep today's look.
+    #[test]
+    fn a_settings_file_from_before_the_portrait_setting_generates_portraits() {
+        let json = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live",
+            "auto_save":true,"match_speed":"normal","show_match_commentary":true,
+            "confirm_advance":false,"ui_scale":"normal","high_contrast":false}"#;
+
+        let settings: AppSettings = serde_json::from_str(json).expect("an older settings file");
+
+        assert!(settings.generate_player_portraits);
+    }
+
+    /// Given a player who turned generated portraits off
+    /// When the settings are written and read back
+    /// Then the choice survives, so faceless players show the initials placeholder.
+    #[test]
+    fn the_portrait_setting_survives_a_save_and_a_load() {
+        let chosen = AppSettings {
+            generate_player_portraits: false,
+            ..AppSettings::default()
+        };
+
+        let json = serde_json::to_string(&validate_settings(chosen).expect("valid")).expect("json");
+        let read: AppSettings = serde_json::from_str(&json).expect("read back");
+        let read = normalize_loaded_settings(read);
+
+        assert!(!read.generate_player_portraits);
     }
 
     #[test]
