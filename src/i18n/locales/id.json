@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "Periksa pembaruan",
     "autoUpdateCheckDesc": "Sekali setiap kali game dibuka, saat menu utama tampil, cari versi game yang lebih baru. Memerlukan fitur online.",
     "autoUpdateInstall": "Pasang pembaruan otomatis",
-    "autoUpdateInstallDesc": "Pasang pembaruan begitu ditemukan, tanpa bertanya dulu. Setelah itu game dimulai ulang. Memerlukan fitur online dan pemeriksaan pembaruan."
+    "autoUpdateInstallDesc": "Pasang pembaruan begitu ditemukan, tanpa bertanya dulu. Setelah itu game dimulai ulang. Memerlukan fitur online dan pemeriksaan pembaruan. Instalasi deb atau rpm akan mendapat halaman unduhan sebagai gantinya."
   },
   "preMatch": {
     "formationFit": "Kecocokan Formasi",

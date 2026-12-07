@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "Check for updates",
     "autoUpdateCheckDesc": "Once per launch, when the main menu opens, look for a newer version of the game. Needs online features.",
     "autoUpdateInstall": "Install updates automatically",
-    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards. Needs online features and the update check."
+    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards. Needs online features and the update check. A deb or rpm install gets the download page instead."
   },
   "preMatch": {
     "formationFit": "Formation Fit",

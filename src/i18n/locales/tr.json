@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "Güncellemeleri denetle",
     "autoUpdateCheckDesc": "Her açılışta bir kez, ana menü açıldığında oyunun daha yeni bir sürümünü ara. Çevrimiçi özellikler gerekir.",
     "autoUpdateInstall": "Güncellemeleri otomatik yükle",
-    "autoUpdateInstallDesc": "Bulunan güncellemeyi önce sormadan hemen yükle. Ardından oyun yeniden başlar. Çevrimiçi özellikler ve güncelleme denetimi gerekir."
+    "autoUpdateInstallDesc": "Bulunan güncellemeyi önce sormadan hemen yükle. Ardından oyun yeniden başlar. Çevrimiçi özellikler ve güncelleme denetimi gerekir. deb ya da rpm kurulumunda bunun yerine indirme sayfası gösterilir."
   },
   "preMatch": {
     "formationFit": "Diziliş Uyumu",

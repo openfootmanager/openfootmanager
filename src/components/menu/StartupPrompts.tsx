@@ -36,7 +36,7 @@ export function StartupPrompts({
   return (
     <>
       <CrashReportPrompt onReport={onReport} onSettled={settleCrashPrompt} suspended={suspended} />
-      {crashPromptSettled && !suspended && (
+      {crashPromptSettled && !saveCopySettled && !suspended && (
         <StableSaveCopyPrompt onCopied={onSavesCopied} onSettled={settleSaveCopy} />
       )}
       {/* Kept mounted through a suspension: the backend looks for an update once per launch, so a

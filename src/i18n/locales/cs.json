@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "Hledat aktualizace",
     "autoUpdateCheckDesc": "Jednou za spuštění, při otevření hlavní nabídky, hledat novější verzi hry. Vyžaduje online funkce.",
     "autoUpdateInstall": "Instalovat aktualizace automaticky",
-    "autoUpdateInstallDesc": "Nalezenou aktualizaci nainstalovat hned, bez ptaní. Hra se poté restartuje. Vyžaduje online funkce a hledání aktualizací."
+    "autoUpdateInstallDesc": "Nalezenou aktualizaci nainstalovat hned, bez ptaní. Hra se poté restartuje. Vyžaduje online funkce a hledání aktualizací. Instalace z balíčku deb nebo rpm místo toho dostane stránku ke stažení."
   },
   "preMatch": {
     "formationFit": "Vhodnost rozestavení",

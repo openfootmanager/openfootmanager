@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "检查更新",
     "autoUpdateCheckDesc": "每次启动游戏后，在打开主菜单时查找一次更新的游戏版本。需要开启在线功能。",
     "autoUpdateInstall": "自动安装更新",
-    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。需要开启在线功能和检查更新。"
+    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。需要开启在线功能和检查更新。 通过 deb 或 rpm 安装的版本会改为提供下载页面。"
   },
   "preMatch": {
     "formationFit": "阵型契合度",

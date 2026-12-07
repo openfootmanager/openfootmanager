@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "Buscar actualizaciones",
     "autoUpdateCheckDesc": "Una vez por sesión, al abrir el menú principal, busca una versión más reciente del juego. Requiere las funciones en línea.",
     "autoUpdateInstall": "Instalar actualizaciones automáticamente",
-    "autoUpdateInstallDesc": "Instala una actualización en cuanto se encuentra, sin preguntar antes. El juego se reinicia después. Requiere las funciones en línea y la búsqueda de actualizaciones."
+    "autoUpdateInstallDesc": "Instala una actualización en cuanto se encuentra, sin preguntar antes. El juego se reinicia después. Requiere las funciones en línea y la búsqueda de actualizaciones. Una instalación deb o rpm recibe en su lugar la página de descargas."
   },
   "preMatch": {
     "formationFit": "Ajuste de Formación",

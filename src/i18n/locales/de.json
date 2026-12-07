@@ -2157,7 +2157,7 @@
     "autoUpdateCheck": "Nach Updates suchen",
     "autoUpdateCheckDesc": "Einmal pro Start beim Öffnen des Hauptmenüs nach einer neueren Version des Spiels suchen. Benötigt Online-Funktionen.",
     "autoUpdateInstall": "Updates automatisch installieren",
-    "autoUpdateInstallDesc": "Ein gefundenes Update sofort installieren, ohne vorher zu fragen. Das Spiel startet danach neu. Benötigt Online-Funktionen und die Update-Suche."
+    "autoUpdateInstallDesc": "Ein gefundenes Update sofort installieren, ohne vorher zu fragen. Das Spiel startet danach neu. Benötigt Online-Funktionen und die Update-Suche. Eine deb- oder rpm-Installation bekommt stattdessen die Download-Seite."
   },
   "preMatch": {
     "formationFit": "Formationsanpassung",
