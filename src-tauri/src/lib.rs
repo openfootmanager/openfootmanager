@@ -61,6 +61,9 @@ pub fn run() {
     let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Registered with no permission for the webview: checks go through Rust, behind the
+        // online-features gate (`updater`).
+        .plugin(updater::plugin())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)

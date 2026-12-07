@@ -43,5 +43,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PLACEHOLDER: replace with the public key printed by `npm run tauri signer generate` (#583, C1)",
+      "endpoints": [
+        "https://github.com/openfootmanager/openfootmanager/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }
