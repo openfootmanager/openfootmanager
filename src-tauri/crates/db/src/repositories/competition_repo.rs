@@ -614,6 +614,37 @@ mod tests {
             assert_eq!(value["calendar"]["season"]["division"]["phase"], "closing");
         }
     }
+    /// Given a competition's league result judged against what each side was expected to take
+    /// When the competitions are replaced and loaded back
+    /// Then the expectation comes back whole (#1509)
+    #[test]
+    fn a_competition_results_expected_points_survive_a_save() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut competition = calendar_sample();
+        let expected = domain::league::ExpectedPoints {
+            home: 2.012,
+            away: 0.744,
+            home_stint: Some(3),
+            away_stint: None,
+        };
+        competition.fixtures[0]
+            .result
+            .as_mut()
+            .unwrap()
+            .expected_points = Some(expected.clone());
+
+        replace_competitions(db.conn(), &[competition]).unwrap();
+        let loaded = load_competitions(db.conn()).unwrap();
+
+        assert_eq!(
+            loaded[0].fixtures[0]
+                .result
+                .as_ref()
+                .unwrap()
+                .expected_points,
+            Some(expected)
+        );
+    }
     /// Given tip-era SQLite JSON, when loaded and replaced, then the ordinal survives the rename.
     #[test]
     fn sqlite_tip_ordinal_alias_survives_reload_and_replacement() {

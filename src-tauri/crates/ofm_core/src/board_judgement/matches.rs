@@ -1,0 +1,391 @@
+//! The board's judgement of each league match: the points the side took against the points it was
+//! expected to take.
+//!
+//! The expectation is frozen at kick-off, from both clubs' Club OVR as they can line up that day
+//! and the match model of the way the match is settled (`board_expectations::outcomes`). It is
+//! stored on the result together with the board stint each side's result counts for, so a result
+//! is judged for the manager who was in charge when it kicked off and never for his successor. A
+//! club that cannot field eleven, or has no manager in post, is judged for nobody; so is a result
+//! from before this rule.
+
+use crate::board_expectations::{match_expected_points, settlement_of};
+use crate::club_rating::{Availability, club_ovr};
+use crate::game::Game;
+use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
+use domain::manager::Manager;
+
+/// Satisfaction per league point taken above or below expectation: the reputation-era
+/// calibration's value (design §2), refitted with the rest of the board in the final calibration.
+const SATISFACTION_PER_POINT: f64 = 1.25;
+
+/// What each side of `fixture` in `league` is expected to take from it, as the two clubs can line
+/// up now, which is the moment it kicks off. `None` for a fixture that does not count for the
+/// league table, or when either club cannot field eleven.
+pub(crate) fn expected_for_fixture(
+    game: &Game,
+    league: &League,
+    fixture: &Fixture,
+) -> Option<ExpectedPoints> {
+    if !fixture.counts_for_league_standings() {
+        return None;
+    }
+    let (home, away) = (fixture.home_team_id.as_str(), fixture.away_team_id.as_str());
+    let home_ovr = club_ovr(game, home, Availability::Today)?;
+    let away_ovr = club_ovr(game, away, Availability::Today)?;
+    let (home_points, away_points) =
+        match_expected_points(home_ovr, away_ovr, settlement_of(game, league));
+    Some(ExpectedPoints {
+        home: home_points,
+        away: away_points,
+        home_stint: stint_in_charge(game, home),
+        away_stint: stint_in_charge(game, away),
+    })
+}
+
+/// The board stint of the manager in post at `club_id`, if there is one.
+fn stint_in_charge(game: &Game, club_id: &str) -> Option<u64> {
+    game.board
+        .stints
+        .iter()
+        .find(|stint| stint.ended_on.is_none() && stint.club_id == club_id)
+        .map(|stint| stint.id)
+}
+
+/// The boards of both sides of the league result at `fixture_index` of `game.league` answer it,
+/// each by what its side took against what it was expected to take.
+pub(crate) fn judge_league_result(game: &mut Game, fixture_index: usize) {
+    let Some(league) = game.league.as_ref() else {
+        return;
+    };
+    let Some(fixture) = league.fixtures.get(fixture_index) else {
+        return;
+    };
+    if !fixture.counts_for_league_standings() {
+        return;
+    }
+    let Some(expected) = fixture
+        .result
+        .as_ref()
+        .and_then(|result| result.expected_points.as_ref())
+    else {
+        return;
+    };
+    let changes: Vec<(u64, i32)> = [expected.home_stint, expected.away_stint]
+        .into_iter()
+        .flatten()
+        .map(|stint| (stint, satisfaction_change(league, &fixture.id, stint)))
+        .collect();
+    for (stint, change) in changes {
+        move_board(game, stint, change);
+    }
+}
+
+/// What the result of `fixture_id` moves the board of `stint` by: the step in the rounded running
+/// total of the stint's judged league matches of this edition, with and without this one, summed
+/// in date then id order.
+///
+/// Satisfaction is whole points. Rounding each match on its own would drift by several points a
+/// season; taking the step of the running total makes a season's steps add up to its rounded
+/// total exactly, and a postponed match played late cannot shift the rounding of the others.
+fn satisfaction_change(league: &League, fixture_id: &str, stint: u64) -> i32 {
+    let mut judged: Vec<(&str, &str, f64)> = league
+        .fixtures
+        .iter()
+        .filter(|fixture| fixture.counts_for_league_standings())
+        .filter_map(|fixture| {
+            let margin = margin_for(fixture.result.as_ref()?, stint)?;
+            Some((fixture.date.as_str(), fixture.id.as_str(), margin))
+        })
+        .collect();
+    judged.sort_by(|a, b| a.0.cmp(b.0).then_with(|| a.1.cmp(b.1)));
+    let after: f64 = judged.iter().map(|(_, _, margin)| margin).sum();
+    let before: f64 = judged
+        .iter()
+        .filter(|(_, id, _)| *id != fixture_id)
+        .map(|(_, _, margin)| margin)
+        .sum();
+    scaled(after) - scaled(before)
+}
+
+/// The points `stint`'s side took from `result` above (or below) what it was expected to take,
+/// or `None` when the result is not `stint`'s.
+fn margin_for(result: &MatchResult, stint: u64) -> Option<f64> {
+    let expected = result.expected_points.as_ref()?;
+    if expected.home_stint == Some(stint) {
+        Some(league_points(result.home_goals, result.away_goals) - expected.home)
+    } else if expected.away_stint == Some(stint) {
+        Some(league_points(result.away_goals, result.home_goals) - expected.away)
+    } else {
+        None
+    }
+}
+
+fn league_points(scored: u8, conceded: u8) -> f64 {
+    match scored.cmp(&conceded) {
+        std::cmp::Ordering::Greater => 3.0,
+        std::cmp::Ordering::Equal => 1.0,
+        std::cmp::Ordering::Less => 0.0,
+    }
+}
+
+fn scaled(points_above_expectation: f64) -> i32 {
+    (SATISFACTION_PER_POINT * points_above_expectation).round() as i32
+}
+
+/// Moves the board of the manager whose stint is `stint_id` by `change`, if that stint is still
+/// running and its manager still in post.
+fn move_board(game: &mut Game, stint_id: u64, change: i32) {
+    if change == 0 {
+        return;
+    }
+    let Some(stint) = game
+        .board
+        .stints
+        .iter()
+        .find(|stint| stint.id == stint_id && stint.ended_on.is_none())
+    else {
+        return;
+    };
+    let (manager_id, club_id) = (stint.manager_id.clone(), stint.club_id.clone());
+    if in_charge(&game.manager, &manager_id, &club_id) {
+        game.manager.satisfaction = moved(game.manager.satisfaction, change);
+    } else if let Some(manager) = game
+        .managers
+        .iter_mut()
+        .find(|manager| in_charge(manager, &manager_id, &club_id))
+    {
+        manager.satisfaction = moved(manager.satisfaction, change);
+    }
+}
+
+fn in_charge(manager: &Manager, manager_id: &str, club_id: &str) -> bool {
+    manager.id == manager_id && manager.team_id.as_deref() == Some(club_id)
+}
+
+fn moved(satisfaction: u8, change: i32) -> u8 {
+    (i32::from(satisfaction) + change).clamp(0, 100) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+    use chrono::{TimeZone, Utc};
+    use domain::board::Stint;
+    use domain::league::FixtureStatus;
+
+    /// The user in charge of "a" and an AI manager in charge of "b", each on an open stint, both
+    /// boards at 50; one league of the two, its double round robin unplayed. `ratings` rates each
+    /// club's eleven (`None` leaves it one player short of a side).
+    fn two_club_game(ratings: [Option<u8>; 2]) -> Game {
+        let teams = ["user", "a", "b"].into_iter().map(club_in_442).collect();
+        let players = ["a", "b"]
+            .into_iter()
+            .zip(ratings)
+            .flat_map(|(club, rating)| {
+                let fielded = if rating.is_some() { 11 } else { 10 };
+                natural_eleven(&format!("{club}-p"), club, rating.unwrap_or(60))
+                    .into_iter()
+                    .take(fielded)
+            })
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        game.manager.hire("a".to_string());
+        game.manager.satisfaction = 50;
+        let mut rival = Manager::new(
+            "rival".into(),
+            "Rival".into(),
+            "Manager".into(),
+            "1975-01-01".into(),
+            "England".into(),
+        );
+        rival.hire("b".to_string());
+        rival.satisfaction = 50;
+        game.managers.push(rival);
+        game.board.stints = vec![
+            stint(1, &game.manager.id.clone(), "a"),
+            stint(2, "rival", "b"),
+        ];
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.league = Some(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &["a".to_string(), "b".to_string()],
+            start,
+        ));
+        game
+    }
+
+    fn stint(id: u64, manager_id: &str, club_id: &str) -> Stint {
+        Stint {
+            id,
+            manager_id: manager_id.into(),
+            club_id: club_id.into(),
+            started_on: "2026-07-01".into(),
+            ..Stint::default()
+        }
+    }
+
+    /// Plays fixture `index` of the league as `home_goals`–`away_goals` against `expected`, and
+    /// lets both boards answer it.
+    fn played(game: &mut Game, index: usize, score: (u8, u8), expected: Option<ExpectedPoints>) {
+        let league = game.league.as_mut().unwrap();
+        let fixture = &mut league.fixtures[index];
+        fixture.status = FixtureStatus::Completed;
+        fixture.result = Some(MatchResult {
+            home_goals: score.0,
+            away_goals: score.1,
+            expected_points: expected,
+            ..MatchResult::default()
+        });
+        judge_league_result(game, index);
+    }
+
+    fn rival_satisfaction(game: &Game) -> u8 {
+        game.managers
+            .iter()
+            .find(|manager| manager.id == "rival")
+            .unwrap()
+            .satisfaction
+    }
+
+    fn first_fixture_with_home(game: &Game, club: &str) -> usize {
+        game.league
+            .as_ref()
+            .unwrap()
+            .fixtures
+            .iter()
+            .position(|fixture| fixture.home_team_id == club)
+            .unwrap()
+    }
+
+    /// Given the user's club at home to an AI club of the same rating, both boards at 50
+    /// When the home side wins 1-0
+    /// Then each board moves by its side's points against its expectation, by the same rule: the
+    ///      user's gains 2 (3 taken, about 1.5 expected) and the AI manager's loses 2 (none taken,
+    ///      about 1.25 expected)
+    #[test]
+    fn both_boards_weigh_the_same_match_by_the_same_rule() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        let index = first_fixture_with_home(&game, "a");
+        let league = game.league.as_ref().unwrap();
+        let expected = expected_for_fixture(&game, league, &league.fixtures[index]);
+
+        played(&mut game, index, (1, 0), expected);
+
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            (52, 48)
+        );
+    }
+
+    /// Given a stronger home side, expected to take more
+    /// When the expectation is frozen
+    /// Then the stronger side is expected more points than the weaker, and each side carries the
+    ///      stint of the manager in post
+    #[test]
+    fn the_stronger_side_is_expected_more_and_each_side_names_its_managers_stint() {
+        let game = two_club_game([Some(75), Some(55)]);
+        let index = first_fixture_with_home(&game, "a");
+        let league = game.league.as_ref().unwrap();
+
+        let expected = expected_for_fixture(&game, league, &league.fixtures[index]).unwrap();
+
+        assert!(expected.home > expected.away, "{expected:?}");
+        assert_eq!(
+            (expected.home_stint, expected.away_stint),
+            (Some(1), Some(2))
+        );
+    }
+
+    /// Given a club one player short of a side
+    /// When its league match's expectation is frozen
+    /// Then there is none: a club that cannot be rated is judged for nobody
+    #[test]
+    fn a_club_that_cannot_field_eleven_leaves_its_match_unjudged() {
+        let game = two_club_game([Some(65), None]);
+        let index = first_fixture_with_home(&game, "a");
+        let league = game.league.as_ref().unwrap();
+
+        assert_eq!(
+            expected_for_fixture(&game, league, &league.fixtures[index]),
+            None
+        );
+    }
+
+    /// Given three home wins each 0.3 points above expectation (0.375 satisfaction apiece)
+    /// When they are judged one after another
+    /// Then the board moves 0, 1, 0: the steps of the rounded running total, which add up to the
+    ///      season's rounded total of 1.125, where rounding each match alone would give nothing
+    #[test]
+    fn the_steps_of_a_season_add_up_to_its_rounded_total() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        let league = game.league.as_mut().unwrap();
+        let template = league.fixtures[0].clone();
+        league.fixtures = (0..3)
+            .map(|n| Fixture {
+                id: format!("home-{n}"),
+                home_team_id: "a".into(),
+                away_team_id: "b".into(),
+                date: format!("2026-09-1{n}"),
+                ..template.clone()
+            })
+            .collect();
+        let beat_by_three_tenths = Some(ExpectedPoints {
+            home: 2.7,
+            away: 0.3,
+            home_stint: Some(1),
+            away_stint: None,
+        });
+
+        let steps: Vec<u8> = (0..3)
+            .map(|index| {
+                let before = game.manager.satisfaction;
+                played(&mut game, index, (1, 0), beat_by_three_tenths.clone());
+                game.manager.satisfaction - before
+            })
+            .collect();
+
+        assert_eq!(steps, vec![0, 1, 0]);
+    }
+
+    /// Given a result whose home side counts for a stint that has since ended (the predecessor's)
+    /// When it is judged
+    /// Then the manager now in post at that club is not moved
+    #[test]
+    fn a_result_from_before_the_manager_took_charge_is_judged_for_nobody() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        game.board.stints[0].ended_on = Some("2026-09-01".into());
+        let index = first_fixture_with_home(&game, "a");
+
+        played(
+            &mut game,
+            index,
+            (3, 0),
+            Some(ExpectedPoints {
+                home: 1.0,
+                away: 1.0,
+                home_stint: Some(1),
+                away_stint: None,
+            }),
+        );
+
+        assert_eq!(game.manager.satisfaction, 50);
+    }
+
+    /// Given a result recorded before expectations were kept
+    /// When it is judged
+    /// Then neither board moves
+    #[test]
+    fn a_result_with_no_expectation_moves_no_board() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        let index = first_fixture_with_home(&game, "a");
+
+        played(&mut game, index, (5, 0), None);
+
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            (50, 50)
+        );
+    }
+}

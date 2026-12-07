@@ -1,0 +1,105 @@
+//! At each season's rollover every board moves part of the way back toward the middle (#1514,
+//! approved; the rest of #1514's season review is slice 9c of epic #1526).
+//!
+//! A board's satisfaction is cumulative, moved by every league match and every finance charge.
+//! Without a way back, a season of finance charges at a club in permanent difficulty would carry
+//! into the next and the next, and its manager would be sacked for his club's balance sheet
+//! rather than his results (#1560).
+
+use crate::game::Game;
+
+/// The share of the way back to the middle each board moves at a rollover: λ, the smallest value
+/// that keeps AI board sackings within the agreed ceiling, chosen on the calibration seeds
+/// (epic #1526, PR 6) and refitted with the rest of the board in the final calibration.
+const ROLLOVER_DRIFT: f64 = 0.3;
+
+/// The middle of the scale: a board neither pleased nor displeased.
+const NEUTRAL: f64 = 50.0;
+
+/// Moves every employed manager's board, the user's and each AI manager's, `ROLLOVER_DRIFT` of the
+/// way back toward the middle. Run once, at the season rollover, after the season's sackings.
+pub(crate) fn drift_toward_neutral(game: &mut Game) {
+    if game.manager.team_id.is_some() {
+        game.manager.satisfaction = drifted(game.manager.satisfaction);
+    }
+    for manager in game
+        .managers
+        .iter_mut()
+        .filter(|manager| manager.team_id.is_some())
+    {
+        manager.satisfaction = drifted(manager.satisfaction);
+    }
+}
+
+fn drifted(satisfaction: u8) -> u8 {
+    let satisfaction = f64::from(satisfaction);
+    (satisfaction + ROLLOVER_DRIFT * (NEUTRAL - satisfaction))
+        .round()
+        .clamp(0.0, 100.0) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{club_in_442, game_with_user_at_user};
+    use domain::manager::Manager;
+
+    fn ai_manager(id: &str, club: Option<&str>, satisfaction: u8) -> Manager {
+        let mut manager = Manager::new(
+            id.into(),
+            "Ai".into(),
+            "Manager".into(),
+            "1975-01-01".into(),
+            "England".into(),
+        );
+        if let Some(club) = club {
+            manager.hire(club.into());
+        }
+        manager.satisfaction = satisfaction;
+        manager
+    }
+
+    fn satisfaction_of(game: &Game, id: &str) -> u8 {
+        game.managers
+            .iter()
+            .find(|manager| manager.id == id)
+            .unwrap()
+            .satisfaction
+    }
+
+    fn expected(satisfaction: f64) -> u8 {
+        (satisfaction + ROLLOVER_DRIFT * (NEUTRAL - satisfaction)).round() as u8
+    }
+
+    /// Given the user's board at 20 and an AI manager's at 90
+    /// When the season rolls over
+    /// Then each moves the same share of the way back to 50, the low one up and the high one down
+    #[test]
+    fn every_board_moves_the_same_share_of_the_way_back_to_the_middle() {
+        let mut game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("b")], vec![]);
+        game.manager.satisfaction = 20;
+        game.managers.push(ai_manager("ai", Some("b"), 90));
+
+        drift_toward_neutral(&mut game);
+
+        let ai = satisfaction_of(&game, "ai");
+        assert_eq!(
+            (game.manager.satisfaction, ai),
+            (expected(20.0), expected(90.0))
+        );
+        assert!(game.manager.satisfaction > 20 && ai < 90);
+    }
+
+    /// Given a manager out of work, his last board at 10
+    /// When the season rolls over
+    /// Then nothing moves: there is no board to drift
+    #[test]
+    fn a_manager_out_of_work_has_no_board_to_drift() {
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
+        game.managers.push(ai_manager("free", None, 10));
+
+        drift_toward_neutral(&mut game);
+
+        assert_eq!(satisfaction_of(&game, "free"), 10);
+    }
+}

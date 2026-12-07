@@ -189,6 +189,10 @@ pub struct LiveMatchSession {
     /// What each side's slots were when the match was built: see `SideSlots`.
     home_slots: SideSlots,
     away_slots: SideSlots,
+    /// What each side was expected to take from this league match, frozen when it kicked off
+    /// (#1509): a formation changed in play cannot move what the boards judge it against. `None`
+    /// for a match nobody is judged on.
+    pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 impl LiveMatchSession {
@@ -1021,6 +1025,7 @@ fn create_live_match_with(
 
     let home_team_id = fixture.home_team_id.clone();
     let away_team_id = fixture.away_team_id.clone();
+    let expected_points = crate::board_judgement::expected_for_fixture(game, league, fixture);
 
     // Each club's players are found once and serve its team, its bench and its set-piece takers.
     let (home_club, away_club) = (
@@ -1117,6 +1122,7 @@ fn create_live_match_with(
         intended_roles,
         home_slots,
         away_slots,
+        expected_points,
     })
 }
 
@@ -1130,6 +1136,8 @@ pub struct UnwatchedFixture {
     /// The user's league round as it stood before this fixture was played, for
     /// the round digest — see [`crate::matchday::user_league_round_context`].
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
+    /// What each side was expected to take, frozen at kick-off (#1509).
+    pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 /// Play a fixture nobody is watching, start to finish.
@@ -1175,6 +1183,7 @@ pub(crate) fn play_unwatched_fixture_with(
     Ok(UnwatchedFixture {
         home_team_id: session.home_team_id.clone(),
         away_team_id: session.away_team_id.clone(),
+        expected_points: session.expected_points.clone(),
         report: session.match_state.into_report(),
         league_round_context,
     })

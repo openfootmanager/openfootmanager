@@ -27,7 +27,9 @@ pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summa
 pub use news::generate_matchday_news;
 #[cfg(test)]
 pub(crate) use news::generate_weekly_rumours_for_test;
-pub use post_match::{apply_match_report, apply_match_report_with_capture};
+pub use post_match::{
+    apply_match_report, apply_match_report_with_capture, apply_played_match_with_capture,
+};
 pub use round_summary::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
     build_round_summary,
@@ -207,7 +209,6 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Before the market's upkeep, which refills a role the clubs have hired down.
     crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);
     crate::generator::process_available_staff_market(game);
-    crate::ai_hiring::update_ai_manager_satisfaction(game);
 
     news::generate_weekly_digest_news(game, today);
     news::generate_pre_match_messages(game, today);
@@ -694,14 +695,16 @@ fn simulate_single_match_with_capture<F>(
             idx,
             (&played.home_team_id, &played.away_team_id),
             &played.report,
-            lookups.as_deref(),
+            (played.expected_points.clone(), lookups.as_deref()),
             on_capture,
         ),
         // A side nobody could field, after the kick-off gate found no academy
         // player and no free agent: the world has run out of players, which
         // ordinary squad management exists to prevent. The day still finishes —
         // the fixture is settled by scoreline, as the dormant tier settles every
-        // fixture, rather than left scheduled in the past.
+        // fixture, rather than left scheduled in the past. No board judges it:
+        // a side that cannot field eleven has no Club OVR to set an
+        // expectation from (#1509).
         Err(error) => {
             log::error!(
                 "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"

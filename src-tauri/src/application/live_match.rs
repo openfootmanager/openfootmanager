@@ -48,6 +48,7 @@ pub fn finish_live_match(
     let league_round_context = session.league_round_context.clone();
     let home_team_id = session.home_team_id.clone();
     let away_team_id = session.away_team_id.clone();
+    let expected_points = session.expected_points.clone();
 
     let report = session.match_state.into_report();
     info!(
@@ -101,12 +102,12 @@ pub fn finish_live_match(
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
             ofm_core::turn::begin_day(game);
-            ofm_core::turn::apply_match_report_with_capture(
+            ofm_core::turn::apply_played_match_with_capture(
                 game,
                 fixture_index,
-                &home_team_id,
-                &away_team_id,
+                (&home_team_id, &away_team_id),
                 &report,
+                expected_points,
                 &mut |capture| captures.push(capture),
             );
 

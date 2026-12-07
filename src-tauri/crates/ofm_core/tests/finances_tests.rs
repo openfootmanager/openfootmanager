@@ -1274,9 +1274,9 @@ fn a_club_with_no_open_stint_is_not_charged() {
     );
 }
 
-/// Given the user's club and an AI manager's club, both past the grace and both in debt
-/// When the weekly finances run, and the AI's satisfaction is rebuilt that day and the next
-/// Then each is charged the same 4, and the AI's charge is still there after the second rebuild
+/// Given the user's club and an AI manager's club, both past the grace, both boards at 80
+/// When the weekly finances run with both clubs in debt
+/// Then each manager is charged the same 4 (one rule, #1523)
 #[test]
 fn an_ai_managers_club_in_the_same_state_feels_the_same_pressure() {
     let in_debt = |finance: i64| {
@@ -1291,6 +1291,7 @@ fn an_ai_managers_club_in_the_same_state_feels_the_same_pressure() {
             "England".into(),
         );
         rival.hire("team2".into());
+        rival.satisfaction = 80;
         game.teams[1].manager_id = Some("mgr2".into());
         game.managers.push(rival);
         game.board.stints.push(domain::board::Stint {
@@ -1301,9 +1302,6 @@ fn an_ai_managers_club_in_the_same_state_feels_the_same_pressure() {
         game.teams[1].finance = finance;
         game.manager.satisfaction = 80;
         finances::process_weekly_finances(&mut game);
-        ofm_core::ai_hiring::update_ai_manager_satisfaction(&mut game);
-        game.clock.current_date += chrono::Duration::days(1);
-        ofm_core::ai_hiring::update_ai_manager_satisfaction(&mut game);
         let rival = game.managers.iter().find(|m| m.id == "mgr2").unwrap();
         (game.manager.satisfaction, rival.satisfaction)
     };
@@ -1877,6 +1875,7 @@ fn home_match_generates_income() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         }],
@@ -1929,6 +1928,7 @@ fn away_match_no_income() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         }],
@@ -2002,6 +2002,7 @@ fn finance_after_a_home_week(seed: u64) -> i64 {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         }],

@@ -2,8 +2,8 @@ use crate::game::Game;
 use crate::messages;
 use crate::morale::apply_morale_change;
 use domain::league::{
-    CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, FixtureStatus, GoalEvent,
-    MatchResult,
+    CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, ExpectedPoints, FixtureStatus,
+    GoalEvent, MatchResult,
 };
 use domain::player::{PlayerIssue, PlayerIssueCategory, PlayerPromiseKind, PlayerSeasonStats};
 use domain::stats::{PlayerMatchStatsRecord, StatsState, TeamMatchStatsRecord};
@@ -58,8 +58,10 @@ fn compact_match_report(report: &engine::MatchReport) -> CompactMatchReport {
 }
 
 /// Apply a completed match report to the game state: update fixture, standings,
-/// player stats, stamina, and generate messages. Public so Tauri can call it
-/// after a live match finishes.
+/// player stats, stamina, and generate messages. What each side was expected to take is read as
+/// the clubs stand now, so this is for a report whose match has only just kicked off and changed
+/// nothing; a match played through a session carries the expectation it kicked off with
+/// ([`apply_played_match_with_capture`]).
 pub fn apply_match_report(
     game: &mut Game,
     fixture_index: usize,
@@ -87,24 +89,54 @@ pub fn apply_match_report_with_capture<F>(
 ) where
     F: FnMut(StatsState),
 {
-    apply_match_report_in(
+    let expected_points = game.league.as_ref().and_then(|league| {
+        let fixture = league.fixtures.get(fixture_index)?;
+        crate::board_judgement::expected_for_fixture(game, league, fixture)
+    });
+    apply_played_match_with_capture(
         game,
         fixture_index,
         (home_team_id, away_team_id),
         report,
-        None,
+        expected_points,
         on_capture,
     );
 }
 
-/// [`apply_match_report_with_capture`] for a matchday that has already found where each club's
+/// Apply the report of a match played through a session, with what each side was expected to
+/// take frozen when it kicked off (`LiveMatchSession::expected_points`). Public so Tauri can call
+/// it after a live match finishes.
+pub fn apply_played_match_with_capture<F>(
+    game: &mut Game,
+    fixture_index: usize,
+    clubs: (&str, &str),
+    report: &engine::MatchReport,
+    expected_points: Option<ExpectedPoints>,
+    on_capture: &mut F,
+) where
+    F: FnMut(StatsState),
+{
+    apply_match_report_in(
+        game,
+        fixture_index,
+        clubs,
+        report,
+        (expected_points, None),
+        on_capture,
+    );
+}
+
+/// [`apply_played_match_with_capture`] for a matchday that has already found where each club's
 /// players stand (`lookups`); `None` finds them by asking the world.
 pub(super) fn apply_match_report_in<F>(
     game: &mut Game,
     fixture_index: usize,
     (home_team_id, away_team_id): (&str, &str),
     report: &engine::MatchReport,
-    lookups: Option<&super::matchday_lookups::MatchdayLookups>,
+    (expected_points, lookups): (
+        Option<ExpectedPoints>,
+        Option<&super::matchday_lookups::MatchdayLookups>,
+    ),
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),
@@ -137,6 +169,7 @@ pub(super) fn apply_match_report_in<F>(
         report: Some(compact_match_report(report)),
         home_penalties: report.home_penalties,
         away_penalties: report.away_penalties,
+        expected_points,
     };
     let mut counts_for_standings = false;
     let mut generates_match_news = false;
@@ -164,6 +197,11 @@ pub(super) fn apply_match_report_in<F>(
         fixture.result = Some(result);
         crate::group_stage::process_completed_fixture(league, fixture_index);
         crate::schedule::advance_knockout_competition_round(league);
+    }
+
+    // Both boards weigh the result against what their side was expected to take (#1509).
+    if counts_for_standings {
+        crate::board_judgement::judge_league_result(game, fixture_index);
     }
 
     // Where the two clubs' players stand, found once for every step below. None of them moves a
@@ -216,7 +254,7 @@ pub(super) fn apply_match_report_in<F>(
         );
     }
 
-    // Update board satisfaction based on match result
+    // The fans react to the result itself, more emotionally than the board.
     if counts_for_standings
         && let Some(user_team_id) = &game.manager.team_id
         && (*user_team_id == home_team_id || *user_team_id == away_team_id)
@@ -231,21 +269,7 @@ pub(super) fn apply_match_report_in<F>(
         } else {
             report.home_goals
         };
-        let sat_delta: i8 = if user_goals > opp_goals {
-            2
-        }
-        // win: +2
-        else if user_goals == opp_goals {
-            -1
-        }
-        // draw: -1
-        else {
-            -3
-        }; // loss: -3
-        let new_sat = (game.manager.satisfaction as i16 + sat_delta as i16).clamp(0, 100) as u8;
-        game.manager.satisfaction = new_sat;
-
-        // Fan approval — fans react more emotionally
+        // Fan approval
         let fan_delta: i8 = if user_goals > opp_goals {
             5
         }

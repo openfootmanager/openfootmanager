@@ -180,6 +180,7 @@ fn apply_simulated_result(
         report: None,
         home_penalties: penalties.map(|(home, _)| home),
         away_penalties: penalties.map(|(_, away)| away),
+        expected_points: None,
     });
     if counts {
         crate::competition_results::record_result(
