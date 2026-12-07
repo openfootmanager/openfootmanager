@@ -184,6 +184,9 @@ fn print_flows(season: usize, flows: &SeasonWageFlows) {
 struct Both {
     wages: WageLog,
     flows: WageFlowLog,
+    /// After each season: the free agents (active players with no club), and the emergency squad-floor
+    /// top-ups made so far.
+    census: Vec<(usize, usize)>,
 }
 
 impl SeasonObserver for Both {
@@ -198,6 +201,13 @@ impl SeasonObserver for Both {
     fn on_season_end(&mut self, game: &Game, summary: &EndOfSeasonSummary, season: u32) {
         self.wages.on_season_end(game, summary, season);
         self.flows.on_season_end(game, summary, season);
+        let free_agents = game
+            .players
+            .iter()
+            .filter(|player| !player.retired && player.team_id.is_none())
+            .count();
+        self.census
+            .push((free_agents, game.squad_floor_top_ups.len()));
     }
 }
 
@@ -232,6 +242,12 @@ fn where_the_wage_bill_grows() {
     {
         print_world(&format!("S{} end", index + 1), before);
         print_world(&format!("S{} start", index + 2), after);
+    }
+    for (index, (free_agents, top_ups)) in log.census.iter().enumerate() {
+        eprintln!(
+            "CENSUS after S{}: free agents {free_agents}, emergency squad-floor top-ups so far {top_ups}",
+            index + 1
+        );
     }
     for (index, flows) in log.flows.seasons.iter().enumerate() {
         print_flows(index + 1, flows);
