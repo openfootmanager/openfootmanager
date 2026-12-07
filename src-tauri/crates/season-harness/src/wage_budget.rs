@@ -47,6 +47,8 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
         }
     }
     let on = game.clock.current_date.date_naive();
+    // A player on loan counts whole at the club he is registered with; the bill itself splits him
+    // between borrower and parent. Loans are few, and this is a diagnostic ratio, not a ledger.
     let mut worth_bills: HashMap<&str, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
         if let Some(team_id) = player.team_id.as_deref() {
@@ -156,8 +158,15 @@ impl WageFlowLog {
 
     fn record_changes(&mut self, now: &HashMap<String, ClubAndWage>, ai: &HashSet<String>) {
         let in_ai = |team: &Option<String>| team.as_ref().is_some_and(|id| ai.contains(id));
+        let has_baseline = !self.before.is_empty();
         for (id, (team, wage)) in now {
             let Some((before_team, before_wage)) = self.before.get(id).cloned() else {
+                // A player the day before did not have: a youngster taken in, or one made. The
+                // first day has nothing to compare with, so it counts none.
+                if has_baseline && in_ai(team) {
+                    let over = self.over(team.as_deref());
+                    self.current.signings_from_none[over].add(0, *wage);
+                }
                 continue;
             };
             if &before_team == team {
@@ -189,8 +198,9 @@ impl WageFlowLog {
     }
 }
 
-impl SeasonObserver for WageFlowLog {
-    fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
+impl WageFlowLog {
+    /// Compare `game` with the day before, and keep it as the new day before.
+    fn observe(&mut self, game: &Game) {
         let ai = self
             .ai_clubs
             .get_or_insert_with(|| ai_club_ids(game))
@@ -217,8 +227,17 @@ impl SeasonObserver for WageFlowLog {
             .collect();
         self.before = now;
     }
+}
 
-    fn on_season_end(&mut self, _game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
+impl SeasonObserver for WageFlowLog {
+    fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
+        self.observe(game);
+    }
+
+    /// The rollover (the squad turnover and the AI's planning) changes wages too: it is observed
+    /// before the season is closed, so it belongs to the season that has just ended.
+    fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
+        self.observe(game);
         self.seasons.push(std::mem::take(&mut self.current));
     }
 }
@@ -238,6 +257,142 @@ fn ai_club_ids(game: &Game) -> HashSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn state(entries: &[(&str, Option<&str>, i64)]) -> HashMap<String, ClubAndWage> {
+        entries
+            .iter()
+            .map(|(id, team, wage)| ((*id).to_string(), (team.map(str::to_string), *wage)))
+            .collect()
+    }
+
+    fn ai(clubs: &[&str]) -> HashSet<String> {
+        clubs.iter().map(|club| (*club).to_string()).collect()
+    }
+
+    /// A log whose day before was `before`, with `over_cap` clubs past the cap.
+    fn log_after(before: &[(&str, Option<&str>, i64)], over_cap: &[&str]) -> WageFlowLog {
+        WageFlowLog {
+            before: state(before),
+            over_cap: over_cap
+                .iter()
+                .map(|club| ((*club).to_string(), true))
+                .collect(),
+            ..WageFlowLog::default()
+        }
+    }
+
+    /// Given a day with nothing changed
+    /// When the day is observed
+    /// Then no flow is recorded
+    #[test]
+    fn an_unchanged_day_records_no_flow() {
+        let mut log = log_after(&[("p", Some("a"), 1_000)], &[]);
+
+        log.record_changes(&state(&[("p", Some("a"), 1_000)]), &ai(&["a"]));
+
+        assert_eq!(log.current, SeasonWageFlows::default());
+    }
+
+    /// Given a player of an AI club whose wage changes at the same club, once in a club within the
+    ///       cap and once in a club past it
+    /// When the day is observed
+    /// Then each is a renewal, in the group of its club, with the wage before and after
+    #[test]
+    fn a_new_wage_at_the_same_club_is_a_renewal_split_by_the_cap() {
+        let mut log = log_after(&[("p", Some("a"), 1_000), ("q", Some("b"), 2_000)], &["b"]);
+
+        log.record_changes(
+            &state(&[("p", Some("a"), 1_300), ("q", Some("b"), 2_700)]),
+            &ai(&["a", "b"]),
+        );
+
+        assert_eq!(
+            (log.current.renewals[0], log.current.renewals[1]),
+            (
+                WageFlow {
+                    count: 1,
+                    wage_before: 1_000,
+                    wage_after: 1_300
+                },
+                WageFlow {
+                    count: 1,
+                    wage_before: 2_000,
+                    wage_after: 2_700
+                }
+            )
+        );
+    }
+
+    /// Given a player who moves from one AI club to another, one who leaves a club for none, and one
+    ///       who joins a club from none
+    /// When the day is observed
+    /// Then the move is a departure to a club and a signing from a club, the leaver a departure to
+    ///      none, and the joiner a signing from none
+    #[test]
+    fn moves_between_clubs_and_to_and_from_none_are_told_apart() {
+        let mut log = log_after(
+            &[
+                ("mover", Some("a"), 1_000),
+                ("leaver", Some("a"), 2_000),
+                ("joiner", None, 0),
+            ],
+            &[],
+        );
+
+        log.record_changes(
+            &state(&[
+                ("mover", Some("b"), 1_100),
+                ("leaver", None, 2_000),
+                ("joiner", Some("b"), 3_000),
+            ]),
+            &ai(&["a", "b"]),
+        );
+
+        let net = |flow: &[WageFlow; 2]| (flow[0].count, flow[0].net());
+        assert_eq!(
+            (
+                net(&log.current.departures_to_a_club),
+                net(&log.current.signings_from_a_club),
+                net(&log.current.departures_to_none),
+                net(&log.current.signings_from_none),
+            ),
+            ((1, -1_000), (1, 1_100), (1, -2_000), (1, 3_000))
+        );
+    }
+
+    /// Given a player the day before did not exist, who is taken in by an AI club
+    /// When the day is observed
+    /// Then he is a signing from no club, and on the very first day, with nothing to compare, none
+    #[test]
+    fn a_player_made_after_the_first_day_is_a_signing_from_none() {
+        let mut log = log_after(&[("p", Some("a"), 1_000)], &[]);
+        log.record_changes(
+            &state(&[("p", Some("a"), 1_000), ("youth", Some("a"), 500)]),
+            &ai(&["a"]),
+        );
+        let mut first_day = WageFlowLog::default();
+        first_day.record_changes(&state(&[("p", Some("a"), 1_000)]), &ai(&["a"]));
+
+        assert_eq!(
+            (
+                log.current.signings_from_none[0].count,
+                first_day.current.signings_from_none[0].count
+            ),
+            (1, 0)
+        );
+    }
+
+    /// Given a renewal at the user's club
+    /// When the day is observed
+    /// Then it is not counted: the flows are the AI clubs'
+    #[test]
+    fn the_users_club_is_not_counted() {
+        let mut log = log_after(&[("p", Some("mine"), 1_000)], &[]);
+
+        log.record_changes(&state(&[("p", Some("mine"), 9_000)]), &ai(&["a"]));
+
+        assert_eq!(log.current, SeasonWageFlows::default());
+    }
 
     /// Given a club whose budget is 0
     /// When its bill is read against it
