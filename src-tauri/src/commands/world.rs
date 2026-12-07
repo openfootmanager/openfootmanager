@@ -238,6 +238,21 @@ fn package_info_from_path(
     })
 }
 
+/// Refuse a package that requires a newer game than this one. A version that does not parse is
+/// treated as incompatible rather than skipped; an empty one means any version.
+fn check_game_min_version(
+    game_min_version: &str,
+    game_version: &semver::Version,
+) -> Result<(), String> {
+    if game_min_version.is_empty() {
+        return Ok(());
+    }
+    match semver::Version::parse(game_min_version) {
+        Ok(required) if *game_version >= required => Ok(()),
+        _ => Err("be.error.package.versionTooOld".to_string()),
+    }
+}
+
 /// Install a `.ofm` package file into the user's packages directory.
 #[tauri::command]
 pub fn install_package(
@@ -256,19 +271,7 @@ pub fn install_package(
     let meta = ofm_core::generator::read_package_manifest_from_ofm(src)
         .ok_or_else(|| "be.error.package.noManifest".to_string())?;
 
-    // Enforce game_min_version: reject packages that require a newer game version.
-    // A non-parseable version string is treated as incompatible rather than skipped.
-    if !meta.game_min_version.is_empty() {
-        match semver::Version::parse(&meta.game_min_version) {
-            Ok(required) => {
-                let current = app_handle.package_info().version.clone();
-                if current < required {
-                    return Err("be.error.package.versionTooOld".to_string());
-                }
-            }
-            Err(_) => return Err("be.error.package.versionTooOld".to_string()),
-        }
-    }
+    check_game_min_version(&meta.game_min_version, &app_handle.package_info().version)?;
 
     let id = if meta.id.is_empty() {
         src.file_stem()
@@ -590,8 +593,8 @@ pub fn get_nations() -> Vec<NationInfo> {
 #[cfg(test)]
 mod tests {
     use super::{
-        export_world_database_internal, validate_package_id, write_database_json_to_dir,
-        EXPORTED_WORLD_NAME_KEY,
+        check_game_min_version, export_world_database_internal, validate_package_id,
+        write_database_json_to_dir, EXPORTED_WORLD_NAME_KEY,
     };
     use chrono::{TimeZone, Utc};
     use domain::league::League;
@@ -1201,5 +1204,48 @@ mod tests {
         // and is the very character the reporter's id tripped on, so escaping it
         // would only make the message harder to read.
         assert_eq!(query, "id=a%26b%3Dc%2Bd%3Fe%25f/g");
+    }
+
+    fn game(version: &str) -> semver::Version {
+        semver::Version::parse(version).expect("a test version parses")
+    }
+
+    /// Given a nightly built from 0.3.0, whose app version is `0.3.0-nightly.412` (#583)
+    /// When the player installs a package made for 0.3.0, as the World Editor makes them
+    /// Then it installs: the nightly is that release's game, and semver's ranking of a pre-release
+    ///      below its release is for the updater, not for packages.
+    #[test]
+    fn a_nightly_installs_a_package_made_for_its_own_release() {
+        assert_eq!(
+            check_game_min_version("0.3.0", &game("0.3.0-nightly.412")),
+            Ok(())
+        );
+    }
+
+    /// Given a nightly built from 0.3.0
+    /// When the package requires 0.3.1
+    /// Then it is refused, as on the stable release.
+    #[test]
+    fn a_nightly_refuses_a_package_for_a_later_release() {
+        assert_eq!(
+            check_game_min_version("0.3.1", &game("0.3.0-nightly.412")),
+            Err("be.error.package.versionTooOld".to_string())
+        );
+    }
+
+    /// Given a stable release
+    /// When the package requires the same release, an older one, a newer one, nothing, or a
+    ///      version that does not parse
+    /// Then it installs, installs, is refused, installs, and is refused.
+    #[test]
+    fn a_stable_release_installs_packages_up_to_its_own_version() {
+        let stable = game("0.3.0");
+        let too_old = Err("be.error.package.versionTooOld".to_string());
+
+        assert_eq!(check_game_min_version("0.3.0", &stable), Ok(()));
+        assert_eq!(check_game_min_version("0.2.0", &stable), Ok(()));
+        assert_eq!(check_game_min_version("0.4.0", &stable), too_old);
+        assert_eq!(check_game_min_version("", &stable), Ok(()));
+        assert_eq!(check_game_min_version("three", &stable), too_old);
     }
 }
