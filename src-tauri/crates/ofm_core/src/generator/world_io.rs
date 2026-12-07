@@ -191,6 +191,7 @@ fn world_data_from_parts(
         metadata: super::definitions::WorldDataMetadata::default(),
         extra_translations: std::collections::HashMap::new(),
         build_notices: Vec::new(),
+        anonymous_club_ids: std::collections::HashSet::new(),
         generation_seed,
     })
 }
@@ -378,6 +379,7 @@ fn load_world_from_manifest_path(
             }),
         extra_translations: std::collections::HashMap::new(),
         build_notices: Vec::new(),
+        anonymous_club_ids: manifest.anonymous_club_ids,
         generation_seed: None,
     }))
 }
@@ -468,6 +470,7 @@ pub fn export_world_package(world: &WorldData, manifest_path: &Path) -> Result<S
             stats: format!("{stem}.shards/stats.json"),
             world_history: format!("{stem}.shards/world_history.json"),
         },
+        anonymous_club_ids: normalized.anonymous_club_ids.clone(),
         compatibility: Some(super::definitions::WorldDataMetadata {
             format_version: 2,
             ..normalized.metadata.clone()
@@ -1152,6 +1155,25 @@ mod tests {
             assert!(loaded.retired_managers.is_empty());
             assert!(loaded.retired_players.is_empty());
         }
+    }
+
+    /// Given a world that records a built id for an authored club with no id
+    /// When it is exported as shards and loaded back
+    /// Then the set survives, so the club stays unnameable in explicit participant lists (#1312).
+    #[test]
+    fn an_exported_world_keeps_anonymous_club_ids() {
+        let mut world = WorldData::default();
+        world
+            .anonymous_club_ids
+            .insert("club-without-id-0".to_string());
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+
+        export_world_package(&world, &manifest).expect("the world exports");
+        let loaded = load_world_from_path(&manifest).expect("the export loads");
+        std::fs::remove_dir_all(dir.path()).ok();
+
+        assert_eq!(loaded.anonymous_club_ids, world.anonymous_club_ids);
     }
 
     #[test]
