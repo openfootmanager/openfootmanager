@@ -459,6 +459,10 @@ pub struct WorldManifestV2 {
     #[serde(default)]
     pub default_active_competitions: Vec<String>,
     pub shards: WorldShardRefs,
+    /// The built ids a package gave clubs it authored without an id. Written to the manifest so a
+    /// shard reload keeps them anonymous; older manifests load with an empty set (#1312).
+    #[serde(default, skip_serializing_if = "std::collections::HashSet::is_empty")]
+    pub anonymous_club_ids: std::collections::HashSet<String>,
     #[serde(default)]
     pub compatibility: Option<WorldDataMetadata>,
 }
@@ -505,6 +509,11 @@ pub struct WorldData {
     /// league creation). Not persisted to save files; cleared on load.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub build_notices: Vec<String>,
+    /// Authored clubs the package gave no id. The builder gives each the stable
+    /// `club-without-id-<position>`, so ranking is deterministic, but an explicit participant list
+    /// still cannot name it: the id is a build decision, not an author's (#1312).
+    #[serde(default, skip_serializing_if = "std::collections::HashSet::is_empty")]
+    pub anonymous_club_ids: std::collections::HashSet<String>,
     /// The seed this world was generated from, when it was generated here. Runtime
     /// only — never written into a world file, which describes a world and not how
     /// it came about — and absent for an imported world, which is given a fresh seed

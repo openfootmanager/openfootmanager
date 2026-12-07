@@ -146,6 +146,16 @@ describe("which installers a nightly needs", () => {
     expect(missingPlatforms(COMPLETE)).toEqual([]);
   });
 
+  /**
+   * Given a nightly whose Windows leg built the NSIS installer only (the MSI bundler refuses a
+   * pre-release version such as 0.3.0-nightly.412, so Windows nightlies ship NSIS only, #583 C3)
+   * When it is checked
+   * Then nothing is missing.
+   */
+  it("finds nothing missing on a nightly without an MSI", () => {
+    expect(missingPlatforms(COMPLETE.filter((name) => !name.endsWith(".msi")))).toEqual([]);
+  });
+
   /** Given a nightly whose Windows leg failed, when it is checked, then Windows is missing. */
   it("names Windows when its installers are not there", () => {
     expect(missingPlatforms(MAC_AND_LINUX).join(" ")).toMatch(/Windows/);

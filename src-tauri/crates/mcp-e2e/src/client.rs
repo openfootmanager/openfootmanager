@@ -66,6 +66,26 @@ pub struct Client {
     server_version: String,
 }
 
+/// The HTTP client for one timeout.
+///
+/// The server is plain HTTP on localhost, so this crate asks reqwest for no TLS. But Cargo builds
+/// one reqwest for the whole workspace, and the app's updater (`tauri-plugin-updater`, #583) turns
+/// on reqwest's `rustls-no-provider`: reqwest then builds a rustls config for every client and
+/// panics if no crypto provider is installed. The updater installs ring before its own requests;
+/// this does the same, so the client builds whether or not the workspace brought rustls in.
+fn http(timeout: Duration) -> Result<Http, CallError> {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // An Err means another thread installed a provider first, which serves just as well.
+        rustls::crypto::ring::default_provider()
+            .install_default()
+            .unwrap_or(());
+    }
+    Http::builder()
+        .timeout(timeout)
+        .build()
+        .map_err(|e| CallError::Transport(e.to_string()))
+}
+
 impl Client {
     /// The server's reported version: the package version, then `+<source revision>` when the
     /// binary knows which sources it was built from.
@@ -75,10 +95,7 @@ impl Client {
 
     /// Opens a session: `initialize`, then the `initialized` notification.
     pub fn connect(url: &str, timeout: Duration) -> Result<Self, CallError> {
-        let http = Http::builder()
-            .timeout(timeout)
-            .build()
-            .map_err(|e| CallError::Transport(e.to_string()))?;
+        let http = http(timeout)?;
         let mut client = Self {
             http,
             url: url.to_string(),
@@ -106,10 +123,7 @@ impl Client {
 
     /// The same session with a different timeout for each call.
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, CallError> {
-        self.http = Http::builder()
-            .timeout(timeout)
-            .build()
-            .map_err(|e| CallError::Transport(e.to_string()))?;
+        self.http = http(timeout)?;
         Ok(self)
     }
 

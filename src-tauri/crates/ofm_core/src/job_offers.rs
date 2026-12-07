@@ -172,6 +172,10 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     crate::end_of_season::refresh_user_competition_scope(game);
     crate::season_context::refresh_game_context(game);
 
+    // Objectives belong to the club that set them. Starting the old club's targets would judge
+    // this tenure on another board's season, so every appointment replaces them (#1511).
+    crate::board_objectives::reassign_objectives(game);
+
     info!(
         "[job_offers] Manager {} hired at {} (satisfaction reset to 50)",
         game.manager.full_name(),
