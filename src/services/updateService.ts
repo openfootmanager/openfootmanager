@@ -8,7 +8,7 @@ import type { UpdateOffer } from "../store/generated/UpdateOffer";
  * nothing newer (#583). The backend decides all of it; the main menu only shows the answer.
  */
 export function checkForUpdate(): Promise<UpdateOffer | null> {
-  return Promise.resolve(null);
+  return invoke<UpdateOffer | null>("check_for_update");
 }
 
 /**
@@ -16,6 +16,5 @@ export function checkForUpdate(): Promise<UpdateOffer | null> {
  * On success the game restarts, so the promise only settles when the install fails.
  */
 export function installUpdate(version: string): Promise<void> {
-  void version;
-  return invoke<void>("noop");
+  return invoke<void>("install_update", { version });
 }
