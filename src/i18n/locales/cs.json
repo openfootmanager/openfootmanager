@@ -3931,6 +3931,10 @@
       "savedDataSetAside": {
         "subject": "Některá uložená data byla odložena stranou",
         "body": "Část této uložené hry se při načítání nepodařilo přečíst. Byla odložena stranou, nikoli ztracena, a vaše kariéra pokračuje. Pokud vám něco chybí, hlášení chyby ({{settings}} → {{reportBug}}, s přiloženou uloženou hrou) nám umožní se na to podívat."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} ukončí kariéru na konci příští sezóny",
+        "body": "{{name}} ({{role}}) ukončí kariéru na konci příští sezóny. Vyplatí se včas hledat náhradu."
       }
     },
     "news": {

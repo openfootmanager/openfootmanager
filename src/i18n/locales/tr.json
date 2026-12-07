@@ -3931,6 +3931,10 @@
       "savedDataSetAside": {
         "subject": "Bazı kayıtlı veriler bir kenara ayrıldı",
         "body": "Bu kaydın bir kısmı yüklenirken okunamadı. Kaybolmak yerine bir kenara ayrıldı ve kariyeriniz devam ediyor. Eksik bir şey görürseniz, kaydın eklendiği bir hata raporu ({{settings}} → {{reportBug}}) incelememizi sağlar."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} gelecek sezon sonunda emekli olacak",
+        "body": "{{name}} ({{role}}) gelecek sezon sonunda emekli olacak. Önceden bir yedek aramakta fayda var."
       }
     },
     "news": {
