@@ -22,7 +22,16 @@ The rows come from `tests/measure_board_fit.rs`. Three commands:
       - G-R: held-out R² of OVR + residual against OVR + reputation, seasons 2 to 5, per division;
         it passes when the first is at least the second minus 0.02 in every division;
       - the match model: mean (points - xP) per division and mechanism, within +-0.05, on the
-        kick-off rating and on the issue-time rating.
+        kick-off rating and on the issue-time rating;
+      - the match model's calibration by rating gap: mean (points - xP) per side, in bands of the
+        side's kick-off gap to its opponent, per division and mechanism. A mean over every match
+        cannot see a wrong slope, since favourites and underdogs cancel; a band can.
+
+      Pooled or a separate dormant set (the design's rule, made mechanical here before any
+      held-out row was read): the pooled constants stand if every band of every division and
+      mechanism is within +-0.05 under them. Otherwise the per-mechanism constants (engine, and
+      scoreline for dormant matches) are checked the same way, and the DECISION line says which
+      set passes.
 
 Seeds 41 to 50 are refused by both: they are kept for the final confirmation (PR 12).
 
@@ -281,7 +290,14 @@ def fit(out_path, paths):
         pb, ph, pnu = fit_match_model(*zip(*part))
         print(f"FIT_PART {comp} {mechanism}: {len(part)} matches b {pb:.4f} h {ph:.4f} nu {pnu:.4f}")
 
-    constants = {"b": b, "h": h, "nu": nu}
+    by_mechanism = {}
+    for mechanism in sorted({row["mechanism"] for row, _, _ in rows}):
+        part = [(home - away, hg, ag) for (row, home, away), (hg, ag) in zip(rows, goals) if row["mechanism"] == mechanism]
+        mb, mh, mnu = fit_match_model(*zip(*part))
+        by_mechanism[mechanism] = {"b": mb, "h": mh, "nu": mnu}
+        print(f"FIT_MECHANISM {mechanism}: {len(part)} matches b {mb:.4f} h {mh:.4f} nu {mnu:.4f}")
+
+    constants = {"b": b, "h": h, "nu": nu, "by_mechanism": by_mechanism}
     records = club_seasons(constants, matches, editions)
     rho, pairs = fit_rho(records)
     sigma, seasons = fit_sigma(records, rho)
@@ -351,6 +367,46 @@ def holdout(constants_path, paths):
                 f"{mean:+.4f}: {'PASS' if ok else 'FAIL'}"
             )
     print(f"MATCH seeds {seeds[0]}-{seeds[-1]}: {'PASS' if match_ok else 'FAIL'}")
+
+    pooled = {"engine": constants, "scoreline": constants}
+    pooled_ok = calibration_by_gap("pooled", pooled, matches)
+    if pooled_ok:
+        print("DECISION pooled: every gap band within +-0.05")
+        return
+    split_ok = calibration_by_gap("by-mechanism", constants["by_mechanism"], matches)
+    print(
+        "DECISION "
+        + ("by-mechanism: the pooled set misses a gap band, the per-mechanism sets do not" if split_ok
+           else "NEITHER: both sets miss a gap band; back to the maintainer")
+    )
+
+
+GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, math.inf)]
+
+
+def calibration_by_gap(label, sets, matches):
+    """Mean (points - xP) of each side, by the side's kick-off gap to its opponent."""
+    bands = defaultdict(list)
+    for row, home, away in kick_off_rows(matches):
+        model = sets[row["mechanism"]]
+        hg, ag = score(row)
+        home_points, away_points = match_points(hg, ag)
+        home_xp, away_xp = expected_points(model["b"], model["h"], model["nu"], home, away)
+        for gap, gain in ((home - away, home_points - home_xp), (away - home, away_points - away_xp)):
+            band = next(i for i, (low, high) in enumerate(GAP_BANDS) if low <= gap < high)
+            bands[(row["comp"], row["mechanism"], band)].append(gain)
+    ok = True
+    for (comp, mechanism, band), values in sorted(bands.items()):
+        mean = float(np.mean(values))
+        band_ok = abs(mean) <= MATCH_TOLERANCE
+        ok &= band_ok
+        low, high = GAP_BANDS[band]
+        print(
+            f"BAND {label} {comp} {mechanism} gap [{low:+.1f}, {high:+.1f}): {len(values)} sides, "
+            f"mean points - xP {mean:+.4f}: {'PASS' if band_ok else 'FAIL'}"
+        )
+    print(f"BAND {label}: {'PASS' if ok else 'FAIL'}")
+    return ok
 
 
 def selftest():
