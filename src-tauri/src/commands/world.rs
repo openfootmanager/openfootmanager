@@ -1238,6 +1238,35 @@ mod tests {
         );
     }
 
+    /// Given a nightly built from 0.3.0, run 412
+    /// When the package requires a nightly by its run: a later one, or an earlier one
+    /// Then the later run is refused and the earlier one installs: a requirement that names a
+    ///      pre-release is compared with the build's full version.
+    #[test]
+    fn a_nightly_compares_a_nightly_requirement_by_run() {
+        let nightly = game("0.3.0-nightly.412");
+
+        assert_eq!(
+            check_game_min_version("0.3.0-nightly.500", &nightly),
+            Err("be.error.package.versionTooOld".to_string())
+        );
+        assert_eq!(
+            check_game_min_version("0.3.0-nightly.400", &nightly),
+            Ok(())
+        );
+    }
+
+    /// Given the stable release 0.3.0
+    /// When the package requires a 0.3.0 nightly
+    /// Then it installs: the release has everything its nightlies had.
+    #[test]
+    fn a_stable_release_installs_a_package_made_for_its_nightly() {
+        assert_eq!(
+            check_game_min_version("0.3.0-nightly.500", &game("0.3.0")),
+            Ok(())
+        );
+    }
+
     /// Given a stable release
     /// When the package requires the same release, an older one, a newer one, nothing, or a
     ///      version that does not parse
