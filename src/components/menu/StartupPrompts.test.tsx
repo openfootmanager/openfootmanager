@@ -299,4 +299,30 @@ describe("StartupPrompts", () => {
     ).toBeVisible();
     expect(installUpdate).toHaveBeenCalledTimes(1);
   });
+
+  /**
+   * Given a copy offer already settled (its read failed) and the update check still waiting,
+   * when the player opens and closes the bug report,
+   * then the copy prompt does not come back: only the update offer appears, one dialog at a time.
+   */
+  it("does not bring a settled copy offer back after the bug report", async () => {
+    stableSaveCopyOffer.mockRejectedValue(new Error("no backend"));
+    let answerCheck: (offer: unknown) => void = () => undefined;
+    checkForUpdate.mockReturnValue(
+      new Promise((resolve) => {
+        answerCheck = resolve;
+      }),
+    );
+    const { rerender } = render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+    await waitFor(() => expect(checkForUpdate).toHaveBeenCalled());
+
+    rerender(<StartupPrompts onReport={vi.fn()} suspended />);
+    stableSaveCopyOffer.mockResolvedValue(OFFER);
+    rerender(<StartupPrompts onReport={vi.fn()} suspended={false} />);
+    await act(async () => answerCheck(UPDATE));
+
+    expect(await screen.findByRole("dialog", { name: "updatePrompt.title" })).toBeVisible();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(stableSaveCopyOffer).toHaveBeenCalledTimes(1);
+  });
 });
