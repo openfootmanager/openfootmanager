@@ -27,26 +27,34 @@ struct ClubSchedule {
     points: f64,
 }
 
-/// Issues the forecasts of every domestic league edition that has its fixtures and none yet.
+/// Issues the forecasts of every domestic league edition that has its fixtures and none yet, and
+/// the forecast of each club of an edition under way that has none and is rated now.
 ///
-/// A club that cannot field eleven is unrated and gets none. Run daily: an edition whose
-/// fixtures are not scheduled yet is picked up the day they are, and one already under way is
-/// forecast `partial`. Keeps only each club's current and previous edition.
+/// A club that cannot field eleven is unrated and gets none until it can: a squad emptied by
+/// expiring contracts on the day its edition is issued, refilled later, still gets its forecast,
+/// and the rest of the edition keeps the ones it was issued. Run daily: an edition whose fixtures
+/// are not scheduled yet is picked up the day they are, and one already under way is forecast
+/// `partial`. Keeps only each club's current and previous edition.
 pub(crate) fn issue_missing_forecasts(game: &mut Game) {
-    let issued_editions: HashSet<(&str, u32)> = game
-        .board
-        .forecasts
-        .iter()
-        .map(|forecast| (forecast.competition_id.as_str(), forecast.season))
-        .collect();
+    let mut forecast_clubs: HashMap<(&str, u32), HashSet<&str>> = HashMap::new();
+    for forecast in &game.board.forecasts {
+        forecast_clubs
+            .entry((forecast.competition_id.as_str(), forecast.season))
+            .or_default()
+            .insert(forecast.club_id.as_str());
+    }
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let issued: Vec<ClubEditionForecast> = game
         .competitions
         .iter()
         .filter(|league| is_ladder_table(league))
-        .filter(|league| !issued_editions.contains(&(league.id.as_str(), league.season)))
         .filter(|league| has_full_schedule(league))
-        .flat_map(|league| edition_forecasts(game, league, &today))
+        .flat_map(
+            |league| match forecast_clubs.get(&(league.id.as_str(), league.season)) {
+                None => edition_forecasts(game, league, &today),
+                Some(clubs) => late_forecasts(game, league, clubs, &today),
+            },
+        )
         .collect();
     if issued.is_empty() {
         return;
@@ -67,13 +75,60 @@ pub(crate) fn reissue_open_forecasts(game: &mut Game) {
 
 /// The forecasts of one edition, one per rated club.
 fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditionForecast> {
-    let mut rated: Vec<(&str, f64)> = league
+    let rated: Vec<(&str, f64)> = league
         .participant_ids
         .iter()
         .filter_map(|club_id| {
             club_ovr(game, club_id, Availability::FullStrength).map(|ovr| (club_id.as_str(), ovr))
         })
         .collect();
+    forecasts_among(game, league, rated, |_| true, today)
+}
+
+/// The forecasts of the clubs of an edition under way that have none and are rated now. Each is
+/// ranked and scheduled among the ratings the edition's other forecasts were issued with, which
+/// stay as they are. An edition that is over issues none.
+fn late_forecasts(
+    game: &Game,
+    league: &League,
+    forecast_clubs: &HashSet<&str>,
+    today: &str,
+) -> Vec<ClubEditionForecast> {
+    if is_league_complete(league) {
+        return Vec::new();
+    }
+    let newly_rated: Vec<(&str, f64)> = league
+        .participant_ids
+        .iter()
+        .filter(|club_id| !forecast_clubs.contains(club_id.as_str()))
+        .filter_map(|club_id| {
+            club_ovr(game, club_id, Availability::FullStrength).map(|ovr| (club_id.as_str(), ovr))
+        })
+        .collect();
+    if newly_rated.is_empty() {
+        return Vec::new();
+    }
+    let late: HashSet<&str> = newly_rated.iter().map(|(club_id, _)| *club_id).collect();
+    let rated: Vec<(&str, f64)> = game
+        .board
+        .forecasts
+        .iter()
+        .filter(|forecast| forecast.competition_id == league.id && forecast.season == league.season)
+        .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
+        .chain(newly_rated)
+        .collect();
+    forecasts_among(game, league, rated, |club_id| late.contains(club_id), today)
+}
+
+/// The forecasts of the clubs of `rated` that `wanted` picks, each ranked and scheduled among all
+/// of `rated`.
+fn forecasts_among(
+    game: &Game,
+    league: &League,
+    mut rated: Vec<(&str, f64)>,
+    wanted: impl Fn(&str) -> bool,
+    today: &str,
+) -> Vec<ClubEditionForecast> {
     if rated.is_empty() {
         return Vec::new();
     }
@@ -87,6 +142,7 @@ fn edition_forecasts(game: &Game, league: &League, today: &str) -> Vec<ClubEditi
     rated
         .iter()
         .enumerate()
+        .filter(|(_, (club_id, _))| wanted(club_id))
         .map(|(position, (club_id, ovr))| {
             let schedule = schedules.get(club_id);
             let games = schedule.map_or(0, |schedule| schedule.games);
@@ -495,6 +551,69 @@ mod tests {
             rescored.ovr_points
         );
         assert_eq!(rescored.model_version, MODEL_VERSION);
+    }
+
+    /// The eleventh player `game_with_league` leaves out of an unrated club's squad.
+    fn eleventh_player(club_id: &str) -> domain::player::Player {
+        natural_eleven(&format!("{club_id}-p"), club_id, 60)
+            .pop()
+            .expect("an eleven has an eleventh")
+    }
+
+    /// Given an edition issued while one of its clubs could not field eleven
+    /// When that club is whole again and the forecasts are checked
+    /// Then it gets its forecast, the one it would have had if it had been whole from the start,
+    ///      and every other club keeps the one it was issued
+    #[test]
+    fn a_club_rated_after_its_edition_was_issued_gets_its_forecast_and_the_others_keep_theirs() {
+        let mut game = game_with_league(&[("a", Some(70)), ("b", Some(65)), ("c", None)]);
+        issue_missing_forecasts(&mut game);
+        let issued = game.board.forecasts.clone();
+
+        game.players.push(eleventh_player("c"));
+        issue_missing_forecasts(&mut game);
+
+        let mut whole = game_with_league(&[("a", Some(70)), ("b", Some(65)), ("c", Some(60))]);
+        issue_missing_forecasts(&mut whole);
+        let late = forecast_of(&game, "c");
+        let from_the_start = forecast_of(&whole, "c");
+        assert_eq!(
+            (late.ovr_rank, late.clubs, late.games),
+            (3, 3, from_the_start.games)
+        );
+        assert!(
+            (late.ovr_points - from_the_start.ovr_points).abs() < 1e-9,
+            "{} against {}",
+            late.ovr_points,
+            from_the_start.ovr_points
+        );
+        let others: Vec<&ClubEditionForecast> = game
+            .board
+            .forecasts
+            .iter()
+            .filter(|forecast| forecast.club_id != "c")
+            .collect();
+        assert_eq!(others, issued.iter().collect::<Vec<_>>());
+    }
+
+    /// Given an edition that is over, issued while one of its clubs could not field eleven
+    /// When that club is whole again and the forecasts are checked
+    /// Then it gets none: there is no season left to forecast
+    #[test]
+    fn a_club_rated_after_its_edition_is_over_gets_no_forecast() {
+        let mut game = game_with_league(&[("a", Some(70)), ("b", Some(65)), ("c", None)]);
+        issue_missing_forecasts(&mut game);
+        complete_the_edition(&mut game);
+
+        game.players.push(eleventh_player("c"));
+        issue_missing_forecasts(&mut game);
+
+        assert!(
+            game.board
+                .forecasts
+                .iter()
+                .all(|forecast| forecast.club_id != "c")
+        );
     }
 
     fn a_closed_edition_of(game: &Game, club_id: &str, partial: bool) -> ClubEditionForecast {

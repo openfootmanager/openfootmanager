@@ -4840,6 +4840,69 @@ mod tests {
         assert_eq!(fixture_count, 1);
     }
 
+    /// Given a manager whose old club expected the title
+    /// When he moves to a weaker club mid-season and the game is saved and loaded
+    /// Then the loaded game keeps the new club's pro-rated objectives
+    #[test]
+    fn board_objectives_follow_a_mid_season_move_through_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+
+        let mut game = sample_game_with_league();
+        game.teams[0].reputation = 900;
+        game.teams[1].reputation = 300;
+        let mut league = game.league.take().expect("the sample has a league");
+        league.fixtures = vec![
+            Fixture {
+                id: "fix-played".to_string(),
+                matchday: 1,
+                date: "2026-08-15".to_string(),
+                home_team_id: "team-001".to_string(),
+                away_team_id: "team-002".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Completed,
+                ..Default::default()
+            },
+            Fixture {
+                id: "fix-left".to_string(),
+                matchday: 2,
+                date: "2026-12-20".to_string(),
+                home_team_id: "team-002".to_string(),
+                away_team_id: "team-001".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Default::default()
+            },
+        ];
+        game.league = Some(league);
+
+        ofm_core::board_objectives::generate_objectives(&mut game);
+        let target = |game: &Game, objective_type: ObjectiveType| {
+            game.board_objectives
+                .iter()
+                .find(|objective| objective.objective_type == objective_type)
+                .expect("an objective")
+                .target
+        };
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 1);
+
+        ofm_core::job_offers::switch_manager_team(&mut game, "team-002", "2026-12-01")
+            .expect("a vacant club");
+
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 2);
+        assert_eq!(target(&game, ObjectiveType::Wins), 1);
+        assert_eq!(target(&game, ObjectiveType::GoalsScored), 5);
+
+        let save_id = sm.create_save(&game, "Mid-season move").unwrap();
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(loaded.board_objectives.len(), 4);
+        assert_eq!(target(&loaded, ObjectiveType::LeaguePosition), 2);
+        assert_eq!(target(&loaded, ObjectiveType::Wins), 1);
+        assert_eq!(target(&loaded, ObjectiveType::GoalsScored), 5);
+    }
+
     #[test]
     fn load_game_backfills_opening_balances_from_the_legacy_ledger() {
         use domain::finance::CashKind;

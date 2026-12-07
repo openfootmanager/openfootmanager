@@ -457,6 +457,48 @@ mod tests {
         );
     }
 
+    /// Given an AI club a player short of a side on the day its league's forecasts are issued
+    /// When the day's squad-floor repair fills its squad and the next day passes
+    /// Then that club has its forecast too
+    #[test]
+    fn a_club_short_of_a_side_on_the_day_its_league_is_forecast_gets_its_forecast_once_whole() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b", "c"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| {
+                let squad = natural_eleven(&format!("{id}-p"), id, 65);
+                let fielded = if *id == "c" { 10 } else { 11 };
+                squad.into_iter().take(fielded)
+            })
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+        super::process_day(&mut game);
+
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
+
     fn make_team() -> Team {
         let mut team = Team::new(
             "team1".to_string(),
