@@ -381,9 +381,10 @@ jobs:
       # Installed nightlies read latest.json from the fixed `nightly-feed` release (the nightly
       # overlay's endpoint). Copied there only now that the files it points at are public, and
       # only forward: a late re-run of an older nightly leaves the feed where it is and fails here.
-      # Last, so that failure cannot cost the published nightly its manifest. Every step of this
-      # job can be re-run: a published release keeping its latest.json, and a feed already at
-      # this version, are both left alone.
+      # Last, so that failure cannot cost the published nightly its manifest. A re-run of this job
+      # leaves a published release's latest.json and a feed already at this version alone. It does
+      # dispatch the metadata workflow again; for an older nightly, after a newer one published,
+      # that republishes the older metadata, as it did before the updater.
       - name: Move the nightly feed to this nightly
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

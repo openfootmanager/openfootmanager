@@ -631,10 +631,15 @@ plumbing only: nothing checks for updates yet.
   release is always signed; a nightly ships unsigned, with a warning, only while the whole keypair
   is missing.
 - **The feed.** Each leg uploads its updater file and `.sig`; tauri-action's own `latest.json` is
-  off, because its per-leg merge races. `finalize` builds `latest.json` once, refusing unless every
-  platform has exactly one updater file signed by the committed key for this version, and attaches
-  it while the release is still a draft. A nightly's feed is then copied to `nightly-feed`, only
-  ever forward. deb and rpm installs have no entry of their own.
+  off, because its per-leg merge races. `finalize` builds `latest.json` once and attaches it while
+  the release is still a draft. It refuses unless every platform has exactly one updater file
+  whose `.sig` names the committed key and this version. That is a check of the signatures'
+  metadata, not of the files: it does not download the installers. The cryptographic check, that
+  the signature matches the bytes, is the installed updater's, before it installs anything. A
+  nightly's feed is then copied to `nightly-feed`, only ever forward: the new `latest.json` is
+  staged beside the old one as `latest.json.<version>` and renamed into place, so a failed move
+  leaves the old feed serving, and the highest version staged or live is the floor an older
+  nightly cannot go below. deb and rpm installs have no entry of their own.
 
 **Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
 a placeholder, and the stable workflow refuses to build until it is replaced:
