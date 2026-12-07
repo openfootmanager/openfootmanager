@@ -206,6 +206,18 @@ impl SeasonObserver for Both {
             .count();
         self.census
             .push((free_agents, game.squad_floor_top_ups.len()));
+        // Printed now and not at the end: a long run shows its progress, and a stopped one keeps it.
+        if let (Some(before), Some(after)) = (
+            self.wages.before_each_rollover.last(),
+            self.wages.after_each_season.last(),
+        ) {
+            print_world(&format!("S{season} end"), before);
+            print_world(&format!("S{} start", season + 1), after);
+        }
+        eprintln!(
+            "CENSUS after S{season}: free agents {free_agents}, emergency squad-floor top-ups so far {}",
+            game.squad_floor_top_ups.len()
+        );
     }
 }
 
@@ -231,22 +243,6 @@ fn where_the_wage_bill_grows() {
     let mut game = WorldSpec::shipped(1).build().expect("the world builds");
     let mut log = Both::default();
     run_seasons(&mut game, RunOptions::seasons(seasons), &mut log).expect("the run completes");
-    for (index, (before, after)) in log
-        .wages
-        .before_each_rollover
-        .iter()
-        .zip(&log.wages.after_each_season)
-        .enumerate()
-    {
-        print_world(&format!("S{} end", index + 1), before);
-        print_world(&format!("S{} start", index + 2), after);
-    }
-    for (index, (free_agents, top_ups)) in log.census.iter().enumerate() {
-        eprintln!(
-            "CENSUS after S{}: free agents {free_agents}, emergency squad-floor top-ups so far {top_ups}",
-            index + 1
-        );
-    }
     for (index, flows) in log.flows.seasons.iter().enumerate() {
         print_flows(index + 1, flows);
     }
