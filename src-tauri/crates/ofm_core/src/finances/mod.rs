@@ -20,7 +20,7 @@ pub use journal::{
 pub const MIN_OPENING_RUNWAY_WEEKS: i64 = 16;
 
 pub(crate) use self::board_pressure::{charged_this_season, open_new_season_envelopes};
-use self::league_position::league_position;
+use self::league_position::{league_position, league_positions};
 use crate::game::Game;
 use chrono::{Datelike, NaiveDate};
 use domain::message::*;
@@ -414,17 +414,16 @@ impl FinanceHealth {
     }
 }
 
-/// `team`'s finance health, from its weekly wage bill and the gates it is due next week: the
-/// snapshot reads both for one club, the weekly charge reads them batched for every club.
+/// `team`'s finance health, from its weekly wage bill, the gates it is due next week and its place
+/// in its league table: the snapshot reads them for one club, the weekly charge reads them batched
+/// for every club.
 fn finance_health(
-    game: &Game,
     team: &Team,
     weekly_wage_spend: i64,
     weekly_matchday_income: i64,
+    current_position: Option<u32>,
 ) -> FinanceHealth {
-    let team_id = team.id.as_str();
     let annual_wage_bill = weekly_wage_spend;
-    let current_position = league_position(game, team_id);
     let weekly_sponsor_income = team
         .sponsorship
         .as_ref()
@@ -472,10 +471,10 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         wage_budget_status,
         runway_status,
     } = finance_health(
-        game,
         team,
         calc_wages(game, team_id),
         gate::expected_gate_next_week(game, team_id, team.stadium_capacity),
+        league_position(game, team_id),
     );
     let annual_wage_bill = weekly_wage_spend;
 
@@ -1224,14 +1223,16 @@ pub fn process_weekly_finances(game: &mut Game) {
     gate::settle_gate_income(game, post_date);
 
     // The board's charge first, so the user's message reports the charge actually made. Every
-    // club's health reads the same two inputs, so they are worked out once for all of them.
+    // club's health reads the same three inputs, so they are worked out once for all of them.
     let wage_bills = wage_bills_by_club(game);
     let gates = gate::expected_gates_next_week_by_club(game);
+    let positions = league_positions(game);
     let overall_status = |game: &Game, club_id: &str| {
         let team = game.teams.iter().find(|team| team.id == club_id)?;
         let wages = wage_bills.get(club_id).copied().unwrap_or(0);
         let gate = gates.get(club_id).copied().unwrap_or(0);
-        Some(finance_health(game, team, wages, gate).overall())
+        let position = positions.get(club_id).copied();
+        Some(finance_health(team, wages, gate, position).overall())
     };
     let users_charge =
         board_pressure::charge_weekly_finances(game, &posted_clubs, post_date, overall_status);
