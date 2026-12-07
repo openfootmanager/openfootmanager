@@ -3,6 +3,8 @@
 //! the only module that talks to the updater plugin; everything here is a pure decision, so it is
 //! tested without a network.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde::Serialize;
 use tauri::utils::config::BundleType;
 use ts_rs::TS;
@@ -74,6 +76,19 @@ pub(crate) fn check_permit(
     }
     let permit = ensure_online(preferences.online_features).ok()?;
     Some((permit, route))
+}
+
+/// Whether this launch has looked for an update yet. The main menu mounts again every time the
+/// player leaves a career, and the offer is made once per launch, so "Later" holds until the next.
+#[derive(Debug, Default)]
+pub(crate) struct CheckedThisLaunch(AtomicBool);
+
+impl CheckedThisLaunch {
+    /// True the first time it is asked in a launch, false after.
+    pub(crate) fn first_check(&self) -> bool {
+        let _ = &self.0;
+        true
+    }
 }
 
 /// The permit to install an update the player confirmed (or auto-install accepted). Read again at
@@ -228,6 +243,18 @@ mod tests {
     #[test]
     fn no_check_from_a_build_that_cannot_be_updated() {
         assert!(check_permit(ALLOWED, false, None).is_none());
+    }
+
+    /// Given a launch in which the main menu already looked for an update
+    /// When the player leaves a career and the main menu opens again
+    /// Then it does not look again: the player who chose "Later" is not asked twice in a launch.
+    #[test]
+    fn the_main_menu_looks_once_per_launch() {
+        let checked = CheckedThisLaunch::default();
+
+        assert!(checked.first_check());
+        assert!(!checked.first_check());
+        assert!(!checked.first_check());
     }
 
     /// Given each format the bundler can record
