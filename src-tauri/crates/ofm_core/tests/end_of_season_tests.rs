@@ -2961,6 +2961,41 @@ fn the_rollover_closes_the_boards_forecasts_with_the_final_table() {
     );
 }
 
+/// Given a stint still running that used 11 of its finance envelope this season, and one that ended
+///       with 9 used
+/// When the season rolls over
+/// Then the running stint starts the new season with its whole envelope, and the ended one is
+///      left as it was
+#[test]
+fn a_new_season_opens_a_new_finance_envelope_on_every_running_stint() {
+    let mut game = make_two_division_game("team1");
+    let stint = |id: u64, club_id: &str, ended_on: Option<&str>, used: u32| domain::board::Stint {
+        id,
+        manager_id: format!("mgr-{club_id}"),
+        club_id: club_id.into(),
+        started_on: "2025-08-01".into(),
+        ended_on: ended_on.map(str::to_string),
+        finance_used: used,
+        ..Default::default()
+    };
+    let last_day = game.clock.current_date.format("%Y-%m-%d").to_string();
+    game.board.stints = vec![
+        stint(41, "team2", None, 11),
+        stint(42, "team3", Some(last_day.as_str()), 9),
+    ];
+
+    process_end_of_season(&mut game);
+
+    let used: Vec<(u64, u32)> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.id >= 41)
+        .map(|stint| (stint.id, stint.finance_used))
+        .collect();
+    assert_eq!(used, vec![(41, 0), (42, 9)]);
+}
+
 /// Given the user in charge of team1 on an open board stint (adopted from an old save), with no
 ///       career entry at team1 yet
 /// When the season ends and credits him with team1's season, which opens the entry

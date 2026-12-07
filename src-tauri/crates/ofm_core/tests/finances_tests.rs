@@ -112,7 +112,35 @@ fn make_monday_game() -> Game {
     let p2 = make_player("p2", "team1", 500);
     let s1 = make_staff("s1", "team1", 200);
 
-    Game::new(clock, manager, vec![team1], vec![p1, p2], vec![s1], vec![])
+    let mut game = Game::new(clock, manager, vec![team1], vec![p1, p2], vec![s1], vec![]);
+    // In charge since January, well past the board's 13 weeks of finance grace.
+    game.board.stints.push(stint("mgr1", "team1", "2025-01-06"));
+    game
+}
+
+fn stint(manager_id: &str, club_id: &str, started_on: &str) -> domain::board::Stint {
+    domain::board::Stint {
+        id: 1,
+        manager_id: manager_id.into(),
+        club_id: club_id.into(),
+        started_on: started_on.into(),
+        ..Default::default()
+    }
+}
+
+fn users_stint(game: &Game) -> &domain::board::Stint {
+    game.board
+        .stints
+        .iter()
+        .find(|stint| stint.manager_id == "mgr1")
+        .expect("the user's stint")
+}
+
+fn finance_pressure_messages(game: &Game) -> usize {
+    game.messages
+        .iter()
+        .filter(|message| message.id.starts_with("finance_board_pressure_"))
+        .count()
 }
 
 // ---------------------------------------------------------------------------
@@ -1156,6 +1184,189 @@ fn repeated_critical_finance_weeks_continue_to_reduce_satisfaction() {
             .filter(|message| message.id.starts_with("finance_board_pressure_"))
             .count(),
         3
+    );
+}
+
+/// Given a manager eleven weeks into his job at a club in debt (Critical)
+/// When the weekly finances run
+/// Then the board charges him nothing for the finances he inherited, and sends no pressure message
+#[test]
+fn a_manager_in_his_first_thirteen_weeks_loses_nothing_to_finances() {
+    let mut game = make_monday_game();
+    game.board.stints = vec![stint("mgr1", "team1", "2025-04-01")];
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        (game.manager.satisfaction, finance_pressure_messages(&game)),
+        (80, 0)
+    );
+}
+
+/// Given a manager past his grace at a club in debt (Critical, 4 a week)
+/// When five weeks of finances run
+/// Then the charges stop at the season's 15 (4 + 4 + 4 + 3 + 0), and the week that costs nothing
+///      sends no message
+#[test]
+fn after_the_grace_a_seasons_finance_pressure_stops_at_the_cap() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    for _ in 0..5 {
+        finances::process_weekly_finances(&mut game);
+        game.clock.current_date += chrono::Duration::days(7);
+    }
+
+    assert_eq!(
+        (
+            game.manager.satisfaction,
+            users_stint(&game).finance_used,
+            finance_pressure_messages(&game)
+        ),
+        (65, 15, 4)
+    );
+}
+
+/// Given a manager past his grace whose envelope has 3 left, at a club in debt (Critical)
+/// When the weekly finances run
+/// Then the board charges him 3, and its message says 3, not the weekly 4
+#[test]
+fn the_pressure_message_reports_the_charge_actually_made() {
+    let mut game = make_monday_game();
+    game.board.stints[0].finance_used = 12;
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    finances::process_weekly_finances(&mut game);
+
+    let message = game
+        .messages
+        .iter()
+        .find(|message| message.id.starts_with("finance_board_pressure_"))
+        .expect("a pressure message");
+    assert_eq!(
+        (
+            game.manager.satisfaction,
+            message.i18n_params.get("penalty").map(String::as_str)
+        ),
+        (77, Some("3"))
+    );
+}
+
+/// Given the user's club in debt with no open board stint
+/// When the weekly finances run
+/// Then nobody is charged: the board charges a stint, and there is none
+#[test]
+fn a_club_with_no_open_stint_is_not_charged() {
+    let mut game = make_monday_game();
+    game.board.stints.clear();
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        (game.manager.satisfaction, finance_pressure_messages(&game)),
+        (80, 0)
+    );
+}
+
+/// Given the user's club and an AI manager's club, both past the grace and both in debt
+/// When the weekly finances run, and the AI's satisfaction is rebuilt that day and the next
+/// Then each is charged the same 4, and the AI's charge is still there after the second rebuild
+#[test]
+fn an_ai_managers_club_in_the_same_state_feels_the_same_pressure() {
+    let in_debt = |finance: i64| {
+        let mut game = make_monday_game();
+        game.teams.push(make_team("team2", "Rival FC"));
+        game.players.push(make_player("p3", "team2", 1_000));
+        let mut rival = Manager::new(
+            "mgr2".into(),
+            "Rival".into(),
+            "Manager".into(),
+            "1980-01-01".into(),
+            "England".into(),
+        );
+        rival.hire("team2".into());
+        game.teams[1].manager_id = Some("mgr2".into());
+        game.managers.push(rival);
+        game.board.stints.push(domain::board::Stint {
+            id: 2,
+            ..stint("mgr2", "team2", "2025-01-06")
+        });
+        game.teams[0].finance = finance;
+        game.teams[1].finance = finance;
+        game.manager.satisfaction = 80;
+        finances::process_weekly_finances(&mut game);
+        ofm_core::ai_hiring::update_ai_manager_satisfaction(&mut game);
+        game.clock.current_date += chrono::Duration::days(1);
+        ofm_core::ai_hiring::update_ai_manager_satisfaction(&mut game);
+        let rival = game.managers.iter().find(|m| m.id == "mgr2").unwrap();
+        (game.manager.satisfaction, rival.satisfaction)
+    };
+
+    let (user_healthy, ai_healthy) = in_debt(5_000_000);
+    let (user_in_debt, ai_in_debt) = in_debt(-50_000);
+
+    assert_eq!(
+        (user_healthy - user_in_debt, ai_healthy - ai_in_debt),
+        (4, 4)
+    );
+}
+
+/// Given a manager past his grace who has used 10 of his season's finance envelope, at a club in
+///       debt
+/// When he asks for board support
+/// Then the preview and the request both cost him 5, what is left of the 15, and the envelope is
+///      full: the next week's finances cost nothing (maintainer ruling D-3)
+#[test]
+fn board_support_is_charged_inside_the_seasons_finance_envelope() {
+    let mut game = make_monday_game();
+    game.board.stints[0].finance_used = 10;
+    game.teams[0].finance = -25_000;
+    game.manager.satisfaction = 70;
+
+    let preview = finances::preview_board_support(&game, "team1").expect("preview");
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+    let after_support = game.manager.satisfaction;
+    game.teams[0].finance = -50_000;
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        (
+            preview.satisfaction_penalty,
+            result.satisfaction_penalty,
+            after_support,
+            users_stint(&game).finance_used,
+            game.manager.satisfaction
+        ),
+        (5, 5, 65, 15, 65)
+    );
+}
+
+/// Given a manager four weeks into his job at a club in debt
+/// When he asks for board support
+/// Then it costs him its full 12: the grace covers the finances he inherited, not support he
+///      chose to ask for
+#[test]
+fn board_support_in_the_grace_still_costs_its_full_charge() {
+    let mut game = make_monday_game();
+    game.board.stints = vec![stint("mgr1", "team1", "2025-05-19")];
+    game.teams[0].finance = -25_000;
+    game.manager.satisfaction = 70;
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(
+        (
+            result.satisfaction_penalty,
+            game.manager.satisfaction,
+            users_stint(&game).finance_used
+        ),
+        (12, 58, 12)
     );
 }
 

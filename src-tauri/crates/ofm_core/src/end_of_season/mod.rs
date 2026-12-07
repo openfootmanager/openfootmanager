@@ -1167,6 +1167,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     //     Before step 7, which regenerates the competitions and with them their standings.
     crate::board_expectations::close_completed_editions(game);
     crate::board_state::prune_stints(game, season);
+    // A new season opens a new finance envelope on every stint still running.
+    crate::finances::open_new_season_envelopes(game);
 
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.

@@ -476,9 +476,18 @@ pub fn update_ai_manager_satisfaction(game: &mut Game) {
                 since,
             );
             let base_satisfaction = i32::from(ai_manager_satisfaction(results));
+            // The board's finance charges are the same as the user's (#1523); his are taken off
+            // his running satisfaction, this one is rebuilt daily, so it subtracts the season's.
+            let finance_charged = i32::try_from(crate::finances::charged_this_season(
+                game,
+                &manager.id,
+                team_id,
+            ))
+            .unwrap_or(i32::MAX);
             let adjusted_satisfaction = (base_satisfaction
-                - rivalry_penalty_from(&defeats, team_id, since))
-            .clamp(0, 100) as u8;
+                - rivalry_penalty_from(&defeats, team_id, since)
+                - finance_charged)
+                .clamp(0, 100) as u8;
             Some((index, adjusted_satisfaction))
         })
         .collect();
