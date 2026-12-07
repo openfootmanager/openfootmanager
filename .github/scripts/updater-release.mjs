@@ -225,9 +225,11 @@ function targetEntry(target, { assetNames, signatures, keyNumber, version }) {
 
 /**
  * The feed for a release: each platform's updater file and its signature. Refuses, naming every
- * problem, unless each platform has exactly one updater file, signed by the committed key for
- * exactly the version announced. That is what an installed build would check, so a feed that
- * passes here is one every build can install from.
+ * problem, unless each platform has exactly one updater file whose `.sig` is well formed, names
+ * the committed key's number, and records exactly the version announced. It reads the signatures'
+ * metadata only: no signature is verified against the installer's bytes, nor against the key.
+ * The installed updater does that before it installs, so a bad signature that passes here is
+ * refused there, never installed.
  */
 export function updaterFeed({
   channel,
@@ -374,8 +376,9 @@ export function publishFeed(gh, { repo, channel, id, version, notes, pubkey, now
     );
   }
   const release = releaseById(gh, repo, id);
-  // A re-run of finalize-nightly after it published (stable stops earlier, in stableDraftId): the
-  // feed went on with the release, so the steps after this one (which are idempotent) can finish.
+  // A re-run of finalize-nightly after it published (stable never gets here: stableDraftId finds
+  // no draft and `feed stable` stops): the feed went on with the release, so the steps after this
+  // one (which are idempotent) can finish.
   if (!release.draft && release.assets.some((asset) => asset.name === FEED_FILE)) {
     return `${release.tag_name} is already published with its ${FEED_FILE}; leaving it.`;
   }
