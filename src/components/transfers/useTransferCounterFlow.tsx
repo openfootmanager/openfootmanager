@@ -12,6 +12,7 @@ import {
   normalizeTransferNegotiationFeedback,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
+import { baseMoneyToDisplay, displayMoneyToBase } from "../../lib/valueFormatting";
 import type { TFunction } from "i18next";
 import type { CounterTarget } from "./TransfersTab.types";
 interface Input {
@@ -36,13 +37,17 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
       fromTeamId: offer.from_team_id,
       fee: offer.fee,
     });
-    setCounterAmount(formatTransferFeeInput(offer.suggested_counter_fee ?? offer.fee));
+    setCounterAmount(
+      formatTransferFeeInput(baseMoneyToDisplay(offer.suggested_counter_fee ?? offer.fee)),
+    );
     setCounterError(null);
     setCounterResult(null);
     setCounterFeedback(buildResumedCounterFeedback(offer));
   };
   const handleCounterOffer = async () => {
-    const requestedFee = parseTransferFeeInput(counterAmount);
+    // The dialog shows the chosen currency; the backend stores euros.
+    const typedFee = parseTransferFeeInput(counterAmount);
+    const requestedFee = typedFee === null ? null : displayMoneyToBase(typedFee);
 
     if (!counterTarget || requestedFee === null || requestedFee <= 0) return;
 
@@ -62,7 +67,7 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
       setCounterResult(response.decision);
       setCounterFeedback(normalizeTransferNegotiationFeedback(response.feedback));
       if (response.suggested_fee !== null) {
-        setCounterAmount(formatTransferFeeInput(response.suggested_fee));
+        setCounterAmount(formatTransferFeeInput(baseMoneyToDisplay(response.suggested_fee)));
       }
     } catch (err: unknown) {
       setCounterError(mapTransferNegotiationError(t, err) || "error");

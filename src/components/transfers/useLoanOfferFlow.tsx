@@ -10,6 +10,7 @@ import {
   type LoanPeriodOptionId,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
+import { baseMoneyToDisplay, displayMoneyToBase } from "../../lib/valueFormatting";
 interface Input {
   gameState: GameStateData;
   loanRegistrationDate: string;
@@ -74,11 +75,15 @@ export function useLoanOfferFlow({
     setLoanSuggestedTerms(null);
 
     try {
+      // The dialog shows the chosen currency; the backend stores euros.
+      const typedBuyOptionFee = parseTransferFeeInput(loanBuyOptionFee);
       const response = await makeLoanOffer(
         loanTarget.id,
         selectedLoanPeriodOption.endDate,
         Math.max(0, Math.min(100, Math.round(loanWageContributionPct))),
-        loanBuyOptionEnabled ? parseTransferFeeInput(loanBuyOptionFee) : null,
+        loanBuyOptionEnabled && typedBuyOptionFee !== null
+          ? displayMoneyToBase(typedBuyOptionFee)
+          : null,
       );
       setLoanResult(response.decision);
       if (response.decision === "counter_offer") {
@@ -103,7 +108,9 @@ export function useLoanOfferFlow({
         }
         if (response.suggested_buy_option_fee !== null) {
           setLoanBuyOptionEnabled(true);
-          setLoanBuyOptionFee(formatTransferFeeInput(response.suggested_buy_option_fee));
+          setLoanBuyOptionFee(
+            formatTransferFeeInput(baseMoneyToDisplay(response.suggested_buy_option_fee)),
+          );
         } else {
           setLoanBuyOptionEnabled(false);
           setLoanBuyOptionFee("");

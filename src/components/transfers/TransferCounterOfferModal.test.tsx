@@ -12,7 +12,7 @@ vi.mock("react-i18next", () => ({
       if (key === "transfers.counterOffer") return "Counter Offer";
       if (key === "transfers.currentOffer") return `Current offer ${params?.fee}`;
       if (key === "transfers.resumeNegotiationHint") return "Talks are still live with this club.";
-      if (key === "transfers.counterAmount") return "Counter Amount";
+      if (key === "transfers.counterAmount") return `Counter Amount (${params?.symbol})`;
       if (key === "transfers.negotiationPulse") return "Negotiation pulse";
       if (key === "transfers.negotiationRound") return `Round ${params?.count}`;
       if (key === "transfers.negotiationPatience") return "Patience";
@@ -241,7 +241,7 @@ describe("TransferCounterOfferModal", () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("Counter Amount"), {
+    fireEvent.change(screen.getByLabelText(/Counter Amount/), {
       target: { value: "1800000" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit Counter" }));

@@ -10,6 +10,7 @@ import {
   type LoanPeriodOptionId,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
+import { baseMoneyToDisplay, displayMoneyToBase } from "../../lib/valueFormatting";
 import type { LoanCounterTarget } from "./TransfersTab.types";
 interface Input {
   loanRegistrationDate: string;
@@ -58,7 +59,9 @@ export function useLoanCounterFlow({
     );
     const buyOptionFee = offer.suggested_buy_option_fee ?? offer.buy_option_fee ?? null;
     setLoanCounterBuyOptionEnabled(Boolean(buyOptionFee));
-    setLoanCounterBuyOptionFee(buyOptionFee ? formatTransferFeeInput(buyOptionFee) : "");
+    setLoanCounterBuyOptionFee(
+      buyOptionFee ? formatTransferFeeInput(baseMoneyToDisplay(buyOptionFee)) : "",
+    );
     setLoanCounterError(null);
     setLoanCounterResult(null);
     setLoanCounterSuggestedTerms(null);
@@ -82,12 +85,16 @@ export function useLoanCounterFlow({
     setLoanCounterSuggestedTerms(null);
 
     try {
+      // The dialog shows the chosen currency; the backend stores euros.
+      const typedBuyOptionFee = parseTransferFeeInput(loanCounterBuyOptionFee);
       const response = await counterLoanOffer(
         loanCounterTarget.player.id,
         loanCounterTarget.offer.id,
         selectedLoanCounterPeriodOption.endDate,
         Math.max(0, Math.min(100, Math.round(loanCounterWageContributionPct))),
-        loanCounterBuyOptionEnabled ? parseTransferFeeInput(loanCounterBuyOptionFee) : null,
+        loanCounterBuyOptionEnabled && typedBuyOptionFee !== null
+          ? displayMoneyToBase(typedBuyOptionFee)
+          : null,
       );
       setLoanCounterResult(response.decision);
       if (response.decision === "counter_offer") {
@@ -111,7 +118,9 @@ export function useLoanCounterFlow({
         }
         if (response.suggested_buy_option_fee) {
           setLoanCounterBuyOptionEnabled(true);
-          setLoanCounterBuyOptionFee(formatTransferFeeInput(response.suggested_buy_option_fee));
+          setLoanCounterBuyOptionFee(
+            formatTransferFeeInput(baseMoneyToDisplay(response.suggested_buy_option_fee)),
+          );
         }
       }
       if (onGameUpdate) onGameUpdate(response.game);

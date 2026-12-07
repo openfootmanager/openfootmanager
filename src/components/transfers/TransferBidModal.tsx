@@ -14,7 +14,8 @@ import { Dialog } from "../ui";
 import { naturalPositionOf } from "../../lib/positions";
 import TransferNegotiationHistory from "./TransferNegotiationHistory";
 import TransferBidImpactPanel from "./TransferBidImpactPanel";
-import { stepMillionsInput } from "./TransfersTab.helpers";
+import { parseMillionsInput, stepMillionsInput } from "./TransfersTab.helpers";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import { playerHasPendingRegistration } from "./TransfersTab.model";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
@@ -68,6 +69,7 @@ export function TransferBidForm({
   onClose,
 }: TransferBidFormProps) {
   const { t, i18n } = useTranslation();
+  const typedBidFee = parseMillionsInput(bidAmount);
   const titleId = `transfer-bid-modal-title-${bidTarget.id}`;
   // A player with an agreed deal awaiting registration is off the market — the
   // engine refuses a new bid. Surface it here so reaching this form from a
@@ -135,7 +137,7 @@ export function TransferBidForm({
             htmlFor="bid-amount"
             className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 block"
           >
-            {t("transfers.bidAmount")}
+            {t("transfers.bidAmount", { symbol: displayCurrencySymbol() })}
           </label>
           <input
             id="bid-amount"
@@ -153,9 +155,9 @@ export function TransferBidForm({
             aria-describedby={bidFee !== null && bidFee > 0 ? "bid-amount-exact" : undefined}
             className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           />
-          {bidFee !== null && bidFee > 0 ? (
+          {bidFee !== null && bidFee > 0 && typedBidFee !== null ? (
             <p id="bid-amount-exact" className="text-caption text-fg-muted mb-3">
-              {t("transfers.bidAmountExact", { amount: formatExactMoney(bidFee) })}
+              {t("transfers.bidAmountExact", { amount: formatDisplayMoney(typedBidFee) })}
             </p>
           ) : (
             <div className="mb-2" />

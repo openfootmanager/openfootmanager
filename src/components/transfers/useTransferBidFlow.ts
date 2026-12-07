@@ -16,6 +16,7 @@ import {
   type TransferNegotiationResponseData,
 } from "../../services/transfersService";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
+import { baseMoneyToDisplay, displayMoneyToBase } from "../../lib/valueFormatting";
 import {
   buildResumedBidFeedback,
   formatMillionsInput,
@@ -114,10 +115,17 @@ export function useTransferBidFlow({
     if (!bidTarget || !activeBidOffer || talksResumeOn !== null) return;
     if (resumedFor.current === bidTarget.id) return;
     resumedFor.current = bidTarget.id;
-    setBidAmount(formatMillionsInput(activeBidOffer.suggested_counter_fee ?? activeBidOffer.fee));
+    setBidAmount(
+      formatMillionsInput(
+        baseMoneyToDisplay(activeBidOffer.suggested_counter_fee ?? activeBidOffer.fee),
+      ),
+    );
     setBidFeedback(buildResumedBidFeedback(activeBidOffer));
   }, [bidTarget, activeBidOffer, talksResumeOn]);
-  const bidFee = parseMillionsInput(bidAmount);
+  // The input holds the chosen currency; the backend stores euros. Both readings are needed: the
+  // typed one is what the player sees echoed, the converted one is what the preview and bid use.
+  const bidDisplayFee = parseMillionsInput(bidAmount);
+  const bidFee = bidDisplayFee === null ? null : displayMoneyToBase(bidDisplayFee);
 
   useEffect(() => {
     if (!bidTarget || bidFee === null || bidFee <= 0) {
@@ -152,7 +160,7 @@ export function useTransferBidFlow({
     resumedFor.current = null;
     setOpenings((count) => count + 1);
     setBidTargetId(player.id);
-    setBidAmount(formatMillionsInput(player.market_value));
+    setBidAmount(formatMillionsInput(baseMoneyToDisplay(player.market_value)));
     setBidResult(null);
     setBidError(null);
     setBidFeedback(null);
@@ -191,10 +199,11 @@ export function useTransferBidFlow({
       onGameUpdate?.(response.game);
 
       // `suggested_fee` is in raw euros, but this input is denominated in
-      // millions (see `bidFee` above and `openBidNegotiation`). Convert
-      // before pre-filling, or the next submit sends 1,000,000× the value.
+      // millions of the chosen currency (see `bidFee` above and
+      // `openBidNegotiation`). Convert before pre-filling, or the next submit
+      // sends 1,000,000× the value.
       if (response.suggested_fee !== null) {
-        setBidAmount(formatMillionsInput(response.suggested_fee));
+        setBidAmount(formatMillionsInput(baseMoneyToDisplay(response.suggested_fee)));
       }
     } catch (error: unknown) {
       setBidResult("error");

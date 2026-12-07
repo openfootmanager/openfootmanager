@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import type { VisibleWage } from "../../services/scoutingService";
 import { formatDate } from "../../lib/dateFormatting";
@@ -244,7 +245,7 @@ export function LoanOfferForm({
         className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 flex items-center gap-1.5"
       >
         <BadgeEuro className="w-3.5 h-3.5" />
-        {t("transfers.buyOptionFee")}
+        {t("transfers.buyOptionFee", { symbol: displayCurrencySymbol() })}
       </label>
       <input
         id="loan-buy-option-fee"
@@ -260,7 +261,7 @@ export function LoanOfferForm({
       {buyOptionEnabled && Number(buyOptionFee) > 0 ? (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           {t("transfers.loanBuyOptionSummary", {
-            fee: formatExactMoney(Number(buyOptionFee)),
+            fee: formatDisplayMoney(Number(buyOptionFee)),
           })}
         </p>
       ) : null}

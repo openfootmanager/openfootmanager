@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
 import type { TransferOfferData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import { createPlayer, createTeam } from "../../test-utils/factories";
 import TransferCounterOfferModal from "./TransferCounterOfferModal";
 
@@ -134,7 +135,7 @@ describe("TransferCounterOfferModal fee check", () => {
       renderDialog(String(CURRENT_OFFER_FEE), { ...OFFER, status });
 
       expect(screen.queryByText("Counter offer must exceed current offer")).toBeNull();
-      expect(screen.getByLabelText("Counter Amount")).not.toHaveAttribute("aria-invalid");
+      expect(screen.getByLabelText(/Counter Amount/)).not.toHaveAttribute("aria-invalid");
     },
   );
 
@@ -147,6 +148,69 @@ describe("TransferCounterOfferModal fee check", () => {
     renderDialog(String(CURRENT_OFFER_FEE), null);
 
     expect(screen.queryByText("Counter offer must exceed current offer")).toBeNull();
+  });
+
+  /**
+   * Given a manager who chose pounds and types £1,000,000
+   * When the dialog echoes the amount back
+   * Then it answers with the figure typed, in pounds, not a converted one.
+   */
+  it("echoes the typed amount in the chosen currency", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      renderDialog("1000000");
+
+      expect(screen.getByText("£1,000,000")).toBeInTheDocument();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
+
+  /**
+   * Given a manager who chose pounds and types £1,000,000
+   * When the amount is compared with the club's €5,000,000 offer
+   * Then the comparison is in euros, so the dialog allows it: £1,000,000 is about €1,162,791 and
+   *      still below the offer, which is why the hint stays.
+   */
+  it("compares a typed amount in euros", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      const below = renderDialog("1000000");
+      expect(below).toBeDisabled();
+
+      cleanup();
+      // €5,000,000 is £4,300,000; £4,300,000 is the offer itself, and a pound more is above it.
+      const above = renderDialog("4300001");
+      expect(above).toBeEnabled();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
   });
 
   /**

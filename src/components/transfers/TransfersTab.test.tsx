@@ -600,7 +600,7 @@ describe("TransfersTab", (): void => {
     fireEvent.click(screen.getByRole("button", { name: /offers/i }));
     fireEvent.click(await screen.findByRole("button", { name: /counter offer/i }));
     // The offer is €900,000 and the dialog opens on that amount, which Submit refuses; ask for more.
-    fireEvent.change(screen.getByLabelText("Counter Amount"), { target: { value: "1000000" } });
+    fireEvent.change(screen.getByLabelText(/Counter Amount/), { target: { value: "1000000" } });
     fireEvent.click(screen.getByRole("button", { name: /submit counter/i }));
 
     await waitFor((): void => {

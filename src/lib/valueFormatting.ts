@@ -13,12 +13,6 @@ function getFormattingSettings(): {
   };
 }
 
-/** Rounds the magnitude and reapplies the sign, so 25 and -25 convert to the same size. */
-function convertCurrencyValue(value: number, exchangeRate?: number): number {
-  const resolvedExchangeRate = exchangeRate ?? getFormattingSettings().currency.exchange_rate;
-  return Math.sign(value) * Math.round(Math.abs(value) * resolvedExchangeRate);
-}
-
 /**
  * Age as of the current in-game date (falls back to the real-world date when
  * no game is loaded). Previously hardcoded to `2026 - birth year`, which froze
@@ -66,19 +60,17 @@ export function calcAgeOnDate(dob: string, asOfDate: string): number {
 }
 
 /**
- * Presentation only: the amount is converted by the app's own exchange rate (the game keeps one
- * display currency, chosen in settings), and Intl then places the symbol, groups the digits and
- * picks the compact units the way the player's language does.
+ * Intl places the symbol, groups the digits and picks the compact units the way the player's
+ * language does. The amount is already in the display currency; `presentMoney` converts first.
  */
-function presentMoney(
-  value: number,
+function formatInDisplayCurrency(
+  displayAmount: number,
   options: Pick<
     Intl.NumberFormatOptions,
     "notation" | "maximumFractionDigits" | "maximumSignificantDigits"
   >,
 ): string {
   const { currency, language } = getFormattingSettings();
-  const converted = convertCurrencyValue(value, currency.exchange_rate);
 
   return new Intl.NumberFormat(language, {
     style: "currency",
@@ -86,9 +78,60 @@ function presentMoney(
     currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 0,
     ...options,
-  }).format(converted === 0 ? 0 : converted);
+  }).format(displayAmount === 0 ? 0 : displayAmount);
 }
 
+/**
+ * The amount in the player's chosen currency that a stored base-currency amount is worth. This is
+ * the one place a stored amount becomes a shown one; every formatter and every money input goes
+ * through it.
+ */
+export function baseMoneyToDisplay(baseAmount: number): number {
+  const { currency } = getFormattingSettings();
+  return Math.sign(baseAmount) * Math.round(Math.abs(baseAmount) * currency.exchange_rate);
+}
+
+/**
+ * The stored base-currency amount a figure in the player's chosen currency stands for. A money
+ * input shows the chosen currency, so what the player types has to come back through here before
+ * the backend sees it (#1489).
+ */
+export function displayMoneyToBase(displayAmount: number): number {
+  const { currency } = getFormattingSettings();
+  const rate = currency.exchange_rate;
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return displayAmount;
+  }
+  return Math.sign(displayAmount) * Math.round(Math.abs(displayAmount) / rate);
+}
+
+/** An amount already in the chosen currency (typed into an input), shown exactly and unconverted. */
+export function formatDisplayMoney(displayAmount: number): string {
+  return formatInDisplayCurrency(displayAmount, { maximumFractionDigits: 0 });
+}
+
+/** The symbol the chosen currency is written with in the player's language, for an input label. */
+export function displayCurrencySymbol(): string {
+  const { currency, language } = getFormattingSettings();
+  const part = new Intl.NumberFormat(language, {
+    style: "currency",
+    currency: currency.code,
+    currencyDisplay: "narrowSymbol",
+  })
+    .formatToParts(0)
+    .find((candidate) => candidate.type === "currency");
+  return part?.value ?? currency.code;
+}
+
+function presentMoney(
+  value: number,
+  options: Pick<
+    Intl.NumberFormatOptions,
+    "notation" | "maximumFractionDigits" | "maximumSignificantDigits"
+  >,
+): string {
+  return formatInDisplayCurrency(baseMoneyToDisplay(value), options);
+}
 export function formatExactMoney(value: number): string {
   return presentMoney(value, { maximumFractionDigits: 0 });
 }
@@ -116,8 +159,8 @@ function compactFractionDigits(amount: number, language: string): number {
 }
 
 export function formatVal(value: number): string {
-  const { currency, language } = getFormattingSettings();
-  const converted = Math.abs(convertCurrencyValue(value, currency.exchange_rate));
+  const { language } = getFormattingSettings();
+  const converted = Math.abs(baseMoneyToDisplay(value));
 
   return presentMoney(value, {
     notation: "compact",
@@ -137,8 +180,7 @@ export function formatPreciseCompact(
   value: number,
   whenLossy: "exact" | "round" = "exact",
 ): string {
-  const { currency } = getFormattingSettings();
-  const converted = convertCurrencyValue(value, currency.exchange_rate);
+  const converted = baseMoneyToDisplay(value);
   const compactSaysItAll = Number(converted.toPrecision(3)) === converted;
 
   return compactSaysItAll || whenLossy === "round"
