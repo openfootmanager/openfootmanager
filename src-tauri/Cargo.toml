@@ -97,6 +97,9 @@ tempfile = "3"
 # outside the `mcp` feature. `rustls` (ring + bundled webpki roots) rather than native TLS, so the
 # three platforms trust the same roots and no system OpenSSL is linked.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# The in-app updater (#583). At least 2.12: `requireSignedVersion`, which `updater.rs` turns on,
+# arrived with it; an older plugin would ignore the setting and accept a replayed older installer.
+tauri-plugin-updater = "2.12"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # WebKitGTK exposes child-process termination; reuse the version Tauri already links.
