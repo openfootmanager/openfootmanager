@@ -11,6 +11,7 @@ import {
 import { getPlayerName } from "./helpers";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { FormationPitch } from "./FormationPitch";
+import type { PlayerMove } from "./formationPitchMoves";
 import { PlayerRolesPanel } from "./PlayerRolesPanel";
 import { condBgColor, condColor } from "../../lib/playerConditionDisplay";
 import { Badge, Button, Dialog, DialogCloseButton, Select } from "../ui";
@@ -63,6 +64,7 @@ export function SubPanel({
   onFormationChange,
   onPlayStyleChange,
   onChangeRole,
+  onPlayerMove,
   onClose,
 }: {
   snapshot: MatchSnapshot;
@@ -72,6 +74,11 @@ export function SubPanel({
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
   onChangeRole: (playerId: string, role: string) => Promise<RoleChangeOutcome>;
+  /**
+   * A starter moved on the panel's pitch: let go on a teammate (the two swap) or on open pitch (he
+   * stands there). For this match only. Without it the pitch is only picked from.
+   */
+  onPlayerMove?: (playerId: string, move: PlayerMove) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -387,8 +394,14 @@ export function SubPanel({
                 subbedOnIds={subbedOnIds}
                 queuedOffIds={queuedOffIds}
                 onPlayerClick={handleSelectOffPlayer}
+                onPlayerMove={onPlayerMove}
                 className="mx-4 mt-3 h-[210px] shrink-0"
               />
+              {onPlayerMove ? (
+                <p className="mx-4 mt-1 shrink-0 text-caption text-fg-muted">
+                  {t("match.pitchMoveHint")}
+                </p>
+              ) : null}
 
               {/* On-field player table */}
               <div className="min-h-0 flex-1 overflow-auto px-4 py-2">

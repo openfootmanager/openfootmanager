@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
-import { resetMatchCommands, sendMatchCommand } from "./matchCommands";
+import {
+  resetMatchCommands,
+  sendMatchCommand,
+  sendPlayerMove,
+  sendPlayerPlacement,
+} from "./matchCommands";
 import type { MatchSnapshot } from "./types";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -107,6 +112,103 @@ describe("sendMatchCommand", () => {
     expect(mockedInvoke).toHaveBeenNthCalledWith(2, "apply_match_command", {
       command: { ChangeFormation: { side: "Home", formation: "4-3-3" } },
       careerToken: 7,
+    });
+  });
+});
+
+describe("sendPlayerPlacement", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+    resetMatchCommands();
+    // The career on screen: its token rides with every write.
+    useGameStore.setState({ gameState: { career_token: 3 } as unknown as GameStateData });
+  });
+
+  /**
+   * Given a swap still in flight
+   * When a player is stood at a spot straight after it
+   * Then the placement waits for the swap's answer and is then sent to place_live_match_player
+   *      with the player, the spot and the career's token: the two reach the match in the order
+   *      they were made, so the later snapshot is the placement's.
+   */
+  it("sends a placement after the commands before it, to the placement command", async () => {
+    const swap = deferred<MatchSnapshot>();
+    mockedInvoke.mockReturnValueOnce(swap.promise).mockResolvedValueOnce(snapshot("placed"));
+
+    const swapped = sendMatchCommand({
+      SwapStarters: { side: "Home", player_a_id: "a", player_b_id: "b" },
+    });
+    const placed = sendPlayerPlacement("a", { depth: 68, lateral: 37 });
+    await Promise.resolve();
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+
+    swap.resolve(snapshot("swapped"));
+    await swapped;
+    expect((await placed) as unknown as { label: string }).toEqual({ label: "placed" });
+    expect(mockedInvoke).toHaveBeenNthCalledWith(2, "place_live_match_player", {
+      careerToken: 3,
+      playerId: "a",
+      spot: { depth: 68, lateral: 37 },
+    });
+  });
+
+  /**
+   * Given a player stood somewhere for this match
+   * When he is put back where his slot is drawn
+   * Then the placement command is asked with no spot.
+   */
+  it("puts a player back by sending no spot", async () => {
+    mockedInvoke.mockResolvedValue(snapshot("put back"));
+
+    await sendPlayerPlacement("a", null);
+
+    expect(mockedInvoke).toHaveBeenCalledWith("place_live_match_player", {
+      careerToken: 3,
+      playerId: "a",
+      spot: null,
+    });
+  });
+});
+
+describe("sendPlayerMove", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+    resetMatchCommands();
+    useGameStore.setState({ gameState: { career_token: 3 } as unknown as GameStateData });
+  });
+
+  /**
+   * Given the away side's manager let one starter go on another
+   * When the move is sent
+   * Then the match is given the one swap command, for the away side, naming both players.
+   */
+  it("sends a swap as the swap-starters match command for the manager's side", async () => {
+    mockedInvoke.mockResolvedValue(snapshot("swapped"));
+
+    await sendPlayerMove("Away", "a", { kind: "swap", withPlayerId: "b" });
+
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+    expect(mockedInvoke).toHaveBeenCalledWith("apply_match_command", {
+      careerToken: 3,
+      command: { SwapStarters: { side: "Away", player_a_id: "a", player_b_id: "b" } },
+    });
+  });
+
+  /**
+   * Given a manager let a starter go on open pitch
+   * When the move is sent
+   * Then the match is asked to stand him at that spot, through the placement command.
+   */
+  it("sends a placement as the placement command", async () => {
+    mockedInvoke.mockResolvedValue(snapshot("placed"));
+
+    await sendPlayerMove("Home", "a", { kind: "place", spot: { depth: 80, lateral: 50 } });
+
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+    expect(mockedInvoke).toHaveBeenCalledWith("place_live_match_player", {
+      careerToken: 3,
+      playerId: "a",
+      spot: { depth: 80, lateral: 50 },
     });
   });
 });

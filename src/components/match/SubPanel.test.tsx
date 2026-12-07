@@ -167,6 +167,29 @@ describe("SubPanel", () => {
     onClose: vi.fn(),
   });
 
+  /**
+   * Given the panel open during a match, with a starter's token on its pitch
+   * When Alt and the up arrow are pressed on that token
+   * Then the panel hands the move to its screen (the starter, stood two points further up), and
+   *      says moves made here are for this match only.
+   */
+  it("hands a player moved on its pitch to the screen", () => {
+    const onPlayerMove = vi.fn();
+    render(<SubPanel {...createProps()} onPlayerMove={onPlayerMove} />);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Starter One" }), {
+      key: "ArrowUp",
+      altKey: true,
+    });
+
+    expect(onPlayerMove).toHaveBeenCalledTimes(1);
+    expect(onPlayerMove).toHaveBeenCalledWith(
+      "starter-1",
+      expect.objectContaining({ kind: "place" }),
+    );
+    expect(screen.getByText("match.pitchMoveHint")).toBeInTheDocument();
+  });
+
   it("shows a disabled bench context menu action until a player is selected to come off", () => {
     const props = createProps();
 

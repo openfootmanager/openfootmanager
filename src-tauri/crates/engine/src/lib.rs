@@ -21,6 +21,6 @@ pub use report::{GoalDetail, GoalSource, MatchReport, PlayerMatchStats, TeamStat
 pub use shared::role_has_match_effect;
 pub use types::{
     BreakSpeed, CounterPressDuration, DefensiveLine, DefensiveShape, MarkingStyle, MatchConfig,
-    PlayStyle, PlayerData, PlayerRole, Position, PressingIntensity, Side, TacticalDial,
+    PitchSpot, PlayStyle, PlayerData, PlayerRole, Position, PressingIntensity, Side, TacticalDial,
     TacticsBuildUpStyle, TacticsConfig, TacticsPitchWidth, TeamData, Tempo, Zone,
 };

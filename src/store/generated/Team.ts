@@ -3,6 +3,7 @@ import type { Facilities } from "./Facilities";
 import type { FinancialTransaction } from "./FinancialTransaction";
 import type { KitPattern } from "./KitPattern";
 import type { MatchRoles } from "./MatchRoles";
+import type { PitchSpot } from "./PitchSpot";
 import type { PlayStyle } from "./PlayStyle";
 import type { PlayerRole } from "./PlayerRole";
 import type { Position } from "./Position";
@@ -34,4 +35,12 @@ player_roles: { [key in string]: PlayerRole }, tactics_phase: TacticsPhaseSettin
  * A change of formation clears it. Only the managed club's moves are played: an AI-run club fields
  * its formation's own slots whatever it holds.
  */
-slot_positions: Array<Position>, training_focus: TrainingFocus, training_intensity: TrainingIntensity, training_schedule: TrainingSchedule, founded_year: number, colors: TeamColors, kit_pattern: KitPattern, media: TeamMedia, training_groups: Array<TrainingGroup>, starting_xi_ids: Array<string>, match_roles: MatchRoles, form: Array<string>, history: Array<TeamSeasonRecord>, };
+slot_positions: Array<Position>, 
+/**
+ * Where the manager stood a slot on the pitch, when he moved it from where its formation draws
+ * it: one entry per slot of `formation`, in the order the formation lists its slots, `None` for
+ * a slot left where the formation puts it. Empty means nobody was placed, as in a save from
+ * before this field. A change of formation clears it. The slot stays in its line; how much of a
+ * neighbouring line's work the spot gives it is ofm_core's rule (`pitch_spot`).
+ */
+slot_spots: Array<PitchSpot | null>, training_focus: TrainingFocus, training_intensity: TrainingIntensity, training_schedule: TrainingSchedule, founded_year: number, colors: TeamColors, kit_pattern: KitPattern, media: TeamMedia, training_groups: Array<TrainingGroup>, starting_xi_ids: Array<string>, match_roles: MatchRoles, form: Array<string>, history: Array<TeamSeasonRecord>, };

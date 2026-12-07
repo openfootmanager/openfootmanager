@@ -328,3 +328,89 @@ describe("PreMatchSetup auto-select", () => {
     }
   });
 });
+
+describe("PreMatchSetup moving players", () => {
+  /** The screen for career 5, whose match answers every write with a snapshot of its own. */
+  function renderMovable() {
+    const mockedInvoke = vi.mocked(invoke);
+    mockedInvoke.mockReset();
+    useGameStore.setState({ gameState: { career_token: 5 } as unknown as GameStateData });
+    const answer = snapshot();
+    mockedInvoke.mockImplementation(async (command: string) =>
+      command === "apply_match_command" || command === "place_live_match_player"
+        ? answer
+        : undefined,
+    );
+    const onUpdateSnapshot = vi.fn();
+    render(
+      <PreMatchSetup
+        snapshot={snapshot() as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={onUpdateSnapshot}
+      />,
+    );
+    return { mockedInvoke, onUpdateSnapshot, answer };
+  }
+
+  /**
+   * Given the pre-match pitch with a midfielder and a forward in the eleven
+   * When the manager picks the midfielder and then the forward
+   * Then the match is given one swap command naming the two, for the manager's side, and the
+   *      screen shows the match's answer: two starters picked one after the other change places.
+   */
+  it("swaps two starters picked one after the other", async () => {
+    const { mockedInvoke, onUpdateSnapshot, answer } = renderMovable();
+
+    fireEvent.click(screen.getByRole("button", { name: "Home Mid" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Home Fwd" }));
+    });
+
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+    expect(mockedInvoke).toHaveBeenCalledWith("apply_match_command", {
+      careerToken: 5,
+      command: {
+        SwapStarters: { side: "Home", player_a_id: "h-mf", player_b_id: "h-fw" },
+      },
+    });
+    expect(onUpdateSnapshot).toHaveBeenCalledWith(answer);
+  });
+
+  /**
+   * Given a midfielder's token with the keyboard's focus, drawn half way across and 62% up the pitch
+   * When Alt and the up arrow are pressed
+   * Then the match is asked to stand him two points further up for this match (the placement
+   *      command, not the saved team's), and the screen shows the match's answer.
+   */
+  it("stands a player where he is moved, through the match's placement command", async () => {
+    const { mockedInvoke, onUpdateSnapshot, answer } = renderMovable();
+
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
+    expect(mockedInvoke).toHaveBeenCalledWith("place_live_match_player", {
+      careerToken: 5,
+      playerId: "h-mf",
+      spot: { depth: 64, lateral: 50 },
+    });
+    expect(onUpdateSnapshot).toHaveBeenCalledWith(answer);
+  });
+
+  /**
+   * Given the pre-match pitch
+   * When it is looked at
+   * Then it says how players are swapped and moved, and that it is for this match only.
+   */
+  it("says how to swap and move players, for this match only", () => {
+    renderMovable();
+
+    expect(screen.getByText("preMatch.pitchMoveHint")).toBeInTheDocument();
+  });
+});

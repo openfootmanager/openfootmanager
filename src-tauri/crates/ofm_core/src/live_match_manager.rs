@@ -9,8 +9,8 @@ use crate::turn::matchday_lookups::MatchdayLookups;
 pub use crate::turn::squad::auto_select_set_pieces;
 use crate::turn::squad::{
     admitted_roles_for_slots, build_team_with_bench_from, domain_to_engine_role,
-    domain_to_engine_tactics, engine_line, line_familiarity, morale_factor, set_piece_takers_among,
-    slot_admits_engine_role, slot_at_simulated_line,
+    domain_to_engine_tactics, engine_line, engine_placement, line_familiarity, morale_factor,
+    set_piece_takers_among, slot_admits_engine_role, slot_at_simulated_line,
 };
 
 use rand_chacha::ChaCha12Rng;
@@ -129,6 +129,8 @@ pub enum MatchMode {
 /// A shootout order for a side the user does not manage, or from a user who manages neither.
 const SHOOTOUT_ORDER_NOT_YOUR_SIDE: &str = "be.error.liveMatch.shootoutOrderNotYourSide";
 const NOT_YOUR_SIDE: &str = "be.error.liveMatch.notYourSide";
+/// The engine's own refusal for a player who is not in the eleven, said here for a placement.
+const PLAYER_NOT_ON_PITCH: &str = "be.error.liveMatch.playerNotOnPitch";
 
 /// The slots a side fields, as its club set them when the match was built: its formation's, each
 /// moved within its line where the manager moved it (`team_slots_for`). Held with the formation they
@@ -298,6 +300,24 @@ impl LiveMatchSession {
         if matches!(cmd, MatchCommand::Substitute { .. }) {
             return self.apply_substitution(cmd);
         }
+        if let MatchCommand::SwapStarters {
+            side,
+            player_a_id,
+            player_b_id,
+        } = &cmd
+        {
+            let (side, swapped) = (*side, [player_a_id.clone(), player_b_id.clone()]);
+            self.match_state.apply_command(cmd)?;
+            // Before kick-off each plays at the familiarity of the slot he now stands in, as after
+            // a change of shape; in play he keeps what he kicked off with, as a substitute does.
+            self.refit_formation_change(side);
+            for player_id in swapped {
+                if let Some(slot) = self.slot_of(side, &player_id) {
+                    self.refit_swapped_in_role(side, &player_id, &slot);
+                }
+            }
+            return Ok(());
+        }
         if let MatchCommand::ChangeFormation { side, formation } = &cmd {
             let side = *side;
             // The engine reads any string leniently ("4-5-1-x" plays 4, 5 and 1) while the
@@ -336,6 +356,37 @@ impl LiveMatchSession {
         if let Some((player_id, role)) = role_change {
             self.intended_roles.insert(player_id, role);
         }
+        Ok(())
+    }
+
+    /// Stands `player_id`, one of the user's starters, at `spot` for this match, or puts him back
+    /// where his slot is drawn (`None`): where a manager moves a player during a match, or before
+    /// it on the match screen. The saved team is not touched; the Tactics screen is where a
+    /// placement is kept (`pitch_spot::set_slot_spot`). Refused with a translation key when the
+    /// user manages no side of this match, the player is not in the eleven, he is the goalkeeper,
+    /// or the spot is off the pitch.
+    pub fn place_player(
+        &mut self,
+        player_id: &str,
+        spot: Option<domain::team::PitchSpot>,
+    ) -> Result<(), String> {
+        let side = self.user_side.ok_or(NOT_YOUR_SIDE)?;
+        let starter = self
+            .match_state
+            .team(side)
+            .players
+            .iter()
+            .find(|player| player.id == player_id)
+            .ok_or(PLAYER_NOT_ON_PITCH)?;
+        if let Some(spot) = spot {
+            if starter.position == engine::Position::Goalkeeper {
+                return Err(crate::pitch_spot::SLOT_SPOT_GOALKEEPER_ERROR.to_string());
+            }
+            crate::pitch_spot::check_on_the_pitch(spot)?;
+        }
+        let (line_presence, pitch_spot) = spot.map(engine_placement).unzip();
+        self.match_state
+            .set_placement(side, player_id, line_presence, pitch_spot);
         Ok(())
     }
 

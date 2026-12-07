@@ -15,6 +15,9 @@ import type { DigestEntry, DigestStopReason } from "./useDigestAdvance";
 
 export type MatchModeType = "live" | "spectator" | "delegate";
 
+/** The backend's refusal to save, advance or start a match while it still holds a live one. */
+const MATCH_IN_PROGRESS_ERROR = "be.error.liveMatch.inProgress";
+
 export interface AdvanceTimeState {
   isAdvancing: boolean;
   showContinueMenu: boolean;
@@ -105,6 +108,15 @@ export function useAdvanceTime(
     setBlockerModal(options?.blockerModal ?? null);
   }
 
+  // Nothing advances while the backend holds a live match, and the dashboard has no other way back
+  // to one: the match screen asks for the match it holds and opens where it stands. Returns whether
+  // the failure was that refusal.
+  const rejoinMatchInProgress = (error: unknown): boolean => {
+    if (error !== MATCH_IN_PROGRESS_ERROR) return false;
+    navigate("/match");
+    return true;
+  };
+
   const runStreamingDigest = (options?: { resume?: boolean }) => {
     resumeAfterBlockerRef.current = () => void startDigest({ resume: true });
     void startDigest(options);
@@ -153,7 +165,7 @@ export function useAdvanceTime(
         showStaticDigest(buildDigestEntries(game, sinceDate, result.results ?? []), null);
       }
     } catch (err) {
-      console.error("Failed to advance time:", err);
+      if (!rejoinMatchInProgress(err)) console.error("Failed to advance time:", err);
     } finally {
       console.info("[useAdvanceTime] doAdvance:complete", { effectiveMode });
       advanceInFlightRef.current = false;
@@ -260,7 +272,7 @@ export function useAdvanceTime(
       }
       showStaticDigest(merged, stopReason);
     } catch (err) {
-      console.error(`Failed to ${label}:`, err);
+      if (!rejoinMatchInProgress(err)) console.error(`Failed to ${label}:`, err);
     } finally {
       console.info(`[useAdvanceTime] ${label}:complete`);
       advanceInFlightRef.current = false;

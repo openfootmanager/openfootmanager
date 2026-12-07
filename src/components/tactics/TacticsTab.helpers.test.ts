@@ -6,6 +6,7 @@ import type { Familiarity } from "../../store/generated/Familiarity";
 import { cannedPositionTable } from "../../test-utils/positionTable";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import {
+  buildTacticsPitchSlots,
   buildTacticsRoster,
   countOutOfPositionPlayers,
   effectivePlayerRoles,
@@ -153,6 +154,7 @@ describe("effectivePlayerRoles", () => {
       },
     ],
     slot_positions: ["Goalkeeper", "LeftBack"],
+    slot_placements: [null, null],
     substitutes: [],
     reserves: [],
   };
@@ -178,5 +180,49 @@ describe("effectivePlayerRoles", () => {
   it("falls back to the stored roles until the lineup has answered", () => {
     expect(effectivePlayerRoles(null, { st: "Poacher" })).toEqual({ st: "Poacher" });
     expect(effectivePlayerRoles(null, undefined)).toBeUndefined();
+  });
+});
+
+describe("buildTacticsPitchSlots", () => {
+  /** A midfield row of two slots (indexes 6 and 7) drawn 46% down the pitch, nobody in them. */
+  const midfieldRow = {
+    label: "MID",
+    y: "46%",
+    positions: ["CentralMidfielder", "CentralMidfielder"],
+    slots: [
+      { index: 6, position: "CentralMidfielder", player: null },
+      { index: 7, position: "CentralMidfielder", player: null },
+    ],
+  };
+
+  /**
+   * Given a row of two slots and no spots (a club that placed nobody)
+   * When the pitch's slots are built
+   * Then each is drawn in its row, spread across it, and carries no spot.
+   */
+  it("draws an unplaced slot in its row", () => {
+    const slots = buildTacticsPitchSlots([midfieldRow]);
+
+    expect(slots.map(({ index, x, y, spot }) => ({ index, x, y, spot }))).toEqual([
+      { index: 6, x: 33.3, y: 46, spot: null },
+      { index: 7, x: 66.7, y: 46, spot: null },
+    ]);
+  });
+
+  /**
+   * Given the same row, and slot 6 stood by the manager 68% up the pitch and 37% across it
+   * When the pitch's slots are built
+   * Then slot 6 is drawn at that spot (37 from the left, 32 from the top, the team's own goal being
+   *      at the bottom) and carries it, and slot 7 stays in its row.
+   */
+  it("draws a placed slot at its spot and leaves the others in their rows", () => {
+    const spots = [null, null, null, null, null, null, { depth: 68, lateral: 37 }, null];
+
+    const slots = buildTacticsPitchSlots([midfieldRow], spots);
+
+    expect(slots.map(({ index, x, y, spot }) => ({ index, x, y, spot }))).toEqual([
+      { index: 6, x: 37, y: 32, spot: { depth: 68, lateral: 37 } },
+      { index: 7, x: 66.7, y: 46, spot: null },
+    ]);
   });
 });

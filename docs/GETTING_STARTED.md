@@ -103,6 +103,12 @@ Go to the **Tactics** tab and pick a formation. Available formations include:
 
 The pitch visualization shows how your players are positioned in the chosen formation.
 
+### Placing a player yourself
+
+On the Tactics pitch you can drag any outfield player to stand him where you want (or lift him with Space or Enter, move him with the arrow keys and drop him with Space or Enter; Escape puts him back). How far forward he stands decides how much of the defence's, midfield's and attack's work he does in a match: a midfielder pushed up between the lines joins some attacks and takes part in less of the midfield play. The list under the pitch shows each placed player's shares and has a button to put him back. Left and right only change where he is drawn. The goalkeeper cannot be moved, and changing formation clears every placement.
+
+The pre-match screen and the substitutions panel during a match draw your players where you placed them, and let you change things for that match only: drag a player onto a teammate to swap the two (on the pre-match screen you can also pick one and then the other), or onto the pitch to move him. Holding Alt and pressing an arrow key moves the focused player too. Nothing done there is saved; what you set on the Tactics screen is what the next match starts with.
+
 ### Play Style
 
 Your play style affects how the team behaves during matches:

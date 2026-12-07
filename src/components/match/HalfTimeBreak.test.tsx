@@ -10,6 +10,12 @@ import type { MatchEvent } from "./types";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 
+// The substitutions panel reads the position table.
+vi.mock("../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../test-utils/positionTable");
+  return cannedPositionsModule();
+});
+
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: vi.fn().mockImplementation((query: string) => ({
@@ -68,6 +74,46 @@ describe("HalfTimeBreak", () => {
     // The score header also shows the short name (in the crest), so read the first-half card alone.
     const eventsCard = screen.getByText("match.firstHalfEvents").parentElement as HTMLElement;
     expect(within(eventsCard).getByText("BTA")).toBeInTheDocument();
+  });
+
+  /**
+   * Given the manager at half time with the substitutions panel open, and a forward in his eleven
+   * When Alt and the up arrow are pressed on the forward's token on the panel's pitch
+   * Then the match is asked to stand him further up for this match (the placement command), and
+   *      the screen takes the match's answer.
+   */
+  it("sends a player moved on the substitutions pitch to the match, for this match", async () => {
+    invokeMock.mockReset();
+    const answer = { ...makeSnapshot(), current_minute: 46 };
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "place_live_match_player" ? answer : undefined,
+    );
+    const onUpdateSnapshot = vi.fn();
+    render(
+      <ThemeProvider>
+        <HalfTimeBreak
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator={false}
+          importantEvents={[]}
+          onResume={() => {}}
+          onUpdateSnapshot={onUpdateSnapshot}
+        />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "match.makeSubstitution" }));
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Alice" }), {
+      key: "ArrowUp",
+      altKey: true,
+    });
+
+    await waitFor(() => expect(onUpdateSnapshot).toHaveBeenCalledWith(answer));
+    expect(invokeMock).toHaveBeenCalledWith(
+      "place_live_match_player",
+      expect.objectContaining({ playerId: "p1", spot: expect.objectContaining({ lateral: 50 }) }),
+    );
   });
 
   describe("the team talk", () => {

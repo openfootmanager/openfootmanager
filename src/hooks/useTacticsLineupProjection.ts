@@ -69,6 +69,8 @@ export function tacticsLineupRevision(
     team.formation,
     // A slot the manager moved within its line changes who stands where, so it is a new revision.
     team.slot_positions ?? [],
+    // A slot he stood somewhere on the pitch changes what the lineup says it does there.
+    team.slot_spots ?? [],
     team.starting_xi_ids ?? [],
     team.player_roles ?? {},
     squad,

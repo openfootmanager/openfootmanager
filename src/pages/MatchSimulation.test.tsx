@@ -72,17 +72,27 @@ vi.mock("../components/match/MatchLive", () => ({
     snapshot,
     preferredSpeed,
     onPreferredSpeedChange,
+    onSnapshotUpdate,
     onHalfTime,
     onFullTime,
   }: {
     snapshot: { home_team: { name: string } };
     preferredSpeed?: string;
     onPreferredSpeedChange?: (speed: string) => void;
+    onSnapshotUpdate?: (snapshot: Record<string, unknown>) => void;
     onHalfTime?: () => void;
     onFullTime?: () => void;
   }) => (
     <div data-testid="match-live-container" data-preferred-speed={preferredSpeed ?? "normal"}>
       {snapshot.home_team.name}
+      {/* The step that reaches half time: the snapshot says so before the screen is handed over. */}
+      <button
+        type="button"
+        data-testid="match-report-halftime-snapshot"
+        onClick={() => onSnapshotUpdate?.({ ...snapshot, phase: "HalfTime" })}
+      >
+        Reach Half Time
+      </button>
       <button type="button" data-testid="match-live" onClick={onFullTime}>
         Full Time
       </button>
@@ -101,8 +111,17 @@ vi.mock("../components/match/MatchLive", () => ({
 }));
 
 vi.mock("../components/match/HalfTimeBreak", () => ({
-  default: ({ onResume }: { onResume?: () => void }) => (
+  default: ({
+    onResume,
+    importantEvents,
+  }: {
+    onResume?: () => void;
+    importantEvents?: { event_type: string }[];
+  }) => (
     <div data-testid="halftime">
+      <div data-testid="halftime-important-events">
+        {(importantEvents ?? []).map((event) => event.event_type).join(",")}
+      </div>
       <button type="button" data-testid="halftime-resume" onClick={onResume}>
         Resume
       </button>
@@ -667,6 +686,161 @@ describe("MatchSimulation", (): void => {
         "data-preferred-speed",
         "fast",
       );
+    });
+  });
+
+  describe("on a reloaded page", (): void => {
+    /**
+     * Given the page was reloaded during a match: the store is empty, and the route still names
+     *       the fixture, because the webview keeps a history entry's state across a reload
+     * When the match screen mounts
+     * Then it goes to the main menu, which asks the backend for the career it still holds, and it
+     *      asks the backend for nothing itself: with no game it has no career token to restore or
+     *      start a match with.
+     */
+    it("returns to the main menu when the store holds no game", async (): Promise<void> => {
+      gameStoreState = { gameState: null, setGameState: setGameStateMock };
+      locationState = {
+        fixtureIndex: 0,
+        competitionId: "league1",
+        fixtureId: "fix1",
+        mode: "live",
+      };
+      mockedInvoke.mockRejectedValue("be.error.noActiveLiveMatch");
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+      expect(mockedInvoke).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("on a match already under way", (): void => {
+    const goal = {
+      minute: 12,
+      event_type: "Goal",
+      side: "Home",
+      zone: "AttackingThird",
+      player_id: "home-p1",
+      secondary_player_id: null,
+    };
+    const foul = { ...goal, minute: 20, event_type: "Foul", side: "Away", player_id: "away-p1" };
+    const booking = { ...foul, minute: 21, event_type: "YellowCard" };
+
+    /**
+     * Given the backend holds a match in its second half, and the screen is opened with no route
+     *       state (the dashboard sent the manager back to it)
+     * When the match screen mounts
+     * Then it opens on the live match, not on the pre-match setup of a game an hour old.
+     */
+    it("opens a match in its second half on the live screen", async (): Promise<void> => {
+      mockedInvoke.mockResolvedValueOnce(
+        makeSnapshot({ phase: "SecondHalf", current_minute: 61, home_score: 1 }),
+      );
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId("prematch")).toBeNull();
+    });
+
+    /**
+     * Given the backend holds a match waiting at half time
+     * When the match screen mounts
+     * Then it opens on the half-time break, so the team talk is not skipped.
+     */
+    it("opens a match waiting at half time on the break", async (): Promise<void> => {
+      mockedInvoke.mockResolvedValueOnce(makeSnapshot({ phase: "HalfTime", current_minute: 45 }));
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("halftime")).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId("prematch")).toBeNull();
+    });
+
+    /**
+     * Given the backend holds a match at half time with a goal, a foul and a booking played
+     * When the match screen mounts
+     * Then the screens are handed the goal and the booking, as the live screen would have collected
+     *      them, and not the foul: the break and the report would otherwise show an empty match.
+     */
+    it("carries the events that matter from before it was opened", async (): Promise<void> => {
+      mockedInvoke.mockResolvedValueOnce(
+        makeSnapshot({
+          phase: "HalfTime",
+          current_minute: 45,
+          home_score: 1,
+          events: [goal, foul, booking],
+        }),
+      );
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("halftime-important-events")).toHaveTextContent(
+          "Goal,YellowCard",
+        );
+      });
+    });
+
+    /**
+     * Given the backend holds a match that reached the final whistle but was never finalized
+     * When the match screen mounts
+     * Then the match is finalized once and the report is shown: the live screen only finalizes on
+     *      the step that ends a match, and this one has no step left to take.
+     */
+    it("finalizes a match that had already finished", async (): Promise<void> => {
+      mockedInvoke.mockImplementation(async (command: string) => {
+        if (command === "get_match_snapshot") {
+          return makeSnapshot({ phase: "Finished", current_minute: 90, home_score: 2 });
+        }
+        if (command === "finish_live_match") {
+          return { game: makeGameState(), round_summary: null };
+        }
+        throw new Error(`unexpected command ${command}`);
+      });
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("postmatch-continue")).toBeInTheDocument();
+      });
+      expect(
+        mockedInvoke.mock.calls.filter(([command]) => command === "finish_live_match"),
+      ).toHaveLength(1);
+      expect(setGameStateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Given a match opened before kick-off and started from the pre-match setup
+     * When a step reaches half time and the snapshot says so, before the live screen hands over
+     * Then the live screen stays: the phase places the screen once, when it opens, and the live
+     *      screen's own hand-over (which holds the last event on screen first) does the rest.
+     */
+    it("places the screen by the phase only when it opens", async (): Promise<void> => {
+      mockedInvoke.mockResolvedValueOnce(makeSnapshot());
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("prematch-start")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId("prematch-start"));
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId("match-report-halftime-snapshot"));
+
+      expect(screen.getByTestId("match-live-container")).toBeInTheDocument();
+      expect(screen.queryByTestId("halftime")).toBeNull();
     });
   });
 });

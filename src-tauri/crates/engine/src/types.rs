@@ -147,6 +147,23 @@ impl PlayerRole {
 // PlayerData — a snapshot of a player for engine consumption
 // ---------------------------------------------------------------------------
 
+/// A spot on the pitch as a side's own manager sees it, in whole percent: `depth` from the side's
+/// own goal line (0) to the opponent's (100), `lateral` from its left touchline (0) to its right
+/// (100). The engine's own mirror of the caller's type, carried for the screens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PitchSpot {
+    pub depth: u8,
+    pub lateral: u8,
+}
+
+/// What a caller gave one slot of the eleven: how much of each line's work it does, and where it
+/// was stood. It belongs to the slot, so it moves between players as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct SlotPlacement {
+    pub line_presence: Option<[f64; 4]>,
+    pub pitch_spot: Option<PitchSpot>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerData {
     pub id: String,
@@ -181,6 +198,23 @@ pub struct PlayerData {
     /// sets nothing, and a match saved before this field existed, play as they always did.
     #[serde(default = "default_morale_factor")]
     pub morale_factor: f64,
+    /// How much of each line's work this player does, in the order goalkeeper, defence, midfield,
+    /// attack: his weight when the engine asks that line for a player (the passer, the dribbler,
+    /// the tackler). `None` is a player who works in his own line and nowhere else, which is every
+    /// player of a side nobody has placed, so that side is picked from exactly as it always was.
+    /// The engine does not decide the weights: the caller does (for a club match, ofm_core, from
+    /// where the manager stood him on the pitch). A weight that is not a positive finite number
+    /// counts as none. Picked for a line that is not his own, he plays that action at his
+    /// `line_familiarity` for it. The line averages still count him in `position` alone. A
+    /// substitute takes over the presence of the slot he takes, and a change of shape clears it.
+    #[serde(default)]
+    pub line_presence: Option<[f64; 4]>,
+    /// Where the caller stood this player's slot on the pitch, for the screens that draw the side.
+    /// The engine never reads it: what the spot does in a match is `line_presence`, which the
+    /// caller sets with it. It travels with `line_presence`: a substitute takes it over with the
+    /// slot, two starters who swap leave it with their slots, and a change of shape clears it.
+    #[serde(default)]
+    pub pitch_spot: Option<PitchSpot>,
 
     // Physical
     pub pace: u8,
@@ -250,6 +284,16 @@ fn default_morale_factor() -> f64 {
     1.0
 }
 
+/// Where `line` sits in a player's per-line arrays (`line_familiarity`, `line_presence`).
+fn line_entry(line: Position) -> usize {
+    match line {
+        Position::Goalkeeper => 0,
+        Position::Defender => 1,
+        Position::Midfielder => 2,
+        Position::Forward => 3,
+    }
+}
+
 impl PlayerData {
     /// The factor on this player's match rating for the line he is in now.
     pub fn familiarity_factor(&self) -> f64 {
@@ -264,13 +308,39 @@ impl PlayerData {
 
     /// The factor on this player's match rating were he to play in `line`.
     pub fn familiarity_in(&self, line: Position) -> f64 {
-        let entry = match line {
-            Position::Goalkeeper => 0,
-            Position::Defender => 1,
-            Position::Midfielder => 2,
-            Position::Forward => 3,
-        };
-        self.line_familiarity[entry]
+        self.line_familiarity[line_entry(line)]
+    }
+
+    /// Takes the placement of the slot he stood in, leaving him unplaced: what a player who leaves
+    /// a slot gives up, for whoever takes it.
+    pub(crate) fn take_placement(&mut self) -> SlotPlacement {
+        SlotPlacement {
+            line_presence: self.line_presence.take(),
+            pitch_spot: self.pitch_spot.take(),
+        }
+    }
+
+    /// Stands him in a slot with `placement`.
+    pub(crate) fn set_placement(&mut self, placement: SlotPlacement) {
+        self.line_presence = placement.line_presence;
+        self.pitch_spot = placement.pitch_spot;
+    }
+
+    /// His weight when `line` is asked for a player (`line_presence`): unplaced, all of it in his
+    /// own line and none elsewhere. A weight that is not a positive finite number is none.
+    pub(crate) fn presence_in(&self, line: Position) -> f64 {
+        match self.line_presence {
+            None if self.position == line => 1.0,
+            None => 0.0,
+            Some(presence) => {
+                let weight = presence[line_entry(line)];
+                if weight.is_finite() && weight > 0.0 {
+                    weight
+                } else {
+                    0.0
+                }
+            }
+        }
     }
 
     /// Overall rating (simple mean of core 11 attributes).

@@ -7,6 +7,7 @@ import {
   getTacticsBlueprintStatus,
   setPlayerSquadRole,
   setSlotPosition,
+  setSlotSpot,
 } from "./squadService";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -52,6 +53,43 @@ describe("squadService", () => {
       slotIndex: 6,
       position: "DefensiveMidfielder",
     });
+  });
+
+  /**
+   * Given a slot of the formation and a spot on the pitch
+   * When the slot is stood there, and then put back where the formation draws it
+   * Then the one set_slot_spot command is asked each time, with the slot's index and the spot, and
+   *      with no spot for the put-back: the career token rides along, since it writes the game.
+   */
+  it("stands a slot at a spot, and puts it back, through the set_slot_spot command", async () => {
+    mockedInvoke.mockResolvedValue({});
+
+    await setSlotSpot(6, { depth: 68, lateral: 37 });
+    await setSlotSpot(6, null);
+
+    expect(mockedInvoke).toHaveBeenNthCalledWith(1, "set_slot_spot", {
+      careerToken: 0,
+      slotIndex: 6,
+      spot: { depth: 68, lateral: 37 },
+    });
+    expect(mockedInvoke).toHaveBeenNthCalledWith(2, "set_slot_spot", {
+      careerToken: 0,
+      slotIndex: 6,
+      spot: null,
+    });
+  });
+
+  /**
+   * Given a backend that refuses the spot (it is off the pitch)
+   * When the slot is stood there
+   * Then the caller is given the backend's key to show, not a swallowed failure.
+   */
+  it("hands a refused spot's key to the caller", async () => {
+    mockedInvoke.mockRejectedValue("be.error.slotSpotOffThePitch");
+
+    await expect(setSlotSpot(9, { depth: 140, lateral: 50 })).rejects.toBe(
+      "be.error.slotSpotOffThePitch",
+    );
   });
 
   /**

@@ -25,6 +25,8 @@ fn player(id: &str, position: Position, (shooting, composure): (u8, u8)) -> Play
         injury_risk: 1.0,
         line_familiarity: [1.0; 4],
         morale_factor: 1.0,
+        line_presence: None,
+        pitch_spot: None,
         pace: 70,
         stamina: 70,
         strength: 70,

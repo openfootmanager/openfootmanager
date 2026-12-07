@@ -11,6 +11,7 @@ use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
+    place_live_match_player as place_live_match_player_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
@@ -155,6 +156,17 @@ pub fn apply_match_command(
     career_token: u64,
 ) -> Result<engine::MatchSnapshot, String> {
     apply_match_command_service(&state, Career::Token(career_token), command)
+}
+
+/// Stand one of the user's starters at a spot on the pitch for this match only, or put him back.
+#[tauri::command]
+pub fn place_live_match_player(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+    spot: Option<domain::team::PitchSpot>,
+    career_token: u64,
+) -> Result<engine::MatchSnapshot, String> {
+    place_live_match_player_service(&state, Career::Token(career_token), &player_id, spot)
 }
 
 /// Get current match snapshot without advancing time.
@@ -760,6 +772,146 @@ mod tests {
             })
             .flatten()
             .expect("the player starts in the waiting match")
+    }
+
+    const BETWEEN_THE_LINES: domain::team::PitchSpot = domain::team::PitchSpot {
+        depth: 68,
+        lateral: 37,
+    };
+
+    /// `player_id` as the waiting match holds him now, read afresh from the state.
+    fn waiting_starter(state: &StateManager, player_id: &str) -> engine::PlayerData {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .into_iter()
+                    .find(|player| player.id == player_id)
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    fn saved_team(state: &StateManager) -> Team {
+        state
+            .get_game(|game| game.teams.iter().find(|t| t.id == "team1").cloned())
+            .flatten()
+            .expect("the user's team is saved")
+    }
+
+    /// Given the user's match waiting at kick-off, nobody placed
+    /// When the manager stands a centre midfielder between the lines through the command
+    /// Then the answer and the match as the state holds it both have him at that spot with its
+    ///      share of each line's work, and the saved team has no spot at all: a placement made on
+    ///      the match screen is for this match.
+    #[test]
+    fn placing_a_player_reaches_the_match_and_leaves_the_saved_team_alone() {
+        let state = waiting_match_of_a_natural_442();
+
+        let answer = crate::application::live_match::place_live_match_player(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1",
+            Some(BETWEEN_THE_LINES),
+        )
+        .expect("a starter can be placed");
+
+        let expected_spot = Some(engine::PitchSpot {
+            depth: 68,
+            lateral: 37,
+        });
+        let answered = answer
+            .home_team
+            .players
+            .iter()
+            .find(|player| player.id == "t1_mid1")
+            .expect("he is in the answer");
+        assert_eq!(answered.pitch_spot, expected_spot);
+        let held = waiting_starter(&state, "t1_mid1");
+        assert_eq!(held.pitch_spot, expected_spot);
+        let presence = held.line_presence.expect("he carries a presence");
+        assert!((presence[2] - 0.5).abs() < 1e-9 && (presence[3] - 0.5).abs() < 1e-9);
+        assert!(saved_team(&state).slot_spots.is_empty());
+    }
+
+    /// Given the user's match waiting at kick-off
+    /// When the manager swaps two starters through the match command
+    /// Then the match has them in each other's slots, and the saved team's eleven is as it was:
+    ///      a swap made on the match screen is for this match.
+    #[test]
+    fn swapping_two_starters_reaches_the_match_and_leaves_the_saved_eleven_alone() {
+        let state = waiting_match_of_a_natural_442();
+        let saved_before = saved_team(&state).starting_xi_ids;
+
+        let answer = super::apply_match_command_service(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::SwapStarters {
+                side: engine::Side::Home,
+                player_a_id: "t1_mid1".to_string(),
+                player_b_id: "t1_fwd0".to_string(),
+            },
+        )
+        .expect("two starters can always swap");
+
+        assert_eq!(answer.home_team.players[6].id, "t1_fwd0");
+        assert_eq!(answer.home_team.players[9].id, "t1_mid1");
+        assert_eq!(saved_team(&state).starting_xi_ids, saved_before);
+    }
+
+    /// Given the user's match waiting at kick-off
+    /// When a placement is asked for the goalkeeper
+    /// Then it is refused with the goalkeeper's key and he stands at no spot.
+    #[test]
+    fn placing_the_goalkeeper_is_refused_and_changes_nothing() {
+        let state = waiting_match_of_a_natural_442();
+
+        let refused = crate::application::live_match::place_live_match_player(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_gk",
+            Some(BETWEEN_THE_LINES),
+        );
+
+        assert_eq!(
+            refused.err(),
+            Some("be.error.slotSpotGoalkeeper".to_string())
+        );
+        assert_eq!(waiting_starter(&state, "t1_gk").pitch_spot, None);
+    }
+
+    /// Given a career with no match in progress, and a match held by a screen with another
+    ///       career's token
+    /// When a placement is asked for
+    /// Then the first is refused with the no-match key, and the second is refused and places
+    ///      nobody.
+    #[test]
+    fn placing_a_player_needs_a_match_of_this_career() {
+        let without_a_match = StateManager::new();
+        without_a_match.set_game(make_game_with_round());
+        assert_eq!(
+            crate::application::live_match::place_live_match_player(
+                &without_a_match,
+                ofm_core::state::Career::Active,
+                "t1_mid1",
+                Some(BETWEEN_THE_LINES),
+            )
+            .err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+
+        let state = waiting_match_of_a_natural_442();
+        let stale = state.get_game(|game| game.career_token).unwrap() + 1;
+        let refused = crate::application::live_match::place_live_match_player(
+            &state,
+            ofm_core::state::Career::Token(stale),
+            "t1_mid1",
+            Some(BETWEEN_THE_LINES),
+        );
+        assert!(refused.is_err());
+        assert_eq!(waiting_starter(&state, "t1_mid1").pitch_spot, None);
     }
 
     /// A centre midfielder playing defensive midfield "can play" it.

@@ -418,7 +418,9 @@ pub fn apply_match_command(
     // locks stay one at a time.
     let _operation = matches!(
         command,
-        engine::MatchCommand::PreMatchSwap { .. } | engine::MatchCommand::ChangeFormation { .. }
+        engine::MatchCommand::PreMatchSwap { .. }
+            | engine::MatchCommand::SwapStarters { .. }
+            | engine::MatchCommand::ChangeFormation { .. }
     )
     .then(super::live_session::operation);
     let snapshot = state
@@ -438,6 +440,25 @@ pub fn apply_match_command(
     );
 
     Ok(snapshot)
+}
+
+/// Stands one of the user's starters at a spot on the pitch for the match in progress, or puts him
+/// back where his slot is drawn (`spot` of `None`), and answers the match as it then stands. The
+/// match only: the saved team keeps what the Tactics screen gave it (`set_slot_spot`).
+pub fn place_live_match_player(
+    state: &StateManager,
+    career: Career,
+    player_id: &str,
+    spot: Option<domain::team::PitchSpot>,
+) -> Result<engine::MatchSnapshot, String> {
+    info!("[cmd] place_live_match_player: {player_id} {spot:?}");
+    state
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            session.place_player(player_id, spot)?;
+            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
 
 pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot, String> {

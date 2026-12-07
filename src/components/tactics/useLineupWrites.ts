@@ -4,10 +4,12 @@ import {
   setFormation,
   setPlayStyle,
   setSlotPosition,
+  setSlotSpot,
   setStartingXi,
   setTacticsPhase as setTacticsPhaseService,
   setTeamMatchRoles,
 } from "../../services/squadService";
+import type { PitchSpot } from "../../store/generated/PitchSpot";
 import type { TacticsPhaseSettings } from "../../store/types";
 import { buildUpdatedMatchRolesForAssignment } from "./TacticsRoles.helpers";
 
@@ -77,6 +79,22 @@ export function useLineupWrites({
     }
   }
 
+  /**
+   * A slot stood at a spot on the pitch, or put back where the formation draws it (`null`): one
+   * write, a refusal shown, not only logged.
+   */
+  async function handleSlotSpotChange(slotIndex: number, spot: PitchSpot | null): Promise<boolean> {
+    try {
+      const updated = await setSlotSpot(slotIndex, spot);
+      onGameUpdate(updated);
+      return true;
+    } catch (error) {
+      console.error("Failed to set slot spot:", error);
+      onWriteError(error);
+      return false;
+    }
+  }
+
   async function handlePlayStyleChange(playStyle: string): Promise<boolean> {
     try {
       const updated = await setPlayStyle(playStyle);
@@ -138,6 +156,7 @@ export function useLineupWrites({
     persistStartingXI,
     handleFormationChange,
     handleSlotPositionChange,
+    handleSlotSpotChange,
     handlePlayStyleChange,
     handleApplyTacticPreset,
     handleAssignMatchRole,

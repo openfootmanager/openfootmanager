@@ -225,7 +225,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 |---------|-----------|---------|-------------|
 | `start_live_match` | fixture_index, mode, allows_extra_time | `MatchSnapshot` | Initialize a live match session |
 | `step_live_match` | minutes | `Vec<MinuteResult>` | Advance simulation by N minutes |
-| `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
+| `apply_match_command` | command | `MatchSnapshot` | Send a tactical command. `SwapStarters { side, player_a_id, player_b_id }` has two players of the eleven change places (each takes the other's slot, line and placement), before kick-off or in play, with no substitution used |
+| `place_live_match_player` | player_id, spot | `MatchSnapshot` | Stand one of the user's starters at a spot on the pitch (`{ depth, lateral }`, or `null` to put him back) for the match in progress only: the saved team keeps what `set_slot_spot` gave it. Refused for the goalkeeper, a player not in the eleven, a spot off the pitch, or a match the user manages no side of |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `finish_live_match` | — | `Game` | Apply results and clean up |
 
@@ -250,6 +251,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
 | `set_formation` | formation | `Game` | Change team formation |
 | `set_slot_position` | slot_index, position | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
+| `set_slot_spot` | slot_index, spot | `Game` | Stand one slot of the formation at a spot on the pitch (`{ depth, lateral }`, each 0 to 100: depth from the team's own goal line, lateral from the left touchline), or back where the formation draws it (`spot` of `null`): `pitch_spot::set_slot_spot` is the one rule (the slot exists, it is not the goalkeeper's, the spot is on the pitch, else `be.error.slotOutOfRange` / `slotSpotGoalkeeper` / `slotSpotOffThePitch`). The slot stays in its line; its depth decides how much of each line's work its starter does in a match (`pitch_spot::line_presence`, see MATCH_SIMULATION.md). The saved team only: a match already created keeps the placements it was created with. A change of formation clears every spot. |
 | `set_play_style` | play_style | `Game` | Change play style |
 | `apply_tactic_preset` | formation, play_style, keep_instructions? | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |

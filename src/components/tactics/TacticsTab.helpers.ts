@@ -4,8 +4,10 @@ import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
 import type { PlayerData } from "../../store/gameStore";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
+import type { PitchSpot } from "../../store/generated/PitchSpot";
 import type { PlayerRole } from "../../store/types";
 import { type PitchSlotRow, isPlayerOutOfPosition } from "../squad/SquadTab.helpers";
+import { pointOfSpot } from "./TacticsPitch.helpers";
 export { FORMATIONS } from "../match/types";
 
 export interface TacticsPresetDefinition {
@@ -22,6 +24,8 @@ export interface TacticsPitchSlot {
   rowLabel: string;
   x: number;
   y: number;
+  /** Where the manager stood the slot, when he moved it from where the formation draws it. */
+  spot: PitchSpot | null;
 }
 
 export const TACTICS_PRESETS: TacticsPresetDefinition[] = [
@@ -129,19 +133,31 @@ function getSlotXCoordinates(slotCount: number): number[] {
   );
 }
 
-export function buildTacticsPitchSlots(rows: PitchSlotRow[]): TacticsPitchSlot[] {
+/**
+ * The pitch's slots, each where it is drawn: in its row, spread across it, or at the spot the
+ * manager stood it (`spots`, one entry per slot of the formation by its index).
+ */
+export function buildTacticsPitchSlots(
+  rows: PitchSlotRow[],
+  spots?: ReadonlyArray<PitchSpot | null> | null,
+): TacticsPitchSlot[] {
   return rows.flatMap((row) => {
     const rowY = parseCoordinateValue(row.y);
     const rowXCoordinates = getSlotXCoordinates(row.slots.length);
 
-    return row.slots.map((slot, slotIndex) => ({
-      index: slot.index,
-      player: slot.player,
-      position: slot.position,
-      rowLabel: row.label,
-      x: rowXCoordinates[slotIndex] ?? 50,
-      y: rowY,
-    }));
+    return row.slots.map((slot, slotIndex) => {
+      const spot = spots?.[slot.index] ?? null;
+      const drawn = spot ? pointOfSpot(spot) : { x: rowXCoordinates[slotIndex] ?? 50, y: rowY };
+      return {
+        index: slot.index,
+        player: slot.player,
+        position: slot.position,
+        rowLabel: row.label,
+        x: drawn.x,
+        y: drawn.y,
+        spot,
+      };
+    });
   });
 }
 

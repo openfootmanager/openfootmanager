@@ -16,7 +16,8 @@ import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
 import { SubPanel } from "./SubPanel";
 import { applyRoleChange } from "./applyRoleChange";
-import { sendMatchCommand } from "./matchCommands";
+import type { PlayerMove } from "./formationPitchMoves";
+import { sendMatchCommand, sendPlayerMove } from "./matchCommands";
 import { applySubstitutions } from "./applySubstitutions";
 import { Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
@@ -100,6 +101,15 @@ export default function HalfTimeBreak({
 
   const handleRoleChange = (playerId: string, role: string) =>
     applyRoleChange(userSide, playerId, role, onUpdateSnapshot);
+
+  // Two starters swapped or one stood somewhere on the panel's pitch: for this match only.
+  const handlePlayerMove = async (playerId: string, move: PlayerMove) => {
+    try {
+      onUpdateSnapshot(await sendPlayerMove(userSide, playerId, move));
+    } catch (err) {
+      console.error("Player move failed:", err);
+    }
+  };
 
   const handlePlayStyleChange = async (playStyle: string) => {
     try {
@@ -482,6 +492,7 @@ export default function HalfTimeBreak({
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
           onChangeRole={handleRoleChange}
+          onPlayerMove={handlePlayerMove}
           onClose={() => setShowSubPanel(false)}
         />
       )}

@@ -279,4 +279,72 @@ describe("useAdvanceTime", (): void => {
     });
     expect(onAutoSaveFailed).toHaveBeenCalledTimes(1);
   });
+
+  describe("while the backend holds a match in progress", (): void => {
+    const MATCH_IN_PROGRESS = "be.error.liveMatch.inProgress";
+
+    /**
+     * Given match day on the dashboard, and a backend that still holds the match (the match
+     *       screen was left without finishing it), so it refuses to advance
+     * When the manager confirms the match
+     * Then they are taken to the match screen, which picks the match up where it stands: the
+     *      refusal tells them to finish the match, and this is the only way to it.
+     */
+    it("takes the manager back to the match when the confirmed match is refused", async (): Promise<void> => {
+      mockedInvoke.mockRejectedValueOnce(MATCH_IN_PROGRESS);
+      render(<HookHarness hasMatchToday defaultMatchMode="live" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/match");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Given the same backend
+     * When the manager skips to the next match day
+     * Then they are taken to the match screen the same way.
+     */
+    it("takes the manager back to the match when a skip is refused", async (): Promise<void> => {
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "check_blocking_actions") return Promise.resolve([]);
+        if (command === "skip_to_match_day") return Promise.reject(MATCH_IN_PROGRESS);
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+      render(<HookHarness hasMatchToday={false} defaultMatchMode="live" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/match");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Given a backend that refuses the advance for another reason (the career was replaced)
+     * When the manager confirms the match
+     * Then they stay on the dashboard: only a match in progress has a match screen to go to.
+     */
+    it("stays on the dashboard when the advance fails for another reason", async (): Promise<void> => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedInvoke.mockRejectedValueOnce("be.error.careerChanged");
+      render(<HookHarness hasMatchToday defaultMatchMode="live" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
+
+      await waitFor((): void => {
+        expect(consoleError).toHaveBeenCalledWith(
+          "Failed to advance time:",
+          "be.error.careerChanged",
+        );
+      });
+      expect(navigateMock).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+  });
 });

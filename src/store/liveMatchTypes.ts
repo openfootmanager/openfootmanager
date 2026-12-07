@@ -1,6 +1,8 @@
 // The live match as the backend sends it (the engine's snapshot, events and step results).
 // They live in the store, not beside the match screens, so a service can name them too.
 
+import type { PitchSpot } from "./generated/PitchSpot";
+
 export type DangerBand = "Speculative" | "Decent" | "BigChance";
 export type SaveQuality = "Routine" | "Strong" | "WorldClass";
 export type FoulSeverity = "Soft" | "Hard" | "Reckless";
@@ -50,6 +52,12 @@ export interface EnginePlayerData {
   aerial: number;
   traits: string[];
   role: string;
+  /**
+   * Where his slot was stood on the pitch, on the Tactics screen or during this match; absent or
+   * null for a slot left where the formation draws it. The match's own copy: a change made on a
+   * match screen stays in the match.
+   */
+  pitch_spot?: PitchSpot | null;
 }
 
 export interface EngineTeamData {

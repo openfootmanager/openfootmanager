@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use domain::player::Position;
-use domain::team::PlayerRole;
+use domain::team::{PitchSpot, PlayerRole};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -36,6 +36,19 @@ pub struct LineupSlot {
     pub can_become: Vec<Position>,
 }
 
+/// Where the manager stood one slot, and what it does in a match from there.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct SlotPlacement {
+    pub spot: PitchSpot,
+    /// The share of the defence's work the slot does from there; the three shares add up to one
+    /// (`pitch_spot::line_presence`).
+    pub defence: f64,
+    /// The share of the midfield's work.
+    pub midfield: f64,
+    /// The share of the attack's work.
+    pub attack: f64,
+}
+
 /// The manager's club's side for its next match.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct TacticsLineup {
@@ -47,6 +60,10 @@ pub struct TacticsLineup {
     /// one as the manager moved it: the one list the screens read a slot's position from, so a slot
     /// no player stands in still shows where the manager put it.
     pub slot_positions: Vec<Position>,
+    /// Where the manager stood each slot of the formation, in its order: `None` for a slot left
+    /// where the formation draws it, which does its own line's work alone. The one place a screen
+    /// reads what a placed slot does in a match, so no screen holds that rule itself.
+    pub slot_placements: Vec<Option<SlotPlacement>>,
     /// The bench as the match builds it: every other player available, best first.
     pub substitutes: Vec<String>,
     /// Everyone else at the club (injured, or a youth not called up), in squad order.
@@ -96,9 +113,25 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
         formation: selection.formation.clone(),
         eleven,
         slot_positions: positions,
+        slot_placements: selection
+            .spots
+            .iter()
+            .map(|spot| spot.map(placement_at))
+            .collect(),
         substitutes,
         reserves,
     })
+}
+
+/// What a slot stood at `spot` does in a match, as the screens are told it.
+fn placement_at(spot: PitchSpot) -> SlotPlacement {
+    let [_, defence, midfield, attack] = crate::pitch_spot::line_presence(spot);
+    SlotPlacement {
+        spot,
+        defence,
+        midfield,
+        attack,
+    }
 }
 
 #[cfg(test)]
@@ -175,6 +208,48 @@ mod tests {
             .iter()
             .map(|slot| slot.player_id.as_str())
             .collect()
+    }
+
+    /// Given a club that stood its first central-midfield slot (index 6) halfway between midfield
+    ///       and attack, and left every other slot where 4-4-2 draws it
+    /// When its lineup is read
+    /// Then that slot is listed with its spot and its shares of each line's work (half midfield,
+    ///      half attack, no defence), and every other slot of the eleven is listed as unplaced.
+    #[test]
+    fn a_placed_slot_is_listed_with_its_spot_and_what_it_does_from_there() {
+        let mut game = game();
+        let spot = PitchSpot {
+            depth: 68,
+            lateral: 37,
+        };
+        crate::pitch_spot::set_slot_spot(&mut game.teams[0], 6, Some(spot)).unwrap();
+
+        let lineup = tactics_lineup(&game).unwrap();
+
+        assert_eq!(lineup.slot_placements.len(), 11);
+        let placed = lineup.slot_placements[6]
+            .as_ref()
+            .expect("the placed slot is listed");
+        assert_eq!(placed.spot, spot);
+        assert!((placed.defence - 0.0).abs() < 1e-9);
+        assert!((placed.midfield - 0.5).abs() < 1e-9);
+        assert!((placed.attack - 0.5).abs() < 1e-9);
+        let unplaced = lineup
+            .slot_placements
+            .iter()
+            .filter(|placement| placement.is_none())
+            .count();
+        assert_eq!(unplaced, 10);
+    }
+
+    /// Given a club that placed nobody
+    /// When its lineup is read
+    /// Then every slot of the formation is listed, each unplaced.
+    #[test]
+    fn a_club_that_placed_nobody_lists_every_slot_unplaced() {
+        let lineup = tactics_lineup(&game()).unwrap();
+
+        assert_eq!(lineup.slot_placements, vec![None; 11]);
     }
 
     /// Given a club whose saved eleven fills 4-4-2's slots

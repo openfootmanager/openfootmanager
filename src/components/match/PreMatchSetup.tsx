@@ -15,6 +15,8 @@ import PreMatchLineup, {
 import { condColor } from "../../lib/playerConditionDisplay";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
+import type { PlayerMove } from "./formationPitchMoves";
+import { sendPlayerMove } from "./matchCommands";
 import { makeTeamFallback } from "./helpers";
 import {
   isPlayerExactForSlot,
@@ -263,6 +265,27 @@ export default function PreMatchSetup({
     }
   };
 
+  // Two starters swapped or one stood somewhere on the pitch: for this match only, never the
+  // saved team, whose placements are the Tactics screen's.
+  const handlePlayerMove = async (playerId: string, move: PlayerMove) => {
+    try {
+      onUpdateSnapshot(await sendPlayerMove(userSide, playerId, move));
+    } catch (err) {
+      console.error("Player move failed:", err);
+    }
+  };
+
+  // A second starter picked while one is selected changes places with him; the same starter
+  // picked again is let go.
+  const handleStarterPick = (playerId: string) => {
+    if (selectedStarterId && selectedStarterId !== playerId) {
+      void handlePlayerMove(selectedStarterId, { kind: "swap", withPlayerId: playerId });
+      setSelectedStarterId(null);
+      return;
+    }
+    setSelectedStarterId(playerId === selectedStarterId ? null : playerId);
+  };
+
   const handleSwap = async (benchPlayerId: string) => {
     if (!selectedStarterId) return;
     try {
@@ -486,17 +509,23 @@ export default function PreMatchSetup({
       </div>
       {/* Center: the pitch — portrait aspect (SVG is 100x140) so it fills the
           column height without squishing, capped by available width. */}
-      <div className="flex min-h-0 items-center justify-center overflow-hidden">
-        <FormationPitch
-          formation={userTeam.formation}
-          players={userTeam.players}
-          selectedId={selectedStarterId}
-          onPlayerClick={(id) => setSelectedStarterId(id === selectedStarterId ? null : id)}
-          renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
-            renderUserToken(p, isSelected, slotPosition, descriptionId, focused)
-          }
-          className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
-        />
+      <div className="flex min-h-0 flex-col items-center gap-2 overflow-hidden">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+          <FormationPitch
+            formation={userTeam.formation}
+            players={userTeam.players}
+            selectedId={selectedStarterId}
+            onPlayerClick={handleStarterPick}
+            onPlayerMove={handlePlayerMove}
+            renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
+              renderUserToken(p, isSelected, slotPosition, descriptionId, focused)
+            }
+            className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
+          />
+        </div>
+        <p className="shrink-0 text-center text-caption text-fg-muted">
+          {t("preMatch.pitchMoveHint")}
+        </p>
       </div>
       {/* Right: set pieces + phase blueprint */}
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">

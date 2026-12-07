@@ -57,6 +57,7 @@ export default function TacticsTab({
     swapBlockedReason,
     handleFormationChange,
     handleSlotPositionChange,
+    handleSlotSpotChange,
     handlePlayStyleChange,
     handleApplyTacticPreset,
     clearLineupSelection,
@@ -200,6 +201,10 @@ export default function TacticsTab({
           onRoleChange={changePlayerRole}
           onSlotPositionChange={(slotIndex, position) =>
             void runAfterApplies(() => handleSlotPositionChange(slotIndex, position))
+          }
+          onSlotSpotChange={async (slotIndex, spot) =>
+            // Queued behind a tactic still being applied; a write that never ran saved nothing.
+            (await runAfterApplies(() => handleSlotSpotChange(slotIndex, spot))) === true
           }
           onSelectPlayer={onSelectPlayer}
         />

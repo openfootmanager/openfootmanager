@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import type {
   CupRoundSummary,
   RoundSummary,
 } from "../components/match/types";
-import { resolveMatchFixture } from "../components/match/helpers";
+import { getEventDisplay, resolveMatchFixture } from "../components/match/helpers";
 import { resetMatchCommands } from "../components/match/matchCommands";
 import PreMatchSetup from "../components/match/PreMatchSetup";
 import MatchLive from "../components/match/MatchLive";
@@ -21,6 +21,7 @@ import RoundDigestScreen from "../components/match/RoundDigestScreen";
 import PressConference from "../components/match/PressConference";
 import PenaltyShootoutScreen from "../components/match/PenaltyShootoutScreen";
 import { invokeForCareer } from "../services/careerInvoke";
+import { stageForPhase } from "./MatchSimulation.helpers";
 
 // ---------------------------------------------------------------------------
 // Multi-stage Match Day Orchestrator
@@ -63,6 +64,12 @@ export default function MatchSimulation() {
   useEffect(() => {
     resetMatchCommands();
   }, []);
+
+  // A reloaded page has an empty store and this screen cannot fill it. The main menu asks the
+  // backend for the career it still holds and routes on from there.
+  useEffect(() => {
+    if (!gameState) navigate("/");
+  }, [gameState, navigate]);
 
   useEffect(() => {
     console.info("[MatchSimulation] mount", {
@@ -113,6 +120,9 @@ export default function MatchSimulation() {
     // session, so get_match_snapshot would fail and the catch path would
     // start_live_match a fresh 0-0 session, clobbering the final score.
     if (hasFinalizedMatch) return;
+    // With no game there is no career token: the restore below would ask to start a match for
+    // career 0. The screen is on its way to the main menu instead.
+    if (!gameState) return;
     let isCancelled = false;
 
     const fetchSnapshot = async () => {
@@ -260,6 +270,25 @@ export default function MatchSimulation() {
       }
     })();
   }, [finalizeMatch]);
+
+  // A match already under way when the screen opens (the dashboard sent the manager back to one the
+  // backend still holds) is joined where it stands. Once only: from then on the stages follow the
+  // screens' own hand-overs, which hold the last event on screen before they move.
+  const hasJoinedMatchRef = useRef(false);
+  useEffect(() => {
+    if (!snapshot || hasJoinedMatchRef.current) return;
+    hasJoinedMatchRef.current = true;
+    const openingStage = stageForPhase(snapshot.phase);
+    if (openingStage === "prematch") return;
+    // The live screen collects these as it plays; a match joined late has them only in the snapshot.
+    setImportantEvents(snapshot.events.filter((event) => getEventDisplay(event).important));
+    if (openingStage === "postmatch") {
+      // Played to the whistle but never finalized: there is no step left to trigger it.
+      handleFullTime();
+      return;
+    }
+    setStage(openingStage);
+  }, [snapshot, handleFullTime]);
 
   const handleFinishMatch = useCallback(async () => {
     console.info("[MatchSimulation] handleFinishMatch:start");

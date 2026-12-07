@@ -1,5 +1,11 @@
+import type { PlayerMove } from "./formationPitchMoves";
 import type { MatchSnapshot } from "./types";
-import { currentCareerToken, invokeForCareer } from "../../services/careerInvoke";
+import type { PitchSpot } from "../../store/generated/PitchSpot";
+import {
+  currentCareerToken,
+  invokeForCareer,
+  type ScreenWriteCommand,
+} from "../../services/careerInvoke";
 
 // Tauri does not order independent invokes, so two quick changes could be answered newest first and
 // the older snapshot would overwrite the newer. Every in-play command goes through one chain, so
@@ -19,11 +25,45 @@ export function resetMatchCommands(): void {
  * rejects only its own caller; the commands behind it still go out.
  */
 export function sendMatchCommand(command: Record<string, unknown>): Promise<MatchSnapshot> {
+  return sendInOrder("apply_match_command", { command });
+}
+
+/**
+ * Stands one of the user's starters at a spot for this match, or puts him back (`null`), in the same
+ * order as the commands: a placement and a swap made one after the other must be answered so.
+ */
+export function sendPlayerPlacement(
+  playerId: string,
+  spot: PitchSpot | null,
+): Promise<MatchSnapshot> {
+  return sendInOrder("place_live_match_player", { playerId, spot });
+}
+
+/**
+ * Sends what a player's token was moved as on a match pitch (`FormationPitch`'s `onPlayerMove`): a
+ * swap of two starters, or standing one at a spot. Both are for this match only.
+ */
+export function sendPlayerMove(
+  side: "Home" | "Away",
+  playerId: string,
+  move: PlayerMove,
+): Promise<MatchSnapshot> {
+  if (move.kind === "swap") {
+    return sendMatchCommand({
+      SwapStarters: { side, player_a_id: playerId, player_b_id: move.withPlayerId },
+    });
+  }
+  return sendPlayerPlacement(playerId, move.spot);
+}
+
+function sendInOrder(
+  command: ScreenWriteCommand,
+  args: Record<string, unknown>,
+): Promise<MatchSnapshot> {
   // The token of the career the command was asked in, not the one showing when its turn comes:
   // a command queued behind a slow one must not land in a career installed meanwhile.
   const careerToken = currentCareerToken();
-  const send = () =>
-    invokeForCareer<MatchSnapshot>("apply_match_command", { command }, careerToken);
+  const send = () => invokeForCareer<MatchSnapshot>(command, args, careerToken);
   const result = chain.then(send, send);
   chain = result.catch(() => undefined);
   return result;
