@@ -110,4 +110,53 @@ describe("TacticsLineupSection (tabs)", () => {
     expect(screen.getByTestId("xi-row-gk")).toBeTruthy();
     expect(screen.queryByTestId("pitch-player-gk")).toBeNull();
   });
+
+  /**
+   * Given 传入指令条槽（阵型/风格/保存等控件）
+   * When 在战术板
+   * Then 指令条渲染在标签行，与球场同屏。
+   */
+  it("renders the command bar slot on the board tab", () => {
+    const commandBar = (
+      <div role="group" aria-label="tactics.tacticBar">
+        controls
+      </div>
+    );
+    render(
+      <TacticsLineupSection
+        state={buildState()}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSlotPositionChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+        commandBar={commandBar}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "tactics.tacticBar" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given 传入指令条槽，在战术板
+   * When 切到数据视图标签
+   * Then 指令条仍然可见（阵型/风格在两个视图下都能改）。
+   */
+  it("keeps the command bar slot visible on the data view tab", () => {
+    const commandBar = (
+      <div role="group" aria-label="tactics.tacticBar">
+        controls
+      </div>
+    );
+    render(
+      <TacticsLineupSection
+        state={buildState()}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSlotPositionChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+        commandBar={commandBar}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /data view|数据视图/i }));
+    expect(screen.getByRole("group", { name: "tactics.tacticBar" })).toBeInTheDocument();
+  });
 });

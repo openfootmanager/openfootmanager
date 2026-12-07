@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { PlayerSelectionOptions } from "../../store/gameStore";
@@ -16,6 +16,8 @@ interface TacticsLineupSectionProps {
   onRoleChange: (playerId: string, role: PlayerRole) => void;
   onSlotPositionChange: (slotIndex: number, position: string) => void;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
+  /** 指令条（阵型/风格/战术/保存）：渲染在标签行右侧，两个标签下都可见。 */
+  commandBar?: ReactNode;
 }
 
 type BoardTab = "board" | "data";
@@ -37,6 +39,7 @@ export default function TacticsLineupSection({
   onRoleChange,
   onSlotPositionChange,
   onSelectPlayer,
+  commandBar,
 }: TacticsLineupSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [tab, setTab] = useState<BoardTab>("board");
@@ -44,7 +47,9 @@ export default function TacticsLineupSection({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div role="tablist" aria-label={t("tactics.playerTable")} className="flex gap-1">
+      {/* 标签行：左侧视图切换，右侧指令条——两个视图下阵型/风格/保存都改得到。 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label={t("tactics.playerTable")} className="flex gap-1">
         <button
           type="button"
           role="tab"
@@ -69,6 +74,8 @@ export default function TacticsLineupSection({
         >
           {t("tactics.dataViewTab")}
         </button>
+        </div>
+        {commandBar ? <div className="ml-auto min-w-0">{commandBar}</div> : null}
       </div>
       <div className="min-h-0 flex-1 overflow-hidden" role="tabpanel">
         {tab === "board" ? (

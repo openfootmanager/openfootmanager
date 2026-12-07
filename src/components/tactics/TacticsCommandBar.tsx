@@ -3,7 +3,7 @@ import { useId, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
-import { Badge, Button, Card, Select } from "../ui";
+import { Badge, Button, Select } from "../ui";
 import TacticPicker, { FIELD_LABEL, type TacticsLibraryEntry } from "./TacticPicker";
 import TacticsFormationPicker from "./TacticsFormationPicker";
 import TacticsDeleteDialog from "./TacticsDeleteDialog";
@@ -133,7 +133,9 @@ export default function TacticsCommandBar({
   ];
 
   return (
-    <Card className="overflow-visible">
+    // Rendered inside the lineup section's tab row, not as a standalone card: the controls sit
+    // beside the view tabs so formation and style stay reachable on both the board and the table.
+    <div className="overflow-visible">
       {/* One row of controls (it wraps when the window is narrow): the tactic, its formation and style,
           the actions that wait in a menu, and Save. */}
       <div
@@ -141,7 +143,7 @@ export default function TacticsCommandBar({
         aria-label={t("tactics.tacticBar")}
         data-region="tactics-bar"
         aria-busy={busy}
-        className="flex flex-wrap items-end gap-3 px-4 py-3"
+        className="flex flex-wrap items-end gap-2"
       >
         <TacticPicker
           activeTactic={activeTactic}
@@ -249,6 +251,6 @@ export default function TacticsCommandBar({
           }}
         />
       ) : null}
-    </Card>
+    </div>
   );
 }

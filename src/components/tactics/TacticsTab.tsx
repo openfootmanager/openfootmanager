@@ -133,45 +133,6 @@ export default function TacticsTab({
           {writeError}
         </p>
       ) : null}
-      <TacticsCommandBar
-        activeTactic={activeTactic}
-        activePlayStyle={activePlayStyle}
-        formation={formation}
-        isDirty={isCommandBarDirty}
-        libraryLoaded={libraryLoaded}
-        busy={isBusy}
-        canReset={canResetTactic}
-        onReset={() => {
-          presetChoice.invalidate();
-          void handleResetTactic();
-        }}
-        canDelete={canDeleteTactic}
-        canRename={canRenameTactic}
-        onRename={handleRenameTactic}
-        onCreateNew={handleCreateCustomTactic}
-        onDelete={handleDeleteTactic}
-        onDuplicate={handleDuplicateTactic}
-        onFormationChange={(nextFormation) => {
-          // At the edit, not when its write lands: the setupKey check cannot see it until the reply.
-          presetChoice.invalidate();
-          void runAfterApplies(() => handleFormationChange(nextFormation));
-        }}
-        onPlayStyleChange={(playStyle) => {
-          presetChoice.invalidate();
-          void runAfterApplies(() => handlePlayStyleChange(playStyle));
-        }}
-        onSave={handleSaveTactic}
-        onSelectTactic={(id) => {
-          const nextTactic = tacticLibrary.find((entry) => entry.id === id);
-          if (!nextTactic) {
-            return;
-          }
-
-          void presetChoice.choose(nextTactic);
-        }}
-        tacticLibrary={tacticLibrary}
-      />
-
       {lineupReady ? null : (
         <p role="status" className="text-caption text-fg-muted">
           {t("common.lineupLoading")}
@@ -202,6 +163,46 @@ export default function TacticsTab({
             void runAfterApplies(() => handleSlotPositionChange(slotIndex, position))
           }
           onSelectPlayer={onSelectPlayer}
+          commandBar={
+            <TacticsCommandBar
+              activeTactic={activeTactic}
+              activePlayStyle={activePlayStyle}
+              formation={formation}
+              isDirty={isCommandBarDirty}
+              libraryLoaded={libraryLoaded}
+              busy={isBusy}
+              canReset={canResetTactic}
+              onReset={() => {
+                presetChoice.invalidate();
+                void handleResetTactic();
+              }}
+              canDelete={canDeleteTactic}
+              canRename={canRenameTactic}
+              onRename={handleRenameTactic}
+              onCreateNew={handleCreateCustomTactic}
+              onDelete={handleDeleteTactic}
+              onDuplicate={handleDuplicateTactic}
+              onFormationChange={(nextFormation) => {
+                // At the edit, not when its write lands: the setupKey check cannot see it until the reply.
+                presetChoice.invalidate();
+                void runAfterApplies(() => handleFormationChange(nextFormation));
+              }}
+              onPlayStyleChange={(playStyle) => {
+                presetChoice.invalidate();
+                void runAfterApplies(() => handlePlayStyleChange(playStyle));
+              }}
+              onSave={handleSaveTactic}
+              onSelectTactic={(id) => {
+                const nextTactic = tacticLibrary.find((entry) => entry.id === id);
+                if (!nextTactic) {
+                  return;
+                }
+
+                void presetChoice.choose(nextTactic);
+              }}
+              tacticLibrary={tacticLibrary}
+            />
+          }
         />
       </TacticsWorkbench>
 
