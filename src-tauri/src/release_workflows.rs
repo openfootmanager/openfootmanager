@@ -281,3 +281,203 @@ fn the_newest_30_nightlies_are_kept() {
     assert_eq!(needs(job), vec!["finalize-nightly"]);
     releases_command(&workflow, "nightly-retention", "retention");
 }
+
+// ---- The updater (#583, slice C) -------------------------------------------------------------
+
+const STABLE: &str = "tauri-action.yml";
+const UPDATER_SCRIPT: &str = ".github/scripts/updater-release.mjs";
+const RELEASE_OVERLAY_ARG: &str = "--config src-tauri/tauri.release.conf.json";
+const PRIVATE_KEY: &str = "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}";
+const PRIVATE_KEY_PASSWORD: &str = "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}";
+
+/// The step of the job that calls `updater-release.mjs <command>`, and its index.
+fn updater_command<'a>(workflow: &'a Value, job: &str, command: &str) -> (usize, &'a Value) {
+    let call = format!("{UPDATER_SCRIPT} {command}");
+    let steps = job_steps(workflow, job);
+    let index = position(steps, &format!("in {job} running `{call}`"), |step| {
+        text(&step["run"]).contains(&call)
+    });
+    (index, &steps[index])
+}
+
+fn tauri_action(steps: &[Value]) -> usize {
+    position(steps, "runs tauri-action", |step| {
+        text(&step["uses"]).starts_with("tauri-apps/tauri-action@")
+    })
+}
+
+/// Every step in the workflow that names the private signing key or its password, as
+/// `job/step-index`.
+fn steps_holding_the_private_key(workflow: &Value) -> Vec<String> {
+    let mut holders = Vec::new();
+    for (job, body) in workflow["jobs"].as_mapping().expect("jobs") {
+        let Some(steps) = body["steps"].as_sequence() else {
+            continue;
+        };
+        for (index, step) in steps.iter().enumerate() {
+            let yaml = serde_yaml::to_string(step).expect("a step serialises");
+            if yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY }}")
+                || yaml.contains("secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}")
+            {
+                holders.push(format!("{}/{index}", text(job)));
+            }
+        }
+    }
+    holders
+}
+
+/// Given a release workflow's publish job
+/// When its build step and the steps before it are read
+/// Then the tested script plans signing from the committed public key and whether the secret is
+///      set (never the secret itself) and writes the build's overlay; tauri-action builds with
+///      that overlay, holds the only copy of the private key and password, and uploads no
+///      `latest.json` of its own: each leg's merge-and-reupload races the others (tauri-action
+///      v1.0.0 src/upload-version-json.ts), so finalize builds the feed once.
+fn assert_the_build_is_signed_by_plan(file: &str, job: &str, channel: &str) {
+    let workflow = parsed(file);
+    let steps = job_steps(&workflow, job);
+    let action = tauri_action(steps);
+    let (prepare, plan) = updater_command(&workflow, job, &format!("prepare {channel}"));
+
+    assert!(
+        prepare < action,
+        "{file}: signing is planned before the build"
+    );
+    assert_eq!(
+        text(&plan["env"]["HAS_SIGNING_KEY"]),
+        "${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}",
+        "{file}"
+    );
+    let build = &steps[action];
+    assert_eq!(
+        text(&build["env"]["TAURI_SIGNING_PRIVATE_KEY"]),
+        PRIVATE_KEY,
+        "{file}"
+    );
+    assert_eq!(
+        text(&build["env"]["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]),
+        PRIVATE_KEY_PASSWORD,
+        "{file}"
+    );
+    assert_eq!(
+        build["with"]["uploadUpdaterJson"].as_bool(),
+        Some(false),
+        "{file}"
+    );
+    let args = text(&build["with"]["args"]);
+    assert!(args.contains(RELEASE_OVERLAY_ARG), "{file}: {args}");
+    assert_eq!(
+        steps_holding_the_private_key(&workflow),
+        [format!("{job}/{action}")],
+        "{file}: only tauri-action gets the private key"
+    );
+}
+
+/// Given the nightly's build legs
+/// When they build
+/// Then signing follows the plan and only tauri-action holds the private key.
+#[test]
+fn the_nightly_is_signed_by_plan() {
+    assert_the_build_is_signed_by_plan(NIGHTLY, "publish-tauri-nightly", "nightly");
+}
+
+/// Given the stable release's build legs
+/// When they build
+/// Then signing follows the plan, which refuses a stable release with the placeholder key, and
+///      only tauri-action holds the private key.
+#[test]
+fn the_stable_release_is_signed_by_plan() {
+    assert_the_build_is_signed_by_plan(STABLE, "publish-tauri", "stable");
+}
+
+/// Given a nightly about to be built
+/// When prepare-nightly resolves its metadata
+/// Then the tested script gives it the app version `<base>-nightly.<run>`, and every leg's plan
+///      receives that one value, so all platforms carry the same version and each run ranks above
+///      the one before (#583, C3).
+#[test]
+fn every_nightly_leg_builds_this_runs_version() {
+    let workflow = parsed(NIGHTLY);
+    let (_, version) = updater_command(&workflow, "prepare-nightly", "nightly-version");
+
+    assert_eq!(text(&version["id"]), "app_version");
+    assert_eq!(
+        text(&workflow["jobs"]["prepare-nightly"]["outputs"]["app_version"]),
+        "${{ steps.app_version.outputs.app_version }}"
+    );
+    let (_, plan) = updater_command(&workflow, "publish-tauri-nightly", "prepare nightly");
+    assert_eq!(
+        text(&plan["env"]["APP_VERSION"]),
+        "${{ needs.prepare-nightly.outputs.app_version }}"
+    );
+}
+
+/// The `args` of the matrix entry for `platform`.
+fn matrix_args<'a>(workflow: &'a Value, job: &str, platform: &str) -> &'a str {
+    workflow["jobs"][job]["strategy"]["matrix"]["include"]
+        .as_sequence()
+        .expect("a matrix include list")
+        .iter()
+        .find(|entry| text(&entry["platform"]) == platform)
+        .map(|entry| text(&entry["args"]))
+        .unwrap_or_else(|| panic!("{job} has a {platform} leg"))
+}
+
+/// Given a nightly's pre-release version, which the MSI bundler refuses (tauri-bundler
+/// windows/msi `convert_version`)
+/// When the Windows legs build
+/// Then the nightly builds the NSIS installer only, and the stable release still builds both.
+#[test]
+fn windows_nightlies_ship_the_nsis_installer_only() {
+    let nightly = parsed(NIGHTLY);
+    let stable = parsed(STABLE);
+
+    assert!(
+        matrix_args(&nightly, "publish-tauri-nightly", "windows-latest").contains("--bundles nsis")
+    );
+    assert!(!matrix_args(&stable, "publish-tauri", "windows-latest").contains("--bundles"));
+}
+
+/// Given every nightly leg finished
+/// When finalize-nightly runs
+/// Then the feed is built and checked onto the draft before it is published, and the nightly
+///      feed moves to it only after: a feed moved first would point at files not yet public.
+#[test]
+fn the_nightly_feed_moves_only_to_a_published_nightly() {
+    let workflow = parsed(NIGHTLY);
+    let (feed, feed_step) = updater_command(&workflow, "finalize-nightly", "feed nightly");
+    let steps = job_steps(&workflow, "finalize-nightly");
+    let publish = position(steps, "publishes the draft", |step| {
+        text(&step["run"]).contains(&format!("{RELEASES_SCRIPT} publish"))
+    });
+    let (promote, promote_step) =
+        updater_command(&workflow, "finalize-nightly", "promote-nightly-feed");
+
+    assert!(
+        feed < publish && publish < promote,
+        "feed, publish, promote"
+    );
+    for step in [feed_step, promote_step] {
+        assert!(text(&step["run"]).contains("needs.create-nightly-draft.outputs.release_id"));
+    }
+    assert_eq!(
+        text(&feed_step["env"]["APP_VERSION"]),
+        "${{ needs.prepare-nightly.outputs.app_version }}"
+    );
+}
+
+/// Given every stable leg finished
+/// When finalize-stable runs
+/// Then the feed is built and checked onto the draft before the release is published, so a
+///      stable build never finds the newest release without its latest.json.
+#[test]
+fn the_stable_feed_is_on_the_release_before_it_is_published() {
+    let workflow = parsed(STABLE);
+    let (feed, _) = updater_command(&workflow, "finalize-stable", "feed stable");
+    let steps = job_steps(&workflow, "finalize-stable");
+    let publish = position(steps, "publishes the release", |step| {
+        text(&step["run"]).contains("gh release edit")
+    });
+
+    assert!(feed < publish);
+}

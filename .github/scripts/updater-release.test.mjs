@@ -1,0 +1,728 @@
+// @vitest-environment node
+import { randomBytes } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  FEED_TAG,
+  feedVersionProblem,
+  isMinisignPublicKey,
+  nightlyVersion,
+  promoteNightlyFeed,
+  publishFeed,
+  releaseOverlay,
+  signingPlan,
+  updaterFeed,
+} from "./updater-release.mjs";
+
+const REPO = "openfootmanager/openfootmanager";
+const PLACEHOLDER =
+  "PLACEHOLDER: replace with the public key printed by `npm run tauri signer generate` (#583, C1)";
+
+const b64 = (text) => Buffer.from(text, "utf8").toString("base64");
+
+/** A key number, as minisign writes it: 8 random bytes. */
+const keyNumber = () => randomBytes(8);
+
+/** `plugins.updater.pubkey` as `tauri signer generate` prints it: the .pub file, base64-encoded. */
+function publicKey(keynum) {
+  const key = Buffer.concat([Buffer.from("Ed"), keynum, randomBytes(32)]);
+  const id = Buffer.from(keynum).reverse().toString("hex").toUpperCase();
+  return b64(`untrusted comment: minisign public key: ${id}\n${key.toString("base64")}\n`);
+}
+
+/** A .sig file as the Tauri CLI writes it: the minisign signature box, base64-encoded. */
+function signature(keynum, version, file = "Openfoot Manager Nightly.app.tar.gz") {
+  const signed = Buffer.concat([Buffer.from("ED"), keynum, randomBytes(64)]);
+  const trusted = `timestamp:1764990000\tfile:${file}${version === null ? "" : `\tversion:${version}`}`;
+  return b64(
+    `untrusted comment: signature from tauri secret key\n${signed.toString("base64")}\n` +
+      `trusted comment: ${trusted}\n${randomBytes(64).toString("base64")}\n`,
+  );
+}
+
+const NIGHTLY_VERSION = "0.3.0-nightly.412";
+const NIGHTLY_TAG = "nightly-20261208-3290f25";
+
+/** What a signed nightly's legs upload, with GitHub's names (spaces become dots). */
+function nightlyAssets(version = NIGHTLY_VERSION) {
+  const base = `Openfoot.Manager.Nightly_${version}`;
+  const updaterFiles = [
+    `${base}_aarch64.app.tar.gz`,
+    `${base}_x64.app.tar.gz`,
+    `${base}_amd64.AppImage`,
+    `${base}_aarch64.AppImage`,
+    `${base}_x64-setup.exe`,
+  ];
+  const others = [
+    `${base}_aarch64.dmg`,
+    `${base}_x64.dmg`,
+    `${base}_amd64.deb`,
+    `${base}_arm64.deb`,
+    `Openfoot.Manager.Nightly-${version}-1.x86_64.rpm`,
+    `Openfoot.Manager.Nightly-${version}-1.aarch64.rpm`,
+  ];
+  return { updaterFiles, others };
+}
+
+function signedRelease({ keynum, version = NIGHTLY_VERSION, sigVersion = version, extra = [] }) {
+  const { updaterFiles, others } = nightlyAssets(version);
+  const signatures = {};
+  for (const name of [...updaterFiles, ...others.filter((n) => /deb$|rpm$/.test(n))]) {
+    signatures[`${name}.sig`] = signature(keynum, sigVersion);
+  }
+  return {
+    assetNames: [...updaterFiles, ...others, ...Object.keys(signatures), ...extra],
+    signatures,
+  };
+}
+
+function nightlyFeed(overrides = {}) {
+  const keynum = overrides.keynum ?? keyNumber();
+  const release = signedRelease({ keynum, ...overrides });
+  return updaterFeed({
+    channel: "nightly",
+    repo: REPO,
+    tag: NIGHTLY_TAG,
+    version: NIGHTLY_VERSION,
+    notes: "Rolling nightly build",
+    pubDate: "2026-12-08T03:40:00Z",
+    pubkey: overrides.pubkey ?? publicKey(keynum),
+    ...release,
+  });
+}
+
+describe("the nightly's app version", () => {
+  /** Given the base version and this workflow's run number, when a nightly is built, then its version ranks by run. */
+  it("is the base version, nightly, and the run number", () => {
+    expect(nightlyVersion("0.3.0", "412")).toBe("0.3.0-nightly.412");
+  });
+
+  /** Given a base version that already carries a pre-release or build part, when a nightly is built, then it is refused. */
+  it("refuses a base version that is not plain major.minor.patch", () => {
+    expect(() => nightlyVersion("0.3.0-beta.1", "412")).toThrow(/0\.3\.0-beta\.1/);
+    expect(() => nightlyVersion("0.3.0+abc", "412")).toThrow(/0\.3\.0\+abc/);
+  });
+
+  /** Given no run number, or one that is not a positive integer, when a nightly is built, then it is refused. */
+  it("refuses a run number that is not a positive integer", () => {
+    for (const run of ["", "0", "-3", "4.5", "12a", undefined]) {
+      expect(() => nightlyVersion("0.3.0", run)).toThrow(/run number/);
+    }
+  });
+});
+
+describe("whether a public key is real", () => {
+  /** Given the key `tauri signer generate` prints, when it is checked, then it is a key. */
+  it("accepts a minisign public key", () => {
+    expect(isMinisignPublicKey(publicKey(keyNumber()))).toBe(true);
+  });
+
+  /** Given the placeholder in tauri.conf.json, or a truncated key, when it is checked, then it is not a key. */
+  it("refuses the placeholder and a damaged key", () => {
+    expect(isMinisignPublicKey(PLACEHOLDER)).toBe(false);
+    expect(isMinisignPublicKey(publicKey(keyNumber()).slice(0, 60))).toBe(false);
+    expect(isMinisignPublicKey("")).toBe(false);
+  });
+});
+
+describe("whether a release is signed", () => {
+  const real = publicKey(keyNumber());
+
+  /** Given a stable release built with the placeholder key, when the workflow plans signing, then it refuses to ship it. */
+  it("refuses a stable release with the placeholder public key", () => {
+    expect(() =>
+      signingPlan({ channel: "stable", pubkey: PLACEHOLDER, hasSigningKey: true }),
+    ).toThrow(/placeholder/);
+    expect(() =>
+      signingPlan({ channel: "stable", pubkey: PLACEHOLDER, hasSigningKey: false }),
+    ).toThrow(/placeholder/);
+  });
+
+  /** Given a stable release with a real public key but no private key, when signing is planned, then it is refused. */
+  it("refuses a stable release without the private key", () => {
+    expect(() => signingPlan({ channel: "stable", pubkey: real, hasSigningKey: false })).toThrow(
+      /TAURI_SIGNING_PRIVATE_KEY/,
+    );
+  });
+
+  /** Given a real public key and the private key, when signing is planned, then both channels sign. */
+  it("signs either channel with a real public key and the private key", () => {
+    for (const channel of ["stable", "nightly"]) {
+      expect(signingPlan({ channel, pubkey: real, hasSigningKey: true })).toEqual({ sign: true });
+    }
+  });
+
+  /** Given the placeholder and no private key, when a nightly is planned, then it ships unsigned, with a warning. */
+  it("lets a nightly ship unsigned, with a warning, until the keypair exists", () => {
+    const plan = signingPlan({ channel: "nightly", pubkey: PLACEHOLDER, hasSigningKey: false });
+    expect(plan.sign).toBe(false);
+    expect(plan.warning).toMatch(/placeholder/);
+  });
+
+  /** Given a private key but the placeholder public key, when a nightly is planned, then it is refused: the pair is half configured. */
+  it("refuses a nightly with a private key and the placeholder public key", () => {
+    expect(() =>
+      signingPlan({ channel: "nightly", pubkey: PLACEHOLDER, hasSigningKey: true }),
+    ).toThrow(/placeholder/);
+  });
+
+  /** Given a real public key and no private key, when a nightly is planned, then it is refused: the feed would go stale. */
+  it("refuses a nightly with a real public key and no private key", () => {
+    expect(() => signingPlan({ channel: "nightly", pubkey: real, hasSigningKey: false })).toThrow(
+      /TAURI_SIGNING_PRIVATE_KEY/,
+    );
+  });
+
+  /** Given an unknown channel, when signing is planned, then it is refused. */
+  it("refuses an unknown channel", () => {
+    expect(() => signingPlan({ channel: "beta", pubkey: real, hasSigningKey: true })).toThrow(
+      /beta/,
+    );
+  });
+});
+
+describe("the build's config overlay", () => {
+  /** Given a signed nightly, when its overlay is written, then it sets the run's version and turns on the updater files. */
+  it("sets a signed nightly's version and updater files", () => {
+    expect(releaseOverlay({ channel: "nightly", appVersion: NIGHTLY_VERSION, sign: true })).toEqual(
+      { version: NIGHTLY_VERSION, bundle: { createUpdaterArtifacts: true } },
+    );
+  });
+
+  /** Given an unsigned nightly, when its overlay is written, then it sets the version only. */
+  it("sets only an unsigned nightly's version", () => {
+    expect(
+      releaseOverlay({ channel: "nightly", appVersion: NIGHTLY_VERSION, sign: false }),
+    ).toEqual({ version: NIGHTLY_VERSION });
+  });
+
+  /** Given a stable release, when its overlay is written, then it keeps tauri.conf.json's version and turns on the updater files. */
+  it("leaves a stable release's version alone", () => {
+    expect(releaseOverlay({ channel: "stable", sign: true })).toEqual({
+      bundle: { createUpdaterArtifacts: true },
+    });
+  });
+
+  /** Given a nightly with no app version, when its overlay is written, then it is refused. */
+  it("refuses a nightly without its version", () => {
+    expect(() => releaseOverlay({ channel: "nightly", appVersion: "", sign: false })).toThrow(
+      /APP_VERSION/,
+    );
+  });
+});
+
+describe("the feed a signed release publishes", () => {
+  /** Given a signed nightly, when its feed is built, then every platform points at its updater file, with that file's signature. */
+  it("lists every platform's updater file and signature", () => {
+    const keynum = keyNumber();
+    const release = signedRelease({ keynum });
+    const feed = updaterFeed({
+      channel: "nightly",
+      repo: REPO,
+      tag: NIGHTLY_TAG,
+      version: NIGHTLY_VERSION,
+      notes: "Rolling nightly build",
+      pubDate: "2026-12-08T03:40:00Z",
+      pubkey: publicKey(keynum),
+      ...release,
+    });
+
+    const base = `https://github.com/${REPO}/releases/download/${NIGHTLY_TAG}/Openfoot.Manager.Nightly_${NIGHTLY_VERSION}`;
+    expect(feed.version).toBe(NIGHTLY_VERSION);
+    expect(feed.notes).toBe("Rolling nightly build");
+    expect(feed.pub_date).toBe("2026-12-08T03:40:00Z");
+    expect(Object.keys(feed.platforms).sort()).toEqual([
+      "darwin-aarch64",
+      "darwin-aarch64-app",
+      "darwin-x86_64",
+      "darwin-x86_64-app",
+      "linux-aarch64",
+      "linux-aarch64-appimage",
+      "linux-x86_64",
+      "linux-x86_64-appimage",
+      "windows-x86_64",
+      "windows-x86_64-nsis",
+    ]);
+    expect(feed.platforms["windows-x86_64"]).toEqual({
+      url: `${base}_x64-setup.exe`,
+      signature:
+        release.signatures[`Openfoot.Manager.Nightly_${NIGHTLY_VERSION}_x64-setup.exe.sig`],
+    });
+    expect(feed.platforms["linux-x86_64-appimage"].url).toBe(`${base}_amd64.AppImage`);
+    expect(feed.platforms["darwin-aarch64"].url).toBe(`${base}_aarch64.app.tar.gz`);
+  });
+
+  /** Given a deb or rpm install, when the feed is read, then it has no entry of its own: those get a notice, never an install (D1). */
+  it("gives deb and rpm no entry of their own", () => {
+    const keys = Object.keys(nightlyFeed().platforms);
+    expect(keys.filter((key) => /deb|rpm/.test(key))).toEqual([]);
+  });
+
+  /** Given a stable release, which also ships the MSI, when its feed is built, then an MSI install updates from the MSI. */
+  it("points an MSI install at the MSI on a stable release", () => {
+    const keynum = keyNumber();
+    const version = "0.4.0";
+    const files = [
+      "Openfoot.Manager_0.4.0_aarch64.app.tar.gz",
+      "Openfoot.Manager_0.4.0_x64.app.tar.gz",
+      "Openfoot.Manager_0.4.0_amd64.AppImage",
+      "Openfoot.Manager_0.4.0_aarch64.AppImage",
+      "Openfoot.Manager_0.4.0_x64-setup.exe",
+      "Openfoot.Manager_0.4.0_x64_en-US.msi",
+    ];
+    const signatures = Object.fromEntries(
+      files.map((name) => [`${name}.sig`, signature(keynum, version)]),
+    );
+    const feed = updaterFeed({
+      channel: "stable",
+      repo: REPO,
+      tag: "v0.4.0",
+      version,
+      notes: "",
+      pubDate: "2027-01-10T12:00:00Z",
+      pubkey: publicKey(keynum),
+      assetNames: [...files, ...Object.keys(signatures)],
+      signatures,
+    });
+
+    expect(feed.platforms["windows-x86_64-msi"].url).toBe(
+      `https://github.com/${REPO}/releases/download/v0.4.0/Openfoot.Manager_0.4.0_x64_en-US.msi`,
+    );
+    expect(feed.platforms["windows-x86_64"].url).toMatch(/_x64-setup\.exe$/);
+  });
+
+  /** Given a stable release missing its MSI, when its feed is built, then it is refused. */
+  it("refuses a stable release without its MSI", () => {
+    const keynum = keyNumber();
+    const files = [
+      "Openfoot.Manager_0.4.0_aarch64.app.tar.gz",
+      "Openfoot.Manager_0.4.0_x64.app.tar.gz",
+      "Openfoot.Manager_0.4.0_amd64.AppImage",
+      "Openfoot.Manager_0.4.0_aarch64.AppImage",
+      "Openfoot.Manager_0.4.0_x64-setup.exe",
+    ];
+    const signatures = Object.fromEntries(
+      files.map((name) => [`${name}.sig`, signature(keynum, "0.4.0")]),
+    );
+    expect(() =>
+      updaterFeed({
+        channel: "stable",
+        repo: REPO,
+        tag: "v0.4.0",
+        version: "0.4.0",
+        notes: "",
+        pubDate: "2027-01-10T12:00:00Z",
+        pubkey: publicKey(keynum),
+        assetNames: [...files, ...Object.keys(signatures)],
+        signatures,
+      }),
+    ).toThrow(/windows-x86_64-msi/);
+  });
+
+  /** Given a release whose Windows leg uploaded no signature, when its feed is built, then it is refused and names the file. */
+  it("refuses a platform whose updater file has no signature", () => {
+    const keynum = keyNumber();
+    const release = signedRelease({ keynum });
+    const missing = `Openfoot.Manager.Nightly_${NIGHTLY_VERSION}_x64-setup.exe.sig`;
+    delete release.signatures[missing];
+    release.assetNames = release.assetNames.filter((name) => name !== missing);
+
+    expect(() =>
+      updaterFeed({
+        channel: "nightly",
+        repo: REPO,
+        tag: NIGHTLY_TAG,
+        version: NIGHTLY_VERSION,
+        notes: "",
+        pubDate: "2026-12-08T03:40:00Z",
+        pubkey: publicKey(keynum),
+        ...release,
+      }),
+    ).toThrow(/x64-setup\.exe\.sig/);
+  });
+
+  /** Given a release missing one platform's updater file, when its feed is built, then it is refused and names the platform. */
+  it("refuses a release missing a platform", () => {
+    const keynum = keyNumber();
+    const release = signedRelease({ keynum });
+    release.assetNames = release.assetNames.filter((name) => !name.includes("_aarch64.AppImage"));
+
+    expect(() =>
+      updaterFeed({
+        channel: "nightly",
+        repo: REPO,
+        tag: NIGHTLY_TAG,
+        version: NIGHTLY_VERSION,
+        notes: "",
+        pubDate: "2026-12-08T03:40:00Z",
+        pubkey: publicKey(keynum),
+        ...release,
+      }),
+    ).toThrow(/linux-aarch64/);
+  });
+
+  /** Given updater files signed by another key than tauri.conf.json's, when the feed is built, then it is refused: no build could install them. */
+  it("refuses signatures made by another key", () => {
+    expect(() => nightlyFeed({ pubkey: publicKey(keyNumber()) })).toThrow(/another key/);
+  });
+
+  /** Given the placeholder public key, when a feed is built, then it is refused. */
+  it("refuses to build a feed against the placeholder", () => {
+    expect(() => nightlyFeed({ pubkey: PLACEHOLDER })).toThrow(/placeholder/);
+  });
+
+  /** Given signatures made for another version than the feed announces, when the feed is built, then it is refused: requireSignedVersion would reject every one. */
+  it("refuses signatures made for another version", () => {
+    expect(() => nightlyFeed({ sigVersion: "0.3.0-nightly.411" })).toThrow(/0\.3\.0-nightly\.411/);
+  });
+
+  /** Given signatures with no version at all, when the feed is built, then it is refused. */
+  it("refuses signatures that record no version", () => {
+    expect(() => nightlyFeed({ sigVersion: null })).toThrow(/no version/);
+  });
+
+  /** Given two files that match one platform, when the feed is built, then it is refused rather than guessing. */
+  it("refuses a platform with two candidate files", () => {
+    const keynum = keyNumber();
+    const stray = `Openfoot.Manager.Nightly_0.3.0-nightly.411_x64-setup.exe`;
+    expect(() => nightlyFeed({ keynum, extra: [stray, `${stray}.sig`] })).toThrow(/more than one/);
+  });
+});
+
+describe("whether the nightly feed may move to a version", () => {
+  /** Given an empty feed, when the first signed nightly publishes, then it may. */
+  it("lets the first nightly in", () => {
+    expect(feedVersionProblem(null, "0.3.0-nightly.412")).toBeNull();
+  });
+
+  /** Given a newer run, when it publishes, then the feed moves. */
+  it("moves forward to a newer run", () => {
+    expect(feedVersionProblem("0.3.0-nightly.411", "0.3.0-nightly.412")).toBeNull();
+    expect(feedVersionProblem("0.3.0-nightly.99", "0.3.0-nightly.100")).toBeNull();
+  });
+
+  /** Given a new base version, when its first nightly publishes, then the feed moves even with a lower run. */
+  it("moves forward to a higher base version", () => {
+    expect(feedVersionProblem("0.3.0-nightly.900", "0.4.0-nightly.12")).toBeNull();
+  });
+
+  /** Given an older run finishing late (a re-run), when it publishes, then the feed stays: players would be offered nothing, or a downgrade. */
+  it("refuses to move backwards or stay put", () => {
+    expect(feedVersionProblem("0.3.0-nightly.412", "0.3.0-nightly.411")).toMatch(/411/);
+    expect(feedVersionProblem("0.3.0-nightly.412", "0.3.0-nightly.412")).toMatch(/412/);
+    expect(feedVersionProblem("0.4.0-nightly.1", "0.3.0-nightly.900")).toMatch(/0\.3\.0/);
+  });
+});
+
+// ---- GitHub, through a faithful fake of `gh` --------------------------------------------------
+
+/**
+ * A fake `gh` over releases held in memory. It answers the calls the script makes the way the
+ * REST API does: release by id or tag (404 when absent), asset download, asset delete, release
+ * create and asset upload to a release's upload_url.
+ */
+function fakeGh(releases) {
+  const calls = [];
+  let nextId = 9000;
+  const notFound = () =>
+    Object.assign(new Error("gh: Not Found (HTTP 404)"), { stderr: "HTTP 404" });
+  const find = (id) => {
+    const release = releases.find((candidate) => String(candidate.id) === String(id));
+    if (!release) throw notFound();
+    return release;
+  };
+  const asset = ({ method }, [, id]) => {
+    for (const release of releases) {
+      const found = release.assets.find((candidate) => String(candidate.id) === id);
+      if (!found) continue;
+      if (method === "DELETE") {
+        release.assets = release.assets.filter((candidate) => candidate !== found);
+        return "";
+      }
+      return found.content;
+    }
+    throw notFound();
+  };
+  const byTag = (_call, [, tag]) => {
+    const release = releases.find((candidate) => candidate.tag_name === tag && !candidate.draft);
+    if (!release) throw notFound();
+    return JSON.stringify(release);
+  };
+  const upload = ({ input }, [, id, encodedName]) => {
+    const release = find(id);
+    const name = decodeURIComponent(encodedName);
+    if (release.assets.some((candidate) => candidate.name === name)) {
+      throw new Error("HTTP 422 already_exists");
+    }
+    const uploaded = { id: nextId++, name, content: input };
+    release.assets.push(uploaded);
+    return JSON.stringify(uploaded);
+  };
+  const byId = (_call, [, id]) => JSON.stringify(find(id));
+  const create = ({ args, method }) => {
+    if (method !== "POST") throw new Error(`unexpected gh ${args.join(" ")}`);
+    const field = (name) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+    const release = {
+      id: nextId++,
+      tag_name: field("tag_name"),
+      name: field("name"),
+      draft: field("draft") === "true",
+      prerelease: field("prerelease") === "true",
+      make_latest: field("make_latest"),
+      assets: [],
+    };
+    release.upload_url = `https://uploads.github.com/repos/${REPO}/releases/${release.id}/assets{?name,label}`;
+    releases.push(release);
+    return JSON.stringify(release);
+  };
+  const routes = [
+    [/releases\/assets\/(\d+)$/, asset],
+    [/releases\/tags\/(.+)$/, byTag],
+    [/^https:\/\/uploads\.github\.com\/repos\/.+\/releases\/(\d+)\/assets\?name=(.+)$/, upload],
+    [/releases\/(\d+)$/, byId],
+    [/\/releases$/, create],
+  ];
+  const gh = (args, input) => {
+    calls.push(args.join(" "));
+    const method = args.includes("--method") ? args[args.indexOf("--method") + 1] : "GET";
+    const path = args.find((arg) => /^(repos\/|https:)/.test(arg)) ?? "";
+    for (const [pattern, answer] of routes) {
+      const match = path.match(pattern);
+      if (match) return answer({ args, input, method }, match);
+    }
+    throw new Error(`unexpected gh ${args.join(" ")}`);
+  };
+  return { gh, calls };
+}
+
+function releaseWith({ id, tag, draft, assets }) {
+  return {
+    id,
+    tag_name: tag,
+    draft,
+    prerelease: true,
+    upload_url: `https://uploads.github.com/repos/${REPO}/releases/${id}/assets{?name,label}`,
+    assets,
+  };
+}
+
+function draftWithSignatures(keynum, version = NIGHTLY_VERSION) {
+  const release = signedRelease({ keynum, version });
+  let assetId = 100;
+  return releaseWith({
+    id: 7,
+    tag: NIGHTLY_TAG,
+    draft: true,
+    assets: release.assetNames.map((name) => ({
+      id: assetId++,
+      name,
+      content: release.signatures[name] ?? "binary",
+    })),
+  });
+}
+
+describe("publishing the feed onto the release", () => {
+  /** Given a signed nightly's draft, when the feed is published, then latest.json is attached to that draft. */
+  it("attaches latest.json to the draft", () => {
+    const keynum = keyNumber();
+    const draft = draftWithSignatures(keynum);
+    const { gh } = fakeGh([draft]);
+
+    publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: "Rolling nightly build",
+      pubkey: publicKey(keynum),
+      now: new Date("2026-12-08T03:40:00Z"),
+    });
+
+    const feed = JSON.parse(draft.assets.find((asset) => asset.name === "latest.json").content);
+    expect(feed.version).toBe(NIGHTLY_VERSION);
+    expect(feed.platforms["windows-x86_64"].url).toContain(`/download/${NIGHTLY_TAG}/`);
+  });
+
+  /** Given a re-run whose draft already holds a latest.json, when the feed is published again, then the old one is replaced. */
+  it("replaces an earlier latest.json on a re-run", () => {
+    const keynum = keyNumber();
+    const draft = draftWithSignatures(keynum);
+    draft.assets.push({ id: 555, name: "latest.json", content: "{}" });
+    const { gh } = fakeGh([draft]);
+
+    publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: "",
+      pubkey: publicKey(keynum),
+      now: new Date("2026-12-08T03:40:00Z"),
+    });
+
+    const feeds = draft.assets.filter((asset) => asset.name === "latest.json");
+    expect(feeds).toHaveLength(1);
+    expect(JSON.parse(feeds[0].content).version).toBe(NIGHTLY_VERSION);
+  });
+
+  /**
+   * Given the placeholder public key (signingPlan built this nightly unsigned)
+   * When the feed is published
+   * Then nothing is attached or uploaded, and the step says why.
+   */
+  it("publishes no feed for an unsigned nightly", () => {
+    const draft = releaseWith({ id: 7, tag: NIGHTLY_TAG, draft: true, assets: [] });
+    const { gh, calls } = fakeGh([draft]);
+
+    const outcome = publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: "",
+      pubkey: PLACEHOLDER,
+    });
+
+    expect(outcome).toMatch(/unsigned/);
+    expect(draft.assets).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  /** Given the placeholder public key, when a stable release's feed is published, then it is refused. */
+  it("refuses a stable feed against the placeholder", () => {
+    const draft = releaseWith({ id: 7, tag: "v0.4.0", draft: true, assets: [] });
+    const { gh } = fakeGh([draft]);
+
+    expect(() =>
+      publishFeed(gh, {
+        repo: REPO,
+        channel: "stable",
+        id: 7,
+        version: "0.4.0",
+        notes: "",
+        pubkey: PLACEHOLDER,
+      }),
+    ).toThrow(/placeholder/);
+  });
+
+  /** Given a release that is already published, when the feed is published, then it is refused: the feed goes on before publishing. */
+  it("refuses a release that is no longer a draft", () => {
+    const keynum = keyNumber();
+    const draft = draftWithSignatures(keynum);
+    draft.draft = false;
+    const { gh } = fakeGh([draft]);
+
+    expect(() =>
+      publishFeed(gh, {
+        repo: REPO,
+        channel: "nightly",
+        id: 7,
+        version: NIGHTLY_VERSION,
+        notes: "",
+        pubkey: publicKey(keynum),
+      }),
+    ).toThrow(/not a draft/);
+  });
+});
+
+describe("moving the nightly feed to a published nightly", () => {
+  const feedOf = (version) => JSON.stringify({ version, notes: "", pub_date: "", platforms: {} });
+
+  /** Given no nightly-feed release yet, when the first signed nightly is promoted, then the feed release is made, a prerelease never marked latest, holding its latest.json. */
+  it("creates the feed release on the first signed nightly", () => {
+    const published = releaseWith({
+      id: 7,
+      tag: NIGHTLY_TAG,
+      draft: false,
+      assets: [{ id: 1, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+    });
+    const releases = [published];
+    const { gh } = fakeGh(releases);
+
+    const outcome = promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+    const feed = releases.find((release) => release.tag_name === FEED_TAG);
+    expect(feed.prerelease).toBe(true);
+    expect(feed.draft).toBe(false);
+    expect(feed.make_latest).toBe("false");
+    expect(JSON.parse(feed.assets.find((a) => a.name === "latest.json").content).version).toBe(
+      NIGHTLY_VERSION,
+    );
+    expect(outcome).toMatch(NIGHTLY_VERSION);
+  });
+
+  /** Given a feed at an older run, when a newer nightly is promoted, then its latest.json replaces the feed's. */
+  it("moves the feed forward", () => {
+    const releases = [
+      releaseWith({
+        id: 7,
+        tag: NIGHTLY_TAG,
+        draft: false,
+        assets: [{ id: 1, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+      }),
+      releaseWith({
+        id: 3,
+        tag: FEED_TAG,
+        draft: false,
+        assets: [{ id: 2, name: "latest.json", content: feedOf("0.3.0-nightly.411") }],
+      }),
+    ];
+    const { gh } = fakeGh(releases);
+
+    promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+    const feeds = releases[1].assets.filter((a) => a.name === "latest.json");
+    expect(feeds).toHaveLength(1);
+    expect(JSON.parse(feeds[0].content).version).toBe(NIGHTLY_VERSION);
+  });
+
+  /** Given a feed already at a newer run, when an older nightly is promoted (a late re-run), then the feed is left alone and the step fails. */
+  it("refuses to move the feed backwards", () => {
+    const releases = [
+      releaseWith({
+        id: 7,
+        tag: NIGHTLY_TAG,
+        draft: false,
+        assets: [{ id: 1, name: "latest.json", content: feedOf("0.3.0-nightly.411") }],
+      }),
+      releaseWith({
+        id: 3,
+        tag: FEED_TAG,
+        draft: false,
+        assets: [{ id: 2, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+      }),
+    ];
+    const { gh } = fakeGh(releases);
+
+    expect(() => promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" })).toThrow(/411/);
+    expect(JSON.parse(releases[1].assets[0].content).version).toBe(NIGHTLY_VERSION);
+  });
+
+  /** Given an unsigned nightly (no latest.json), when it is promoted, then the feed is not touched and the step says why. */
+  it("leaves the feed alone for an unsigned nightly", () => {
+    const releases = [releaseWith({ id: 7, tag: NIGHTLY_TAG, draft: false, assets: [] })];
+    const { gh, calls } = fakeGh(releases);
+
+    const outcome = promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+    expect(outcome).toMatch(/unsigned/);
+    expect(releases).toHaveLength(1);
+    expect(calls.some((call) => call.includes("--method POST"))).toBe(false);
+  });
+
+  /** Given a nightly still a draft, when it is promoted, then it is refused: the feed's links would not resolve yet. */
+  it("refuses a nightly that is not published", () => {
+    const releases = [
+      releaseWith({
+        id: 7,
+        tag: NIGHTLY_TAG,
+        draft: true,
+        assets: [{ id: 1, name: "latest.json", content: feedOf(NIGHTLY_VERSION) }],
+      }),
+    ];
+    const { gh } = fakeGh(releases);
+
+    expect(() => promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" })).toThrow(
+      /not published/,
+    );
+  });
+});
