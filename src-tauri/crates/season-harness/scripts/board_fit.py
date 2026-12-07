@@ -33,6 +33,11 @@ The rows come from `tests/measure_board_fit.rs`. Three commands:
       scoreline for dormant matches) are checked the same way, and the DECISION line says which
       set passes.
 
+  board_fit.py scopes ROWS...
+      How a club-edition's league matches were settled: the share of club-editions whose matches
+      were all engine, all scoreline, or a mix (a league that changed scope mid-edition), by
+      division. Any seed below 41.
+
 Seeds 41 to 50 are refused by both: they are kept for the final confirmation (PR 12).
 
 Requires numpy and scipy.
@@ -409,6 +414,33 @@ def calibration_by_gap(label, sets, matches):
     return ok
 
 
+def scopes(paths):
+    matches, _ = parse(paths)
+    require_seeds(matches, range(1, 41), "scopes")
+    mechanisms = defaultdict(set)
+    switches = defaultdict(list)
+    for row in sorted(matches, key=lambda row: row["date"]):
+        for club in (row["home"], row["away"]):
+            key = edition_key(row) + (club,)
+            mechanisms[key].add(row["mechanism"])
+            history = switches[key]
+            if not history or history[-1] != row["mechanism"]:
+                history.append(row["mechanism"])
+    counts = defaultdict(lambda: defaultdict(int))
+    for key, seen in mechanisms.items():
+        (_, scope, comp, _, _) = key
+        kind = "mixed" if len(seen) > 1 else next(iter(seen))
+        counts[(scope, comp)][kind] += 1
+        if len(seen) > 1:
+            counts[(scope, comp)]["switches"] += len(switches[key]) - 1
+    for (scope, comp), kinds in sorted(counts.items()):
+        total = sum(value for name, value in kinds.items() if name != "switches")
+        shares = ", ".join(
+            f"{name} {kinds[name]} ({kinds[name] / total:.1%})" for name in ("engine", "scoreline", "mixed")
+        )
+        print(f"SCOPES {scope} {comp}: {total} club-editions: {shares}; mechanism switches {kinds['switches']}")
+
+
 def selftest():
     rng = np.random.default_rng(7)
     b, h, nu = 0.07, 0.12, 0.6
@@ -439,5 +471,7 @@ if __name__ == "__main__":
         fit(arguments[0], arguments[1:])
     elif command == "holdout":
         holdout(arguments[0], arguments[1:])
+    elif command == "scopes":
+        scopes(arguments)
     else:
         sys.exit(__doc__)
