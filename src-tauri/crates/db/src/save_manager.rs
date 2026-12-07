@@ -1,6 +1,8 @@
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use domain::stats::StatsState;
 use log::info;
+use rusqlite::{Connection, OpenFlags};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,6 +23,15 @@ use crate::repositories::{league_repo, meta_repo};
 use crate::save_index::{SaveEntry, compute_checksum, save_entry_metadata_from_game};
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
+
+/// A save's in-game time progress, read from that save's database: when the
+/// career started, the date the game has reached, and the whole days between.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SaveProgress {
+    pub start_date: String,
+    pub game_date: String,
+    pub days_elapsed: u32,
+}
 
 /// Manages save sessions: creating, loading, saving, deleting, and listing.
 pub struct SaveManager {
@@ -444,6 +455,24 @@ impl SaveManager {
             .iter()
             .find(|entry| entry.id == save_id)
             .map(|entry| self.saves_dir.join(&entry.db_filename))
+    }
+
+    /// A save's in-game time progress, read from its database. `None` when the
+    /// save is not indexed, its file is gone, or its meta row is unreadable: a
+    /// save that cannot be read for progress still lists, just without dates.
+    pub fn save_progress(&self, save_id: &str) -> Option<SaveProgress> {
+        let db_path = self.save_db_path(save_id)?;
+        // Read-only: listing saves must never migrate or write a save file.
+        let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        let meta = meta_repo::load_meta(&conn).ok()??;
+        let start = DateTime::parse_from_rfc3339(&meta.start_date).ok()?;
+        let current = DateTime::parse_from_rfc3339(&meta.game_date).ok()?;
+        let days_elapsed = (current - start).num_days().max(0) as u32;
+        Some(SaveProgress {
+            start_date: meta.start_date,
+            game_date: meta.game_date,
+            days_elapsed,
+        })
     }
 
     /// The folder this manager keeps its save files in.
@@ -1110,6 +1139,50 @@ mod tests {
             sm.save_db_path(&first).unwrap(),
             sm.save_db_path(&second).unwrap()
         );
+    }
+
+    /// Given a save whose career started 2026-07-01 and has played until 2026-08-15
+    /// When its progress is read
+    /// Then the in-game date and the 45 days between start and now come back.
+    #[test]
+    fn save_progress_reports_the_in_game_date_and_days_for_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+
+        let progress = sm
+            .save_progress(&save_id)
+            .expect("progress for a readable save");
+
+        // Dates are stored as `to_rfc3339()` output, which uses a `+00:00` offset, not `Z`.
+        assert_eq!(progress.start_date, "2026-07-01T00:00:00+00:00");
+        assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 45);
+    }
+
+    /// Given an id that is not in the index
+    /// When its progress is read
+    /// Then nothing comes back rather than another save's dates.
+    #[test]
+    fn save_progress_is_none_for_an_id_that_is_not_indexed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        sm.create_save(&sample_game(), "Career").unwrap();
+
+        assert!(sm.save_progress("not-a-real-save-id").is_none());
+    }
+
+    /// Given a save whose database file has been removed
+    /// When its progress is read
+    /// Then nothing comes back rather than a failure.
+    #[test]
+    fn save_progress_is_none_when_the_save_database_file_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        fs::remove_file(sm.save_db_path(&save_id).unwrap()).unwrap();
+
+        assert!(sm.save_progress(&save_id).is_none());
     }
 
     fn sample_game() -> Game {

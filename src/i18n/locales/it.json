@@ -10,6 +10,7 @@
     "exitGame": "Esci dal gioco",
     "noSaves": "Nessun salvataggio trovato.",
     "loadingSaves": "Caricamento salvataggi...",
+    "saveProgress": "Giorno {{days}}",
     "deleteConfirm": "Eliminare <strong>{{name}}</strong>?",
     "delete": "Elimina",
     "cancel": "Annulla",
