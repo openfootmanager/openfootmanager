@@ -241,9 +241,10 @@ fn package_info_from_path(
 /// Refuse a package that requires a newer game than this one. A version that does not parse is
 /// treated as incompatible rather than skipped; an empty one means any version.
 ///
-/// A nightly is compared as the release it was built from: its app version `0.3.0-nightly.412`
-/// exists so the updater ranks runs (#583), and semver puts it below `0.3.0`, which would make a
-/// nightly refuse the packages its own World Editor makes.
+/// A nightly meets a plain release requirement as the release it was built from: its app version
+/// `0.3.0-nightly.412` exists so the updater ranks runs (#583), and semver puts it below `0.3.0`,
+/// which would make a nightly refuse the packages its own World Editor makes. A requirement that
+/// names a pre-release (`0.3.0-nightly.500`) is compared with the full version, run and all.
 fn check_game_min_version(
     game_min_version: &str,
     game_version: &semver::Version,
@@ -251,10 +252,18 @@ fn check_game_min_version(
     if game_min_version.is_empty() {
         return Ok(());
     }
-    let release = semver::Version::new(game_version.major, game_version.minor, game_version.patch);
-    match semver::Version::parse(game_min_version) {
-        Ok(required) if release >= required => Ok(()),
-        _ => Err("be.error.package.versionTooOld".to_string()),
+    let Ok(required) = semver::Version::parse(game_min_version) else {
+        return Err("be.error.package.versionTooOld".to_string());
+    };
+    let compared = if required.pre.is_empty() {
+        semver::Version::new(game_version.major, game_version.minor, game_version.patch)
+    } else {
+        game_version.clone()
+    };
+    if compared >= required {
+        Ok(())
+    } else {
+        Err("be.error.package.versionTooOld".to_string())
     }
 }
 
