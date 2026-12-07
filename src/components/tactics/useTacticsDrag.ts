@@ -25,11 +25,17 @@ export interface UseTacticsDragResult {
   beginDrag: (source: DragSource, event: React.PointerEvent) => void;
   dragging: DragSource | null;
   ghost: { x: number; y: number } | null;
+  /** 拖拽中指针正悬停的落点，供高亮落点；未拖拽或悬停在球场外为 null。 */
+  hoverTarget: DropTarget | null;
 }
 
 /**
  * Pointer 事件拖拽状态机：beginDrag 记录起点，位移超阈值才进入拖拽（渲染幽灵），
  * 未超阈值松手 = 点击（onSelect），超阈值松手 = 落点判定（onDrop）。
+ *
+ * 拖拽结束后浏览器会在指针下的元素上合成一个 click；它必须被吞掉，否则一次拖拽
+ * 会顺手"选中"指针下的球员或按钮。吞掉靠一个常驻的捕获阶段监听 + 标志位：
+ * 标志只在"真实拖拽的 pointerup 之后、下一次 pointerdown 之前"为真。
  */
 export function useTacticsDrag({
   thresholdPx = 4,
@@ -40,15 +46,39 @@ export function useTacticsDrag({
 }: UseTacticsDragArgs): UseTacticsDragResult {
   const [dragging, setDragging] = useState<DragSource | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
+  const [hoverTarget, setHoverTarget] = useState<DropTarget | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const active = useRef<DragSource | null>(null);
   const pastThreshold = useRef(false);
+  const suppressClick = useRef(false);
 
   const beginDrag = useCallback((source: DragSource, event: React.PointerEvent) => {
     active.current = source;
     start.current = { x: event.clientX, y: event.clientY };
     pastThreshold.current = false;
+    // 任何新交互都先清掉上一轮拖拽可能残留的吞 click 标志。
+    suppressClick.current = false;
     setDragging(source);
+  }, []);
+
+  // 常驻监听：合成 click 在拖拽的 pointerup 之后、React 提交 dragging=null 之前派发，
+  // 不能挂在随 dragging 生灭的 effect 里。
+  useEffect(() => {
+    function onClickCapture(e: MouseEvent) {
+      if (!suppressClick.current) return;
+      suppressClick.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    function onPointerDown() {
+      suppressClick.current = false;
+    }
+    document.addEventListener("click", onClickCapture, true);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("click", onClickCapture, true);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -61,12 +91,16 @@ export function useTacticsDrag({
       if (!pastThreshold.current && Math.hypot(dx, dy) > thresholdPx) {
         pastThreshold.current = true;
       }
-      if (pastThreshold.current) setGhost({ x: e.clientX, y: e.clientY });
+      if (pastThreshold.current) {
+        setGhost({ x: e.clientX, y: e.clientY });
+        setHoverTarget(hitTest(e.clientX, e.clientY));
+      }
     }
 
     function onUp(e: PointerEvent) {
       const source = active.current;
       if (source && pastThreshold.current) {
+        suppressClick.current = true;
         const target = hitTest(e.clientX, e.clientY) ?? { kind: "outside" as const };
         onDrop(resolveDrop(source, target, resolveCtx));
       } else if (source) {
@@ -77,6 +111,7 @@ export function useTacticsDrag({
       pastThreshold.current = false;
       setDragging(null);
       setGhost(null);
+      setHoverTarget(null);
     }
 
     document.addEventListener("pointermove", onMove);
@@ -87,5 +122,5 @@ export function useTacticsDrag({
     };
   }, [dragging, thresholdPx, hitTest, onDrop, onSelect, resolveCtx]);
 
-  return { beginDrag, dragging, ghost };
+  return { beginDrag, dragging, ghost, hoverTarget };
 }

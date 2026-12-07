@@ -55,7 +55,7 @@ describe("PositionBadge", () => {
 
     expect(screen.getByText("Winger, Can play there")).toBeInTheDocument();
     const dot = screen.getByTestId("familiarity-dot");
-    expect(dot).toHaveClass("bg-panel", "border-fg-subtle");
+    expect(dot).toHaveClass("bg-panel", "border-accent-500");
     expect(dot).not.toHaveClass("bg-danger-solid");
     expect(container.firstElementChild).toHaveClass("outline-dashed");
   });

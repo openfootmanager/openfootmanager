@@ -216,13 +216,18 @@ export default function TacticsBoardView({
             onSelectPlayer={onSelect}
             ghost={drag.ghost}
             draggingPlayerId={drag.dragging?.playerId ?? null}
-            hoverSlot={null}
+            hoverSlot={drag.hoverTarget?.kind === "slot" ? drag.hoverTarget.slotIndex : null}
           />
         </div>
       </div>
 
-      {/* 右侧球员列表：可拖上场，点选开详情。 */}
-      <div data-bench-list className="w-64 shrink-0 overflow-hidden rounded-lg border border-line bg-panel">
+      {/* 右侧球员列表：可拖上场，点选开详情。拖拽悬停时高亮为落点。 */}
+      <div
+        data-bench-list
+        className={`w-64 shrink-0 overflow-hidden rounded-lg border border-line bg-panel ${
+          drag.hoverTarget?.kind === "bench" ? "ring-2 ring-accent-300/70" : ""
+        }`}
+      >
         <TacticsBenchList
           players={bench}
           onBeginDrag={drag.beginDrag}

@@ -85,10 +85,11 @@ export function usePitchTokenFocus() {
   };
 }
 
-/** Only a slot he should not be in rings the disc; a natural or adapted one stays quiet. */
+/** The disc's ring says the fit in the legend's own colours: accent for adapted, danger for out. */
 function fitRingClass(fitTone: PitchFitTone): string {
-  // Danger, not warning: the pitch's legend and count badge read out-of-position as red.
-  return fitTone === "out" ? "ring-2 ring-danger-solid" : "ring-1 ring-on-brand/25";
+  if (fitTone === "out") return "ring-2 ring-danger-solid";
+  if (fitTone === "adapted") return "ring-2 ring-accent-500";
+  return "ring-1 ring-on-brand/25";
 }
 
 /** What the badge's dot says; `empty` has no verdict, so no dot. */
@@ -323,7 +324,7 @@ export function PitchToken({
             {summary}
           </span>
         )}
-        <div className="h-1 overflow-hidden rounded-full bg-on-brand/10">
+        <div className="mx-auto h-1 w-2/3 overflow-hidden rounded-full bg-on-brand/10">
           <div
             data-testid="pitch-token-condition-fill"
             className={`h-full rounded-full ${condBgColor(condition)}`}

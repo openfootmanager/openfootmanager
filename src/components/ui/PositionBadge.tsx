@@ -35,7 +35,9 @@ const OUTLINE_CLASS: Record<PositionFamiliarity, string> = {
 export function FamiliarityDot({ familiarity }: { familiarity: PositionFamiliarity }) {
   if (familiarity === "natural") return null;
   const tone =
-    familiarity === "out" ? "bg-danger-solid border-danger-solid" : "bg-panel border-fg-subtle";
+    familiarity === "out"
+      ? "bg-danger-solid border-danger-solid"
+      : "bg-panel border-accent-500";
   return (
     <span
       data-testid="familiarity-dot"

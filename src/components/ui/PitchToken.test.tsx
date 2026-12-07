@@ -26,11 +26,11 @@ describe("PitchToken condition bar", () => {
   /**
    * Given any player
    * When the token renders
-   * Then the condition track is a thin line (h-1), not a chunky bar.
+   * Then the condition track is a thin (h-1) line that does not span the token's full width.
    */
-  it("draws the condition track as a thin line", () => {
+  it("draws the condition track as a thin, shortened line", () => {
     const fill = renderToken(90, "exact");
-    expect(fill.parentElement).toHaveClass("h-1");
+    expect(fill.parentElement).toHaveClass("h-1", "w-2/3");
   });
 
   /**
@@ -125,14 +125,15 @@ describe("PitchToken condition bar", () => {
   /**
    * Given a player deployed in a position he can play but is not his own
    * When the token renders
-   * Then the disc keeps the quiet ring and only a hollow dot marks the badge.
+   * Then the disc gets the accent ring and the badge a hollow accent dot: the pitch's legend
+   *      reads adapted fit as yellow, so the ring must show it.
    */
-  it("marks an adapted player with a hollow dot and no coloured ring", () => {
+  it("rings an adapted player in the accent tone with a hollow accent dot", () => {
     const container = portraitless("adapted");
 
-    expect(container.innerHTML).not.toContain("ring-danger-solid");
-    expect(container.innerHTML).not.toContain("ring-accent");
-    expect(screen.getByTestId("familiarity-dot")).toHaveClass("bg-panel");
+    expect(container.innerHTML).toContain("ring-2 ring-accent-500");
+    expect(container.innerHTML).not.toContain("ring-danger");
+    expect(screen.getByTestId("familiarity-dot")).toHaveClass("bg-panel", "border-accent-500");
   });
 
   /**

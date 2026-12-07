@@ -129,6 +129,105 @@ describe("TacticsBoardView", () => {
   });
 
   /**
+   * Given 一次真实的拖拽（位移超阈值）在替补项上结束
+   * When 浏览器随后在替补项上合成 click
+   * Then click 被吞掉，详情抽屉不打开（拖拽不是点选）。
+   */
+  it("swallows the synthetic click that follows a real drag", async () => {
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    const subItem = screen.getByTestId("bench-item-sub");
+    await act(async () => {
+      fireEvent.pointerDown(subItem, { clientX: 10, clientY: 10 });
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointerup", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+    // 拖拽结束后浏览器合成的 click：不应触发点选。
+    await act(async () => {
+      fireEvent.click(subItem);
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  /**
+   * Given 未超阈值的轻点
+   * When 在替补项上 click
+   * Then 详情抽屉照常打开（点选行为保留）。
+   */
+  it("still opens the detail drawer on a plain click", async () => {
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("bench-item-sub"));
+    });
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  /**
+   * Given 拖拽进行中，指针悬停在 cm 的 token 上
+   * When 移动指针
+   * Then cm 的槽位高亮为落点；松手后高亮消失。
+   */
+  it("highlights the slot under the pointer while dragging", async () => {
+    const state = buildState();
+    render(
+      <TacticsBoardView
+        state={state}
+        playerRoles={{}}
+        onRoleChange={vi.fn()}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(
+      screen.getByTestId("pitch-player-cm"),
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByTestId("pitch-player-lb"), { clientX: 10, clientY: 10 });
+    });
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+    expect(screen.getByTestId("pitch-slot-2")).toHaveClass("ring-2", "ring-accent-300/70");
+
+    await act(async () => {
+      document.dispatchEvent(
+        new PointerEvent("pointerup", { clientX: 80, clientY: 80, bubbles: true }),
+      );
+    });
+    expect(screen.getByTestId("pitch-slot-2")).not.toHaveClass("ring-accent-300/70");
+  });
+
+  /**
    * Given 场上 cm 占着槽 2，替补 sub 在右侧列表
    * When 把 sub 拖到 cm 的 token 上松手
    * Then sub 顶替 cm 上场并持久化。
