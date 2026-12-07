@@ -873,7 +873,7 @@ fn notify_user_division_change(
 
 /// Process end-of-season: record history, compute awards, reset stats, generate next season.
 /// Returns a summary struct for the frontend to display.
-/// What a season's end does to squads: players age and some retire, every AI
+/// What a season's end does to squads: players age and some retire, staff age out too, every AI
 /// club rebuilds before the new season rather than on its next review day — a
 /// summer's retirements can take several players from one club at once — and
 /// then every club takes its youth intake. The intake comes last so the rebuild
@@ -881,6 +881,8 @@ fn notify_user_division_change(
 /// rating, and nothing else would stop a fifteen-year-old being picked.
 pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
     crate::aging::apply_seasonal_aging(game, date, season);
+    crate::staff_retirement::apply_staff_retirement(game, date);
+    crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);
@@ -2322,6 +2324,96 @@ mod tests {
             at(2035, 7, 1),
             4,
         );
+    }
+
+    /// Given a coach of 80 at a club and the season's end on 30 June 2030
+    /// When the season's squad turnover runs
+    /// Then he has retired, as part of that turnover: the rollover is where staff age out.
+    #[test]
+    fn the_season_end_retires_the_staff_who_are_due() {
+        let mut game = calendar_game(at(2030, 6, 30));
+        game.teams.push(domain::team::Team::new(
+            "ai".into(),
+            "AI FC".into(),
+            "AI".into(),
+            "ENG".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        ));
+        let mut coach = Staff::new(
+            "old-coach".into(),
+            "Old".into(),
+            "Coach".into(),
+            "1950-01-01".into(),
+            StaffRole::Coach,
+            StaffAttributes {
+                coaching: 50,
+                judging_ability: 50,
+                judging_potential: 50,
+                physiotherapy: 50,
+            },
+        );
+        coach.team_id = Some("ai".into());
+        game.staff.push(coach);
+
+        apply_season_end_squad_turnover(
+            &mut game,
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            2030,
+        );
+
+        assert!(game.staff.iter().all(|staff| staff.id != "old-coach"));
+    }
+
+    /// Given an AI club whose only coach is 80, and a younger coach on the market
+    /// When the season's squad turnover runs
+    /// Then the old coach has retired and the club has the market's coach in his place the same
+    ///      day: it does not wait a week for its review.
+    #[test]
+    fn the_season_end_fills_the_post_a_retirement_left() {
+        let mut game = calendar_game(at(2030, 6, 30));
+        let mut ai_club = domain::team::Team::new(
+            "ai".into(),
+            "AI FC".into(),
+            "AI".into(),
+            "ENG".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        );
+        ai_club.wage_budget = 1_000_000;
+        game.teams.push(ai_club);
+        let coach = |id: &str, born: &str, club: Option<&str>| {
+            let mut staff = Staff::new(
+                id.into(),
+                "Some".into(),
+                id.into(),
+                born.into(),
+                StaffRole::Coach,
+                StaffAttributes {
+                    coaching: 60,
+                    judging_ability: 50,
+                    judging_potential: 50,
+                    physiotherapy: 50,
+                },
+            );
+            staff.wage = 100;
+            staff.team_id = club.map(str::to_string);
+            staff
+        };
+        game.staff.push(coach("old", "1950-01-01", Some("ai")));
+        game.staff.push(coach("young", "1990-01-01", None));
+
+        apply_season_end_squad_turnover(
+            &mut game,
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            2030,
+        );
+
+        assert!(game.staff.iter().all(|staff| staff.id != "old"));
+        let young = game.staff.iter().find(|staff| staff.id == "young").unwrap();
+        assert_eq!(young.team_id.as_deref(), Some("ai"));
     }
 
     /// Given a season that ends on 30 May 2027

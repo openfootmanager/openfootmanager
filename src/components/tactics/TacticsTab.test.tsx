@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import TacticsTab from "./TacticsTab";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import { ratingTierClass } from "../../lib/ratingTier";
@@ -305,7 +306,9 @@ describe("TacticsTab", () => {
     render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent("common.lineupLoading");
 
-    await act(async () => answer(state.players.filter((player) => player.team_id === "team1")));
+    await act(async () =>
+      answer(knownPlayers(state.players.filter((player) => player.team_id === "team1"))),
+    );
     expect(screen.queryByText("common.lineupLoading")).toBeNull();
   });
 

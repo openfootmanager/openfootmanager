@@ -1,11 +1,9 @@
 import {
   getFixtureCompetitionName,
-  getPlayerOvr,
   getUserCompetition,
   getUserCompetitions,
   getUserNextFixture,
 } from "../../lib/helpers";
-import { averageRating } from "../../lib/playerOvr";
 import type { TFunction } from "i18next";
 import { hasCompetitiveStandings } from "../../lib/seasonContext";
 import type {
@@ -47,7 +45,6 @@ export interface NextOpponentWidgetData {
 }
 
 export interface HomeRosterOverview {
-  avgOvr: number;
   coldPlayers: PlayerData[];
   hotPlayers: PlayerData[];
   unavailablePlayers: PlayerData[];
@@ -140,8 +137,6 @@ export function getLeagueDigestArticles(gameState: GameStateData): NewsArticle[]
 }
 
 export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview {
-  // The first team's average, rounded as the backend's team card rounds the whole club's.
-  const avgOvr = averageRating(roster.map(getPlayerOvr));
   const unavailablePlayers = roster
     .filter((player) => player.injury != null)
     .sort((leftPlayer, rightPlayer) => {
@@ -160,7 +155,6 @@ export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview 
     .slice(0, 3);
 
   return {
-    avgOvr,
     coldPlayers,
     hotPlayers,
     unavailablePlayers,

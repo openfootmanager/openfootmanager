@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "Dnes se hraje zápas! Zvolte základní sestavu",
       "financeCrisis": "Kritické finance — bilance {{balance}}, zbývá týdnů: {{weeks}}",
       "financeRunway": "Finanční rezerva klesla na týdnů: {{count}}",
-      "wagePressure": "Platový rozpočet je na {{percent}} %"
+      "wagePressure": "Platový rozpočet je na {{percent}} %",
+      "lineupUnavailable": "Sestavu se nepodařilo zkontrolovat — zkuste to za chvíli znovu"
     },
     "unemployedBanner": "Momentálně jste bez angažmá. Nabídky práce vám mohou přijít do doručené pošty.",
     "digestAdvancing": "Postup v čase...",
@@ -236,7 +237,6 @@
     "noLeague": "Zatím žádná ligová data.",
     "squadOverview": "Přehled soupisky",
     "avgCondition": "Prům. kondice",
-    "avgOvr": "Prům. hodnocení",
     "exhaustedPlayers": "Vyčerpaní hráči: {{count}}",
     "recentResults": "Nedávné výsledky",
     "noMatches": "Zatím nebyly odehrány žádné zápasy.",
@@ -353,9 +353,7 @@
       "founded": "založen {{year}}"
     },
     "reputation": "Reputace",
-    "squad": "Soupiska",
     "finances": "Finance",
-    "avgOvr": "Prům. hodnocení",
     "seats": "{{name}} — kapacita: {{capacity}} míst",
     "repWorldClass": "Světová třída",
     "repStrong": "Silná",
@@ -697,7 +695,6 @@
     "reputation": "Reputace",
     "squad": "Soupiska",
     "finances": "Finance",
-    "avgOvr": "Prům. hodnocení",
     "worldClass": "Světová třída",
     "strong": "Silná",
     "average": "Průměrná",
@@ -1622,7 +1619,6 @@
     "otherClubs": "Ostatní kluby",
     "yourTeam": "Váš tým",
     "squad": "Soupiska",
-    "avgOvr": "Prům. hodnocení",
     "manager": "Manažer",
     "rep": "Rep.",
     "est": "Založeno"
@@ -3937,6 +3933,10 @@
       "savedDataSetAside": {
         "subject": "Některá uložená data byla odložena stranou",
         "body": "Část této uložené hry se při načítání nepodařilo přečíst. Byla odložena stranou, nikoli ztracena, a vaše kariéra pokračuje. Pokud vám něco chybí, hlášení chyby ({{settings}} → {{reportBug}}, s přiloženou uloženou hrou) nám umožní se na to podívat."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} ukončí kariéru na konci příští sezóny",
+        "body": "{{name}} ({{role}}) ukončí kariéru na konci příští sezóny. Vyplatí se včas hledat náhradu."
       }
     },
     "news": {
@@ -4796,5 +4796,8 @@
     "settingsTitle": "Zkopírovat kariéry ze stabilní verze",
     "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
+  },
+  "clubRating": {
+    "label": "Hodnocení klubu"
   }
 }

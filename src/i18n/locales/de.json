@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "Heute ist Spieltag! Stelle deine Startelf ein",
       "financeCrisis": "Finanzen kritisch — Kontostand {{balance}}, Reichweite {{weeks}} Woche(n)",
       "financeRunway": "Liquidität reicht nur noch für {{count}} Woche(n)",
-      "wagePressure": "Lohnkosten bei {{percent}}% des Budgets"
+      "wagePressure": "Lohnkosten bei {{percent}}% des Budgets",
+      "lineupUnavailable": "Aufstellung konnte nicht geprüft werden — versuche es gleich noch einmal"
     },
     "unemployedBanner": "Sie sind derzeit ohne Verein. Jobangebote könnten in Ihrem Posteingang eintreffen.",
     "digestAdvancing": "Vorrücken...",
@@ -236,7 +237,6 @@
     "noLeague": "Noch keine Ligadaten.",
     "squadOverview": "Kaderübersicht",
     "avgCondition": "Durchschn. Kondition",
-    "avgOvr": "Durchschn. OVR",
     "exhaustedPlayers": "{{count}} Spieler erschöpft",
     "recentResults": "Letzte Ergebnisse",
     "noMatches": "Noch keine Spiele gespielt.",
@@ -353,9 +353,7 @@
       "founded": "gegründet {{year}}"
     },
     "reputation": "Ruf",
-    "squad": "Kader",
     "finances": "Finanzen",
-    "avgOvr": "Ø OVR",
     "seats": "{{name}} — {{capacity}} Plätze",
     "repWorldClass": "Weltklasse",
     "repStrong": "Stark",
@@ -697,7 +695,6 @@
     "reputation": "Ruf",
     "squad": "Kader",
     "finances": "Finanzen",
-    "avgOvr": "Durchschn. OVR",
     "worldClass": "Weltklasse",
     "strong": "Stark",
     "average": "Durchschnitt",
@@ -1622,7 +1619,6 @@
     "otherClubs": "Weitere Vereine",
     "yourTeam": "Dein Team",
     "squad": "Kader",
-    "avgOvr": "Durchschn. OVR",
     "manager": "Trainer",
     "rep": "Ruf",
     "est": "Gegr."
@@ -3937,6 +3933,10 @@
       "savedDataSetAside": {
         "subject": "Einige gespeicherte Daten wurden beiseitegelegt",
         "body": "Ein Teil dieses Spielstands konnte beim Laden nicht gelesen werden. Er wurde beiseitegelegt statt verloren, und Ihre Karriere geht weiter. Falls etwas fehlt, hilft uns ein Fehlerbericht ({{settings}} → {{reportBug}}, mit angehängtem Spielstand), der Sache nachzugehen."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} hört am Ende der nächsten Saison auf",
+        "body": "{{name}} ({{role}}) hört am Ende der nächsten Saison auf. Es lohnt sich, rechtzeitig einen Ersatz zu suchen."
       }
     },
     "news": {
@@ -4796,5 +4796,8 @@
     "settingsTitle": "Karrieren aus der stabilen Version kopieren",
     "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
     "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
+  },
+  "clubRating": {
+    "label": "Vereins-OVR"
   }
 }

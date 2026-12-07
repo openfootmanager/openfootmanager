@@ -6,10 +6,14 @@ import type { RatedPlayer } from "./RatedPlayer";
 import type { TeamCardColors } from "./TeamCardColors";
 
 /**
- * One club's squad: its average rating (the club card's rule) and its players, best rated
- * first, so the first eleven are its likely starting side.
+ * One club's squad: its Club OVR (the club card's rule) and its players, best rated first, so the
+ * first eleven are its likely starting side.
  */
-export type ClubSquadRatings = { team_id: string, average_rating: number, players: Array<RatedPlayer>, stadium_name: string, stadium_capacity: number, 
+export type ClubSquadRatings = { team_id: string, 
+/**
+ * None for a club that cannot field eleven.
+ */
+club_ovr: number | null, players: Array<RatedPlayer>, stadium_name: string, stadium_capacity: number, 
 /**
  * Integer euros, as held by the club.
  */

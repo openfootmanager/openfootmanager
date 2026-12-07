@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  asKnownPlayer,
   gameKnowledgeRevision,
   knowledgeRevision,
+  knownPlayers,
   visibleRatingText,
+  traitsForLists,
   visibleTraits,
   visibleWageText,
 } from "./playerKnowledge";
 import type { PotentialOpinion } from "../store/generated/PotentialOpinion";
+import type { GamePlayerData } from "../store/types";
+import { createPlayer } from "../test-utils/factories";
 
 describe("visibleWageText", () => {
   const format = (weekly: number) => `€${weekly}/wk`;
@@ -218,5 +223,63 @@ describe("visibleTraits", () => {
       "Speedster",
       "Wonderkid",
     ]);
+  });
+});
+
+describe("traitsForLists", () => {
+  /**
+   * Given a player who carries the Wonderkid tag beside an attribute trait
+   * When a list row reads his traits
+   * Then it gets the attribute trait only: a list never carries the Wonderkid opinion
+   */
+  it("leaves the Wonderkid tag off a list row", () => {
+    expect(traitsForLists(["Wonderkid", "Speedster"])).toEqual(["Speedster"]);
+  });
+});
+
+describe("asKnownPlayer", () => {
+  // Given a game-state player the club knows (its own, so his rating and attributes came through)
+  // When the squad fallback reads him
+  // Then he is the full player, rating and attributes as sent
+  it("gives back a player the club knows, whole", () => {
+    const own: GamePlayerData = createPlayer({ id: "own", ovr: 71 });
+
+    const player = asKnownPlayer(own);
+
+    expect(player?.ovr).toBe(71);
+    expect(player?.attributes).toEqual(own.attributes);
+  });
+
+  // Given a game-state player the club does not know (his rating and attributes are null)
+  // When the squad fallback reads him
+  // Then there is no full player to give: nothing private was sent to make one from
+  it("gives nothing for a player the club does not know", () => {
+    const stranger: GamePlayerData = {
+      ...createPlayer({ id: "stranger" }),
+      attributes: null,
+      ovr: null,
+    };
+
+    expect(asKnownPlayer(stranger)).toBeNull();
+  });
+});
+
+describe("knownPlayers", () => {
+  // Given game-state players, one the club knows and one it does not
+  // When a squad fallback builds its list from them
+  // Then only the known one comes through, whole, in order
+  it("keeps the players the club knows and drops the rest", () => {
+    const own: GamePlayerData = createPlayer({ id: "own", ovr: 71 });
+    const stranger: GamePlayerData = {
+      ...createPlayer({ id: "stranger" }),
+      attributes: null,
+      ovr: null,
+    };
+    const ownToo: GamePlayerData = createPlayer({ id: "own-too", ovr: 64 });
+
+    const players = knownPlayers([own, stranger, ownToo]);
+
+    expect(players.map((player) => player.id)).toEqual(["own", "own-too"]);
+    expect(players[0].ovr).toBe(71);
   });
 });

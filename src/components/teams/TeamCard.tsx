@@ -76,7 +76,7 @@ export default function TeamCard({ card, isUser, onOpen }: TeamCardProps) {
               <StatusFigure label={t("common.ptsFull")} abbreviation={t("common.pts")} value="—" />
             )}
             {/* Withheld ("–") for a club whose squad the manager doesn't know. */}
-            <StatusFigure label={t("teams.avgOvr")} value={visibleRatingText(card.avg_ovr)} />
+            <StatusFigure label={t("clubRating.label")} value={visibleRatingText(card.club_ovr)} />
           </dl>
         </>
       }

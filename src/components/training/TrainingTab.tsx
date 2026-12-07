@@ -18,6 +18,7 @@ import { resolveBackendText } from "../../utils/backendI18n";
 
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { useTrainingFocusAttributes } from "../../hooks/useTrainingFocusAttributes";
@@ -110,7 +111,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const currentSchedule = team.training_schedule || "Balanced";
 
   const allSquadPlayers =
-    fetchedSquad ?? gameState?.players.filter((p) => p.team_id === teamId) ?? [];
+    fetchedSquad ?? knownPlayers(gameState?.players.filter((p) => p.team_id === teamId) ?? []);
   const roster = allSquadPlayers.filter(isFirstTeamSquadPlayer);
   // Fitness is the backend's: injured players are not in the squad that can play.
   const avgCondition =
@@ -233,7 +234,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
             // clock-advance or remount. Same pattern the youth-promote fix
             // uses (PR #308).
             if (teamId) {
-              setFetchedSquad(game.players.filter((p) => p.team_id === teamId));
+              setFetchedSquad(knownPlayers(game.players.filter((p) => p.team_id === teamId)));
             }
           }}
           roster={roster}

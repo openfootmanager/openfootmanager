@@ -158,7 +158,8 @@
       "matchTodayStartingXi": "Ada pertandingan hari ini! Atur Starting XI",
       "financeCrisis": "Keuangan kritis — saldo {{balance}}, sisa {{weeks}} minggu",
       "financeRunway": "Sisa kas tinggal {{count}} minggu",
-      "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran"
+      "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran",
+      "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi"
     },
     "unemployedBanner": "Kamu sedang tanpa klub. Tawaran pekerjaan akan tiba di kotak masuk.",
     "digestAdvancing": "Melanjutkan...",
@@ -236,7 +237,6 @@
     "noLeague": "Belum ada data liga.",
     "squadOverview": "Ringkasan Skuad",
     "avgCondition": "Rata-rata Kondisi",
-    "avgOvr": "Rata-rata OVR",
     "exhaustedPlayers": "{{count}} pemain kelelahan",
     "recentResults": "Hasil Terbaru",
     "noMatches": "Belum ada pertandingan yang dimainkan.",
@@ -353,9 +353,7 @@
       "founded": "didirikan {{year}}"
     },
     "reputation": "Reputasi",
-    "squad": "Skuad",
     "finances": "Keuangan",
-    "avgOvr": "Rata-rata OVR",
     "seats": "{{name}} — {{capacity}} kursi",
     "repWorldClass": "Kelas Dunia",
     "repStrong": "Kuat",
@@ -697,7 +695,6 @@
     "reputation": "Reputasi",
     "squad": "Skuad",
     "finances": "Keuangan",
-    "avgOvr": "Rata-rata OVR",
     "worldClass": "Kelas Dunia",
     "strong": "Kuat",
     "average": "Cukup",
@@ -1622,7 +1619,6 @@
     "otherClubs": "Klub lainnya",
     "yourTeam": "Tim Kamu",
     "squad": "Skuad",
-    "avgOvr": "Rata-rata OVR",
     "manager": "Manajer",
     "rep": "Reputasi",
     "est": "Berdiri"
@@ -3937,6 +3933,10 @@
       "savedDataSetAside": {
         "subject": "Sebagian data simpanan disisihkan",
         "body": "Sebagian dari simpanan ini tidak dapat dibaca saat dimuat. Bagian itu disisihkan, bukan hilang, dan kariermu tetap berlanjut. Jika ada yang terasa hilang, laporan bug ({{settings}} → {{reportBug}}, dengan simpanan terlampir) membantu kami memeriksanya."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} akan pensiun di akhir musim depan",
+        "body": "{{name}} ({{role}}) akan pensiun di akhir musim depan. Sebaiknya mulai mencari pengganti sejak dini."
       }
     },
     "news": {
@@ -4796,5 +4796,8 @@
     "settingsTitle": "Salin karier dari versi stabil",
     "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
     "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
+  },
+  "clubRating": {
+    "label": "OVR klub"
   }
 }

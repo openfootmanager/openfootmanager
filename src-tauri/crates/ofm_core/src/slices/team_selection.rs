@@ -17,7 +17,7 @@ use domain::player::Position;
 use domain::team::Team;
 
 use crate::game::Game;
-use crate::slices::teams::{average_rating, players_by_club};
+use crate::slices::teams::players_by_club;
 use domain::player::Player;
 
 /// Every club's squad as the team-selection screen rates it; no club at all once a career has
@@ -27,12 +27,13 @@ pub struct TeamSelectionRatings {
     pub clubs: Vec<ClubSquadRatings>,
 }
 
-/// One club's squad: its average rating (the club card's rule) and its players, best rated
-/// first, so the first eleven are its likely starting side.
+/// One club's squad: its Club OVR (the club card's rule) and its players, best rated first, so the
+/// first eleven are its likely starting side.
 #[derive(Debug, Serialize, PartialEq, Eq, TS)]
 pub struct ClubSquadRatings {
     pub team_id: String,
-    pub average_rating: u8,
+    /// None for a club that cannot field eleven.
+    pub club_ovr: Option<u8>,
     pub players: Vec<RatedPlayer>,
     #[serde(default)]
     pub stadium_name: String,
@@ -125,7 +126,7 @@ fn club_competitions(game: &Game, club_id: &str) -> Vec<ClubCompetition> {
 fn project_club(game: &Game, team: &Team, squad: &[&Player]) -> ClubSquadRatings {
     ClubSquadRatings {
         team_id: team.id.clone(),
-        average_rating: average_rating(squad),
+        club_ovr: crate::club_rating::displayed_squad_ovr(squad, &team.formation),
         players: squad
             .iter()
             .map(|player| RatedPlayer {
@@ -650,8 +651,8 @@ mod tests {
 
     /// Given a world before any career
     /// When the team-selection screen asks for the squads
-    /// Then every club comes with its players best rated first and its average by the club card's
-    ///      rule, rounded down: 70, 81, 74 and 73 average 74.5, shown as 74
+    /// Then every club comes with its players best rated first, and a club of four players, which
+    ///      cannot field eleven, carries no Club OVR
     #[test]
     fn before_a_career_every_club_is_rated() {
         let ratings = query_team_selection(&world());
@@ -664,8 +665,37 @@ mod tests {
             .map(|rated| (rated.player_id.as_str(), rated.ovr))
             .collect();
         assert_eq!(order, vec![("n2", 81), ("n3", 74), ("n4", 73), ("n1", 70)]);
-        assert_eq!(north.average_rating, 74);
-        assert_eq!(ratings.clubs[1].average_rating, 60);
+        assert_eq!(north.club_ovr, None);
+        assert_eq!(ratings.clubs[1].club_ovr, None);
+    }
+
+    /// Given a club with eleven naturals rated 70 and five reserves rated 40
+    /// When the team-selection screen asks for the squads
+    /// Then the club carries its Club OVR, the rating of the eleven it would pick, not the roster's
+    ///      mean, which the reserves would drag to about 61
+    #[test]
+    fn a_club_is_shown_with_its_club_ovr_not_its_roster_mean() {
+        let mut game = world();
+        game.players
+            .extend(crate::test_support::natural_eleven("x", "south", 70));
+        game.players.extend((0..5).map(|index| {
+            crate::test_support::rated_player(
+                &format!("y{index}"),
+                "south",
+                Position::Midfielder,
+                40,
+            )
+        }));
+
+        let ratings = query_team_selection(&game);
+
+        let south = ratings
+            .clubs
+            .iter()
+            .find(|club| club.team_id == "south")
+            .and_then(|club| club.club_ovr)
+            .unwrap_or_default();
+        assert!(south >= 65, "{south}: the roster mean was shown");
     }
 
     /// Given the manager has taken a club
