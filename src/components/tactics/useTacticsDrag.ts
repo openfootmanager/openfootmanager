@@ -36,6 +36,11 @@ export interface UseTacticsDragResult {
  * 拖拽结束后浏览器会在指针下的元素上合成一个 click；它必须被吞掉，否则一次拖拽
  * 会顺手"选中"指针下的球员或按钮。吞掉靠一个常驻的捕获阶段监听 + 标志位：
  * 标志只在"真实拖拽的 pointerup 之后、下一次 pointerdown 之前"为真。
+ *
+ * pointerdown 必须 preventDefault：否则浏览器从这个指针启动原生文本选择，
+ * 按住拖拽时会"选中"指针划过的一切文字。拖拽进行期间（从按下起）body 带
+ * tactics-dragging 类，App.css 里不受层管辖的规则让整页显示抓握手光标，
+ * 盖过 token 和替补项自己的 cursor-grab。
  */
 export function useTacticsDrag({
   thresholdPx = 4,
@@ -53,6 +58,8 @@ export function useTacticsDrag({
   const suppressClick = useRef(false);
 
   const beginDrag = useCallback((source: DragSource, event: React.PointerEvent) => {
+    // 取消这个指针的浏览器默认行为，原生文本选择/拖拽就此不会启动。
+    event.preventDefault();
     active.current = source;
     start.current = { x: event.clientX, y: event.clientY };
     pastThreshold.current = false;
@@ -80,6 +87,13 @@ export function useTacticsDrag({
       document.removeEventListener("pointerdown", onPointerDown);
     };
   }, []);
+
+  // 拖拽期间整页显示抓握手：body 类 + App.css 的规则（见文档注释）。
+  useEffect(() => {
+    if (!dragging) return;
+    document.body.classList.add("tactics-dragging");
+    return () => document.body.classList.remove("tactics-dragging");
+  }, [dragging]);
 
   useEffect(() => {
     if (!dragging) return;

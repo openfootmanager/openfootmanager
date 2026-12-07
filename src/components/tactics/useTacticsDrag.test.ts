@@ -12,7 +12,7 @@ const ctx: ResolveCtx = {
 };
 
 function fakePointer(x: number, y: number): React.PointerEvent {
-  return { clientX: x, clientY: y, pointerId: 1, isPrimary: true } as React.PointerEvent;
+  return { clientX: x, clientY: y, pointerId: 1, isPrimary: true, preventDefault: vi.fn() } as unknown as React.PointerEvent;
 }
 function firePointerMove(x: number, y: number) {
   document.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true }));
@@ -100,6 +100,40 @@ describe("useTacticsDrag", () => {
     act(() => firePointerMove(50, 50));
     act(() => firePointerUp(50, 50));
     expect(onDrop).toHaveBeenCalledWith({ type: "none" });
+  });
+
+  /**
+   * Given 在 token 上按下指针
+   * When beginDrag 处理 pointerdown
+   * Then 阻止默认行为，浏览器不会启动原生文本选择（拖拽不再"选中"指针下的文字）。
+   */
+  it("prevents the pointerdown default so no text selection starts", () => {
+    const preventDefault = vi.fn();
+    const { result } = renderHook(() =>
+      useTacticsDrag({ onDrop: vi.fn(), onSelect: vi.fn(), hitTest: () => null, resolveCtx: ctx }),
+    );
+    act(() =>
+      result.current.beginDrag(
+        { kind: "bench", playerId: "p" },
+        { clientX: 10, clientY: 10, preventDefault } as unknown as React.PointerEvent,
+      ),
+    );
+    expect(preventDefault).toHaveBeenCalled();
+  });
+
+  /**
+   * Given 拖拽进行中（从按下那一刻起）
+   * When 检查 body
+   * Then 带 tactics-dragging 类（整页显示抓握手光标）；松手后类被移除。
+   */
+  it("marks the body while dragging so the page shows the grabbing hand", () => {
+    const { result } = renderHook(() =>
+      useTacticsDrag({ onDrop: vi.fn(), onSelect: vi.fn(), hitTest: () => null, resolveCtx: ctx }),
+    );
+    act(() => result.current.beginDrag({ kind: "bench", playerId: "p" }, fakePointer(10, 10)));
+    expect(document.body.classList.contains("tactics-dragging")).toBe(true);
+    act(() => firePointerUp(10, 10));
+    expect(document.body.classList.contains("tactics-dragging")).toBe(false);
   });
 
   /**

@@ -429,6 +429,15 @@ input[type="number"] {
 .high-contrast.dark .text-gray-600 {
   color: #90a4ae;
 }
+
+/* While the tactics drag is live, the whole page shows the grabbing hand. Unlayered on
+   purpose: it must beat the cursor-grab utility (in @layer utilities) on the pitch token
+   and the bench item, and the drag ghost is pointer-events-none, so the cursor is whatever
+   the page underneath says. useTacticsDrag adds and removes the class. */
+.tactics-dragging,
+.tactics-dragging * {
+  cursor: grabbing;
+}
 /* Digest feed staggered reveal */
 @keyframes fade-slide-in {
   from { opacity: 0; transform: translateY(6px); }
