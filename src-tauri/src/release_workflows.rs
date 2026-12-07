@@ -319,6 +319,30 @@ fn holds_the_private_key(part: &Value) -> bool {
         || yaml.contains("toJSON(secrets)")
 }
 
+/// Given the ways a workflow can write a secret into a step
+/// When each is checked for the private key
+/// Then the dot form (any spacing or case), the bracket form, `format()`, every secret at once and
+///      the password are all caught, and only asking whether the key is set is not.
+#[test]
+fn every_way_of_naming_the_private_key_is_caught() {
+    let part = |yaml: &str| -> Value { serde_yaml::from_str(yaml).expect("a fixture parses") };
+    for holds in [
+        "KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}",
+        "KEY: ${{secrets.TAURI_SIGNING_PRIVATE_KEY}}",
+        "KEY: ${{ secrets.tauri_signing_private_key }}",
+        "KEY: ${{ secrets['TAURI_SIGNING_PRIVATE_KEY'] }}",
+        "KEY: ${{ secrets[\"TAURI_SIGNING_PRIVATE_KEY\"] }}",
+        "KEY: ${{ format('{0}', secrets.TAURI_SIGNING_PRIVATE_KEY) }}",
+        "ALL: ${{ toJSON(secrets) }}",
+        "PASS: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}",
+    ] {
+        assert!(holds_the_private_key(&part(holds)), "missed: {holds}");
+    }
+    assert!(!holds_the_private_key(&part(
+        "HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}"
+    )));
+}
+
 /// Every place in the workflow that hands over the private signing key or its password: a step as
 /// `job/step-index`, a job's own `env` as `job/env`, the workflow's `env` as `env`.
 fn steps_holding_the_private_key(workflow: &Value) -> Vec<String> {
