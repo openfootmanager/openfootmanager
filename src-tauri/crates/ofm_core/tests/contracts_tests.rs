@@ -1340,7 +1340,7 @@ fn renewal_that_raises_the_bill_of_a_club_past_its_cap_is_refused() {
         "player-1",
         RenewalOffer {
             weekly_wage: 70_000,
-            contract_years: 2,
+            contract_years: 3,
         },
     )
     .expect_err("a rise past the cap is refused");

@@ -109,6 +109,9 @@ impl SeasonObserver for WageLog {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WageFlow {
     pub count: u32,
+    /// How many of them raised the wage they replace: past the cap only the squad-floor exception
+    /// lets a renewal do that.
+    pub raised: u32,
     /// The sum of the weekly wages before the change (0 for an arrival).
     pub wage_before: i64,
     /// The sum of the weekly wages after the change (0 for a departure).
@@ -118,6 +121,7 @@ pub struct WageFlow {
 impl WageFlow {
     fn add(&mut self, before: i64, after: i64) {
         self.count += 1;
+        self.raised += u32::from(after > before);
         self.wage_before += before;
         self.wage_after += after;
     }
@@ -311,11 +315,13 @@ mod tests {
             (
                 WageFlow {
                     count: 1,
+                    raised: 1,
                     wage_before: 1_000,
                     wage_after: 1_300
                 },
                 WageFlow {
                     count: 1,
+                    raised: 1,
                     wage_before: 2_000,
                     wage_after: 2_700
                 }

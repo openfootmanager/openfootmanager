@@ -137,10 +137,12 @@ fn the_wage_bill_against_the_budget_over_twenty_seasons() {
 
 fn flow_line(label: &str, flows: &[WageFlow; 2]) -> String {
     format!(
-        "{label}: within cap n {} net {:+}; over cap n {} net {:+}; all n {} net {:+}",
+        "{label}: within cap n {} (raised {}) net {:+}; over cap n {} (raised {}) net {:+}; all n {} net {:+}",
         flows[0].count,
+        flows[0].raised,
         flows[0].net(),
         flows[1].count,
+        flows[1].raised,
         flows[1].net(),
         flows[0].count + flows[1].count,
         flows[0].net() + flows[1].net(),
