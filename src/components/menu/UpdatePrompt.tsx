@@ -12,8 +12,9 @@ import { Button, Dialog } from "../ui";
 /**
  * The main menu's update offer (#583, slice D). The backend decides whether there is one, for
  * this build's channel only, and whether it installs without asking; the dialog only shows it.
+ * `suspended`: another dialog is open (the bug report), so the offer waits, still held.
  */
-export function UpdatePrompt() {
+export function UpdatePrompt({ suspended = false }: { suspended?: boolean }) {
   const [offer, setOffer] = useState<UpdateOffer | null>(null);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export function UpdatePrompt() {
 
   const close = useCallback(() => setOffer(null), []);
 
-  if (offer === null) return null;
+  if (offer === null || suspended) return null;
   return <UpdateDialog offer={offer} onClose={close} />;
 }
 

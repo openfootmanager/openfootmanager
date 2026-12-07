@@ -18,26 +18,42 @@ import { Button, Dialog } from "../ui";
  * The nightly's one-time offer to copy the stable build's saves into its own folder (#583). The
  * backend decides whether there is an offer; the dialog only shows it and sends the answer.
  */
-/** `onCopied`: told once when a copy brought careers over, so a list already on screen can show them. */
-export function StableSaveCopyPrompt({ onCopied }: { onCopied?: () => void }) {
+/**
+ * `onCopied`: told once when a copy brought careers over, so a list already on screen can show them.
+ * `onSettled`: told when there is nothing left to ask (no offer, or it was answered), so the next
+ * question on the main menu can follow.
+ */
+export function StableSaveCopyPrompt({
+  onCopied,
+  onSettled,
+}: {
+  onCopied?: () => void;
+  onSettled?: () => void;
+}) {
   const [offer, setOffer] = useState<SaveCopyPlan | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void stableSaveCopyOffer()
       .then((pending) => {
-        if (!cancelled) setOffer(pending ?? null);
+        if (cancelled) return;
+        if (pending) setOffer(pending);
+        else onSettled?.();
       })
       .catch((error: unknown) => {
         // An offer is a courtesy. Failing to make one must not get in front of the menu.
         logError(`[saves] could not read the stable save copy offer: ${String(error)}`);
+        if (!cancelled) onSettled?.();
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onSettled]);
 
-  const close = useCallback(() => setOffer(null), []);
+  const close = useCallback(() => {
+    setOffer(null);
+    onSettled?.();
+  }, [onSettled]);
 
   if (offer === null) return null;
   return (
