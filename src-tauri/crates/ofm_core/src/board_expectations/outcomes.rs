@@ -7,11 +7,19 @@
 //! P(draw) = DRAW_WEIGHT / (e^z + e^-z + DRAW_WEIGHT)
 //! ```
 //!
-//! A pure function of two ratings: no game, no random numbers.
+//! A pure function of two ratings and how the match is settled: no game, no random numbers.
+//!
+//! The constants were fitted by maximum likelihood on the season harness's seeds 21 to 32
+//! (`season-harness/tests/measure_board_fit.rs`, `scripts/board_fit.py`) on each league match's
+//! kick-off Club OVR gap: 95,000 match engine matches and 41,800 dormant scorelines. One set does
+//! not fit both: a dormant scoreline follows the rating gap at under half the engine's rate
+//! (#1548), so each settlement has its own, chosen by the maintainer on 7 Dec 2026 after the
+//! held-out check on seeds 33 to 40. Known limit from that check: in England's second division
+//! the engine's favourites and underdogs miss by up to 0.16 points a match at gaps of 4 or more.
 
 /// The version stamped on every forecast the constants below produced, so a forecast can say
 /// which model it came from once the constants are refitted.
-pub(super) const MODEL_VERSION: u32 = 1;
+pub(super) const MODEL_VERSION: u32 = 2;
 
 /// How a match is settled, which decides how much a rating gap is worth in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,10 +48,8 @@ impl Settlement {
     }
 }
 
-/// The model's three constants, kept together so they are refitted together.
-///
-/// These are starting values. PR 4 of epic #1526 refits them on the season harness's seeds
-/// 21 to 32 and bumps [`MODEL_VERSION`].
+/// The model's three constants, kept together so they are refitted together. A refit bumps
+/// [`MODEL_VERSION`].
 struct Model {
     /// How strongly a Club OVR point moves the odds, per point of difference.
     slope_per_ovr_point: f64,
@@ -55,15 +61,15 @@ struct Model {
 }
 
 const MATCH_ENGINE: Model = Model {
-    slope_per_ovr_point: 0.064,
-    home_edge: 0.10,
-    draw_weight: 0.57,
+    slope_per_ovr_point: 0.0827,
+    home_edge: 0.104,
+    draw_weight: 0.641,
 };
 
 const SCORELINE: Model = Model {
-    slope_per_ovr_point: 0.064,
-    home_edge: 0.10,
-    draw_weight: 0.57,
+    slope_per_ovr_point: 0.0331,
+    home_edge: 0.138,
+    draw_weight: 0.756,
 };
 
 /// The odds of each result of one match.
@@ -100,6 +106,29 @@ mod tests {
     use super::*;
 
     const SETTLEMENTS: [Settlement; 2] = [Settlement::MatchEngine, Settlement::Scoreline];
+
+    /// Given level clubs, and a home side five Club OVR points stronger or weaker
+    /// When the expected points of a match engine match and of a scoreline are worked out
+    /// Then each is the fitted model's (seeds 21 to 32 of the season harness), to 1e-4
+    #[test]
+    fn the_fitted_models_expected_points_at_level_and_five_point_gaps() {
+        let table = [
+            (Settlement::MatchEngine, 0.0, (1.4970, 1.2613)),
+            (Settlement::MatchEngine, 5.0, (1.9468, 0.8333)),
+            (Settlement::MatchEngine, -5.0, (1.0383, 1.7275)),
+            (Settlement::Scoreline, 0.0, (1.5134, 1.2141)),
+            (Settlement::Scoreline, 5.0, (1.6918, 1.0428)),
+            (Settlement::Scoreline, -5.0, (1.3330, 1.3928)),
+        ];
+        for (settlement, gap, (home, away)) in table {
+            let (home_points, away_points) = expected_points(70.0 + gap, 70.0, settlement);
+
+            assert!(
+                (home_points - home).abs() < 1e-4 && (away_points - away).abs() < 1e-4,
+                "{settlement:?} at {gap:+}: {home_points:.4} / {away_points:.4}"
+            );
+        }
+    }
 
     /// Given any two ratings, level or far apart, in a match of either settlement
     /// When the odds of a match between them are worked out
