@@ -763,6 +763,29 @@ describe("publishing the feed onto the release", () => {
     expect(JSON.parse(feeds[0].content).version).toBe(NIGHTLY_VERSION);
   });
 
+  /** Given a re-run whose draft holds a copy staged by the first run (an earlier pub_date), when the feed is published again, then the new feed goes live, not the stale copy. */
+  it("uploads afresh over a staged copy that differs", () => {
+    const keynum = keyNumber();
+    const draft = draftWithSignatures(keynum);
+    const stale = JSON.stringify({ version: NIGHTLY_VERSION, pub_date: "2026-12-07T03:40:00Z" });
+    draft.assets.push({ id: 556, name: `latest.json.${NIGHTLY_VERSION}`, content: stale });
+    const { gh } = fakeGh([draft]);
+
+    publishFeed(gh, {
+      repo: REPO,
+      channel: "nightly",
+      id: 7,
+      version: NIGHTLY_VERSION,
+      notes: "",
+      pubkey: publicKey(keynum),
+      now: new Date("2026-12-08T03:40:00Z"),
+    });
+
+    const feeds = draft.assets.filter((asset) => asset.name.startsWith("latest.json"));
+    expect(feeds.map((asset) => asset.name)).toEqual(["latest.json"]);
+    expect(JSON.parse(feeds[0].content).pub_date).toBe("2026-12-08T03:40:00.000Z");
+  });
+
   /**
    * Given the placeholder public key (signingPlan built this nightly unsigned)
    * When the feed is published
@@ -951,6 +974,20 @@ describe("moving the nightly feed to a published nightly", () => {
       /0\.3\.0-nightly\.413/,
     );
     expect(releases[1].assets).toEqual([staged]);
+  });
+
+  /** Given a stale staged copy from an older move beside the live feed, when a newer nightly is promoted, then only the new latest.json is left. */
+  it("clears older staged copies once the feed has moved", () => {
+    const releases = nightlyAndFeed([
+      { id: 2, name: "latest.json", content: feedOf("0.3.0-nightly.411") },
+      { id: 4, name: "latest.json.0.3.0-nightly.410", content: feedOf("0.3.0-nightly.410") },
+    ]);
+    const { gh } = fakeGh(releases);
+
+    promoteNightlyFeed(gh, { repo: REPO, id: 7, sha: "3290f2564abc" });
+
+    expect(releases[1].assets.map((a) => a.name)).toEqual(["latest.json"]);
+    expect(JSON.parse(releases[1].assets[0].content).version).toBe(NIGHTLY_VERSION);
   });
 
   /** Given that same part-way move, when its own nightly is promoted again, then the staged feed goes live without a second upload. */
