@@ -380,3 +380,12 @@ describe("Settings: copying careers from the stable build", () => {
     expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
   });
 });
+
+describe("Settings: loading", () => {
+  /** Given the settings have not loaded, when the page renders, then it says it is loading. */
+  it("announces that the settings are loading", () => {
+    renderSettings();
+
+    expect(screen.getByRole("status")).toHaveTextContent("common.loading");
+  });
+});

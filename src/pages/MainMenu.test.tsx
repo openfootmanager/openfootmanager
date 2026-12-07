@@ -76,6 +76,9 @@ vi.mock("../components/ui", async () => ({
   Dialog: (
     await vi.importActual<typeof import("../components/ui/Dialog")>("../components/ui/Dialog")
   ).Dialog,
+  Spinner: (
+    await vi.importActual<typeof import("../components/ui/Spinner")>("../components/ui/Spinner")
+  ).Spinner,
   Button: ({
     children,
     iconRight: _iconRight,
@@ -355,6 +358,53 @@ describe("MainMenu", () => {
     // unaffected and are reset in beforeEach.
     vi.restoreAllMocks();
     resetCountryResourcesCache();
+  });
+
+  /**
+   * Given the create-manager panel has not loaded
+   * When the player chooses New Game
+   * Then a loading status is announced while the panel arrives.
+   */
+  it("announces a loading status while the panel loads", () => {
+    render(<MainMenu />);
+
+    fireEvent.click(screen.getByText("menu.newGame"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("common.loading");
+  });
+
+  /**
+   * Given the main menu before the saves list is opened
+   * When Load Game starts a pending saves request
+   * Then a live region that existed before the list announces the load.
+   */
+  it("announces the initial saves load through a region that existed before it", async () => {
+    let resolveSaves!: (value: unknown) => void;
+    mockedInvoke.mockImplementation((command: string) => {
+      if (command === "list_installed_packages") {
+        return Promise.resolve([]);
+      }
+      if (command === "get_saves") {
+        return new Promise((resolve) => {
+          resolveSaves = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<MainMenu />);
+    const live = document.getElementById("saves-loading-status") as HTMLElement;
+    expect(live).not.toBeNull();
+    expect(live).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    expect(document.getElementById("saves-loading-status")).toBe(live);
+    expect(live).toHaveTextContent("menu.loadingSaves");
+
+    await act(async () => {
+      resolveSaves([]);
+    });
   });
 
   it.each(["es", "de", "fr", "it", "pt", "pt-BR"])(

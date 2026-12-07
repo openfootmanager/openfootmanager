@@ -10,6 +10,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
+import { Spinner } from "../components/ui/Spinner";
 import type { CareerStartPhase, CreateManagerFormData } from "../components/menu/CreateManagerForm";
 import type { PackageInfo, PackageIssue } from "../components/menu/WorldSelect";
 import type { ManagerProfile } from "../components/menu/types";
@@ -171,7 +172,7 @@ function focusFirstCreateManagerError(
 function MenuPanelFallback() {
   return (
     <div className="flex min-h-64 items-center justify-center">
-      <div className="h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-primary-500 border-t-transparent" />
+      <Spinner className="h-8 w-8 border-4 border-primary-500" />
     </div>
   );
 }
@@ -619,6 +620,11 @@ export default function MainMenu() {
         <div className="h-1.5 bg-gradient-to-r from-primary-500 via-accent-400 to-primary-500 rounded-t-2xl" />
 
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
+          {/* Mounted before the load request starts, so the initial list load is announced. */}
+          <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {isLoadingSaves ? t("menu.loadingSaves") : ""}
+          </div>
+
           {/* Logo */}
           <img
             src="/openfootlogo.svg"
