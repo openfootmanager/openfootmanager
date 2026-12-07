@@ -17,7 +17,9 @@
 // same race that once gave one tag two drafts. Built once, from the signatures the legs uploaded,
 // it is complete or the release is not published.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { api, ghCli, isNotFound, output, required } from "./gh.mjs";
 
@@ -293,25 +295,67 @@ function downloadAsset(gh, repo, assetId) {
   ]);
 }
 
-/** Put `content` on the release as `name`, replacing an earlier upload (a re-run's). */
-function replaceAsset(gh, repo, release, name, content) {
-  for (const old of release.assets.filter((asset) => asset.name === name)) {
-    gh(["api", "--method", "DELETE", `repos/${repo}/releases/assets/${old.id}`]);
+function deleteAsset(gh, repo, asset) {
+  gh(["api", "--method", "DELETE", `repos/${repo}/releases/assets/${asset.id}`]);
+}
+
+/** Upload from a file: gh sets Content-Length only for a file, and the upload host needs one. */
+function uploadAsset(gh, release, name, content) {
+  const directory = mkdtempSync(join(tmpdir(), "ofm-feed-"));
+  const file = join(directory, "upload.json");
+  try {
+    writeFileSync(file, content);
+    const uploadUrl = release.upload_url.replace(/\{.*\}$/, "");
+    return JSON.parse(
+      gh([
+        "api",
+        "--method",
+        "POST",
+        `${uploadUrl}?name=${encodeURIComponent(name)}`,
+        "-H",
+        "Content-Type: application/json",
+        "--input",
+        file,
+      ]),
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
-  const uploadUrl = release.upload_url.replace(/\{.*\}$/, "");
-  gh(
-    [
-      "api",
-      "--method",
-      "POST",
-      `${uploadUrl}?name=${encodeURIComponent(name)}`,
-      "-H",
-      "Content-Type: application/json",
-      "--input",
-      "-",
-    ],
-    content,
-  );
+}
+
+// latest.json, and the copies a move stages beside it as latest.json.<version>.
+const isFeedAsset = (asset) => asset.name === FEED_FILE || asset.name.startsWith(`${FEED_FILE}.`);
+// "starter" is an upload that never finished: it has a name and no usable content.
+const isUploaded = (asset) => (asset.state ?? "uploaded") === "uploaded";
+const stagedName = (version) => `${FEED_FILE}.${version}`;
+
+/**
+ * Make `content` the release's latest.json for `version`. A release cannot hold two assets of one
+ * name, so the new feed is uploaded beside the old one as latest.json.<version>, and only then
+ * does the old one go and the staged copy take its name. A failure at any step leaves either the
+ * old feed serving, or the new one staged where the next attempt (and promoteNightlyFeed's rank
+ * check) finds it. Uploads that never finished are cleared first; an identical staged copy is
+ * reused rather than uploaded again.
+ */
+function replaceFeed(gh, repo, release, version, content) {
+  const staged = stagedName(version);
+  for (const unfinished of release.assets.filter((a) => isFeedAsset(a) && !isUploaded(a))) {
+    deleteAsset(gh, repo, unfinished);
+  }
+  const feedAssets = release.assets.filter((a) => isFeedAsset(a) && isUploaded(a));
+  let ready = feedAssets.find((asset) => asset.name === staged);
+  if (ready && downloadAsset(gh, repo, ready.id) !== content) {
+    deleteAsset(gh, repo, ready);
+    ready = undefined;
+  }
+  ready ??= uploadAsset(gh, release, staged, content);
+  for (const live of feedAssets.filter((asset) => asset.name === FEED_FILE)) {
+    deleteAsset(gh, repo, live);
+  }
+  api(gh, "PATCH", `repos/${repo}/releases/assets/${ready.id}`, { name: FEED_FILE });
+  for (const older of feedAssets.filter((a) => a.name !== FEED_FILE && a.name !== staged)) {
+    deleteAsset(gh, repo, older);
+  }
 }
 
 const feedText = (feed) => `${JSON.stringify(feed, null, 2)}\n`;
@@ -356,7 +400,7 @@ export function publishFeed(gh, { repo, channel, id, version, notes, pubkey, now
     assetNames: release.assets.map((asset) => asset.name),
     signatures,
   });
-  replaceAsset(gh, repo, release, FEED_FILE, feedText(feed));
+  replaceFeed(gh, repo, release, version, feedText(feed));
   return `Attached ${FEED_FILE} for ${version} to ${release.tag_name} (${Object.keys(feed.platforms).length} entries).`;
 }
 
@@ -390,14 +434,34 @@ export function promoteNightlyFeed(gh, { repo, id, sha }) {
   const content = downloadAsset(gh, repo, ownFeed.id);
   const next = JSON.parse(content).version;
   const feed = feedRelease(gh, repo, sha);
-  const current = feed.assets.find((asset) => asset.name === FEED_FILE);
-  const currentVersion = current ? JSON.parse(downloadAsset(gh, repo, current.id)).version : null;
+  const offered = feed.assets.filter((asset) => isFeedAsset(asset) && isUploaded(asset));
+  const live = offered.find((asset) => asset.name === FEED_FILE);
+  const liveVersion = live ? JSON.parse(downloadAsset(gh, repo, live.id)).version : null;
   // A re-run of finalize after this nightly was already promoted.
-  if (currentVersion === next) return `The nightly feed already offers ${next}; leaving it.`;
-  const problem = feedVersionProblem(currentVersion, next);
-  if (problem) throw new Error(problem);
-  replaceAsset(gh, repo, feed, FEED_FILE, content);
+  if (liveVersion === next) return `The nightly feed already offers ${next}; leaving it.`;
+  const highest = highestOffered(offered.map((a) => (a === live ? liveVersion : stagedVersion(a))));
+  // Equal to the highest: a move of this very nightly stopped part-way, and this finishes it.
+  if (highest !== next) {
+    const problem = feedVersionProblem(highest, next);
+    if (problem) throw new Error(problem);
+  }
+  replaceFeed(gh, repo, feed, next, content);
   return `The nightly feed now offers ${next} (${nightly.tag_name}).`;
+}
+
+const stagedVersion = (asset) => asset.name.slice(FEED_FILE.length + 1);
+
+/**
+ * The highest version the feed has offered: the live latest.json's, or one a move staged before it
+ * stopped. Kept on the release this way, the floor survives a move that deleted the live feed and
+ * never renamed the new one, so a later run of an older nightly still cannot take the feed back.
+ */
+function highestOffered(versions) {
+  let highest = null;
+  for (const version of versions) {
+    if (feedVersionProblem(highest, version) === null) highest = version;
+  }
+  return highest;
 }
 
 // ---- Command line ------------------------------------------------------------------------------
@@ -418,9 +482,10 @@ function prepare(channel) {
 }
 
 /**
- * The one draft for this stable version; tauri-action (with a tag) is what made it. A re-run after
- * publishing finds none and stops here: the stable release's feed is attached before it is
- * published, so there is nothing left to do.
+ * The one draft for this stable version; tauri-action (with a tag) is what made it. Null when
+ * there is none because the release is already published with its feed: a re-run of finalize
+ * after `gh release edit` published it but lost the response, with nothing left to do. A published
+ * release without its feed is refused; it needs a person.
  */
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
@@ -428,6 +493,9 @@ export function stableDraftId(gh, repo, version) {
     gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
   ).flat();
   const drafts = releases.filter((release) => release.draft && release.tag_name === tag);
+  const published = releases.find((release) => !release.draft && release.tag_name === tag);
+  const publishedWithFeed = published?.assets?.some((asset) => asset.name === FEED_FILE);
+  if (drafts.length === 0 && publishedWithFeed) return null;
   if (drafts.length !== 1) throw new Error(`expected one draft for ${tag}, found ${drafts.length}`);
   return drafts[0].id;
 }
@@ -449,10 +517,13 @@ function feed(repo, [channel, id]) {
   }
   if (channel !== "stable") throw new Error(`unknown channel ${channel}`);
   const version = committedConfig().version;
+  const draftId = stableDraftId(ghCli, repo, version);
+  if (draftId === null)
+    return `v${version} is already published with its ${FEED_FILE}; leaving it.`;
   return publishFeed(ghCli, {
     repo,
     channel,
-    id: stableDraftId(ghCli, repo, version),
+    id: draftId,
     version,
     notes,
     pubkey,
