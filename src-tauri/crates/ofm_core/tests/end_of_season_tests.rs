@@ -1,5 +1,7 @@
 #[path = "end_of_season_tests/advance_sequence.rs"]
 mod advance_sequence;
+#[path = "end_of_season_tests/ai_wage_budgets.rs"]
+mod ai_wage_budgets;
 #[path = "end_of_season_tests/continental_qualification.rs"]
 mod continental_qualification;
 #[path = "end_of_season_tests/player_statistics.rs"]

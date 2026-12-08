@@ -3323,6 +3323,10 @@
         "noOffer": "Pembaruan itu sudah tidak ditawarkan. Mulai ulang game untuk memeriksa lagi.",
         "installFailed": "Pembaruan tidak bisa diunduh atau dipasang. Coba lagi nanti.",
         "restartHeld": "Pembaruan sudah terpasang, tetapi sebuah karier terbuka sebelum game sempat dimulai ulang. Versi baru akan berjalan saat kamu membuka game berikutnya."
+      },
+      "channelSwitch": {
+        "byPage": "Salinan game ini tidak bisa memasang versi lainnya sendiri. Gunakan halaman unduhannya.",
+        "failed": "Versi lainnya tidak bisa diunduh atau dipasang. Coba lagi nanti, atau gunakan halaman unduhannya."
       }
     },
     "sender": {
@@ -4831,6 +4835,25 @@
     "openDownloadPage": "Buka halaman unduhan",
     "openFailed": "Browser tidak bisa dibuka. Halaman unduhan ada di {{url}}",
     "installedTitle": "Pembaruan terpasang"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versi nightly",
+    "toNightlyDesc": "Coba hasil pengembangan terbaru. Versi nightly dipasang di samping versi ini, dengan kariernya sendiri.",
+    "toNightlyAction": "Coba versi nightly",
+    "toNightlyTitle": "Coba versi nightly?",
+    "toNightlyWarning": "Versi nightly tidak stabil: bisa crash, dan karier yang disimpan di dalamnya mungkin tidak bisa dibuka di versi stabil berikutnya. Versi ini dan kariernya tetap seperti semula.",
+    "toStableLabel": "Versi stabil",
+    "toStableDesc": "Kembali ke versi stabil. Versi stabil dipasang di samping versi nightly ini, dengan kariernya sendiri.",
+    "toStableAction": "Dapatkan versi stabil",
+    "toStableTitle": "Dapatkan versi stabil?",
+    "toStableWarning": "Karier yang disimpan di versi nightly ini mungkin terlalu baru untuk dibuka oleh versi stabil. Versi nightly ini dan kariernya tetap seperti semula.",
+    "install": "Unduh dan pasang",
+    "switching": "Sedang mengunduh. Ini bisa memakan waktu beberapa menit.",
+    "installerStarted": "Penginstal sudah terbuka. Ikuti langkahnya sampai selesai. Versi ini tetap berjalan, dan kariernya tetap di sini.",
+    "installedBeside": "Versi lainnya sudah terpasang di folder yang sama dengan versi ini. Buka dari sana.",
+    "alreadyInstalled": "Versi lainnya sudah ada di folder yang sama dengan versi ini. Tidak ada yang diganti.",
+    "noNightlyYet": "Belum ada versi nightly yang bisa dipasang. Halaman unduhan menampilkan versi yang tersedia.",
+    "noNewerStableYet": "Belum ada versi stabil yang lebih baru dari versi nightly ini."
   },
   "substitutions": {
     "pitchLabel": "Pemain di lapangan",

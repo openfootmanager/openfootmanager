@@ -22,9 +22,12 @@
 //! (#583, C1). The release workflows refuse to publish a stable release with it, and a nightly
 //! built with it ships without updater files (`updater-release.mjs`, `signingPlan`).
 
+use std::time::Duration;
+
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use crate::application::channel_switch::may_switch_to;
 use crate::application::online::OnlinePermit;
 use crate::application::updates::{self, may_offer, FoundUpdate};
 use crate::release_channel::ReleaseChannel;
@@ -35,6 +38,31 @@ pub(crate) fn plugin<R: tauri::Runtime>(
 ) -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
     tauri_plugin_updater::Builder::new().build()
 }
+
+/// The stable feed, as `tauri.conf.json` declares it (`plugins.updater.endpoints`).
+const STABLE_FEED: &str =
+    "https://github.com/openfootmanager/openfootmanager/releases/latest/download/latest.json";
+/// The nightly feed, as `tauri.nightly.conf.json` declares it.
+const NIGHTLY_FEED: &str =
+    "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-feed/latest.json";
+
+/// The feed a channel switch reads from a build on `from`: the other channel's. A build's config
+/// names only its own feed, so the switch names the other one here; this module's tests pin both
+/// constants to the configs.
+fn switch_feed(from: ReleaseChannel) -> &'static str {
+    match from.other() {
+        ReleaseChannel::Stable => STABLE_FEED,
+        ReleaseChannel::Nightly => NIGHTLY_FEED,
+    }
+}
+
+/// How long a feed may take to answer. It is a small JSON file: a server silent this long will
+/// not answer, and the player is waiting on it (the switch dialog has no button while it runs).
+const FEED_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a whole download may take, body included (the request's total time). An app or an
+/// installer is about 15 MB, so this allows a connection of about 17 KB/s; a download that has
+/// stalled ends with the failure that offers the download page.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 /// The check could not reach or read the feed for a reason other than "there is none yet".
 pub(crate) const CHECK_FAILED_ERROR: &str = "be.error.update.checkFailed";
@@ -51,30 +79,64 @@ pub(crate) type LaunchUpdate = updates::LaunchUpdate<Update>;
 /// The update this build's own feed offers, if any. The permit is the proof the online-features
 /// gate was passed. Only a version `may_offer` accepts is offered, so this build's channel and the
 /// "never older" rule are pinned by this crate's tests rather than the plugin's default.
-///
-/// No feed is not a failure: until the first signed release publishes one, the stable feed is a
-/// 404 and the nightly feed does not exist, and a feed may lack this platform. Each of those is
-/// "no update", logged; only other failures are errors, and the main menu shows none of them.
 pub(crate) async fn fetch<R: Runtime>(
     app: &AppHandle<R>,
     _permit: &OnlinePermit,
     channel: ReleaseChannel,
 ) -> Result<Option<Update>, String> {
-    let updater = app
+    let builder = app
         .updater_builder()
-        .version_comparator(move |current, release| may_offer(channel, &current, &release.version))
-        .build()
-        .map_err(|error| {
-            log::warn!("[updater] could not set up the check: {error}");
-            CHECK_FAILED_ERROR.to_string()
-        })?;
+        .version_comparator(move |current, release| may_offer(channel, &current, &release.version));
+    check(bounded(builder, FEED_TIMEOUT)?).await
+}
+
+/// The build on the other channel's feed that this build, on `from`, may switch to
+/// (`channel_switch::may_switch_to`), if any. Read and signed like an update: the same public key
+/// signs both channels.
+pub(crate) async fn fetch_other_channel<R: Runtime>(
+    app: &AppHandle<R>,
+    _permit: &OnlinePermit,
+    from: ReleaseChannel,
+) -> Result<Option<Update>, String> {
+    let feed = tauri::Url::parse(switch_feed(from)).map_err(|error| {
+        log::warn!("[updater] the other channel's feed is not a URL: {error}");
+        CHECK_FAILED_ERROR.to_string()
+    })?;
+    let builder = app
+        .updater_builder()
+        .endpoints(vec![feed])
+        .map_err(setup_failed)?
+        .version_comparator(move |current, release| {
+            may_switch_to(from, &current, &release.version)
+        });
+    check(bounded(builder, FEED_TIMEOUT)?).await
+}
+
+/// The updater for a feed check, its request bounded by `feed_timeout` (`FEED_TIMEOUT`; a test
+/// passes a shorter one). Both feeds are read through this, so neither can wait forever.
+fn bounded(
+    builder: tauri_plugin_updater::UpdaterBuilder,
+    feed_timeout: Duration,
+) -> Result<tauri_plugin_updater::Updater, String> {
+    builder.timeout(feed_timeout).build().map_err(setup_failed)
+}
+
+fn setup_failed(error: tauri_plugin_updater::Error) -> String {
+    log::warn!("[updater] could not set up the check: {error}");
+    CHECK_FAILED_ERROR.to_string()
+}
+
+/// Read a feed. No feed is not a failure: until the first signed release publishes one, the
+/// stable feed is a 404 and the nightly feed does not exist, and a feed may lack this platform.
+/// Each of those is "nothing found", logged; only other failures are errors.
+async fn check(updater: tauri_plugin_updater::Updater) -> Result<Option<Update>, String> {
     match updater.check().await {
-        Ok(update) => Ok(update),
+        Ok(update) => Ok(update.map(bounded_download)),
         Err(
             error @ (tauri_plugin_updater::Error::ReleaseNotFound
             | tauri_plugin_updater::Error::TargetsNotFound(_)),
         ) => {
-            log::info!("[updater] no update offered: {error}");
+            log::info!("[updater] nothing on the feed for this build: {error}");
             Ok(None)
         }
         Err(error) => {
@@ -82,6 +144,13 @@ pub(crate) async fn fetch<R: Runtime>(
             Err(CHECK_FAILED_ERROR.to_string())
         }
     }
+}
+
+/// The plugin builds each update it finds with no timeout of its own, whatever the builder had
+/// (2.12: `timeout: None` in `Updater::check`), so its download is bounded here.
+fn bounded_download(mut update: Update) -> Update {
+    update.timeout = Some(DOWNLOAD_TIMEOUT);
+    update
 }
 
 /// What the main menu needs to know about an update the plugin found.
@@ -133,12 +202,9 @@ pub(crate) fn install(update: &Update, package: &[u8]) -> Result<(), String> {
 mod tests {
     use serde_json::Value;
 
+    use super::{switch_feed, NIGHTLY_FEED, STABLE_FEED};
     use crate::release_channel::tests::config_file;
-
-    const STABLE_FEED: &str =
-        "https://github.com/openfootmanager/openfootmanager/releases/latest/download/latest.json";
-    const NIGHTLY_FEED: &str =
-        "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-feed/latest.json";
+    use crate::release_channel::ReleaseChannel;
 
     /// RFC 7396 JSON merge patch, the way `tauri build --config <overlay>` merges an overlay.
     fn merge_patch(target: &mut Value, patch: &Value) {
@@ -270,5 +336,155 @@ mod tests {
             read += 1;
         }
         assert!(read > 0, "no capability was read");
+    }
+
+    /// Given a stable build and a nightly, each reading its own feed
+    /// When the player switches channel
+    /// Then each reads the feed the other build's config declares.
+    #[test]
+    fn a_switch_reads_the_other_channels_feed() {
+        assert_eq!(
+            feeds(&nightly_config()),
+            [switch_feed(ReleaseChannel::Stable)]
+        );
+        assert_eq!(
+            feeds(&stable_config()),
+            [switch_feed(ReleaseChannel::Nightly)]
+        );
+    }
+
+    /// The feed and download bounds, read on a mock app with the updater plugin registered (so
+    /// `updater_builder` works without a window) against feeds served on this machine.
+    mod bounds {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+        use std::thread;
+        use std::time::Duration;
+
+        use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+        use tauri::Url;
+        use tauri_plugin_updater::UpdaterExt;
+
+        use super::super::{bounded, check, CHECK_FAILED_ERROR, DOWNLOAD_TIMEOUT, FEED_TIMEOUT};
+
+        /// A feed in the plugin's single-download shape: newer than the mock app's 0.1.0.
+        const FEED: &str =
+            r#"{"version":"99.0.0","url":"http://127.0.0.1:9/app.tar.gz","signature":"unused"}"#;
+
+        fn app() -> tauri::App<MockRuntime> {
+            let mut context = mock_context(noop_assets());
+            context
+                .config_mut()
+                .plugins
+                .0
+                .insert("updater".into(), serde_json::json!({ "pubkey": "unused" }));
+            mock_builder()
+                .plugin(super::super::plugin())
+                .build(context)
+                .expect("a mock app with the updater")
+        }
+
+        /// A local feed that answers one request with `FEED` at once.
+        fn answering_feed() -> Url {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
+            let address = listener.local_addr().expect("its address");
+            thread::spawn(move || {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                // The request is read to its blank line, so the answer follows a whole request.
+                let mut request = BufReader::new(&stream);
+                let mut line = String::new();
+                while request.read_line(&mut line).is_ok_and(|read| read > 2) {
+                    line.clear();
+                }
+                let response = format!(
+                    concat!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n",
+                        "Content-Length: {}\r\nConnection: close\r\n\r\n{}"
+                    ),
+                    FEED.len(),
+                    FEED
+                );
+                let _ = (&stream).write_all(response.as_bytes());
+            });
+            Url::parse(&format!("http://{address}/latest.json")).expect("a URL")
+        }
+
+        /// A local feed that takes the request and never answers: a server gone silent.
+        fn silent_feed() -> Url {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
+            let address = listener.local_addr().expect("its address");
+            thread::spawn(move || {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                thread::sleep(Duration::from_secs(60));
+                drop(stream);
+            });
+            Url::parse(&format!("http://{address}/latest.json")).expect("a URL")
+        }
+
+        /// The check, given ten seconds to end on its own. A check that would wait for ever fails
+        /// here as an assertion, not as a hung test run.
+        fn check_within_ten_seconds(
+            updater: tauri_plugin_updater::Updater,
+        ) -> Result<Option<tauri_plugin_updater::Update>, String> {
+            let (sender, receiver) = mpsc::channel();
+            thread::spawn(move || {
+                let _ = sender.send(tauri::async_runtime::block_on(check(updater)));
+            });
+            receiver
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the check ended by itself within ten seconds")
+        }
+
+        /// Given a feed that answers at once with a newer build
+        /// When the check reads it, bounded as a real check is
+        /// Then the update it returns carries the download bound: the plugin would build it with
+        ///      none, so its download could wait for ever.
+        #[test]
+        fn an_update_found_has_its_download_bounded() {
+            let app = app();
+            let builder = app
+                .handle()
+                .updater_builder()
+                .endpoints(vec![answering_feed()])
+                .expect("a local feed")
+                .no_proxy();
+
+            let update =
+                check_within_ten_seconds(bounded(builder, FEED_TIMEOUT).expect("an updater"))
+                    .expect("the check succeeds")
+                    .expect("an update is found");
+
+            assert_eq!(update.version, "99.0.0");
+            assert_eq!(update.timeout, Some(DOWNLOAD_TIMEOUT));
+        }
+
+        /// Given a feed that takes the request and never answers
+        /// When the check reads it with a short feed bound
+        /// Then the check fails once the bound runs out, as a check failure (the dialog offers
+        ///      the download page), instead of waiting for ever.
+        #[test]
+        fn a_feed_that_never_answers_fails_the_check() {
+            let app = app();
+            let builder = app
+                .handle()
+                .updater_builder()
+                .endpoints(vec![silent_feed()])
+                .expect("a local feed")
+                .no_proxy();
+
+            let result = check_within_ten_seconds(
+                bounded(builder, Duration::from_millis(300)).expect("an updater"),
+            );
+
+            assert_eq!(
+                result.map(|update| update.is_some()),
+                Err(CHECK_FAILED_ERROR.to_string())
+            );
+        }
     }
 }

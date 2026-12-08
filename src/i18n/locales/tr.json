@@ -3323,6 +3323,10 @@
         "noOffer": "Bu güncelleme artık sunulmuyor. Yeniden denetlemek için oyunu yeniden başlat.",
         "installFailed": "Güncelleme indirilemedi ya da yüklenemedi. Daha sonra yeniden dene.",
         "restartHeld": "Güncelleme yüklendi, ancak oyun yeniden başlamadan önce bir kariyer açıldı. Yeni sürüm, oyunu bir sonraki açışında başlayacak."
+      },
+      "channelSwitch": {
+        "byPage": "Oyunun bu kopyası diğer sürümü kendisi kuramaz. Bunun yerine onun indirme sayfasını kullan.",
+        "failed": "Diğer sürüm indirilemedi ya da kurulamadı. Daha sonra yeniden dene ya da onun indirme sayfasını kullan."
       }
     },
     "sender": {
@@ -4831,6 +4835,25 @@
     "openDownloadPage": "İndirme sayfasını aç",
     "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}",
     "installedTitle": "Güncelleme yüklendi"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Nightly sürümü",
+    "toNightlyDesc": "Üzerinde çalışılan en yeni şeyleri dene. Nightly sürümü, kendi kariyerleriyle bu sürümün yanına kurulur.",
+    "toNightlyAction": "Nightly sürümünü dene",
+    "toNightlyTitle": "Nightly sürümü denensin mi?",
+    "toNightlyWarning": "Nightly sürümleri kararsızdır: çökebilirler ve birinde kaydedilen bir kariyer sonraki bir kararlı sürümde açılmayabilir. Bu sürüm ve kariyerleri olduğu gibi kalır.",
+    "toStableLabel": "Kararlı sürüm",
+    "toStableDesc": "Kararlı sürüme geri dön. Kendi kariyerleriyle bu nightly sürümünün yanına kurulur.",
+    "toStableAction": "Kararlı sürümü al",
+    "toStableTitle": "Kararlı sürüm alınsın mı?",
+    "toStableWarning": "Bu nightly sürümünde kaydedilen bir kariyer, kararlı sürümün açamayacağı kadar yeni olabilir. Bu nightly sürümü ve kariyerleri olduğu gibi kalır.",
+    "install": "İndir ve kur",
+    "switching": "İndiriliyor. Bu birkaç dakika sürebilir.",
+    "installerStarted": "Kurulum programı açık. Bitirmek için adımlarını izle. Bu sürüm çalışmaya devam eder ve kariyerleri burada kalır.",
+    "installedBeside": "Diğer sürüm bununla aynı klasöre kuruldu. Onu oradan aç.",
+    "alreadyInstalled": "Diğer sürüm zaten bununla aynı klasörde. Hiçbir şey değiştirilmedi.",
+    "noNightlyYet": "Henüz kurulacak bir nightly sürümü yok. İndirme sayfası mevcut olanları listeler.",
+    "noNewerStableYet": "Henüz bu nightly sürümünden daha yeni bir kararlı sürüm yok."
   },
   "substitutions": {
     "pitchLabel": "Sahadaki oyuncular",

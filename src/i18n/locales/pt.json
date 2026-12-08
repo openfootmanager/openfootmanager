@@ -3323,6 +3323,10 @@
         "noOffer": "Essa atualização já não está disponível. Reinicia o jogo para procurar de novo.",
         "installFailed": "Não foi possível transferir ou instalar a atualização. Tenta mais tarde.",
         "restartHeld": "A atualização está instalada, mas abriu-se uma carreira antes de o jogo reiniciar. A nova versão arranca da próxima vez que abrires o jogo."
+      },
+      "channelSwitch": {
+        "byPage": "Esta cópia do jogo não consegue instalar a outra versão sozinha. Usa a página de downloads dela.",
+        "failed": "Não foi possível transferir nem instalar a outra versão. Tenta mais tarde ou usa a página de downloads dela."
       }
     },
     "sender": {
@@ -4831,6 +4835,25 @@
     "openDownloadPage": "Abrir a página de downloads",
     "openFailed": "Não foi possível abrir o navegador. A página de downloads está em {{url}}",
     "installedTitle": "Atualização instalada"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versão nightly",
+    "toNightlyDesc": "Experimenta o trabalho mais recente em curso. A versão nightly instala-se ao lado desta versão, com as suas próprias carreiras.",
+    "toNightlyAction": "Experimentar a nightly",
+    "toNightlyTitle": "Experimentar a versão nightly?",
+    "toNightlyWarning": "As versões nightly são instáveis: podem falhar, e uma carreira guardada numa delas pode não abrir numa versão estável posterior. Esta versão e as suas carreiras ficam como estão.",
+    "toStableLabel": "Versão estável",
+    "toStableDesc": "Volta à versão estável. Instala-se ao lado desta versão nightly, com as suas próprias carreiras.",
+    "toStableAction": "Obter a versão estável",
+    "toStableTitle": "Obter a versão estável?",
+    "toStableWarning": "Uma carreira guardada nesta versão nightly pode ser demasiado recente para a versão estável a abrir. Esta versão nightly e as suas carreiras ficam como estão.",
+    "install": "Transferir e instalar",
+    "switching": "A transferir. Pode demorar alguns minutos.",
+    "installerStarted": "O instalador está aberto. Segue-o para terminar. Esta versão continua aberta, e as suas carreiras ficam aqui.",
+    "installedBeside": "A outra versão está instalada na mesma pasta que esta. Abre-a a partir daí.",
+    "alreadyInstalled": "A outra versão já está na mesma pasta que esta. Nada foi substituído.",
+    "noNightlyYet": "Ainda não há nenhuma versão nightly para instalar. A página de downloads mostra as que existem.",
+    "noNewerStableYet": "Ainda não há uma versão estável mais recente do que esta versão nightly."
   },
   "substitutions": {
     "pitchLabel": "Jogadores em campo",

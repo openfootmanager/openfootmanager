@@ -3323,6 +3323,10 @@
         "noOffer": "Quell'aggiornamento non è più disponibile. Riavvia il gioco per cercare di nuovo.",
         "installFailed": "Impossibile scaricare o installare l'aggiornamento. Riprova più tardi.",
         "restartHeld": "L'aggiornamento è installato, ma si è aperta una carriera prima che il gioco potesse riavviarsi. La nuova versione partirà la prossima volta che apri il gioco."
+      },
+      "channelSwitch": {
+        "byPage": "Questa copia del gioco non può installare da sola l'altra versione. Usa invece la sua pagina dei download.",
+        "failed": "Non è stato possibile scaricare o installare l'altra versione. Riprova più tardi, o usa la sua pagina dei download."
       }
     },
     "sender": {
@@ -4831,6 +4835,25 @@
     "openDownloadPage": "Apri la pagina dei download",
     "openFailed": "Impossibile aprire il browser. La pagina dei download si trova all'indirizzo {{url}}",
     "installedTitle": "Aggiornamento installato"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versione nightly",
+    "toNightlyDesc": "Prova gli ultimi sviluppi in corso. La versione nightly si installa accanto a questa versione, con le sue carriere.",
+    "toNightlyAction": "Prova la nightly",
+    "toNightlyTitle": "Provare la versione nightly?",
+    "toNightlyWarning": "Le versioni nightly sono instabili: possono bloccarsi, e una carriera salvata in una di esse potrebbe non aprirsi in una versione stabile successiva. Questa versione e le sue carriere restano come sono.",
+    "toStableLabel": "Versione stabile",
+    "toStableDesc": "Torna alla versione stabile. Si installa accanto a questa versione nightly, con le sue carriere.",
+    "toStableAction": "Ottieni la versione stabile",
+    "toStableTitle": "Ottenere la versione stabile?",
+    "toStableWarning": "Una carriera salvata in questa versione nightly potrebbe essere troppo recente perché la versione stabile la apra. Questa versione nightly e le sue carriere restano come sono.",
+    "install": "Scarica e installa",
+    "switching": "Download in corso. Può richiedere qualche minuto.",
+    "installerStarted": "Il programma di installazione è aperto. Seguilo per finire. Questa versione resta aperta, e le sue carriere restano qui.",
+    "installedBeside": "L'altra versione è installata nella stessa cartella di questa. Aprila da lì.",
+    "alreadyInstalled": "L'altra versione è già nella stessa cartella di questa. Non è stato sostituito nulla.",
+    "noNightlyYet": "Non c'è ancora nessuna versione nightly da installare. La pagina dei download mostra quelle che ci sono.",
+    "noNewerStableYet": "Non c'è ancora una versione stabile più recente di questa versione nightly."
   },
   "substitutions": {
     "pitchLabel": "Giocatori in campo",
