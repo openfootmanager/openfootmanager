@@ -26,7 +26,7 @@ pub(super) const MODEL_VERSION: u32 = 2;
 pub(super) use domain::board::Settlement;
 
 /// How the matches of `league` are settled in this career now: the rule the turn plays them by.
-pub(super) fn settlement_of(
+pub(crate) fn settlement_of(
     game: &crate::game::Game,
     league: &domain::league::League,
 ) -> Settlement {
@@ -89,7 +89,7 @@ pub(super) fn match_odds(home_ovr: f64, away_ovr: f64, settlement: Settlement) -
 }
 
 /// The league points the home and the away side are each expected to take from one match.
-pub(super) fn expected_points(home_ovr: f64, away_ovr: f64, settlement: Settlement) -> (f64, f64) {
+pub(crate) fn expected_points(home_ovr: f64, away_ovr: f64, settlement: Settlement) -> (f64, f64) {
     let odds = match_odds(home_ovr, away_ovr, settlement);
     (
         3.0 * odds.home_win + odds.draw,

@@ -386,6 +386,7 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -405,6 +406,7 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -424,6 +426,7 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -480,6 +483,7 @@ fn lost(
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         }),
         ..Default::default()
     }
@@ -551,6 +555,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -570,6 +575,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -589,6 +595,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },

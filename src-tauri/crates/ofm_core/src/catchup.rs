@@ -50,6 +50,18 @@ pub(crate) fn club_strengths<'a>(
     game: &Game,
     club_ids: impl IntoIterator<Item = &'a str>,
 ) -> HashMap<String, f64> {
+    let squads = crate::match_day_eligibility::players_by_club(&game.players);
+    club_strengths_among(game, club_ids, &squads)
+}
+
+/// [`club_strengths`] from `squads`, every club's players as
+/// `match_day_eligibility::players_by_club` groups them, for a caller that has grouped them
+/// already.
+pub(crate) fn club_strengths_among<'a>(
+    game: &Game,
+    club_ids: impl IntoIterator<Item = &'a str>,
+    squads: &HashMap<&str, Vec<&Player>>,
+) -> HashMap<String, f64> {
     let mut clubs: Vec<&str> = club_ids.into_iter().collect();
     clubs.sort_unstable();
     clubs.dedup();
@@ -57,7 +69,6 @@ pub(crate) fn club_strengths<'a>(
         return HashMap::new();
     }
     let lookups = MatchdayLookups::of(game);
-    let squads = crate::match_day_eligibility::players_by_club(&game.players);
     clubs
         .into_iter()
         .map(|club_id| {
@@ -180,6 +191,7 @@ fn apply_simulated_result(
         report: None,
         home_penalties: penalties.map(|(home, _)| home),
         away_penalties: penalties.map(|(_, away)| away),
+        expected_points: None,
     });
     if counts {
         crate::competition_results::record_result(

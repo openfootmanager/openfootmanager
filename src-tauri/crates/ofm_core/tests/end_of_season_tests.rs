@@ -105,6 +105,7 @@ fn make_completed_fixture(id: &str, home: &str, away: &str, hg: u8, ag: u8) -> F
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         }),
         ..Default::default()
     }
@@ -1209,6 +1210,7 @@ fn season_not_complete_while_another_division_is_unfinished() {
         report: None,
         home_penalties: None,
         away_penalties: None,
+        expected_points: None,
     });
     assert!(is_season_complete(&game));
 }
@@ -1749,6 +1751,7 @@ fn round_robin_season_game(
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         });
         for entry in &mut standings {
             if entry.team_id == fixture.home_team_id {
@@ -1955,6 +1958,7 @@ fn season_not_complete_with_truncated_completed_fixture_list() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -1974,6 +1978,7 @@ fn season_not_complete_with_truncated_completed_fixture_list() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -2963,6 +2968,41 @@ fn the_rollover_closes_the_boards_forecasts_with_the_final_table() {
     );
 }
 
+/// Given a stint still running that used 11 of its finance envelope this season, and one that ended
+///       with 9 used
+/// When the season rolls over
+/// Then the running stint starts the new season with its whole envelope, and the ended one is
+///      left as it was
+#[test]
+fn a_new_season_opens_a_new_finance_envelope_on_every_running_stint() {
+    let mut game = make_two_division_game("team1");
+    let stint = |id: u64, club_id: &str, ended_on: Option<&str>, used: u32| domain::board::Stint {
+        id,
+        manager_id: format!("mgr-{club_id}"),
+        club_id: club_id.into(),
+        started_on: "2025-08-01".into(),
+        ended_on: ended_on.map(str::to_string),
+        finance_used: used,
+        ..Default::default()
+    };
+    let last_day = game.clock.current_date.format("%Y-%m-%d").to_string();
+    game.board.stints = vec![
+        stint(41, "team2", None, 11),
+        stint(42, "team3", Some(last_day.as_str()), 9),
+    ];
+
+    process_end_of_season(&mut game);
+
+    let used: Vec<(u64, u32)> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.id >= 41)
+        .map(|stint| (stint.id, stint.finance_used))
+        .collect();
+    assert_eq!(used, vec![(41, 0), (42, 9)]);
+}
+
 /// Given the user in charge of team1 on an open board stint (adopted from an old save), with no
 ///       career entry at team1 yet
 /// When the season ends and credits him with team1's season, which opens the entry
@@ -2990,4 +3030,65 @@ fn the_users_spell_opened_by_his_season_credit_names_his_board_stint() {
         .find(|entry| entry.team_id == "team1")
         .expect("the entry the season opened");
     assert_eq!(entry.stint_id, Some(5));
+}
+
+/// Given the user's club below the squad floor when the season ends, not yet warned
+/// When the season rolls over
+/// Then the club is warned that day, keyed to the new season, so the first load of a save from
+///      that day has nothing to add to the warnings it reads (#1555)
+#[test]
+fn the_rollover_warns_the_users_short_club_as_a_load_would() {
+    let mut game = make_two_division_game("team1");
+    let users_markers = |game: &Game| -> Vec<String> {
+        game.emitted_events
+            .iter()
+            .filter(|marker| marker.starts_with("squad_floor_state:team1:"))
+            .cloned()
+            .collect()
+    };
+
+    process_end_of_season(&mut game);
+
+    let mut loaded = game.clone();
+    ofm_core::squad_floor::repair_squads_on_load(&mut loaded);
+    assert!(
+        !users_markers(&game).is_empty(),
+        "the short club was not warned on the day"
+    );
+    assert_eq!(users_markers(&game), users_markers(&loaded));
+}
+
+/// Given a finished season and an AI manager in post whose board stands at 90
+/// When the season rolls over
+/// Then his board moves part of the way back toward 50, and not past it: each board drifts toward
+///      the middle at the rollover, so one season's swing does not carry whole into the next
+///      (#1514, #1560)
+#[test]
+fn the_rollover_moves_every_board_part_of_the_way_back_toward_the_middle() {
+    let mut game = single_round_robin_season_game(Some(1));
+    let mut rival = Manager::new(
+        "mgr-ai".to_string(),
+        "Ai".to_string(),
+        "Manager".to_string(),
+        "1975-01-01".to_string(),
+        "England".to_string(),
+    );
+    rival.hire("team3".to_string());
+    rival.satisfaction = 90;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "team3")
+        .unwrap()
+        .manager_id = Some(rival.id.clone());
+    game.managers.push(rival);
+
+    advance_to_next_season(&mut game).expect("the season should roll over");
+
+    let after = game
+        .managers
+        .iter()
+        .find(|manager| manager.id == "mgr-ai")
+        .unwrap()
+        .satisfaction;
+    assert!((50..90).contains(&after), "{after}");
 }

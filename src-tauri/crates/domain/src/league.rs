@@ -382,6 +382,27 @@ pub struct MatchResult {
     pub home_penalties: Option<u8>,
     #[serde(default)]
     pub away_penalties: Option<u8>,
+    /// What each side was expected to take from this league match, frozen at kick-off, and whose
+    /// appointment each side's result counts for (#1509). `None` for a match nobody is judged on:
+    /// a cup tie, a result from before this existed, or a club that could not be rated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub expected_points: Option<ExpectedPoints>,
+}
+
+/// The league points each side of one match was expected to take at kick-off, and the board stint
+/// each side's result is judged for. A side with no stint (no manager in post at kick-off) is
+/// judged for nobody.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+pub struct ExpectedPoints {
+    pub home: f64,
+    pub away: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub home_stint: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub away_stint: Option<u64>,
 }
 
 impl MatchResult {
@@ -402,7 +423,41 @@ impl MatchResult {
 
 #[cfg(test)]
 mod match_result_tests {
-    use super::MatchResult;
+    use super::{ExpectedPoints, MatchResult};
+
+    /// Given a result saved before expected points were recorded
+    /// When it is read back
+    /// Then it loads with none, so it is never judged
+    #[test]
+    fn a_result_saved_without_expected_points_reads_as_unjudged() {
+        let old = r#"{"home_goals":2,"away_goals":1,"home_scorers":[],"away_scorers":[]}"#;
+
+        let result: MatchResult = serde_json::from_str(old).unwrap();
+
+        assert_eq!(result.expected_points, None);
+    }
+
+    /// Given a result with expected points and both sides' stints
+    /// When it is written and read back
+    /// Then every value comes back as it was
+    #[test]
+    fn a_result_with_expected_points_reads_back_whole() {
+        let result = MatchResult {
+            home_goals: 1,
+            expected_points: Some(ExpectedPoints {
+                home: 1.625,
+                away: 1.125,
+                home_stint: Some(7),
+                away_stint: Some(12),
+            }),
+            ..Default::default()
+        };
+
+        let read: MatchResult =
+            serde_json::from_str(&serde_json::to_string(&result).unwrap()).unwrap();
+
+        assert_eq!(read.expected_points, result.expected_points);
+    }
 
     fn result(home: u8, away: u8, pens: Option<(u8, u8)>) -> MatchResult {
         MatchResult {
@@ -480,6 +535,16 @@ pub struct StandingEntry {
     pub points: u32,
 }
 
+/// The league points a side takes from a match it scored `scored` in and conceded `conceded`: 3
+/// for a win, 1 for a draw, none for a defeat. The one rule the table and the board both read.
+pub fn league_points(scored: u8, conceded: u8) -> u32 {
+    match scored.cmp(&conceded) {
+        std::cmp::Ordering::Greater => 3,
+        std::cmp::Ordering::Equal => 1,
+        std::cmp::Ordering::Less => 0,
+    }
+}
+
 impl StandingEntry {
     pub fn new(team_id: String) -> Self {
         Self {
@@ -502,14 +567,11 @@ impl StandingEntry {
         self.played += 1;
         self.goals_for += goals_for as u32;
         self.goals_against += goals_against as u32;
-        if goals_for > goals_against {
-            self.won += 1;
-            self.points += 3;
-        } else if goals_for == goals_against {
-            self.drawn += 1;
-            self.points += 1;
-        } else {
-            self.lost += 1;
+        self.points += league_points(goals_for, goals_against);
+        match goals_for.cmp(&goals_against) {
+            std::cmp::Ordering::Greater => self.won += 1,
+            std::cmp::Ordering::Equal => self.drawn += 1,
+            std::cmp::Ordering::Less => self.lost += 1,
         }
     }
 }
@@ -631,6 +693,24 @@ impl Default for Fixture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a win, a draw and a defeat, each by any score
+    /// When each is worth its league points
+    /// Then a win is worth 3, a draw 1 and a defeat none
+    #[test]
+    fn a_win_is_worth_three_points_a_draw_one_and_a_defeat_none() {
+        assert_eq!(
+            [
+                super::league_points(1, 0),
+                super::league_points(5, 2),
+                super::league_points(0, 0),
+                super::league_points(3, 3),
+                super::league_points(0, 1),
+                super::league_points(2, 4),
+            ],
+            [3, 3, 1, 1, 0, 0]
+        );
+    }
 
     /// Given a fixture of each competition kind
     /// When it is asked whether it is competitive
