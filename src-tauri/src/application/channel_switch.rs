@@ -51,10 +51,13 @@ pub enum SwitchOutcome {
 /// The permit to switch by installing: online features on, and a route that installs. The update
 /// check's own setting plays no part: a switch is the player's own action, not a check.
 pub(crate) fn switch_permit(
-    _online_features: bool,
-    _route: SwitchRoute,
+    online_features: bool,
+    route: SwitchRoute,
 ) -> Result<OnlinePermit, String> {
-    ensure_online(true)
+    if route == SwitchRoute::DownloadPage {
+        return Err(SWITCH_BY_PAGE_ERROR.to_string());
+    }
+    ensure_online(online_features)
 }
 
 /// Run a switch: look on the other channel's feed, download what it offers, and place it beside
@@ -62,10 +65,10 @@ pub(crate) fn switch_permit(
 /// online features off meanwhile stops it. Nothing on the feed is [`SwitchOutcome::Unavailable`],
 /// with nothing downloaded.
 pub(crate) async fn switch_channel<Found, Package, Look, Looked, Download, Downloaded>(
-    _still_allowed: impl Fn() -> Result<OnlinePermit, String>,
-    _look: Look,
-    _download: Download,
-    _place: impl FnOnce(Package) -> Result<SwitchOutcome, String>,
+    still_allowed: impl Fn() -> Result<OnlinePermit, String>,
+    look: Look,
+    download: Download,
+    place: impl FnOnce(Package) -> Result<SwitchOutcome, String>,
 ) -> Result<SwitchOutcome, String>
 where
     Look: FnOnce(OnlinePermit) -> Looked,
@@ -73,7 +76,11 @@ where
     Download: FnOnce(Found, OnlinePermit) -> Downloaded,
     Downloaded: Future<Output = Result<Package, String>>,
 {
-    Err(String::from("not switched yet"))
+    let Some(found) = look(still_allowed()?).await? else {
+        return Ok(SwitchOutcome::Unavailable);
+    };
+    let package = download(found, still_allowed()?).await?;
+    place(package)
 }
 
 /// The channel a switch goes to.
