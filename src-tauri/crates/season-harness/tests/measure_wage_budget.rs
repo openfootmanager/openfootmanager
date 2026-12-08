@@ -244,6 +244,7 @@ fn where_the_wage_bill_grows() {
         .unwrap_or(8);
     let mut game = WorldSpec::shipped(1).build().expect("the world builds");
     let mut log = Both::default();
+    log.flows.observe_opening(&game);
     run_seasons(&mut game, RunOptions::seasons(seasons), &mut log).expect("the run completes");
     for (index, flows) in log.flows.seasons.iter().enumerate() {
         print_flows(index + 1, flows);

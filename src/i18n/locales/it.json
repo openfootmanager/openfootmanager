@@ -103,6 +103,7 @@
       "recommended": "Consigliato"
     },
     "installPackage": "Installa pacchetto (.ofm)",
+    "installingPackage": "Installazione del pacchetto…",
     "noInstalledPackages": "Nessun pacchetto installato",
     "removePackage": "Rimuovi",
     "packageStackErrors": "Errori di combinazione pacchetti",
@@ -2060,6 +2061,9 @@
     "recentMatches": "Partite recenti",
     "teamStyle": "Stile di gioco"
   },
+  "simLab": {
+    "simulatingGames": "Simulazione partite: {{games}}"
+  },
   "settings": {
     "title": "Impostazioni",
     "display": "Visualizzazione",
@@ -2172,7 +2176,11 @@
     "reportOutcomeUnknown": "Esito sconosciuto: potrebbe essere arrivato. Reinviarlo potrebbe consegnarlo due volte.",
     "reportIncludedSave": "Con salvataggio",
     "onlineFeatures": "Funzioni online",
-    "onlineFeaturesDesc": "Consenti al gioco di connettersi a Internet per inviare segnalazioni di bug all'hub di Openfoot Manager. Finché è disattivato, il gioco non stabilisce alcuna connessione. I link che apri vanno comunque al tuo browser."
+    "onlineFeaturesDesc": "Consenti al gioco di connettersi a Internet per inviare segnalazioni di bug all'hub di Openfoot Manager. Finché è disattivato, il gioco non stabilisce alcuna connessione. I link che apri vanno comunque al tuo browser.",
+    "autoUpdateCheck": "Cerca aggiornamenti",
+    "autoUpdateCheckDesc": "Una volta per avvio, all'apertura del menu principale, cerca una versione più recente del gioco. Richiede le funzioni online.",
+    "autoUpdateInstall": "Installa gli aggiornamenti automaticamente",
+    "autoUpdateInstallDesc": "Installa un aggiornamento appena trovato, senza chiedere prima. Poi il gioco si riavvia. Richiede le funzioni online e la ricerca degli aggiornamenti. Un'installazione deb o rpm riceve invece la pagina dei download."
   },
   "preMatch": {
     "formationFit": "Adattamento alla formazione",
@@ -3307,6 +3315,14 @@
       "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno.",
       "online": {
         "off": "Le funzioni online sono disattivate. Attivale nelle Impostazioni per usare questa funzione."
+      },
+      "update": {
+        "careerOpen": "Gli aggiornamenti si installano solo dal menu principale. Esci prima dalla tua carriera.",
+        "notSelfUpdating": "Questa copia del gioco non può aggiornarsi da sola. Scarica invece la nuova versione.",
+        "checkFailed": "Impossibile cercare aggiornamenti. Riprova più tardi.",
+        "noOffer": "Quell'aggiornamento non è più disponibile. Riavvia il gioco per cercare di nuovo.",
+        "installFailed": "Impossibile scaricare o installare l'aggiornamento. Riprova più tardi.",
+        "restartHeld": "L'aggiornamento è installato, ma si è aperta una carriera prima che il gioco potesse riavviarsi. La nuova versione partirà la prossima volta che apri il gioco."
       }
     },
     "sender": {
@@ -4800,5 +4816,20 @@
   },
   "clubRating": {
     "label": "OVR del club"
+  },
+  "updatePrompt": {
+    "title": "Aggiornamento disponibile",
+    "available": "È disponibile la versione {{version}}. Hai la {{current}}.",
+    "notesHeading": "Novità",
+    "noNotes": "Questo aggiornamento non ha note di rilascio.",
+    "install": "Installa e riavvia",
+    "later": "Più tardi",
+    "installingTitle": "Installazione dell'aggiornamento",
+    "installing": "Download e installazione dell'aggiornamento in corso. Il gioco si riavvierà al termine.",
+    "failedTitle": "Aggiornamento non riuscito",
+    "packageInstall": "Questa copia è stata installata da un pacchetto deb o rpm, quindi non può aggiornarsi da sola. Scarica la nuova versione dalla pagina dei download.",
+    "openDownloadPage": "Apri la pagina dei download",
+    "openFailed": "Impossibile aprire il browser. La pagina dei download si trova all'indirizzo {{url}}",
+    "installedTitle": "Aggiornamento installato"
   }
 }
