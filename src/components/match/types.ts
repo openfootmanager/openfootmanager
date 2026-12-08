@@ -16,7 +16,6 @@ export type {
   MatchSnapshot,
   MinuteResult,
   ShootoutOrder,
-  TeamStats,
 } from "../../store/liveMatchTypes";
 
 export interface RoundResultSummary {

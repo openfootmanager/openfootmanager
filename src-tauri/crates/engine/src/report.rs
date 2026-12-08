@@ -295,82 +295,58 @@ impl MatchReport {
                         ps.shots_on_target += 1;
                     }
                 }
-                EventType::PenaltyMiss => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.shots += 1;
-                    }
+                EventType::PenaltyMiss if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.shots += 1;
                 }
-                EventType::ShotOnTarget | EventType::ShotSaved => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.shots += 1;
-                        ps.shots_on_target += 1;
-                    }
+                EventType::ShotOnTarget | EventType::ShotSaved if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.shots += 1;
+                    ps.shots_on_target += 1;
                 }
-                EventType::ShotOffTarget => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.shots += 1;
-                    }
+                EventType::ShotOffTarget if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.shots += 1;
                 }
-                EventType::ShotBlocked => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.shots += 1;
-                    }
+                EventType::ShotBlocked if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.shots += 1;
                 }
-                EventType::PassCompleted => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.passes_completed += 1;
-                        ps.passes_attempted += 1;
-                    }
+                EventType::PassCompleted if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.passes_completed += 1;
+                    ps.passes_attempted += 1;
                 }
-                EventType::PassIntercepted => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.passes_attempted += 1;
-                    }
+                EventType::PassIntercepted if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.passes_attempted += 1;
                 }
-                EventType::Tackle => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.tackles_won += 1;
-                    }
+                EventType::Tackle if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.tackles_won += 1;
                 }
-                EventType::Interception => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.interceptions += 1;
-                    }
+                EventType::Interception if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.interceptions += 1;
                 }
-                EventType::Foul => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.fouls_committed += 1;
-                    }
+                EventType::Foul if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.fouls_committed += 1;
                 }
-                EventType::YellowCard => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.yellow_cards += 1;
-                    }
+                EventType::YellowCard if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.yellow_cards += 1;
                 }
                 // A second yellow is a booking and a sending-off: the red-card tally is how the
                 // season stats and the post-match morale see a dismissal.
-                EventType::SecondYellow => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.yellow_cards += 1;
-                        ps.red_cards += 1;
-                    }
+                EventType::SecondYellow if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.yellow_cards += 1;
+                    ps.red_cards += 1;
                 }
-                EventType::RedCard => {
-                    if !pid.is_empty() {
-                        let ps = player_stats.entry(pid.to_string()).or_default();
-                        ps.red_cards += 1;
-                    }
+                EventType::RedCard if !pid.is_empty() => {
+                    let ps = player_stats.entry(pid.to_string()).or_default();
+                    ps.red_cards += 1;
                 }
                 // Shootout kicks are intentionally excluded from goals,
                 // GoalDetails, and player stats — the shootout is scored
