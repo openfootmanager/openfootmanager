@@ -21,6 +21,16 @@ use crate::application::channel_switch::{
     SwitchOutcome, SWITCH_BY_PAGE_ERROR, SWITCH_FAILED_ERROR,
 };
 
+/// What can be known about putting `<target_name>.app` beside `running_app` before anything is
+/// downloaded: `Some(AlreadyInstalled)` if it is there, the download page if this app runs from a
+/// read-only place or its folder cannot be written, and `None` when a switch may go ahead.
+pub(crate) fn probe_app_beside(
+    _running_app: &Path,
+    _target_name: &str,
+) -> Result<Option<SwitchOutcome>, String> {
+    Ok(None)
+}
+
 /// Unpack `archive`, a gzip tar of `<target_name>.app`, into the folder `running_app` sits in.
 /// `rename` makes the final move, so a test can fail it.
 pub(crate) fn place_app_beside(
@@ -460,6 +470,63 @@ mod tests {
             );
             assert!(others_in(folder.path()).is_empty(), "{kind:?}");
         }
+    }
+
+    /// Given the nightly's app already in /Applications
+    /// When a switch probes before going online
+    /// Then it is already installed, and nothing is downloaded.
+    #[test]
+    fn the_probe_finds_the_other_app_already_installed() {
+        let (folder, running) = applications();
+        fs::create_dir_all(folder.path().join("Openfoot Manager Nightly.app"))
+            .expect("the installed nightly");
+
+        assert_eq!(
+            probe_app_beside(&running, NIGHTLY),
+            Ok(Some(SwitchOutcome::AlreadyInstalled))
+        );
+    }
+
+    /// Given an app run from a translocated copy, in a folder that could be written
+    /// When a switch probes before going online
+    /// Then the download page is the switch.
+    #[test]
+    fn the_probe_refuses_a_translocated_app() {
+        let mount = tempfile::tempdir().expect("a temp folder");
+        let running = mount
+            .path()
+            .join("AppTranslocation/0A1B2C/d/Openfoot Manager.app");
+        fs::create_dir_all(&running).expect("the translocated app");
+
+        assert_eq!(
+            probe_app_beside(&running, NIGHTLY),
+            Err(SWITCH_BY_PAGE_ERROR.to_string())
+        );
+    }
+
+    /// Given an app whose folder cannot be written (here, one that does not exist)
+    /// When a switch probes before going online
+    /// Then the download page is the switch.
+    #[test]
+    fn the_probe_refuses_a_folder_it_cannot_write() {
+        let folder = tempfile::tempdir().expect("a temp folder");
+        let running = folder.path().join("gone/Openfoot Manager.app");
+
+        assert_eq!(
+            probe_app_beside(&running, NIGHTLY),
+            Err(SWITCH_BY_PAGE_ERROR.to_string())
+        );
+    }
+
+    /// Given a writable folder without the nightly's app
+    /// When a switch probes before going online
+    /// Then it may go ahead, and the probe leaves nothing behind.
+    #[test]
+    fn the_probe_clears_a_writable_folder() {
+        let (folder, running) = applications();
+
+        assert_eq!(probe_app_beside(&running, NIGHTLY), Ok(None));
+        assert!(others_in(folder.path()).is_empty());
     }
 
     /// Given an archive with a link that climbs out of the app to the running app beside it

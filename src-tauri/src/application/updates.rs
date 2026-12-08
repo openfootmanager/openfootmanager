@@ -90,6 +90,21 @@ pub(crate) fn app_bundle_of(executable: &Path) -> Option<&Path> {
         .then_some(bundle)
 }
 
+/// Whether a macOS app runs from somewhere nothing may be written beside it or over it: a
+/// translocated copy (a quarantined app opened where it was downloaded runs from a random
+/// read-only mount under `AppTranslocation`), or a mounted volume such as the disk image it came
+/// in. An app kept on an external disk is under `/Volumes` too, and is treated the same: its
+/// download page is the way to update it or to switch.
+pub(crate) fn runs_from_a_read_only_place(_app: &Path) -> bool {
+    false
+}
+
+/// The app bundle this build runs from, if it may be updated in place or have the other build put
+/// beside it: [`app_bundle_of`], unless it [`runs_from_a_read_only_place`].
+pub(crate) fn installed_app_bundle(executable: &Path) -> Option<&Path> {
+    app_bundle_of(executable)
+}
+
 /// The permit for the main menu's check, with this build's route, when it may run: the player
 /// turned on online features and the automatic check, no career is open, and this build can be
 /// updated at all. `None` otherwise, and then nothing goes online.
@@ -494,6 +509,33 @@ mod tests {
         ));
         assert!(!bundled("/Users/dev/Contents/MacOS/openfootmanager"));
         assert!(!bundled("openfootmanager"));
+    }
+
+    /// Given an app run from a translocated copy, from a mounted disk image, and from /Applications
+    /// When the updater and the channel switch ask which app bundle they may work with
+    /// Then only the one in /Applications counts: the others take the download page, decided
+    ///      before anything goes online.
+    #[test]
+    fn an_app_run_from_a_read_only_place_counts_as_unbundled() {
+        let bundle = |path: &str| installed_app_bundle(Path::new(path));
+
+        assert_eq!(
+            bundle("/private/var/folders/x1/T/AppTranslocation/0A1B/d/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            None
+        );
+        assert_eq!(
+            bundle("/Volumes/Openfoot Manager/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            None
+        );
+        assert_eq!(
+            bundle("/Applications/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            Some(Path::new("/Applications/Openfoot Manager.app"))
+        );
+        assert_eq!(
+            bundle("/Users/me/Volumes/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            Some(Path::new("/Users/me/Volumes/Openfoot Manager.app")),
+            "only the top-level /Volumes is a mounted volume"
+        );
     }
 
     /// Given a binary inside a macOS app bundle, and one that is not

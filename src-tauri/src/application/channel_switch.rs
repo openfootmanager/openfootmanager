@@ -69,6 +69,7 @@ pub(crate) fn switch_permit(
 /// with nothing downloaded.
 pub(crate) async fn switch_channel<Found, Package, Look, Looked, Download, Downloaded>(
     still_allowed: impl Fn() -> Result<OnlinePermit, String>,
+    _probe: impl FnOnce() -> Result<Option<SwitchOutcome>, String>,
     look: Look,
     download: Download,
     place: impl FnOnce(Package) -> Result<SwitchOutcome, String>,
@@ -185,8 +186,18 @@ mod tests {
     }
 
     /// A switch whose permit is refused from the `refuse_from`th ask on, whose feed answers
-    /// `feed`, and whose download answers `package`.
+    /// `feed`, and whose download answers `package`; its probe lets it go ahead.
     fn run_switch(
+        refuse_from: Option<u32>,
+        feed: Result<Option<&'static str>, String>,
+        package: Result<Vec<u8>, String>,
+    ) -> Switch {
+        run_probed_switch(Ok(None), refuse_from, feed, package)
+    }
+
+    /// As [`run_switch`], with the probe before the look answering `probe`.
+    fn run_probed_switch(
+        probe: Result<Option<SwitchOutcome>, String>,
         refuse_from: Option<u32>,
         feed: Result<Option<&'static str>, String>,
         package: Result<Vec<u8>, String>,
@@ -204,6 +215,7 @@ mod tests {
                     ensure_online(true)
                 }
             },
+            || probe,
             |_permit| {
                 looked.set(true);
                 std::future::ready(feed)
@@ -224,6 +236,41 @@ mod tests {
             downloaded: downloaded.get(),
             placed: placed.into_inner(),
         }
+    }
+
+    /// Given the other build already beside this one (the probe finds it)
+    /// When the player switches
+    /// Then it says so, and nothing is looked up or downloaded.
+    #[test]
+    fn an_installed_other_build_is_not_downloaded_again() {
+        let switch = run_probed_switch(
+            Ok(Some(SwitchOutcome::AlreadyInstalled)),
+            None,
+            Ok(Some("0.3.0-nightly.7")),
+            Ok(vec![1]),
+        );
+
+        assert_eq!(switch.result, Ok(SwitchOutcome::AlreadyInstalled));
+        assert!(!switch.looked);
+        assert!(!switch.downloaded);
+        assert_eq!(switch.placed, None);
+    }
+
+    /// Given a folder the other build cannot be put in (the probe refuses)
+    /// When the player switches
+    /// Then the download page is the switch, and nothing is looked up or downloaded.
+    #[test]
+    fn a_probe_that_refuses_reads_nothing() {
+        let switch = run_probed_switch(
+            Err(SWITCH_BY_PAGE_ERROR.to_string()),
+            None,
+            Ok(Some("0.3.0-nightly.7")),
+            Ok(vec![1]),
+        );
+
+        assert_eq!(switch.result, Err(SWITCH_BY_PAGE_ERROR.to_string()));
+        assert!(!switch.looked);
+        assert!(!switch.downloaded);
     }
 
     /// Given a build that switches by the download page (a Linux install)

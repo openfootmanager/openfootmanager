@@ -154,6 +154,7 @@ pub async fn switch_channel(app: AppHandle) -> Result<SwitchOutcome, String> {
     let feed_app = app.clone();
     channel_switch::switch_channel(
         still_allowed,
+        || Ok(None),
         move |permit| async move {
             updater::fetch_other_channel(&feed_app, &permit, channel)
                 .await
