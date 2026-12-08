@@ -4,7 +4,7 @@ import type { MatchSnapshot, MatchEvent } from "./types";
 import { makeTeamFallback } from "./helpers";
 import { useSettingsStore } from "../../store/settingsStore";
 import MatchScreenLayout from "./MatchScreenLayout";
-import { SubPanel } from "./SubPanel";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { useMatchPace } from "./useMatchPace";
 import type { MatchPace } from "./MatchSpeedControl";
 import { useCommentaryFollowing } from "./useCommentaryFollowing";
@@ -63,9 +63,7 @@ export default function MatchLive({
   const {
     showSubPanel,
     setShowSubPanel,
-    handleSubstitutions,
     handleFormationChange,
-    handleRoleChange,
     handlePlayStyleChange,
   } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
@@ -155,13 +153,13 @@ export default function MatchLive({
       </div>
 
       {showSubPanel && userSide && !subsClosed && (
-        <SubPanel
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
           onClose={() => setShowSubPanel(false)}
         />
       )}
