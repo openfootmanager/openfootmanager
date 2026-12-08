@@ -241,7 +241,8 @@ impl<T> Drop for LookUnderWay<'_, T> {
 /// Download the update, install it, and restart into it, asking `still_allowed` again before the
 /// install and before the restart: a career can open during the download (a new game
 /// generating, a load, an agent), and a restart under it would end it unsaved.
-pub(crate) async fn install_then_restart<Package, Download, Downloaded>(
+pub(crate) async fn install_then_restart<T, Package, Download, Downloaded>(
+    _launch: &LaunchUpdate<T>,
     still_allowed: impl Fn() -> Result<OnlinePermit, String>,
     download: Download,
     install: impl FnOnce(Package) -> Result<(), String>,
@@ -872,12 +873,24 @@ mod tests {
         restarted: bool,
     }
 
-    fn run_install(refuse_from: Option<u32>) -> Install {
+    /// A launch whose main menu found an update and offered it.
+    fn launch_with_update() -> LaunchUpdate<FoundUpdate> {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+        assert!(matches!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(Some(_))
+        ));
+        launch
+    }
+
+    fn run_install(launch: &LaunchUpdate<FoundUpdate>, refuse_from: Option<u32>) -> Install {
         let asks = Cell::new(0);
         let downloaded = Cell::new(false);
         let installed = Cell::new(false);
         let restarted = Cell::new(false);
         let result = tauri::async_runtime::block_on(install_then_restart(
+            launch,
             || {
                 asks.set(asks.get() + 1);
                 if refuse_from.is_some_and(|from| asks.get() >= from) {
@@ -910,7 +923,7 @@ mod tests {
     /// Then it downloads, installs, and restarts the game into it.
     #[test]
     fn the_game_restarts_into_an_installed_update() {
-        let install = run_install(None);
+        let install = run_install(&launch_with_update(), None);
 
         assert_eq!(install.result, Ok(()));
         assert!(install.downloaded && install.installed && install.restarted);
@@ -921,7 +934,7 @@ mod tests {
     /// Then nothing is downloaded.
     #[test]
     fn a_refused_install_downloads_nothing() {
-        let install = run_install(Some(1));
+        let install = run_install(&launch_with_update(), Some(1));
 
         assert_eq!(install.result, Err(CAREER_OPEN_ERROR.to_string()));
         assert!(!install.downloaded && !install.installed && !install.restarted);
@@ -934,11 +947,13 @@ mod tests {
     ///      is not ended. The update stays offered for the next main menu.
     #[test]
     fn a_career_opened_during_the_download_stops_the_install() {
-        let install = run_install(Some(2));
+        let launch = launch_with_update();
+        let install = run_install(&launch, Some(2));
 
         assert_eq!(install.result, Err(CAREER_OPEN_ERROR.to_string()));
         assert!(install.downloaded);
         assert!(!install.installed && !install.restarted);
+        assert_eq!(launch.unanswered(), Some(found()));
     }
 
     /// Given an update installed while a career opened (macOS and Linux install, then restart)
@@ -946,10 +961,27 @@ mod tests {
     /// Then it does not: the career goes on, and the new version starts next time.
     #[test]
     fn a_career_opened_during_the_install_holds_the_restart() {
-        let install = run_install(Some(3));
+        let install = run_install(&launch_with_update(), Some(3));
 
         assert_eq!(install.result, Err(RESTART_HELD_ERROR.to_string()));
         assert!(install.installed);
         assert!(!install.restarted);
+    }
+
+    /// Given an update installed while a career opened, so the restart was held
+    /// When the player is back on the main menu in the same launch
+    /// Then the installed version is not offered again, and the feed is not read.
+    #[test]
+    fn an_update_installed_under_a_career_is_not_offered_again() {
+        let launch = launch_with_update();
+        let install = run_install(&launch, Some(3));
+        let reads = Cell::new(0);
+
+        assert_eq!(install.result, Err(RESTART_HELD_ERROR.to_string()));
+        assert_eq!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(None)
+        );
+        assert_eq!(reads.get(), 0);
     }
 }

@@ -76,6 +76,7 @@ pub async fn install_update(
     };
     let update = &update;
     let outcome = updates::install_then_restart(
+        launch.inner(),
         still_allowed,
         move |permit| async move { updater::download(update, &permit).await },
         |package: Vec<u8>| updater::install(update, &package),
