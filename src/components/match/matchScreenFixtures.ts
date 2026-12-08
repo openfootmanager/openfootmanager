@@ -2,6 +2,7 @@
 // Alpha FC (home) and Beta FC (away, id "team2"), as the match engine and the game state shape them.
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 export function makeSnapshot(): MatchSnapshot {
   return {
@@ -105,6 +106,8 @@ export function makeSnapshot(): MatchSnapshot {
     },
     substitutions: [],
     allows_extra_time: false,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     home_yellows: {},
     away_yellows: {},
     sent_off: [],
