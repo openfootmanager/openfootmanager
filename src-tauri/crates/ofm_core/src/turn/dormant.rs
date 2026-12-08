@@ -25,8 +25,17 @@ pub(super) fn play_dormant_tier(game: &mut Game, today: &str) {
         .flat_map(|&index| due_today(&game.competitions[index], today))
         .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])
         .collect();
-    let strengths = crate::catchup::club_strengths(game, clubs_playing.iter().map(String::as_str));
-    let expected = kick_off_expectations(game, &dormant_competitions, today);
+    // Every club's players, grouped once for both the scorelines and the boards' expectations.
+    let (strengths, expected) = {
+        let squads = crate::match_day_eligibility::players_by_club(&game.players);
+        let strengths = crate::catchup::club_strengths_among(
+            game,
+            clubs_playing.iter().map(String::as_str),
+            &squads,
+        );
+        let expected = kick_off_expectations(game, &dormant_competitions, today, &squads);
+        (strengths, expected)
+    };
     for &competition_index in &dormant_competitions {
         simulate_dormant_competition_day(
             &mut game.competitions[competition_index],
@@ -65,8 +74,8 @@ fn kick_off_expectations(
     game: &Game,
     competitions: &[usize],
     today: &str,
+    squads: &HashMap<&str, Vec<&domain::player::Player>>,
 ) -> HashMap<(usize, String), ExpectedPoints> {
-    let squads = crate::match_day_eligibility::players_by_club(&game.players);
     let squad = |club: &str| squads.get(club).map_or(&[][..], Vec::as_slice);
     let mut expected = HashMap::new();
     for &competition_index in competitions {
@@ -190,11 +199,7 @@ mod judged_tests {
     }
 
     fn league_points(scored: u8, conceded: u8) -> f64 {
-        match scored.cmp(&conceded) {
-            std::cmp::Ordering::Greater => 3.0,
-            std::cmp::Ordering::Equal => 1.0,
-            std::cmp::Ordering::Less => 0.0,
-        }
+        f64::from(domain::league::league_points(scored, conceded))
     }
 
     /// Given a league outside the career's active scope, between two AI clubs 30 Club OVR points
