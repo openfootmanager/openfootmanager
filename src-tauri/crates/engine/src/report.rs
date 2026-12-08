@@ -32,7 +32,7 @@ impl TeamStats {
     /// What `side` has done in `events`: the one rule for a side's figures, read by the post-match
     /// report and by the live snapshot, so the stats tab, the half-time summary and the report
     /// never count a shot or a card two ways. Possession is not an event and is set by the caller.
-    pub fn tally(events: &[MatchEvent], side: Side) -> Self {
+    pub(crate) fn tally(events: &[MatchEvent], side: Side) -> Self {
         let mut stats = Self::default();
         for event in events.iter().filter(|event| event.side == side) {
             stats.record(&event.event_type);

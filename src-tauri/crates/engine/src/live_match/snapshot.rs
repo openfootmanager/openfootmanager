@@ -205,6 +205,27 @@ mod team_stats_tests {
         assert_eq!(snapshot.home_stats.shots_on_target, 1);
     }
 
+    /// Given a match in which the home side held the ball for 60 ticks and the away side for 40,
+    /// When a snapshot is taken,
+    /// Then each side's figures carry its own ticks, not the other's: the half-time summary reads
+    ///      the possession from them.
+    #[test]
+    fn a_snapshot_carries_each_sides_own_possession_ticks() {
+        let mut state = state();
+        state.home_possession_ticks = 60;
+        state.away_possession_ticks = 40;
+
+        let snapshot = state.snapshot();
+
+        assert_eq!(
+            (
+                snapshot.home_stats.possession_ticks,
+                snapshot.away_stats.possession_ticks
+            ),
+            (60, 40)
+        );
+    }
+
     /// Given a match with a mixed log,
     /// When the snapshot's figures are compared with the report built from the same events,
     /// Then they are equal: the live figures and the post-match ones are one rule.
