@@ -98,6 +98,17 @@ describe("a swap's incoming player", () => {
 
   /**
    * Given a swap a→x with a role staged for the incoming x
+   * When x is chosen for another starter b instead
+   * Then x still comes on, so his role stays, after the swap that brings him on.
+   */
+  it("keeps the role of an incoming player whose swap is re-pointed to another starter", () => {
+    const withRole = stageRole(stageSwap(EMPTY_PLAN, "a", "x", 3), "x", "Poacher", "Standard");
+
+    expect(stageSwap(withRole, "b", "x", 3)).toEqual([swap("b", "x"), role("x", "Poacher")]);
+  });
+
+  /**
+   * Given a swap a→x with a role staged for the incoming x
    * When the swap is taken back
    * Then x's role is taken back with it, and a role for somebody else stays.
    */
