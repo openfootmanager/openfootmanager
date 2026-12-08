@@ -148,6 +148,41 @@ describe("useContractRenewalFlow: the wage in the chosen currency", () => {
   });
 
   /**
+   * Given a manager who chose pounds and a club that counters at €12,004 a week
+   * When the counter fills the field and it is submitted untouched
+   * Then the field reads £10,323 and the offer sent back is the club's own €12,004, not the
+   *      €12,003 a round trip of the display figure would send.
+   */
+  it("keeps a counter-offer suggestion in pounds and sends it back exactly", async () => {
+    speak("GBP");
+    invoke.mockResolvedValueOnce(
+      response({
+        outcome: "counter_offer",
+        suggested_wage: 12_004,
+        session_status: "open",
+        is_terminal: false,
+      }),
+    );
+    const { result } = setup({ player: aPlayer({ wage: 12_000 }) });
+    open(result);
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+    expect(result.current.renewalWage).toBe("10323");
+
+    invoke.mockResolvedValue(response());
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenLastCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 12_004 }),
+    );
+  });
+
+  /**
    * Given a manager who chose pounds and types £15,000 a week
    * When the offer is submitted
    * Then the backend is asked for the euros that buys (€17,442), not fifteen thousand euros.

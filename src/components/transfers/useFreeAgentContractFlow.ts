@@ -8,11 +8,11 @@ import {
 } from "../playerProfile/PlayerProfile.renewal";
 import type { GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import {
-  getFreeAgentOpeningOffer,
   offerFreeAgentContract,
   previewFreeAgentContractImpact,
   type FreeAgentContractProjection,
   type FreeAgentContractResponseData,
+  type FreeAgentOpeningOffer,
 } from "../../services/freeAgentService";
 import { resolveBackendError } from "../../utils/backendI18n";
 import {
@@ -22,6 +22,7 @@ import {
   type PrefilledMoney,
   prefillMoney,
 } from "../../lib/valueFormatting";
+import { useFreeAgentOpeningOffer } from "./useFreeAgentOpeningOffer";
 
 interface UseFreeAgentContractFlowArgs {
   gameState: GameStateData;
@@ -126,38 +127,18 @@ export function useFreeAgentContractFlow({
     };
   }, [freeAgentTarget, offeredBaseWage]);
 
-  useEffect(() => {
-    if (freeAgentTargetId === null) {
-      return;
-    }
-
-    let cancelled = false;
-
-    const loadOpeningOffer = async (): Promise<void> => {
-      try {
-        const offer = await getFreeAgentOpeningOffer(freeAgentTargetId);
-
-        if (!cancelled) {
-          // Only a field still empty takes the offer: the manager may have typed while it loaded.
-          const prefill = prefillMoney(offer.weekly_wage, formatWholeMoneyInput);
-          setContractWage((typed) => typed || prefill.text);
-          setContractWagePrefill(prefill);
-          setContractLength((typed) => typed || String(offer.contract_years));
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setContractStatus("error");
-          setContractError(resolveBackendError(error));
-        }
-      }
-    };
-
-    void loadOpeningOffer();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [freeAgentTargetId]);
+  const applyOpeningOffer = (offer: FreeAgentOpeningOffer): void => {
+    // Only a field still empty takes the offer: the manager may have typed while it loaded.
+    const prefill = prefillMoney(offer.weekly_wage, formatWholeMoneyInput);
+    setContractWage((typed) => typed || prefill.text);
+    setContractWagePrefill(prefill);
+    setContractLength((typed) => typed || String(offer.contract_years));
+  };
+  const rejectOpeningOffer = (error: unknown): void => {
+    setContractStatus("error");
+    setContractError(resolveBackendError(error));
+  };
+  useFreeAgentOpeningOffer(freeAgentTargetId, applyOpeningOffer, rejectOpeningOffer);
 
   const openFreeAgentContract = (player: GamePlayerData): void => {
     setFreeAgentTargetId(player.id);

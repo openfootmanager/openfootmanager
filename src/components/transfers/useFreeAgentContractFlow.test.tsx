@@ -327,6 +327,51 @@ describe("useFreeAgentContractFlow", () => {
     });
   });
 
+  /**
+   * Given a manager who chose pounds and a club that counters at €12,004 a week
+   * When the counter fills the field and it is submitted untouched
+   * Then the field reads £10,323 and the offer sent back is the club's own €12,004, not the
+   *      €12,003 a round trip of the display figure would send.
+   */
+  it("keeps a counter-offer suggestion in pounds and sends it back exactly", async () => {
+    speak("GBP");
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedOfferFreeAgentContract.mockResolvedValueOnce({
+      outcome: "counter_offer",
+      game: gameState,
+      suggested_wage: 12_004,
+      suggested_years: 3,
+      session_status: "open",
+      is_terminal: false,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("2580");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("10323");
+    });
+
+    mockedOfferFreeAgentContract.mockResolvedValue({
+      outcome: "accepted",
+      game: gameState,
+      suggested_wage: null,
+      suggested_years: null,
+      session_status: "agreed",
+      is_terminal: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).toHaveBeenLastCalledWith(target.id, 12_004, 3);
+    });
+  });
+
   it("does not submit when the computed wage is invalid", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
