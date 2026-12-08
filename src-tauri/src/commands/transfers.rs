@@ -844,6 +844,8 @@ mod tests {
         player.team_id = Some("team-2".to_string());
         player.stage_contract_end(Some("2028-06-30".to_string()));
         player.market_value = 1_000_000;
+        // Rated 50: the buyer's standard wage for him is about 10,000, not the 1,000 he earns.
+        player.ovr = 50;
         player.stage_wage(1_000);
         player.morale = 35;
         player.stats.appearances = 1;

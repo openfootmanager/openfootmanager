@@ -281,6 +281,7 @@ mod tests {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         }

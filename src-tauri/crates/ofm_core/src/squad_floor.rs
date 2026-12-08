@@ -290,6 +290,19 @@ pub(crate) fn keep_squads_at_the_floor(game: &mut Game) {
     }
 }
 
+/// Warns the player's club of a shortage the season rollover left it with, on the day: aging
+/// retires players after that day's check has run, and otherwise the first load of a save from
+/// that day would be the first to notice, changing the game it loaded (#1555). Called once the
+/// competitions are in the new season, which keys the warning. AI clubs are planned back to the
+/// floor by the rollover itself.
+pub(crate) fn warn_users_club_after_the_rollover(game: &mut Game) {
+    let Some(team_id) = game.manager.team_id.clone() else {
+        return;
+    };
+    let shortfall = squad_shortfall(game, &team_id);
+    warn_user_club_is_short(game, &team_id, &shortfall);
+}
+
 /// Bring a loaded or freshly built world up to the floor.
 ///
 /// A save written before the floor was enforced, or a package whose author

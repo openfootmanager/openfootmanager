@@ -23,8 +23,12 @@ export interface AppSettings {
   skip_shootout_picker: boolean;
   /** How every list opens: one choice for the whole game, not one per page. */
   list_view: ListView;
-  /** Whether the game may connect to the internet (bug-report upload; updates later). Off by default. */
+  /** Whether the game may connect to the internet (bug-report upload, update checks). Off by default. */
   online_features: boolean;
+  /** Whether the main menu looks for an update, while online features are on. Off by default. */
+  auto_update_check: boolean;
+  /** Whether an update found that way installs without asking first. Off by default. */
+  auto_update_install: boolean;
 }
 
 export type ListView = "table" | "cards";
@@ -59,6 +63,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   skip_shootout_picker: false,
   list_view: "table",
   online_features: false,
+  auto_update_check: false,
+  auto_update_install: false,
 };
 
 const DEFAULT_CURRENCY: CurrencyDefinition = {

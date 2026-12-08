@@ -103,6 +103,7 @@
       "recommended": "Önerilen"
     },
     "installPackage": "Paket Yükle (.ofm)",
+    "installingPackage": "Paket yükleniyor…",
     "noInstalledPackages": "Yüklü paket yok",
     "removePackage": "Kaldır",
     "packageStackErrors": "Paket kombinasyonu hataları",
@@ -2041,6 +2042,9 @@
     "recentMatches": "Son Maçlar",
     "teamStyle": "Takım Stili"
   },
+  "simLab": {
+    "simulatingGames": "Maç simülasyonu: {{games}}"
+  },
   "settings": {
     "title": "Ayarlar",
     "display": "Görüntü",
@@ -2153,7 +2157,11 @@
     "reportOutcomeUnknown": "Sonuç bilinmiyor: ulaşmış olabilir. Tekrar göndermek iki kez ulaştırabilir.",
     "reportIncludedSave": "Kayıt dosyası ekli",
     "onlineFeatures": "Çevrimiçi özellikler",
-    "onlineFeaturesDesc": "Hata raporlarını Openfoot Manager hub'ına göndermek için oyunun internete bağlanmasına izin ver. Bu kapalıyken oyun hiçbir bağlantı kurmaz. Açtığın bağlantılar yine tarayıcında açılır."
+    "onlineFeaturesDesc": "Hata raporlarını Openfoot Manager hub'ına göndermek için oyunun internete bağlanmasına izin ver. Bu kapalıyken oyun hiçbir bağlantı kurmaz. Açtığın bağlantılar yine tarayıcında açılır.",
+    "autoUpdateCheck": "Güncellemeleri denetle",
+    "autoUpdateCheckDesc": "Her açılışta bir kez, ana menü açıldığında oyunun daha yeni bir sürümünü ara. Çevrimiçi özellikler gerekir.",
+    "autoUpdateInstall": "Güncellemeleri otomatik yükle",
+    "autoUpdateInstallDesc": "Bulunan güncellemeyi önce sormadan hemen yükle. Ardından oyun yeniden başlar. Çevrimiçi özellikler ve güncelleme denetimi gerekir. deb ya da rpm kurulumunda bunun yerine indirme sayfası gösterilir."
   },
   "preMatch": {
     "formationFit": "Diziliş Uyumu",
@@ -3307,6 +3315,14 @@
       "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular.",
       "online": {
         "off": "Çevrimiçi özellikler kapalı. Bunu kullanmak için Ayarlar'dan aç."
+      },
+      "update": {
+        "careerOpen": "Güncellemeler yalnızca ana menüden yüklenir. Önce kariyerinden çık.",
+        "notSelfUpdating": "Oyunun bu kopyası kendini güncelleyemez. Bunun yerine yeni sürümü indir.",
+        "checkFailed": "Güncellemeler denetlenemedi. Daha sonra yeniden dene.",
+        "noOffer": "Bu güncelleme artık sunulmuyor. Yeniden denetlemek için oyunu yeniden başlat.",
+        "installFailed": "Güncelleme indirilemedi ya da yüklenemedi. Daha sonra yeniden dene.",
+        "restartHeld": "Güncelleme yüklendi, ancak oyun yeniden başlamadan önce bir kariyer açıldı. Yeni sürüm, oyunu bir sonraki açışında başlayacak."
       }
     },
     "sender": {
@@ -4800,5 +4816,20 @@
   },
   "clubRating": {
     "label": "Kulüp OVR"
+  },
+  "updatePrompt": {
+    "title": "Güncelleme mevcut",
+    "available": "{{version}} sürümü mevcut. Yüklü sürümün: {{current}}.",
+    "notesHeading": "Yenilikler",
+    "noNotes": "Bu güncellemenin sürüm notu yok.",
+    "install": "Yükle ve yeniden başlat",
+    "later": "Sonra",
+    "installingTitle": "Güncelleme yükleniyor",
+    "installing": "Güncelleme indiriliyor ve yükleniyor. Bitince oyun yeniden başlayacak.",
+    "failedTitle": "Güncelleme başarısız",
+    "packageInstall": "Bu kopya bir deb ya da rpm paketinden kuruldu, bu yüzden kendini güncelleyemez. Yeni sürümü indirme sayfasından indir.",
+    "openDownloadPage": "İndirme sayfasını aç",
+    "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}",
+    "installedTitle": "Güncelleme yüklendi"
   }
 }

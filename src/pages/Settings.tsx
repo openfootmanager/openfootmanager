@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useSettingsStore, type AppSettings } from "../store/settingsStore";
 import { useTheme } from "../context/ThemeContext";
-import { SegmentedControl, Switch, ThemeToggle, Select } from "../components/ui";
+import { SegmentedControl, Spinner, Switch, ThemeToggle, Select } from "../components/ui";
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
 import { Section, SettingRow } from "./Settings.components";
@@ -131,7 +131,7 @@ export default function Settings() {
   if (!loaded) {
     return (
       <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex items-center justify-center transition-colors">
-        <div className="w-8 h-8 border-4 border-primary-500 border-t-transparent rounded-full motion-safe:animate-spin" />
+        <Spinner className="w-8 h-8 border-4 border-primary-500" />
       </div>
     );
   }
@@ -457,6 +457,39 @@ export default function Settings() {
                 labelledBy={labelId}
                 checked={settings.online_features}
                 onChange={(online_features) => handleUpdate({ online_features })}
+              />
+            )}
+          </SettingRow>
+          <SettingRow
+            label={t("settings.autoUpdateCheck")}
+            description={t("settings.autoUpdateCheckDesc")}
+          >
+            {(labelId, descriptionId) => (
+              <Switch
+                labelledBy={labelId}
+                describedBy={descriptionId}
+                // Shown off while it cannot act; the saved choice returns with online features.
+                checked={settings.online_features && settings.auto_update_check}
+                disabled={!settings.online_features}
+                onChange={(auto_update_check) => handleUpdate({ auto_update_check })}
+              />
+            )}
+          </SettingRow>
+          <SettingRow
+            label={t("settings.autoUpdateInstall")}
+            description={t("settings.autoUpdateInstallDesc")}
+          >
+            {(labelId, descriptionId) => (
+              <Switch
+                labelledBy={labelId}
+                describedBy={descriptionId}
+                checked={
+                  settings.online_features &&
+                  settings.auto_update_check &&
+                  settings.auto_update_install
+                }
+                disabled={!settings.online_features || !settings.auto_update_check}
+                onChange={(auto_update_install) => handleUpdate({ auto_update_install })}
               />
             )}
           </SettingRow>

@@ -78,6 +78,11 @@ pub struct ManagerCareerEntry {
     pub draws: u32,
     pub losses: u32,
     pub best_league_position: Option<u32>,
+    /// The board stint this spell is (`BoardState::stints`). None for a spell kept from before
+    /// stints were; the board adopts the manager's open one on load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub stint_id: Option<u64>,
 }
 
 impl ManagerCareerEntry {
@@ -92,6 +97,7 @@ impl ManagerCareerEntry {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         }
     }
 }

@@ -1865,10 +1865,11 @@ fn a_loan_to_buy_creates_a_new_contract_with_the_buyers_terms() {
         Some("2029-06-30"),
         "30 June in the third year after purchase"
     );
-    assert!(
-        record.weekly_wage > 520_000,
-        "the buyer's standard wage, not the parent's 520,000 carried across: {}",
-        record.weekly_wage
+    // Rated 62 at 26, a club of reputation 500: worth 2,306,400, a wage of 11,532, +5% under 28 and
+    // +18% for a worth of 2,000,000 or more, rounded up to the thousand.
+    assert_eq!(
+        record.weekly_wage, 15_000,
+        "the buyer's standard wage for him, not the parent's 520,000 carried across"
     );
     assert_eq!(player.contract_end(), Some("2029-06-30"));
 }
@@ -1880,7 +1881,9 @@ fn a_loan_to_buy_is_judged_at_the_whole_wage_not_the_loan_share() {
     player.ovr = 62;
     player.potential = 74;
     player.stats.appearances = 0;
-    player.stage_wage(520_000);
+    // 10,000 at his club: on loan he costs the borrower 40% of it, 4,000. The wage the borrower
+    // would pay to buy him is his own ask (about 15,000), the more of the two.
+    player.stage_wage(10_000);
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
     attach_transfer_log_league(&mut game);
     give_depth(&mut game, "team-1");
@@ -1892,12 +1895,12 @@ fn a_loan_to_buy_is_judged_at_the_whole_wage_not_the_loan_share() {
         Some(1_250_000),
     )
     .expect("the loan fits the budget it was agreed under");
-    // On loan he costs the borrower 40% of his wage (about 208,000 a week). A budget of
-    // 300,000 lets the board pay a share of the wage he would be bought on (40% of about
-    // 570,000) but not the whole of it, so only a verdict that counts the whole wage
+    // On loan he costs the borrower 40% of his wage, 4,000 a week. A soft cap 5,000 above the bill
+    // lets the board pay the loan share of the wage he would be bought on but not the whole of it
+    // (about 15,000, 11,000 more than the share), so only a verdict that counts the whole wage
     // refuses.
-    assert!(calc_wages(&game, "team-1") < 300_000);
-    game.teams[0].wage_budget = 300_000;
+    let bill = calc_wages(&game, "team-1");
+    game.teams[0].wage_budget = (bill + 5_000) * 100 / 110;
 
     let refused = exercise_loan_buy_option(&mut game, "player-buy-over-policy")
         .expect_err("the whole wage is over the board's policy");

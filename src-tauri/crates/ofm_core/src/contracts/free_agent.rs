@@ -70,7 +70,7 @@ pub fn offer_free_agent_contract(
     let expected_wage = expected_wage(&game.players[player_index], &team, current_date);
     let expected_years = expected_contract_years(&game.players[player_index], current_date);
     let reference_wage = reference_player_wage(&game.players[player_index]);
-    let minimum_wage = minimum_acceptable_wage(reference_wage);
+    let minimum_wage = minimum_acceptable_wage(reference_wage).min(expected_wage);
 
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {
         return Ok(renewal_outcome(
@@ -92,7 +92,7 @@ pub fn offer_free_agent_contract(
         ));
     }
 
-    if is_insulting_wage_offer(reference_wage, expected_wage, offer.weekly_wage) {
+    if is_insulting_wage_offer(expected_wage, offer.weekly_wage) {
         let blocked_until = renewal_blocked_until(current_date);
         let player = &mut game.players[player_index];
         let state = player

@@ -4,7 +4,7 @@
 //! fixture id, so the journal itself records which fixtures have been paid. A fixture is paid once
 //! whatever day payday runs, across a rollover, and again only if its first post never landed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{Duration, NaiveDate};
 use domain::finance::CashKind;
@@ -58,20 +58,47 @@ pub fn gate_takings(capacity: u32, attendance_percent: i64, ticket_price: i64) -
 /// not played yet, and every completed one the coming payday has still to pay. A day's payday runs
 /// when the turn leaves that day, so Saturday's gate is still owed on Sunday and all of Monday.
 pub fn expected_gate_next_week(game: &Game, team_id: &str, host_capacity: u32) -> i64 {
+    gated_fixtures_next_week(game)
+        .into_iter()
+        .filter(|fixture| fixture.home_team_id == team_id)
+        .filter_map(|fixture| expected_gate(game, host_capacity, fixture))
+        .sum()
+}
+
+/// [`expected_gate_next_week`] for every club at once, each at its own stadium's capacity, in one
+/// pass over the fixtures. A club with no gate due is absent.
+pub(super) fn expected_gates_next_week_by_club(game: &Game) -> HashMap<String, i64> {
+    let capacities: HashMap<&str, u32> = game
+        .teams
+        .iter()
+        .map(|team| (team.id.as_str(), team.stadium_capacity))
+        .collect();
+    let mut gates: HashMap<String, i64> = HashMap::new();
+    for fixture in gated_fixtures_next_week(game) {
+        let Some(&capacity) = capacities.get(fixture.home_team_id.as_str()) else {
+            continue;
+        };
+        if let Some(takings) = expected_gate(game, capacity, fixture) {
+            *gates.entry(fixture.home_team_id.clone()).or_insert(0) += takings;
+        }
+    }
+    gates
+}
+
+/// Every fixture whose gate is due over the next seven days, counting today, whoever hosts it.
+fn gated_fixtures_next_week(game: &Game) -> Vec<&Fixture> {
     let today = game.clock.current_date.date_naive();
     let week_end = today + Duration::days(7);
-    let to_play = home_fixtures(game, team_id)
+    let to_play = game
+        .competitions_in_play()
+        .iter()
+        .flat_map(|competition| competition.fixtures.iter())
         .filter(|fixture| fixture.status != FixtureStatus::Completed)
         .filter(|fixture| {
             fixture_date(fixture).is_some_and(|date| date >= today && date < week_end)
         });
-    let owed = due_fixtures(game, settlement_window_start(game, today), today)
-        .into_iter()
-        .filter(|fixture| fixture.home_team_id == team_id);
-    to_play
-        .chain(owed)
-        .filter_map(|fixture| expected_gate(game, host_capacity, fixture))
-        .sum()
+    let owed = due_fixtures(game, settlement_window_start(game, today), today);
+    to_play.chain(owed).collect()
 }
 
 /// Pay every club for each home fixture it has completed and not yet been paid for.
@@ -187,13 +214,6 @@ fn paid_fixture_ids(game: &Game) -> HashSet<&str> {
         .filter(|post| post.kind == CashKind::Matchday)
         .filter_map(|post| post.id.strip_prefix(GATE_POST_PREFIX))
         .collect()
-}
-
-fn home_fixtures<'a>(game: &'a Game, team_id: &'a str) -> impl Iterator<Item = &'a Fixture> {
-    game.competitions_in_play()
-        .iter()
-        .flat_map(|competition| competition.fixtures.iter())
-        .filter(move |fixture| fixture.home_team_id == team_id)
 }
 
 fn fixture_date(fixture: &Fixture) -> Option<NaiveDate> {
@@ -610,6 +630,41 @@ mod tests {
         let forecast = snapshot.weekly_recurring_income - snapshot.weekly_sponsor_income;
 
         assert_eq!(forecast, gate_for(&game, "today"));
+    }
+
+    /// Given clubs of different stadium sizes, each with a mix of gates due next week (one to play,
+    ///       one played and unpaid) and gates that are not (a later fixture, an away one)
+    /// When every club's gates are read at once
+    /// Then each club's total is what its own forecast says, at its own capacity, and a club with
+    ///      nothing due is absent
+    #[test]
+    fn every_clubs_gates_read_at_once_match_each_clubs_own_forecast() {
+        let mut game = monday();
+        game.teams[1].stadium_capacity = 12_000;
+        game.competitions = vec![competition(
+            "league",
+            vec![
+                scheduled("user-today", "2025-06-16", "user", "rival"),
+                played("rival-saturday", "2025-06-14", "rival", "hosts"),
+                scheduled("rival-wednesday", "2025-06-18", "rival", "user"),
+                scheduled("hosts-later", "2025-07-16", "hosts", "guests"),
+            ],
+        )];
+        game.sync_legacy_league();
+
+        let gates = expected_gates_next_week_by_club(&game);
+
+        for team in &game.teams {
+            assert_eq!(
+                gates.get(&team.id).copied().unwrap_or(0),
+                expected_gate_next_week(&game, &team.id, team.stadium_capacity),
+                "{}",
+                team.id
+            );
+        }
+        let mut due: Vec<&str> = gates.keys().map(String::as_str).collect();
+        due.sort_unstable();
+        assert_eq!(due, ["rival", "user"]);
     }
 
     /// Given a home fixture completed today and not yet paid,
