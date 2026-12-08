@@ -12,7 +12,8 @@ use std::path::Path;
 use crate::application::channel_switch::{SwitchOutcome, SWITCH_FAILED_ERROR};
 
 /// Save `installer` in `folder` as `<target_name> setup-*.exe` and start it with `start`. The file
-/// is kept: the installer is still running from it when this returns.
+/// is kept once started (the installer is still running from it when this returns), and deleted
+/// if it did not start.
 pub(crate) fn start_installer(
     installer: &[u8],
     folder: &Path,
@@ -24,7 +25,7 @@ pub(crate) fn start_installer(
         SWITCH_FAILED_ERROR.to_string()
     };
     let mut file = tempfile::Builder::new()
-        .prefix(&format!("{target_name} setup"))
+        .prefix(&format!("{target_name} setup-"))
         .suffix(".exe")
         .tempfile_in(folder)
         .map_err(failed)?;
@@ -33,7 +34,13 @@ pub(crate) fn start_installer(
     let (written, path) = file.keep().map_err(|error| failed(error.error))?;
     // Closed first: Windows will not start a file that still has a write handle open.
     drop(written);
-    start(&path).map_err(failed)?;
+    if let Err(error) = start(&path) {
+        // Nothing runs from it, so it is not left behind in the temp folder.
+        if let Err(removal) = std::fs::remove_file(&path) {
+            log::warn!("[updater] could not delete {}: {removal}", path.display());
+        }
+        return Err(failed(error));
+    }
     Ok(SwitchOutcome::InstallerStarted)
 }
 
