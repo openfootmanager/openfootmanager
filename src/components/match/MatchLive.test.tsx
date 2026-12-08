@@ -658,6 +658,23 @@ describe("MatchLive", () => {
   });
 
   /**
+   * Given a match the user is playing in
+   * When the substitutions control is pressed
+   * Then the new substitutions dialog opens and asks the backend for the players' live condition.
+   */
+  it("opens the substitutions dialog and reads the players' live status", async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "get_live_player_status" ? { players: {} } : [],
+    );
+    renderLive();
+
+    fireEvent.click(screen.getByRole("button", { name: /match\.subs/ }));
+
+    expect(screen.getByRole("dialog", { name: "match.substitutions" })).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("get_live_player_status");
+  });
+
+  /**
    * Given the one-step pause at the end of extra time, where the engine refuses substitutions
    * When the match screen is shown
    * Then the substitutions control is disabled, instead of opening a panel whose every change
