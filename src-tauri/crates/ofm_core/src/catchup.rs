@@ -137,6 +137,7 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 /// every fixture the caller settles). `expected_points` is what each side was expected to take at
 /// kick-off, kept on the result; how each board it is judged for moves is returned, for the
 /// caller to apply (`None` when the fixture was not there to settle).
+#[must_use = "apply the BoardSteps to the game once it is held, or no board answers the result"]
 pub(crate) fn resolve_fixture_with_strengths(
     competition: &mut League,
     fixture_index: usize,
@@ -383,19 +384,9 @@ fn stranded_expectations(
         return HashMap::new();
     }
     let squads = crate::match_day_eligibility::players_by_club(&game.players);
-    let squad = |club: &str| squads.get(club).map_or(&[][..], Vec::as_slice);
-    stranded
-        .into_iter()
-        .filter_map(|(competition, fixture)| {
-            let points = crate::board_judgement::expected_for_fixture_settled_by(
-                game,
-                fixture,
-                (squad(&fixture.home_team_id), squad(&fixture.away_team_id)),
-                domain::board::Settlement::Scoreline,
-            )?;
-            Some(((competition.id.clone(), fixture.id.clone()), points))
-        })
-        .collect()
+    crate::board_judgement::kick_off_expectations(game, stranded, &squads, |_| {
+        domain::board::Settlement::Scoreline
+    })
 }
 
 /// One repair pass. Returns how many fixtures it resolved; zero means nothing moved.
@@ -1642,8 +1633,8 @@ mod judged_repair_tests {
     use domain::manager::Manager;
 
     /// Two AI clubs, "a" rated 80 and "b" rated 50, in a league whose first fixture was left
-    /// unplayed in the past: today is the day after it. Each manager is in post with his board at
-    /// 50, on a stint begun on the date `stint_start` gives for his club.
+    /// unplayed in the past: today is the day after it. Each manager is in post with their board
+    /// at 50, on a stint begun on the date `stint_start` gives for their club.
     fn a_league_with_a_stranded_fixture(stint_start: impl Fn(&str) -> String) -> (Game, Fixture) {
         let teams = ["user", "a", "b"].into_iter().map(club_in_442).collect();
         let players = [("a", 80), ("b", 50)]
@@ -1773,9 +1764,9 @@ mod judged_repair_tests {
     }
 
     /// Given the same stranded fixture, but the home club's manager took charge after its date
-    ///       (and before today)
+    ///       (today, the day after it)
     /// When a load repairs it
-    /// Then it is not judged for him: the home side names no stint and his board stays at 50,
+    /// Then it is not judged for them: the home side names no stint and their board stays at 50,
     ///      while the away side's manager, in charge since before it, is judged for it
     #[test]
     fn a_repaired_fixture_from_before_a_stint_began_is_not_judged_for_it() {

@@ -17,6 +17,7 @@ use domain::league::{FixtureStatus, League, MatchResult};
 /// A completed fixture is terminal: `None`, and nothing written, for a fixture already settled,
 /// and for an index with no fixture. So a second call cannot count a result twice or move a board
 /// twice.
+#[must_use = "apply the BoardSteps to the game once it is held, or no board answers the result"]
 pub(crate) fn settle_fixture(
     competition: &mut League,
     fixture_index: usize,

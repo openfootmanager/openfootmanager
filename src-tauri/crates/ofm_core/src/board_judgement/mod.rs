@@ -8,4 +8,4 @@ mod drift;
 mod matches;
 
 pub(crate) use drift::drift_toward_neutral;
-pub(crate) use matches::{BoardSteps, expected_for_fixture, expected_for_fixture_settled_by};
+pub(crate) use matches::{BoardSteps, expected_for_fixture, kick_off_expectations};

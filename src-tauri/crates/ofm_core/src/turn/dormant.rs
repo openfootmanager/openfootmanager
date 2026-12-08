@@ -27,17 +27,26 @@ pub(super) fn play_dormant_tier(game: &mut Game, today: &str) {
         .collect();
     // Every club's players, grouped once for both the scorelines and the boards' expectations.
     let (strengths, expected) = {
+        let game: &Game = game;
         let squads = crate::match_day_eligibility::players_by_club(&game.players);
         let strengths = crate::catchup::club_strengths_among(
             game,
             clubs_playing.iter().map(String::as_str),
             &squads,
         );
-        let expected = kick_off_expectations(game, &dormant_competitions, today, &squads);
+        let due = dormant_competitions.iter().flat_map(|&index| {
+            let league = &game.competitions[index];
+            due_today(league, today).map(move |fixture| (league, fixture))
+        });
+        let expected =
+            crate::board_judgement::kick_off_expectations(game, due, &squads, |league| {
+                crate::board_expectations::settlement_of(game, league)
+            });
         (strengths, expected)
     };
     let mut board_steps = crate::board_judgement::BoardSteps::default();
     for &competition_index in &dormant_competitions {
+        let competition_id = game.competitions[competition_index].id.clone();
         board_steps.extend(simulate_dormant_competition_day(
             &mut game.competitions[competition_index],
             game.seed,
@@ -45,7 +54,7 @@ pub(super) fn play_dormant_tier(game: &mut Game, today: &str) {
             today,
             |fixture_id| {
                 expected
-                    .get(&(competition_index, fixture_id.to_string()))
+                    .get(&(competition_id.clone(), fixture_id.to_string()))
                     .cloned()
             },
         ));
@@ -63,31 +72,6 @@ fn due_today<'a>(
         .filter(move |fixture| fixture.date == today && fixture.status == FixtureStatus::Scheduled)
 }
 
-/// What each side of every league fixture due today in `competitions` is expected to take, keyed
-/// by the competition's index and the fixture's id. A fixture that does not count for the table,
-/// or a side that cannot field eleven, has none.
-fn kick_off_expectations(
-    game: &Game,
-    competitions: &[usize],
-    today: &str,
-    squads: &HashMap<&str, Vec<&domain::player::Player>>,
-) -> HashMap<(usize, String), ExpectedPoints> {
-    let squad = |club: &str| squads.get(club).map_or(&[][..], Vec::as_slice);
-    let mut expected = HashMap::new();
-    for &competition_index in competitions {
-        let league = &game.competitions[competition_index];
-        for fixture in due_today(league, today) {
-            let sides = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
-            if let Some(points) =
-                crate::board_judgement::expected_for_fixture(game, league, fixture, sides)
-            {
-                expected.insert((competition_index, fixture.id.clone()), points);
-            }
-        }
-    }
-    expected
-}
-
 /// Resolve every fixture due `today` in the dormant `competition` with a scoreline-only model:
 /// update the fixture result and league standings, and advance any group/knockout progression —
 /// but skip the expensive per-player post-match work that the full engine path does.
@@ -96,6 +80,7 @@ fn kick_off_expectations(
 /// `expected_at_kick_off` gives what each side of a fixture, by its id, was expected to take at
 /// kick-off; the result keeps it. Returns how the boards the day's results are judged for move,
 /// in the order the fixtures were settled, for the caller to apply.
+#[must_use = "apply the BoardSteps to the game once it is held, or no board answers the results"]
 pub(super) fn simulate_dormant_competition_day(
     competition: &mut League,
     seed: u64,
@@ -333,7 +318,7 @@ mod tests {
     fn play_day(game: &mut Game, today: &str) {
         let strengths =
             crate::catchup::club_strengths(game, game.teams.iter().map(|team| team.id.as_str()));
-        simulate_dormant_competition_day(
+        let _ = simulate_dormant_competition_day(
             &mut game.competitions[0],
             game.seed,
             &strengths,

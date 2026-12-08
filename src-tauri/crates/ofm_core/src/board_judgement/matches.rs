@@ -9,13 +9,13 @@
 //! from before this rule.
 
 use crate::board_expectations::{match_expected_points, settlement_of};
-use crate::board_state::open_stint_id;
 use crate::club_rating::{Availability, club_ovr_among};
 use crate::game::Game;
 use domain::board::Settlement;
 use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
 use domain::manager::Manager;
 use domain::player::Player;
+use std::collections::HashMap;
 
 /// Satisfaction per league point taken above or below expectation: the reputation-era
 /// calibration's value (design §2), refitted with the rest of the board in the final calibration.
@@ -37,7 +37,7 @@ pub(crate) fn expected_for_fixture(
 /// [`expected_for_fixture`] under the match model of `settlement`, for a fixture settled some other
 /// way than its league's scope settles it: a fixture stranded in the past is settled by scoreline
 /// even in a league the match engine plays.
-pub(crate) fn expected_for_fixture_settled_by(
+fn expected_for_fixture_settled_by(
     game: &Game,
     fixture: &Fixture,
     (home_squad, away_squad): (&[&Player], &[&Player]),
@@ -58,9 +58,32 @@ pub(crate) fn expected_for_fixture_settled_by(
     })
 }
 
+/// What each side of every league fixture in `fixtures` is expected to take at kick-off, keyed by
+/// the fixture's competition id and its own id. Frozen from the clubs as they can line up today
+/// (`squads`: every club's players, grouped once), under the model `settlement_for` says settles
+/// the fixture's competition. A fixture that does not count for the table, or a side that cannot
+/// field eleven, has none.
+pub(crate) fn kick_off_expectations<'a>(
+    game: &Game,
+    fixtures: impl IntoIterator<Item = (&'a League, &'a Fixture)>,
+    squads: &HashMap<&str, Vec<&Player>>,
+    settlement_for: impl Fn(&League) -> Settlement,
+) -> HashMap<(String, String), ExpectedPoints> {
+    let squad = |club: &str| squads.get(club).map_or(&[][..], Vec::as_slice);
+    fixtures
+        .into_iter()
+        .filter_map(|(league, fixture)| {
+            let sides = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
+            let points =
+                expected_for_fixture_settled_by(game, fixture, sides, settlement_for(league))?;
+            Some(((league.id.clone(), fixture.id.clone()), points))
+        })
+        .collect()
+}
+
 /// The open board stint of the manager in post at `club_id`, if it had begun by `date`, the
 /// fixture's (`YYYY-MM-DD`, as a stint's dates are). A fixture from before the manager took charge,
-/// left unplayed in the past and settled late, is not his to answer for.
+/// left unplayed in the past and settled late, is not theirs to answer for.
 fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
     let manager_id = game
         .teams
@@ -68,11 +91,16 @@ fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
         .find(|team| team.id == club_id)?
         .manager_id
         .as_deref()?;
-    let stint_id = open_stint_id(&game.board, manager_id, club_id)?;
+    // A manager has at most one open stint at a club (`board_state::open_stint` reuses it).
     game.board
         .stints
         .iter()
-        .find(|stint| stint.id == stint_id && stint.started_on.as_str() <= date)
+        .find(|stint| {
+            stint.ended_on.is_none()
+                && stint.manager_id == manager_id
+                && stint.club_id == club_id
+                && stint.started_on.as_str() <= date
+        })
         .map(|stint| stint.id)
 }
 
@@ -81,6 +109,7 @@ fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
 /// (`settlement::settle_fixture`) when it writes the result, and applied by its caller, which
 /// holds the game; the writer may be working on a competition taken out of it.
 #[derive(Debug, Default)]
+#[must_use = "apply the steps to the game once it is held, or no board answers the result"]
 pub(crate) struct BoardSteps(Vec<(u64, i32)>);
 
 impl BoardSteps {
@@ -398,7 +427,7 @@ mod tests {
     ///       past and settled late, after a new manager took over)
     /// When its expectation is frozen
     /// Then the user's side names no stint, so the result is judged for nobody there; the rival,
-    ///      in charge since before it, keeps his
+    ///      in charge since before it, keeps theirs
     #[test]
     fn a_fixture_from_before_a_stint_began_is_not_judged_for_it() {
         let mut game = two_club_game([Some(65), Some(65)]);
@@ -410,6 +439,25 @@ mod tests {
         let expected = expected_at(&game, index).unwrap();
 
         assert_eq!((expected.home_stint, expected.away_stint), (None, Some(2)));
+    }
+
+    /// Given a league fixture on the very day the user's stint began (an appointment dates the
+    ///       stint today, and that day's fixtures follow)
+    /// When its expectation is frozen
+    /// Then the user's side names their stint: a manager appointed on match day answers for it
+    #[test]
+    fn a_manager_appointed_on_match_day_answers_for_that_match() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        let index = first_fixture_with_home(&game, "a");
+        let fixture_date = game.league.as_ref().unwrap().fixtures[index].date.clone();
+        game.board.stints[0].started_on = fixture_date;
+
+        let expected = expected_at(&game, index).unwrap();
+
+        assert_eq!(
+            (expected.home_stint, expected.away_stint),
+            (Some(1), Some(2))
+        );
     }
 
     /// Given a club one player short of a side
