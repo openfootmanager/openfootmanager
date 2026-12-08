@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { PlayerRole } from "../../../store/types";
 import {
   EMPTY_PLAN,
   hasUnconfirmed,
@@ -11,7 +12,7 @@ import {
 } from "./stagedChanges";
 
 const swap = (offId: string, onId: string) => ({ kind: "swap", offId, onId }) as const;
-const role = (playerId: string, newRole: string) =>
+const role = (playerId: string, newRole: PlayerRole) =>
   ({ kind: "role", playerId, role: newRole }) as const;
 
 describe("staging a swap", () => {
@@ -61,7 +62,7 @@ describe("staging a swap", () => {
   });
 
   /**
-   * Given two substitutions left and a swap staged for starter a
+   * Given one substitution left, already spoken for by a swap staged for starter a
    * When another bench player is chosen for a
    * Then it still goes through: replacing uses no extra substitution.
    */
@@ -80,6 +81,51 @@ describe("staging a swap", () => {
     const plan = stageSwap(stageRole(EMPTY_PLAN, "a", "Stopper", "Standard"), "a", "x", 2);
 
     expect(plan).toEqual([swap("a", "x")]);
+  });
+});
+
+describe("a swap's incoming player", () => {
+  /**
+   * Given a swap a→x with a role staged for the incoming x
+   * When another bench player is chosen for a
+   * Then x's role goes with his swap: it would be sent while he is still on the bench.
+   */
+  it("drops the staged role of the incoming player when his swap is replaced", () => {
+    const withRole = stageRole(stageSwap(EMPTY_PLAN, "a", "x", 3), "x", "Poacher", "Standard");
+
+    expect(stageSwap(withRole, "a", "y", 3)).toEqual([swap("a", "y")]);
+  });
+
+  /**
+   * Given a swap a→x with a role staged for the incoming x
+   * When the swap is taken back
+   * Then x's role is taken back with it, and a role for somebody else stays.
+   */
+  it("takes back the role staged for the incoming player with his swap", () => {
+    const plan = stageRole(
+      stageRole(stageSwap(EMPTY_PLAN, "a", "x", 3), "x", "Poacher", "Standard"),
+      "b",
+      "Stopper",
+      "Standard",
+    );
+
+    expect(unstage(plan, swap("a", "x"))).toEqual([role("b", "Stopper")]);
+  });
+
+  /**
+   * Given swaps a→x, b→y and c→z staged in that order
+   * When another bench player is chosen for b
+   * Then the new swap keeps b's place in the order: the tray does not reshuffle.
+   */
+  it("keeps the place of a replaced swap in the order", () => {
+    const plan = stageSwap(
+      stageSwap(stageSwap(stageSwap(EMPTY_PLAN, "a", "x", 5), "b", "y", 5), "c", "z", 5),
+      "b",
+      "w",
+      5,
+    );
+
+    expect(plan).toEqual([swap("a", "x"), swap("b", "w"), swap("c", "z")]);
   });
 });
 
@@ -104,9 +150,9 @@ describe("staging a role", () => {
    */
   it("replaces the role already staged for a player", () => {
     const first = stageRole(EMPTY_PLAN, "a", "Stopper", "Standard");
-    const plan = stageRole(first, "a", "Cover", "Standard");
+    const plan = stageRole(first, "a", "CoverCB", "Standard");
 
-    expect(plan).toEqual([role("a", "Cover")]);
+    expect(plan).toEqual([role("a", "CoverCB")]);
   });
 
   /**
@@ -132,9 +178,9 @@ describe("staging a role", () => {
   });
 
   /**
-   * Given a role staged without a substitution left
-   * When the plan is counted
-   * Then a role is no substitution.
+   * Given only a role staged
+   * When the plan's substitutions are counted
+   * Then it uses none: a role is no substitution.
    */
   it("uses no substitution for a role", () => {
     expect(swapsStaged(stageRole(EMPTY_PLAN, "a", "Stopper", "Standard"))).toBe(0);

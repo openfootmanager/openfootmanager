@@ -52,13 +52,19 @@ impl LiveMatchState {
             }
         }
 
-        // Clone teams and patch in live condition values from player_conditions map
+        // Clone teams and patch in live condition values from player_conditions map. The benches
+        // too: a player substituted off sits on his side's bench and keeps the condition he left
+        // the pitch with, while a substitute who has not played has no entry and keeps his own.
         let mut home_team = self.home.clone();
         let mut away_team = self.away.clone();
+        let mut home_bench = self.home_bench.clone();
+        let mut away_bench = self.away_bench.clone();
         for p in home_team
             .players
             .iter_mut()
             .chain(away_team.players.iter_mut())
+            .chain(home_bench.iter_mut())
+            .chain(away_bench.iter_mut())
         {
             if let Some(&cond) = self.player_conditions.get(&p.id) {
                 p.condition = cond.round() as u8;
@@ -103,8 +109,8 @@ impl LiveMatchState {
             ball_zone: self.ball_zone,
             home_team,
             away_team,
-            home_bench: self.home_bench.clone(),
-            away_bench: self.away_bench.clone(),
+            home_bench,
+            away_bench,
             home_possession_pct: home_pct,
             away_possession_pct: 100.0 - home_pct,
             events: self.events.clone(),
