@@ -97,7 +97,7 @@ pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDat
 
 /// `wage` to the nearest 500, a half rounding up, and never under the least anyone is paid.
 fn round_to_nearest_500(wage: f32) -> u32 {
-    let nearest = ((wage.round() as u32) + 250) / 500 * 500;
+    let nearest = ((wage / 500.0).round() as u32) * 500;
     nearest.max(MINIMUM_DEFAULT_WAGE as u32)
 }
 
@@ -399,6 +399,23 @@ mod tests {
                 expected_wage(&content, &small_club, first_of_august()),
             ],
             [14_500, 14_000]
+        );
+    }
+
+    /// Given wages of 12,249.6 and 12,250 (either side of the halfway point between 12,000 and 12,500)
+    ///       and 100
+    /// When each is rounded to the nearest 500
+    /// Then they come to 12,000, 12,500 and the minimum wage: the value is rounded once, so 12,249.6
+    ///      does not round to 12,250 first and then up
+    #[test]
+    fn rounding_to_the_nearest_500_rounds_once() {
+        assert_eq!(
+            [
+                round_to_nearest_500(12_249.6),
+                round_to_nearest_500(12_250.0),
+                round_to_nearest_500(100.0)
+            ],
+            [12_000, 12_500, MINIMUM_DEFAULT_WAGE as u32]
         );
     }
 

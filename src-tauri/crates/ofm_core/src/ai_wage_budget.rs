@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use crate::contracts::{player_worth, weekly_wage_for_worth};
+use crate::finances::weekly_commitment_at_wage;
 use crate::game::Game;
 use crate::generator::normalized_wage_budget;
 
@@ -24,11 +25,20 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
     let on = game.clock.current_date.date_naive();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
-        if let Some(team_id) = &player.team_id {
-            let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
-            let worth = player_worth(u32::from(player.ovr), age);
-            *worth_bills.entry(team_id.clone()).or_default() +=
-                i64::from(weekly_wage_for_worth(worth));
+        let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
+        let worth_wage = i64::from(weekly_wage_for_worth(player_worth(
+            u32::from(player.ovr),
+            age,
+        )));
+        // The clubs that pay him, by the split the wage bill makes: on loan the borrower pays its
+        // share and the parent the rest, else the club he is registered with pays it all.
+        let payers: Vec<&str> = match &player.active_loan {
+            Some(loan) => vec![loan.loan_team_id.as_str(), loan.parent_team_id.as_str()],
+            None => player.team_id.as_deref().into_iter().collect(),
+        };
+        for team_id in payers {
+            *worth_bills.entry(team_id.to_string()).or_default() +=
+                weekly_commitment_at_wage(player, team_id, worth_wage);
         }
     }
     for member in &game.staff {
@@ -219,6 +229,37 @@ mod tests {
 
         // One player rated 60: a wage of 10,800, sized at 93%: 11,613.
         assert_eq!(budget_of(&game, "ai"), 11_613);
+    }
+
+    /// Given an AI club's player rated 70 at 26 (a worth wage of 14,700) loaned to another AI club
+    ///       at 40% of his wage
+    /// When the budgets are restamped
+    /// Then the borrower is sized on 40% of his worth wage (5,880, a budget of 6,323) and the parent
+    ///      on the other 60% (8,820, a budget of 9,484): each club's budget holds what its bill holds
+    #[test]
+    fn a_loaned_players_worth_is_split_between_the_clubs_that_pay_him() {
+        let mut loaned = player("loaned", "ai2", 70);
+        loaned.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "ai".to_string(),
+            loan_team_id: "ai2".to_string(),
+            start_date: "2026-02-01".to_string(),
+            end_date: "2027-01-31".to_string(),
+            wage_contribution_pct: 40,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        let mut game = game_of(vec![loaned], vec![]);
+        game.teams.push(club("ai2", 500, 1));
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(
+            (budget_of(&game, "ai2"), budget_of(&game, "ai")),
+            (6_323, 9_484)
+        );
     }
 
     /// Given an AI club with no players and no staff

@@ -10,6 +10,7 @@
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::staff_distribution::staff_distribution_report;
 use season_harness::wage_budget::{
     ClubWages, SeasonWageFlows, WageFlow, WageFlowLog, WageLog, wage_snapshot,
 };
@@ -211,6 +212,15 @@ impl SeasonObserver for Both {
             print_world(&format!("S{season} end"), before);
             print_world(&format!("S{} start", season + 1), after);
         }
+        let staff: Vec<String> = staff_distribution_report(game)
+            .roles
+            .iter()
+            .map(|role| format!("{:?} {}", role.role, role.at_clubs.count()))
+            .collect();
+        eprintln!(
+            "STAFF after S{season}, members at clubs by role: {}",
+            staff.join(", ")
+        );
         eprintln!(
             "CENSUS after S{season}: free agents {free_agents}, emergency squad-floor top-ups so far {}",
             game.squad_floor_top_ups.len()

@@ -69,8 +69,9 @@ fn wage_soft_cap(wage_budget: i64) -> i64 {
 
 /// Whether the board lets a club hire staff at `projected_bill`.
 ///
-/// Hires have no renewal grace: a club already over the 110% cap cannot take
-/// on more staff until the bill is cut or the wage envelope is raised.
+/// Hires are judged against the 110% cap alone: unlike a renewal, a hire cannot keep a bill that
+/// is already past it, so a club over the cap takes on no more staff until the bill is cut or the
+/// wage envelope is raised.
 pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
     projected_bill <= wage_soft_cap(team.wage_budget)
 }
@@ -320,9 +321,9 @@ mod tests {
 
     /// Given the club is already on the 110% cap
     /// When a renewal that would raise the bill is judged, and a hire
-    /// Then both are refused: a renewal has no grace over the hire policy
+    /// Then both are refused: neither may raise a bill that is on the cap
     #[test]
-    fn hire_wage_policy_does_not_grant_renewal_grace() {
+    fn neither_a_renewal_nor_a_hire_may_raise_a_bill_past_the_cap() {
         let team = team_with_budget(10_000);
         assert!(!wage_policy_allows_projection(&team, 11_000, 12_000));
         assert!(!hire_wage_policy_allows(&team, 12_000));

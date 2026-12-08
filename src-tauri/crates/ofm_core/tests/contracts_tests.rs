@@ -1046,7 +1046,7 @@ fn low_morale_player_becomes_harder_to_renew_than_content_player() {
     ));
 }
 
-/// Given a player with 700 days left on his contract and the same player with 60
+/// Given a player with 731 days left on his contract and the same player with 61
 /// When each is offered 14,000, what he asks
 /// Then both accept: the end of a contract adds nothing to an ask (the maintainer's choice, #1535)
 #[test]
