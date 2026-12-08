@@ -472,3 +472,77 @@ describe("PreMatchSetup moving players", () => {
     expect(screen.getByText("preMatch.pitchMoveHint")).toBeInTheDocument();
   });
 });
+
+describe("PreMatchSetup starting the match", () => {
+  /** The screen for career 5; `placement` is what the match answers a player placement with. */
+  function renderStartable(placement: () => Promise<unknown>) {
+    const mockedInvoke = vi.mocked(invoke);
+    mockedInvoke.mockReset();
+    resetMatchCommands();
+    useGameStore.setState({ gameState: { career_token: 5 } as unknown as GameStateData });
+    mockedInvoke.mockImplementation((command: string) =>
+      command === "place_live_match_player" ? placement() : Promise.resolve(snapshot()),
+    );
+    const onStart = vi.fn();
+    render(
+      <PreMatchSetup
+        snapshot={snapshot() as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={onStart}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+    return onStart;
+  }
+  const startButton = () => screen.getByRole("button", { name: "match.startMatch" });
+
+  /**
+   * Given a move made on the pre-match pitch that the match has not answered yet
+   * When Start is pressed, twice
+   * Then the match is not started until the move has been answered, and then once: a swap or a
+   *      move still on its way would otherwise reach the match after kick-off and be refused,
+   *      leaving the eleven the manager did not pick.
+   */
+  it("waits for a change still on its way, then starts the match once", async () => {
+    let answerMove: (answer: unknown) => void = () => {};
+    const onStart = renderStartable(
+      () =>
+        new Promise((resolve) => {
+          answerMove = resolve;
+        }),
+    );
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+
+    await act(async () => {
+      fireEvent.click(startButton());
+      fireEvent.click(startButton());
+    });
+    expect(onStart).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answerMove(snapshot());
+    });
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given nothing on its way to the match
+   * When Start is pressed
+   * Then the match is started.
+   */
+  it("starts the match when nothing is on its way", async () => {
+    const onStart = renderStartable(() => Promise.resolve(snapshot()));
+
+    await act(async () => {
+      fireEvent.click(startButton());
+    });
+
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+});

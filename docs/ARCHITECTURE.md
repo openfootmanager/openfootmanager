@@ -229,7 +229,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `place_live_match_player` | player_id, spot | `MatchSnapshot` | Stand one of the user's starters at a spot on the pitch (`{ depth, lateral }`, or `null` to put him back) for the match in progress only: the saved team keeps what `set_slot_spot` gave it. Refused for the goalkeeper, a player not in the eleven, a spot off the pitch, or a match the user manages no side of |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
-| `finish_live_match` | — | `Game` | Apply results and clean up |
+| `finish_live_match` | home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when another match has taken its place. With either missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 

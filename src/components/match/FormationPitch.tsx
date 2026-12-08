@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { buildPitchRows } from "../squad/SquadTab.helpers";
 import type { EnginePlayerData } from "./types";
 import { usePitchTokenFocus } from "../ui";
-import { pointOfSpot } from "../tactics/TacticsPitch.helpers";
+import { pointOfSpot, tokenPlaceStyle, type TokenReach } from "../tactics/TacticsPitch.helpers";
 import type { DrawnToken, PlayerMoveHandler } from "./formationPitchMoves";
 import { useFormationPitchDrag } from "./useFormationPitchDrag";
 
@@ -138,6 +138,12 @@ interface FormationPitchProps {
    * it the pitch is only looked at and picked from.
    */
   onPlayerMove?: PlayerMoveHandler;
+  /**
+   * How far the tokens reach from the point they are drawn at: a player stood on an edge of the
+   * pitch is drawn that far inside it, whole. The pitch's own small token's, unless the screen
+   * draws larger ones (`renderToken`) and says theirs.
+   */
+  tokenReach?: TokenReach;
   className?: string;
   /**
    * Optional custom token renderer. When provided it replaces the default
@@ -156,6 +162,9 @@ interface FormationPitchProps {
     },
   ) => ReactNode;
 }
+
+/** The reach of the pitch's own token: a small disc with a short name under it. */
+const SMALL_TOKEN_REACH: TokenReach = { x: "1.5rem", y: "1.5rem" };
 
 /**
  * The pitch's surface and markings. Decorative: everything a screen reader needs is in the player
@@ -264,6 +273,7 @@ export function FormationPitch({
   queuedOffIds,
   onPlayerClick,
   onPlayerMove,
+  tokenReach = SMALL_TOKEN_REACH,
   className,
   renderToken,
 }: FormationPitchProps) {
@@ -302,7 +312,7 @@ export function FormationPitch({
           .join("")
           .toUpperCase();
         const sharedClass = `absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 transition-all ${onPlayerClick ? "cursor-pointer hover:scale-110" : ""} ${onPlayerMove ? "touch-none select-none" : ""} ${isSelected ? "scale-110" : ""}`;
-        const sharedStyle = { left: `${x}%`, top: `${y}%` };
+        const sharedStyle = tokenPlaceStyle({ x, y }, tokenReach);
         const tokenContent = renderToken ? (
           renderToken(p, {
             isSelected,

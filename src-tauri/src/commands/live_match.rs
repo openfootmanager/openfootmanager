@@ -7,9 +7,11 @@ use std::sync::Arc;
 use tauri::State;
 
 pub use crate::application::live_match::FinishLiveMatchResponse;
+use crate::application::live_match::ObservedMatch;
 use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
+    finish_observed_live_match as finish_observed_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
     live_match_user_side as live_match_user_side_service,
     place_live_match_player as place_live_match_player_service,
@@ -187,13 +189,29 @@ pub fn get_live_match_user_side(
     live_match_user_side_service(&state)
 }
 
-/// Finish the live match: generate report, update game state, clean up.
+/// Finish the live match: generate report, update game state, clean up. A screen names the two
+/// clubs of the match it saw; the finish is then refused, and the match in progress left alone,
+/// when another match has taken its place. With either club missing, whichever match is in
+/// progress is finished.
 #[tauri::command]
 pub fn finish_live_match(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,
+    home_team_id: Option<String>,
+    away_team_id: Option<String>,
 ) -> Result<FinishLiveMatchResponse, String> {
-    finish_live_match_internal(&state, Career::Token(career_token))
+    let career = Career::Token(career_token);
+    match (&home_team_id, &away_team_id) {
+        (Some(home_team_id), Some(away_team_id)) => finish_observed_live_match_service(
+            &state,
+            career,
+            Some(ObservedMatch {
+                home_team_id,
+                away_team_id,
+            }),
+        ),
+        _ => finish_live_match_internal(&state, career),
+    }
 }
 
 /// Apply a team talk and return per-player morale changes.
@@ -3072,6 +3090,122 @@ mod live_session_tests {
         let answered = live_match::live_match_user_side(&state);
 
         assert_eq!(answered, Err("be.error.noActiveLiveMatch".to_string()));
+    }
+
+    /// The two clubs of the live match in progress, home then away, as a screen reads them from
+    /// its snapshot.
+    fn clubs_of_the_match_in_progress(state: &StateManager) -> (String, String) {
+        let snapshot = live_match::get_match_snapshot(state).unwrap();
+        (snapshot.home_team.id, snapshot.away_team.id)
+    }
+
+    /// Given a live match at minute 30
+    /// When a screen asks to finish the match between the two clubs it saw, which are this
+    ///      match's
+    /// Then the match is finished and none is left in progress.
+    #[test]
+    fn a_finish_for_the_match_the_screen_saw_finishes_it() {
+        let state = state_at_minute_thirty();
+        let (home, away) = clubs_of_the_match_in_progress(&state);
+
+        let finished = live_match::finish_observed_live_match(
+            &state,
+            ofm_core::state::Career::Active,
+            Some(live_match::ObservedMatch {
+                home_team_id: &home,
+                away_team_id: &away,
+            }),
+        );
+
+        assert!(finished.is_ok(), "refused: {:?}", finished.err());
+        assert_eq!(
+            live_match::get_match_snapshot(&state).err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+    }
+
+    /// Given a live match at minute 30, and a screen that saw a match between two other clubs
+    ///       (the one it saw was finished and this one started in its place)
+    /// When that screen asks to finish the match it saw
+    /// Then it is refused with the no-live-match key, and the match in progress is still at
+    ///      minute 30 with the game untouched: a finish never ends a match its screen did not see.
+    #[test]
+    fn a_finish_for_another_match_is_refused_and_leaves_the_one_in_progress_alone() {
+        let state = state_at_minute_thirty();
+        let before = checkpoint(&state);
+
+        let refused = live_match::finish_observed_live_match(
+            &state,
+            ofm_core::state::Career::Active,
+            Some(live_match::ObservedMatch {
+                home_team_id: "another-home",
+                away_team_id: "another-away",
+            }),
+        );
+
+        assert_eq!(
+            refused.err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+        assert_eq!(checkpoint(&state), before);
+    }
+
+    /// Given a live match at minute 30, and a screen that names its two clubs the wrong way
+    ///       round: the return fixture, not this one
+    /// When that screen asks to finish the match it saw
+    /// Then it is refused and the match in progress is left alone: home and away each count.
+    #[test]
+    fn a_finish_for_the_return_fixture_is_refused() {
+        let state = state_at_minute_thirty();
+        let (home, away) = clubs_of_the_match_in_progress(&state);
+        let before = checkpoint(&state);
+
+        let refused = live_match::finish_observed_live_match(
+            &state,
+            ofm_core::state::Career::Active,
+            Some(live_match::ObservedMatch {
+                home_team_id: &away,
+                away_team_id: &home,
+            }),
+        );
+
+        assert_eq!(
+            refused.err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+        assert_eq!(checkpoint(&state), before);
+    }
+
+    /// Given a live match at minute 30
+    /// When the screen's own command asks to finish a match between two other clubs, and then
+    ///      the match between this one's clubs
+    /// Then the first is refused as the shared service refuses it and the match stays; the second
+    ///      finishes it.
+    #[test]
+    fn the_finish_command_names_the_match_as_the_service_does() {
+        use crate::commands::wrapper_testkit::WrapperApp;
+        let app = WrapperApp::around(state_at_minute_thirty(), 0);
+        let (home, away) = clubs_of_the_match_in_progress(&app.state());
+
+        let refused = super::finish_live_match(
+            app.state(),
+            0,
+            Some("another-home".to_string()),
+            Some("another-away".to_string()),
+        );
+        assert_eq!(
+            refused.err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+        assert_eq!(
+            live_match::get_match_snapshot(&app.state())
+                .unwrap()
+                .current_minute,
+            30
+        );
+
+        let finished = super::finish_live_match(app.state(), 0, Some(home), Some(away));
+        assert!(finished.is_ok(), "refused: {:?}", finished.err());
     }
 
     /// Given a live match the user manages, and then one the user only watches

@@ -1,7 +1,7 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { knownPlayers } from "../../lib/playerKnowledge";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
@@ -16,7 +16,7 @@ import { condColor } from "../../lib/playerConditionDisplay";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import type { PlayerMove } from "./formationPitchMoves";
-import { sendMatchCommand, sendPlayerMove } from "./matchCommands";
+import { matchCommandsAnswered, sendMatchCommand, sendPlayerMove } from "./matchCommands";
 import { makeTeamFallback } from "./helpers";
 import {
   isPlayerExactForSlot,
@@ -24,6 +24,7 @@ import {
   translatePositionAbbreviation,
 } from "../squad/SquadTab.helpers";
 import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
+import { PITCH_TOKEN_REACH } from "../tactics/TacticsPitch.helpers";
 import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
@@ -276,6 +277,25 @@ export default function PreMatchSetup({
     }
   };
 
+  // Kick-off waits for every change still on its way to the match. The live screen's first step
+  // does not queue behind them, so a swap waiting its turn would reach the match after kick-off,
+  // be refused as too late, and leave an eleven the manager did not pick.
+  const [isStarting, setIsStarting] = useState(false);
+  // A ref beside the state: a second press can land before the first has been drawn as disabled.
+  const startingRef = useRef(false);
+  const handleStart = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setIsStarting(true);
+    try {
+      await matchCommandsAnswered();
+      onStart();
+    } finally {
+      startingRef.current = false;
+      setIsStarting(false);
+    }
+  };
+
   // A second starter picked while one is selected changes places with him; the same starter
   // picked again is let go.
   const handleStarterPick = (playerId: string) => {
@@ -517,6 +537,7 @@ export default function PreMatchSetup({
             renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
               renderUserToken(p, isSelected, slotPosition, descriptionId, focused)
             }
+            tokenReach={PITCH_TOKEN_REACH}
             className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
           />
         </div>
@@ -557,6 +578,7 @@ export default function PreMatchSetup({
             formation={oppTeam.formation}
             players={oppTeam.players}
             renderToken={(p, { slotPosition }) => renderOppToken(p, slotPosition)}
+            tokenReach={PITCH_TOKEN_REACH}
             className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
           />
         </div>
@@ -693,8 +715,9 @@ export default function PreMatchSetup({
             </div>
             <button
               type="button"
-              onClick={onStart}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:from-primary-600 hover:to-primary-700 hover:scale-[1.02] active:scale-[0.98]"
+              onClick={() => void handleStart()}
+              disabled={isStarting}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:from-primary-600 hover:to-primary-700 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
             >
               {t("match.startMatch")}
               <ChevronRight className="h-4 w-4" />

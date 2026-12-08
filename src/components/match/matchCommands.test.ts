@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import {
+  matchCommandsAnswered,
   resetMatchCommands,
   sendMatchCommand,
   sendPlayerMove,
@@ -210,5 +211,60 @@ describe("sendPlayerMove", () => {
       playerId: "a",
       spot: { depth: 80, lateral: 50 },
     });
+  });
+});
+
+describe("matchCommandsAnswered", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+    resetMatchCommands();
+    useGameStore.setState({ gameState: { career_token: 5 } as unknown as GameStateData });
+  });
+
+  /**
+   * Given two commands sent back to back, neither answered
+   * When the screen waits for the commands to be answered
+   * Then the wait is over only once the second has been answered too, not after the first.
+   */
+  it("waits until every command asked so far has been answered", async () => {
+    const first = deferred<MatchSnapshot>();
+    const second = deferred<MatchSnapshot>();
+    mockedInvoke.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    void sendMatchCommand({ ChangeFormation: { side: "Home", formation: "4-3-3" } });
+    void sendPlayerPlacement("p1", { depth: 60, lateral: 40 });
+    let answered = false;
+    void matchCommandsAnswered().then(() => {
+      answered = true;
+    });
+
+    first.resolve(snapshot("first"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(answered).toBe(false);
+
+    second.resolve(snapshot("second"));
+    await vi.waitFor(() => expect(answered).toBe(true));
+  });
+
+  /**
+   * Given a command the match refuses
+   * When the screen waits for the commands to be answered
+   * Then the wait is over once it is refused: a refusal is an answer, and the wait does not fail.
+   */
+  it("counts a refused command as answered", async () => {
+    mockedInvoke.mockRejectedValueOnce("be.error.liveMatch.preMatchSwapTooLate");
+    const refused = sendMatchCommand({ ChangeFormation: { side: "Home", formation: "4-3-3" } });
+
+    await expect(matchCommandsAnswered()).resolves.toBeUndefined();
+    await expect(refused).rejects.toBe("be.error.liveMatch.preMatchSwapTooLate");
+  });
+
+  /**
+   * Given no command on its way
+   * When the screen waits for the commands to be answered
+   * Then the wait is over at once.
+   */
+  it("is over at once when nothing is on its way", async () => {
+    await expect(matchCommandsAnswered()).resolves.toBeUndefined();
   });
 });

@@ -9,7 +9,12 @@ import {
   spotOfPoint,
   type PitchPoint,
 } from "../tactics/TacticsPitch.helpers";
-import { moveForDrop, type DrawnToken, type PlayerMoveHandler } from "./formationPitchMoves";
+import {
+  moveForDrop,
+  type DrawnToken,
+  type PlayerMove,
+  type PlayerMoveHandler,
+} from "./formationPitchMoves";
 
 /** How far a press must travel, in screen pixels, before it is a drag and not a click. */
 const DRAG_THRESHOLD_PX = 4;
@@ -25,8 +30,8 @@ interface Press {
   travelled: boolean;
 }
 
-/** Where the keys last sent a token, and whether the match has answered that move. */
-interface Nudge {
+/** Where the last move sent a token, and whether the match has answered that move. */
+interface SentTo {
   spot: PitchSpot;
   answered: boolean;
 }
@@ -48,16 +53,50 @@ export function useFormationPitchDrag(
   const endedADrag = useRef(false);
   const [carried, setCarried] = useState<{ id: string; point: PitchPoint } | null>(null);
   // A token is drawn where the match's last answer has it, so a key pressed before the answer to the
-  // press before would start from the same place and send the same spot twice. Each press starts
-  // from where the last one sent the token instead, until that move has been answered and drawn.
-  const nudges = useRef(new Map<string, Nudge>());
+  // move before (a key press, a drag or a swap) would start from the same place: two presses would
+  // send the same spot twice, and one after a drag would undo the drag. Each press starts from
+  // where the last move sent the token instead, until that move has been answered and drawn.
+  const sentTo = useRef(new Map<string, SentTo>());
   const [, drawAfterAnswer] = useState(0);
   useEffect(() => {
     // After every draw: an answered move is in the tokens now, or was refused and is not coming.
-    for (const [id, nudge] of nudges.current) {
-      if (nudge.answered) nudges.current.delete(id);
+    for (const [id, sent] of sentTo.current) {
+      if (sent.answered) sentTo.current.delete(id);
     }
   });
+
+  /** Where `token` stands once every move sent for it has been answered. */
+  const standsAt = (token: DrawnToken): PitchSpot =>
+    sentTo.current.get(token.id)?.spot ?? spotOfPoint({ x: token.x, y: token.y });
+
+  /** Reports `move` to the screen, and remembers where it sends its tokens until it is answered. */
+  const send = (token: DrawnToken, move: PlayerMove): void => {
+    if (!onPlayerMove) return;
+    const sent: SentTo[] = [];
+    const remember = (id: string, spot: PitchSpot) => {
+      const record = { spot, answered: false };
+      sent.push(record);
+      sentTo.current.set(id, record);
+    };
+    if (move.kind === "place") {
+      remember(token.id, move.spot);
+    } else {
+      // The two take each other's places.
+      const other = tokens.find((candidate) => candidate.id === move.withPlayerId);
+      const [mine, theirs] = [standsAt(token), other ? standsAt(other) : null];
+      if (other && theirs) {
+        remember(token.id, theirs);
+        remember(other.id, mine);
+      }
+    }
+    const answered = () => {
+      for (const record of sent) record.answered = true;
+      // A refused move changes no token, so nothing else would draw again and forget it.
+      drawAfterAnswer((draws) => draws + 1);
+    };
+    // Answered either way: a screen whose send fails has still had its answer.
+    void Promise.resolve(onPlayerMove(token.id, move)).then(answered, answered);
+  };
 
   const pointUnder = (event: PointerEvent<HTMLElement>): PitchPoint | null => {
     const box = pitch.current?.getBoundingClientRect();
@@ -90,10 +129,7 @@ export function useFormationPitchDrag(
     const point = pointUnder(event) ?? carried?.point ?? null;
     setCarried(null);
     const move = point ? moveForDrop(token.id, point, tokens) : null;
-    if (!move) return;
-    // A drag puts tokens somewhere the keys did not send them: the keys start from the draw again.
-    nudges.current.clear();
-    void onPlayerMove?.(token.id, move);
+    if (move) send(token, move);
   };
 
   /** The pointer handlers a token needs to be dragged; none when the pitch cannot be moved on. */
@@ -140,18 +176,9 @@ export function useFormationPitchDrag(
    */
   const moveByKey = (token: DrawnToken, key: string): boolean => {
     if (!onPlayerMove || token.isGoalkeeper || token.isComingOff) return false;
-    const from = nudges.current.get(token.id)?.spot ?? spotOfPoint({ x: token.x, y: token.y });
-    const spot = nudgedSpot(from, key);
+    const spot = nudgedSpot(standsAt(token), key);
     if (!spot) return false;
-    const nudge: Nudge = { spot, answered: false };
-    nudges.current.set(token.id, nudge);
-    const answered = () => {
-      nudge.answered = true;
-      // A refused move changes no token, so nothing else would draw again and forget it.
-      drawAfterAnswer((draws) => draws + 1);
-    };
-    // Answered either way: a screen whose send fails has still had its answer.
-    void Promise.resolve(onPlayerMove(token.id, { kind: "place", spot })).then(answered, answered);
+    send(token, { kind: "place", spot });
     return true;
   };
 

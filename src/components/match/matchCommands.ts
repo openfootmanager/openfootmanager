@@ -21,6 +21,14 @@ export function resetMatchCommands(): void {
 }
 
 /**
+ * Over once every command asked so far has been answered, a refused one included. A screen about
+ * to hand the match on (kick-off) waits for it, so that nothing it sent reaches the match after.
+ */
+export function matchCommandsAnswered(): Promise<void> {
+  return chain.then(() => undefined);
+}
+
+/**
  * Sends one command to the live match once every earlier one has been answered. A refused command
  * rejects only its own caller; the commands behind it still go out.
  */

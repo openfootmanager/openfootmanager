@@ -110,8 +110,10 @@ describe("tokenPlaceStyle", () => {
     expect(tokenPlaceStyle({ x: 40, y: 100 }, { x: "3.25rem", y: "3rem" })).toEqual({
       "--token-x": "40%",
       "--token-y": "100%",
-      left: "clamp(3.25rem, var(--token-x), calc(100% - 3.25rem))",
-      top: "clamp(3rem, var(--token-y), calc(100% - 3rem))",
+      "--token-reach-x": "3.25rem",
+      "--token-reach-y": "3rem",
+      left: "clamp(var(--token-reach-x), var(--token-x), calc(100% - var(--token-reach-x)))",
+      top: "clamp(var(--token-reach-y), var(--token-y), calc(100% - var(--token-reach-y)))",
     });
   });
 });

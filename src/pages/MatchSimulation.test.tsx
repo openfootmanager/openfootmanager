@@ -537,7 +537,11 @@ describe("MatchSimulation", (): void => {
     fireEvent.click(screen.getByTestId("match-live"));
 
     await waitFor((): void => {
-      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", { careerToken: 0 });
+      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", {
+        careerToken: 0,
+        homeTeamId: "home1",
+        awayTeamId: "away1",
+      });
       expect(screen.getByTestId("postmatch-finish")).toBeInTheDocument();
     });
 
@@ -587,7 +591,11 @@ describe("MatchSimulation", (): void => {
     fireEvent.click(screen.getByTestId("match-live"));
 
     await waitFor((): void => {
-      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", { careerToken: 0 });
+      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", {
+        careerToken: 0,
+        homeTeamId: "home1",
+        awayTeamId: "away1",
+      });
       expect(screen.getByTestId("postmatch-finish")).toBeInTheDocument();
     });
 
@@ -1039,6 +1047,64 @@ describe("MatchSimulation", (): void => {
         );
       });
       expect(screen.queryByTestId("halftime")).toBeNull();
+    });
+
+    /**
+     * Given the backend holds a match that reached the final whistle, and by the time the screen
+     *       asks to finish it another match has taken its place, so the finish is refused
+     * When the match screen mounts
+     * Then it names the two clubs of the match it saw in the finish it sends, and on the refusal
+     *      goes back to the dashboard: there is no match of its own left to show.
+     */
+    it("goes back to the dashboard when the finished match it joined is no longer in progress", async (): Promise<void> => {
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        mockedInvoke.mockImplementation(async (command: string) => {
+          if (command === "get_match_snapshot") {
+            return makeSnapshot({ phase: "Finished", current_minute: 90, home_score: 2 });
+          }
+          if (command === "get_live_match_user_side") return "Home";
+          if (command === "finish_live_match") throw "be.error.noActiveLiveMatch";
+          throw new Error(`unexpected command ${command}`);
+        });
+
+        render(<MatchSimulation />);
+
+        await waitFor((): void => {
+          expect(navigateMock).toHaveBeenCalledWith("/dashboard");
+        });
+        expect(mockedInvoke).toHaveBeenCalledWith("finish_live_match", {
+          careerToken: 0,
+          homeTeamId: "home1",
+          awayTeamId: "away1",
+        });
+        expect(setGameStateMock).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("prematch")).toBeNull();
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    /**
+     * Given a route that still carries the snapshot the match was started with, before kick-off,
+     *       and a backend whose match has since reached its second half (a history entry gone
+     *       stale)
+     * When the match screen mounts
+     * Then it opens on the live match with the goal already scored: the stage it opens at is
+     *      read from the match the backend holds, not from the copy the route kept.
+     */
+    it("opens at the stage the backend's match is at, not the route's stale copy", async (): Promise<void> => {
+      locationState = { mode: "live", snapshot: makeSnapshot() };
+      mockedInvoke.mockResolvedValue(
+        makeSnapshot({ phase: "SecondHalf", current_minute: 61, home_score: 1, events: [goal] }),
+      );
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId("prematch")).toBeNull();
     });
 
     /**

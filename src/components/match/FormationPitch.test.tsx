@@ -95,6 +95,22 @@ function renderPitch(players: EnginePlayerData[] = eleven(), queuedOffIds?: Set<
 
 const token = (name: string) => screen.getByRole("button", { name });
 
+/**
+ * The point of the pitch a token's place stands for. Its style holds the token inside the pitch's
+ * edges with `clamp()`, which the test DOM cannot read, so the point is read from the variables
+ * the style carries it in.
+ */
+const drawnAt = (place: HTMLElement) => ({
+  left: place.style.getPropertyValue("--token-x"),
+  top: place.style.getPropertyValue("--token-y"),
+});
+
+/** How far from each edge of the pitch a token's place is held: the token's reach. */
+const heldInsideBy = (place: HTMLElement) => ({
+  x: place.style.getPropertyValue("--token-reach-x"),
+  y: place.style.getPropertyValue("--token-reach-y"),
+});
+
 /** Presses `name`'s token where it is drawn and drags it to (x, y) on the screen, then lets go. */
 function drag(name: string, to: { x: number; y: number }) {
   const dragged = token(name);
@@ -115,8 +131,8 @@ describe("FormationPitch", () => {
   it("draws a player at the spot his slot was stood at", () => {
     renderPitch(eleven({ m2: { pitch_spot: { depth: 68, lateral: 37 } } }));
 
-    expect(token("M2")).toHaveStyle({ left: "37%", top: "32%" });
-    expect(token("M3")).toHaveStyle({ left: "60%", top: "46%" });
+    expect(drawnAt(token("M2"))).toEqual({ left: "37%", top: "32%" });
+    expect(drawnAt(token("M3"))).toEqual({ left: "60%", top: "46%" });
   });
 
   /**
@@ -146,7 +162,7 @@ describe("FormationPitch", () => {
 
     fireEvent.pointerDown(dragged, { button: 0, pointerId: 1, clientX: 160, clientY: 230 });
     fireEvent.pointerMove(dragged, { pointerId: 1, clientX: 180, clientY: 150 });
-    expect(dragged).toHaveStyle({ left: "45%", top: "30%" });
+    expect(drawnAt(dragged)).toEqual({ left: "45%", top: "30%" });
     fireEvent.pointerMove(dragged, { pointerId: 1, clientX: 200, clientY: 100 });
     fireEvent.pointerUp(dragged, { pointerId: 1, clientX: 200, clientY: 100 });
 
@@ -155,7 +171,7 @@ describe("FormationPitch", () => {
       spot: { depth: 80, lateral: 50 },
     });
     // Let go, he waits where the formation has him until the match answers with his new spot.
-    expect(dragged).toHaveStyle({ left: "40%", top: "46%" });
+    expect(drawnAt(dragged)).toEqual({ left: "40%", top: "46%" });
   });
 
   /**
@@ -361,7 +377,7 @@ describe("FormationPitch", () => {
       kind: "place",
       spot: { depth: 80, lateral: 50 },
     });
-    expect(dragged).toHaveStyle({ left: "40%", top: "46%" });
+    expect(drawnAt(dragged)).toEqual({ left: "40%", top: "46%" });
   });
 
   describe("a player lined up to come off", () => {
@@ -377,7 +393,7 @@ describe("FormationPitch", () => {
 
       fireEvent.pointerDown(comingOff, { button: 0, pointerId: 1, clientX: 160, clientY: 230 });
       fireEvent.pointerMove(comingOff, { pointerId: 1, clientX: 180, clientY: 150 });
-      expect(comingOff).toHaveStyle({ left: "40%", top: "46%" });
+      expect(drawnAt(comingOff)).toEqual({ left: "40%", top: "46%" });
       fireEvent.pointerUp(comingOff, { pointerId: 1, clientX: 200, clientY: 100 });
       fireEvent.keyDown(comingOff, { key: "ArrowUp", altKey: true });
 
@@ -410,6 +426,128 @@ describe("FormationPitch", () => {
       expect(onPlayerMove).toHaveBeenCalledWith("m2", {
         kind: "place",
         spot: { depth: 50, lateral: 50 },
+      });
+    });
+  });
+
+  describe("a player stood on the edge of the pitch", () => {
+    const inTheCorner = () => eleven({ m2: { pitch_spot: { depth: 0, lateral: 100 } } });
+
+    /**
+     * Given a midfielder stood in his own right-hand corner: the bottom right of the drawing
+     * When the pitch is drawn with its own small tokens
+     * Then his place still stands for that corner, and it is held a small token's reach inside
+     *      every edge, so the token is drawn whole on the pitch.
+     */
+    it("keeps his spot and holds his token inside the pitch", () => {
+      renderPitch(inTheCorner());
+
+      expect(drawnAt(token("M2"))).toEqual({ left: "100%", top: "100%" });
+      expect(heldInsideBy(token("M2"))).toEqual({ x: "1.5rem", y: "1.5rem" });
+    });
+
+    /**
+     * Given a screen that draws larger tokens of its own and says how far they reach
+     * When the pitch is drawn
+     * Then a token's place is held that far inside the edges instead.
+     */
+    it("holds a larger token further inside when the screen says how far it reaches", () => {
+      render(
+        <FormationPitch
+          formation="4-4-2"
+          players={inTheCorner()}
+          tokenReach={{ x: "3.25rem", y: "3rem" }}
+          onPlayerClick={vi.fn()}
+        />,
+      );
+
+      expect(heldInsideBy(token("M2"))).toEqual({ x: "3.25rem", y: "3rem" });
+    });
+  });
+
+  describe("a key pressed before the match has answered a drag", () => {
+    const up = { key: "ArrowUp", altKey: true };
+    const unanswered = () => vi.fn(() => new Promise<void>(() => {}));
+
+    /** The pitch laid out 400 by 500, on a screen whose match answers nothing yet. */
+    function renderUnanswered() {
+      const onPlayerMove = unanswered();
+      const { container } = render(
+        <FormationPitch
+          formation="4-4-2"
+          players={eleven()}
+          onPlayerClick={vi.fn()}
+          onPlayerMove={onPlayerMove}
+        />,
+      );
+      vi.spyOn(container.firstElementChild as HTMLElement, "getBoundingClientRect").mockReturnValue(
+        {
+          left: 0,
+          top: 0,
+          width: 400,
+          height: 500,
+          right: 400,
+          bottom: 500,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        },
+      );
+      return onPlayerMove;
+    }
+
+    /**
+     * Given a midfielder dragged to open pitch, 80% up it and half way across, not yet answered
+     * When Alt and the up arrow are pressed on him
+     * Then the screen is told 82: he is moved on from where the drag put him, not from where he
+     *      is still drawn.
+     */
+    it("carries on from where the drag put the player", () => {
+      const onPlayerMove = renderUnanswered();
+
+      drag("M2", { x: 200, y: 100 });
+      fireEvent.keyDown(token("M2"), up);
+
+      expect(onPlayerMove).toHaveBeenNthCalledWith(2, "m2", {
+        kind: "place",
+        spot: { depth: 82, lateral: 50 },
+      });
+    });
+
+    /**
+     * Given a midfielder dragged onto a striker, so the two swap, not yet answered
+     * When Alt and the up arrow are pressed on the midfielder
+     * Then the screen is told two points up from where the striker stands (78% up, 33 across):
+     *      the swap puts him there.
+     */
+    it("carries on from the place a swap gives the player", () => {
+      const onPlayerMove = renderUnanswered();
+
+      drag("M2", { x: 132, y: 110 });
+      fireEvent.keyDown(token("M2"), up);
+
+      expect(onPlayerMove).toHaveBeenNthCalledWith(2, "m2", {
+        kind: "place",
+        spot: { depth: 80, lateral: 33 },
+      });
+    });
+
+    /**
+     * Given a midfielder moved up by key to 56, not yet answered, and then another midfielder
+     *       dragged to open pitch
+     * When Alt and the up arrow are pressed again on the first
+     * Then the screen is told 58: another player's drag does not forget where the first was sent.
+     */
+    it("keeps one player's unanswered move when another is dragged", () => {
+      const onPlayerMove = renderUnanswered();
+
+      fireEvent.keyDown(token("M3"), up);
+      drag("M2", { x: 200, y: 100 });
+      fireEvent.keyDown(token("M3"), up);
+
+      expect(onPlayerMove).toHaveBeenNthCalledWith(3, "m3", {
+        kind: "place",
+        spot: { depth: 58, lateral: 60 },
       });
     });
   });

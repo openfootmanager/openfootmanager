@@ -52,6 +52,9 @@ export default function MatchSimulation() {
   const { gameState, setGameState } = useGameStore();
   const { settings } = useSettingsStore();
   const [snapshot, setSnapshot] = useState<MatchSnapshot | null>(routeState?.snapshot ?? null);
+  // Whether the backend has said where the match stands. Until then `snapshot` may be the copy the
+  // route kept from when the match was started, which a history entry can outlive.
+  const [hasBackendSnapshot, setHasBackendSnapshot] = useState(false);
   const [stage, setStage] = useState<MatchDayStage>("prematch");
   const [importantEvents, setImportantEvents] = useState<MatchEvent[]>([]);
   // Whether the match was started to be watched. The route says so for a match this screen was sent
@@ -163,6 +166,7 @@ export default function MatchSimulation() {
         });
         if (!isCancelled) {
           setSnapshot(snap);
+          setHasBackendSnapshot(true);
         }
         return;
       } catch (snapshotError) {
@@ -204,6 +208,7 @@ export default function MatchSimulation() {
 
           if (!isCancelled) {
             setSnapshot(restoredSnapshot);
+            setHasBackendSnapshot(true);
           }
         } catch (restoreError) {
           console.error("Failed to restore live match session:", restoreError);
@@ -258,6 +263,10 @@ export default function MatchSimulation() {
     setStage("penalty_shootout");
   }, []);
 
+  // The match this screen shows, as its snapshot names it. The finish names it too, so that it
+  // cannot end another match that took this one's place between the read and the finish.
+  const homeTeamId = snapshot?.home_team.id;
+  const awayTeamId = snapshot?.away_team.id;
   const finalizeMatch = useCallback(async (): Promise<boolean> => {
     if (hasFinalizedMatch) {
       return true;
@@ -265,7 +274,10 @@ export default function MatchSimulation() {
 
     try {
       console.info("[MatchSimulation] finalizeMatch:start");
-      const response = await invokeForCareer<FinishLiveMatchResponse>("finish_live_match");
+      const response = await invokeForCareer<FinishLiveMatchResponse>("finish_live_match", {
+        homeTeamId,
+        awayTeamId,
+      });
       console.info("[MatchSimulation] finalizeMatch:success", {
         hasRoundSummary: !!response.round_summary,
         hasUpdatedGame: !!response.game,
@@ -279,7 +291,7 @@ export default function MatchSimulation() {
       console.error("Failed to finish match:", err);
       return false;
     }
-  }, [hasFinalizedMatch, setGameState]);
+  }, [hasFinalizedMatch, setGameState, homeTeamId, awayTeamId]);
 
   const handleFullTime = useCallback(() => {
     console.info("[MatchSimulation] handleFullTime");
@@ -292,23 +304,28 @@ export default function MatchSimulation() {
   }, [finalizeMatch]);
 
   // A match already under way when the screen opens (the dashboard sent the manager back to one the
-  // backend still holds) is joined where it stands. Once only: from then on the stages follow the
-  // screens' own hand-overs, which hold the last event on screen before they move.
+  // backend still holds) is joined where it stands: where the backend says, not where a copy the
+  // route kept says. Once only: from then on the stages follow the screens' own hand-overs, which
+  // hold the last event on screen before they move.
   const hasJoinedMatchRef = useRef(false);
   useEffect(() => {
-    if (!snapshot || hasJoinedMatchRef.current) return;
+    if (!snapshot || !hasBackendSnapshot || hasJoinedMatchRef.current) return;
     hasJoinedMatchRef.current = true;
     const openingStage = stageForPhase(snapshot.phase);
     if (openingStage === "prematch") return;
     // The live screen collects these as it plays; a match joined late has them only in the snapshot.
     setImportantEvents(snapshot.events.filter((event) => getEventDisplay(event).important));
     if (openingStage === "postmatch") {
-      // Played to the whistle but never finalized: there is no step left to trigger it.
-      handleFullTime();
+      // Played to the whistle but never finalized: there is no step left to trigger it. A finish
+      // that is refused leaves this screen with no match of its own: the one it read is gone.
+      void finalizeMatch().then((finalized) => {
+        if (finalized) setStage("postmatch");
+        else navigate("/dashboard");
+      });
       return;
     }
     setStage(openingStage);
-  }, [snapshot, handleFullTime]);
+  }, [snapshot, hasBackendSnapshot, finalizeMatch, navigate]);
 
   const handleFinishMatch = useCallback(async () => {
     console.info("[MatchSimulation] handleFinishMatch:start");
@@ -353,8 +370,12 @@ export default function MatchSimulation() {
     setPreferredSpeed(speed);
   }, []);
 
+  // A match joined after its final whistle is being finished (or was refused, and the screen is
+  // leaving): its pre-match setup is never the thing to show meanwhile.
+  const isFinishedMatchOpening = stage === "prematch" && snapshot?.phase === "Finished";
+
   // Loading state: also while a joined match has not said whether the user manages it.
-  if (!snapshot || !gameState || !isModeKnown) {
+  if (!snapshot || !gameState || !isModeKnown || isFinishedMatchOpening) {
     return (
       <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex items-center justify-center transition-colors duration-300">
         <div role="status" className="flex flex-col items-center gap-3">

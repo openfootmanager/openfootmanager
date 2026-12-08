@@ -68,16 +68,25 @@ export interface TokenReach {
 }
 
 /**
+ * The reach of the shared `PitchToken` in the 6rem box the Tactics and pre-match pitches draw it
+ * in: half its width with its focus ring, and half its height with the badges that stand above it.
+ */
+export const PITCH_TOKEN_REACH: TokenReach = { x: "3.25rem", y: "3rem" };
+
+/**
  * The style that draws a token's centre at `point` of the drawing, held the token's `reach` inside
  * every edge: a slot stood on a goal line or a touchline is drawn as near it as the whole token
  * fits, not half outside the pitch and cut off. Only the picture is held back. The spot keeps the
- * whole pitch, and the point is carried as it is in `--token-x` and `--token-y`.
+ * whole pitch, and the point is carried as it is in `--token-x` and `--token-y`, beside the reach
+ * in `--token-reach-x` and `--token-reach-y`.
  */
 export function tokenPlaceStyle(point: PitchPoint, reach: TokenReach): CSSProperties {
   return {
     "--token-x": `${point.x}%`,
     "--token-y": `${point.y}%`,
-    left: `clamp(${reach.x}, var(--token-x), calc(100% - ${reach.x}))`,
-    top: `clamp(${reach.y}, var(--token-y), calc(100% - ${reach.y}))`,
+    "--token-reach-x": reach.x,
+    "--token-reach-y": reach.y,
+    left: "clamp(var(--token-reach-x), var(--token-x), calc(100% - var(--token-reach-x)))",
+    top: "clamp(var(--token-reach-y), var(--token-y), calc(100% - var(--token-reach-y)))",
   } as CSSProperties;
 }

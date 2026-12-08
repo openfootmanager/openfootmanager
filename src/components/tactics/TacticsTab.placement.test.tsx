@@ -117,7 +117,10 @@ describe("TacticsTab placement", () => {
     render(<Parent />);
   }
 
-  const m2Token = () => screen.findByTestId("pitch-player-m2");
+  /** The control that moves "M2": a button named for moving that player. */
+  const M2_CONTROL = { name: /^tactics\.placement\.move .*"name":"M2"/ };
+  const m2Token = () => screen.findByRole("button", M2_CONTROL);
+  const m2TokenNow = () => screen.getByRole("button", M2_CONTROL);
   const placementsSaved = () =>
     mockedInvoke.mock.calls.filter(([command]) => command === "set_slot_spot");
 
@@ -190,13 +193,13 @@ describe("TacticsTab placement", () => {
     );
     expect(placementsSaved()).toHaveLength(1);
     await waitFor(() =>
-      expect(drawnAt(screen.getByTestId("pitch-player-m2").parentElement)).toEqual({
+      expect(drawnAt(m2TokenNow().parentElement)).toEqual({
         left: "38%",
         top: "32%",
       }),
     );
     expect(await screen.findByText(SHARES_SHOWN)).toBeInTheDocument();
-    expect(screen.getByTestId("pitch-player-m2")).toHaveAttribute("aria-pressed", "false");
+    expect(m2TokenNow()).toHaveAttribute("aria-pressed", "false");
   });
 
   /**
@@ -310,9 +313,7 @@ describe("TacticsTab placement", () => {
         spot: null,
       }),
     );
-    await waitFor(() =>
-      expect(drawnAt(screen.getByTestId("pitch-player-m2").parentElement)).toEqual(M2_DRAWN),
-    );
+    await waitFor(() => expect(drawnAt(m2TokenNow().parentElement)).toEqual(M2_DRAWN));
     expect(screen.queryByText(SHARES_SHOWN)).toBeNull();
     expect(screen.queryByText("tactics.placement.placedHeading")).toBeNull();
   });
@@ -359,9 +360,7 @@ describe("TacticsTab placement", () => {
     fireEvent.keyDown(token, { key: " " });
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(drawnAt(screen.getByTestId("pitch-player-m2").parentElement)).toEqual(M2_DRAWN),
-    );
+    await waitFor(() => expect(drawnAt(m2TokenNow().parentElement)).toEqual(M2_DRAWN));
     expect(screen.queryByText("tactics.placement.placedHeading")).toBeNull();
   });
 
