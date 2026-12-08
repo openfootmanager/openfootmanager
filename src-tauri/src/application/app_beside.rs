@@ -293,16 +293,20 @@ mod tests {
 
     /// Given an app macOS runs from a translocated copy (a quarantined download, opened in place)
     /// When the player switches
-    /// Then the download page is the switch: that folder is a random read-only mount.
+    /// Then the download page is the switch: that folder is a random mount the player never sees,
+    ///      so nothing is put there even where it could be written (as this test folder can).
     #[test]
     fn a_translocated_app_switches_by_the_download_page() {
-        let running =
-            Path::new("/private/var/folders/x1/T/AppTranslocation/0A1B2C/d/Openfoot Manager.app");
+        let mount = tempfile::tempdir().expect("a temp folder");
+        let folder = mount.path().join("AppTranslocation/0A1B2C/d");
+        let running = folder.join("Openfoot Manager.app");
+        fs::create_dir_all(&running).expect("the translocated app");
 
         assert_eq!(
-            place(&nightly_app(), running),
+            place(&nightly_app(), &running),
             Err(SWITCH_BY_PAGE_ERROR.to_string())
         );
+        assert!(others_in(&folder).is_empty());
     }
 
     /// Given an app whose folder cannot be written (here, one that does not exist)
@@ -319,14 +323,20 @@ mod tests {
         );
     }
 
-    /// Given archives with an entry outside the nightly's app: another top folder, a `..`, an
-    /// absolute path, and a link out of the app
+    /// Given archives with an entry outside the nightly's app: another top folder (alone, or beside
+    /// the whole app), a `..`, an absolute path, and a link out of the app
     /// When the player switches
     /// Then each is refused, and nothing is left in /Applications.
     #[test]
     fn an_entry_outside_the_app_is_refused() {
         let escapes = [
             archive(&[Entry::File("Other.app/Contents/x", b"x", 0o644)]),
+            // The whole app, plus one entry beside it: refused whole, not unpacked in part.
+            archive(&[
+                Entry::Folder("Openfoot Manager Nightly.app/"),
+                Entry::File(BINARY, b"nightly binary", 0o755),
+                Entry::File("Other.app/Contents/x", b"x", 0o644),
+            ]),
             archive(&[Entry::File(
                 "Openfoot Manager Nightly.app/../../escaped",
                 b"x",
