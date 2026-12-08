@@ -987,4 +987,37 @@ mod booked_player_tests {
         assert_eq!(snapshot.away_yellows.len(), 1);
         assert_eq!(snapshot.away_yellows.get("a_gk"), Some(&1));
     }
+
+    /// Given a home defender who tired to 33 on the pitch (his live condition, kept by the match
+    ///       apart from the number he started with) and is then substituted off,
+    /// When a snapshot is taken,
+    /// Then his bench entry carries the 33 he left the pitch with, not the 100 he started with.
+    #[test]
+    fn a_player_substituted_off_keeps_the_condition_he_left_the_pitch_with() {
+        let mut state = state();
+        state.player_conditions.insert("h_d".to_string(), 33.4);
+
+        substitute(&mut state, Side::Home, "h_d", "h_sub");
+        let snapshot = state.snapshot();
+
+        let on_the_bench = snapshot
+            .home_bench
+            .iter()
+            .find(|player| player.id == "h_d")
+            .expect("the player taken off is on the bench");
+        assert_eq!(on_the_bench.condition, 33);
+    }
+
+    /// Given a substitute who never played, on each side's bench,
+    /// When a snapshot is taken,
+    /// Then he reads the condition he came to the match with: nothing has tired him.
+    #[test]
+    fn a_substitute_who_has_not_played_keeps_his_starting_condition() {
+        let state = state();
+
+        let snapshot = state.snapshot();
+
+        assert_eq!(snapshot.home_bench[0].condition, 100);
+        assert_eq!(snapshot.away_bench[0].condition, 100);
+    }
 }
