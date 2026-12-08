@@ -66,7 +66,10 @@ mod tests {
         let file = started.into_inner().expect("the installer was started");
         assert_eq!(file.parent(), Some(folder.path()));
         let name = file.file_name().expect("a file name").to_string_lossy();
-        assert!(name.starts_with("Openfoot Manager Nightly setup"), "{name}");
+        assert!(
+            name.starts_with("Openfoot Manager Nightly setup-"),
+            "{name}"
+        );
         assert!(name.ends_with(".exe"), "{name}");
         assert_eq!(
             fs::read(&file).expect("the saved installer"),
@@ -76,7 +79,8 @@ mod tests {
 
     /// Given an installer Windows will not start
     /// When the player switches
-    /// Then the switch fails with the error that offers the download page.
+    /// Then the switch fails with the error that offers the download page, and the saved
+    ///      installer is deleted: nothing is running from it.
     #[test]
     fn an_installer_that_does_not_start_is_reported() {
         let folder = tempfile::tempdir().expect("a temp folder");
@@ -86,6 +90,11 @@ mod tests {
         });
 
         assert_eq!(outcome, Err(SWITCH_FAILED_ERROR.to_string()));
+        let left: Vec<_> = fs::read_dir(folder.path())
+            .expect("the folder reads")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     /// Given a folder the installer cannot be saved in (here, one that does not exist)
