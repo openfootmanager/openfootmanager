@@ -7,6 +7,7 @@
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { usePositionTable } from "../../../hooks/usePositionGroups";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import type { ConditionStatus } from "../../../store/types";
 import { resolveBackendText } from "../../../utils/backendI18n";
@@ -17,6 +18,7 @@ import {
 } from "../../squad/SquadTab.helpers";
 import { Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
 import { rovingTarget } from "../../ui/roving";
+import { sortByPositionGroup } from "../SubPanel.helpers";
 import type { EnginePlayerData } from "../types";
 
 const XI_COLUMNS = "grid-cols-[1.75rem_2.5rem_minmax(0,1fr)_3.25rem_8rem_2.5rem]";
@@ -270,6 +272,10 @@ export function BenchTable({
   const tierOf = useRatingTiers();
   const rowName = useRowName();
   const roving = useRovingRows(players.length, 0);
+  const positionTable = usePositionTable();
+  // The one ordering of every match-day list, so the replacement for a position is found where the
+  // eye expects it (#371).
+  const ordered = sortByPositionGroup(players, positionTable);
 
   return (
     <TableCard
@@ -285,7 +291,7 @@ export function BenchTable({
         aria-label={t("match.bench")}
         className="min-h-0 flex-1 overflow-y-auto"
       >
-        {players.map((player, index) => {
+        {ordered.map((player, index) => {
           const status = conditionOf(player.id);
           const number = numberOf(player.id);
           const abbreviation = translatePositionAbbreviation(t, player.position);
