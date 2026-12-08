@@ -3325,7 +3325,8 @@
         "restartHeld": "La actualización está instalada, pero se abrió una carrera antes de que el juego pudiera reiniciarse. La nueva versión se iniciará la próxima vez que abras el juego."
       },
       "channelSwitch": {
-        "byPage": "Esta copia del juego no puede instalar la otra versión por sí misma. Usa su página de descargas."
+        "byPage": "Esta copia del juego no puede instalar la otra versión por sí misma. Usa su página de descargas.",
+        "failed": "No se pudo descargar ni instalar la otra versión. Inténtalo más tarde o usa su página de descargas."
       }
     },
     "sender": {

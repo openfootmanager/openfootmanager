@@ -1,3 +1,4 @@
+pub(crate) mod app_beside;
 pub(crate) mod auto_save;
 pub(crate) mod career;
 pub(crate) mod channel_switch;

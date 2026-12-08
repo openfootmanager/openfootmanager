@@ -3325,7 +3325,8 @@
         "restartHeld": "Güncelleme yüklendi, ancak oyun yeniden başlamadan önce bir kariyer açıldı. Yeni sürüm, oyunu bir sonraki açışında başlayacak."
       },
       "channelSwitch": {
-        "byPage": "Oyunun bu kopyası diğer sürümü kendisi kuramaz. Bunun yerine onun indirme sayfasını kullan."
+        "byPage": "Oyunun bu kopyası diğer sürümü kendisi kuramaz. Bunun yerine onun indirme sayfasını kullan.",
+        "failed": "Diğer sürüm indirilemedi ya da kurulamadı. Daha sonra yeniden dene ya da onun indirme sayfasını kullan."
       }
     },
     "sender": {

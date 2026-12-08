@@ -3325,7 +3325,8 @@
         "restartHeld": "La mise à jour est installée, mais une carrière s'est ouverte avant que le jeu ne redémarre. La nouvelle version se lancera la prochaine fois que vous ouvrirez le jeu."
       },
       "channelSwitch": {
-        "byPage": "Cette copie du jeu ne peut pas installer l'autre version elle-même. Utilisez plutôt sa page de téléchargement."
+        "byPage": "Cette copie du jeu ne peut pas installer l'autre version elle-même. Utilisez plutôt sa page de téléchargement.",
+        "failed": "L'autre version n'a pas pu être téléchargée ni installée. Réessayez plus tard, ou utilisez sa page de téléchargement."
       }
     },
     "sender": {

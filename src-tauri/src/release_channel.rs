@@ -17,6 +17,13 @@ pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
 /// The nightly build's identifier, as `tauri.nightly.conf.json` declares it.
 pub(crate) const NIGHTLY_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager.nightly";
 
+/// The stable build's product name, as `tauri.conf.json` declares it. Its macOS app is
+/// `<this>.app`, which a channel switch from the nightly places (#583, E1).
+pub(crate) const STABLE_PRODUCT_NAME: &str = "Openfoot Manager";
+
+/// The nightly's product name, as `tauri.nightly.conf.json` declares it.
+pub(crate) const NIGHTLY_PRODUCT_NAME: &str = "Openfoot Manager Nightly";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReleaseChannel {
     Stable,
@@ -31,6 +38,14 @@ impl ReleaseChannel {
             Self::Nightly
         } else {
             Self::Stable
+        }
+    }
+
+    /// This channel's product name: the name of its app, its install folder, its shortcuts.
+    pub(crate) fn product_name(self) -> &'static str {
+        match self {
+            Self::Stable => STABLE_PRODUCT_NAME,
+            Self::Nightly => NIGHTLY_PRODUCT_NAME,
         }
     }
 }
@@ -100,6 +115,24 @@ pub(crate) mod tests {
             Some("openfootmanager-nightly")
         );
         assert!(string_field(&stable, "mainBinaryName").is_none());
+    }
+
+    /// Given each build's config
+    /// When a channel switch names the other build's app (`<product name>.app` on macOS)
+    /// Then the name is the product name that build really has.
+    #[test]
+    fn each_channel_knows_its_product_name() {
+        let stable = config_file("tauri.conf.json");
+        let overlay = config_file("tauri.nightly.conf.json");
+
+        assert_eq!(
+            string_field(&stable, "productName"),
+            Some(ReleaseChannel::Stable.product_name())
+        );
+        assert_eq!(
+            string_field(&overlay, "productName"),
+            Some(ReleaseChannel::Nightly.product_name())
+        );
     }
 
     /// Given the stable build and the nightly, each installed on Windows by its NSIS installer

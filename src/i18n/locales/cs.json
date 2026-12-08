@@ -3325,7 +3325,8 @@
         "restartHeld": "Aktualizace je nainstalovaná, ale než se hra stihla restartovat, otevřela se kariéra. Nová verze se spustí při příštím otevření hry."
       },
       "channelSwitch": {
-        "byPage": "Tato kopie hry nedokáže druhou verzi nainstalovat sama. Použijte místo toho její stránku ke stažení."
+        "byPage": "Tato kopie hry nedokáže druhou verzi nainstalovat sama. Použijte místo toho její stránku ke stažení.",
+        "failed": "Druhou verzi se nepodařilo stáhnout ani nainstalovat. Zkuste to později, nebo použijte její stránku ke stažení."
       }
     },
     "sender": {

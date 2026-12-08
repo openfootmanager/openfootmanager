@@ -3325,7 +3325,8 @@
         "restartHeld": "Pembaruan sudah terpasang, tetapi sebuah karier terbuka sebelum game sempat dimulai ulang. Versi baru akan berjalan saat kamu membuka game berikutnya."
       },
       "channelSwitch": {
-        "byPage": "Salinan game ini tidak bisa memasang versi lainnya sendiri. Gunakan halaman unduhannya."
+        "byPage": "Salinan game ini tidak bisa memasang versi lainnya sendiri. Gunakan halaman unduhannya.",
+        "failed": "Versi lainnya tidak bisa diunduh atau dipasang. Coba lagi nanti, atau gunakan halaman unduhannya."
       }
     },
     "sender": {

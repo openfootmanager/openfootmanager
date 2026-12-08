@@ -32,6 +32,9 @@ pub enum SwitchRoute {
 
 /// This build cannot place the other one itself: the download page is the switch.
 pub(crate) const SWITCH_BY_PAGE_ERROR: &str = "be.error.channelSwitch.byPage";
+/// The download, its signature check, or placing the other build failed. The player can try
+/// again, or use the download page.
+pub(crate) const SWITCH_FAILED_ERROR: &str = "be.error.channelSwitch.failed";
 
 /// What a switch did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
