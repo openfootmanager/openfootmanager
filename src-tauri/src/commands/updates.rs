@@ -24,6 +24,7 @@ use crate::updater::{self, LaunchUpdate};
 struct Installed {
     dev_build: bool,
     bundle: Option<tauri::utils::config::BundleType>,
+    place: updates::BundlePlace,
     app_bundle: Option<PathBuf>,
 }
 
@@ -32,6 +33,9 @@ fn installed() -> Installed {
     Installed {
         dev_build: tauri::is_dev(),
         bundle: tauri::utils::platform::bundle_type(),
+        place: executable
+            .as_deref()
+            .map_or(updates::BundlePlace::Outside, updates::bundle_place),
         app_bundle: executable
             .as_deref()
             .and_then(updates::installed_app_bundle)
@@ -45,7 +49,7 @@ fn installed_route() -> Option<UpdateRoute> {
     updates::update_route(
         installed.dev_build,
         installed.bundle.as_ref(),
-        installed.app_bundle.is_some(),
+        installed.place,
     )
 }
 
@@ -58,7 +62,7 @@ fn switch_route_of(installed: &Installed) -> SwitchRoute {
     channel_switch::switch_route(
         installed.dev_build,
         installed.bundle.as_ref(),
-        installed.app_bundle.is_some(),
+        installed.place,
     )
 }
 

@@ -498,6 +498,37 @@ mod tests {
         );
     }
 
+    /// Given a file, and a link to nothing, where the nightly's app would go
+    /// When a switch probes before going online
+    /// Then the download page is the switch, not "already installed" (no build could run from
+    ///      either), and the entry is left as it was.
+    #[test]
+    fn something_else_where_the_other_app_goes_is_left_alone() {
+        let (folder, running) = applications();
+        let target = folder.path().join("Openfoot Manager Nightly.app");
+        fs::write(&target, b"not an app").expect("a file in the way");
+
+        assert_eq!(
+            probe_app_beside(&running, NIGHTLY),
+            Err(SWITCH_BY_PAGE_ERROR.to_string())
+        );
+        assert_eq!(fs::read(&target).expect("the file"), b"not an app");
+
+        #[cfg(unix)]
+        {
+            fs::remove_file(&target).expect("the file goes");
+            std::os::unix::fs::symlink("Missing.app", &target).expect("a link to nothing");
+            assert_eq!(
+                probe_app_beside(&running, NIGHTLY),
+                Err(SWITCH_BY_PAGE_ERROR.to_string())
+            );
+            assert_eq!(
+                fs::read_link(&target).expect("the link"),
+                Path::new("Missing.app")
+            );
+        }
+    }
+
     /// Given an app run from a translocated copy, in a folder that could be written
     /// When a switch probes before going online
     /// Then the download page is the switch.

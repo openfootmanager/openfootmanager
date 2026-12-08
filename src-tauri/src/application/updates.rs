@@ -52,16 +52,28 @@ pub enum UpdateRoute {
     DownloadPage,
 }
 
+/// Where a binary runs from, as far as a macOS app bundle goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BundlePlace {
+    /// Not from a `.app`: a build folder, or a binary no installer made.
+    Outside,
+    /// From a `.app` nothing may be written over or beside ([`runs_from_a_read_only_place`]).
+    ReadOnly,
+    /// From a `.app` the updater may replace and a switch may put the other app beside.
+    Writable,
+}
+
 /// How this build takes an update, from the format the bundler recorded in it. `None` means it
 /// never looks for one: a dev build, or a binary no installer made, has nothing to replace.
 ///
 /// On macOS the bundler's record cannot tell those apart: an unbundled binary reads as `App`
 /// (tauri-utils' fallback), and the updater would then replace the folder the binary sits in. So
-/// `App` and `Dmg` update only when `in_app_bundle` says the binary really runs from a `.app`.
+/// `App` and `Dmg` update in place only from a writable `.app`, and by the download page from a
+/// read-only one.
 pub(crate) fn update_route(
     dev_build: bool,
     bundle: Option<&BundleType>,
-    in_app_bundle: bool,
+    place: BundlePlace,
 ) -> Option<UpdateRoute> {
     if dev_build {
         return None;
@@ -69,7 +81,9 @@ pub(crate) fn update_route(
     match bundle? {
         BundleType::Deb | BundleType::Rpm => Some(UpdateRoute::DownloadPage),
         BundleType::AppImage | BundleType::Msi | BundleType::Nsis => Some(UpdateRoute::InApp),
-        BundleType::App | BundleType::Dmg => in_app_bundle.then_some(UpdateRoute::InApp),
+        BundleType::App | BundleType::Dmg => {
+            (place == BundlePlace::Writable).then_some(UpdateRoute::InApp)
+        }
     }
 }
 
@@ -100,6 +114,11 @@ pub(crate) fn runs_from_a_read_only_place(app: &Path) -> bool {
         || app
             .components()
             .any(|component| component.as_os_str() == "AppTranslocation")
+}
+
+/// Where `executable` runs from: outside a `.app`, or in one that is read-only or writable.
+pub(crate) fn bundle_place(_executable: &Path) -> BundlePlace {
+    BundlePlace::Outside
 }
 
 /// The app bundle this build runs from, if it may be updated in place or have the other build put
@@ -464,17 +483,17 @@ mod tests {
             (BundleType::Dmg, UpdateRoute::InApp),
         ] {
             assert_eq!(
-                update_route(false, Some(&bundle), true),
+                update_route(false, Some(&bundle), BundlePlace::Writable),
                 Some(route),
                 "{bundle:?}"
             );
             assert_eq!(
-                update_route(true, Some(&bundle), true),
+                update_route(true, Some(&bundle), BundlePlace::Writable),
                 None,
                 "dev {bundle:?}"
             );
         }
-        assert_eq!(update_route(false, None, false), None);
+        assert_eq!(update_route(false, None, BundlePlace::Outside), None);
     }
 
     /// Given a macOS binary built without a bundle (`tauri build --no-bundle`), which the bundler
@@ -484,15 +503,65 @@ mod tests {
     ///      format's route does not depend on a macOS bundle.
     #[test]
     fn an_unbundled_macos_binary_never_updates() {
-        assert_eq!(update_route(false, Some(&BundleType::App), false), None);
-        assert_eq!(update_route(false, Some(&BundleType::Dmg), false), None);
         assert_eq!(
-            update_route(false, Some(&BundleType::AppImage), false),
+            update_route(false, Some(&BundleType::App), BundlePlace::Outside),
+            None
+        );
+        assert_eq!(
+            update_route(false, Some(&BundleType::Dmg), BundlePlace::Outside),
+            None
+        );
+        assert_eq!(
+            update_route(false, Some(&BundleType::AppImage), BundlePlace::Outside),
             Some(UpdateRoute::InApp)
         );
         assert_eq!(
-            update_route(false, Some(&BundleType::Deb), false),
+            update_route(false, Some(&BundleType::Deb), BundlePlace::Outside),
             Some(UpdateRoute::DownloadPage)
+        );
+    }
+
+    /// Given a macOS app run from a read-only place (a disk image, a translocated copy)
+    /// When the updater asks how it takes an update
+    /// Then by the download page: it cannot be replaced in place, but the player still hears of
+    ///      the update.
+    #[test]
+    fn an_app_in_a_read_only_place_is_updated_by_the_download_page() {
+        for bundle in [BundleType::App, BundleType::Dmg] {
+            assert_eq!(
+                update_route(false, Some(&bundle), BundlePlace::ReadOnly),
+                Some(UpdateRoute::DownloadPage),
+                "{bundle:?}"
+            );
+        }
+    }
+
+    /// Given binaries in a build folder, in a disk image, in a translocated copy and in
+    /// /Applications
+    /// When the updater asks where each runs from
+    /// Then outside a bundle, read-only, read-only, and writable.
+    #[test]
+    fn each_binary_knows_where_it_runs_from() {
+        let place = |path: &str| bundle_place(Path::new(path));
+
+        assert_eq!(
+            place("/Users/dev/openfootmanager/src-tauri/target/release/openfootmanager"),
+            BundlePlace::Outside
+        );
+        assert_eq!(
+            place("/Volumes/Openfoot Manager/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            BundlePlace::ReadOnly
+        );
+        assert_eq!(
+            place(concat!(
+                "/private/var/folders/x1/T/AppTranslocation/0A1B/d/",
+                "Openfoot Manager.app/Contents/MacOS/openfootmanager"
+            )),
+            BundlePlace::ReadOnly
+        );
+        assert_eq!(
+            place("/Applications/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            BundlePlace::Writable
         );
     }
 

@@ -13,7 +13,7 @@ use tauri::utils::config::BundleType;
 use ts_rs::TS;
 
 use crate::application::online::{ensure_online, OnlinePermit};
-use crate::application::updates;
+use crate::application::updates::{self, BundlePlace};
 use crate::release_channel::ReleaseChannel;
 
 /// How this build gets the other channel's build.
@@ -127,18 +127,21 @@ pub(crate) fn switch_plan(from: ReleaseChannel, route: SwitchRoute) -> ChannelSw
 ///
 /// A dev build, or a binary no installer made, opens the download page: it has no install of its
 /// own for the other build to sit beside. On macOS an unbundled binary reads as `App`, as in
-/// `updates::update_route`, so `in_app_bundle` decides.
+/// `updates::update_route`, so `place` decides: only a writable `.app` has the other app put
+/// beside it.
 pub(crate) fn switch_route(
     dev_build: bool,
     bundle: Option<&BundleType>,
-    in_app_bundle: bool,
+    place: BundlePlace,
 ) -> SwitchRoute {
     if dev_build {
         return SwitchRoute::DownloadPage;
     }
     match bundle {
         Some(BundleType::Nsis | BundleType::Msi) => SwitchRoute::Installer,
-        Some(BundleType::App | BundleType::Dmg) if in_app_bundle => SwitchRoute::AppBeside,
+        Some(BundleType::App | BundleType::Dmg) if place == BundlePlace::Writable => {
+            SwitchRoute::AppBeside
+        }
         Some(
             BundleType::App
             | BundleType::Dmg
@@ -385,6 +388,18 @@ mod tests {
         assert_eq!(switch.placed, None);
     }
 
+    /// Given online features turned off while the other build was downloading
+    /// When the switch would place it (start the installer, or unpack the app)
+    /// Then it does not: refused, the download dropped, nothing placed.
+    #[test]
+    fn online_features_turned_off_during_the_download_stop_the_placing() {
+        let switch = run_switch(Some(3), Ok(Some("0.3.0-nightly.7")), Ok(vec![1]));
+
+        assert_eq!(switch.result, Err(ONLINE_OFF_ERROR.to_string()));
+        assert!(switch.downloaded);
+        assert_eq!(switch.placed, None);
+    }
+
     /// Given online features off from the start
     /// When the player switches
     /// Then the feed is not read.
@@ -417,7 +432,7 @@ mod tests {
         ];
         for (bundle, expected) in cases {
             assert_eq!(
-                switch_route(false, Some(&bundle), true),
+                switch_route(false, Some(&bundle), BundlePlace::Writable),
                 expected,
                 "{bundle:?}"
             );
@@ -430,11 +445,22 @@ mod tests {
     #[test]
     fn an_unbundled_macos_binary_switches_by_the_download_page() {
         assert_eq!(
-            switch_route(false, Some(&BundleType::App), false),
+            switch_route(false, Some(&BundleType::App), BundlePlace::Outside),
             SwitchRoute::DownloadPage
         );
         assert_eq!(
-            switch_route(false, Some(&BundleType::Dmg), false),
+            switch_route(false, Some(&BundleType::Dmg), BundlePlace::Outside),
+            SwitchRoute::DownloadPage
+        );
+    }
+
+    /// Given a macOS app run from a disk image or a translocated copy
+    /// When the player switches channel
+    /// Then it opens the download page: nothing may be put beside it.
+    #[test]
+    fn an_app_in_a_read_only_place_switches_by_the_download_page() {
+        assert_eq!(
+            switch_route(false, Some(&BundleType::App), BundlePlace::ReadOnly),
             SwitchRoute::DownloadPage
         );
     }
@@ -445,10 +471,13 @@ mod tests {
     #[test]
     fn a_build_no_installer_made_switches_by_the_download_page() {
         assert_eq!(
-            switch_route(true, Some(&BundleType::Nsis), true),
+            switch_route(true, Some(&BundleType::Nsis), BundlePlace::Writable),
             SwitchRoute::DownloadPage
         );
-        assert_eq!(switch_route(false, None, true), SwitchRoute::DownloadPage);
+        assert_eq!(
+            switch_route(false, None, BundlePlace::Writable),
+            SwitchRoute::DownloadPage
+        );
     }
 
     /// Given a stable build that switches by its installer
