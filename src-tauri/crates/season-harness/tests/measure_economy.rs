@@ -79,7 +79,40 @@ fn print_group(label: &str, group: &str, clubs: &[&ClubSeason]) {
     );
 }
 
+/// The AI clubs in ten groups by reputation, the smallest first: what each group's clubs earn and
+/// pay, which is what a commercial income that grows with reputation has to be fitted to.
+fn print_reputation_deciles(season: usize, rows: &[ClubSeason]) {
+    let mut ai: Vec<&ClubSeason> = rows
+        .iter()
+        .filter(|row| row.group != ClubGroup::User)
+        .collect();
+    ai.sort_by_key(|row| row.reputation);
+    for decile in 0..10 {
+        let from = ai.len() * decile / 10;
+        let to = ai.len() * (decile + 1) / 10;
+        let group = &ai[from..to];
+        let mut ratios: Vec<f64> = group.iter().filter_map(|c| c.wage_to_revenue()).collect();
+        eprintln!(
+            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | tier p50 {} | gate {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
+            group.len(),
+            group.first().map_or(0, |c| c.reputation),
+            group.last().map_or(0, |c| c.reputation),
+            median_of(group, |c| i64::from(c.reputation)),
+            median_of(group, |c| i64::from(c.division_priority)),
+            median_of(group, |c| c.of(CashKind::Matchday)),
+            median_of(group, |c| c.of(CashKind::PrizeMoney)),
+            median_of(group, |c| c.wages()),
+            percentile(&mut ratios, 0.5),
+            percentile(&mut ratios, 0.9),
+            median_of(group, |c| c.closing_cash),
+        );
+    }
+}
+
 fn print_season(season: usize, rows: &[ClubSeason]) {
+    if season <= 2 {
+        print_reputation_deciles(season, rows);
+    }
     let label = format!("S{season}");
     let of_group = |group: ClubGroup| -> Vec<&ClubSeason> {
         rows.iter().filter(|row| row.group == group).collect()

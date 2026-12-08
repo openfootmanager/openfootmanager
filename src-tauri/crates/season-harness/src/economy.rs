@@ -48,6 +48,10 @@ pub struct ClubSeason {
     pub by_kind: HashMap<CashKind, i64>,
     /// Its cash when the season ended.
     pub closing_cash: i64,
+    /// Its reputation when the season ended.
+    pub reputation: u32,
+    /// Its division's `priority`: 1 is the top flight.
+    pub division_priority: u32,
 }
 
 impl ClubSeason {
@@ -145,6 +149,8 @@ pub fn season_rows(game: &Game, from: usize) -> Vec<ClubSeason> {
                 group,
                 by_kind: by_club.remove(team.id.as_str()).unwrap_or_default(),
                 closing_cash: team.finance,
+                reputation: team.reputation,
+                division_priority: division.priority,
             });
         }
     }
