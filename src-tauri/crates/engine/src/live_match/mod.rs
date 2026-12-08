@@ -508,12 +508,8 @@ impl LiveMatchState {
             report.home_penalties = Some(self.penalty_state.home_scored);
             report.away_penalties = Some(self.penalty_state.away_scored);
         }
-        // Substituted-off players sit on the bench, so both lists together are
-        // everyone who could have played.
-        let home_squad: Vec<&PlayerData> =
-            self.home.players.iter().chain(&self.home_bench).collect();
-        let away_squad: Vec<&PlayerData> =
-            self.away.players.iter().chain(&self.away_bench).collect();
+        let home_squad: Vec<&PlayerData> = self.squad(Side::Home).collect();
+        let away_squad: Vec<&PlayerData> = self.squad(Side::Away).collect();
         for (id, stats) in report.player_stats.iter_mut() {
             stats.minutes_in_goal = Some(self.minutes_in_goal.get(id).copied().unwrap_or(0));
         }
@@ -539,6 +535,17 @@ impl LiveMatchState {
     /// The side on the pitch, in slot order: entry i of its players plays its formation's slot i.
     pub fn team(&self, side: Side) -> &TeamData {
         self.team_ref(side)
+    }
+
+    /// A side's whole squad: the eleven and its bench together. A player substituted off sits on his
+    /// own bench, so this is everyone who is or was on the pitch for the side, and the others who
+    /// could have played; a question of which side a player belongs to is asked of this, never of
+    /// the eleven alone.
+    fn squad(&self, side: Side) -> impl Iterator<Item = &PlayerData> {
+        match side {
+            Side::Home => self.home.players.iter().chain(&self.home_bench),
+            Side::Away => self.away.players.iter().chain(&self.away_bench),
+        }
     }
 
     /// Get the bench for a side

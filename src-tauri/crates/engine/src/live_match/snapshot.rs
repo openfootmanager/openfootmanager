@@ -39,13 +39,16 @@ impl LiveMatchState {
             50.0
         };
 
-        // Separate yellows by side
+        // Separate yellows by side. A player substituted off sits on his own bench, so a side is
+        // its whole squad: reading the eleven alone gave his card to the other side the moment he
+        // left the pitch.
+        let belongs_to = |side: Side, pid: &str| self.squad(side).any(|p| p.id == pid);
         let mut home_yellows = HashMap::new();
         let mut away_yellows = HashMap::new();
         for (pid, count) in &self.yellows {
-            if self.home.players.iter().any(|p| p.id == *pid) {
+            if belongs_to(Side::Home, pid) {
                 home_yellows.insert(pid.clone(), *count);
-            } else {
+            } else if belongs_to(Side::Away, pid) {
                 away_yellows.insert(pid.clone(), *count);
             }
         }
