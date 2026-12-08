@@ -1,5 +1,6 @@
 use crate::json_column::{self, Cell};
 use chrono::Utc;
+use domain::board::BoardState;
 use domain::player::Player;
 use domain::stats::StatsState;
 use domain::world_history::WorldHistoryArchive;
@@ -92,6 +93,8 @@ fn write_game_to_connection(
         serde_json::to_string(&game.world_history).map_err(|_| game_persistence_write_error())?;
     let emitted_events_json =
         serde_json::to_string(&game.emitted_events).map_err(|_| game_persistence_write_error())?;
+    let board_json =
+        serde_json::to_string(&game.board).map_err(|_| game_persistence_write_error())?;
     let extra_translations_json = serde_json::to_string(&game.extra_translations)
         .map_err(|_| game_persistence_write_error())?;
     let package_lockfile_json = serde_json::to_string(&game.package_lockfile)
@@ -128,6 +131,7 @@ fn write_game_to_connection(
             gate_settled_from: game.gate_settled_from.clone(),
             last_season_rollover_on: game.last_season_rollover_on.clone(),
             days_since_last_job_offer: game.days_since_last_job_offer,
+            board_json,
             available_staff_market_last_activity_date: game
                 .available_staff_market_last_activity_date
                 .clone(),
@@ -389,6 +393,11 @@ impl GamePersistenceReader {
             })
             .collect::<Result<_, String>>()?;
 
+        // Unlike the columns above, an unreadable board fails the load. Later rules sack managers
+        // from this state; reading it as the default would drop every stint, and the next load
+        // would adopt the club's current manager as a fresh arrival with a clean slate.
+        let board: BoardState =
+            serde_json::from_str(&meta.board_json).map_err(|_| game_persistence_load_error())?;
         let mut game = Game {
             seed: meta.seed as u64,
             legacy_world_cup_draw: meta.legacy_world_cup_draw,
@@ -471,6 +480,7 @@ impl GamePersistenceReader {
             )?),
             cash_journal_dirty_ids: Vec::new(),
             squad_floor_top_ups: Vec::new(),
+            board,
         };
         game.promote_legacy_league();
         for competition in &mut game.competitions {
@@ -595,6 +605,7 @@ mod tests {
             gate_settled_from: None,
             last_season_rollover_on: None,
             days_since_last_job_offer: None,
+            board_json: "{}".to_string(),
         }
     }
 
@@ -672,6 +683,27 @@ mod tests {
         let loaded = GamePersistenceReader::read_game(&db).unwrap();
 
         assert_eq!(loaded.seed, 0xDEAD_BEEF_DEAD_BEEF);
+    }
+
+    /// Given a saved game whose board_json cell holds text that is not a board state
+    /// When it is read
+    /// Then the read fails with the load-failed key, rather than reading the default board and
+    ///      letting the next save overwrite the stints
+    #[test]
+    fn an_unreadable_board_state_fails_the_read() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let game = sample_game_with_clock(2026, 1);
+        GamePersistenceWriter::write_game(&db, &game, "save-1", "Career").unwrap();
+        db.conn()
+            .execute("UPDATE game_meta SET board_json = '{\"stints\": [oops'", [])
+            .unwrap();
+
+        let error = GamePersistenceReader::read_game(&db).err();
+
+        assert_eq!(
+            error.as_deref(),
+            Some("be.error.gamePersistence.loadFailed")
+        );
     }
 
     /// Given a game that draws its World Cups the old way, and one that does not,

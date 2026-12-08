@@ -329,3 +329,87 @@ fn choosing_a_club_that_does_not_exist_is_refused_and_changes_nothing() {
         "a refused career must leave the game exactly as it was"
     );
 }
+
+// ── Scenario: the board after the clock is set back ─────────────────────────
+
+/// The world awaiting a manager, its two Brazilian clubs each with a full eleven (so the board
+/// rates them), its competitions built on the provisional date, 1 July 2032.
+fn brazilian_world_with_rated_clubs() -> Game {
+    let mut game = world_awaiting_a_manager();
+    for club in ["br-a", "br-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    ensure_multi_competition_foundations(&mut game);
+    game
+}
+
+/// Given a Brazilian club whose AI manager's board stint opened on the provisional date,
+///       1 July 2032
+/// When a career at the other Brazilian club opens, setting the clock back to 15 December 2031
+/// Then no stint starts after the day the career opens, so none can end before it starts
+#[test]
+fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
+    let mut game = brazilian_world_with_rated_clubs();
+    let mut ai = crate::world::test_fixtures::unemployed_manager();
+    ai.id = "ai-br-b".into();
+    ai.hire("br-b".into());
+    ai.career_history
+        .push(domain::manager::ManagerCareerEntry::open(
+            "br-b".into(),
+            "br-b".into(),
+            "2032-07-01".into(),
+        ));
+    game.managers.push(ai);
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "br-b")
+        .expect("br-b")
+        .manager_id = Some("ai-br-b".into());
+    crate::board_state::open_stint(&mut game, "ai-br-b", "br-b", "2032-07-01");
+
+    date_opening_contracts(&mut game, Some("br-a"));
+
+    let opening = game.clock.current_date.date_naive().to_string();
+    assert_eq!(opening, "2031-12-15");
+    let stint = game
+        .board
+        .stints
+        .iter()
+        .find(|stint| stint.manager_id == "ai-br-b")
+        .expect("the AI manager's stint");
+    assert!(stint.started_on <= opening, "starts {}", stint.started_on);
+}
+
+/// Given the board's forecasts issued on the provisional date, 1 July 2032, when Brazil's
+///       2031 edition was already under way (so forecast partial)
+/// When a Brazilian career opens and sets the clock back to 15 December 2031, regenerating
+///      that edition unplayed under the same id and season
+/// Then the edition's forecasts are issued again on the opening day, for a season not started
+#[test]
+fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
+    let mut game = brazilian_world_with_rated_clubs();
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+
+    date_opening_contracts(&mut game, Some("br-a"));
+
+    let forecast = game
+        .board
+        .forecasts
+        .iter()
+        .find(|forecast| forecast.club_id == "br-a")
+        .expect("a forecast for br-a");
+    assert_eq!(forecast.issued_on, "2031-12-15");
+    assert!(!forecast.partial);
+    assert_eq!(
+        game.board
+            .forecasts
+            .iter()
+            .filter(|forecast| forecast.club_id == "br-a")
+            .count(),
+        1
+    );
+}
