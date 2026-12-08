@@ -46,7 +46,7 @@ const ELEVEN: EnginePlayerData[] = [
   player("m3", "Midfielder", "Midfielder", 72, 45),
   player("m4", "Hermans", "Midfielder", 71, 68),
   player("f1", "Dupont", "Forward", 77, 61),
-  player("f2", "Striker", "Forward", 75, 38),
+  player("f2", "Nkosi", "Forward", 75, 38),
 ];
 
 const conditionFor = (id: string) =>
@@ -104,7 +104,7 @@ describe("XiTable", () => {
     const rows = within(group).getAllByRole("button");
     expect(rows).toHaveLength(11);
     expect(rows[0]).toHaveAccessibleName(/Keeper/);
-    expect(rows[10]).toHaveAccessibleName(/Striker/);
+    expect(rows[10]).toHaveAccessibleName(/Nkosi/);
   });
 
   /**
@@ -193,7 +193,7 @@ describe("XiTable", () => {
   it("shows a sent-off player but does not let him be chosen", () => {
     xiTable({ sentOff: ["f2"] });
 
-    const row = screen.getByRole("button", { name: /Striker/ });
+    const row = screen.getByRole("button", { name: /Nkosi/ });
     expect(row).toBeDisabled();
     expect(row).toHaveAccessibleName(/match\.eventTypes\.RedCard/);
   });
@@ -209,7 +209,7 @@ describe("BenchTable", () => {
     benchTable({
       players: [
         player("b3", "Stevens", "Midfielder", 74, 100),
-        player("b4", "Forward", "Forward", 61, 100),
+        player("b4", "Ndiaye", "Forward", 61, 100),
         player("b1", "Barbosa", "Goalkeeper", 59, 100),
         player("b2", "Maes", "Defender", 56, 100),
       ],
@@ -217,8 +217,8 @@ describe("BenchTable", () => {
 
     const names = within(screen.getByRole("group", { name: "match.bench" }))
       .getAllByRole("button")
-      .map((row) => /Barbosa|Maes|Stevens|Forward/.exec(row.getAttribute("aria-label") ?? "")?.[0]);
-    expect(names).toEqual(["Barbosa", "Maes", "Stevens", "Forward"]);
+      .map((row) => /Barbosa|Maes|Stevens|Ndiaye/.exec(row.getAttribute("aria-label") ?? "")?.[0]);
+    expect(names).toEqual(["Barbosa", "Maes", "Stevens", "Ndiaye"]);
   });
 
   /**
@@ -243,7 +243,7 @@ describe("BenchTable", () => {
   it("cannot be pressed until a starter is chosen, and says why", () => {
     benchTable({ canChoose: false });
 
-    screen.getAllByRole("button").forEach((row) => expect(row).toBeDisabled());
+    for (const row of screen.getAllByRole("button")) expect(row).toBeDisabled();
     expect(screen.getByText("substitutions.chooseWhoComesOff")).toBeInTheDocument();
   });
 

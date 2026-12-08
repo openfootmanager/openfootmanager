@@ -17,17 +17,17 @@ export function useLivePlayerStatus(
   const [status, setStatus] = useState<LiveClubStatus | null>(null);
 
   // `revision` is the trigger: the effect does not read it, it only has to run when it changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision re-reads the figures
   useEffect(() => {
     let current = true;
-    getLivePlayerStatus()
-      .then((answer) => {
+    void (async () => {
+      try {
+        const answer = await getLivePlayerStatus();
         if (current) setStatus(answer);
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         console.error("Live player status failed:", error);
         if (current) setStatus(null);
-      });
+      }
+    })();
     return () => {
       current = false;
     };

@@ -42,7 +42,7 @@ const ELEVEN = [
   player("m3", "Midfielder", "Midfielder", 72, 45),
   player("m4", "Hermans", "Midfielder", 71, 68),
   player("f1", "Dupont", "Forward", 77, 61),
-  player("f2", "Striker", "Forward", 75, 38),
+  player("f2", "Nkosi", "Forward", 75, 38),
 ];
 const BENCH = [
   player("b1", "Barbosa", "Goalkeeper", 59, 100),
@@ -158,7 +158,7 @@ describe("SubstitutionsDialog", () => {
       .mockRejectedValueOnce("be.error.liveMatch.playerNotOnBench");
     dialog({ onClose });
     stageStopperForStevens();
-    fireEvent.click(within(xi()).getByRole("button", { name: /Striker/ }));
+    fireEvent.click(within(xi()).getByRole("button", { name: /Nkosi/ }));
     fireEvent.click(within(bench()).getByRole("button", { name: /Maes/ }));
 
     fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
@@ -167,7 +167,7 @@ describe("SubstitutionsDialog", () => {
     expect(alert).toHaveTextContent(/substitutions\.appliedOf.*"applied":1.*"total":2/);
     expect(alert).toHaveTextContent(/Player not on bench/);
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText(/Striker.*→.*Maes/)).toBeInTheDocument();
+    expect(screen.getByText(/Nkosi.*→.*Maes/)).toBeInTheDocument();
   });
 
   /**
@@ -299,9 +299,7 @@ describe("SubstitutionsDialog", () => {
     const onPlayStyleChange = vi.fn();
     dialog({ snapshot: snapshot(5), onFormationChange, onPlayStyleChange });
 
-    within(bench())
-      .getAllByRole("button")
-      .forEach((row) => expect(row).toBeDisabled());
+    for (const row of within(bench()).getAllByRole("button")) expect(row).toBeDisabled();
     expect(screen.getByText("substitutions.noSubsLeft")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
