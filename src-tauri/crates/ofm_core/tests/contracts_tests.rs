@@ -66,9 +66,9 @@ fn make_player() -> Player {
     player.stage_wage(12_000);
     player.morale = 75;
     player.market_value = 350_000;
-    // Rated 58: what a 26-year-old of that rating asks, 75 days from the end of his deal, is the
-    // 14,000 these tests were written around (his worth is 2,018,400, a wage of 10,092).
-    player.ovr = 58;
+    // Rated 67: what a 26-year-old of that rating asks is the 14,000 these tests were written
+    // around (his worth is 2,693,400, a wage of 13,467, +5% under 28, to the nearest 500).
+    player.ovr = 67;
     player
 }
 
@@ -197,8 +197,8 @@ fn make_free_agent() -> Player {
     player.stage_contract_end(None);
     player.stage_wage(0);
     player.market_value = 600_000;
-    // Rated 32: a 26-year-old worth 614,400, who asks 4,000 with no contract.
-    player.ovr = 32;
+    // Rated 35: a 26-year-old worth 735,000, who asks 4,000 (a wage of 3,675, +5% under 28).
+    player.ovr = 35;
     player
 }
 
@@ -851,8 +851,8 @@ fn free_agent_offer_rejects_contracts_longer_than_five_years() {
 ///       with no contract left, and a manager at a club of reputation 50
 /// When the manager opens contract talks with him
 /// Then the opening offer is the wage he expects from that club: his 6,075 raised for his age, his
-///      worth and his having no contract (6,075 x 1.05 x 1.10 x 1.10, rounded up to 8,000), for
-///      the three years a player his age expects
+///      worth (6,075 x 1.05 for his age, 6,379, to the nearest 500: 6,500), for the three years a
+///      player his age expects
 #[test]
 fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
     let mut game = make_free_agent_game();
@@ -864,15 +864,16 @@ fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
     assert_eq!(
         offer,
         RenewalOffer {
-            weekly_wage: 8_000,
+            weekly_wage: 6_500,
             contract_years: 3,
         }
     );
 }
 
 /// A free agent whose demands stack: young, rated 58 (worth 2,018,400), unhappy, out of contract,
-/// and approached by a small club. His reference wage is 10,000; what he expects there is 16,000,
-/// so anything under 10,400 (65% of that) insults him.
+/// and approached by a small club. His reference wage is 10,000; what he expects there is 12,000
+/// (10,092, +5% for his age, +10% for his morale, +5% for the club: 12,238), so anything under
+/// 7,800 (65% of that) insults him.
 fn demanding_free_agent_game() -> Game {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 2_000_000;
@@ -882,18 +883,18 @@ fn demanding_free_agent_game() -> Game {
     game
 }
 
-/// Given a free agent who expects 16,000 a week from the manager's club, and is insulted below
-///       10,400 (the maintainer's ruling, 29 Oct 2026: the opener is what he expects, never under
+/// Given a free agent who expects 12,000 a week from the manager's club, and is insulted below
+///       7,800 (the maintainer's ruling, 29 Oct 2026: the opener is what he expects, never under
 ///       the insult floor)
 /// When the manager opens contract talks with him
-/// Then the opening offer is the 16,000 he expects, not his 10,000 reference wage
+/// Then the opening offer is the 12,000 he expects, not his 10,000 reference wage
 #[test]
 fn a_free_agents_opening_offer_is_never_below_the_wage_that_would_insult_him() {
     let game = demanding_free_agent_game();
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
-    assert_eq!(offer.weekly_wage, 16_000);
+    assert_eq!(offer.weekly_wage, 12_000);
 }
 
 /// Given the same demanding free agent
@@ -942,7 +943,7 @@ proptest! {
 
 /// Given a 34-year-old free agent valued at 50,000, whose value is worth less than the floor wage
 /// When the manager opens contract talks with him
-/// Then the opening offer is the 500 floor rounded up to 1,000, for one year
+/// Then the opening offer is the 500 floor, for one year
 #[test]
 fn an_old_cheap_free_agents_opening_offer_is_the_floor_wage_for_one_year() {
     let mut game = make_free_agent_game();
@@ -955,7 +956,7 @@ fn an_old_cheap_free_agents_opening_offer_is_the_floor_wage_for_one_year() {
     assert_eq!(
         offer,
         RenewalOffer {
-            weekly_wage: 1_000,
+            weekly_wage: 500,
             contract_years: 1,
         }
     );
@@ -1026,8 +1027,9 @@ fn low_morale_player_becomes_harder_to_renew_than_content_player() {
     unhappy_player.stage_contract_end(Some("2028-08-01".to_string()));
     unhappy_player.morale = 35;
 
+    // The content player asks 14,000, the unhappy one 15,500 (+10% for his morale).
     let offer = RenewalOffer {
-        weekly_wage: 13_000,
+        weekly_wage: 14_000,
         contract_years: 3,
     };
 
@@ -1044,8 +1046,11 @@ fn low_morale_player_becomes_harder_to_renew_than_content_player() {
     ));
 }
 
+/// Given a player with 731 days left on his contract and the same player with 61
+/// When each is offered 14,000, what he asks
+/// Then both accept: the end of a contract adds nothing to an ask (the maintainer's choice, #1535)
 #[test]
-fn shorter_remaining_term_increases_renewal_demands() {
+fn a_shorter_remaining_term_does_not_raise_renewal_demands() {
     let current_date = Utc
         .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
         .unwrap()
@@ -1059,7 +1064,7 @@ fn shorter_remaining_term_increases_renewal_demands() {
     expiring_player.stage_contract_end(Some("2026-10-01".to_string()));
 
     let offer = RenewalOffer {
-        weekly_wage: 13_000,
+        weekly_wage: 14_000,
         contract_years: 3,
     };
 
@@ -1069,7 +1074,7 @@ fn shorter_remaining_term_increases_renewal_demands() {
     assert!(matches!(secure_outcome.decision, RenewalDecision::Accepted));
     assert!(matches!(
         expiring_outcome.decision,
-        RenewalDecision::CounterOffer
+        RenewalDecision::Accepted
     ));
 }
 
@@ -1323,27 +1328,56 @@ fn renewal_is_blocked_when_offer_pushes_healthy_club_far_over_soft_cap() {
     assert_eq!(err, "be.error.contracts.boardWagePolicy?budget=200000");
 }
 
+/// Given a club whose bill of 88,000 is past its 110% cap (budget 50,000)
+/// When the manager renews a player at 70,000, 22,000 more than the 48,000 he earns
+/// Then the board refuses it: a club past its cap has no allowance for a rise, small or not
 #[test]
-fn renewal_allows_small_increase_for_legacy_over_budget_saves() {
+fn renewal_that_raises_the_bill_of_a_club_past_its_cap_is_refused() {
     let mut game = make_game();
     game.teams[0].wage_budget = 50_000;
     game.players[0].stage_wage(48_000);
     game.players
         .push(make_player_with("player-2", 40_000, "2027-06-30"));
+    give_squad_depth(&mut game);
+
+    let err = propose_renewal(
+        &mut game,
+        "player-1",
+        RenewalOffer {
+            weekly_wage: 70_000,
+            contract_years: 3,
+        },
+    )
+    .expect_err("a rise past the cap is refused");
+
+    assert_eq!(err, "be.error.contracts.boardWagePolicy?budget=50000");
+}
+
+/// Given the same club past its cap
+/// When the manager renews the player at the 48,000 he already earns, for the three years he expects
+/// Then the board allows it and he accepts: keeping him on what he costs does not raise the bill
+#[test]
+fn renewal_at_the_wage_a_club_past_its_cap_already_pays_is_allowed() {
+    let mut game = make_game();
+    game.teams[0].wage_budget = 50_000;
+    game.players[0].stage_wage(48_000);
+    game.players
+        .push(make_player_with("player-2", 40_000, "2027-06-30"));
+    // With the squad at the floor in his group the board would waive its policy to keep him, and
+    // this test would pass whatever the policy said.
+    give_squad_depth(&mut game);
 
     let outcome = propose_renewal(
         &mut game,
         "player-1",
         RenewalOffer {
-            weekly_wage: 70_000,
-            contract_years: 2,
+            weekly_wage: 48_000,
+            contract_years: 3,
         },
-    );
+    )
+    .expect("the board allows the renewal");
 
-    assert!(
-        outcome.is_ok(),
-        "legacy saves should allow manageable wage increases without policy lock"
-    );
+    assert!(matches!(outcome.decision, RenewalDecision::Accepted));
 }
 
 #[test]

@@ -1120,6 +1120,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     career_history::record_season_career_entries(game, season);
 
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
+    // After the turnover, so the squad each club's budget is set from is the one it starts the next
+    // season with.
+    crate::ai_wage_budget::restamp_ai_wage_budgets(game);
 
     player_statistics::reset_for_new_season(game);
 
