@@ -77,13 +77,17 @@ pub(crate) fn update_route(
 /// the only place the updater may replace on macOS, and the app a channel switch puts the other
 /// one beside.
 pub(crate) fn app_bundle_of(executable: &Path) -> Option<&Path> {
-    let mut folders = executable.ancestors().skip(1);
-    let name = |folder: Option<&Path>| folder.and_then(Path::file_name).and_then(OsStr::to_str);
-    let (mac_os, contents, bundle) = (folders.next(), folders.next(), folders.next());
-    match (name(mac_os), name(contents), name(bundle)) {
-        (Some("MacOS"), Some("Contents"), Some(app)) if app.ends_with(".app") => bundle,
-        _ => None,
-    }
+    let mac_os = executable.parent()?;
+    let contents = mac_os.parent()?;
+    let bundle = contents.parent()?;
+    let is_app = bundle
+        .file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| name.ends_with(".app"));
+    (mac_os.file_name() == Some(OsStr::new("MacOS"))
+        && contents.file_name() == Some(OsStr::new("Contents"))
+        && is_app)
+        .then_some(bundle)
 }
 
 /// The permit for the main menu's check, with this build's route, when it may run: the player
