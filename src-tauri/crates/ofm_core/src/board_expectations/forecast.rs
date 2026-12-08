@@ -9,7 +9,7 @@ use crate::game::Game;
 use crate::slices::teams::league_member_ids;
 use crate::world::ladder::is_ladder_table;
 use domain::board::{BoardState, ClubEditionForecast};
-use domain::league::League;
+use domain::league::{Fixture, League};
 
 use super::outcomes::{MODEL_VERSION, Settlement, expected_points, settlement_of};
 
@@ -133,7 +133,7 @@ fn forecasts_among(
     // Strongest first; level clubs by id, so the rank never depends on the order of the list.
     rated.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
     let settlement = settlement_of(game, league);
-    let schedules = club_schedules(league, &rated, settlement);
+    let schedules = club_schedules(league, &rated, settlement, |_| true);
     let partial = season_has_started(league);
     let clubs = rated.len() as u32;
 
@@ -171,7 +171,15 @@ fn forecasts_among(
 /// scored, or that an older model scored, with the Club OVRs it was issued with: a league the
 /// user joins mid-edition (a job there, a promotion into a followed division) starts being played
 /// by the match engine, and a save from before a refit holds the old model's points. The rank,
-/// residual, issue date and `partial` stay as issued. Run daily, after the issue.
+/// residual, issue date and `partial` stay as issued. Run daily, after the issue and after the
+/// day's matches.
+///
+/// A match dated before today was played under the settlement the forecast recorded, and keeps
+/// it: a change is seen by the first day's check after it, and that day's matches are already
+/// played the new way. Today's and later matches take the new settlement. So each match is scored
+/// the way it was settled, as the season harness fits it. Known limit: a league whose settlement
+/// changes twice in one edition scores its earliest matches under the middle settlement, and a
+/// refit scores the earlier matches with the new constants, since the old ones are gone.
 pub(crate) fn rescore_forecasts_on_changed_settlement(game: &mut Game) {
     let mut changed: Vec<(String, u32, Settlement)> = game
         .board
@@ -216,18 +224,32 @@ fn rescore_edition(game: &mut Game, competition_id: &str, season: u32, settlemen
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
     rated.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
-    let points: HashMap<String, f64> = club_schedules(league, &rated, settlement)
-        .into_iter()
-        .map(|(club_id, schedule)| (club_id.to_string(), schedule.points))
-        .collect();
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let played_earlier = |fixture: &Fixture| fixture.date.as_str() < today.as_str();
+    let points_of = |settled: Settlement, counted: &dyn Fn(&Fixture) -> bool| {
+        club_schedules(league, &rated, settled, counted)
+            .into_iter()
+            .map(|(club_id, schedule)| (club_id.to_string(), schedule.points))
+            .collect::<HashMap<String, f64>>()
+    };
+    let earlier_by_engine = points_of(Settlement::MatchEngine, &played_earlier);
+    let earlier_by_scoreline = points_of(Settlement::Scoreline, &played_earlier);
+    let from_today = points_of(settlement, &|fixture: &Fixture| !played_earlier(fixture));
     for forecast in game.board.forecasts.iter_mut().filter(|f| in_edition(f)) {
-        forecast.ovr_points = points.get(&forecast.club_id).copied().unwrap_or(0.0);
+        let earlier = match forecast.settlement.unwrap_or(settlement) {
+            Settlement::MatchEngine => &earlier_by_engine,
+            Settlement::Scoreline => &earlier_by_scoreline,
+        };
+        let club = &forecast.club_id;
+        forecast.ovr_points = earlier.get(club).copied().unwrap_or(0.0)
+            + from_today.get(club).copied().unwrap_or(0.0);
         forecast.settlement = Some(settlement);
         forecast.model_version = MODEL_VERSION;
     }
 }
 
-/// The points each rated club's league fixtures are worth to it, home and away as scheduled.
+/// The points each rated club's league fixtures that `counted` picks are worth to it, home and
+/// away as scheduled.
 ///
 /// A fixture against a club that is not rated is played against an average one: the mean Club OVR
 /// of the edition's rated clubs. Writing it off would leave the rated side with fewer games than
@@ -237,6 +259,7 @@ fn club_schedules<'a>(
     league: &'a League,
     rated: &[(&'a str, f64)],
     settlement: Settlement,
+    counted: impl Fn(&Fixture) -> bool,
 ) -> HashMap<&'a str, ClubSchedule> {
     let mean_ovr = rated.iter().map(|(_, ovr)| ovr).sum::<f64>() / rated.len() as f64;
     let ovr_by_club: HashMap<&str, f64> = rated.iter().copied().collect();
@@ -245,7 +268,7 @@ fn club_schedules<'a>(
     for fixture in league
         .fixtures
         .iter()
-        .filter(|fixture| fixture.counts_for_league_standings())
+        .filter(|fixture| fixture.counts_for_league_standings() && counted(fixture))
     {
         let (home_points, away_points) = expected_points(
             ovr_of(&fixture.home_team_id),
@@ -394,11 +417,21 @@ mod tests {
     /// The points `club_id`'s league fixtures are worth to it under `settlement`, from the Club
     /// OVRs its edition's forecasts were issued with.
     fn points_from_fixtures(game: &Game, club_id: &str, settlement: Settlement) -> f64 {
+        points_from_fixtures_where(game, club_id, settlement, |_| true)
+    }
+
+    /// [`points_from_fixtures`] over the fixtures `counted` picks.
+    fn points_from_fixtures_where(
+        game: &Game,
+        club_id: &str,
+        settlement: Settlement,
+        counted: impl Fn(&domain::league::Fixture) -> bool,
+    ) -> f64 {
         let ovr = |club: &str| forecast_of(game, club).club_ovr;
         game.competitions[0]
             .fixtures
             .iter()
-            .filter(|fixture| fixture.counts_for_league_standings())
+            .filter(|fixture| fixture.counts_for_league_standings() && counted(fixture))
             .map(|fixture| {
                 let (home, away) = expected_points(
                     ovr(&fixture.home_team_id),
@@ -496,6 +529,49 @@ mod tests {
             ),
             (issued.club_ovr, issued.issued_on.as_str(), issued.partial)
         );
+    }
+
+    /// Given a dormant league scored with the scoreline model, its first match played on an earlier
+    ///       day
+    /// When the league joins the career's active scope (the user takes a job there) and the
+    ///      forecasts are checked on the day of its second match
+    /// Then the first match keeps the scoreline model's points it was played under, and the second,
+    ///      played today by the match engine, is scored with the match engine's
+    #[test]
+    fn a_rescore_keeps_the_settlement_each_earlier_match_was_played_under() {
+        let mut game = game_with_league(&[("a", Some(70)), ("b", Some(60))]);
+        game.active_competition_ids = vec!["another-competition".to_string()];
+        issue_missing_forecasts(&mut game);
+        let mut dates: Vec<String> = game.competitions[0]
+            .fixtures
+            .iter()
+            .map(|fixture| fixture.date.clone())
+            .collect();
+        dates.sort();
+        let second_match_day = dates[1].clone();
+        game.clock.current_date = Utc.from_utc_datetime(
+            &chrono::NaiveDate::parse_from_str(&second_match_day, "%Y-%m-%d")
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap(),
+        );
+
+        game.active_competition_ids
+            .push(game.competitions[0].id.clone());
+        rescore_forecasts_on_changed_settlement(&mut game);
+
+        let earlier = |fixture: &domain::league::Fixture| fixture.date < second_match_day;
+        let expected = points_from_fixtures_where(&game, "a", Settlement::Scoreline, earlier)
+            + points_from_fixtures_where(&game, "a", Settlement::MatchEngine, |fixture| {
+                !earlier(fixture)
+            });
+        let rescored = forecast_of(&game, "a");
+        assert!(
+            (rescored.ovr_points - expected).abs() < 1e-9,
+            "{} against {expected}",
+            rescored.ovr_points
+        );
+        assert_eq!(rescored.settlement, Some(Settlement::MatchEngine));
     }
 
     /// Given a followed league's forecast saved by an older model, with no settlement recorded
@@ -718,7 +794,7 @@ mod tests {
             ("e", 55.9),
         ];
         let points_of_a = || {
-            club_schedules(league, &rated, Settlement::MatchEngine)
+            club_schedules(league, &rated, Settlement::MatchEngine, |_| true)
                 .get("a")
                 .map(|schedule| schedule.points.to_bits())
                 .expect("a's schedule")

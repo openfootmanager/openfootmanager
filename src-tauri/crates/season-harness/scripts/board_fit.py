@@ -218,6 +218,10 @@ def fit_rho(records):
     pairs = [(r["last_gap"], r["gap_per_game"]) for r in records.values() if r["last_gap"] is not None]
     x = np.array([p[0] for p in pairs])
     y = np.array([p[1] for p in pairs])
+    # No consecutive club-editions (one season per run), or none with a gap: rho cannot be
+    # estimated, and a NaN must never reach the constants file.
+    if not pairs or x @ x == 0:
+        sys.exit(f"rho cannot be fitted: {len(pairs)} consecutive club-editions with a usable gap")
     return float((x @ y) / (x @ x)), len(pairs)
 
 
@@ -245,7 +249,7 @@ def gr_tables(records):
     tables = defaultdict(list)
     for record in records.values():
         row = record["row"]
-        if row["season"] < 2 or row["reputation_at_issue"] == "-":
+        if not 2 <= row["season"] <= 5 or row["reputation_at_issue"] == "-":
             continue
         tables[(row["comp"], edition_key(row))].append(
             {
@@ -326,6 +330,9 @@ def fit(out_path, paths):
     print(f"FIT rho {rho:.4f} from {pairs} consecutive club-editions; sigma {sigma:.3f} from {seasons}")
     for comp in sorted({r["row"]["comp"] for r in records.values()}):
         part = {k: r for k, r in records.items() if r["row"]["comp"] == comp}
+        if not any(r["last_gap"] for r in part.values()):
+            print(f"FIT_PART {comp}: no consecutive club-editions with a gap, rho not fitted")
+            continue
         part_rho, part_pairs = fit_rho(part)
         part_sigma, _ = fit_sigma(part, rho)
         print(f"FIT_PART {comp}: rho {part_rho:.4f} ({part_pairs} pairs), sigma {part_sigma:.3f}")
@@ -347,6 +354,9 @@ def holdout(constants_path, paths):
     divisions = gr_tables(records)
     if not divisions:
         print("G-R: no club-season of seasons 2 to 5 to check, FAIL")
+        passed = False
+    for division in unchecked_divisions(constants, divisions):
+        print(f"G-R {division}: fitted, but no held-out club-season to check it on, FAIL")
         passed = False
     for division, tables in sorted(divisions.items()):
         coefficients = constants["gr"].get(division)
@@ -396,18 +406,30 @@ def holdout(constants_path, paths):
             )
     print(f"MATCH seeds {seeds[0]}-{seeds[-1]}: {'PASS' if match_ok else 'FAIL'}")
 
+    return passed and match_ok and calibration_gate(constants, matches)
+
+
+def unchecked_divisions(constants, divisions):
+    """The divisions the fit has G-R coefficients for and the held-out rows have no table of: each
+    fails the gate, or a division missing from the log would drop out of it unseen."""
+    return sorted(set(constants["gr"]) - set(divisions))
+
+
+def calibration_gate(constants, matches):
+    """The gap-band calibration of the sets the game selects (`model_for`): the per-settlement
+    sets when the fit has them, which the game ships (maintainer ruling of 7 Dec 2026). The pooled
+    set is a diagnostic only: its pass must not stand in for a shipped set that misses a band."""
     pooled = {"engine": constants, "scoreline": constants}
     pooled_ok = calibration_by_gap("pooled", pooled, matches)
-    if pooled_ok:
-        print("DECISION pooled: every gap band within +-0.05")
-        return passed and match_ok
+    if "by_mechanism" not in constants:
+        print(f"DECISION pooled (no per-settlement sets): {'PASS' if pooled_ok else 'FAIL'}")
+        return pooled_ok
     split_ok = calibration_by_gap("by-mechanism", constants["by_mechanism"], matches)
     print(
-        "DECISION "
-        + ("by-mechanism: the pooled set misses a gap band, the per-mechanism sets do not" if split_ok
-           else "NEITHER: both sets miss a gap band; back to the maintainer")
+        f"DECISION by-mechanism, the sets the game ships: {'PASS' if split_ok else 'FAIL'} "
+        f"(pooled, diagnostic: {'PASS' if pooled_ok else 'FAIL'})"
     )
-    return passed and match_ok and split_ok
+    return split_ok
 
 
 GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, math.inf)]
@@ -497,6 +519,36 @@ def selftest():
 
     assert not calibration_by_gap("empty", {}, []), "no rows must not pass a calibration"
     print("SELFTEST empty input fails the calibration")
+
+    unpaired = {club: {"last_gap": None, "gap_per_game": 0.1} for club in range(10)}
+    assert refused(lambda: fit_rho(unpaired)), "a fit with no consecutive club-editions must be refused"
+    print("SELFTEST rho with no consecutive club-editions is refused")
+
+    def edition_record(season, comp="eng1", club="a", ovr="60"):
+        row = {"seed": 21, "scope": "s", "comp": comp, "edition": 2025 + season, "season": season,
+               "ovr": ovr, "reputation_at_issue": "50", "club": club}
+        return {"row": row, "actual": 30, "games": 20, "last_gap": 0.1}
+    late = {i: edition_record(6, club=c, ovr=o) for i, (c, o) in enumerate([("a", "60"), ("b", "70")])}
+    assert not gr_tables(late), "G-R reads seasons 2 to 5 only, never season 6"
+    print("SELFTEST G-R leaves out season 6")
+
+    fitted = {"gr": {"eng1": {}, "por1": {}}}
+    assert unchecked_divisions(fitted, {"eng1": []}) == ["por1"], "a fitted division with no rows must fail"
+    print("SELFTEST a fitted division missing from the held-out rows fails G-R")
+
+    # A 5-point favourite at home, so favourite and underdog fall in different gap bands and their
+    # errors cannot cancel. The results are the pooled set's own odds at that gap (b 0.07, h 0,
+    # nu 1: 45.4% home wins, 32.0% draws, 22.6% away wins), so the pooled set passes every band.
+    # The shipped set's slope of 0.5 expects 2.8 points of the favourite, so the gate must fail.
+    gapped = [{"mechanism": "engine", "comp": "eng1", "today_home": "65", "today_away": "60",
+               "score": score_text}
+              for score_text, count in (("1-0", 454), ("1-1", 320), ("0-1", 226))
+              for _ in range(count)]
+    pooled_fit = {"b": 0.07, "h": 0.0, "nu": 1.0}
+    assert calibration_by_gap("pooled", {"engine": pooled_fit}, gapped), "the pooled set fits these"
+    shipped_off = dict(pooled_fit, by_mechanism={"engine": {"b": 0.5, "h": 0.0, "nu": 1.0}})
+    assert not calibration_gate(shipped_off, gapped), "a pooled pass must not stand in for the shipped set"
+    print("SELFTEST the calibration gate reads the shipped sets")
 
     missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
     assert refused(lambda: require_seeds(missing_seed, FIT_SEEDS, "fit")), "a missing seed must be refused"
