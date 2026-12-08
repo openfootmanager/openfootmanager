@@ -18,8 +18,22 @@ function snapshotWithFigures(): MatchSnapshot {
     away_possession_pct: 42,
     home_yellows: {},
     away_yellows: {},
-    home_stats: { ...emptyTeamStats(), shots: 7, shots_on_target: 4, fouls: 9, corners: 5, yellow_cards: 2 },
-    away_stats: { ...emptyTeamStats(), shots: 3, shots_on_target: 1, fouls: 6, corners: 2, yellow_cards: 1 },
+    home_stats: {
+      ...emptyTeamStats(),
+      shots: 7,
+      shots_on_target: 4,
+      fouls: 9,
+      corners: 5,
+      yellow_cards: 2,
+    },
+    away_stats: {
+      ...emptyTeamStats(),
+      shots: 3,
+      shots_on_target: 1,
+      fouls: 6,
+      corners: 2,
+      yellow_cards: 1,
+    },
   } as unknown as MatchSnapshot;
 }
 

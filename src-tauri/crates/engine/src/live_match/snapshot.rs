@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
 use super::{LiveMatchState, MatchPhase, MatchSnapshot, PenaltyShootoutSnapshot};
+use crate::report::TeamStats;
+use crate::types::Side;
 
 // ---------------------------------------------------------------------------
 // Snapshot generation — read-only view of match state for the UI
@@ -61,6 +63,11 @@ impl LiveMatchState {
             }
         }
 
+        let mut home_stats = TeamStats::tally(&self.events, Side::Home);
+        let mut away_stats = TeamStats::tally(&self.events, Side::Away);
+        home_stats.possession_ticks = self.home_possession_ticks;
+        away_stats.possession_ticks = self.away_possession_ticks;
+
         let has_shootout_data =
             self.penalty_state.home_taken > 0 || self.penalty_state.away_taken > 0;
         let penalty_shootout = if self.phase == MatchPhase::PenaltyShootout
@@ -116,8 +123,8 @@ impl LiveMatchState {
             sent_off: self.sent_off.clone(),
             penalty_shootout,
             player_ratings,
-            home_stats: Default::default(),
-            away_stats: Default::default(),
+            home_stats,
+            away_stats,
         }
     }
 }

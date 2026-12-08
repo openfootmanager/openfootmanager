@@ -29,6 +29,67 @@ pub struct TeamStats {
 }
 
 impl TeamStats {
+    /// What `side` has done in `events`: the one rule for a side's figures, read by the post-match
+    /// report and by the live snapshot, so the stats tab, the half-time summary and the report
+    /// never count a shot or a card two ways. Possession is not an event and is set by the caller.
+    pub fn tally(events: &[MatchEvent], side: Side) -> Self {
+        let mut stats = Self::default();
+        for event in events.iter().filter(|event| event.side == side) {
+            stats.record(&event.event_type);
+        }
+        stats
+    }
+
+    fn record(&mut self, event_type: &EventType) {
+        match event_type {
+            EventType::Goal => {
+                self.goals += 1;
+                self.shots += 1;
+                self.shots_on_target += 1;
+            }
+            EventType::PenaltyGoal => {
+                self.goals += 1;
+                self.shots += 1;
+                self.shots_on_target += 1;
+                self.penalties += 1;
+            }
+            EventType::PenaltyMiss => {
+                self.shots += 1;
+                self.penalties += 1;
+            }
+            EventType::PenaltyAwarded => self.penalties += 1,
+            EventType::ShotOnTarget | EventType::ShotSaved => {
+                self.shots += 1;
+                self.shots_on_target += 1;
+            }
+            EventType::ShotOffTarget => {
+                self.shots += 1;
+                self.shots_off_target += 1;
+            }
+            EventType::ShotBlocked => {
+                self.shots += 1;
+                self.shots_blocked += 1;
+            }
+            EventType::PassCompleted => self.passes_completed += 1,
+            EventType::PassIntercepted => self.passes_intercepted += 1,
+            EventType::Tackle => self.tackles += 1,
+            EventType::Interception => self.interceptions += 1,
+            EventType::Foul => self.fouls += 1,
+            EventType::YellowCard => self.yellow_cards += 1,
+            // A second yellow is a booking and a sending-off: the red-card tally is how the
+            // season stats and the post-match morale see a dismissal.
+            EventType::SecondYellow => {
+                self.yellow_cards += 1;
+                self.red_cards += 1;
+            }
+            EventType::RedCard => self.red_cards += 1,
+            EventType::Corner => self.corners += 1,
+            EventType::FreeKick => self.free_kicks += 1,
+            // Shootout kicks are scored separately (home_penalties/away_penalties), never here.
+            _ => {}
+        }
+    }
+
     pub fn pass_accuracy(&self) -> f64 {
         let total = self.passes_completed as f64 + self.passes_intercepted as f64;
         if total == 0.0 {
@@ -145,8 +206,8 @@ impl MatchReport {
         total_minutes: u8,
         tracked_player_ids: Vec<String>,
     ) -> Self {
-        let mut home_stats = TeamStats::default();
-        let mut away_stats = TeamStats::default();
+        let mut home_stats = TeamStats::tally(&events, Side::Home);
+        let mut away_stats = TeamStats::tally(&events, Side::Away);
         let mut goals = Vec::new();
         let mut player_stats: HashMap<String, PlayerMatchStats> = HashMap::new();
 
@@ -159,11 +220,6 @@ impl MatchReport {
         let mut last_set_piece: Option<(EventType, Side)> = None;
 
         for event in &events {
-            let stats = match event.side {
-                Side::Home => &mut home_stats,
-                Side::Away => &mut away_stats,
-            };
-
             // Track set-piece window: reset on events that clear the opportunity
             match &event.event_type {
                 EventType::Corner => last_set_piece = Some((EventType::Corner, event.side)),
@@ -196,9 +252,6 @@ impl MatchReport {
 
             match &event.event_type {
                 EventType::Goal => {
-                    stats.goals += 1;
-                    stats.shots += 1;
-                    stats.shots_on_target += 1;
                     let source = match last_set_piece.take() {
                         Some((EventType::Corner, sp_side)) if sp_side == event.side => {
                             GoalSource::Corner
@@ -227,10 +280,6 @@ impl MatchReport {
                     }
                 }
                 EventType::PenaltyGoal => {
-                    stats.goals += 1;
-                    stats.shots += 1;
-                    stats.shots_on_target += 1;
-                    stats.penalties += 1;
                     last_set_piece = None;
                     goals.push(GoalDetail {
                         minute: event.minute,
@@ -247,16 +296,12 @@ impl MatchReport {
                     }
                 }
                 EventType::PenaltyMiss => {
-                    stats.shots += 1;
-                    stats.penalties += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.shots += 1;
                     }
                 }
                 EventType::ShotOnTarget | EventType::ShotSaved => {
-                    stats.shots += 1;
-                    stats.shots_on_target += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.shots += 1;
@@ -264,23 +309,18 @@ impl MatchReport {
                     }
                 }
                 EventType::ShotOffTarget => {
-                    stats.shots += 1;
-                    stats.shots_off_target += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.shots += 1;
                     }
                 }
                 EventType::ShotBlocked => {
-                    stats.shots += 1;
-                    stats.shots_blocked += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.shots += 1;
                     }
                 }
                 EventType::PassCompleted => {
-                    stats.passes_completed += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.passes_completed += 1;
@@ -288,35 +328,30 @@ impl MatchReport {
                     }
                 }
                 EventType::PassIntercepted => {
-                    stats.passes_intercepted += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.passes_attempted += 1;
                     }
                 }
                 EventType::Tackle => {
-                    stats.tackles += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.tackles_won += 1;
                     }
                 }
                 EventType::Interception => {
-                    stats.interceptions += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.interceptions += 1;
                     }
                 }
                 EventType::Foul => {
-                    stats.fouls += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.fouls_committed += 1;
                     }
                 }
                 EventType::YellowCard => {
-                    stats.yellow_cards += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.yellow_cards += 1;
@@ -325,8 +360,6 @@ impl MatchReport {
                 // A second yellow is a booking and a sending-off: the red-card tally is how the
                 // season stats and the post-match morale see a dismissal.
                 EventType::SecondYellow => {
-                    stats.yellow_cards += 1;
-                    stats.red_cards += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.yellow_cards += 1;
@@ -334,20 +367,10 @@ impl MatchReport {
                     }
                 }
                 EventType::RedCard => {
-                    stats.red_cards += 1;
                     if !pid.is_empty() {
                         let ps = player_stats.entry(pid.to_string()).or_default();
                         ps.red_cards += 1;
                     }
-                }
-                EventType::Corner => {
-                    stats.corners += 1;
-                }
-                EventType::FreeKick => {
-                    stats.free_kicks += 1;
-                }
-                EventType::PenaltyAwarded => {
-                    stats.penalties += 1;
                 }
                 // Shootout kicks are intentionally excluded from goals,
                 // GoalDetails, and player stats — the shootout is scored
