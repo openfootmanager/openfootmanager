@@ -8,9 +8,11 @@
 
 use crate::game::Game;
 
-/// The share of the way back to the middle each board moves at a rollover: λ, the smallest value
-/// that keeps AI board sackings within the agreed ceiling, chosen on the calibration seeds
-/// (epic #1526, PR 6) and refitted with the rest of the board in the final calibration.
+/// The share of the way back to the middle each board moves at a rollover: λ, chosen on the
+/// calibration seeds (epic #1526, PR 6). It does not yet keep AI board sackings within the agreed
+/// ceiling of 0.08 per club-season: AI clubs' income is not modelled yet (#669), and finance
+/// charges are most of their boards' sackings. Re-picked once #669 lands (maintainer ruling,
+/// 8 Dec 2026).
 const ROLLOVER_DRIFT: f64 = 0.3;
 
 /// The middle of the scale: a board neither pleased nor displeased.
