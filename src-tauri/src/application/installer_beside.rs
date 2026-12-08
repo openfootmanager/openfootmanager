@@ -9,17 +9,32 @@
 use std::io;
 use std::path::Path;
 
-use crate::application::channel_switch::SwitchOutcome;
+use crate::application::channel_switch::{SwitchOutcome, SWITCH_FAILED_ERROR};
 
 /// Save `installer` in `folder` as `<target_name> setup-*.exe` and start it with `start`. The file
 /// is kept: the installer is still running from it when this returns.
 pub(crate) fn start_installer(
-    _installer: &[u8],
-    _folder: &Path,
-    _target_name: &str,
-    _start: impl FnOnce(&Path) -> io::Result<()>,
+    installer: &[u8],
+    folder: &Path,
+    target_name: &str,
+    start: impl FnOnce(&Path) -> io::Result<()>,
 ) -> Result<SwitchOutcome, String> {
-    Err(String::from("not started yet"))
+    let failed = |error: io::Error| {
+        log::warn!("[updater] the other build's installer could not be started: {error}");
+        SWITCH_FAILED_ERROR.to_string()
+    };
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("{target_name} setup"))
+        .suffix(".exe")
+        .tempfile_in(folder)
+        .map_err(failed)?;
+    io::Write::write_all(&mut file, installer).map_err(failed)?;
+    // Kept, not deleted on drop: Windows runs the installer from this file after we return.
+    let (written, path) = file.keep().map_err(|error| failed(error.error))?;
+    // Closed first: Windows will not start a file that still has a write handle open.
+    drop(written);
+    start(&path).map_err(failed)?;
+    Ok(SwitchOutcome::InstallerStarted)
 }
 
 #[cfg(test)]
