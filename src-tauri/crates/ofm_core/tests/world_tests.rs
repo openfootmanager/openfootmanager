@@ -272,21 +272,27 @@ fn league_of<'a>(game: &'a Game, team_id: &str) -> &'a League {
         .expect("the club plays in a league table")
 }
 
-/// Given a career begun at an English club, its scope resolved for England, so Brazil's league is
-///       outside it
+/// Given a career begun at the bottom English club, its scope resolved for England: no
+///       competition it plays in reaches South America (the test world's shared continental cup
+///       takes the top clubs only), so Brazil's league and Brazil's region are both outside it
 /// When the manager takes a job at a Brazilian club
 /// Then the new club's league is in the active scope, as it would be had the career begun there:
 ///      its competition and its region both enter it (#1569)
 #[test]
 fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
-    let mut game = production_world(2035, "eng-00");
+    let mut game = production_world(2035, "eng-39");
     let (regions, competitions) =
-        resolve_simulation_scope(&game, "eng-00", None, None).expect("a valid scope");
+        resolve_simulation_scope(&game, "eng-39", None, None).expect("a valid scope");
     game.active_region_ids = regions;
     game.active_competition_ids = competitions;
+    let brazil = league_of(&game, "br-00")
+        .region_id
+        .clone()
+        .expect("a generated league names its region");
     assert!(
-        !game.competition_in_active_scope(league_of(&game, "br-00")),
-        "the Brazilian league starts outside an English career's scope"
+        !game.active_region_ids.contains(&brazil),
+        "Brazil's region {brazil} starts outside the career's scope: {:?}",
+        game.active_region_ids
     );
 
     let date = game.clock.current_date.format("%Y-%m-%d").to_string();
