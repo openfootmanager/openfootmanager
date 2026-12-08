@@ -28,11 +28,25 @@ pub(crate) enum SwitchRoute {
 /// own for the other build to sit beside. On macOS an unbundled binary reads as `App`, as in
 /// `updates::update_route`, so `in_app_bundle` decides.
 pub(crate) fn switch_route(
-    _dev_build: bool,
-    _bundle: Option<&BundleType>,
-    _in_app_bundle: bool,
+    dev_build: bool,
+    bundle: Option<&BundleType>,
+    in_app_bundle: bool,
 ) -> SwitchRoute {
-    SwitchRoute::Installer
+    if dev_build {
+        return SwitchRoute::DownloadPage;
+    }
+    match bundle {
+        Some(BundleType::Nsis | BundleType::Msi) => SwitchRoute::Installer,
+        Some(BundleType::App | BundleType::Dmg) if in_app_bundle => SwitchRoute::AppBeside,
+        Some(
+            BundleType::App
+            | BundleType::Dmg
+            | BundleType::AppImage
+            | BundleType::Deb
+            | BundleType::Rpm,
+        )
+        | None => SwitchRoute::DownloadPage,
+    }
 }
 
 /// Whether a build announced on the other channel's feed may be switched to, from a build on
@@ -43,11 +57,14 @@ pub(crate) fn switch_route(
 /// - **To stable:** a release newer than the running nightly, never an older one: the nightly's
 ///   saves may already be past what an older release can open.
 pub(crate) fn may_switch_to(
-    _from: ReleaseChannel,
-    _running: &semver::Version,
-    _announced: &semver::Version,
+    from: ReleaseChannel,
+    running: &semver::Version,
+    announced: &semver::Version,
 ) -> bool {
-    true
+    match from {
+        ReleaseChannel::Stable => announced.pre.as_str().starts_with("nightly."),
+        ReleaseChannel::Nightly => announced.pre.is_empty() && announced > running,
+    }
 }
 
 #[cfg(test)]
