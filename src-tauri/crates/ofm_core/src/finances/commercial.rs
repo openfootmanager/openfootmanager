@@ -10,25 +10,25 @@
 //! source, paid on top as `CashKind::Sponsorship`: a deal the player chooses must stay worth
 //! choosing, which it would not if it replaced a standing income of about the same size.
 //!
-//! The constants are fitted by `season-harness`'s economy measurement, not by hand: the world's
-//! median wage over revenue near 0.65 and its 90th percentile under 1.2, income rising with
-//! reputation.
+//! The constants are fitted by `season-harness`'s economy measurement (`measure_economy`), not by
+//! hand, on the opening world: the median wage over revenue near 0.65 and the 90th percentile under
+//! 1.2, income rising with reputation. They are one fit: change one and measure again.
 
 /// Reputation runs 0 to 1000; a rating above it earns what 1000 does.
 const REPUTATION_SCALE: u32 = 1_000;
 
 /// Shirt, stadium and kit sponsors: a floor every club has plus a share that grows with reputation.
-const SPONSORSHIP_FLOOR_PER_WEEK: i64 = 12_000;
-const SPONSORSHIP_PER_REPUTATION_POINT: i64 = 45;
+const SPONSORSHIP_FLOOR_PER_WEEK: i64 = 11_400;
+const SPONSORSHIP_PER_REPUTATION_POINT: i64 = 43;
 
 /// The shop and the membership scheme.
-const MERCHANDISE_FLOOR_PER_WEEK: i64 = 9_000;
-const MERCHANDISE_PER_REPUTATION_POINT: i64 = 32;
+const MERCHANDISE_FLOOR_PER_WEEK: i64 = 8_500;
+const MERCHANDISE_PER_REPUTATION_POINT: i64 = 30;
 
 /// Broadcast money is shared by division, not by how famous a club is: what a division's clubs
 /// are paid each week, from the top flight down. A division with no tier (a hand-made one) and
 /// any tier below the table take the last value.
-const BROADCAST_PER_WEEK_BY_TIER: [i64; 4] = [22_000, 15_000, 10_000, 6_000];
+const BROADCAST_PER_WEEK_BY_TIER: [i64; 4] = [21_000, 14_000, 9_500, 5_700];
 
 /// A club's standing commercial income for one week, in whole euros, by source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,9 +100,9 @@ mod tests {
     fn every_club_earns_a_floor() {
         let nobody = weekly_commercial(0, Some(4));
 
-        assert_eq!(nobody.sponsorship, 12_000);
-        assert_eq!(nobody.merchandise, 9_000);
-        assert_eq!(nobody.broadcast, 6_000);
+        assert_eq!(nobody.sponsorship, 11_400);
+        assert_eq!(nobody.merchandise, 8_500);
+        assert_eq!(nobody.broadcast, 5_700);
     }
 
     /// Given the same reputation in each division from the top flight down
@@ -114,7 +114,7 @@ mod tests {
             .map(|tier| weekly_commercial(500, Some(tier)).broadcast)
             .collect();
 
-        assert_eq!(by_tier, vec![22_000, 15_000, 10_000, 6_000]);
+        assert_eq!(by_tier, vec![21_000, 14_000, 9_500, 5_700]);
         assert_eq!(
             weekly_commercial(100, Some(1)).broadcast,
             weekly_commercial(900, Some(1)).broadcast
