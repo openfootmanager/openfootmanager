@@ -5,13 +5,17 @@
 //! Pure policy, so it is tested without the plugin: how this build gets the other one
 //! ([`switch_route`]), and which announced version it may switch to ([`may_switch_to`]).
 
+use serde::Serialize;
 use tauri::utils::config::BundleType;
+use ts_rs::TS;
 
+use crate::application::updates;
 use crate::release_channel::ReleaseChannel;
 
 /// How this build gets the other channel's build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SwitchRoute {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchRoute {
     /// Windows: run the other build's installer, with its own window, which installs it in its
     /// own folder with its own shortcuts.
     Installer,
@@ -20,6 +24,33 @@ pub(crate) enum SwitchRoute {
     /// The other channel's download page: Linux (maintainer ruling E1a), and any build that cannot
     /// place the other one itself.
     DownloadPage,
+}
+
+/// The channel a switch goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchTarget {
+    Stable,
+    Nightly,
+}
+
+/// What the Settings channel entry offers this build.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct ChannelSwitchPlan {
+    pub target: SwitchTarget,
+    pub route: SwitchRoute,
+    /// The target channel's download page: the whole switch on Linux, and where any switch that
+    /// cannot finish sends the player.
+    pub download_page: String,
+}
+
+/// Where a switch from a build on `from` goes, and how, for a build that switches by `route`.
+pub(crate) fn switch_plan(_from: ReleaseChannel, route: SwitchRoute) -> ChannelSwitchPlan {
+    ChannelSwitchPlan {
+        target: SwitchTarget::Nightly,
+        route,
+        download_page: updates::download_page(ReleaseChannel::Stable).to_string(),
+    }
 }
 
 /// How a build installed as `bundle` gets the other channel's build.
@@ -124,6 +155,36 @@ mod tests {
             SwitchRoute::DownloadPage
         );
         assert_eq!(switch_route(false, None, true), SwitchRoute::DownloadPage);
+    }
+
+    /// Given a stable build that switches by its installer
+    /// When Settings asks where a switch goes
+    /// Then it goes to the nightly, by that route, with the nightly's download page to fall back on.
+    #[test]
+    fn a_stable_build_switches_to_the_nightly() {
+        assert_eq!(
+            switch_plan(ReleaseChannel::Stable, SwitchRoute::Installer),
+            ChannelSwitchPlan {
+                target: SwitchTarget::Nightly,
+                route: SwitchRoute::Installer,
+                download_page: updates::NIGHTLY_DOWNLOAD_PAGE.to_string(),
+            }
+        );
+    }
+
+    /// Given a nightly that switches by the download page (a Linux install)
+    /// When Settings asks where a switch goes
+    /// Then it goes back to stable, by the stable download page.
+    #[test]
+    fn a_nightly_switches_back_to_stable() {
+        assert_eq!(
+            switch_plan(ReleaseChannel::Nightly, SwitchRoute::DownloadPage),
+            ChannelSwitchPlan {
+                target: SwitchTarget::Stable,
+                route: SwitchRoute::DownloadPage,
+                download_page: updates::STABLE_DOWNLOAD_PAGE.to_string(),
+            }
+        );
     }
 
     /// Given a stable build and what the nightly feed might announce
