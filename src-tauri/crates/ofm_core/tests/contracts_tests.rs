@@ -1354,8 +1354,8 @@ fn renewal_that_raises_the_bill_of_a_club_past_its_cap_is_refused() {
 }
 
 /// Given the same club past its cap
-/// When the manager renews the player at the 48,000 he already earns
-/// Then the board allows it: keeping him on what he costs does not raise the bill
+/// When the manager renews the player at the 48,000 he already earns, for the three years he expects
+/// Then the board allows it and he accepts: keeping him on what he costs does not raise the bill
 #[test]
 fn renewal_at_the_wage_a_club_past_its_cap_already_pays_is_allowed() {
     let mut game = make_game();
@@ -1369,11 +1369,12 @@ fn renewal_at_the_wage_a_club_past_its_cap_already_pays_is_allowed() {
         "player-1",
         RenewalOffer {
             weekly_wage: 48_000,
-            contract_years: 2,
+            contract_years: 3,
         },
-    );
+    )
+    .expect("the board allows the renewal");
 
-    assert!(outcome.is_ok(), "{outcome:?}");
+    assert!(matches!(outcome.decision, RenewalDecision::Accepted));
 }
 
 #[test]
