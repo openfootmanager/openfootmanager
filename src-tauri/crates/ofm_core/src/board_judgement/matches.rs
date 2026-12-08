@@ -57,30 +57,59 @@ fn stint_in_charge(game: &Game, club_id: &str) -> Option<u64> {
     open_stint_id(&game.board, manager_id, club_id)
 }
 
-/// The boards of both sides of the league result at `fixture_index` of `game.league` answer it,
-/// each by what its side took against what it was expected to take.
+/// The boards of both sides of the league result at `fixture_index` of `game.league` (the
+/// competition the match engine is playing) answer it, each by what its side took against what it
+/// was expected to take.
 pub(crate) fn judge_league_result(game: &mut Game, fixture_index: usize) {
-    let Some(league) = game.league.as_ref() else {
-        return;
-    };
+    let changes = game
+        .league
+        .as_ref()
+        .map(|league| board_changes(league, fixture_index))
+        .unwrap_or_default();
+    move_boards(game, changes);
+}
+
+/// [`judge_league_result`] for the result of `fixture_id` in `game.competitions[competition_index]`:
+/// a dormant league, settled by scoreline where it stands.
+pub(crate) fn judge_competition_result(
+    game: &mut Game,
+    competition_index: usize,
+    fixture_id: &str,
+) {
+    let changes = game
+        .competitions
+        .get(competition_index)
+        .and_then(|league| {
+            let fixture_index = league.fixtures.iter().position(|f| f.id == fixture_id)?;
+            Some(board_changes(league, fixture_index))
+        })
+        .unwrap_or_default();
+    move_boards(game, changes);
+}
+
+/// The move of each board the league result at `fixture_index` of `league` is judged for.
+fn board_changes(league: &League, fixture_index: usize) -> Vec<(u64, i32)> {
     let Some(fixture) = league.fixtures.get(fixture_index) else {
-        return;
+        return Vec::new();
     };
     if !fixture.counts_for_league_standings() {
-        return;
+        return Vec::new();
     }
     let Some(expected) = fixture
         .result
         .as_ref()
         .and_then(|result| result.expected_points.as_ref())
     else {
-        return;
+        return Vec::new();
     };
-    let changes: Vec<(u64, i32)> = [expected.home_stint, expected.away_stint]
+    [expected.home_stint, expected.away_stint]
         .into_iter()
         .flatten()
         .map(|stint| (stint, satisfaction_change(league, &fixture.id, stint)))
-        .collect();
+        .collect()
+}
+
+fn move_boards(game: &mut Game, changes: Vec<(u64, i32)>) {
     for (stint, change) in changes {
         move_board(game, stint, change);
     }

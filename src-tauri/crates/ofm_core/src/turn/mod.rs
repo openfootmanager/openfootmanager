@@ -253,27 +253,7 @@ where
 
     // Tiered simulation: competitions outside the active scope are resolved by
     // scoreline only, keeping the dormant world moving without the full engine.
-    let dormant_competitions = dormant_competition_indices_due_today(game, today);
-    if !dormant_competitions.is_empty() {
-        // Found once for the whole dormant tier, for every club playing in it today: a scoreline
-        // moves no player.
-        let clubs_playing: Vec<String> = dormant_competitions
-            .iter()
-            .flat_map(|&index| game.competitions[index].fixtures.iter())
-            .filter(|fixture| fixture.date == today && fixture.status == FixtureStatus::Scheduled)
-            .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])
-            .collect();
-        let strengths =
-            crate::catchup::club_strengths(game, clubs_playing.iter().map(String::as_str));
-        for competition_index in dormant_competitions {
-            dormant::simulate_dormant_competition_day(
-                &mut game.competitions[competition_index],
-                game.seed,
-                &strengths,
-                today,
-            );
-        }
-    }
+    dormant::play_dormant_tier(game, today);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.
