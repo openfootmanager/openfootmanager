@@ -1,3 +1,5 @@
+import type { PitchSpot } from "./generated/PitchSpot";
+
 /** Attribute keys a training focus can improve, by natural position group. */
 export interface TrainingFocusAttributesData {
   focus: string;
@@ -182,6 +184,12 @@ export interface TeamData {
    * empty (or absent, in a save from before it) means every slot is the formation's own.
    */
   slot_positions?: string[];
+  /**
+   * Where the manager stood each slot on the pitch, one entry per slot of `formation` (null for a
+   * slot left where the formation draws it); empty (or absent, in a save from before it) means
+   * nobody is placed.
+   */
+  slot_spots?: (PitchSpot | null)[];
   form: string[];
   history: TeamSeasonRecord[];
 }

@@ -75,6 +75,7 @@ const lineup: TacticsLineup = {
   ],
   // The match ranks sub2 above sub1.
   slot_positions: ["Goalkeeper", "LeftBack"],
+  slot_placements: [null, null],
   substitutes: ["sub2", "sub1"],
   reserves: ["hurt"],
 };
@@ -318,7 +319,7 @@ describe("TacticsPlayerTable", () => {
   /**
    * Given a fit substitute and an injured reserve
    * When the table is drawn
-   * Then nobody can be dragged (the pitch only shows the eleven; a change is two picks), and the
+   * Then nobody can be dragged in the table (a change of who plays is two picks there), and the
    *      reserve's injury is shown by his name.
    */
   it("offers no dragging and shows a reserve's injury by his name", () => {

@@ -349,13 +349,14 @@ export default function PressConference({
                     type="button"
                     key={r.id}
                     onClick={() => handleAnswer(r.id)}
-                    disabled={hasAnswered}
-                    className={`p-4 rounded-xl text-left transition-all ${
+                    aria-pressed={isSelected}
+                    // A response stays open until the manager moves on; once the answers are on
+                    // their way, a change here would show something that was never sent.
+                    disabled={submitting}
+                    className={`p-4 rounded-xl text-left transition-all disabled:cursor-not-allowed ${
                       isSelected
                         ? "bg-primary-500/20 ring-2 ring-primary-500/50"
-                        : hasAnswered
-                          ? "bg-gray-200/70 dark:bg-navy-800/50 opacity-40"
-                          : "bg-white hover:bg-gray-100 border border-gray-200 dark:bg-navy-800 dark:hover:bg-navy-700 dark:border-navy-700"
+                        : "bg-white hover:bg-gray-100 border border-gray-200 dark:bg-navy-800 dark:hover:bg-navy-700 dark:border-navy-700 disabled:opacity-50"
                     }`}
                   >
                     <div className="flex items-center gap-2 mb-1">

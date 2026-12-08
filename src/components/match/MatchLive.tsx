@@ -67,6 +67,7 @@ export default function MatchLive({
     handleFormationChange,
     handleRoleChange,
     handlePlayStyleChange,
+    handlePlayerMove,
   } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -162,6 +163,7 @@ export default function MatchLive({
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
           onChangeRole={handleRoleChange}
+          onPlayerMove={handlePlayerMove}
           onClose={() => setShowSubPanel(false)}
         />
       )}

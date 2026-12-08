@@ -272,6 +272,8 @@ mod empty_squad_tests {
             injury_risk: 1.0,
             line_familiarity: [1.0; 4],
             morale_factor: 1.0,
+            line_presence: None,
+            pitch_spot: None,
             ovr: 60,
             traits: vec![],
             role: crate::types::PlayerRole::Standard,

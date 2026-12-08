@@ -35,6 +35,8 @@ pub fn upsert_team(conn: &Connection, t: &Team) -> Result<(), String> {
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let slot_positions_json = serde_json::to_string(&t.slot_positions)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
+    let slot_spots_json = serde_json::to_string(&t.slot_spots)
+        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let play_style_str = t.play_style.stored().to_string();
     let kit_pattern_str = t.kit_pattern.to_string();
     let training_focus_str = t.training_focus.stored().to_string();
@@ -49,8 +51,8 @@ pub fn upsert_team(conn: &Connection, t: &Team) -> Result<(), String> {
          training_focus, training_intensity, training_schedule,
          founded_year, colors_primary, colors_secondary,
          starting_xi_ids, match_roles, form, history, training_groups, financial_ledger, sponsorship, facilities, media_json, kit_pattern,
-         player_roles_json, tactics_phase_json, slot_positions_json)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)",
+         player_roles_json, tactics_phase_json, slot_positions_json, slot_spots_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37)",
         params![
             t.id,
             t.name,
@@ -88,6 +90,7 @@ pub fn upsert_team(conn: &Connection, t: &Team) -> Result<(), String> {
             player_roles_json,
             tactics_phase_json,
             slot_positions_json,
+            slot_spots_json,
         ],
     )
     .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -175,6 +178,7 @@ fn row_to_team(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Team>
     let player_roles_json: String = row.get(33).unwrap_or_else(|_| "{}".to_string());
     let tactics_phase_json: String = row.get(34).unwrap_or_else(|_| "{}".to_string());
     let slot_positions_json: String = row.get(35).unwrap_or_else(|_| "[]".to_string());
+    let slot_spots_json: String = row.get(36).unwrap_or_else(|_| "[]".to_string());
 
     Ok(Team {
         id: id.clone(),
@@ -230,6 +234,7 @@ fn row_to_team(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Team>
         player_roles: read_player_roles(conn, cell("player_roles_json"), &player_roles_json),
         tactics_phase: read_tactics_phase(conn, cell("tactics_phase_json"), &tactics_phase_json),
         slot_positions: json_column::read(conn, cell("slot_positions_json"), &slot_positions_json),
+        slot_spots: json_column::read(conn, cell("slot_spots_json"), &slot_spots_json),
         form: json_column::read(conn, cell("form"), &form_json),
         history: json_column::read(conn, cell("history"), &history_json),
     })
@@ -321,7 +326,7 @@ pub fn load_all_teams(conn: &Connection) -> Result<Vec<Team>, String> {
                     starting_xi_ids, match_roles, form, history, training_groups, financial_ledger, sponsorship, facilities,
                     COALESCE(media_json, '{}'), COALESCE(kit_pattern, 'Solid'),
                     COALESCE(player_roles_json, '{}'), COALESCE(tactics_phase_json, '{}'),
-                    COALESCE(slot_positions_json, '[]')
+                    COALESCE(slot_positions_json, '[]'), COALESCE(slot_spots_json, '[]')
              FROM teams",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -349,7 +354,7 @@ pub fn load_team(conn: &Connection, id: &str) -> Result<Option<Team>, String> {
                     starting_xi_ids, match_roles, form, history, training_groups, financial_ledger, sponsorship, facilities,
                     COALESCE(media_json, '{}'), COALESCE(kit_pattern, 'Solid'),
                     COALESCE(player_roles_json, '{}'), COALESCE(tactics_phase_json, '{}'),
-                    COALESCE(slot_positions_json, '[]')
+                    COALESCE(slot_positions_json, '[]'), COALESCE(slot_spots_json, '[]')
              FROM teams WHERE id = ?1",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -972,6 +977,67 @@ mod tests {
         assert_eq!(
             (kept[0].1.as_str(), kept[0].2.as_str()),
             ("team-001", "slot_positions_json")
+        );
+    }
+
+    /// Given a team whose manager stood two slots somewhere of his own (a full-back pushed up the
+    ///       left, a midfielder between the lines) and left the rest where the formation draws them
+    /// When it is saved and read back by a fresh load
+    /// Then the spots are as they were saved, the unplaced slots still unplaced between them (a
+    ///      column left out of the INSERT or the SELECT would read back empty).
+    #[test]
+    fn test_team_slot_spots_roundtrip() {
+        use domain::team::PitchSpot;
+        let db = test_db();
+        let mut team = sample_team("team-001", "Spots FC");
+        team.formation = "4-4-2".to_string();
+        team.slot_spots = vec![
+            None,
+            Some(PitchSpot {
+                depth: 41,
+                lateral: 9,
+            }),
+            None,
+            None,
+            None,
+            None,
+            Some(PitchSpot {
+                depth: 68,
+                lateral: 55,
+            }),
+        ];
+
+        upsert_team(db.conn(), &team).unwrap();
+        let loaded = load_team(db.conn(), "team-001").unwrap().unwrap();
+        let all = load_all_teams(db.conn()).unwrap();
+
+        assert_eq!(loaded.slot_spots, team.slot_spots);
+        assert_eq!(all[0].slot_spots, team.slot_spots);
+    }
+
+    /// Given a team whose slot spots hold a value that is not a spot
+    /// When it is loaded
+    /// Then nobody is placed (every slot where its formation draws it), and the cell is kept in
+    ///      unreadable_records rather than silently lost.
+    #[test]
+    fn a_slot_spot_list_that_does_not_read_reads_as_nobody_placed_and_keeps_the_cell() {
+        let db = test_db();
+        upsert_team(db.conn(), &sample_team("team-001", "Bad FC")).unwrap();
+        db.conn()
+            .execute(
+                "UPDATE teams SET slot_spots_json = '[{\"depth\":\"deep\"}]' WHERE id = 'team-001'",
+                [],
+            )
+            .unwrap();
+
+        let loaded = load_team(db.conn(), "team-001").unwrap().unwrap();
+
+        assert!(loaded.slot_spots.is_empty());
+        let kept = kept_cells(db.conn());
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(
+            (kept[0].1.as_str(), kept[0].2.as_str()),
+            ("team-001", "slot_spots_json")
         );
     }
 

@@ -1,6 +1,7 @@
 mod ai_path;
 mod builder;
 mod html;
+mod placement;
 mod stats;
 mod targets;
 mod terminal;
@@ -87,6 +88,16 @@ struct Cli {
     /// not apply, because an A/B of two paths wants the matchup held fixed.
     #[arg(long)]
     ai_path_ab: bool,
+
+    /// Placement sweep: for a few placements a manager might make (a striker dropped into
+    /// midfield, a midfielder pushed up, a weak centre-back moved out of the back line), play
+    /// `--games` live matches with the home starter placed and the same matches with nobody
+    /// placed, and tabulate results, goals and who took the side's shots and passes.
+    ///
+    /// Both sides are mirrors: Balanced, on the home rating, in the scenario's formation. The
+    /// away side is run by the AI; the home side is left as it was sent out.
+    #[arg(long)]
+    placement_sweep: bool,
 
     // ── MatchConfig overrides ────────────────────────────────────────────────
     #[arg(long, help = "Home advantage multiplier (default 1.08)")]
@@ -185,6 +196,11 @@ fn main() {
 
     if cli.phase_sweep {
         run_phase_sweep(&config, &cli);
+        return;
+    }
+
+    if cli.placement_sweep {
+        placement::run(&config, cli.games, cli.seed, cli.home_rating);
         return;
     }
 

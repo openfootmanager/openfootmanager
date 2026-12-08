@@ -118,11 +118,12 @@ describe("TacticsTab pitch", () => {
   /**
    * Given the tactics screen is drawn
    * When the keeper's token on the pitch is looked at
-   * Then neither it nor anything in the drawing is a control a keyboard or a screen reader could
-   *      reach (the drawing is hidden from the accessibility tree, so look past that), and it is
-   *      not draggable
+   * Then neither it nor anything in it is a control a keyboard or a screen reader could reach (it
+   *      is hidden from the accessibility tree, so look past that), and it is not draggable: he
+   *      stands in goal, so his is the one token that only shows. The outfield tokens, which move a
+   *      player, are `TacticsTab.placement.test.tsx`'s.
    */
-  it("shows the pitch without controls", async () => {
+  it("draws the goalkeeper's token without controls", async () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
@@ -380,7 +381,13 @@ describe("TacticsTab pitch", () => {
     expect(screen.queryByText(/^\d+ squad\.outOfPosition$/)).toBeNull();
   });
 
-  it("offers no dragging anywhere: the table picks and the pitch only shows", () => {
+  /**
+   * Given the tactics screen is drawn
+   * When the table and the bench are looked at
+   * Then neither has a drag handle and no bench card can be dragged: who plays is picked in the
+   *      table, and only where an outfield starter stands is changed on the pitch.
+   */
+  it("offers no drag handles in the table or on the bench", () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );

@@ -1,4 +1,4 @@
-import type { JSX } from "react";
+import { useId, useRef, useState, type JSX } from "react";
 import { Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,9 @@ import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
-import { Badge, Card, PitchToken, pitchTokenSummary, type PitchFitTone } from "../ui";
+import type { PitchSpot } from "../../store/generated/PitchSpot";
+import type { SlotPlacement } from "../../store/generated/SlotPlacement";
+import { Badge, Button, Card, PitchToken, pitchTokenSummary, type PitchFitTone } from "../ui";
 import {
   getSquadTacticalFit,
   translatePositionAbbreviation,
@@ -16,7 +18,9 @@ import {
 import type { TacticsPitchSlot } from "./TacticsTab.helpers";
 import type { TacticsPhaseSettings } from "../../store/types";
 import { MATCH_ROLE_LABEL_KEYS } from "./TacticsRoles.helpers";
+import { PITCH_TOKEN_REACH, tokenPlaceStyle } from "./TacticsPitch.helpers";
 import TacticsPitchMarkings from "./TacticsPitchMarkings";
+import { usePitchPlacement, type PlacementStep } from "./usePitchPlacement";
 
 interface TacticsPitchProps {
   /** The screen's one familiarity table, the one its count and its writers grade with. */
@@ -33,6 +37,30 @@ interface TacticsPitchProps {
   /** Null until the lineup can be graded: the badge then claims no count. */
   outOfPositionCount: number | null;
   pitchSlots: TacticsPitchSlot[];
+  /** What each placed slot does in a match, by slot index, as the backend's lineup lists it. */
+  placements?: ReadonlyArray<SlotPlacement | null> | null;
+  /**
+   * Stands a slot at a spot on the pitch, or back where the formation draws it (`null`). Resolves
+   * false when it was not saved.
+   */
+  onPlaceSlot: (slotIndex: number, spot: PitchSpot | null) => Promise<boolean>;
+}
+
+/** What the screen says when a slot is lifted, dropped or put back. */
+const ANNOUNCEMENT_KEYS = {
+  lifted: "tactics.placement.lifted",
+  dropped: "tactics.placement.dropped",
+  putBack: "tactics.placement.putBack",
+} as const satisfies Record<PlacementStep, string>;
+
+/** The goalkeeper stands in goal: his token is drawn, never offered as a control to move. */
+function canBePlaced(slot: TacticsPitchSlot): boolean {
+  return slot.position !== "Goalkeeper";
+}
+
+/** A share of a line's work as the whole percent the list shows. */
+function asPercent(share: number): number {
+  return Math.round(share * 100);
 }
 
 interface RoleMarker {
@@ -120,6 +148,10 @@ function getRoleMarkers(
   return markers;
 }
 
+/** A token that can be dragged or carried: grabbable, and never scrolled or selected instead. */
+const MOVABLE_TOKEN_CLASS_NAME =
+  "cursor-grab touch-none select-none active:cursor-grabbing aria-pressed:z-30 aria-pressed:ring-2 aria-pressed:ring-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page";
+
 function getPitchMarkerClassName(isSelected: boolean, isComparing: boolean): string {
   const base =
     "absolute z-20 flex w-[6rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl px-1 py-1 text-center";
@@ -157,10 +189,22 @@ export default function TacticsPitch({
   comparePlayerId,
   outOfPositionCount,
   pitchSlots,
+  placements,
+  onPlaceSlot,
 }: TacticsPitchProps): JSX.Element {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const title = `${t("preMatch.startingXI")} - ${formation}`;
+  const drawing = useRef<HTMLDivElement>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const placement = usePitchPlacement({
+    drawing,
+    onPlaceSlot,
+    announce: (step, slot) => {
+      if (!slot.player) return;
+      setAnnouncement(t(ANNOUNCEMENT_KEYS[step], { name: getPitchDisplayName(slot.player) }));
+    },
+  });
 
   // What the drawing says about one slot, in words: the position, the player and, once the lineup
   // can be graded, how he fits it; then the match roles he holds (the drawing's C, VC, PK, FK, CK).
@@ -210,8 +254,13 @@ export default function TacticsPitch({
       </div>
 
       <div className="p-5 sm:p-6 lg:p-7">
-        {/* The pitch only shows the eleven; every change is made in the player table. Its words
-            for a screen reader are the list below, so the drawing itself is hidden from them. */}
+        <p className="mb-3 text-caption text-fg-muted">{t("tactics.placement.hint")}</p>
+        {/* A live region, not a second status: the tab's one status is its lineup-loading notice. */}
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+        {/* Who stands where, in words, for a screen reader: the drawing below adds only the
+            controls that move an outfield player, and hides its pictures from them. */}
         <ul aria-label={title} className="sr-only">
           {pitchSlots.map((slot) => {
             const { text, roles } = describeSlot(slot);
@@ -226,7 +275,9 @@ export default function TacticsPitch({
           })}
         </ul>
         <div
-          aria-hidden="true"
+          ref={drawing}
+          role="group"
+          aria-label={t("tactics.pitch")}
           className="relative mx-auto w-full max-w-[36rem] overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner"
         >
           <div className="aspect-[8/10] min-h-[35rem] w-full">
@@ -241,39 +292,64 @@ export default function TacticsPitch({
                 familiarity,
                 lineupReady,
               );
+              const point = placement.pointOf(slot);
+              const markerClassName = player
+                ? getPitchMarkerClassName(
+                    selectedPlayerId === player.id,
+                    comparePlayerId === player.id,
+                  )
+                : "";
+              const token = player ? (
+                <PitchToken
+                  name={getPitchDisplayName(player)}
+                  positionAbbr={translatePositionAbbreviation(t, slot.position)}
+                  position={slot.position}
+                  ovr={getPlayerOvr(player)}
+                  condition={player.condition}
+                  fitTone={fitTone}
+                  hidePortrait
+                  markers={getRoleMarkers(matchRoles, player.id)}
+                />
+              ) : null;
 
               return (
                 <div
                   key={slot.index}
                   className="absolute"
-                  style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                  style={tokenPlaceStyle(point, PITCH_TOKEN_REACH)}
                 >
                   <div
+                    aria-hidden="true"
                     data-testid={`pitch-slot-${slot.index}`}
                     className={getSlotTargetClassName(!!player)}
                   />
 
-                  {player ? (
-                    <div
+                  {player && canBePlaced(slot) ? (
+                    <button
+                      type="button"
                       data-testid={`pitch-player-${player.id}`}
-                      className={getPitchMarkerClassName(
-                        selectedPlayerId === player.id,
-                        comparePlayerId === player.id,
-                      )}
+                      aria-label={t("tactics.placement.move", {
+                        name: getPitchDisplayName(player),
+                        position: translatePositionLabel(t, slot.position),
+                      })}
+                      className={`${markerClassName} ${MOVABLE_TOKEN_CLASS_NAME}`}
+                      {...placement.tokenProps(slot)}
                     >
-                      <PitchToken
-                        name={getPitchDisplayName(player)}
-                        positionAbbr={translatePositionAbbreviation(t, slot.position)}
-                        position={slot.position}
-                        ovr={getPlayerOvr(player)}
-                        condition={player.condition}
-                        fitTone={fitTone}
-                        hidePortrait
-                        markers={getRoleMarkers(matchRoles, player.id)}
-                      />
+                      {token}
+                    </button>
+                  ) : player ? (
+                    <div
+                      aria-hidden="true"
+                      data-testid={`pitch-player-${player.id}`}
+                      className={markerClassName}
+                    >
+                      {token}
                     </div>
                   ) : (
-                    <div className="absolute z-20 flex w-[4.5rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
+                    <div
+                      aria-hidden="true"
+                      className="absolute z-20 flex w-[4.5rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center"
+                    >
                       <div className="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-white/28 bg-black/12 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-white/70">
                         {translatePositionAbbreviation(t, slot.position)}
                       </div>
@@ -284,7 +360,82 @@ export default function TacticsPitch({
             })}
           </div>
         </div>
+        <PlacedPlayers
+          pitchSlots={pitchSlots}
+          placements={placements}
+          onReset={(slotIndex) => void onPlaceSlot(slotIndex, null)}
+        />
       </div>
     </Card>
+  );
+}
+
+/**
+ * The players the manager stood somewhere of his own, each with what the backend says he does in a
+ * match from there and a button that puts him back where the formation draws him. Nothing while
+ * nobody is placed.
+ */
+function PlacedPlayers({
+  pitchSlots,
+  placements,
+  onReset,
+}: {
+  pitchSlots: TacticsPitchSlot[];
+  placements: TacticsPitchProps["placements"];
+  onReset: (slotIndex: number) => void;
+}): JSX.Element | null {
+  const { t } = useTranslation();
+  const headingId = useId();
+  const placed = pitchSlots.filter((slot) => slot.spot !== null && slot.player !== null);
+  if (placed.length === 0) return null;
+
+  return (
+    <section aria-labelledby={headingId} className="mt-4">
+      <h4
+        id={headingId}
+        className="text-body font-heading font-bold uppercase tracking-label text-fg"
+      >
+        {t("tactics.placement.placedHeading")}
+      </h4>
+      <ul className="mt-2 flex flex-col gap-2">
+        {placed.map((slot) => {
+          const name = slot.player ? getPitchDisplayName(slot.player) : "";
+          // The lineup answers a moment after the save: its shares are shown only once they are
+          // the ones for the spot the slot stands at now.
+          const answer = placements?.[slot.index] ?? null;
+          const shares =
+            answer &&
+            answer.spot.depth === slot.spot?.depth &&
+            answer.spot.lateral === slot.spot?.lateral
+              ? answer
+              : null;
+          return (
+            <li
+              key={slot.index}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-sunken px-3 py-2"
+            >
+              <span className="text-body font-medium text-fg">{name}</span>
+              {shares ? (
+                <span className="text-caption text-fg-muted">
+                  {t("tactics.placement.shares", {
+                    defence: asPercent(shares.defence),
+                    midfield: asPercent(shares.midfield),
+                    attack: asPercent(shares.attack),
+                  })}
+                </span>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t("tactics.placement.resetLabel", { name })}
+                onClick={() => onReset(slot.index)}
+              >
+                {t("tactics.placement.reset")}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

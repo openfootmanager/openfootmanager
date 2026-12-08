@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData, TeamMatchRolesData } from "../store/gameStore";
+import type { PitchSpot } from "../store/generated/PitchSpot";
 import type { PlayerTier } from "../store/generated/PlayerTier";
 import type {
   ConditionStatus,
@@ -80,6 +81,17 @@ export async function setStartingXi(playerIds: string[]): Promise<GameStateData>
 /** Moves one slot of the formation to another position of its line (`set_slot_position`). */
 export async function setSlotPosition(slotIndex: number, position: string): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_slot_position", { slotIndex, position });
+}
+
+/**
+ * Stands one slot of the formation at a spot on the pitch, or back where the formation draws it
+ * (`null`): `set_slot_spot`. The backend holds what a spot does in a match.
+ */
+export async function setSlotSpot(
+  slotIndex: number,
+  spot: PitchSpot | null,
+): Promise<GameStateData> {
+  return invokeForCareer<GameStateData>("set_slot_spot", { slotIndex, spot });
 }
 
 export async function setFormation(formation: string): Promise<GameStateData> {

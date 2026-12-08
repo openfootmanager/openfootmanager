@@ -1,7 +1,7 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { knownPlayers } from "../../lib/playerKnowledge";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
@@ -15,6 +15,8 @@ import PreMatchLineup, {
 import { condColor } from "../../lib/playerConditionDisplay";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
+import type { PlayerMove } from "./formationPitchMoves";
+import { matchCommandsAnswered, sendMatchCommand, sendPitchMove } from "./matchCommands";
 import { makeTeamFallback } from "./helpers";
 import {
   isPlayerExactForSlot,
@@ -22,6 +24,7 @@ import {
   translatePositionAbbreviation,
 } from "../squad/SquadTab.helpers";
 import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
+import { PITCH_TOKEN_REACH } from "../tactics/TacticsPitch.helpers";
 import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
@@ -30,6 +33,13 @@ import { ChevronRight, Crown, Footprints, CornerDownRight, CircleDot, Wand2 } fr
 import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { currentCareerToken, invokeForCareer } from "../../services/careerInvoke";
+
+/**
+ * How far this screen's own-side token reaches from the point it is drawn at. It is the shared
+ * token with a role select under it, so it stands taller than the Tactics pitch's: about 8rem with
+ * the badges above it.
+ */
+const USER_TOKEN_REACH = { x: PITCH_TOKEN_REACH.x, y: 4.25 };
 
 interface PreMatchSetupProps {
   snapshot: MatchSnapshot;
@@ -241,11 +251,36 @@ export default function PreMatchSetup({
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);
 
-  const handleFormationChange = async (formation: string) => {
+  // Kick-off waits for every change still on its way to the match. The live screen's first step
+  // does not queue behind them, so a swap waiting its turn would reach the match after kick-off,
+  // be refused as too late, and leave an eleven the manager did not pick.
+  // Once Start is pressed the lineup is closed: a change made during the wait would be sent after
+  // the ones kick-off waits for, and reach a match already under way.
+  const [isStarting, setIsStarting] = useState(false);
+  // A ref beside the state: a second press can land before the first has been drawn as disabled.
+  const startingRef = useRef(false);
+  const handleStart = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setIsStarting(true);
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: { ChangeFormation: { side: userSide, formation } },
-      });
+      await matchCommandsAnswered();
+      onStart();
+    } finally {
+      startingRef.current = false;
+      setIsStarting(false);
+    }
+  };
+
+  const moveHintId = useId();
+
+  // Every change made here goes to the match in the order it was made (`sendMatchCommand`), behind
+  // any move still waiting for its answer: a change of shape clears the placements, so it must not
+  // overtake one, and a late answer must not draw over a newer one.
+  const handleFormationChange = async (formation: string) => {
+    if (startingRef.current) return;
+    try {
+      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
       onUpdateSnapshot(snap);
     } catch (err) {
       console.error("Formation change failed:", err);
@@ -253,9 +288,10 @@ export default function PreMatchSetup({
   };
 
   const handlePlayStyleChange = async (playStyle: string) => {
+    if (startingRef.current) return;
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: { ChangePlayStyle: { side: userSide, play_style: playStyle } },
+      const snap = await sendMatchCommand({
+        ChangePlayStyle: { side: userSide, play_style: playStyle },
       });
       onUpdateSnapshot(snap);
     } catch (err) {
@@ -263,16 +299,28 @@ export default function PreMatchSetup({
     }
   };
 
+  // Two starters swapped or one stood somewhere on the pitch: for this match only, never the
+  // saved team, whose placements are the Tactics screen's.
+  const handlePlayerMove = async (playerId: string, move: PlayerMove) => {
+    if (startingRef.current) return undefined;
+    return sendPitchMove(userSide, playerId, move, onUpdateSnapshot);
+  };
+
+  // A pick selects the starter a bench player will replace; a second pick moves the selection,
+  // and the same starter picked again is let go. Two starters change places by a drag, or by
+  // Alt and Enter on each (the pitch's own gesture), never by a plain second pick.
+  const handleStarterPick = (playerId: string) => {
+    setSelectedStarterId(playerId === selectedStarterId ? null : playerId);
+  };
+
   const handleSwap = async (benchPlayerId: string) => {
-    if (!selectedStarterId) return;
+    if (!selectedStarterId || startingRef.current) return;
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: {
-          PreMatchSwap: {
-            side: userSide,
-            player_off_id: selectedStarterId,
-            player_on_id: benchPlayerId,
-          },
+      const snap = await sendMatchCommand({
+        PreMatchSwap: {
+          side: userSide,
+          player_off_id: selectedStarterId,
+          player_on_id: benchPlayerId,
         },
       });
       onUpdateSnapshot(snap);
@@ -283,6 +331,7 @@ export default function PreMatchSetup({
   };
 
   const handleSetPieceTaker = async (role: string, playerId: string) => {
+    if (startingRef.current) return;
     const commandMap: Record<string, string> = {
       penalty: "SetPenaltyTaker",
       freekick: "SetFreeKickTaker",
@@ -292,9 +341,7 @@ export default function PreMatchSetup({
     const cmdKey = commandMap[role];
     if (!cmdKey) return;
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: { [cmdKey]: { side: userSide, player_id: playerId } },
-      });
+      const snap = await sendMatchCommand({ [cmdKey]: { side: userSide, player_id: playerId } });
       onUpdateSnapshot(snap);
     } catch (err) {
       console.error("Set piece taker change failed:", err);
@@ -302,6 +349,7 @@ export default function PreMatchSetup({
   };
 
   const handleAutoSelect = async () => {
+    if (startingRef.current) return;
     if (!positionTable.loaded) return;
     setIsAutoSelecting(true);
     try {
@@ -486,17 +534,25 @@ export default function PreMatchSetup({
       </div>
       {/* Center: the pitch — portrait aspect (SVG is 100x140) so it fills the
           column height without squishing, capped by available width. */}
-      <div className="flex min-h-0 items-center justify-center overflow-hidden">
-        <FormationPitch
-          formation={userTeam.formation}
-          players={userTeam.players}
-          selectedId={selectedStarterId}
-          onPlayerClick={(id) => setSelectedStarterId(id === selectedStarterId ? null : id)}
-          renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
-            renderUserToken(p, isSelected, slotPosition, descriptionId, focused)
-          }
-          className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
-        />
+      <div className="flex min-h-0 flex-col items-center gap-2 overflow-hidden">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+          <FormationPitch
+            formation={userTeam.formation}
+            players={userTeam.players}
+            selectedId={selectedStarterId}
+            onPlayerClick={handleStarterPick}
+            onPlayerMove={handlePlayerMove}
+            renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
+              renderUserToken(p, isSelected, slotPosition, descriptionId, focused)
+            }
+            tokenReach={USER_TOKEN_REACH}
+            hintId={moveHintId}
+            className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
+          />
+        </div>
+        <p id={moveHintId} className="shrink-0 text-center text-caption text-fg-muted">
+          {t("preMatch.pitchMoveHint")}
+        </p>
       </div>
       {/* Right: set pieces + phase blueprint */}
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
@@ -531,6 +587,7 @@ export default function PreMatchSetup({
             formation={oppTeam.formation}
             players={oppTeam.players}
             renderToken={(p, { slotPosition }) => renderOppToken(p, slotPosition)}
+            tokenReach={PITCH_TOKEN_REACH}
             className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
           />
         </div>
@@ -667,8 +724,9 @@ export default function PreMatchSetup({
             </div>
             <button
               type="button"
-              onClick={onStart}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:from-primary-600 hover:to-primary-700 hover:scale-[1.02] active:scale-[0.98]"
+              onClick={() => void handleStart()}
+              disabled={isStarting}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:from-primary-600 hover:to-primary-700 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
             >
               {t("match.startMatch")}
               <ChevronRight className="h-4 w-4" />

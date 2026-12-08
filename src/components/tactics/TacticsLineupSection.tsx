@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 
 import type { PlayerSelectionOptions } from "../../store/gameStore";
+import type { PitchSpot } from "../../store/generated/PitchSpot";
 import type { PlayerRole } from "../../store/types";
 import TacticsLineupFrame from "./TacticsLineupFrame";
 import TacticsPitch from "./TacticsPitch";
@@ -44,19 +45,23 @@ interface TacticsLineupSectionProps {
   /** A role chosen in the table: one write, whose refusal the tab shows. */
   onRoleChange: (playerId: string, role: PlayerRole) => void;
   onSlotPositionChange: (slotIndex: number, position: string) => void;
+  /** A slot stood on the pitch, or put back (`null`): resolves false when it was not saved. */
+  onSlotSpotChange: (slotIndex: number, spot: PitchSpot | null) => Promise<boolean>;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
 }
 
 /**
- * The lineup region of the Tactics tab: the player table, where every change is made, and the pitch
- * that only shows the eleven, inside their frame, with the table's callbacks that turn their events into the lineup state's operations (each is a promise the
- * screen does not wait on).
+ * The lineup region of the Tactics tab, inside its frame: the player table, where the eleven, the
+ * roles and the slots' positions are changed, and the pitch, which shows the eleven and is where a
+ * player is stood somewhere of the manager's own. Their callbacks turn their events into the lineup
+ * state's operations.
  */
 export default function TacticsLineupSection({
   state,
   playerRoles,
   onRoleChange,
   onSlotPositionChange,
+  onSlotSpotChange,
   onSelectPlayer,
 }: TacticsLineupSectionProps): JSX.Element {
   const {
@@ -114,7 +119,6 @@ export default function TacticsLineupSection({
         />
       }
       pitch={
-        // The pitch shows the eleven; every change is made in the table.
         <TacticsPitch
           familiarity={familiarity}
           lineupReady={lineupReady}
@@ -124,6 +128,8 @@ export default function TacticsLineupSection({
           tacticsPhase={team?.tactics_phase}
           outOfPositionCount={outOfPositionCount}
           pitchSlots={pitchSlots}
+          placements={lineup?.slot_placements}
+          onPlaceSlot={onSlotSpotChange}
           selectedPlayerId={selectedPlayerId}
         />
       }

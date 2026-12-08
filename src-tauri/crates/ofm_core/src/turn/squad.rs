@@ -64,11 +64,22 @@ pub(crate) fn build_team_with_bench_from(
     let selection = match_day_selection(game, team_id, club, lookups);
     let formation = selection.formation;
     let slots = selection.slots;
+    let spots = selection.spots;
     let starting_xi = selection
         .eleven
         .into_iter()
         .enumerate()
-        .map(|(slot_index, p)| convert_player(p, slots.get(slot_index)))
+        .map(|(slot_index, p)| {
+            let mut starter = convert_player(p, slots.get(slot_index));
+            // Where the manager stood the slot decides how much of each line's work its starter
+            // does; a slot he left alone does its own line's.
+            if let Some(spot) = spots.get(slot_index).copied().flatten() {
+                let (line_presence, pitch_spot) = engine_placement(spot);
+                starter.line_presence = Some(line_presence);
+                starter.pitch_spot = Some(pitch_spot);
+            }
+            starter
+        })
         .collect();
     let bench = selection
         .bench
@@ -88,6 +99,19 @@ pub(crate) fn build_team_with_bench_from(
     (team_data, bench)
 }
 
+/// What the engine is given for a slot stood at `spot`: its share of each line's work
+/// (`pitch_spot::line_presence`), and the spot itself in the engine's own type, which it only
+/// carries for the screens. The kick-off and a placement made during a match both go through here.
+pub(crate) fn engine_placement(spot: domain::team::PitchSpot) -> ([f64; 4], engine::PitchSpot) {
+    (
+        crate::pitch_spot::line_presence(spot),
+        engine::PitchSpot {
+            depth: spot.depth,
+            lateral: spot.lateral,
+        },
+    )
+}
+
 /// Who plays and who waits for `team_id`'s next match, as the match picks them: the eleven slot
 /// by slot (entry `i` plays formation slot `i`) and the bench, best first. The kick-off and the
 /// Tactics screen's lineup projection both read this, so the screen shows the side that will play.
@@ -99,6 +123,10 @@ pub(crate) struct MatchDaySelection<'a> {
     /// where the club's manager moved it (`team_slots_for`). The one list the pick, the strength
     /// and the kick-off read.
     pub(crate) slots: Vec<DomainPosition>,
+    /// Where the club's manager stood each slot, entry `i` for slot `i`, `None` for one he left
+    /// where the formation draws it (`pitch_spot::team_slot_spots`). Every entry `None` for an
+    /// AI-run club: like the moved slots, the spots are the managed club's.
+    pub(crate) spots: Vec<Option<domain::team::PitchSpot>>,
     pub(crate) eleven: Vec<&'a domain::player::Player>,
     pub(crate) bench: Vec<&'a domain::player::Player>,
 }
@@ -119,6 +147,12 @@ pub(crate) fn match_day_selection<'a>(
         team_slots_for(team, formation)
     } else {
         formation_slots(formation)
+    };
+    let spots = match team {
+        Some(team) if is_user_team && team.formation == formation => {
+            crate::pitch_spot::team_slot_spots(team)
+        }
+        _ => vec![None; slots.len()],
     };
     let saved_xi_ids = team.map_or(&[] as &[String], |t| t.starting_xi_ids.as_slice());
     let eligible = crate::match_day_eligibility::eligible_among(club);
@@ -162,6 +196,7 @@ pub(crate) fn match_day_selection<'a>(
     MatchDaySelection {
         formation: formation.to_string(),
         slots,
+        spots,
         eleven,
         bench,
     }
@@ -945,6 +980,8 @@ fn to_engine_player(
         line_familiarity: familiarity::line_familiarity(p, deployed),
         // His mood as it stands at kick-off; the half-time talk refits it (`LiveMatchSession::refit_morale`).
         morale_factor: morale::morale_factor(p.morale),
+        line_presence: None,
+        pitch_spot: None,
         pace: p.attributes.pace,
         stamina: p.attributes.stamina,
         strength: p.attributes.strength,

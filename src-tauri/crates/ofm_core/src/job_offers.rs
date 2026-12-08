@@ -109,8 +109,9 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
         team.manager_id = Some(manager_id.clone());
         // The moved slots belong to a tenure: a manager taking the club over (again, after the AI
-        // ran it) starts from the formation's own slots.
+        // ran it) starts from the formation's own slots, each where the formation draws it.
         team.slot_positions.clear();
+        team.slot_spots.clear();
     }
 
     game.manager.career_history.push(ManagerCareerEntry::open(
@@ -827,6 +828,32 @@ mod tests {
 
         let team = game.teams.iter().find(|t| t.id == "team2").unwrap();
         assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a vacant club that holds a slot its last manager stood somewhere on the pitch
+    /// When the manager takes the club over (again, after it was run by the AI)
+    /// Then the club has no slot stood anywhere: like the moved slots, the placements belong to a
+    ///      tenure, and a returning manager's old ones must not be drawn or played again.
+    #[test]
+    fn a_manager_taking_a_club_over_finds_no_slot_stood_anywhere() {
+        let mut game = make_game(10, false);
+        let team = game.teams.iter_mut().find(|t| t.id == "team2").unwrap();
+        team.formation = "4-4-2".to_string();
+        crate::pitch_spot::set_slot_spot(
+            team,
+            9,
+            Some(domain::team::PitchSpot {
+                depth: 68,
+                lateral: 40,
+            }),
+        )
+        .unwrap();
+        assert!(!team.slot_spots.is_empty());
+
+        hire_manager(&mut game, "team2", "2026-11-01").unwrap();
+
+        let team = game.teams.iter().find(|t| t.id == "team2").unwrap();
+        assert!(team.slot_spots.is_empty());
     }
 
     #[test]

@@ -105,6 +105,39 @@ In a club match a player's match rating carries a factor for the line he plays i
 
 The size is calibrated: the largest cost that keeps a shipped-world season's outcomes inside run-to-run noise, and under the AI's own price for the same move (`compatibility_penalty`: 14 points for another line, about twice what 10% of a 70 rating costs). Post-match ratings barely react to it, because the rating counts events (passes, tackles, shots), and a duel lost a little more often moves them little.
 
+#### A player stood somewhere of the manager's own
+
+Each action asks one line for a player (the table above): the buildup a defender, the midfield duel a midfielder on each side, the attacking third a forward against a defender. A side nobody has placed answers as it always did: one of that line's players, each as likely as the next.
+
+The manager of the user's club can stand any outfield slot of his eleven anywhere on the Tactics pitch (`Team::slot_spots`, the `set_slot_spot` command). The slot stays in its line, so its position, familiarity and roles do not change, and neither do the line averages (`position_attr_avg`, `line_strength`). What changes is `PlayerData::line_presence`: the starter's weight when each line is asked for a player. `ofm_core::pitch_spot::line_presence` sets it from the spot's depth, in percent from the team's own goal line:
+
+| Depth | Work the slot does |
+|---|---|
+| up to 36 | defence alone |
+| 36 to 44 | defence and midfield, shared by how far across the gap it stands |
+| 44 to 64 | midfield alone |
+| 64 to 72 | midfield and attack, shared the same way |
+| 72 and over | attack alone |
+
+The three shares always add up to one. The engine reads a weight from any other caller the same way: one that is not a positive finite number counts as none, and one above 1 counts as 1, a whole player's. Each band holds where the screens draw that line's slots, so a slot nudged from its drawn place still plays as an unplaced one. A midfielder stood at 68 answers half as many of the midfield's asks as the midfielder beside him and half as many of the attack's as a forward, and when he answers for the attack he plays that action at his familiarity for the attacking line.
+
+A placement that would take the last player out of a line is refused (`pitch_spot::check_no_line_is_emptied`, for a slot of the saved team and for a starter in a live match, `be.error.slotSpotEmptiesALine`): a lone striker can be stood between the lines, where he still does part of the attack's work, but not wholly in midfield. Without that rule the engine's fallback would hand the emptied line back to him, all of it, on top of his share of the line he was stood in. The fallback itself stays for a line emptied some other way (its last player sent off): a line nobody is present in is still answered by the players whose line it is. A substitute takes over the placement of the slot he takes, a substitute goalkeeper takes none, and a change of shape during a match clears that side's placements.
+
+The match carries its own copy. Each starter's snapshot holds the spot his slot was stood at (`PlayerData::pitch_spot`, which the engine carries for the screens and never reads), so the pre-match and match pitches draw him there. On those screens the manager can stand a starter somewhere else (`place_live_match_player`) or have two starters change places (`MatchCommand::SwapStarters`: each takes the other's slot, with its line and placement, and a role his new line does not admit becomes the standard one). Both change the match in progress only; the saved team's placements are the Tactics screen's. Only depth counts: the engine has no left or right, so `lateral` only draws the slot. AI-run clubs place nobody. `engine/src/shared.rs` (`line_presence_tests`) pins the pick and that an unplaced side's draws are unchanged; `engine/tests/line_presence_tests.rs` pins the rest.
+
+`cargo run --release -p sim-bench -- --placement-sweep` measures the lever: for six placements it plays every live match twice from the same seed, with the home starter placed and with nobody placed, the two squads drawn afresh for each match, the away side run by the AI and the home side left as sent out. The run of 8 December 2026 (20,000 matches an arm, seed 42, both sides rated 70) moved the home win rate by these points:
+
+| Placement | Win-rate points | What moved |
+|---|---|---|
+| 4-4-2, a striker in midfield (depth 60) | 0.0 | He takes none of the side's shots (from 50%) and 18% of its passes |
+| 4-5-1, the striker between the lines (depth 66) | -0.2 | He still takes 99.7% of the shots, and 12% of the passes |
+| 4-4-2, a centre-back 15 points weaker, in midfield (depth 50) | 0.0 | He takes 16% of the passes (from 2%); goals against 1.02 to 0.99 |
+| 4-4-2, a centre midfielder pushed up (depth 68) | -1.6 | He takes 20% of the shots; goals for 1.19 to 1.12 |
+| 4-4-2, a midfielder 15 points better, pushed up (depth 68) | +3.0 | He takes 20% of the shots; goals for 1.21 to 1.31 |
+| 4-5-1, the striker wholly in midfield (depth 60), which the game refuses | -0.5 | He still takes 99.6% of the shots, and 15% of the passes |
+
+A line's asks are shared among whoever is present in it, by weight. So a player who is the only one present in a line answers all of its asks whatever share he was given there: the lone striker stood between the lines does the whole attack's work and part of the midfield's. The refusal above stops only the case where his share of his own line is none.
+
 #### A side down to ten
 
 In the live engine a player who has left the pitch (`is_on_the_pitch` is the one test for it) costs his side twice:

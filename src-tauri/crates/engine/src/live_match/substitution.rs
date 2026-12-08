@@ -87,6 +87,13 @@ impl LiveMatchState {
         if !goes_in_goal {
             player_on.position = player_off.position;
         }
+        // The slot's placement goes with it too (`PlayerData::line_presence`, `pitch_spot`), unless
+        // the substitute goes in goal; the player who leaves takes none of it to the bench.
+        let mut player_off = player_off;
+        let slot_placement = player_off.take_placement();
+        if !goes_in_goal {
+            player_on.set_placement(slot_placement);
+        }
         if !self.slot_admits_role(side, off_idx, player_on.position, player_on.role) {
             player_on.role = PlayerRole::Standard;
         }
@@ -171,6 +178,81 @@ impl LiveMatchState {
         };
         if let Some(player) = bench.iter_mut().find(|player| player.id == player_id) {
             player.position = position;
+        }
+    }
+
+    /// Two players of `side`'s eleven change places: each takes the other's slot, and with it the
+    /// slot's line and placement, which belong to the slot (the XI is slot-aligned: entry i plays
+    /// formation slot i). A role the line he now plays in does not admit becomes the standard one.
+    /// Both must be playing: on the bench or sent off, a player stands in no slot to swap. A player
+    /// swapped with himself stays where he is.
+    pub(super) fn do_starter_swap(
+        &mut self,
+        side: Side,
+        player_a_id: &str,
+        player_b_id: &str,
+    ) -> Result<(), String> {
+        let slot_of = |state: &Self, player_id: &str| {
+            state
+                .team_ref(side)
+                .players
+                .iter()
+                .position(|player| player.id == player_id)
+                .filter(|_| !state.sent_off.contains(player_id))
+                .ok_or("be.error.liveMatch.playerNotOnPitch")
+        };
+        let slot_a = slot_of(self, player_a_id)?;
+        let slot_b = slot_of(self, player_b_id)?;
+        if slot_a == slot_b {
+            return Ok(());
+        }
+
+        let players = &mut self.team_mut(side).players;
+        let (line_a, line_b) = (players[slot_a].position, players[slot_b].position);
+        let placement_a = players[slot_a].take_placement();
+        let placement_b = players[slot_b].take_placement();
+        players.swap(slot_a, slot_b);
+        // Entry `slot_a` is now the other player: he takes the line and the placement that slot had.
+        players[slot_a].position = line_a;
+        players[slot_a].set_placement(placement_a);
+        players[slot_b].position = line_b;
+        players[slot_b].set_placement(placement_b);
+
+        for slot in [slot_a, slot_b] {
+            let player = &self.team_ref(side).players[slot];
+            if !self.slot_admits_role(side, slot, player.position, player.role) {
+                self.team_mut(side).players[slot].role = PlayerRole::Standard;
+            }
+        }
+        self.clear_formation_slots(side);
+        Ok(())
+    }
+
+    /// Stand `player_id`, in `side`'s eleven, with `line_presence` and at `pitch_spot`, or unplace
+    /// him with `None` for both. For a caller that turns where a manager stood a player into what
+    /// it does (`PlayerData::line_presence`): the engine takes both as given. Whether he was found
+    /// in the eleven; a player on the bench stands in no slot to place.
+    pub fn set_placement(
+        &mut self,
+        side: Side,
+        player_id: &str,
+        line_presence: Option<[f64; 4]>,
+        pitch_spot: Option<crate::types::PitchSpot>,
+    ) -> bool {
+        match self
+            .team_mut(side)
+            .players
+            .iter_mut()
+            .find(|player| player.id == player_id)
+        {
+            Some(player) => {
+                player.set_placement(crate::types::SlotPlacement {
+                    line_presence,
+                    pitch_spot,
+                });
+                true
+            }
+            None => false,
         }
     }
 
@@ -273,8 +355,11 @@ impl LiveMatchState {
         // outgoing player and pushing the incoming one to the END shifted every
         // later starter into a different slot and dropped the newcomer into the
         // last one — the lineup visibly "reorganized" after a swap. Keep the
-        // vacated index and adopt the slot's position instead.
+        // vacated index and adopt the slot's position instead, and with it the slot's placement
+        // (`PlayerData::line_presence`, `pitch_spot`), which the player who leaves gives up.
         player_on.position = player_off.position;
+        let mut player_off = player_off;
+        player_on.set_placement(player_off.take_placement());
         let has_slot_roles = match side {
             Side::Home => self.home_slot_roles.is_some(),
             Side::Away => self.away_slot_roles.is_some(),
@@ -368,6 +453,13 @@ impl LiveMatchState {
             .cloned();
         let team = self.team_mut(side);
         team.formation = formation.to_string();
+        if changing_shape {
+            // The placements were made against the old shape's slots (`PlayerData::line_presence`,
+            // `pitch_spot`).
+            for player in &mut team.players {
+                player.take_placement();
+            }
+        }
         if let Some(previous) = previous {
             team.players
                 .sort_by_key(|player| previous.iter().position(|(id, _, _)| id == &player.id));
@@ -474,6 +566,8 @@ mod line_familiarity_tests {
             injury_risk: 1.0,
             line_familiarity: [1.0; 4],
             morale_factor: 1.0,
+            line_presence: None,
+            pitch_spot: None,
             pace: 70,
             stamina: 70,
             strength: 70,

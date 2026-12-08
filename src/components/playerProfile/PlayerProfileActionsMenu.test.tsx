@@ -206,6 +206,7 @@ describe("PlayerProfileActionsMenu", () => {
         },
       ],
       slot_positions: ["Striker"],
+      slot_placements: [null],
       substitutes: [],
       reserves: [],
     });
@@ -349,6 +350,7 @@ describe("PlayerProfileActionsMenu", () => {
         slot_positions: positions.map((position, i) =>
           i === 8 ? "DefensiveMidfielder" : position,
         ),
+        slot_placements: positions.map(() => null),
         substitutes: ["bench"],
         reserves: [],
       }),

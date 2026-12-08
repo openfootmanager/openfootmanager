@@ -7,10 +7,14 @@ use std::sync::Arc;
 use tauri::State;
 
 pub use crate::application::live_match::FinishLiveMatchResponse;
+use crate::application::live_match::ObservedMatch;
 use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
+    finish_observed_live_match as finish_observed_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
+    live_match_user_side as live_match_user_side_service,
+    place_live_match_player as place_live_match_player_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
@@ -157,6 +161,17 @@ pub fn apply_match_command(
     apply_match_command_service(&state, Career::Token(career_token), command)
 }
 
+/// Stand one of the user's starters at a spot on the pitch for this match only, or put him back.
+#[tauri::command]
+pub fn place_live_match_player(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+    spot: Option<domain::team::PitchSpot>,
+    career_token: u64,
+) -> Result<engine::MatchSnapshot, String> {
+    place_live_match_player_service(&state, Career::Token(career_token), &player_id, spot)
+}
+
 /// Get current match snapshot without advancing time.
 #[tauri::command]
 pub fn get_match_snapshot(
@@ -165,13 +180,38 @@ pub fn get_match_snapshot(
     get_match_snapshot_service(&state)
 }
 
-/// Finish the live match: generate report, update game state, clean up.
+/// The side the user manages in the match in progress (`"Home"` or `"Away"`), or `null` when the
+/// user only watches it. For a screen that joins a match it did not start.
+#[tauri::command]
+pub fn get_live_match_user_side(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<Option<engine::Side>, String> {
+    live_match_user_side_service(&state)
+}
+
+/// Finish the live match: generate report, update game state, clean up. A screen names the two
+/// clubs of the match it saw; the finish is then refused, and the match in progress left alone,
+/// when another match has taken its place. With either club missing, whichever match is in
+/// progress is finished.
 #[tauri::command]
 pub fn finish_live_match(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,
+    home_team_id: Option<String>,
+    away_team_id: Option<String>,
 ) -> Result<FinishLiveMatchResponse, String> {
-    finish_live_match_internal(&state, Career::Token(career_token))
+    let career = Career::Token(career_token);
+    match (&home_team_id, &away_team_id) {
+        (Some(home_team_id), Some(away_team_id)) => finish_observed_live_match_service(
+            &state,
+            career,
+            Some(ObservedMatch {
+                home_team_id,
+                away_team_id,
+            }),
+        ),
+        _ => finish_live_match_internal(&state, career),
+    }
 }
 
 /// Apply a team talk and return per-player morale changes.
@@ -760,6 +800,146 @@ mod tests {
             })
             .flatten()
             .expect("the player starts in the waiting match")
+    }
+
+    const BETWEEN_THE_LINES: domain::team::PitchSpot = domain::team::PitchSpot {
+        depth: 68,
+        lateral: 37,
+    };
+
+    /// `player_id` as the waiting match holds him now, read afresh from the state.
+    fn waiting_starter(state: &StateManager, player_id: &str) -> engine::PlayerData {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .into_iter()
+                    .find(|player| player.id == player_id)
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    fn saved_team(state: &StateManager) -> Team {
+        state
+            .get_game(|game| game.teams.iter().find(|t| t.id == "team1").cloned())
+            .flatten()
+            .expect("the user's team is saved")
+    }
+
+    /// Given the user's match waiting at kick-off, nobody placed
+    /// When the manager stands a centre midfielder between the lines through the command
+    /// Then the answer and the match as the state holds it both have him at that spot with its
+    ///      share of each line's work, and the saved team has no spot at all: a placement made on
+    ///      the match screen is for this match.
+    #[test]
+    fn placing_a_player_reaches_the_match_and_leaves_the_saved_team_alone() {
+        let state = waiting_match_of_a_natural_442();
+
+        let answer = crate::application::live_match::place_live_match_player(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1",
+            Some(BETWEEN_THE_LINES),
+        )
+        .expect("a starter can be placed");
+
+        let expected_spot = Some(engine::PitchSpot {
+            depth: 68,
+            lateral: 37,
+        });
+        let answered = answer
+            .home_team
+            .players
+            .iter()
+            .find(|player| player.id == "t1_mid1")
+            .expect("he is in the answer");
+        assert_eq!(answered.pitch_spot, expected_spot);
+        let held = waiting_starter(&state, "t1_mid1");
+        assert_eq!(held.pitch_spot, expected_spot);
+        let presence = held.line_presence.expect("he carries a presence");
+        assert!((presence[2] - 0.5).abs() < 1e-9 && (presence[3] - 0.5).abs() < 1e-9);
+        assert!(saved_team(&state).slot_spots.is_empty());
+    }
+
+    /// Given the user's match waiting at kick-off
+    /// When the manager swaps two starters through the match command
+    /// Then the match has them in each other's slots, and the saved team's eleven is as it was:
+    ///      a swap made on the match screen is for this match.
+    #[test]
+    fn swapping_two_starters_reaches_the_match_and_leaves_the_saved_eleven_alone() {
+        let state = waiting_match_of_a_natural_442();
+        let saved_before = saved_team(&state).starting_xi_ids;
+
+        let answer = super::apply_match_command_service(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::SwapStarters {
+                side: engine::Side::Home,
+                player_a_id: "t1_mid1".to_string(),
+                player_b_id: "t1_fwd0".to_string(),
+            },
+        )
+        .expect("two starters can always swap");
+
+        assert_eq!(answer.home_team.players[6].id, "t1_fwd0");
+        assert_eq!(answer.home_team.players[9].id, "t1_mid1");
+        assert_eq!(saved_team(&state).starting_xi_ids, saved_before);
+    }
+
+    /// Given the user's match waiting at kick-off
+    /// When a placement is asked for the goalkeeper
+    /// Then it is refused with the goalkeeper's key and he stands at no spot.
+    #[test]
+    fn placing_the_goalkeeper_is_refused_and_changes_nothing() {
+        let state = waiting_match_of_a_natural_442();
+
+        let refused = crate::application::live_match::place_live_match_player(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_gk",
+            Some(BETWEEN_THE_LINES),
+        );
+
+        assert_eq!(
+            refused.err(),
+            Some("be.error.slotSpotGoalkeeper".to_string())
+        );
+        assert_eq!(waiting_starter(&state, "t1_gk").pitch_spot, None);
+    }
+
+    /// Given a career with no match in progress, and a match held by a screen with another
+    ///       career's token
+    /// When a placement is asked for
+    /// Then the first is refused with the no-match key, and the second is refused and places
+    ///      nobody.
+    #[test]
+    fn placing_a_player_needs_a_match_of_this_career() {
+        let without_a_match = StateManager::new();
+        without_a_match.set_game(make_game_with_round());
+        assert_eq!(
+            crate::application::live_match::place_live_match_player(
+                &without_a_match,
+                ofm_core::state::Career::Active,
+                "t1_mid1",
+                Some(BETWEEN_THE_LINES),
+            )
+            .err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+
+        let state = waiting_match_of_a_natural_442();
+        let stale = state.get_game(|game| game.career_token).unwrap() + 1;
+        let refused = crate::application::live_match::place_live_match_player(
+            &state,
+            ofm_core::state::Career::Token(stale),
+            "t1_mid1",
+            Some(BETWEEN_THE_LINES),
+        );
+        assert!(refused.is_err());
+        assert_eq!(waiting_starter(&state, "t1_mid1").pitch_spot, None);
     }
 
     /// A centre midfielder playing defensive midfield "can play" it.
@@ -2898,6 +3078,189 @@ mod live_session_tests {
             .unwrap()
             .is_some());
         state
+    }
+
+    /// Given a live match the user manages, in its first half
+    /// When a screen that did not start the match asks which side the user manages
+    /// Then it is told the side the user's club is on: the screen then offers the manager's controls.
+    #[test]
+    fn a_managed_match_answers_the_side_the_user_manages() {
+        let state = state_in_the_first_half_as_manager();
+        let snapshot = live_match::get_match_snapshot(&state).unwrap();
+        let managed_club = state
+            .get_game(|game| game.manager.team_id.clone())
+            .unwrap()
+            .unwrap();
+        let the_users_side = if snapshot.home_team.id == managed_club {
+            engine::Side::Home
+        } else {
+            engine::Side::Away
+        };
+
+        let answered = live_match::live_match_user_side(&state);
+
+        assert_eq!(answered, Ok(Some(the_users_side)));
+    }
+
+    /// Given a live match of the user's own club that the user chose to watch, at minute 30
+    /// When a screen that did not start the match asks which side the user manages
+    /// Then it is told none: the session refuses every command, so the screen must not offer any.
+    #[test]
+    fn a_watched_match_answers_that_the_user_manages_no_side() {
+        let state = state_at_minute_thirty();
+
+        let answered = live_match::live_match_user_side(&state);
+
+        assert_eq!(answered, Ok(None));
+    }
+
+    /// Given a game with no live match in progress
+    /// When a screen asks which side the user manages
+    /// Then it is refused with the no-live-match key, as the snapshot is.
+    #[test]
+    fn asking_the_users_side_with_no_match_in_progress_is_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_matchday());
+
+        let answered = live_match::live_match_user_side(&state);
+
+        assert_eq!(answered, Err("be.error.noActiveLiveMatch".to_string()));
+    }
+
+    /// The two clubs of the live match in progress, home then away, as a screen reads them from
+    /// its snapshot.
+    fn clubs_of_the_match_in_progress(state: &StateManager) -> (String, String) {
+        let snapshot = live_match::get_match_snapshot(state).unwrap();
+        (snapshot.home_team.id, snapshot.away_team.id)
+    }
+
+    /// Given a live match at minute 30
+    /// When a screen asks to finish the match between the two clubs it saw, which are this
+    ///      match's
+    /// Then the match is finished and none is left in progress.
+    #[test]
+    fn a_finish_for_the_match_the_screen_saw_finishes_it() {
+        let state = state_at_minute_thirty();
+        let (home, away) = clubs_of_the_match_in_progress(&state);
+
+        let finished = live_match::finish_observed_live_match(
+            &state,
+            ofm_core::state::Career::Active,
+            Some(live_match::ObservedMatch {
+                home_team_id: &home,
+                away_team_id: &away,
+            }),
+        );
+
+        assert!(finished.is_ok(), "refused: {:?}", finished.err());
+        assert_eq!(
+            live_match::get_match_snapshot(&state).err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+    }
+
+    /// Given a live match at minute 30, and a screen that saw a match between two other clubs
+    ///       (the one it saw was finished and this one started in its place)
+    /// When that screen asks to finish the match it saw
+    /// Then it is refused with the no-live-match key, and the match in progress is still at
+    ///      minute 30 with the game untouched: a finish never ends a match its screen did not see.
+    #[test]
+    fn a_finish_for_another_match_is_refused_and_leaves_the_one_in_progress_alone() {
+        let state = state_at_minute_thirty();
+        let before = checkpoint(&state);
+
+        let refused = live_match::finish_observed_live_match(
+            &state,
+            ofm_core::state::Career::Active,
+            Some(live_match::ObservedMatch {
+                home_team_id: "another-home",
+                away_team_id: "another-away",
+            }),
+        );
+
+        assert_eq!(
+            refused.err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+        assert_eq!(checkpoint(&state), before);
+    }
+
+    /// Given a live match at minute 30, and a screen that names its two clubs the wrong way
+    ///       round: the return fixture, not this one
+    /// When that screen asks to finish the match it saw
+    /// Then it is refused and the match in progress is left alone: home and away each count.
+    #[test]
+    fn a_finish_for_the_return_fixture_is_refused() {
+        let state = state_at_minute_thirty();
+        let (home, away) = clubs_of_the_match_in_progress(&state);
+        let before = checkpoint(&state);
+
+        let refused = live_match::finish_observed_live_match(
+            &state,
+            ofm_core::state::Career::Active,
+            Some(live_match::ObservedMatch {
+                home_team_id: &away,
+                away_team_id: &home,
+            }),
+        );
+
+        assert_eq!(
+            refused.err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+        assert_eq!(checkpoint(&state), before);
+    }
+
+    /// Given a live match at minute 30
+    /// When the screen's own command asks to finish a match between two other clubs, and then
+    ///      the match between this one's clubs
+    /// Then the first is refused as the shared service refuses it and the match stays; the second
+    ///      finishes it.
+    #[test]
+    fn the_finish_command_names_the_match_as_the_service_does() {
+        use crate::commands::wrapper_testkit::WrapperApp;
+        let app = WrapperApp::around(state_at_minute_thirty(), 0);
+        let (home, away) = clubs_of_the_match_in_progress(&app.state());
+
+        let refused = super::finish_live_match(
+            app.state(),
+            0,
+            Some("another-home".to_string()),
+            Some("another-away".to_string()),
+        );
+        assert_eq!(
+            refused.err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+        assert_eq!(
+            live_match::get_match_snapshot(&app.state())
+                .unwrap()
+                .current_minute,
+            30
+        );
+
+        let finished = super::finish_live_match(app.state(), 0, Some(home), Some(away));
+        assert!(finished.is_ok(), "refused: {:?}", finished.err());
+    }
+
+    /// Given a live match the user manages, and then one the user only watches
+    /// When the screen's own command asks which side the user manages
+    /// Then it answers what the shared service answers for each: a side, and none.
+    #[test]
+    fn the_users_side_command_answers_as_the_service_does() {
+        use crate::commands::wrapper_testkit::WrapperApp;
+        let managed = WrapperApp::around(state_in_the_first_half_as_manager(), 0);
+        let watched = WrapperApp::around(state_at_minute_thirty(), 0);
+
+        let side_of_managed = super::get_live_match_user_side(managed.state());
+        let side_of_watched = super::get_live_match_user_side(watched.state());
+
+        assert_eq!(
+            side_of_managed,
+            live_match::live_match_user_side(&managed.state())
+        );
+        assert!(matches!(side_of_managed, Ok(Some(_))));
+        assert_eq!(side_of_watched, Ok(None));
     }
 
     /// Given a live match the user manages, in its first half

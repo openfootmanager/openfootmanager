@@ -1,3 +1,5 @@
+import type { SlotPlacement } from "../store/generated/SlotPlacement";
+
 /** A 4-4-2's slots, as the backend lists them: the only positions its lineup can name for one. */
 export const FOUR_FOUR_TWO = [
   "Goalkeeper",
@@ -41,7 +43,11 @@ const LINES: Record<string, string[]> = {
  * them (the formation's own until one is moved): each slot lists what its OWN position's line may
  * become, a moved slot included, and a slot's position is the moved one.
  */
-export const lineupOf = (ids: string[], slots: readonly string[] = FOUR_FOUR_TWO) => ({
+export const lineupOf = (
+  ids: string[],
+  slots: readonly string[] = FOUR_FOUR_TWO,
+  placements: readonly (SlotPlacement | null)[] = slots.map(() => null),
+) => ({
   formation: "4-4-2",
   eleven: ids.map((player_id, slot) => ({
     position: slots[slot],
@@ -51,6 +57,7 @@ export const lineupOf = (ids: string[], slots: readonly string[] = FOUR_FOUR_TWO
     can_become: LINES[FOUR_FOUR_TWO[slot]],
   })),
   slot_positions: [...slots],
+  slot_placements: [...placements],
   substitutes: [],
   reserves: [],
 });

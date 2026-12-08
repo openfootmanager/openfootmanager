@@ -600,6 +600,8 @@ fn make_player(
         injury_risk: 1.0,
         line_familiarity: [1.0; 4],
         morale_factor: 1.0,
+        line_presence: None,
+        pitch_spot: None,
         pace: noise(base, rng),
         stamina: noise(base, rng),
         strength: noise(base, rng),

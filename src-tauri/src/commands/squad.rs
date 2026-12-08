@@ -328,6 +328,33 @@ pub fn set_slot_position(
     set_slot_position_internal(&state, Career::Token(career_token), slot_index, &position)
 }
 
+/// Stands one slot of the user's formation at a spot on the pitch, or back where the formation
+/// draws it (`spot` of `None`): `ofm_core::pitch_spot` holds the rule and what the spot does in a
+/// match. The manager's own saved team: the next match kicks off with it. A match already created
+/// keeps the placements it was created with, as it keeps its eleven.
+pub fn set_slot_spot_internal(
+    state: &StateManager,
+    career: Career,
+    slot_index: usize,
+    spot: Option<domain::team::PitchSpot>,
+) -> Result<Game, String> {
+    mutate_active_game_for(state, career, |game| {
+        // The rule refuses before it stores, so a refusal leaves the club as it was.
+        ofm_core::pitch_spot::set_slot_spot(user_team_mut(game)?, slot_index, spot)
+    })
+}
+
+#[tauri::command]
+pub fn set_slot_spot(
+    state: State<'_, Arc<StateManager>>,
+    slot_index: usize,
+    spot: Option<domain::team::PitchSpot>,
+    career_token: u64,
+) -> Result<Game, String> {
+    info!("[cmd] set_slot_spot: {slot_index} {spot:?}");
+    set_slot_spot_internal(&state, Career::Token(career_token), slot_index, spot)
+}
+
 #[tauri::command]
 pub fn set_formation(
     state: State<'_, Arc<StateManager>>,
@@ -1038,7 +1065,7 @@ mod tests {
         apply_tactic_preset_internal, get_rating_tiers, get_squad_fitness_internal,
         get_tactics_blueprint_status_internal, set_formation_internal, set_play_style_internal,
         set_player_role_internal, set_player_squad_role_internal,
-        set_player_training_focus_internal, set_starting_xi_internal,
+        set_player_training_focus_internal, set_slot_spot_internal, set_starting_xi_internal,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
@@ -1517,6 +1544,125 @@ mod tests {
             apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Attacking", false).err(),
             Some("be.error.noTeamAssigned".into())
         );
+    }
+
+    /// A managed club in 4-4-2 with nobody placed.
+    fn state_with_a_four_four_two() -> StateManager {
+        let state = state_with_custom_dials();
+        set_formation_internal(&state, Career::Active, "4-4-2").expect("4-4-2 is a formation");
+        state
+    }
+
+    const BETWEEN_THE_LINES: domain::team::PitchSpot = domain::team::PitchSpot {
+        depth: 68,
+        lateral: 37,
+    };
+
+    /// Given a managed club in 4-4-2 with nobody placed
+    /// When the manager stands the first centre midfielder (slot 6) between midfield and attack
+    /// Then the game returned and the game stored both hold that spot for that slot, and no other
+    ///      slot is placed.
+    #[test]
+    fn set_slot_spot_internal_stands_a_slot_in_the_returned_game_and_the_stored_one() {
+        let state = state_with_a_four_four_two();
+
+        let returned = set_slot_spot_internal(&state, Career::Active, 6, Some(BETWEEN_THE_LINES))
+            .expect("the slot can be placed");
+
+        let mut expected = vec![None; 11];
+        expected[6] = Some(BETWEEN_THE_LINES);
+        assert_eq!(returned.teams[0].slot_spots, expected);
+        assert_eq!(stored_team(&state).slot_spots, expected);
+    }
+
+    /// Given a managed club with one slot placed
+    /// When the manager puts it back where the formation draws it
+    /// Then the stored club holds no spots.
+    #[test]
+    fn set_slot_spot_internal_puts_a_slot_back_where_the_formation_draws_it() {
+        let state = state_with_a_four_four_two();
+        set_slot_spot_internal(&state, Career::Active, 6, Some(BETWEEN_THE_LINES))
+            .expect("the slot can be placed");
+
+        set_slot_spot_internal(&state, Career::Active, 6, None)
+            .expect("a slot can always be put back");
+
+        assert!(stored_team(&state).slot_spots.is_empty());
+    }
+
+    /// Given a managed club with one slot placed
+    /// When the manager stands another slot past the far end of the pitch
+    /// Then it is refused with the off-the-pitch key and the stored club is as it was.
+    #[test]
+    fn set_slot_spot_internal_refuses_a_spot_off_the_pitch_and_stores_nothing() {
+        let state = state_with_a_four_four_two();
+        set_slot_spot_internal(&state, Career::Active, 6, Some(BETWEEN_THE_LINES))
+            .expect("the slot can be placed");
+        let before = stored_team(&state).slot_spots;
+        let off_the_pitch = domain::team::PitchSpot {
+            depth: 140,
+            lateral: 50,
+        };
+
+        let result = set_slot_spot_internal(&state, Career::Active, 9, Some(off_the_pitch));
+
+        assert_eq!(
+            result.err(),
+            Some("be.error.slotSpotOffThePitch".to_string())
+        );
+        assert_eq!(stored_team(&state).slot_spots, before);
+    }
+
+    /// Given a managed club in 4-4-2
+    /// When the manager places the goalkeeper's slot, and a slot the formation does not have
+    /// Then each is refused with its own key and nothing is stored.
+    #[test]
+    fn set_slot_spot_internal_refuses_the_goalkeeper_and_a_slot_that_is_not_there() {
+        let state = state_with_a_four_four_two();
+
+        let keeper = set_slot_spot_internal(&state, Career::Active, 0, Some(BETWEEN_THE_LINES));
+        let missing = set_slot_spot_internal(&state, Career::Active, 11, Some(BETWEEN_THE_LINES));
+
+        assert_eq!(
+            keeper.err(),
+            Some("be.error.slotSpotGoalkeeper".to_string())
+        );
+        assert_eq!(missing.err(), Some("be.error.slotOutOfRange".to_string()));
+        assert!(stored_team(&state).slot_spots.is_empty());
+    }
+
+    /// Given a manager with no club
+    /// When they place a slot
+    /// Then it is refused with the no-team key.
+    #[test]
+    fn set_slot_spot_internal_reports_an_unemployed_manager() {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        game.manager.team_id = None;
+        state.set_game(game);
+
+        assert_eq!(
+            set_slot_spot_internal(&state, Career::Active, 6, Some(BETWEEN_THE_LINES)).err(),
+            Some("be.error.noTeamAssigned".into())
+        );
+    }
+
+    /// Given a managed club, and a screen still holding the token of a career since replaced
+    /// When that screen places a slot
+    /// Then it is refused and the stored club holds no spots: the write is not the new career's.
+    #[test]
+    fn set_slot_spot_internal_refuses_a_screen_holding_another_careers_token() {
+        let state = state_with_a_four_four_two();
+        let stale = state
+            .get_game(|game| game.career_token)
+            .expect("stored game")
+            + 1;
+
+        let result =
+            set_slot_spot_internal(&state, Career::Token(stale), 6, Some(BETWEEN_THE_LINES));
+
+        assert!(result.is_err());
+        assert!(stored_team(&state).slot_spots.is_empty());
     }
 
     /// Given a managed club

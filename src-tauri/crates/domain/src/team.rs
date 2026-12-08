@@ -50,6 +50,13 @@ pub struct Team {
     /// its formation's own slots whatever it holds.
     #[serde(default)]
     pub slot_positions: Vec<Position>,
+    /// Where the manager stood a slot on the pitch, when he moved it from where its formation draws
+    /// it: one entry per slot of `formation`, in the order the formation lists its slots, `None` for
+    /// a slot left where the formation puts it. Empty means nobody was placed, as in a save from
+    /// before this field. A change of formation clears it. The slot stays in its line; how much of a
+    /// neighbouring line's work the spot gives it is ofm_core's rule (`pitch_spot`).
+    #[serde(default)]
+    pub slot_spots: Vec<Option<PitchSpot>>,
 
     // Training
     #[serde(default)]
@@ -172,6 +179,15 @@ impl std::str::FromStr for PlayerRole {
             _ => Err(format!("unknown PlayerRole: {}", s)),
         }
     }
+}
+
+/// A spot on the pitch as the team's own manager sees it, in whole percent of the pitch: `depth`
+/// from the team's own goal line (0) to the opponent's (100), `lateral` from the left touchline (0)
+/// to the right (100) as the team attacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PitchSpot {
+    pub depth: u8,
+    pub lateral: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, TS)]
@@ -467,14 +483,15 @@ impl Default for Facilities {
 }
 
 impl Team {
-    /// Plays `formation` from now on. A change of shape clears `slot_positions`: every formation has
-    /// eleven slots, so the length check could not tell a list kept from the old shape from one made
-    /// for the new, and slot 7 of the old 4-4-2 would be read as slot 7 of the 4-3-3. Naming the
-    /// shape the team already plays changes nothing.
+    /// Plays `formation` from now on. A change of shape clears `slot_positions` and `slot_spots`:
+    /// every formation has eleven slots, so the length check could not tell a list kept from the old
+    /// shape from one made for the new, and slot 7 of the old 4-4-2 would be read as slot 7 of the
+    /// 4-3-3. Naming the shape the team already plays changes nothing.
     pub fn change_formation(&mut self, formation: &str) {
         if self.formation != formation {
             self.formation = formation.to_string();
             self.slot_positions.clear();
+            self.slot_spots.clear();
         }
     }
 
@@ -512,6 +529,7 @@ impl Team {
             player_roles: HashMap::new(),
             tactics_phase: TacticsPhaseSettings::default(),
             slot_positions: Vec::new(),
+            slot_spots: Vec::new(),
             training_focus: TrainingFocus::default(),
             training_intensity: TrainingIntensity::default(),
             training_schedule: TrainingSchedule::default(),
@@ -614,5 +632,90 @@ mod slot_positions_tests {
 
         assert_eq!(moved.formation, "4-3-3");
         assert!(moved.slot_positions.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod slot_spots_tests {
+    use super::*;
+
+    fn team() -> Team {
+        Team::new(
+            "t1".to_string(),
+            "Test FC".to_string(),
+            "TFC".to_string(),
+            "England".to_string(),
+            "London".to_string(),
+            "Ground".to_string(),
+            25_000,
+        )
+    }
+
+    fn placed() -> Team {
+        let mut team = team();
+        team.slot_spots = vec![
+            None,
+            Some(PitchSpot {
+                depth: 31,
+                lateral: 12,
+            }),
+            None,
+            Some(PitchSpot {
+                depth: 68,
+                lateral: 77,
+            }),
+        ];
+        team
+    }
+
+    /// Given a team saved before slot spots existed (its JSON has no such field)
+    /// When it is read
+    /// Then nobody is placed: every slot stands where its formation draws it.
+    #[test]
+    fn a_team_saved_before_slot_spots_has_nobody_placed() {
+        let mut json = serde_json::to_value(team()).unwrap();
+        json.as_object_mut().unwrap().remove("slot_spots");
+
+        let read: Team = serde_json::from_value(json).unwrap();
+
+        assert!(read.slot_spots.is_empty());
+    }
+
+    /// Given a team with two slots placed and two left where the formation draws them
+    /// When it is written and read back
+    /// Then the spots are as they were, the unplaced slots still unplaced between them.
+    #[test]
+    fn slot_spots_survive_a_serde_round_trip() {
+        let placed = placed();
+
+        let read: Team = serde_json::from_str(&serde_json::to_string(&placed).unwrap()).unwrap();
+
+        assert_eq!(read.slot_spots, placed.slot_spots);
+    }
+
+    /// Given a team in 4-4-2 with slots placed
+    /// When it changes to 4-3-3
+    /// Then the spots are cleared: slot 7 of the old shape is not slot 7 of the new.
+    #[test]
+    fn a_change_of_formation_clears_the_spots() {
+        let mut team = placed();
+        team.formation = "4-4-2".to_string();
+
+        team.change_formation("4-3-3");
+
+        assert!(team.slot_spots.is_empty());
+    }
+
+    /// Given the same team
+    /// When it is told to play the shape it already plays
+    /// Then the spots stand.
+    #[test]
+    fn naming_the_shape_already_played_keeps_the_spots() {
+        let mut team = placed();
+        team.formation = "4-4-2".to_string();
+
+        team.change_formation("4-4-2");
+
+        assert_eq!(team.slot_spots, placed().slot_spots);
     }
 }

@@ -3896,8 +3896,8 @@ mod tests {
     }
 
     /// Given a save written by the build before the board existed: its game_meta has no
-    /// board_json column and the database is at the previous migration, and its user is in
-    /// charge of a club since 1 July 2026
+    /// board_json column, it has nothing a later migration added, and the database is at the
+    /// migration before the board's, and its user is in charge of a club since 1 July 2026
     /// When it is loaded
     /// Then the board state is the default, adopted: one stint for that club from that date, the
     /// career entry carrying its id, and the adoption step set
@@ -3924,15 +3924,19 @@ mod tests {
         // test then has only the adoption to save.
         SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
+            // The board's migration is the 69th (`v069_board_state.sql`). A save from before it
+            // has what the first 68 gave it and no more, so what every later migration added is
+            // taken out with the board's own column: left in, the save would claim a version
+            // its tables contradict, or the later migration would be run on it twice.
+            const MIGRATIONS_BEFORE_THE_BOARD: i64 = 68;
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
             old.execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
                 .unwrap();
-            old.pragma_update(
-                None,
-                "user_version",
-                (crate::migrations::MIGRATION_COUNT - 1) as i64,
-            )
-            .unwrap();
+            // v070_team_slot_spots.sql
+            old.execute("ALTER TABLE teams DROP COLUMN slot_spots_json", [])
+                .unwrap();
+            old.pragma_update(None, "user_version", MIGRATIONS_BEFORE_THE_BOARD)
+                .unwrap();
         }
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();

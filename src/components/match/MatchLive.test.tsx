@@ -658,6 +658,42 @@ describe("MatchLive", () => {
   });
 
   /**
+   * Given a match in play with a midfielder in the manager's eleven, and the substitutions panel
+   *       open
+   * When Alt and the up arrow are pressed on his token on the panel's pitch
+   * Then the match is asked to stand him further up for this match (the placement command), and
+   *      the screen takes the match's answer.
+   */
+  it("sends a player moved on the panel's pitch to the match, for this match", async () => {
+    vi.useRealTimers();
+    const midfielder = { id: "h-mf", name: "Home Mid", position: "Midfielder", condition: 90 };
+    const withAStarter = {
+      ...SNAPSHOT,
+      home_team: { ...team("home"), players: [midfielder] },
+    } as unknown as MatchSnapshot;
+    const answer = { ...withAStarter, current_minute: 45 } as unknown as MatchSnapshot;
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "place_live_match_player" ? answer : [],
+    );
+    const { onSnapshotUpdate } = renderLive({ snapshot: withAStarter });
+    fireEvent.click(screen.getByRole("button", { name: /match\.subs/ }));
+
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+
+    // Alone in his side, he is drawn half way across and 62% up the pitch; one press is two points.
+    expect(invokeMock).toHaveBeenCalledWith(
+      "place_live_match_player",
+      expect.objectContaining({ playerId: "h-mf", spot: { depth: 64, lateral: 50 } }),
+    );
+    expect(onSnapshotUpdate).toHaveBeenCalledWith(answer);
+  });
+
+  /**
    * Given the one-step pause at the end of extra time, where the engine refuses substitutions
    * When the match screen is shown
    * Then the substitutions control is disabled, instead of opening a panel whose every change

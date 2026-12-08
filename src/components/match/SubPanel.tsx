@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type MatchSnapshot,
@@ -11,7 +11,9 @@ import {
 import { getPlayerName } from "./helpers";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { FormationPitch } from "./FormationPitch";
+import type { PlayerMoveHandler } from "./formationPitchMoves";
 import { PlayerRolesPanel } from "./PlayerRolesPanel";
+import { SubPanelMovesPitch } from "./SubPanelMovesPitch";
 import { condBgColor, condColor } from "../../lib/playerConditionDisplay";
 import { Badge, Button, Dialog, DialogCloseButton, Select } from "../ui";
 import {
@@ -63,6 +65,7 @@ export function SubPanel({
   onFormationChange,
   onPlayStyleChange,
   onChangeRole,
+  onPlayerMove,
   onClose,
 }: {
   snapshot: MatchSnapshot;
@@ -72,6 +75,11 @@ export function SubPanel({
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
   onChangeRole: (playerId: string, role: string) => Promise<RoleChangeOutcome>;
+  /**
+   * A starter moved on the panel's pitch: let go on a teammate (the two swap) or on open pitch (he
+   * stands there). For this match only. Without it the pitch is only picked from.
+   */
+  onPlayerMove?: PlayerMoveHandler;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -90,6 +98,7 @@ export function SubPanel({
     { kind: "chip"; swap: SubstitutionSwap } | { kind: "off" } | null
   >(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const moveHintId = useId();
   const submittingRef = useRef(false);
 
   const team = side === "Home" ? snapshot.home_team : snapshot.away_team;
@@ -280,13 +289,21 @@ export function SubPanel({
       </div>
 
       {subsMade >= snapshot.max_subs ? (
-        <div className="flex flex-1 items-center justify-center p-12">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 overflow-auto p-8">
           <div className="flex flex-col items-center gap-3">
             <AlertTriangle className="h-8 w-8 text-yellow-500" />
             <p className="font-heading text-sm font-bold uppercase tracking-wider text-yellow-500">
               {t("match.allSubsUsed")}
             </p>
           </div>
+          {onPlayerMove ? (
+            <SubPanelMovesPitch
+              team={team}
+              sentOff={snapshot.sent_off}
+              subbedOnIds={subbedOnIds}
+              onPlayerMove={onPlayerMove}
+            />
+          ) : null}
         </div>
       ) : (
         <>
@@ -387,8 +404,15 @@ export function SubPanel({
                 subbedOnIds={subbedOnIds}
                 queuedOffIds={queuedOffIds}
                 onPlayerClick={handleSelectOffPlayer}
+                onPlayerMove={onPlayerMove}
+                hintId={moveHintId}
                 className="mx-4 mt-3 h-[210px] shrink-0"
               />
+              {onPlayerMove ? (
+                <p id={moveHintId} className="mx-4 mt-1 shrink-0 text-caption text-fg-muted">
+                  {t("match.pitchMoveHint")}
+                </p>
+              ) : null}
 
               {/* On-field player table */}
               <div className="min-h-0 flex-1 overflow-auto px-4 py-2">

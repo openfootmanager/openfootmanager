@@ -160,6 +160,15 @@ pub(crate) fn snap_from_squad<R: Rng>(
         .iter()
         .filter(|player| !sent_off.contains(&player.id))
         .collect();
+    // A side somebody was placed in shares the line's work by presence. A side nobody was placed
+    // in skips this and takes the draw below, the one it always took, so its matches do not move.
+    if available
+        .iter()
+        .any(|player| player.line_presence.is_some())
+        && let Some(picked) = pick_by_presence(&available, preferred, rng)
+    {
+        return Some(PlayerSnap::playing_in(picked, preferred));
+    }
     let candidates: Vec<&PlayerData> = available
         .iter()
         .filter(|player| player.position == preferred)
@@ -179,6 +188,37 @@ pub(crate) fn snap_from_squad<R: Rng>(
     players
         .first()
         .map(|player| PlayerSnap::playing_in(player, preferred))
+}
+
+/// One of `available` for `line`, each weighed by his presence there (`PlayerData::line_presence`).
+/// `None` when nobody is present in the line at all: the caller then picks as for an unplaced side.
+fn pick_by_presence<'a, R: Rng>(
+    available: &[&'a PlayerData],
+    line: Position,
+    rng: &mut R,
+) -> Option<&'a PlayerData> {
+    let total: f64 = available
+        .iter()
+        .map(|player| player.presence_in(line))
+        .sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let mut roll = rng.random_range(0.0..total);
+    let mut last_present = None;
+    for player in available {
+        let weight = player.presence_in(line);
+        if weight <= 0.0 {
+            continue;
+        }
+        if roll < weight {
+            return Some(player);
+        }
+        roll -= weight;
+        last_present = Some(*player);
+    }
+    // The roll can land on the total itself after the subtractions round: the last one present.
+    last_present
 }
 
 /// The share of his skill a player brings at `condition` (0 to 100): all of it fresh, about 80%
@@ -917,6 +957,8 @@ mod emergency_keeper_tests {
             // reaches, so only the goalkeeping entry can produce it).
             line_familiarity: [0.5, 1.0, 1.0, 1.0],
             morale_factor: 1.0,
+            line_presence: None,
+            pitch_spot: None,
             pace: 70,
             stamina: 70,
             strength: 70,
@@ -1053,5 +1095,231 @@ mod rating_factor_tests {
         assert_eq!(rating_factor(1.0, -1.0), MORALE_FACTOR_RANGE.0);
         assert_eq!(rating_factor(1.0, f64::NAN), 1.0);
         assert_eq!(rating_factor(1.0, f64::INFINITY), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod line_presence_tests {
+    use super::snap_from_squad;
+    use crate::test_support::full_side;
+    use crate::types::{PlayerData, Position, TeamData};
+    use rand::rngs::StdRng;
+    use rand::{RngExt, SeedableRng};
+    use std::collections::{HashMap, HashSet};
+
+    const ASKS: usize = 20_000;
+    /// Three standard errors of a share near a half over `ASKS` asks, with room to spare.
+    const TOLERANCE: f64 = 0.02;
+
+    /// The share of `ASKS` asks of `line` that each player of `side` answers.
+    fn shares(side: &TeamData, sent_off: &HashSet<String>, line: Position) -> HashMap<String, f64> {
+        let mut rng = StdRng::seed_from_u64(11);
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for _ in 0..ASKS {
+            let picked = snap_from_squad(&side.players, sent_off, line, &mut rng)
+                .expect("a full side always has someone");
+            *counts.entry(picked.id).or_default() += 1;
+        }
+        counts
+            .into_iter()
+            .map(|(id, count)| (id, count as f64 / ASKS as f64))
+            .collect()
+    }
+
+    fn share_of(shares: &HashMap<String, f64>, id: &str) -> f64 {
+        shares.get(id).copied().unwrap_or(0.0)
+    }
+
+    fn place(side: &mut TeamData, id: &str, presence: [f64; 4]) {
+        let player = side
+            .players
+            .iter_mut()
+            .find(|player| player.id == id)
+            .expect("the player is in the side");
+        player.line_presence = Some(presence);
+    }
+
+    /// Given a side nobody has been placed in,
+    /// When each outfield line is asked for a player again and again from one seed,
+    /// Then the picks are the ones a plain draw among that line's players gives, draw for draw:
+    /// a side that sets no presence plays the match it always played.
+    #[test]
+    fn a_side_with_nobody_placed_is_picked_from_as_it_always_was() {
+        let side = full_side("h");
+        for line in [Position::Defender, Position::Midfielder, Position::Forward] {
+            let own: Vec<&PlayerData> = side
+                .players
+                .iter()
+                .filter(|player| player.position == line)
+                .collect();
+            let mut rng = StdRng::seed_from_u64(7);
+            let mut plain = StdRng::seed_from_u64(7);
+            for _ in 0..200 {
+                let picked = snap_from_squad(&side.players, &HashSet::new(), line, &mut rng)
+                    .expect("a full side always has someone");
+                assert_eq!(picked.id, own[plain.random_range(0..own.len())].id);
+            }
+        }
+    }
+
+    /// Given two forwards each given, in the attack, the largest weight a float can hold: a
+    /// caller may, since any positive finite weight counts,
+    /// When the attack is asked for a player again and again,
+    /// Then one of the two answers every ask and they share the asks evenly: weights whose sum
+    /// is past what a float can hold must not stop the match.
+    #[test]
+    fn weights_too_large_to_add_up_still_share_the_line() {
+        let mut side = full_side("h");
+        place(&mut side, "h_fwd0", [0.0, 0.0, 0.0, f64::MAX]);
+        place(&mut side, "h_fwd1", [0.0, 0.0, 0.0, f64::MAX]);
+
+        let shares = shares(&side, &HashSet::new(), Position::Forward);
+
+        assert!((share_of(&shares, "h_fwd0") - 0.5).abs() < TOLERANCE);
+        assert!((share_of(&shares, "h_fwd1") - 0.5).abs() < TOLERANCE);
+    }
+
+    /// Given a forward given three times a whole player's weight in the attack, beside a forward
+    /// nobody placed,
+    /// When the attack is asked for a player again and again,
+    /// Then the two share the asks evenly: a weight is a share of one player's work, and more
+    /// than all of it counts as all of it.
+    #[test]
+    fn a_weight_above_a_whole_player_counts_as_a_whole_player() {
+        let mut side = full_side("h");
+        place(&mut side, "h_fwd0", [0.0, 0.0, 0.0, 3.0]);
+
+        let shares = shares(&side, &HashSet::new(), Position::Forward);
+
+        assert!((share_of(&shares, "h_fwd0") - 0.5).abs() < TOLERANCE);
+        assert!((share_of(&shares, "h_fwd1") - 0.5).abs() < TOLERANCE);
+    }
+
+    /// Given a 4-4-2 whose midfielder is placed half in midfield and half in attack,
+    /// When the attack is asked for a player,
+    /// Then he answers a fifth of the asks (0.5 of the 2.5 present) and each forward two fifths:
+    /// the attack's work is shared by presence, not left to the forwards alone.
+    #[test]
+    fn a_midfielder_placed_half_in_attack_does_a_share_of_the_attacks_work() {
+        let mut side = full_side("h");
+        place(&mut side, "h_mid0", [0.0, 0.0, 0.5, 0.5]);
+
+        let attack = shares(&side, &HashSet::new(), Position::Forward);
+
+        assert!((share_of(&attack, "h_mid0") - 0.2).abs() < TOLERANCE);
+        assert!((share_of(&attack, "h_fwd0") - 0.4).abs() < TOLERANCE);
+        assert!((share_of(&attack, "h_fwd1") - 0.4).abs() < TOLERANCE);
+    }
+
+    /// Given the same side,
+    /// When the midfield is asked for a player,
+    /// Then he answers a seventh of the asks (0.5 of the 3.5 present) and each other midfielder
+    /// two sevenths: what he does in attack he no longer does in midfield.
+    #[test]
+    fn a_midfielder_placed_half_in_attack_does_less_of_the_midfields_work() {
+        let mut side = full_side("h");
+        place(&mut side, "h_mid0", [0.0, 0.0, 0.5, 0.5]);
+
+        let midfield = shares(&side, &HashSet::new(), Position::Midfielder);
+
+        assert!((share_of(&midfield, "h_mid0") - 1.0 / 7.0).abs() < TOLERANCE);
+        for other in ["h_mid1", "h_mid2", "h_mid3"] {
+            assert!((share_of(&midfield, other) - 2.0 / 7.0).abs() < TOLERANCE);
+        }
+        assert_eq!(share_of(&midfield, "h_fwd0"), 0.0);
+    }
+
+    /// Given a forward placed wholly in midfield,
+    /// When the attack and then the midfield are asked for a player,
+    /// Then the attack is the other forward's alone, and he answers the midfield as one of its
+    /// five.
+    #[test]
+    fn a_forward_placed_wholly_in_midfield_leaves_the_attack_to_the_others() {
+        let mut side = full_side("h");
+        place(&mut side, "h_fwd0", [0.0, 0.0, 1.0, 0.0]);
+
+        let attack = shares(&side, &HashSet::new(), Position::Forward);
+        let midfield = shares(&side, &HashSet::new(), Position::Midfielder);
+
+        assert_eq!(share_of(&attack, "h_fwd0"), 0.0);
+        assert_eq!(share_of(&attack, "h_fwd1"), 1.0);
+        assert!((share_of(&midfield, "h_fwd0") - 0.2).abs() < TOLERANCE);
+    }
+
+    /// Given a midfielder placed half in attack who carries 0.9 in the attacking line,
+    /// When he is the one picked for the attack,
+    /// Then he plays that action at 0.9: placed where he is not at home, he pays for it there.
+    #[test]
+    fn a_player_picked_for_another_line_plays_at_his_factor_for_it() {
+        let mut side = full_side("h");
+        place(&mut side, "h_mid0", [0.0, 0.0, 0.5, 0.5]);
+        side.players
+            .iter_mut()
+            .find(|player| player.id == "h_mid0")
+            .expect("the midfielder is in the side")
+            .line_familiarity = [1.0, 1.0, 1.0, 0.9];
+        let mut rng = StdRng::seed_from_u64(3);
+
+        let as_attacker = std::iter::repeat_with(|| {
+            snap_from_squad(&side.players, &HashSet::new(), Position::Forward, &mut rng)
+                .expect("a full side always has someone")
+        })
+        .take(ASKS)
+        .find(|picked| picked.id == "h_mid0")
+        .expect("he is picked for the attack within the asks");
+
+        assert_eq!(as_attacker.familiarity, 0.9);
+    }
+
+    /// Given a midfielder placed half in attack who has been sent off,
+    /// When the attack and the midfield are asked for a player,
+    /// Then he answers neither: a placement keeps nobody on the pitch.
+    #[test]
+    fn a_placed_player_who_is_sent_off_is_never_picked() {
+        let mut side = full_side("h");
+        place(&mut side, "h_mid0", [0.0, 0.0, 0.5, 0.5]);
+        let sent_off: HashSet<String> = ["h_mid0".to_string()].into();
+
+        assert_eq!(
+            share_of(&shares(&side, &sent_off, Position::Forward), "h_mid0"),
+            0.0
+        );
+        assert_eq!(
+            share_of(&shares(&side, &sent_off, Position::Midfielder), "h_mid0"),
+            0.0
+        );
+    }
+
+    /// Given both forwards placed wholly in midfield, so nobody is present in attack,
+    /// When the attack is asked for a player,
+    /// Then a forward still answers, each half the time: a line nobody is placed in is worked by
+    /// the players whose line it is, as in a side that set nothing.
+    #[test]
+    fn a_line_nobody_is_placed_in_is_still_worked_by_its_own_players() {
+        let mut side = full_side("h");
+        place(&mut side, "h_fwd0", [0.0, 0.0, 1.0, 0.0]);
+        place(&mut side, "h_fwd1", [0.0, 0.0, 1.0, 0.0]);
+
+        let attack = shares(&side, &HashSet::new(), Position::Forward);
+
+        assert!((share_of(&attack, "h_fwd0") - 0.5).abs() < TOLERANCE);
+        assert!((share_of(&attack, "h_fwd1") - 0.5).abs() < TOLERANCE);
+    }
+
+    /// Given a midfielder whose midfield weight is not a number, one whose weight is negative and
+    /// one whose weight is infinite,
+    /// When the midfield is asked for a player,
+    /// Then none of the three answers and the fourth midfielder answers every ask: a weight that
+    /// is not a positive finite number counts as no presence, and the pick never fails on one.
+    #[test]
+    fn a_presence_that_is_not_a_weight_counts_as_none() {
+        let mut side = full_side("h");
+        place(&mut side, "h_mid0", [0.0, 0.0, f64::NAN, 0.0]);
+        place(&mut side, "h_mid1", [0.0, 0.0, -1.0, 0.0]);
+        place(&mut side, "h_mid2", [0.0, 0.0, f64::INFINITY, 0.0]);
+
+        let midfield = shares(&side, &HashSet::new(), Position::Midfielder);
+
+        assert_eq!(share_of(&midfield, "h_mid3"), 1.0);
     }
 }

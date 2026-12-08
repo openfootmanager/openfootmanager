@@ -26,6 +26,7 @@ const lineup: TacticsLineup = {
     },
   ],
   slot_positions: ["Goalkeeper"],
+  slot_placements: [null],
   substitutes: ["sub"],
   reserves: ["hurt"],
 };
@@ -120,6 +121,13 @@ describe("tacticsLineupRevision", () => {
       tacticsLineupRevision(2, team, squad, "2031-08-01"),
       // A slot the manager moved within its line changes who stands where.
       tacticsLineupRevision(1, { ...team, slot_positions: ["Goalkeeper"] }, squad, "2031-08-01"),
+      // A slot he stood somewhere on the pitch changes what it does there.
+      tacticsLineupRevision(
+        1,
+        { ...team, slot_spots: [null, { depth: 68, lateral: 37 }] },
+        squad,
+        "2031-08-01",
+      ),
       tacticsLineupRevision(
         1,
         team,

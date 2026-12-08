@@ -534,6 +534,61 @@ fn an_ai_run_club_fields_its_formations_own_slots_whatever_it_stored() {
     assert!((at_slot_six.line_familiarity[2] - 1.0).abs() < 1e-12);
 }
 
+/// The user club of `kick_off_game_with`, its first central-midfield slot (index 6) stood by the
+/// manager halfway between midfield and attack.
+fn kick_off_game_with_a_midfielder_between_the_lines() -> Game {
+    let mut game = kick_off_game_with(Vec::new());
+    let mut spots = vec![None; 11];
+    spots[6] = Some(domain::team::PitchSpot {
+        depth: 68,
+        lateral: 40,
+    });
+    game.teams[0].slot_spots = spots;
+    game
+}
+
+/// Given 4-4-2 with the first central-midfield slot stood halfway between midfield and attack
+/// When the side is built for kick-off
+/// Then that slot's starter carries the spot's share of each line's work (half midfield, half
+///      attack), and the midfielder beside him, whom nobody placed, carries none: he does his own
+///      line's work alone.
+#[test]
+fn a_starter_in_a_slot_the_manager_placed_kicks_off_with_that_spots_presence() {
+    let (side, _) =
+        build_team_with_bench(&kick_off_game_with_a_midfielder_between_the_lines(), "user");
+
+    let presence_of = |id: &str| {
+        side.players
+            .iter()
+            .find(|p| p.id == id)
+            .expect("he starts")
+            .line_presence
+    };
+    let placed = presence_of("p6").expect("the placed slot carries a presence");
+    for (share, expected) in placed.iter().zip([0.0, 0.0, 0.5, 0.5]) {
+        assert!(
+            (share - expected).abs() < 1e-9,
+            "the placed slot does {placed:?}"
+        );
+    }
+    assert_eq!(presence_of("p7"), None);
+}
+
+/// Given a club whose manager has left (an AI-run club) and that still holds a spot its last
+///       manager stood a slot at
+/// When the side is built for kick-off
+/// Then nobody in it carries a presence: the spots are the managed club's, as its moved slots are,
+///      so an AI-run club plays the match it always played.
+#[test]
+fn an_ai_run_club_kicks_off_unplaced_whatever_spots_it_stored() {
+    let mut game = kick_off_game_with_a_midfielder_between_the_lines();
+    game.manager.team_id = None;
+
+    let (side, _) = build_team_with_bench(&game, "user");
+
+    assert!(side.players.iter().all(|p| p.line_presence.is_none()));
+}
+
 // ---------------------------------------------------------------------------
 // Load management on a congested run
 // ---------------------------------------------------------------------------

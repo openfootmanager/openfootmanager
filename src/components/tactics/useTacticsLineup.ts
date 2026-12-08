@@ -116,6 +116,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     startingXiIds,
     playersById,
     roster,
+    slotSpots: team?.slot_spots,
   });
 
   // No count is claimed before the lineup can be graded: a "0" there would read as "all in place".
@@ -226,6 +227,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     swapBlockedReason: selection.swapBlockedReason,
     handleFormationChange: writes.handleFormationChange,
     handleSlotPositionChange: writes.handleSlotPositionChange,
+    handleSlotSpotChange: writes.handleSlotSpotChange,
     handlePlayStyleChange: writes.handlePlayStyleChange,
     handleApplyTacticPreset: writes.handleApplyTacticPreset,
     handleAssignBestFit,

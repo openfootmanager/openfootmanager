@@ -1,0 +1,1 @@
+ALTER TABLE teams ADD COLUMN slot_spots_json TEXT NOT NULL DEFAULT '[]';

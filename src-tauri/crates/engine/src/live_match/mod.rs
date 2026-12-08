@@ -77,6 +77,13 @@ pub enum MatchCommand {
         player_off_id: String,
         player_on_id: String,
     },
+    /// Two players of the eleven change places: each takes the other's slot, with its line and
+    /// its placement. Allowed before kick-off and in play; it uses no substitution.
+    SwapStarters {
+        side: Side,
+        player_a_id: String,
+        player_b_id: String,
+    },
     ChangePlayerRole {
         side: Side,
         player_id: String,
@@ -107,6 +114,7 @@ impl MatchCommand {
             | Self::SetPenaltyTaker { side, .. }
             | Self::SetCaptain { side, .. }
             | Self::PreMatchSwap { side, .. }
+            | Self::SwapStarters { side, .. }
             | Self::ChangePlayerRole { side, .. }
             | Self::ChangeTacticalDial { side, .. }
             | Self::SetShootoutOrder { side, .. } => *side,
@@ -448,6 +456,11 @@ impl LiveMatchState {
                 }
                 self.do_pre_match_swap(side, &player_off_id, &player_on_id)
             }
+            MatchCommand::SwapStarters {
+                side,
+                player_a_id,
+                player_b_id,
+            } => self.do_starter_swap(side, &player_a_id, &player_b_id),
             MatchCommand::ChangeTacticalDial { side, dial } => {
                 dial.set_on(&mut self.team_mut(side).tactics);
                 Ok(())
@@ -548,6 +561,12 @@ impl LiveMatchState {
             Side::Home => &self.home_bench,
             Side::Away => &self.away_bench,
         }
+    }
+
+    /// Whether `player_id` has been sent off: still listed in his side's eleven, no longer on the
+    /// pitch.
+    pub fn is_sent_off(&self, player_id: &str) -> bool {
+        self.sent_off.contains(player_id)
     }
 
     /// Simulate a red card for a player (adds to sent_off set).

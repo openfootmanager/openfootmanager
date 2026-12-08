@@ -8,7 +8,8 @@ import type {
 } from "./types";
 import { applyRoleChange } from "./applyRoleChange";
 import { applySubstitutions } from "./applySubstitutions";
-import { sendMatchCommand } from "./matchCommands";
+import type { PlayerMove } from "./formationPitchMoves";
+import { sendMatchCommand, sendPitchMove } from "./matchCommands";
 
 interface UseMatchCommandsArgs {
   userSide: "Home" | "Away" | null;
@@ -49,6 +50,12 @@ export function useMatchCommands({
     }
   };
 
+  // Two starters swapped or one stood somewhere on the panel's pitch: for this match only.
+  const handlePlayerMove = async (playerId: string, move: PlayerMove) => {
+    if (!userSide || isSpectator) return undefined;
+    return sendPitchMove(userSide, playerId, move, onSnapshotUpdate);
+  };
+
   const handleRoleChange = async (playerId: string, role: string): Promise<RoleChangeOutcome> => {
     if (!userSide || isSpectator) return { applied: true };
     return applyRoleChange(userSide, playerId, role, onSnapshotUpdate);
@@ -73,5 +80,6 @@ export function useMatchCommands({
     handleFormationChange,
     handleRoleChange,
     handlePlayStyleChange,
+    handlePlayerMove,
   };
 }
