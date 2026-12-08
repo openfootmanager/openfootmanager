@@ -31,7 +31,7 @@ pub(crate) fn expected_for_fixture(
     fixture: &Fixture,
     squads: (&[&Player], &[&Player]),
 ) -> Option<ExpectedPoints> {
-    expected_for_fixture_settled_by(game, league, fixture, squads, settlement_of(game, league))
+    expected_for_fixture_settled_by(game, fixture, squads, settlement_of(game, league))
 }
 
 /// [`expected_for_fixture`] under the match model of `settlement`, for a fixture settled some other
@@ -39,7 +39,6 @@ pub(crate) fn expected_for_fixture(
 /// even in a league the match engine plays.
 pub(crate) fn expected_for_fixture_settled_by(
     game: &Game,
-    league: &League,
     fixture: &Fixture,
     (home_squad, away_squad): (&[&Player], &[&Player]),
     settlement: Settlement,

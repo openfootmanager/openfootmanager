@@ -389,7 +389,6 @@ fn stranded_expectations(
         .filter_map(|(competition, fixture)| {
             let points = crate::board_judgement::expected_for_fixture_settled_by(
                 game,
-                competition,
                 fixture,
                 (squad(&fixture.home_team_id), squad(&fixture.away_team_id)),
                 domain::board::Settlement::Scoreline,
