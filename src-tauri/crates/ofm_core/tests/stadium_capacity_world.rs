@@ -13,7 +13,7 @@ const SEED: u64 = 20_260_820;
 /// The digest of the world the seed generated before the rule, with every capacity set to zero.
 /// Recorded from the code at `upstream/develop` (73e0a0a88), where the capacity was a uniform
 /// draw: the rule may change a capacity and nothing else.
-const WORLD_WITHOUT_CAPACITIES_BEFORE_THE_RULE: u64 = 0;
+const WORLD_WITHOUT_CAPACITIES_BEFORE_THE_RULE: u64 = 10_747_085_675_841_296_985;
 
 fn world() -> &'static (Vec<Team>, u64) {
     static WORLD: OnceLock<(Vec<Team>, u64)> = OnceLock::new();
