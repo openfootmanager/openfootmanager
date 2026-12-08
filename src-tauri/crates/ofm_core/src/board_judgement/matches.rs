@@ -430,4 +430,57 @@ mod tests {
             (50, 50)
         );
     }
+
+    /// Given a board at 99 and a win worth four satisfaction points, and one at 1 and a defeat
+    ///       worth four against it
+    /// When each result is judged
+    /// Then the board stops at 100 or 0: satisfaction is a percentage, and no result can carry it
+    ///      past either end
+    #[test]
+    fn satisfaction_stops_at_zero_and_one_hundred() {
+        let expected_with = |home: f64, away: f64| {
+            Some(ExpectedPoints {
+                home,
+                away,
+                home_stint: Some(1),
+                away_stint: Some(2),
+            })
+        };
+        let mut high = two_club_game([Some(65), Some(65)]);
+        high.manager.satisfaction = 99;
+        let index = first_fixture_with_home(&high, "a");
+        // A win worth three points against an expectation of none: four satisfaction points.
+        played(&mut high, index, (5, 0), expected_with(0.0, 3.0));
+        assert_eq!(high.manager.satisfaction, 100);
+
+        let mut low = two_club_game([Some(65), Some(65)]);
+        low.manager.satisfaction = 1;
+        let index = first_fixture_with_home(&low, "a");
+        // A defeat worth three points against an expectation of three: four points lost.
+        played(&mut low, index, (0, 5), expected_with(3.0, 0.0));
+        assert_eq!(low.manager.satisfaction, 0);
+    }
+
+    /// Given a club with no manager in post when its match kicks off
+    /// When the expectation is frozen and the result judged
+    /// Then that side names no stint and its result is judged for nobody, while the other side's
+    ///      board still answers the result
+    #[test]
+    fn a_club_with_no_manager_in_post_is_judged_for_nobody() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "a")
+            .unwrap()
+            .manager_id = None;
+        let index = first_fixture_with_home(&game, "a");
+
+        let expected = expected_at(&game, index).unwrap();
+        assert_eq!((expected.home_stint, expected.away_stint), (None, Some(2)));
+
+        played(&mut game, index, (1, 0), Some(expected));
+
+        assert_eq!(game.manager.satisfaction, 50);
+        assert_eq!(rival_satisfaction(&game), 48);
+    }
 }
