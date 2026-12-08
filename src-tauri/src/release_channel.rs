@@ -102,6 +102,34 @@ pub(crate) mod tests {
         assert!(string_field(&stable, "mainBinaryName").is_none());
     }
 
+    /// Given the stable build and the nightly, each installed on Windows by its NSIS installer
+    /// When one runs the other's installer (a channel switch, #583 E1)
+    /// Then it installs beside the running build, never over it. Tauri's NSIS template puts the
+    /// install folder (`<Program Files or LocalAppData>\${PRODUCTNAME}`), the uninstall entry and
+    /// the "already installed" registry key (`<manufacturer>\${PRODUCTNAME}`) all under the
+    /// product name, so the names must differ the way Windows compares them, ignoring case, and
+    /// neither build may bring its own template, which could name one folder for both.
+    #[test]
+    fn the_windows_installers_install_into_separate_folders() {
+        let stable = config_file("tauri.conf.json");
+        let overlay = config_file("tauri.nightly.conf.json");
+        let stable_name = string_field(&stable, "productName").expect("stable names its product");
+        let nightly_name =
+            string_field(&overlay, "productName").expect("nightly names its product");
+
+        assert_ne!(
+            stable_name.to_lowercase(),
+            nightly_name.to_lowercase(),
+            "Windows folder and registry names ignore case"
+        );
+        for config in [&stable, &overlay] {
+            assert!(
+                config.pointer("/bundle/windows/nsis/template").is_none(),
+                "a custom NSIS template could install both builds into one folder"
+            );
+        }
+    }
+
     /// Given the overlay is a JSON merge patch, which replaces arrays whole,
     /// when it is merged over the stable config,
     /// then it changes only the build's names and the feed its updater reads: no window list (one
