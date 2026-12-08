@@ -201,6 +201,27 @@ describe("XiTable", () => {
 
 describe("BenchTable", () => {
   /**
+   * Given a bench handed over as a midfielder, a forward, a goalkeeper and a defender (#371)
+   * When the table is drawn
+   * Then the rows run goalkeeper, defence, midfield, attack, as the eleven do.
+   */
+  it("lists the bench in goalkeeper, defence, midfield, attack order", () => {
+    benchTable({
+      players: [
+        player("b3", "Stevens", "Midfielder", 74, 100),
+        player("b4", "Forward", "Forward", 61, 100),
+        player("b1", "Barbosa", "Goalkeeper", 59, 100),
+        player("b2", "Maes", "Defender", 56, 100),
+      ],
+    });
+
+    const names = within(screen.getByRole("group", { name: "match.bench" }))
+      .getAllByRole("button")
+      .map((row) => /Barbosa|Maes|Stevens|Forward/.exec(row.getAttribute("aria-label") ?? "")?.[0]);
+    expect(names).toEqual(["Barbosa", "Maes", "Stevens", "Forward"]);
+  });
+
+  /**
    * Given three on the bench and a starter chosen to come off
    * When the table is drawn and a row is pressed
    * Then the screen is told which bench player was chosen.
