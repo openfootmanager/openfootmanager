@@ -34,7 +34,7 @@ fn installed() -> Installed {
         bundle: tauri::utils::platform::bundle_type(),
         app_bundle: executable
             .as_deref()
-            .and_then(updates::app_bundle_of)
+            .and_then(updates::installed_app_bundle)
             .map(Path::to_path_buf),
     }
 }
@@ -154,7 +154,7 @@ pub async fn switch_channel(app: AppHandle) -> Result<SwitchOutcome, String> {
     let feed_app = app.clone();
     channel_switch::switch_channel(
         still_allowed,
-        || Ok(None),
+        || probe_switch(route, installed.app_bundle.as_deref(), target_name),
         move |permit| async move {
             updater::fetch_other_channel(&feed_app, &permit, channel)
                 .await
@@ -184,6 +184,24 @@ pub async fn switch_channel(app: AppHandle) -> Result<SwitchOutcome, String> {
         },
     )
     .await
+}
+
+/// What a switch can settle before going online: on macOS, the other app already there, or a
+/// folder it cannot be put in. A Windows installer has nothing to probe.
+fn probe_switch(
+    route: SwitchRoute,
+    app_bundle: Option<&Path>,
+    target_name: &str,
+) -> Result<Option<SwitchOutcome>, String> {
+    match (route, app_bundle) {
+        (SwitchRoute::AppBeside, Some(running)) => {
+            app_beside::probe_app_beside(running, target_name)
+        }
+        (SwitchRoute::Installer, _) => Ok(None),
+        (SwitchRoute::AppBeside, None) | (SwitchRoute::DownloadPage, _) => {
+            Err(SWITCH_BY_PAGE_ERROR.to_string())
+        }
+    }
 }
 
 /// Start a saved installer the way Windows starts a program the player opens (`ShellExecute`), so

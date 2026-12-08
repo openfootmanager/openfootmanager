@@ -20,15 +20,42 @@ use flate2::read::GzDecoder;
 use crate::application::channel_switch::{
     SwitchOutcome, SWITCH_BY_PAGE_ERROR, SWITCH_FAILED_ERROR,
 };
+use crate::application::updates;
 
 /// What can be known about putting `<target_name>.app` beside `running_app` before anything is
 /// downloaded: `Some(AlreadyInstalled)` if it is there, the download page if this app runs from a
 /// read-only place or its folder cannot be written, and `None` when a switch may go ahead.
 pub(crate) fn probe_app_beside(
-    _running_app: &Path,
-    _target_name: &str,
+    running_app: &Path,
+    target_name: &str,
 ) -> Result<Option<SwitchOutcome>, String> {
+    if updates::runs_from_a_read_only_place(running_app) {
+        log::info!(
+            "[updater] this app runs from a read-only place; the switch is the download page"
+        );
+        return Err(SWITCH_BY_PAGE_ERROR.to_string());
+    }
+    let Some(folder) = running_app.parent() else {
+        return Err(SWITCH_BY_PAGE_ERROR.to_string());
+    };
+    if fs::symlink_metadata(folder.join(format!("{target_name}.app"))).is_ok() {
+        return Ok(Some(SwitchOutcome::AlreadyInstalled));
+    }
+    // Staged and removed at once: the one sure test that this folder can be written.
+    stage_in(folder)?;
     Ok(None)
+}
+
+/// A staging folder beside the running app (one volume, so the final move is a rename), removed
+/// when dropped. A folder it cannot be made in switches by the download page.
+fn stage_in(folder: &Path) -> Result<tempfile::TempDir, String> {
+    tempfile::Builder::new()
+        .prefix(".ofm-switch-")
+        .tempdir_in(folder)
+        .map_err(|error| {
+            log::warn!("[updater] cannot stage the other app beside this one: {error}");
+            SWITCH_BY_PAGE_ERROR.to_string()
+        })
 }
 
 /// Unpack `archive`, a gzip tar of `<target_name>.app`, into the folder `running_app` sits in.
@@ -39,28 +66,19 @@ pub(crate) fn place_app_beside(
     target_name: &str,
     rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<SwitchOutcome, String> {
-    if is_translocated(running_app) {
-        log::info!("[updater] this app runs translocated; the switch is the download page");
-        return Err(SWITCH_BY_PAGE_ERROR.to_string());
+    // Probed again here, after the download: the folder may have changed meanwhile. A target
+    // that appears after this is replaced by the rename only if it is an empty folder, which
+    // rename(2) allows and which loses nothing.
+    if let Some(settled) = probe_app_beside(running_app, target_name)? {
+        return Ok(settled);
     }
     let Some(folder) = running_app.parent() else {
         return Err(SWITCH_BY_PAGE_ERROR.to_string());
     };
     let app_name = format!("{target_name}.app");
     let target = folder.join(&app_name);
-    // Checked again by nothing before the rename: a folder that appears in between is replaced
-    // only if it is empty, which rename(2) allows and which loses nothing.
-    if fs::symlink_metadata(&target).is_ok() {
-        return Ok(SwitchOutcome::AlreadyInstalled);
-    }
     // Removed when dropped, on every path out of this function.
-    let staging = tempfile::Builder::new()
-        .prefix(".ofm-switch-")
-        .tempdir_in(folder)
-        .map_err(|error| {
-            log::warn!("[updater] cannot stage the other app beside this one: {error}");
-            SWITCH_BY_PAGE_ERROR.to_string()
-        })?;
+    let staging = stage_in(folder)?;
     let failed = |error: io::Error| {
         log::warn!("[updater] the other build's app could not be placed: {error}");
         SWITCH_FAILED_ERROR.to_string()
@@ -76,13 +94,6 @@ pub(crate) fn place_app_beside(
     links_stay_inside(&staged).map_err(failed)?;
     rename(&staged, &target).map_err(failed)?;
     Ok(SwitchOutcome::InstalledBeside)
-}
-
-/// Whether macOS runs this app from a translocated copy: a quarantined app opened where it was
-/// downloaded runs from a random read-only mount under `AppTranslocation`.
-fn is_translocated(app: &Path) -> bool {
-    app.components()
-        .any(|component| component.as_os_str() == "AppTranslocation")
 }
 
 /// Unpack every entry into `into`, refusing the whole archive at the first entry outside

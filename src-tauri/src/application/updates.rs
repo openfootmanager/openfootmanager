@@ -76,7 +76,7 @@ pub(crate) fn update_route(
 /// The macOS app bundle `executable` runs from (`<name>.app/Contents/MacOS/<binary>`), if any:
 /// the only place the updater may replace on macOS, and the app a channel switch puts the other
 /// one beside.
-pub(crate) fn app_bundle_of(executable: &Path) -> Option<&Path> {
+fn app_bundle_of(executable: &Path) -> Option<&Path> {
     let mac_os = executable.parent()?;
     let contents = mac_os.parent()?;
     let bundle = contents.parent()?;
@@ -95,14 +95,17 @@ pub(crate) fn app_bundle_of(executable: &Path) -> Option<&Path> {
 /// read-only mount under `AppTranslocation`), or a mounted volume such as the disk image it came
 /// in. An app kept on an external disk is under `/Volumes` too, and is treated the same: its
 /// download page is the way to update it or to switch.
-pub(crate) fn runs_from_a_read_only_place(_app: &Path) -> bool {
-    false
+pub(crate) fn runs_from_a_read_only_place(app: &Path) -> bool {
+    app.starts_with("/Volumes")
+        || app
+            .components()
+            .any(|component| component.as_os_str() == "AppTranslocation")
 }
 
 /// The app bundle this build runs from, if it may be updated in place or have the other build put
 /// beside it: [`app_bundle_of`], unless it [`runs_from_a_read_only_place`].
 pub(crate) fn installed_app_bundle(executable: &Path) -> Option<&Path> {
-    app_bundle_of(executable)
+    app_bundle_of(executable).filter(|app| !runs_from_a_read_only_place(app))
 }
 
 /// The permit for the main menu's check, with this build's route, when it may run: the player
@@ -520,7 +523,10 @@ mod tests {
         let bundle = |path: &str| installed_app_bundle(Path::new(path));
 
         assert_eq!(
-            bundle("/private/var/folders/x1/T/AppTranslocation/0A1B/d/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            bundle(concat!(
+                "/private/var/folders/x1/T/AppTranslocation/0A1B/d/",
+                "Openfoot Manager.app/Contents/MacOS/openfootmanager"
+            )),
             None
         );
         assert_eq!(
