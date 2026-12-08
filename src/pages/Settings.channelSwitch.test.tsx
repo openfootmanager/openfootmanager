@@ -2,11 +2,16 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const channelSwitchPlan = vi.fn();
+const switchChannel = vi.fn();
 const openUrl = vi.fn();
 const logError = vi.fn();
 
 vi.mock("../services/channelSwitchService", () => ({
   channelSwitchPlan: () => channelSwitchPlan(),
+  switchChannel: () => switchChannel(),
+}));
+vi.mock("../utils/backendI18n", () => ({
+  resolveBackendError: (error: unknown) => `resolved:${String(error)}`,
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (url: string) => openUrl(url) }));
 vi.mock("../lib/logger", () => ({ logError: (message: string) => logError(message) }));
@@ -25,6 +30,9 @@ const NIGHTLY_PAGE = "https://github.com/openfootmanager/openfootmanager/release
 const STABLE_PAGE = "https://github.com/openfootmanager/openfootmanager/releases/latest";
 const STABLE_ON_LINUX = { target: "nightly", route: "download_page", download_page: NIGHTLY_PAGE };
 const NIGHTLY_ON_LINUX = { target: "stable", route: "download_page", download_page: STABLE_PAGE };
+const STABLE_ON_WINDOWS = { target: "nightly", route: "installer", download_page: NIGHTLY_PAGE };
+const STABLE_ON_MAC = { target: "nightly", route: "app_beside", download_page: NIGHTLY_PAGE };
+const NIGHTLY_ON_WINDOWS = { target: "stable", route: "installer", download_page: STABLE_PAGE };
 
 async function openTheSwitch(action: string) {
   fireEvent.click(await screen.findByRole("button", { name: action }));
@@ -34,6 +42,7 @@ async function openTheSwitch(action: string) {
 describe("ChannelSwitchSetting", () => {
   beforeEach(() => {
     channelSwitchPlan.mockReset().mockResolvedValue(STABLE_ON_LINUX);
+    switchChannel.mockReset().mockResolvedValue("installer_started");
     openUrl.mockReset().mockResolvedValue(undefined);
     logError.mockReset();
   });
@@ -158,5 +167,114 @@ describe("ChannelSwitchSetting", () => {
 
     await waitFor(() => expect(logError).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
+  });
+
+  /** Confirm a switch on a build that installs the other one itself. */
+  async function confirmInstall(plan: unknown, options?: { reactStrictMode: boolean }) {
+    channelSwitchPlan.mockResolvedValue(plan);
+    render(<ChannelSwitchSetting />, options);
+    const action =
+      (plan as { target: string }).target === "nightly"
+        ? "channelSwitch.toNightlyAction"
+        : "channelSwitch.toStableAction";
+    await openTheSwitch(action);
+    fireEvent.click(screen.getByRole("button", { name: "channelSwitch.install" }));
+  }
+
+  /**
+   * Given a stable build on Windows
+   * When the player confirms the switch
+   * Then the switch runs once, and the dialog says the nightly's installer is open and this game
+   *      runs on.
+   */
+  it("starts the other build's installer on Windows", async () => {
+    await confirmInstall(STABLE_ON_WINDOWS);
+
+    expect(await screen.findByText("channelSwitch.installerStarted")).toBeVisible();
+    expect(switchChannel).toHaveBeenCalledTimes(1);
+    expect(openUrl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "common.close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  /**
+   * Given a stable build on macOS
+   * When the switch puts the nightly's app beside this one, or finds it already there
+   * Then the dialog says which.
+   */
+  it("says where the other app is on macOS", async () => {
+    switchChannel.mockResolvedValueOnce("installed_beside");
+    await confirmInstall(STABLE_ON_MAC);
+    expect(await screen.findByText("channelSwitch.installedBeside")).toBeVisible();
+  });
+
+  it("says the other app was already there on macOS", async () => {
+    switchChannel.mockResolvedValueOnce("already_installed");
+    await confirmInstall(STABLE_ON_MAC);
+    expect(await screen.findByText("channelSwitch.alreadyInstalled")).toBeVisible();
+  });
+
+  /**
+   * Given nothing on the other channel's feed yet
+   * When the player switches to the nightly, or back to stable
+   * Then the dialog says so for that direction, and offers the download page.
+   */
+  it("offers the download page when there is nothing to install yet", async () => {
+    switchChannel.mockResolvedValueOnce("unavailable");
+    await confirmInstall(STABLE_ON_WINDOWS);
+
+    expect(await screen.findByText("channelSwitch.noNightlyYet")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "updatePrompt.openDownloadPage" }));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledWith(NIGHTLY_PAGE));
+  });
+
+  it("says when no stable version is newer than this nightly", async () => {
+    switchChannel.mockResolvedValueOnce("unavailable");
+    await confirmInstall(NIGHTLY_ON_WINDOWS);
+
+    expect(await screen.findByText("channelSwitch.noNewerStableYet")).toBeVisible();
+  });
+
+  /**
+   * Given a switch that fails (the download, the signature, the placement, or online features off)
+   * When the player confirms
+   * Then the dialog announces the reason and offers the download page.
+   */
+  it("explains a failed switch and offers the download page", async () => {
+    switchChannel.mockRejectedValueOnce("be.error.channelSwitch.failed");
+    await confirmInstall(STABLE_ON_WINDOWS);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "resolved:be.error.channelSwitch.failed",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "updatePrompt.openDownloadPage" }));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledWith(NIGHTLY_PAGE));
+  });
+
+  /**
+   * Given a switch still downloading
+   * When the player presses Escape
+   * Then the dialog stays, says it is working, and offers no button to start a second switch.
+   */
+  it("holds the dialog while the switch runs", async () => {
+    switchChannel.mockReturnValueOnce(new Promise(() => undefined));
+    await confirmInstall(STABLE_ON_WINDOWS);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("channelSwitch.switching");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "channelSwitch.install" })).toBeNull();
+  });
+
+  /**
+   * Given React's strict mode, which runs effects twice
+   * When the player confirms once
+   * Then one switch runs.
+   */
+  it("runs one switch per confirmation under strict mode", async () => {
+    await confirmInstall(STABLE_ON_WINDOWS, { reactStrictMode: true });
+
+    expect(await screen.findByText("channelSwitch.installerStarted")).toBeVisible();
+    expect(switchChannel).toHaveBeenCalledTimes(1);
   });
 });
