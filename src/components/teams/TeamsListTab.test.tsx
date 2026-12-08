@@ -21,7 +21,7 @@ vi.mock("react-i18next", () => {
         "teams.yourTeam": "Your Team",
         "common.position": "Position",
         "teams.squad": "Squad",
-        "teams.avgOvr": "Avg OVR",
+        "clubRating.label": "Club OVR",
         "teams.rep": "Rep",
         "common.value": "Value",
         "common.pts": "Pts",
@@ -127,7 +127,7 @@ function buildCard(overrides: {
   play_style?: string;
   league_pos: number;
   points?: number;
-  avg_ovr?: number | null;
+  club_ovr?: number | null;
   reputation?: number;
   form?: string[];
   manager?: TeamCard["manager"];
@@ -147,7 +147,7 @@ function buildCard(overrides: {
       media: { logo: null },
     },
     roster_size: 22,
-    avg_ovr: overrides.avg_ovr === undefined ? 65 : overrides.avg_ovr,
+    club_ovr: overrides.club_ovr === undefined ? 65 : overrides.club_ovr,
     total_value: 1_000_000,
     league_pos: overrides.league_pos,
     form: overrides.form ?? [],
@@ -298,15 +298,15 @@ describe("TeamsListTab", () => {
    */
   it("shows a dash for the average of a club outside the manager's division", async () => {
     setupDirectoryMock([
-      buildCard({ id: "rival", name: "Rival FC", league_pos: 1, avg_ovr: 71 }),
-      buildCard({ id: "faraway", name: "Faraway FC", league_pos: 2, avg_ovr: null }),
+      buildCard({ id: "rival", name: "Rival FC", league_pos: 1, club_ovr: 71 }),
+      buildCard({ id: "faraway", name: "Faraway FC", league_pos: 2, club_ovr: null }),
     ]);
 
     render(<TeamsListTab gameState={gameStateWithManagerTeam("rival")} onSelectTeam={vi.fn()} />);
 
     await screen.findByText("Faraway FC");
     const averages = screen
-      .getAllByText("Avg OVR")
+      .getAllByText("Club OVR")
       .map((label) => label.nextElementSibling?.textContent);
     expect(averages).toEqual(["71", "–"]);
   });
@@ -377,7 +377,7 @@ describe("TeamsListTab", () => {
       name: "Leader FC",
       league_pos: 1,
       reputation: 64,
-      avg_ovr: 71,
+      club_ovr: 71,
     });
     leader.standing = {
       played: 4,
@@ -398,7 +398,7 @@ describe("TeamsListTab", () => {
       Drawn: "1",
       Lost: "0",
       Points: "10",
-      "Avg OVR": "71",
+      "Club OVR": "71",
       Squad: "22",
       Rep: "64",
     });
@@ -412,7 +412,7 @@ describe("TeamsListTab", () => {
    *      zeros that look like a record.
    */
   it("draws an unranked club's position and standing as a dash", async () => {
-    setupDirectoryMock([buildCard({ id: "new", name: "New FC", league_pos: 0, avg_ovr: 60 })]);
+    setupDirectoryMock([buildCard({ id: "new", name: "New FC", league_pos: 0, club_ovr: 60 })]);
     render(<TeamsListTab gameState={gameStateWithManagerTeam("new")} onSelectTeam={vi.fn()} />);
 
     const card = await screen.findByRole("article", { name: "New FC" });
@@ -420,7 +420,7 @@ describe("TeamsListTab", () => {
     expect(cardTerms(card)).toEqual({
       "teams.manager": "—",
       Points: "—",
-      "Avg OVR": "60",
+      "Club OVR": "60",
       Squad: "22",
       Rep: "50",
     });
@@ -582,7 +582,7 @@ function leagueOfThree() {
       name: "Leader FC",
       league_pos: 1,
       points: 9,
-      avg_ovr: 64,
+      club_ovr: 64,
       reputation: 40,
     }),
     buildCard({
@@ -590,7 +590,7 @@ function leagueOfThree() {
       name: "Mine FC",
       league_pos: 2,
       points: 6,
-      avg_ovr: 71,
+      club_ovr: 71,
       reputation: 60,
     }),
     buildCard({
@@ -598,7 +598,7 @@ function leagueOfThree() {
       name: "Unknown FC",
       league_pos: 3,
       points: 3,
-      avg_ovr: null,
+      club_ovr: null,
       reputation: 80,
     }),
   ];
@@ -614,7 +614,7 @@ describe("TeamsListTab as a table", () => {
    * Given the list view is Table (the default) and the manager's league holds three clubs
    * When the clubs list opens
    * Then the league is a table named for the league, its clubs in league order, with the columns
-   *      #, Team, P, Pts, Avg OVR, Rep, Squad and Value: no wage bill or balance, since a rival's
+   *      #, Team, P, Pts, Club OVR, Rep, Squad and Value: no wage bill or balance, since a rival's
    *      finances are hidden.
    */
   it("lists a league's clubs as a table, in league order, without their finances", async () => {
@@ -629,7 +629,7 @@ describe("TeamsListTab as a table", () => {
       "Team",
       "Played",
       "Points",
-      "Avg OVR",
+      "Club OVR",
       "Rep",
       "Squad",
       "Value",
@@ -638,7 +638,7 @@ describe("TeamsListTab as a table", () => {
       Position: "1",
       Played: "1",
       Points: "9",
-      "Avg OVR": "64",
+      "Club OVR": "64",
       Rep: "40",
       Squad: "22",
     });
@@ -662,19 +662,19 @@ describe("TeamsListTab as a table", () => {
 
   /**
    * Given a club outside what the manager knows, whose average the backend withholds
-   * When the table is sorted by Avg OVR, high to low and then low to high
+   * When the table is sorted by Club OVR, high to low and then low to high
    * Then that club shows "–" and comes last both times, under the clubs whose averages are known.
    */
   it("shows a withheld average as a dash and sorts it last both ways", async () => {
     setupDirectoryMock(leagueOfThree());
     render(<TeamsListTab gameState={gameStateWithManagerTeam("mine")} onSelectTeam={vi.fn()} />);
     await screen.findByRole("table", { name: "League" });
-    expect(rowCells("Unknown FC")["Avg OVR"]).toBe("–");
+    expect(rowCells("Unknown FC")["Club OVR"]).toBe("–");
 
-    fireEvent.click(screen.getByRole("button", { name: "Avg OVR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Club OVR" }));
     expect(tableClubs()).toEqual(["Mine FC", "Leader FC", "Unknown FC"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Avg OVR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Club OVR" }));
     expect(tableClubs()).toEqual(["Leader FC", "Mine FC", "Unknown FC"]);
   });
 

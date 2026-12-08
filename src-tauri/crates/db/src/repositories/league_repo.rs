@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::league::{
     CompletedTransfer, Fixture, FixtureStatus, League, StandingEntry, TransferRumour,
 };
@@ -34,7 +35,7 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
 
         for f in &league.fixtures {
             let competition_str = fixture_competition_to_string(&f.competition);
-            let status_str = format!("{:?}", f.status);
+            let status_str = f.status.stored().to_string();
             let result_json = f
                 .result
                 .as_ref()
@@ -130,12 +131,15 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
     }
 }
 
+stored_enum!(FixtureStatus {
+    Scheduled => "Scheduled",
+    InProgress => "InProgress",
+    Completed => "Completed",
+});
+
+/// A name no variant has loads as a scheduled fixture.
 fn parse_fixture_status(s: &str) -> FixtureStatus {
-    match s {
-        "InProgress" => FixtureStatus::InProgress,
-        "Completed" => FixtureStatus::Completed,
-        _ => FixtureStatus::Scheduled,
-    }
+    FixtureStatus::from_stored(s).unwrap_or(FixtureStatus::Scheduled)
 }
 
 /// Load the league (if any). Returns None if the league table is empty.
@@ -353,6 +357,17 @@ pub fn needs_cleanup(conn: &Connection, active_league_id: Option<&str>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_fixture_status_no_variant_names_loads_as_scheduled() {
+        assert_eq!(
+            parse_fixture_status("NoSuchStatus"),
+            FixtureStatus::Scheduled
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::league::{FixtureCompetition, GoalEvent, MatchResult};
     use rusqlite::Connection;
@@ -370,7 +385,7 @@ mod tests {
                     ("Completed", S::Completed),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_fixture_status,
         );
     }
@@ -418,6 +433,7 @@ mod tests {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -498,6 +514,32 @@ mod tests {
         let result = loaded.fixtures[1].result.as_ref().unwrap();
         assert_eq!(result.home_goals, 2);
         assert_eq!(result.away_goals, 1);
+    }
+
+    /// Given a league result judged against what each side was expected to take, home for stint 7
+    ///       and away for stint 9
+    /// When the league is saved and loaded back
+    /// Then the expectation comes back whole, so the board reads the same numbers after a load
+    ///      (#1509)
+    #[test]
+    fn a_results_expected_points_survive_a_save() {
+        let db = test_db();
+        let mut league = sample_league();
+        let expected = domain::league::ExpectedPoints {
+            home: 1.734,
+            away: 0.981,
+            home_stint: Some(7),
+            away_stint: Some(9),
+        };
+        league.fixtures[1].result.as_mut().unwrap().expected_points = Some(expected.clone());
+
+        upsert_league(db.conn(), &league).unwrap();
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+
+        assert_eq!(
+            loaded.fixtures[1].result.as_ref().unwrap().expected_points,
+            Some(expected)
+        );
     }
 
     #[test]

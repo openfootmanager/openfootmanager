@@ -103,6 +103,7 @@
       "recommended": "Recomendado"
     },
     "installPackage": "Instalar pacote (.ofm)",
+    "installingPackage": "Instalando pacote…",
     "noInstalledPackages": "Nenhum pacote instalado",
     "removePackage": "Remover",
     "packageStackErrors": "Erros de combinação de pacotes",
@@ -158,7 +159,8 @@
       "matchTodayStartingXi": "Tem jogo hoje! Ajuste sua escalação titular",
       "financeCrisis": "Finanças críticas — saldo {{balance}}, autonomia de {{weeks}} semana(s)",
       "financeRunway": "Autonomia de caixa reduzida para {{count}} semana(s)",
-      "wagePressure": "Folha salarial em {{percent}}% do orçamento"
+      "wagePressure": "Folha salarial em {{percent}}% do orçamento",
+      "lineupUnavailable": "Não foi possível verificar a escalação — tente novamente em instantes"
     },
     "unemployedBanner": "Você está atualmente sem clube. Ofertas de emprego podem chegar na sua caixa de entrada.",
     "digestAdvancing": "Avançando...",
@@ -236,7 +238,6 @@
     "noLeague": "Nenhum dado da liga ainda.",
     "squadOverview": "Visão Geral do Elenco",
     "avgCondition": "Condição Média",
-    "avgOvr": "OVR Médio",
     "exhaustedPlayers": "{{count}} jogador(es) exausto(s)",
     "recentResults": "Resultados Recentes",
     "noMatches": "Nenhuma partida disputada ainda.",
@@ -353,9 +354,7 @@
       "founded": "fundado em {{year}}"
     },
     "reputation": "Reputação",
-    "squad": "Elenco",
     "finances": "Finanças",
-    "avgOvr": "OVR Médio",
     "seats": "{{name}} — {{capacity}} lugares",
     "repWorldClass": "Classe Mundial",
     "repStrong": "Forte",
@@ -423,8 +422,6 @@
     "noEligibleSeniorPlayers": "Não há jogadores sub-21 elegíveis no elenco principal neste momento.",
     "youthPlayers": "Jogadores da Base",
     "avgOvr": "OVR Médio",
-    "avgPotential": "Potencial Médio",
-    "highPotential": "Alto Potencial",
     "youthCoach": "Treinador da Base:",
     "youthProspects": "Promessas da Base",
     "noYouthPlayers": "Nenhum jogador jovem (≤21) no seu elenco.",
@@ -699,7 +696,6 @@
     "reputation": "Reputação",
     "squad": "Elenco",
     "finances": "Finanças",
-    "avgOvr": "OVR Médio",
     "worldClass": "Classe Mundial",
     "strong": "Forte",
     "average": "Mediano",
@@ -810,6 +806,7 @@
       "CompleteForward": "Atacante Completo"
     },
     "playerRoleLabel": "Função",
+    "slotPositionLabel": "Posição na formação",
     "teamRoles": "Funções do time",
     "viceCaptain": "Vice-capitão",
     "setPiecesSection": "Bolas paradas",
@@ -1134,6 +1131,7 @@
     "youthSearch": "busca da base",
     "youthSearches": "buscas da base",
     "hireStaff": "Contratar membro da comissão",
+    "outOfReach": "Fora do alcance",
     "best": "Melhor",
     "staffActions": "Ações para {{name}}",
     "roles": {
@@ -1219,6 +1217,7 @@
     "projectedWeeklyNet": "Líquido semanal projetado",
     "cashRunway": "Autonomia financeira",
     "runwayWeeks": "{{count}} semanas no ritmo atual",
+    "runwayYears": "{{years}} ano(s) {{months}} mês(es) no ritmo atual",
     "runwayStable": "Estável no ritmo atual",
     "boardSupport": "Apoio da diretoria",
     "boardSupportDescription": "Peça financiamento de emergência à diretoria para estabilizar o caixa. Isso reduz a confiança e normalmente aperta o orçamento de transferências.",
@@ -1450,7 +1449,8 @@
     "loanOffer": "Proposta de Empréstimo",
     "counterLoanOffer": "Contraproposta de Empréstimo",
     "playerValue": "Valor: {{value}}",
-    "bidAmount": "Valor da Proposta",
+    "bidAmount": "Valor da Proposta (milhões de €)",
+    "bidAmountExact": "Ou seja, {{amount}}",
     "bidImpactTitle": "Impacto projetado",
     "bidImpactTransferBudget": "Orçamento de transferências {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Orçamento de transferências {{before}} → {{after}} (em {{date}}, quando a janela abrir)",
@@ -1620,7 +1620,6 @@
     "otherClubs": "Outros clubes",
     "yourTeam": "Seu Time",
     "squad": "Elenco",
-    "avgOvr": "OVR Médio",
     "manager": "Treinador",
     "rep": "Rep.",
     "est": "Fund."
@@ -2044,6 +2043,9 @@
     "recentMatches": "Partidas recentes",
     "teamStyle": "Estilo de jogo"
   },
+  "simLab": {
+    "simulatingGames": "Simulando jogos: {{games}}"
+  },
   "settings": {
     "title": "Configurações",
     "display": "Exibição",
@@ -2154,7 +2156,13 @@
     "yourReportsDesc": "Códigos de referência dos relatórios que você enviou. Informe um para perguntar sobre um relatório ou pedir que ele seja apagado.",
     "noReports": "Você ainda não enviou nenhum relatório.",
     "reportOutcomeUnknown": "Resultado desconhecido: pode ter chegado. Enviar de novo pode entregá-lo duas vezes.",
-    "reportIncludedSave": "Com save anexado"
+    "reportIncludedSave": "Com save anexado",
+    "onlineFeatures": "Recursos online",
+    "onlineFeaturesDesc": "Permita que o jogo se conecte à internet para enviar relatórios de bugs ao hub do Openfoot Manager. Enquanto estiver desligado, o jogo não faz nenhuma conexão. Os links que você abrir continuam indo para o seu navegador.",
+    "autoUpdateCheck": "Procurar atualizações",
+    "autoUpdateCheckDesc": "Uma vez por sessão, ao abrir o menu principal, procurar uma versão mais recente do jogo. Requer os recursos online.",
+    "autoUpdateInstall": "Instalar atualizações automaticamente",
+    "autoUpdateInstallDesc": "Instalar uma atualização assim que ela for encontrada, sem perguntar antes. O jogo reinicia em seguida. Requer os recursos online e a procura de atualizações. Uma instalação deb ou rpm recebe a página de downloads em vez disso."
   },
   "preMatch": {
     "formationFit": "Ajuste da Formação",
@@ -2180,6 +2188,7 @@
   },
   "match": {
     "live": "Ao Vivo",
+    "backToLive": "Voltar ao vivo",
     "paused": "Pausado",
     "events": "Eventos",
     "stats": "Estatísticas",
@@ -2997,6 +3006,9 @@
       "noTeamAssigned": "Nenhum time atribuído",
       "playerNotOnTeam": "O jogador não pertence ao seu time",
       "roleNotValidForPosition": "Esta função não é válida para a posição do jogador",
+      "slotOutOfRange": "Essa vaga não existe nesta formação.",
+      "slotPositionOtherLine": "Uma vaga só pode mudar para outra posição da mesma linha (defesa, meio-campo ou ataque).",
+      "slotPositionUnknown": "Isso não é uma posição.",
       "invalidPlayerRole": "Função de jogador inválida",
       "playerNotFound": "Jogador não encontrado",
       "invalidSquadRole": "Função de elenco inválida",
@@ -3006,6 +3018,8 @@
       "kitChangesLockedInSeason": "O design do uniforme só pode ser alterado durante a pré-temporada",
       "staffMemberNotFound": "Membro da comissão não encontrado",
       "staffMemberAlreadyEmployed": "Esse membro da comissão já está empregado por um time",
+      "staffTierOutOfReachS": "Só os clubes entre os 10% de maior reputação podem contratar um membro da comissão de nível S.",
+      "staffTierOutOfReachA": "Só os clubes entre os 40% de maior reputação podem contratar um membro da comissão de nível A.",
       "playerNotInSquad": "O jogador não faz parte do seu elenco",
       "playerNotInClub": "O jogador não pertence ao seu clube",
       "invalidDateOfBirth": "Data de nascimento inválida",
@@ -3158,6 +3172,15 @@
         "loadFailed": "Não foi possível carregar o índice de saves.",
         "writeFailed": "Não foi possível atualizar o índice de saves."
       },
+      "saveCopy": {
+        "sourceInUse": "A versão estável estava salvando esta carreira naquele momento, então a carreira continua onde está.",
+        "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
+        "unreadable": "Este arquivo não é um save que o jogo consiga ler.",
+        "developmentBuild": "A estrutura deste save não corresponde a nenhuma versão que esta conheça, então ele pode ter vindo de uma versão de desenvolvimento ou estar danificado. Não pode ser copiado com segurança, então continua onde está.",
+        "legacyFormat": "Este save usa um formato antigo de pré-lançamento que esta versão não consegue ler, então não pode ser copiado. Ele continua onde está.",
+        "busy": "Outra janela da versão nightly já está copiando estas carreiras. Deixe que ela termine.",
+        "answerNotRecorded": "Não foi possível salvar sua resposta. Tente novamente."
+      },
       "saveManagerUnavailable": "Os dados salvos estão temporariamente indisponíveis.",
       "report": {
         "bundleFailed": "Não foi possível gravar o arquivo do relatório. Verifique se você pode gravar na pasta escolhida.",
@@ -3290,7 +3313,18 @@
       "anotherClubsSquad": "Esse elenco pertence a outro clube.",
       "startingXiPlayerNotEligible": "Um jogador desta escalação não pode ser titular no seu clube.",
       "startingXiDuplicatePlayer": "Um jogador aparece duas vezes nesta escalação.",
-      "startingXiWrongSize": "O time titular precisa ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos."
+      "startingXiWrongSize": "O time titular precisa ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos.",
+      "online": {
+        "off": "Os recursos online estão desligados. Ative-os nas Configurações para usar isto."
+      },
+      "update": {
+        "careerOpen": "As atualizações só são instaladas a partir do menu principal. Saia da sua carreira primeiro.",
+        "notSelfUpdating": "Esta cópia do jogo não consegue se atualizar sozinha. Baixe a nova versão.",
+        "checkFailed": "Não foi possível procurar atualizações. Tente mais tarde.",
+        "noOffer": "Essa atualização não está mais disponível. Reinicie o jogo para procurar de novo.",
+        "installFailed": "Não foi possível baixar ou instalar a atualização. Tente mais tarde.",
+        "restartHeld": "A atualização está instalada, mas uma carreira foi aberta antes que o jogo pudesse reiniciar. A nova versão vai iniciar na próxima vez que você abrir o jogo."
+      }
     },
     "sender": {
       "boardOfDirectors": "Diretoria",
@@ -3917,6 +3951,10 @@
       "savedDataSetAside": {
         "subject": "Alguns dados salvos foram separados",
         "body": "Uma parte deste jogo salvo não pôde ser lida ao carregar. Ela foi separada em vez de perdida, e sua carreira continua. Se algo parecer estar faltando, um relatório de bug ({{settings}} → {{reportBug}}, com o jogo salvo anexado) nos permite investigar."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} vai se aposentar no fim da próxima temporada",
+        "body": "{{name}} ({{role}}) vai se aposentar no fim da próxima temporada. Vale começar a procurar um substituto com antecedência."
       }
     },
     "news": {
@@ -3976,9 +4014,10 @@
       },
       "seasonPreview": {
         "headline0": "Prévia da Temporada: {{teamCount}} Times Lutam pela Glória",
-        "headline1": "Temporada da Primeira Divisão Prestes a Começar",
+        "headline1": "{{competition}}: Temporada Prestes a Começar",
         "headline2": "O {{favourite}} Pode Conquistar o Título? Prévia da Temporada",
-        "body": "A Primeira Divisão está pronta para começar com {{teamCount}} times disputando o título.\n\nAs previsões de pré-temporada apontam o {{favourite}} como favorito, mas o {{darkHorse}} pode ser a surpresa desta campanha.\n\nCom novos treinadores assumindo o comando em alguns clubes, esta temporada promete ser uma das mais competitivas da história recente. Cada ponto vai importar na corrida pelo título.\n\nTimes: {{teamList}}"
+        "body": "{{competition}} vai começar com {{teamCount}} times disputando o título.\n\nAs previsões de pré-temporada apontam o {{favourite}} como favorito, mas o {{darkHorse}} pode ser a surpresa desta campanha.\n\nCom novos treinadores assumindo o comando em alguns clubes, esta temporada promete ser uma das mais competitivas da história recente. Cada ponto vai importar na corrida pelo título.\n\nTimes: {{teamList}}",
+        "leagueFallback": "A liga"
       },
       "managerialChange": {
         "headline": "{{team}} demite {{manager}}",
@@ -4743,12 +4782,55 @@
     "referenceCodeSaved": "Você pode encontrá-lo de novo em Configurações → Ajuda → Seus relatórios.",
     "notRecorded": "Não foi possível adicionar este código à sua lista de relatórios. Anote-o, por favor.",
     "copyCodeFor": "Copiar o código {{code}}",
-    "codeCopied": "Copiado"
+    "codeCopied": "Copiado",
+    "onlineOff": "Os recursos online estão desligados, então o jogo não consegue enviar este relatório sozinho. Salve em um arquivo ou abra no GitHub, ou ative os recursos online para enviar daqui.",
+    "turnOnline": "Ativar os recursos online para enviar este relatório"
   },
   "crashPrompt": {
     "title": "O jogo fechou inesperadamente",
     "body": "Sua última sessão terminou com uma falha. Relatá-la nos ajuda a corrigi-la — você verá tudo o que seria enviado antes que algo saia do seu computador.",
     "report": "Relatar",
     "notNow": "Agora não"
+  },
+  "stableSaveCopy": {
+    "title": "Trazer suas carreiras da versão estável?",
+    "body": "Esta versão nightly guarda os saves separados dos da versão estável, então começa sem nenhum. Ela pode copiar estas carreiras da versão estável para você continuar com elas aqui. Os saves da versão estável continuam exatamente onde estão.",
+    "onceOnly": "Se você recusar, ou assim que uma carreira for copiada, esta pergunta não aparece de novo. Até lá, esta oferta pode voltar enquanto a versão estável tiver carreiras que esta versão consiga usar.",
+    "copyableHeading": "Carreiras para copiar",
+    "newerHeading": "Criadas por uma versão mais nova, continuam onde estão",
+    "unreadableHeading": "Não puderam ser lidas, continuam onde estão",
+    "copy": "Copiar carreiras",
+    "decline": "Não copiar",
+    "copying": "Copiando…",
+    "doneTitle": "Cópia concluída",
+    "copiedHeading": "Copiadas",
+    "alreadyHereHeading": "Já estavam aqui",
+    "failedHeading": "Não copiadas",
+    "failedTitle": "Não foi possível copiar as carreiras",
+    "done": "Pronto",
+    "settingLabel": "Copiar carreiras da versão estável",
+    "settingDesc": "Copie carreiras da versão estável para esta versão nightly. Nada muda na versão estável, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingAction": "Revisar",
+    "settingsTitle": "Copiar carreiras da versão estável",
+    "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os saves da versão estável continuam exatamente onde estão.",
+    "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
+  },
+  "clubRating": {
+    "label": "OVR do clube"
+  },
+  "updatePrompt": {
+    "title": "Atualização disponível",
+    "available": "A versão {{version}} está disponível. Você tem a {{current}}.",
+    "notesHeading": "Novidades",
+    "noNotes": "Esta atualização veio sem notas de versão.",
+    "install": "Instalar e reiniciar",
+    "later": "Mais tarde",
+    "installingTitle": "Instalando a atualização",
+    "installing": "Baixando e instalando a atualização. O jogo vai reiniciar quando terminar.",
+    "failedTitle": "A atualização falhou",
+    "packageInstall": "Esta cópia foi instalada a partir de um pacote deb ou rpm, então não consegue se atualizar sozinha. Baixe a nova versão na página de downloads.",
+    "openDownloadPage": "Abrir a página de downloads",
+    "openFailed": "Não foi possível abrir o navegador. A página de downloads está em {{url}}",
+    "installedTitle": "Atualização instalada"
   }
 }

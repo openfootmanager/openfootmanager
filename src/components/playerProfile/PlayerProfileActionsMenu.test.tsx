@@ -1,9 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+import { knownPlayers } from "../../lib/playerKnowledge";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { Position } from "../../store/generated/Position";
+import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import PlayerProfileActionsMenu from "./PlayerProfileActionsMenu";
-import { getSquad, setPlayerSquadRole, setStartingXi } from "../../services/squadService";
+import {
+  getSquad,
+  getTacticsLineup,
+  setPlayerSquadRole,
+  setStartingXi,
+} from "../../services/squadService";
 import { toggleLoanList, toggleTransferList } from "../../services/transfersService";
 
 // Whether the backend's position table has arrived; a test says it has not.
@@ -34,6 +42,7 @@ vi.mock("../../services/transfersService", () => ({
 
 vi.mock("../../services/squadService", () => ({
   getSquad: vi.fn(),
+  getTacticsLineup: vi.fn(),
   setPlayerSquadRole: vi.fn(),
   setStartingXi: vi.fn(),
 }));
@@ -120,9 +129,9 @@ function openMenu(): void {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getSquad).mockImplementation(async (teamId: string) =>
-    (currentGame?.players ?? [])
-      .filter((player) => player.team_id === teamId)
-      .map((player) => ({ ...player, match_day_eligible: true })),
+    knownPlayers((currentGame?.players ?? []).filter((player) => player.team_id === teamId)).map(
+      (player) => ({ ...player, match_day_eligible: true }),
+    ),
   );
 });
 
@@ -157,7 +166,9 @@ describe("PlayerProfileActionsMenu", () => {
 
   it("shows contract, market and squad actions for the manager's own player", () => {
     const player = buildPlayer();
-    const props = baseProps(player, buildGameState([player]));
+    const game = buildGameState([player]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = [player.id];
+    const props = baseProps(player, game);
 
     render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
     openMenu();
@@ -167,8 +178,44 @@ describe("PlayerProfileActionsMenu", () => {
     expect(screen.getByText("playerProfile.terminateContract")).toBeInTheDocument();
     expect(screen.getByText("squad.addToTransferList")).toBeInTheDocument();
     expect(screen.getByText("squad.addToLoanList")).toBeInTheDocument();
-    // sole available player is auto-slotted into the XI
-    expect(screen.getByText("squad.sendToBench")).toBeInTheDocument();
+    // the saved eleven names him, so he is in it
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given the manager's own player, whom the saved eleven does not name but the backend's lineup
+   *       fields
+   * When the menu is opened once the lineup has answered
+   * Then it offers "Send to bench": who starts is the backend's eleven, not the saved one.
+   */
+  it("reads who starts from the backend's lineup, not from the saved eleven", async () => {
+    const player = buildPlayer();
+    const game = buildGameState([player]);
+    const team = game.teams[0] as { formation: string; starting_xi_ids: string[] };
+    team.formation = "3-5-2";
+    team.starting_xi_ids = [];
+    vi.mocked(getTacticsLineup).mockResolvedValue({
+      formation: "3-5-2",
+      eleven: [
+        {
+          position: "Striker",
+          player_id: player.id,
+          role: "Standard",
+          familiarity: "natural",
+          can_become: ["Striker"],
+        },
+      ],
+      slot_positions: ["Striker"],
+      substitutes: [],
+      reserves: [],
+    });
+
+    render(<PlayerProfileActionsMenu {...baseProps(player, game)} isManagerOwnedProfile />);
+    await act(async () => {});
+    openMenu();
+
+    expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "squad.makeStarter" })).not.toBeInTheDocument();
   });
 
   /**
@@ -233,6 +280,88 @@ describe("PlayerProfileActionsMenu", () => {
   });
 
   /**
+   * Given a bench defensive midfielder's profile, slot 8 (right midfield) moved to defensive
+   *       midfield by the manager, the squad answered and the backend's lineup still pending
+   * When the menu is opened and "Make starter" is clicked, and then the lineup answers
+   * Then it is disabled and saves nothing while the lineup is pending (the formation's own
+   *      positions would send him to an unmoved midfield slot), and once it has answered he is
+   *      saved into the moved slot.
+   */
+  it("saves a promote into the moved slot only once the backend's lineup has answered", async () => {
+    const positions: Position[] = [
+      "Goalkeeper",
+      "LeftBack",
+      "CenterBack",
+      "CenterBack",
+      "RightBack",
+      "LeftMidfielder",
+      "CentralMidfielder",
+      "CentralMidfielder",
+      "RightMidfielder",
+      "Striker",
+      "Striker",
+    ];
+    const starters = positions.map((position, i) =>
+      buildPlayer({
+        id: `s${i}`,
+        full_name: `Starter ${i}`,
+        position,
+        natural_position: position,
+      } as Partial<PlayerData>),
+    );
+    const bench = buildPlayer({
+      id: "bench",
+      full_name: "Bench DM",
+      position: "DefensiveMidfielder",
+      natural_position: "DefensiveMidfielder",
+    } as Partial<PlayerData>);
+    const game = buildGameState([...starters, bench]);
+    const team = game.teams[0] as { starting_xi_ids: string[]; slot_positions: string[] };
+    team.starting_xi_ids = starters.map((p) => p.id);
+    team.slot_positions = positions.map((position, i) =>
+      i === 8 ? "DefensiveMidfielder" : position,
+    );
+    let answerLineup: (lineup: TacticsLineup) => void = () => {};
+    vi.mocked(getTacticsLineup).mockReturnValue(
+      new Promise<TacticsLineup>((resolve) => (answerLineup = resolve)),
+    );
+    vi.mocked(setStartingXi).mockResolvedValue(game);
+
+    render(<PlayerProfileActionsMenu {...baseProps(bench, game)} isManagerOwnedProfile />);
+    await act(async () => {}); // the squad has answered for this revision
+    openMenu();
+    const makeStarter = screen.getByRole("menuitem", { name: "squad.makeStarter" });
+    expect(makeStarter).toBeDisabled();
+    fireEvent.click(makeStarter);
+    await act(async () => {});
+    expect(setStartingXi).not.toHaveBeenCalled();
+
+    await act(async () =>
+      answerLineup({
+        formation: "4-4-2",
+        eleven: positions.map((position, i) => ({
+          position: i === 8 ? "DefensiveMidfielder" : position,
+          player_id: `s${i}`,
+          role: "Standard",
+          familiarity: "natural",
+          can_become: [position],
+        })),
+        slot_positions: positions.map((position, i) =>
+          i === 8 ? "DefensiveMidfielder" : position,
+        ),
+        substitutes: ["bench"],
+        reserves: [],
+      }),
+    );
+    expect(screen.getByRole("menuitem", { name: "squad.makeStarter" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "squad.makeStarter" }));
+
+    await waitFor(() => expect(setStartingXi).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(setStartingXi).mock.calls[0][0];
+    expect(saved[8]).toBe("bench");
+  });
+
+  /**
    * Given a bench player's profile, and get_squad has not answered for this revision
    * When the menu is opened and "Make starter" is clicked, and then the squad answers
    * Then it is disabled and saves nothing while the squad is pending, and enabled once it has
@@ -245,7 +374,10 @@ describe("PlayerProfileActionsMenu", () => {
     const bench = buildPlayer({ id: "bench", full_name: "Bench Player" });
     const game = buildGameState([...starters, bench]);
     (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = starters.map((p) => p.id);
-    const squad = game.players.map((player) => ({ ...player, match_day_eligible: true }));
+    const squad = knownPlayers(game.players).map((player) => ({
+      ...player,
+      match_day_eligible: true,
+    }));
     let answer: (players: PlayerData[]) => void = () => {};
     vi.mocked(getSquad).mockReturnValue(new Promise((resolve) => (answer = resolve)));
 

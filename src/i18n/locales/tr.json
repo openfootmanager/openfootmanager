@@ -103,6 +103,7 @@
       "recommended": "Önerilen"
     },
     "installPackage": "Paket Yükle (.ofm)",
+    "installingPackage": "Paket yükleniyor…",
     "noInstalledPackages": "Yüklü paket yok",
     "removePackage": "Kaldır",
     "packageStackErrors": "Paket kombinasyonu hataları",
@@ -158,7 +159,8 @@
       "matchTodayStartingXi": "Bugün maç var, ilk 11'inizi ayarlayın",
       "financeCrisis": "Finansal durum kritik — bakiye {{balance}}, kalan süre {{weeks}} hafta",
       "financeRunway": "Nakit yeterliliği {{count}} haftaya düştü",
-      "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde"
+      "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde",
+      "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin"
     },
     "unemployedBanner": "Şu anda kulüpsüzsünüz. Gelen kutunuza iş teklifleri gelebilir.",
     "digestAdvancing": "İlerliyor...",
@@ -236,7 +238,6 @@
     "noLeague": "Henüz lig verisi yok.",
     "squadOverview": "Kadro Özeti",
     "avgCondition": "Ort. Kondisyon",
-    "avgOvr": "Ort. OVR",
     "exhaustedPlayers": "{{count}} oyuncu bitkin",
     "recentResults": "Son Sonuçlar",
     "noMatches": "Henüz maç oynanmadı.",
@@ -353,9 +354,7 @@
       "founded": "{{year}} yılında kuruldu"
     },
     "reputation": "İtibar",
-    "squad": "Kadro",
     "finances": "Finans",
-    "avgOvr": "Ort. OVR",
     "seats": "{{name}} - {{capacity}} koltuk",
     "repWorldClass": "Dünya Klasiği",
     "repStrong": "Güçlü",
@@ -423,8 +422,6 @@
     "noEligibleSeniorPlayers": "Şu anda uygun 21 yaş altı A takım oyuncusu yok.",
     "youthPlayers": "Genç Oyuncular",
     "avgOvr": "Ort. OVR",
-    "avgPotential": "Ort. Potansiyel",
-    "highPotential": "Yüksek Potansiyel",
     "youthCoach": "Gençlik antrenörü:",
     "youthProspects": "Genç Yetenekler",
     "noYouthPlayers": "Kadronuzda genç oyuncu (≤21) yok.",
@@ -699,7 +696,6 @@
     "reputation": "İtibar",
     "squad": "Kadro",
     "finances": "Finans",
-    "avgOvr": "Ort. OVR",
     "worldClass": "Dünya klası",
     "strong": "Güçlü",
     "average": "Orta",
@@ -924,6 +920,7 @@
       "CompleteForward": "Komple Forvet"
     },
     "playerRoleLabel": "Rol",
+    "slotPositionLabel": "Dizilişteki pozisyon",
     "teamRoles": "Takım Rolleri",
     "viceCaptain": "Kaptan yardımcısı",
     "setPiecesSection": "Duran Toplar",
@@ -1134,6 +1131,7 @@
     "youthSearch": "genç oyuncu araması",
     "youthSearches": "genç oyuncu araması",
     "hireStaff": "Personeli işe al",
+    "outOfReach": "Ulaşılamaz",
     "best": "En iyi",
     "staffActions": "{{name}} için personel işlemleri",
     "roles": {
@@ -1219,6 +1217,7 @@
     "projectedWeeklyNet": "Öngörülen Haftalık Net",
     "cashRunway": "Nakit Yeterliliği",
     "runwayWeeks": "Mevcut hızla {{count}} hafta",
+    "runwayYears": "Mevcut hızla {{years}} yıl {{months}} ay",
     "runwayStable": "Mevcut hızla istikrarlı",
     "boardSupport": "Yönetim Desteği",
     "boardSupportDescription": "Nakit akışını dengelemek için yönetim kurulundan acil kaynak isteyin. Bu, güveni zedeler ve genellikle transfer bütçesini kısar.",
@@ -1450,7 +1449,8 @@
     "loanOffer": "Kiralama Teklifi",
     "counterLoanOffer": "Karşı Kiralama Teklifi",
     "playerValue": "Değer: {{value}}",
-    "bidAmount": "Teklif Tutarı (€M)",
+    "bidAmount": "Teklif Tutarı (milyon €)",
+    "bidAmountExact": "Yani {{amount}}",
     "bidImpactTitle": "Öngörülen etki",
     "bidImpactTransferBudget": "Transfer bütçesi {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Transfer bütçesi {{before}} → {{after}} ({{date}} tarihinde, transfer dönemi açıldığında)",
@@ -1620,7 +1620,6 @@
     "otherClubs": "Diğer kulüpler",
     "yourTeam": "Takımın",
     "squad": "Kadro",
-    "avgOvr": "Ort. OVR",
     "manager": "Menajer",
     "rep": "İtb",
     "est": "Kur."
@@ -2044,6 +2043,9 @@
     "recentMatches": "Son Maçlar",
     "teamStyle": "Takım Stili"
   },
+  "simLab": {
+    "simulatingGames": "Maç simülasyonu: {{games}}"
+  },
   "settings": {
     "title": "Ayarlar",
     "display": "Görüntü",
@@ -2154,7 +2156,13 @@
     "yourReportsDesc": "Gönderdiğin raporların referans kodları. Bir rapor hakkında soru sormak ya da silinmesini istemek için kodunu belirt.",
     "noReports": "Henüz hiç rapor göndermedin.",
     "reportOutcomeUnknown": "Sonuç bilinmiyor: ulaşmış olabilir. Tekrar göndermek iki kez ulaştırabilir.",
-    "reportIncludedSave": "Kayıt dosyası ekli"
+    "reportIncludedSave": "Kayıt dosyası ekli",
+    "onlineFeatures": "Çevrimiçi özellikler",
+    "onlineFeaturesDesc": "Hata raporlarını Openfoot Manager hub'ına göndermek için oyunun internete bağlanmasına izin ver. Bu kapalıyken oyun hiçbir bağlantı kurmaz. Açtığın bağlantılar yine tarayıcında açılır.",
+    "autoUpdateCheck": "Güncellemeleri denetle",
+    "autoUpdateCheckDesc": "Her açılışta bir kez, ana menü açıldığında oyunun daha yeni bir sürümünü ara. Çevrimiçi özellikler gerekir.",
+    "autoUpdateInstall": "Güncellemeleri otomatik yükle",
+    "autoUpdateInstallDesc": "Bulunan güncellemeyi önce sormadan hemen yükle. Ardından oyun yeniden başlar. Çevrimiçi özellikler ve güncelleme denetimi gerekir. deb ya da rpm kurulumunda bunun yerine indirme sayfası gösterilir."
   },
   "preMatch": {
     "formationFit": "Diziliş Uyumu",
@@ -2237,6 +2245,7 @@
   },
   "match": {
     "live": "Canlı",
+    "backToLive": "Canlıya dön",
     "paused": "Duraklatıldı",
     "events": "Olaylar",
     "stats": "İstatistikler",
@@ -3032,6 +3041,9 @@
       "noTeamAssigned": "Atanmış takım yok",
       "playerNotOnTeam": "Oyuncu takımınıza ait değil",
       "roleNotValidForPosition": "Bu rol, oyuncunun pozisyonu için geçerli değil",
+      "slotOutOfRange": "Bu pozisyon bu diziliş içinde yok.",
+      "slotPositionOtherLine": "Bir pozisyon yalnızca aynı hattaki başka bir pozisyona değiştirilebilir (defans, orta saha veya hücum).",
+      "slotPositionUnknown": "Bu bir pozisyon değil.",
       "invalidPlayerRole": "Geçersiz oyuncu rolü",
       "playerNotFound": "Oyuncu bulunamadı",
       "invalidSquadRole": "Geçersiz kadro rolü",
@@ -3041,6 +3053,8 @@
       "kitChangesLockedInSeason": "Forma tasarımı yalnızca sezon öncesinde değiştirilebilir",
       "staffMemberNotFound": "Personel bulunamadı",
       "staffMemberAlreadyEmployed": "Personel zaten bir takımda çalışıyor",
+      "staffTierOutOfReachS": "S seviyesi bir personeli yalnızca itibarda ilk %10'luk dilimdeki kulüpler işe alabilir.",
+      "staffTierOutOfReachA": "A seviyesi bir personeli yalnızca itibarda ilk %40'lık dilimdeki kulüpler işe alabilir.",
       "playerNotInSquad": "Oyuncu kadronuzda değil",
       "playerNotInClub": "Oyuncu kulübünüze ait değil",
       "invalidDateOfBirth": "Geçersiz doğum tarihi",
@@ -3201,6 +3215,15 @@
         "loadFailed": "Kayıt dizini yüklenemedi.",
         "writeFailed": "Kayıt dizini güncellenemedi."
       },
+      "saveCopy": {
+        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
+        "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
+        "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
+        "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
+        "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
+        "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
+      },
       "finance": {
         "boardSupportUnavailable": "Acil yönetim desteği yalnızca nakit rezervleri baskı altındayken kullanılabilir.",
         "boardSupportAlreadyUsed": "Yönetim bu sezon zaten acil destek onayladı.",
@@ -3290,7 +3313,18 @@
       "anotherClubsSquad": "Bu kadro başka bir kulübe ait.",
       "startingXiPlayerNotEligible": "Bu diziliştaki bir oyuncu kulübünde ilk 11'de yer alamaz.",
       "startingXiDuplicatePlayer": "Bir oyuncu bu dizilişte iki kez yer alıyor.",
-      "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular."
+      "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular.",
+      "online": {
+        "off": "Çevrimiçi özellikler kapalı. Bunu kullanmak için Ayarlar'dan aç."
+      },
+      "update": {
+        "careerOpen": "Güncellemeler yalnızca ana menüden yüklenir. Önce kariyerinden çık.",
+        "notSelfUpdating": "Oyunun bu kopyası kendini güncelleyemez. Bunun yerine yeni sürümü indir.",
+        "checkFailed": "Güncellemeler denetlenemedi. Daha sonra yeniden dene.",
+        "noOffer": "Bu güncelleme artık sunulmuyor. Yeniden denetlemek için oyunu yeniden başlat.",
+        "installFailed": "Güncelleme indirilemedi ya da yüklenemedi. Daha sonra yeniden dene.",
+        "restartHeld": "Güncelleme yüklendi, ancak oyun yeniden başlamadan önce bir kariyer açıldı. Yeni sürüm, oyunu bir sonraki açışında başlayacak."
+      }
     },
     "sender": {
       "boardOfDirectors": "Yönetim Kurulu",
@@ -3917,6 +3951,10 @@
       "savedDataSetAside": {
         "subject": "Bazı kayıtlı veriler bir kenara ayrıldı",
         "body": "Bu kaydın bir kısmı yüklenirken okunamadı. Kaybolmak yerine bir kenara ayrıldı ve kariyeriniz devam ediyor. Eksik bir şey görürseniz, kaydın eklendiği bir hata raporu ({{settings}} → {{reportBug}}) incelememizi sağlar."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} gelecek sezon sonunda emekli olacak",
+        "body": "{{name}} ({{role}}) gelecek sezon sonunda emekli olacak. Önceden bir yedek aramakta fayda var."
       }
     },
     "news": {
@@ -3976,9 +4014,10 @@
       },
       "seasonPreview": {
         "headline0": "Sezon Önizlemesi: {{teamCount}} Takım Zafer İçin Mücadele Edecek",
-        "headline1": "Premier Lig Sezonu Başlamak Üzere",
+        "headline1": "{{competition}}: Sezon Başlamak Üzere",
         "headline2": "{{favourite}} Şampiyonluğa Ulaşabilecek mi? Sezon Önizlemesi",
-        "body": "Premier Lig, şampiyonluk için yarışacak {{teamCount}} takımla başlamak üzere.\n\nSezon öncesi tahminler {{favourite}} takımını erken favori gösteriyor, ancak {{darkHorse}} bu sezonun izlenmesi gereken sürpriz takımı olabilir.\n\nBazı kulüplerde yeni menajerlerin dümene geçmesiyle bu sezon, yakın geçmişin en rekabetçi sezonlarından biri olmayı vadediyor. Şampiyonluk yarışı kızıştıkça her puan önem taşıyacak.\n\nTakımlar: {{teamList}}"
+        "body": "{{competition}}, şampiyonluk için yarışacak {{teamCount}} takımla başlamak üzere.\n\nSezon öncesi tahminler {{favourite}} takımını erken favori gösteriyor, ancak {{darkHorse}} bu sezonun izlenmesi gereken sürpriz takımı olabilir.\n\nBazı kulüplerde yeni menajerlerin dümene geçmesiyle bu sezon, yakın geçmişin en rekabetçi sezonlarından biri olmayı vadediyor. Şampiyonluk yarışı kızıştıkça her puan önem taşıyacak.\n\nTakımlar: {{teamList}}",
+        "leagueFallback": "Lig"
       },
       "managerialChange": {
         "headline": "{{team}}, {{manager}} ile yolları ayırdı",
@@ -4743,12 +4782,55 @@
     "referenceCodeSaved": "Ona yeniden Ayarlar → Yardım → Raporların bölümünden ulaşabilirsin.",
     "notRecorded": "Bu kod rapor listene eklenemedi. Lütfen bir yere not et.",
     "copyCodeFor": "{{code}} kodunu kopyala",
-    "codeCopied": "Kopyalandı"
+    "codeCopied": "Kopyalandı",
+    "onlineOff": "Çevrimiçi özellikler kapalı, bu yüzden oyun bu raporu kendisi gönderemez. Raporu bir dosyaya kaydet veya GitHub'da aç ya da buradan göndermek için çevrimiçi özellikleri aç.",
+    "turnOnline": "Bu raporu göndermek için çevrimiçi özellikleri aç"
   },
   "crashPrompt": {
     "title": "Oyun beklenmedik şekilde kapandı",
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
     "notNow": "Şimdi değil"
+  },
+  "stableSaveCopy": {
+    "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",
+    "body": "Bu nightly sürümü kayıtlarını kararlı sürümünkilerden ayrı tutar, bu yüzden hiç kayıt olmadan başlar. Burada devam edebilmen için bu kariyerleri kararlı sürümden kopyalayabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, kararlı sürümde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
+    "copyableHeading": "Kopyalanacak kariyerler",
+    "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
+    "unreadableHeading": "Okunamadı, yerinde bırakıldı",
+    "copy": "Kariyerleri kopyala",
+    "decline": "Hayır, kopyalama",
+    "copying": "Kopyalanıyor…",
+    "doneTitle": "Kopyalama tamamlandı",
+    "copiedHeading": "Kopyalandı",
+    "alreadyHereHeading": "Zaten burada",
+    "failedHeading": "Kopyalanmadı",
+    "failedTitle": "Kariyerler kopyalanamadı",
+    "done": "Tamam",
+    "settingLabel": "Kararlı sürümden kariyer kopyala",
+    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingAction": "İncele",
+    "settingsTitle": "Kararlı sürümden kariyer kopyala",
+    "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
+    "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
+  },
+  "clubRating": {
+    "label": "Kulüp OVR"
+  },
+  "updatePrompt": {
+    "title": "Güncelleme mevcut",
+    "available": "{{version}} sürümü mevcut. Yüklü sürümün: {{current}}.",
+    "notesHeading": "Yenilikler",
+    "noNotes": "Bu güncellemenin sürüm notu yok.",
+    "install": "Yükle ve yeniden başlat",
+    "later": "Sonra",
+    "installingTitle": "Güncelleme yükleniyor",
+    "installing": "Güncelleme indiriliyor ve yükleniyor. Bitince oyun yeniden başlayacak.",
+    "failedTitle": "Güncelleme başarısız",
+    "packageInstall": "Bu kopya bir deb ya da rpm paketinden kuruldu, bu yüzden kendini güncelleyemez. Yeni sürümü indirme sayfasından indir.",
+    "openDownloadPage": "İndirme sayfasını aç",
+    "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}",
+    "installedTitle": "Güncelleme yüklendi"
   }
 }

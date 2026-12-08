@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
+import { runwayLabel } from "../../lib/finance";
 import { Button, Dialog } from "../ui";
 import { formatPlayerWage } from "./PlayerProfile.helpers";
 import type { NegotiationFeedbackData, RenewalProjection } from "./PlayerProfile.renewal";
@@ -152,18 +153,8 @@ export default function PlayerProfileRenewalModal({
             </p>
             <p className="text-caption text-fg-muted">
               {t("playerProfile.renewalProjectionRunway", {
-                before:
-                  renewalProjection.current_cash_runway_weeks === null
-                    ? t("finances.runwayStable")
-                    : t("finances.runwayWeeks", {
-                        count: renewalProjection.current_cash_runway_weeks,
-                      }),
-                after:
-                  renewalProjection.projected_cash_runway_weeks === null
-                    ? t("finances.runwayStable")
-                    : t("finances.runwayWeeks", {
-                        count: renewalProjection.projected_cash_runway_weeks,
-                      }),
+                before: runwayLabel(t, renewalProjection.current_cash_runway_weeks),
+                after: runwayLabel(t, renewalProjection.projected_cash_runway_weeks),
               })}
             </p>
           </div>

@@ -1,5 +1,6 @@
 use crate::json_column::{self, Cell};
 use chrono::Utc;
+use domain::board::BoardState;
 use domain::player::Player;
 use domain::stats::StatsState;
 use domain::world_history::WorldHistoryArchive;
@@ -19,6 +20,7 @@ use crate::repositories::{
     news_repo, objective_repo, player_repo, retired_manager_repo, retired_player_repo,
     scouting_repo, staff_repo, stats_repo, team_repo,
 };
+use crate::stored_enum::{StoredEnum, stored_enum};
 
 pub struct GamePersistenceWriter;
 
@@ -91,6 +93,8 @@ fn write_game_to_connection(
         serde_json::to_string(&game.world_history).map_err(|_| game_persistence_write_error())?;
     let emitted_events_json =
         serde_json::to_string(&game.emitted_events).map_err(|_| game_persistence_write_error())?;
+    let board_json =
+        serde_json::to_string(&game.board).map_err(|_| game_persistence_write_error())?;
     let extra_translations_json = serde_json::to_string(&game.extra_translations)
         .map_err(|_| game_persistence_write_error())?;
     let package_lockfile_json = serde_json::to_string(&game.package_lockfile)
@@ -127,6 +131,7 @@ fn write_game_to_connection(
             gate_settled_from: game.gate_settled_from.clone(),
             last_season_rollover_on: game.last_season_rollover_on.clone(),
             days_since_last_job_offer: game.days_since_last_job_offer,
+            board_json,
             available_staff_market_last_activity_date: game
                 .available_staff_market_last_activity_date
                 .clone(),
@@ -139,7 +144,7 @@ fn write_game_to_connection(
                 .unwrap_or_default(),
             source_world_kind: game
                 .primary_competition()
-                .map(|competition| format!("{:?}", competition.kind))
+                .map(|competition| competition.kind.stored().to_string())
                 .unwrap_or_default(),
             active_region_ids_json: serde_json::to_string(&game.active_region_ids)
                 .map_err(|_| game_persistence_write_error())?,
@@ -194,7 +199,7 @@ fn write_game_to_connection(
             id: objective.id.clone(),
             description: objective.description.clone(),
             target: objective.target,
-            objective_type: format!("{:?}", objective.objective_type),
+            objective_type: objective.objective_type.stored().to_string(),
             met: objective.met,
         })
         .collect();
@@ -235,12 +240,12 @@ fn write_game_to_connection(
         .map(|assignment| scouting_repo::YouthScoutingAssignmentRow {
             id: assignment.id.clone(),
             scout_id: assignment.scout_id.clone(),
-            region: format!("{:?}", assignment.region),
-            objective: format!("{:?}", assignment.objective),
+            region: assignment.region.stored().to_string(),
+            objective: assignment.objective.stored().to_string(),
             target_position: assignment
                 .target_position
                 .as_ref()
-                .map(|position| format!("{:?}", position)),
+                .map(|position| position.stored().to_string()),
             days_remaining: assignment.days_remaining,
         })
         .collect();
@@ -388,6 +393,11 @@ impl GamePersistenceReader {
             })
             .collect::<Result<_, String>>()?;
 
+        // Unlike the columns above, an unreadable board fails the load. Later rules sack managers
+        // from this state; reading it as the default would drop every stint, and the next load
+        // would adopt the club's current manager as a fresh arrival with a clean slate.
+        let board: BoardState =
+            serde_json::from_str(&meta.board_json).map_err(|_| game_persistence_load_error())?;
         let mut game = Game {
             seed: meta.seed as u64,
             legacy_world_cup_draw: meta.legacy_world_cup_draw,
@@ -470,6 +480,7 @@ impl GamePersistenceReader {
             )?),
             cash_journal_dirty_ids: Vec::new(),
             squad_floor_top_ups: Vec::new(),
+            board,
         };
         game.promote_legacy_league();
         for competition in &mut game.competitions {
@@ -517,7 +528,7 @@ mod tests {
                     ("FinancialStability", O::FinancialStability),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_objective_type(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -537,7 +548,7 @@ mod tests {
                     ("International", R::International),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_youth_region(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -558,7 +569,7 @@ mod tests {
                     ("ReadySoon", O::ReadySoon),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_youth_objective(stored)
                     .unwrap_or_else(|error| panic!("{stored:?} does not load back: {error}"))
@@ -594,6 +605,7 @@ mod tests {
             gate_settled_from: None,
             last_season_rollover_on: None,
             days_since_last_job_offer: None,
+            board_json: "{}".to_string(),
         }
     }
 
@@ -671,6 +683,27 @@ mod tests {
         let loaded = GamePersistenceReader::read_game(&db).unwrap();
 
         assert_eq!(loaded.seed, 0xDEAD_BEEF_DEAD_BEEF);
+    }
+
+    /// Given a saved game whose board_json cell holds text that is not a board state
+    /// When it is read
+    /// Then the read fails with the load-failed key, rather than reading the default board and
+    ///      letting the next save overwrite the stints
+    #[test]
+    fn an_unreadable_board_state_fails_the_read() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let game = sample_game_with_clock(2026, 1);
+        GamePersistenceWriter::write_game(&db, &game, "save-1", "Career").unwrap();
+        db.conn()
+            .execute("UPDATE game_meta SET board_json = '{\"stints\": [oops'", [])
+            .unwrap();
+
+        let error = GamePersistenceReader::read_game(&db).err();
+
+        assert_eq!(
+            error.as_deref(),
+            Some("be.error.gamePersistence.loadFailed")
+        );
     }
 
     /// Given a game that draws its World Cups the old way, and one that does not,
@@ -1015,29 +1048,33 @@ mod tests {
     }
 }
 
+stored_enum!(ObjectiveType {
+    LeaguePosition => "LeaguePosition",
+    Wins => "Wins",
+    GoalsScored => "GoalsScored",
+    FinancialStability => "FinancialStability",
+});
+
+stored_enum!(YouthScoutingRegion {
+    Domestic => "Domestic",
+    International => "International",
+});
+
+stored_enum!(YouthScoutingObjective {
+    Balanced => "Balanced",
+    HighPotential => "HighPotential",
+    ReadySoon => "ReadySoon",
+});
+
+// These three have no sensible default, so a name no variant has is a load error.
 fn parse_objective_type(value: &str) -> Result<ObjectiveType, String> {
-    match value {
-        "LeaguePosition" => Ok(ObjectiveType::LeaguePosition),
-        "Wins" => Ok(ObjectiveType::Wins),
-        "GoalsScored" => Ok(ObjectiveType::GoalsScored),
-        "FinancialStability" => Ok(ObjectiveType::FinancialStability),
-        _ => Err(game_persistence_load_error()),
-    }
+    ObjectiveType::from_stored(value).ok_or_else(game_persistence_load_error)
 }
 
 fn parse_youth_region(value: &str) -> Result<YouthScoutingRegion, String> {
-    match value {
-        "Domestic" => Ok(YouthScoutingRegion::Domestic),
-        "International" => Ok(YouthScoutingRegion::International),
-        _ => Err(game_persistence_load_error()),
-    }
+    YouthScoutingRegion::from_stored(value).ok_or_else(game_persistence_load_error)
 }
 
 fn parse_youth_objective(value: &str) -> Result<YouthScoutingObjective, String> {
-    match value {
-        "Balanced" => Ok(YouthScoutingObjective::Balanced),
-        "HighPotential" => Ok(YouthScoutingObjective::HighPotential),
-        "ReadySoon" => Ok(YouthScoutingObjective::ReadySoon),
-        _ => Err(game_persistence_load_error()),
-    }
+    YouthScoutingObjective::from_stored(value).ok_or_else(game_persistence_load_error)
 }

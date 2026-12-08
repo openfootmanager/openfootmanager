@@ -41,6 +41,100 @@ pub fn team_slots(team: &domain::team::Team) -> Vec<Position> {
     slots_with_overrides(formation_slots(&team.formation), &team.slot_positions)
 }
 
+/// The positions of `slot`'s line, in the game's own order: what a manager may move that slot to (a
+/// slot never leaves its line). The one definition of the line rule for a screen to be offered.
+pub(crate) fn positions_of_line(slot: &Position) -> Vec<Position> {
+    Position::ALL
+        .iter()
+        .filter(|position| {
+            position.to_group_position() == slot.to_group_position()
+                && !is_legacy_outfield_bucket(position)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The three outfield buckets an unmigrated player may still hold as his position (defender,
+/// midfielder, forward). Not `Position::is_legacy_bucket`, which includes the goalkeeper on purpose
+/// (a player's position defaults to it): a slot can be the goalkeeper's, never a bucket.
+fn is_legacy_outfield_bucket(position: &Position) -> bool {
+    matches!(
+        position,
+        Position::Defender | Position::Midfielder | Position::Forward
+    )
+}
+
+/// The error for a slot index the team's formation has no slot for.
+pub const SLOT_OUT_OF_RANGE_ERROR: &str = "be.error.slotOutOfRange";
+/// The error for a position in another line than the slot's own.
+pub const SLOT_POSITION_OTHER_LINE_ERROR: &str = "be.error.slotPositionOtherLine";
+/// The error for a word that names no position a slot can take (not a position, or one of the
+/// legacy buckets: defender, midfielder, forward).
+pub const SLOT_POSITION_UNKNOWN_ERROR: &str = "be.error.slotPositionUnknown";
+
+/// Drops from every club's stored moves the ones no slot can play (a legacy bucket where a granular
+/// position belongs), at load. Returns whether anything changed.
+pub fn drop_unplayable_slot_moves(teams: &mut [domain::team::Team]) -> bool {
+    let mut changed = false;
+    for team in teams {
+        let playable = normalized_slot_positions(&team.formation, &team.slot_positions);
+        if playable != team.slot_positions {
+            team.slot_positions = playable;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Moves slot `slot_index` of `team`'s formation to `position`, within its line: the one rule for a
+/// manager moving a slot (a centre midfielder asked to play as a defensive midfielder), whoever asks.
+///
+/// The slot must exist in the formation and `position` must be one of its own line, else nothing is
+/// stored and the error is a translation key. The list stored is the whole one, one position per slot;
+/// it is empty again when no slot differs from the formation's own. The roles a moved slot no longer
+/// admits are the caller's to reconcile.
+pub fn set_slot_position(
+    team: &mut domain::team::Team,
+    slot_index: usize,
+    position: Position,
+) -> Result<(), String> {
+    let own = formation_slots(&team.formation);
+    let Some(own_slot) = own.get(slot_index) else {
+        return Err(SLOT_OUT_OF_RANGE_ERROR.to_string());
+    };
+    if is_legacy_outfield_bucket(&position) {
+        return Err(SLOT_POSITION_UNKNOWN_ERROR.to_string());
+    }
+    if own_slot.to_group_position() != position.to_group_position() {
+        return Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string());
+    }
+    let mut slots = team_slots(team);
+    slots[slot_index] = position;
+    team.slot_positions = moved_slots_of(&team.formation, slots);
+    Ok(())
+}
+
+/// The slots of `formation` with the moves in `moves` (a saved tactic's list): the formation's own
+/// where the list is not one per slot, and a stray slot keeps its own, as for a team's.
+pub(crate) fn slots_with_moves(formation: &str, moves: &[Position]) -> Vec<Position> {
+    slots_with_overrides(formation_slots(formation), moves)
+}
+
+/// What a team stores for `formation` played with `moves`: the slots it fields when any is moved,
+/// else an empty list (no slot is moved). A list that is not one per slot, or whose every entry is
+/// the formation's own, is none.
+pub(crate) fn normalized_slot_positions(formation: &str, moves: &[Position]) -> Vec<Position> {
+    moved_slots_of(formation, slots_with_moves(formation, moves))
+}
+
+fn moved_slots_of(formation: &str, slots: Vec<Position>) -> Vec<Position> {
+    if slots == formation_slots(formation) {
+        Vec::new()
+    } else {
+        slots
+    }
+}
+
 /// The slots of `formation` as `team` fields them when it plays that formation, else as the
 /// formation lists them (a club with no overrides, or one playing another shape than its own).
 pub fn team_slots_for(team: Option<&domain::team::Team>, formation: &str) -> Vec<Position> {
@@ -58,7 +152,11 @@ fn slots_with_overrides(slots: Vec<Position>, overrides: &[Position]) -> Vec<Pos
         .into_iter()
         .zip(overrides)
         .map(|(own, moved)| {
-            if own.to_group_position() == moved.to_group_position() {
+            // A move stays within the slot's line and is a granular position: a stored legacy
+            // bucket is not played.
+            if own.to_group_position() == moved.to_group_position()
+                && !is_legacy_outfield_bucket(moved)
+            {
                 moved.clone()
             } else {
                 own
@@ -1574,6 +1672,161 @@ mod tests {
         assert_eq!(slots[7], Position::DefensiveMidfielder);
         team.slot_positions = vec![Position::Goalkeeper; 3];
         assert_eq!(team_slots(&team), formation_slots("4-4-2"));
+    }
+
+    /// Given a 4-4-2 team
+    /// When a central-midfield slot (6) is moved to defensive midfield, and another slot (1) to a
+    ///      left wing-back
+    /// Then both show in its slots, the others are the formation's own, and the stored list is one
+    ///      per slot.
+    #[test]
+    fn a_slot_is_moved_within_its_line_and_a_second_move_keeps_the_first() {
+        let mut team = slots_team();
+
+        set_slot_position(&mut team, 6, Position::DefensiveMidfielder).unwrap();
+        set_slot_position(&mut team, 1, Position::LeftWingBack).unwrap();
+
+        let mut expected = formation_slots("4-4-2");
+        expected[6] = Position::DefensiveMidfielder;
+        expected[1] = Position::LeftWingBack;
+        assert_eq!(team_slots(&team), expected);
+        assert_eq!(team.slot_positions, expected);
+    }
+
+    /// Given a team that moved a slot
+    /// When it moves it back to the formation's own position
+    /// Then the stored list is empty again (no slot is moved), not a list equal to the formation's.
+    #[test]
+    fn moving_the_only_moved_slot_back_clears_the_list() {
+        let mut team = slots_team();
+        set_slot_position(&mut team, 6, Position::DefensiveMidfielder).unwrap();
+
+        set_slot_position(&mut team, 6, Position::CentralMidfielder).unwrap();
+
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a 4-4-2 team
+    /// When a slot is asked to take a position of another line, and a slot the formation has not
+    /// Then both are refused with their own error, and nothing is stored.
+    #[test]
+    fn a_slot_cannot_leave_its_line_or_the_formation() {
+        let mut team = slots_team();
+
+        let other_line = set_slot_position(&mut team, 6, Position::Striker);
+        let beyond = set_slot_position(&mut team, 11, Position::CentralMidfielder);
+
+        assert_eq!(other_line, Err(SLOT_POSITION_OTHER_LINE_ERROR.to_string()));
+        assert_eq!(beyond, Err(SLOT_OUT_OF_RANGE_ERROR.to_string()));
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a slot of each line
+    /// When the positions it may become are asked for
+    /// Then each line lists its granular positions in the game's order, and not the legacy bucket
+    ///      (defender, midfielder, forward); the goalkeeper's line is the goalkeeper alone.
+    #[test]
+    fn a_line_offers_its_granular_positions_and_not_the_legacy_bucket() {
+        assert_eq!(
+            positions_of_line(&Position::LeftBack),
+            vec![
+                Position::RightBack,
+                Position::CenterBack,
+                Position::LeftBack,
+                Position::RightWingBack,
+                Position::LeftWingBack,
+            ]
+        );
+        assert_eq!(
+            positions_of_line(&Position::CentralMidfielder),
+            vec![
+                Position::DefensiveMidfielder,
+                Position::CentralMidfielder,
+                Position::AttackingMidfielder,
+                Position::RightMidfielder,
+                Position::LeftMidfielder,
+            ]
+        );
+        assert_eq!(
+            positions_of_line(&Position::Striker),
+            vec![
+                Position::RightWinger,
+                Position::LeftWinger,
+                Position::Striker,
+            ]
+        );
+        assert_eq!(
+            positions_of_line(&Position::Goalkeeper),
+            vec![Position::Goalkeeper]
+        );
+    }
+
+    /// Given a 4-4-2 team
+    /// When a defender slot, a midfield slot and an attack slot are each asked to take their line's
+    ///      legacy bucket
+    /// Then each is refused as not a position a slot can take, and nothing is stored.
+    #[test]
+    fn a_slot_cannot_take_a_legacy_bucket() {
+        let mut team = slots_team();
+
+        let refused = [
+            set_slot_position(&mut team, 1, Position::Defender),
+            set_slot_position(&mut team, 6, Position::Midfielder),
+            set_slot_position(&mut team, 9, Position::Forward),
+        ];
+
+        for refusal in refused {
+            assert_eq!(refusal, Err(SLOT_POSITION_UNKNOWN_ERROR.to_string()));
+        }
+        assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a stored list (a save from the days a bucket could be written) that moves slot 6 to the
+    ///       midfield bucket and slot 7 to defensive midfield
+    /// When the team's slots are read and the list is normalized
+    /// Then slot 6 plays the formation's own position, slot 7 keeps its real move; a list whose only
+    ///      move is a bucket is no move at all.
+    #[test]
+    fn a_stored_bucket_plays_the_formations_own_slot() {
+        let mut team = slots_team();
+        let mut stored = formation_slots("4-4-2");
+        stored[6] = Position::Midfielder;
+        stored[7] = Position::DefensiveMidfielder;
+        team.slot_positions = stored;
+        let mut only_a_bucket = formation_slots("4-4-2");
+        only_a_bucket[6] = Position::Midfielder;
+
+        let slots = team_slots(&team);
+
+        assert_eq!(slots[6], Position::CentralMidfielder);
+        assert_eq!(slots[7], Position::DefensiveMidfielder);
+        assert!(normalized_slot_positions("4-4-2", &only_a_bucket).is_empty());
+    }
+
+    /// Given two clubs, one holding a stored bucket next to a real move and one holding no move
+    /// When a save is loaded (`drop_unplayable_slot_moves`)
+    /// Then the first club's list holds only the real move (the bucket is the formation's own
+    ///      position again) and the load says it changed something; the second changes nothing, and
+    ///      a second pass changes nothing.
+    #[test]
+    fn loading_drops_the_moves_no_slot_can_play() {
+        let mut dirty = slots_team();
+        let mut stored = formation_slots("4-4-2");
+        stored[6] = Position::Midfielder;
+        stored[7] = Position::DefensiveMidfielder;
+        dirty.slot_positions = stored;
+        let mut clean = slots_team();
+        clean.id = "t2".to_string();
+        let mut teams = vec![dirty, clean];
+
+        let changed = drop_unplayable_slot_moves(&mut teams);
+
+        let mut expected = formation_slots("4-4-2");
+        expected[7] = Position::DefensiveMidfielder;
+        assert!(changed);
+        assert_eq!(teams[0].slot_positions, expected);
+        assert!(teams[1].slot_positions.is_empty());
+        assert!(!drop_unplayable_slot_moves(&mut teams));
     }
 
     /// Given a team that has moved a slot, asked for in its own formation and in another one

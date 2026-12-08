@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use std::borrow::Borrow;
 use std::collections::HashMap;
 
@@ -41,12 +42,13 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let media_json =
         serde_json::to_string(&p.media).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let position_str = format!("{:?}", p.position);
-    let natural_position_str = format!("{:?}", p.natural_position);
+    let position_str = p.position.stored().to_string();
+    let natural_position_str = p.natural_position.stored().to_string();
     let alt_positions_json = serde_json::to_string(&p.alternate_positions)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let footedness_str = format!("{:?}", p.footedness);
-    let training_focus_str: Option<String> = p.training_focus.as_ref().map(|f| format!("{:?}", f));
+    let footedness_str = p.footedness.stored().to_string();
+    let training_focus_str: Option<String> =
+        p.training_focus.as_ref().map(|f| f.stored().to_string());
 
     conn.execute(
         "INSERT INTO players
@@ -130,7 +132,7 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             footedness_str,
             p.weak_foot,
             p.fitness,
-            format!("{:?}", p.squad_role),
+            p.squad_role.stored().to_string(),
             p.ovr as i64,
             p.potential as i64,
             media_json,
@@ -214,55 +216,56 @@ fn vacate_changed_shirts<P: Borrow<Player>>(
     Ok(())
 }
 
-/// Also reads youth scouting's target position in `game_persistence`, which is written the same
-/// way; one parser, so the two cannot drift apart.
+stored_enum!(Position {
+    Goalkeeper => "Goalkeeper",
+    Defender => "Defender",
+    Midfielder => "Midfielder",
+    Forward => "Forward",
+    RightBack => "RightBack",
+    CenterBack => "CenterBack",
+    LeftBack => "LeftBack",
+    RightWingBack => "RightWingBack",
+    LeftWingBack => "LeftWingBack",
+    DefensiveMidfielder => "DefensiveMidfielder",
+    CentralMidfielder => "CentralMidfielder",
+    AttackingMidfielder => "AttackingMidfielder",
+    RightMidfielder => "RightMidfielder",
+    LeftMidfielder => "LeftMidfielder",
+    RightWinger => "RightWinger",
+    LeftWinger => "LeftWinger",
+    Striker => "Striker",
+});
+
+stored_enum!(Footedness {
+    Left => "Left",
+    Right => "Right",
+    Both => "Both",
+});
+
+stored_enum!(SquadRole {
+    Senior => "Senior",
+    Youth => "Youth",
+});
+
+/// A name no variant has loads as a midfielder. Also reads youth scouting's target position in
+/// `game_persistence`, which is written the same way; one parser, so the two cannot drift apart.
 pub(crate) fn parse_position(s: &str) -> Position {
-    match s {
-        "Goalkeeper" => Position::Goalkeeper,
-        "Defender" => Position::Defender,
-        "Forward" => Position::Forward,
-        "RightBack" => Position::RightBack,
-        "CenterBack" => Position::CenterBack,
-        "LeftBack" => Position::LeftBack,
-        "RightWingBack" => Position::RightWingBack,
-        "LeftWingBack" => Position::LeftWingBack,
-        "DefensiveMidfielder" => Position::DefensiveMidfielder,
-        "CentralMidfielder" => Position::CentralMidfielder,
-        "AttackingMidfielder" => Position::AttackingMidfielder,
-        "RightMidfielder" => Position::RightMidfielder,
-        "LeftMidfielder" => Position::LeftMidfielder,
-        "RightWinger" => Position::RightWinger,
-        "LeftWinger" => Position::LeftWinger,
-        "Striker" => Position::Striker,
-        _ => Position::Midfielder,
-    }
+    Position::from_stored(s).unwrap_or(Position::Midfielder)
 }
 
+/// A name no variant has loads as right-footed.
 fn parse_footedness(s: &str) -> Footedness {
-    match s {
-        "Left" => Footedness::Left,
-        "Both" => Footedness::Both,
-        _ => Footedness::Right,
-    }
+    Footedness::from_stored(s).unwrap_or(Footedness::Right)
 }
 
+/// A name no variant has loads as a senior.
 fn parse_squad_role(s: &str) -> SquadRole {
-    match s {
-        "Youth" => SquadRole::Youth,
-        _ => SquadRole::Senior,
-    }
+    SquadRole::from_stored(s).unwrap_or(SquadRole::Senior)
 }
 
+/// A name no variant has loads as no training focus. The stored names are `team_repo`'s.
 fn parse_training_focus(s: &str) -> Option<TrainingFocus> {
-    match s {
-        "Physical" => Some(TrainingFocus::Physical),
-        "Technical" => Some(TrainingFocus::Technical),
-        "Tactical" => Some(TrainingFocus::Tactical),
-        "Defending" => Some(TrainingFocus::Defending),
-        "Attacking" => Some(TrainingFocus::Attacking),
-        "Recovery" => Some(TrainingFocus::Recovery),
-        _ => None,
-    }
+    TrainingFocus::from_stored(s)
 }
 
 /// Load all players.
@@ -474,6 +477,17 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_player_enum_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_position("NoSuchPosition"), Position::Midfielder);
+        assert_eq!(parse_footedness("NoSuchFoot"), Footedness::Right);
+        assert_eq!(parse_squad_role("NoSuchRole"), SquadRole::Senior);
+        assert_eq!(parse_training_focus("NoSuchFocus"), None);
+    }
     use crate::game_database::GameDatabase;
     use domain::player::{
         ActiveLoan, Injury, LoanOffer, LoanOfferStatus, PlayerIssue, PlayerIssueCategory,
@@ -580,7 +594,7 @@ mod tests {
                     ("Striker", P::Striker),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_position,
         );
     }
@@ -594,7 +608,7 @@ mod tests {
             &crate::stored_text::stored_text_cases!(
                 F::Left; [("Left", F::Left), ("Right", F::Right), ("Both", F::Both)]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_footedness,
         );
     }
@@ -608,7 +622,7 @@ mod tests {
             &crate::stored_text::stored_text_cases!(
                 R::Senior; [("Senior", R::Senior), ("Youth", R::Youth)]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_squad_role,
         );
     }
@@ -629,7 +643,7 @@ mod tests {
                     ("Recovery", F::Recovery),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             |stored: &str| {
                 parse_training_focus(stored)
                     .unwrap_or_else(|| panic!("{stored:?} does not load back"))
@@ -1248,6 +1262,45 @@ mod tests {
         assert_eq!(stored.season_stints.closed[0].team_id, "team-a");
     }
 
+    /// Given a player who left a club after 900 minutes with 8 matches rated at an average of 6.5
+    /// When he is saved to SQLite and read back by a fresh load of the table
+    /// Then the closed stint and the totals he arrived with keep their minutes and ratings: the
+    ///      rollover builds each club's snapshot from them
+    #[test]
+    fn a_stint_keeps_its_minutes_and_ratings_through_sqlite() {
+        let db = test_db();
+        let mut player = sample_player("p-stint-minutes", Some("team-b"));
+        player.stats.appearances = 10;
+        player.stats.minutes_played = 900;
+        player.stats.rated_appearances = 8;
+        player.stats.avg_rating = 6.5;
+        player
+            .record_movement(PlayerMovementEntry {
+                from_team_id: Some("team-a".to_string()),
+                from_team_name: Some("Alpha FC".to_string()),
+                to_team_id: Some("team-b".to_string()),
+                to_team_name: Some("Beta FC".to_string()),
+                ..PlayerMovementEntry::new("2026-01-12", PlayerMovementKind::PermanentTransfer)
+            })
+            .unwrap();
+
+        upsert_player(db.conn(), &player).unwrap();
+        let loaded = load_all_players(db.conn()).unwrap();
+        let stored = loaded.iter().find(|stored| stored.id == player.id).unwrap();
+
+        let closed = &stored.season_stints.closed[0].tally;
+        assert_eq!(
+            (
+                closed.minutes,
+                closed.rated_appearances,
+                closed.rating_milli
+            ),
+            (Some(900), 8, 52_000)
+        );
+        assert_eq!(stored.season_stints.stats_at_arrival.minutes, Some(900));
+        assert_eq!(stored.season_stints, player.season_stints);
+    }
+
     /// Given a player already saved, who then moves and is saved again under the same id
     /// When he is read back, and then saved once more with his stints cleared (a new season)
     /// Then the update path writes the stints each time: first the closed stint, then none.
@@ -1348,6 +1401,10 @@ mod tests {
             from: Some("2025-09-01".to_string()),
             until: Some("2026-01-05".to_string()),
             season_began_on: Some("2025-07-01".to_string()),
+            ovr: Some(71),
+            potential: Some(84),
+            minutes: Some(1620),
+            average_rating: Some(7.25),
         });
 
         upsert_player(db.conn(), &player).unwrap();
@@ -1355,6 +1412,16 @@ mod tests {
         let stored = loaded.iter().find(|stored| stored.id == player.id).unwrap();
 
         assert_eq!(stored.career, player.career);
+        // The snapshot of a season, each figure not its default, comes back as saved.
+        assert_eq!(
+            (
+                stored.career[0].ovr,
+                stored.career[0].potential,
+                stored.career[0].minutes,
+                stored.career[0].average_rating
+            ),
+            (Some(71), Some(84), Some(1620), Some(7.25))
+        );
         assert_eq!(stored.career[0].from.as_deref(), Some("2025-09-01"));
         assert_eq!(stored.career[0].until.as_deref(), Some("2026-01-05"));
         assert_eq!(

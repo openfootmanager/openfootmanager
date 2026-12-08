@@ -1,8 +1,9 @@
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { getDeployedPosition } from "../squad/SquadTab.helpers";
 import { getRoleOptions } from "../../lib/playerRoles";
 import { naturalPositionOf } from "../../lib/positions";
 import { setPlayerRole as setPlayerRoleService } from "../../services/squadService";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import type { PlayerRole } from "../../store/types";
 import { useFreeAgentContractFlow } from "../transfers/useFreeAgentContractFlow";
 import { useTransferBidFlow } from "../transfers/useTransferBidFlow";
@@ -12,7 +13,7 @@ import { useInitialModalIntent } from "./useInitialModalIntent";
 import { useScoutPlayerFlow } from "./useScoutPlayerFlow";
 
 interface UsePlayerProfileActionsArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   isManagerOwnedProfile: boolean;
   hasAssistantManager: boolean;
@@ -62,12 +63,16 @@ export function usePlayerProfileActions({
   });
 
   const playerTeam = gameState.teams.find((team) => team.id === player.team_id);
+  // The club's slots as the backend has them (a manager may have moved one within its line): the
+  // slot he fills decides the roles offered. The same lineup every screen shares.
+  const backendLineup = useClubLineup(gameState).lineup;
   const currentTacticalRole: PlayerRole = playerTeam?.player_roles?.[player.id] ?? "Standard";
   // Offer roles for the deployed slot when the player is in the starting XI —
   // the backend validates set_player_role against it, so natural-position
   // roles would be rejected for an out-of-position starter (issue #272).
   const roleValidationPosition =
-    (playerTeam && getDeployedPosition(playerTeam, player.id)) || naturalPositionOf(player);
+    (playerTeam && getDeployedPosition(playerTeam, player.id, backendLineup)) ||
+    naturalPositionOf(player);
   const tacticalRole = {
     value: currentTacticalRole,
     options: getRoleOptions(roleValidationPosition, currentTacticalRole),

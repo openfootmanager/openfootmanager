@@ -688,6 +688,518 @@ mod tests {
         game
     }
 
+    /// The user's 4-4-2 for the waiting-match tests: team1's squad made natural players of the
+    /// formation's own positions, saved in slot order (slot 6 is "t1_mid1", a centre midfielder),
+    /// its match waiting at kick-off in the state, as the screen holds it.
+    fn waiting_match_of_a_natural_442() -> StateManager {
+        let mut game = make_game_with_round();
+        let naturals = [
+            ("t1_gk", Position::Goalkeeper),
+            ("t1_def0", Position::LeftBack),
+            ("t1_def1", Position::CenterBack),
+            ("t1_def2", Position::CenterBack),
+            ("t1_def3", Position::RightBack),
+            ("t1_mid0", Position::LeftMidfielder),
+            ("t1_mid1", Position::CentralMidfielder),
+            ("t1_mid2", Position::CentralMidfielder),
+            ("t1_mid3", Position::RightMidfielder),
+            ("t1_fwd0", Position::Striker),
+            ("t1_fwd1", Position::Striker),
+        ];
+        let mut bench_cm = make_player(
+            "t1_bench_cm",
+            "t1 Bench CM",
+            "team1",
+            Position::CentralMidfielder,
+        );
+        bench_cm.natural_position = Position::CentralMidfielder;
+        game.players.push(bench_cm);
+        for (id, natural) in &naturals {
+            let player = game.players.iter_mut().find(|p| p.id == *id).unwrap();
+            player.position = natural.to_group_position();
+            player.natural_position = natural.clone();
+        }
+        let team = game.teams.iter_mut().find(|t| t.id == "team1").unwrap();
+        team.formation = "4-4-2".to_string();
+        team.starting_xi_ids = naturals.iter().map(|(id, _)| id.to_string()).collect();
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, false).unwrap();
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        state
+    }
+
+    /// The midfield familiarity the waiting match carries for `player_id`.
+    fn waiting_midfield_familiarity(state: &StateManager, player_id: &str) -> f64 {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .map(|player| player.line_familiarity[2])
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    /// The role the waiting match plays `player_id` at.
+    fn waiting_role(state: &StateManager, player_id: &str) -> engine::PlayerRole {
+        state
+            .with_live_match(|session| {
+                session
+                    .snapshot()
+                    .home_team
+                    .players
+                    .iter()
+                    .find(|player| player.id == player_id)
+                    .map(|player| player.role)
+            })
+            .flatten()
+            .expect("the player starts in the waiting match")
+    }
+
+    /// A centre midfielder playing defensive midfield "can play" it.
+    const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+
+    /// Given the user's match waiting at kick-off
+    /// When the manager moves the slot of a centre midfielder to defensive midfield through the
+    ///      command, and then gives him an anchor man's role
+    /// Then the saved team has the moved slot, the waiting match carries his "can play" familiarity
+    ///      there, and it takes the anchor man role only the moved slot admits.
+    #[test]
+    fn moving_a_slot_reaches_the_waiting_match_through_the_command() {
+        let state = waiting_match_of_a_natural_442();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .expect("the slot moves");
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("the moved slot admits the role");
+
+        let saved = state
+            .get_game(|game| ofm_core::player_rating::team_slots(&game.teams[0])[6].clone())
+            .unwrap();
+        assert_eq!(saved, Position::DefensiveMidfielder);
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, slot 6 moved to defensive midfield, a natural
+    ///       centre midfielder from the bench swapped into it in the match, and an anchor man role
+    ///       given to him (valid at the slot he plays in the match)
+    /// When the manager moves an unrelated slot (left back to left wing-back)
+    /// Then his role stays, saved and in the match: the move only judges the roles of the slot it
+    ///      moves, not the whole saved team (where he is still a substitute).
+    #[test]
+    fn moving_an_unrelated_slot_keeps_a_role_given_for_the_waiting_matchs_deployment() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::PreMatchSwap {
+                    side: engine::Side::Home,
+                    player_off_id: "t1_mid1".to_string(),
+                    player_on_id: "t1_bench_cm".to_string(),
+                })
+            })
+            .unwrap()
+            .expect("the swap is valid");
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_bench_cm".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("the waiting match's slot admits the role");
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            1,
+            "LeftWingBack",
+        )
+        .unwrap();
+
+        let role = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_bench_cm").cloned())
+            .unwrap();
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert_eq!(
+            waiting_role(&state, "t1_bench_cm"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, a starter with a box-to-box role saved, and his role
+    ///       changed in the match since (to a mezzala: the match's own change, not saved)
+    /// When the manager moves an unrelated slot (left back to left wing-back)
+    /// Then his role in the match stays a mezzala: a slot move hands the match only the moved
+    ///      slot's starter, not every saved role (which would put his box-to-box back).
+    #[test]
+    fn moving_a_slot_leaves_a_role_changed_in_the_match_alone() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid2".to_string(),
+            Some("BoxToBox".to_string()),
+        )
+        .expect("a central midfielder may play box to box");
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: "t1_mid2".to_string(),
+                    role: engine::PlayerRole::Mezzala,
+                })
+            })
+            .unwrap()
+            .expect("a central midfielder may play mezzala");
+        assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            1,
+            "LeftWingBack",
+        )
+        .unwrap();
+
+        assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
+    }
+
+    /// Gives the waiting match's players a swap each, in order: (taken off, put on).
+    fn swap_in_the_waiting_match(state: &StateManager, swaps: &[(&str, &str)]) {
+        for (off, on) in swaps {
+            state
+                .with_live_match(|session| {
+                    session.apply_command(engine::MatchCommand::PreMatchSwap {
+                        side: engine::Side::Home,
+                        player_off_id: off.to_string(),
+                        player_on_id: on.to_string(),
+                    })
+                })
+                .unwrap()
+                .expect("the swap is valid");
+        }
+    }
+
+    /// Given the user's match waiting at kick-off, the saved starter of slot 6 with a box-to-box role
+    ///       saved, swapped into match slot 7, and his role changed in the match to a mezzala
+    /// When the manager moves slot 6 to defensive midfield (which still admits a box-to-box)
+    /// Then his saved role stays and so does his mezzala in the match: the move removed nothing of
+    ///      his, so there is nothing to hand the match for him.
+    #[test]
+    fn moving_his_saved_slot_leaves_a_role_changed_in_the_match_for_the_swapped_starter_himself() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("BoxToBox".to_string()),
+        )
+        .expect("a central midfielder may play box to box");
+        swap_in_the_waiting_match(
+            &state,
+            &[("t1_mid1", "t1_bench_cm"), ("t1_mid2", "t1_mid1")],
+        );
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: "t1_mid1".to_string(),
+                    role: engine::PlayerRole::Mezzala,
+                })
+            })
+            .unwrap()
+            .expect("a midfielder may play mezzala");
+        assert_eq!(waiting_role(&state, "t1_mid1"), engine::PlayerRole::Mezzala);
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+
+        let saved = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(saved, Some(domain::team::PlayerRole::BoxToBox));
+        assert_eq!(waiting_role(&state, "t1_mid1"), engine::PlayerRole::Mezzala);
+    }
+
+    /// Given the user's match waiting at kick-off, saved slot 6 at defensive midfield with an anchor
+    ///       man saved for its starter, who is swapped into match slot 4, and the match's shape
+    ///       changed to 3-5-2 (slot 4 is a midfield slot of a 3-5-2, a right-back slot of the saved
+    ///       4-4-2; the saved team still plays 4-4-2)
+    /// When the manager chooses defensive midfield for saved slot 6 again
+    /// Then his saved role stays: the move does not reach a match of another shape, so it is judged
+    ///      at the saved slot (which admits it), not at match slot 4 of the saved team's slots.
+    #[test]
+    fn moving_a_slot_judges_at_the_saved_slot_when_the_waiting_match_has_another_shape() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .expect("a defensive-midfield slot admits an anchor man");
+        swap_in_the_waiting_match(
+            &state,
+            &[("t1_mid1", "t1_bench_cm"), ("t1_def3", "t1_mid1")],
+        );
+        state
+            .with_live_match(|session| {
+                session.apply_command(engine::MatchCommand::ChangeFormation {
+                    side: engine::Side::Home,
+                    formation: "3-5-2".to_string(),
+                })
+            })
+            .unwrap()
+            .expect("the match may change shape before kick-off");
+        let shape = state
+            .with_live_match(|session| session.snapshot().home_team.formation.clone())
+            .unwrap();
+        assert_eq!(shape, "3-5-2", "the match plays the new shape");
+        let before = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(
+            before,
+            Some(domain::team::PlayerRole::AnchorMan),
+            "the role is saved before the move"
+        );
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+
+        let saved = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(saved, Some(domain::team::PlayerRole::AnchorMan));
+    }
+
+    /// Given the user's match waiting at kick-off, slots 6 and 7 moved to defensive midfield, an
+    ///       anchor man role given to the saved starter of slot 6, and a swap in the match that
+    ///       puts him into match slot 7 (he is taken off, and put on for the starter of slot 7)
+    /// When the manager moves slot 6 back to central midfield
+    /// Then his role stays, saved and in the match: it is judged where he plays in the match
+    ///      (slot 7, which still admits it), not at the saved slot he no longer fills.
+    #[test]
+    fn moving_a_slot_judges_the_starter_where_he_plays_in_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        for slot in [6, 7] {
+            crate::commands::squad::set_slot_position_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                slot,
+                "DefensiveMidfielder",
+            )
+            .unwrap();
+        }
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .unwrap();
+        for (off, on) in [("t1_mid1", "t1_bench_cm"), ("t1_mid2", "t1_mid1")] {
+            state
+                .with_live_match(|session| {
+                    session.apply_command(engine::MatchCommand::PreMatchSwap {
+                        side: engine::Side::Home,
+                        player_off_id: off.to_string(),
+                        player_on_id: on.to_string(),
+                    })
+                })
+                .unwrap()
+                .expect("the swap is valid");
+        }
+
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "CentralMidfielder",
+        )
+        .unwrap();
+
+        let role = state
+            .get_game(|game| game.teams[0].player_roles.get("t1_mid1").cloned())
+            .unwrap();
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
+    /// Given the user's match waiting at kick-off, a tactic saved with slot 6 unmoved, and the slot
+    ///       since moved to defensive midfield
+    /// When the saved tactic is applied
+    /// Then the move is gone from the team and from the waiting match: it is back at "natural".
+    #[test]
+    fn applying_a_tactic_that_clears_a_move_reaches_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        let draft = domain::custom_tactic::CustomTactic {
+            id: "plain".to_string(),
+            name: "Plain".to_string(),
+            description: String::new(),
+            formation: "4-4-2".to_string(),
+            play_style: "Balanced".to_string(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &draft,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "plain",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+
+        let moved = state
+            .get_game(|game| game.teams[0].slot_positions.clone())
+            .unwrap();
+        assert!(moved.is_empty());
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+    }
+
+    /// Given the user's match waiting at kick-off, a tactic saved with slot 6 moved to defensive
+    ///       midfield and an anchor man there, and the slot since moved back
+    /// When the saved tactic is applied
+    /// Then the move and the anchor man come back, in the team and in the waiting match (a match
+    ///      built after the manager moved the slot back, so it never held the role).
+    #[test]
+    fn applying_a_tactic_that_restores_a_move_reaches_the_waiting_match() {
+        let state = waiting_match_of_a_natural_442();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "DefensiveMidfielder",
+        )
+        .unwrap();
+        crate::commands::squad::set_player_role_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "t1_mid1".to_string(),
+            Some("AnchorMan".to_string()),
+        )
+        .unwrap();
+        let draft = domain::custom_tactic::CustomTactic {
+            id: "holding".to_string(),
+            name: "Holding".to_string(),
+            description: String::new(),
+            formation: "4-4-2".to_string(),
+            play_style: "Balanced".to_string(),
+            source_preset_name: None,
+            contents: None,
+        };
+        crate::commands::custom_tactics::save_current_tactic_internal(
+            &state,
+            &draft,
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+        crate::commands::squad::set_slot_position_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            6,
+            "CentralMidfielder",
+        )
+        .unwrap();
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - 1.0).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::Standard
+        );
+        // A match built now, with no history of the role the manager once gave him: the tactic's
+        // role reaches a match that never held it.
+        let rebuilt = state
+            .get_game(|game| {
+                live_match_manager::create_live_match(game, 0, MatchMode::Live, false).unwrap()
+            })
+            .unwrap();
+        state.set_live_match(rebuilt);
+
+        crate::commands::custom_tactics::apply_custom_tactic_internal(
+            &state,
+            "holding",
+            ofm_core::state::Career::Active,
+        )
+        .unwrap();
+
+        let (slot, role) = state
+            .get_game(|game| {
+                (
+                    ofm_core::player_rating::team_slots(&game.teams[0])[6].clone(),
+                    game.teams[0].player_roles.get("t1_mid1").cloned(),
+                )
+            })
+            .unwrap();
+        assert_eq!(slot, Position::DefensiveMidfielder);
+        assert_eq!(role, Some(domain::team::PlayerRole::AnchorMan));
+        assert!((waiting_midfield_familiarity(&state, "t1_mid1") - CAN_PLAY).abs() < 1e-12);
+        assert_eq!(
+            waiting_role(&state, "t1_mid1"),
+            engine::PlayerRole::AnchorMan
+        );
+    }
+
     fn delta_for(results: &[serde_json::Value], player_id: &str) -> i64 {
         results
             .iter()
@@ -1103,6 +1615,41 @@ mod tests {
         );
     }
 
+    /// Given a live league match whose session carries what each side was expected to take at
+    ///       kick-off
+    /// When the match is finished
+    /// Then the stored result keeps the session's expectation, not one worked out after the match
+    #[test]
+    fn finishing_a_live_match_keeps_the_expectation_its_session_kicked_off_with() {
+        let state = StateManager::new();
+        let game = make_game_with_round();
+        let mut session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
+        session.run_to_completion();
+        // Values no rating of these squads gives, so only the session can be their source.
+        let frozen = domain::league::ExpectedPoints {
+            home: 2.75,
+            away: 0.125,
+            home_stint: None,
+            away_stint: None,
+        };
+        session.expected_points = Some(frozen.clone());
+        state.set_game(game);
+        state.set_live_match(session);
+
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match response");
+
+        let persisted = state
+            .get_game(|game| game.clone())
+            .expect("game persisted in state after finish_live_match_internal");
+        let result = persisted.competitions[0].fixtures[0]
+            .result
+            .clone()
+            .expect("the user's fixture was played");
+        assert_eq!(result.expected_points, Some(frozen));
+    }
+
     #[test]
     fn finish_live_match_returns_completed_round_summary_response() {
         let state = StateManager::new();
@@ -1351,7 +1898,8 @@ mod tests {
         let state = StateManager::new();
         let mut game = make_game_with_round();
         game.competitions.push(make_knockout_cup("2025-06-15"));
-        let loaded = serde_json::from_value(serde_json::to_value(game).unwrap()).unwrap();
+        let loaded =
+            serde_json::from_value(ofm_core::wire::truthful_value(&game).unwrap()).unwrap();
         state.set_game(loaded);
         let snapshot = super::start_live_match_internal(
             &state,

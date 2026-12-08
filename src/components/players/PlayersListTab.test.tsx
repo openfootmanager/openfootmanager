@@ -3,7 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
+import type {
+  GamePlayerData,
+  GameStateData,
+  PlayerData,
+  StaffData,
+  TeamData,
+} from "../../store/gameStore";
 import { calcAge } from "../../lib/helpers";
 import type { PlayerSummary, PlayersPage, PlayersPageQuery } from "../../services/playersService";
 import { resetPackageAssetRoot } from "../../hooks/usePackageAssetSrc";
@@ -291,7 +297,7 @@ function groupPosition(pos: string): string {
   return "Forward";
 }
 
-function summaryFrom(player: PlayerData, teams: TeamData[]): PlayerSummary {
+function summaryFrom(player: GamePlayerData, teams: TeamData[]): PlayerSummary {
   const team_name = player.team_id
     ? (teams.find((t) => t.id === player.team_id)?.name ?? null)
     : null;
@@ -679,7 +685,7 @@ describe("PlayersListTab", () => {
     await waitFor(() => {
       expect(mockedInvoke).toHaveBeenCalledWith("preview_transfer_bid_financial_impact", {
         playerId: "player-2",
-        fee: 300000,
+        fee: 350000,
       });
     });
 
@@ -693,7 +699,7 @@ describe("PlayersListTab", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("make_transfer_bid", {
         careerToken: 0,
         playerId: "player-2",
-        fee: 300000,
+        fee: 350000,
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });

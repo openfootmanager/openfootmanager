@@ -11,7 +11,7 @@ export type TeamsSortKey =
   | "position"
   | "name"
   | "points"
-  | "avgOvr"
+  | "clubOvr"
   | "reputation"
   | "squad"
   | "value";
@@ -36,8 +36,8 @@ function sortValueOf(card: TeamCard, key: TeamsSortKey): SortValue {
       return card.team.name;
     case "points":
       return card.standing?.points ?? null;
-    case "avgOvr":
-      return card.avg_ovr;
+    case "clubOvr":
+      return card.club_ovr;
     case "reputation":
       return card.team.reputation;
     case "squad":
@@ -117,11 +117,11 @@ export default function TeamsLeagueTable({
       cell: (card) => card.standing?.points ?? "—",
     },
     {
-      key: "avgOvr",
-      header: t("teams.avgOvr"),
+      key: "clubOvr",
+      header: t("clubRating.label"),
       numeric: true,
       sortable: true,
-      cell: (card) => visibleRatingText(card.avg_ovr),
+      cell: (card) => visibleRatingText(card.club_ovr),
     },
     {
       key: "reputation",

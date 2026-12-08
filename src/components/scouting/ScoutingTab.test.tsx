@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  GamePlayerData,
   GameStateData,
   PlayerData,
   ScoutingAssignment,
@@ -279,7 +280,7 @@ function createGameState(options?: {
 describe("ScoutingTab", () => {
   // What the backend answers `get_players_page` with, and the other commands' canned answers; each
   // test that shows rows or calls a command says so. Nothing here filters players.
-  let marketPlayers: PlayerData[] = [];
+  let marketPlayers: GamePlayerData[] = [];
   let answers: Map<string, unknown>;
   const answer = (command: string, value: unknown) => answers.set(command, value);
   beforeEach(() => {
@@ -616,7 +617,7 @@ describe("ScoutingTab", () => {
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("preview_transfer_bid_financial_impact", {
         playerId: "player-1",
-        fee: 300000,
+        fee: 350000,
       });
     });
 
@@ -630,7 +631,7 @@ describe("ScoutingTab", () => {
       expect(invokeMock).toHaveBeenCalledWith("make_transfer_bid", {
         careerToken: 0,
         playerId: "player-1",
-        fee: 300000,
+        fee: 350000,
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });

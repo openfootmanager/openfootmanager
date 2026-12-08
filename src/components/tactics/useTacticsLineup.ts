@@ -3,13 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useAutoSetPieces } from "../../hooks/useAutoSetPieces";
-import {
-  tacticsLineupRevision,
-  useTacticsLineupProjection,
-} from "../../hooks/useTacticsLineupProjection";
+import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 
 import {
   buildAssignBestFitSlot,
@@ -52,14 +50,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     sessionState ?? gameState,
   );
   const initialTeam = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
-  const backendLineup = useTacticsLineupProjection(
-    tacticsLineupRevision(
-      gameState?.career_token ?? 0,
-      initialTeam,
-      fetchedSquad ?? gameState?.players ?? [],
-      clockDate,
-    ),
-  );
+  const backendLineup = useClubLineup(gameState);
   // The position table, the familiarity, the squad's answer and the backend's side for this
   // revision: a lineup can be graded and changed. A change worked out from an older eleven must not
   // be saved. The writers, the notice and the count all read this one flag.
@@ -74,7 +65,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const [pendingStartingXiIds, setPendingStartingXiIds] = useState<string[] | null>(null);
 
   const team = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
-  const players = fetchedSquad ?? gameState?.players ?? [];
+  const players = fetchedSquad ?? knownPlayers(gameState?.players ?? []);
   const roster = team ? buildTacticsRoster(players, team.id, positionTable) : [];
 
   const formation = team?.formation || "4-4-2";
@@ -82,7 +73,10 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const savedStartingXiKey = (team?.starting_xi_ids || []).join(",");
   const playersById = useMemo(() => new Map(roster.map((player) => [player.id, player])), [roster]);
   const available = roster.filter(isMatchDayEligible);
-  const pitchRows = useMemo(() => buildPitchRows(formation), [formation]);
+  const pitchRows = useMemo(
+    () => buildPitchRows(formation, backendLineup.lineup),
+    [formation, backendLineup.lineup],
+  );
 
   // The eleven is the one the match would field, as the backend picks it (`get_tactics_lineup`);
   // the screen keeps no selection of its own. A change the manager just made shows at once, until
@@ -156,6 +150,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       playerId,
       positionTable,
       familiarity,
+      backendLineup.lineup,
     );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
@@ -177,6 +172,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       playerId,
       positionTable,
       familiarity,
+      backendLineup.lineup,
     );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
@@ -194,6 +190,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       playerId,
       positionTable,
       familiarity,
+      backendLineup.lineup,
     );
 
     if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
@@ -208,8 +205,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     lineupReady: canGradeLineup,
     /** The one familiarity table the screen grades with (its count, its writers, its pitch). */
     familiarity,
-    // The backend's side, for the table's per-slot words (role, familiarity) and its groups.
-    lineup: backendLineup.lineup,
+    lineup: backendLineup.lineup, // the backend's side: the table's per-slot words and groups
     team,
     formation,
     activePlayStyle,
@@ -229,6 +225,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     canConfirmSwap: selection.canConfirmSwap,
     swapBlockedReason: selection.swapBlockedReason,
     handleFormationChange: writes.handleFormationChange,
+    handleSlotPositionChange: writes.handleSlotPositionChange,
     handlePlayStyleChange: writes.handlePlayStyleChange,
     handleApplyTacticPreset: writes.handleApplyTacticPreset,
     handleAssignBestFit,

@@ -2,7 +2,7 @@ import { canonicalPosition, naturalPositionOf } from "../../lib/positions";
 import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
 
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, PlayerData } from "../../store/gameStore";
 import { getPlayerOvr } from "../../lib/helpers";
 import { isMatchDayEligible } from "../../lib/playerSquad";
 
@@ -132,7 +132,7 @@ export function getCurrentPosition(
   return xiActivePosition.get(player.id) || naturalPositionOf(player);
 }
 
-export function getPreferredPositions(player: PlayerData): string[] {
+export function getPreferredPositions(player: GamePlayerData): string[] {
   return [
     ...new Set(
       [naturalPositionOf(player), ...(player.alternate_positions || [])]
@@ -142,7 +142,46 @@ export function getPreferredPositions(player: PlayerData): string[] {
   ];
 }
 
-export function buildPitchRows(formation: string): PitchRow[] {
+/**
+ * What a helper reads of the backend's lineup (`get_tactics_lineup`) to know the club's slots: the
+ * formation it is for and every slot's position, a moved slot as the manager moved it and a vacant
+ * one included.
+ */
+export type LineupPositions = {
+  formation: string;
+  slot_positions: ReadonlyArray<string>;
+  /** The eleven the match fields, slot by slot: who stands where is the backend's, not a pick of ours. */
+  eleven?: ReadonlyArray<{ player_id: string }>;
+};
+
+/**
+ * The positions of the club's slots, in the formation's order. The backend's lineup is the source
+ * once it has answered for this formation (a manager may have moved a slot within its line); until
+ * then, and while a lineup for another formation is still on screen, the formation's own positions
+ * stand, as the screens showed them before the lineup loaded.
+ */
+export function slotPositionsOf(formation: string, lineup?: LineupPositions | null): string[] {
+  const own = formationPitchRows(formation).flatMap((row) => row.positions);
+  if (lineup && lineup.formation === formation) {
+    // The projection lists every slot, a vacant one too (a club with fewer than eleven players):
+    // a position it lacks is the formation's own, so the length stays the formation's.
+    return own.map((position, index) => lineup.slot_positions[index] ?? position);
+  }
+  return own;
+}
+
+/** The pitch's rows of slots: the formation's lines, each slot named by the club's own position. */
+export function buildPitchRows(formation: string, lineup?: LineupPositions | null): PitchRow[] {
+  const rows = formationPitchRows(formation);
+  const positions = slotPositionsOf(formation, lineup);
+  let next = 0;
+  return rows.map((row) => ({
+    ...row,
+    positions: row.positions.map((own) => positions[next++] ?? own),
+  }));
+}
+
+function formationPitchRows(formation: string): PitchRow[] {
   const parts = formation
     .split("-")
     .map(Number)
@@ -284,66 +323,37 @@ export function comparePlayersForSlot(
   );
 }
 
-export function buildStartingXIIds(
-  available: PlayerData[],
-  savedIds: string[],
+/**
+ * What stands in a starting-eleven slot nobody fills before the backend has answered (its saved
+ * starter has left the pool): no player id, so the slot draws empty and every later starter keeps
+ * the slot he was saved in.
+ */
+export const EMPTY_XI_SLOT = "";
+
+/**
+ * Who starts, as a screen draws it. The backend's lineup is the eleven the match fields, so once it
+ * has answered for this formation it is shown as it is. Until then the saved eleven stands in (the
+ * players still in `pool`, each in the slot he was saved in): nobody is picked to fill a slot here,
+ * because who fills it is a rule the backend owns. A slot no saved starter fills is `EMPTY_XI_SLOT`.
+ */
+export function startingXiIdsOf(
+  lineup: LineupPositions | null | undefined,
   formation: string,
-  positionTable: PositionTable,
-  familiarity?: FamiliarityTable,
+  savedIds: ReadonlyArray<string>,
+  pool: ReadonlyArray<{ id: string }>,
 ): string[] {
-  const rows = buildPitchRows(formation);
-  const slotPositions = rows.flatMap((row) => row.positions);
-  const byId = new Map(available.map((player) => [player.id, player]));
-  const validSavedIds: string[] = [];
-  const used = new Set<string>();
-
-  for (const id of savedIds) {
-    const player = byId.get(id);
-    if (player && !used.has(id)) {
-      validSavedIds.push(id);
-      used.add(id);
-    }
+  if (lineup?.formation === formation && lineup.eleven && lineup.eleven.length > 0) {
+    return lineup.eleven.map((slot) => slot.player_id);
   }
-
-  // Until the backend's grade arrives every player ties on fit and rating alone would fill each
-  // slot (an outfielder in goal), then the XI would reorder. The saved ids are all that is drawn
-  // until it does; the rest is filled once it can be done properly.
-  if (familiarity && !familiarity.loaded) return validSavedIds.slice(0, 11);
-
-  if (validSavedIds.length >= 8) {
-    const xi = [...validSavedIds];
-    while (xi.length < 11) {
-      const slotPosition = slotPositions[xi.length];
-      const candidates = available.filter((player) => !used.has(player.id));
-      const bestPlayer = candidates.sort((a, b) =>
-        comparePlayersForSlot(a, b, slotPosition, positionTable, familiarity),
-      )[0];
-
-      if (!bestPlayer) break;
-      xi.push(bestPlayer.id);
-      used.add(bestPlayer.id);
-    }
-    return xi.slice(0, 11);
-  }
-
-  // Too few saved players to keep: the XI is rebuilt from the whole pool, so the ids reserved above
-  // for the kept ones are released. Left reserved, they were barred from the rebuild in any squad,
-  // and a small one came up short (nine of eleven from twelve with three saved).
-  used.clear();
-  const xi: string[] = [];
-  slotPositions.slice(0, 11).forEach((slotPosition) => {
-    const candidates = available.filter((player) => !used.has(player.id));
-    const bestPlayer = candidates.sort((a, b) =>
-      comparePlayersForSlot(a, b, slotPosition, positionTable, familiarity),
-    )[0];
-
-    if (bestPlayer) {
-      xi.push(bestPlayer.id);
-      used.add(bestPlayer.id);
-    }
+  const inPool = new Set(pool.map((player) => player.id));
+  const drawn = new Set<string>();
+  // Slot by slot, as saved: a starter who has left the pool, or who is named twice, leaves his slot
+  // empty rather than shifting the rest up (a defender would stand in goal).
+  return savedIds.slice(0, 11).map((id) => {
+    if (!inPool.has(id) || drawn.has(id)) return EMPTY_XI_SLOT;
+    drawn.add(id);
+    return id;
   });
-
-  return xi;
 }
 
 export function buildPitchSlotRows(
@@ -376,10 +386,11 @@ export function buildPitchSlotRows(
 export function getDeployedPosition(
   team: { formation: string; starting_xi_ids: string[] },
   playerId: string,
+  lineup?: LineupPositions | null,
 ): string | null {
   const slotIndex = team.starting_xi_ids.indexOf(playerId);
   if (slotIndex < 0) return null;
-  const slots = buildPitchRows(team.formation).flatMap((row) => row.positions);
+  const slots = slotPositionsOf(team.formation, lineup);
   return slots[slotIndex] ?? null;
 }
 
@@ -419,7 +430,7 @@ function gradedPosition(position: string): string {
  * the natural one is still a legacy bucket. This is the backend's `primary_position`, kept here
  * only while the screens grade a fit themselves (a copy to retire once they read the backend's).
  */
-function primaryPositionOf(player: PlayerData): string {
+function primaryPositionOf(player: GamePlayerData): string {
   const natural = canonicalPosition(player.natural_position || "");
   const naturalIsBucket = natural === "" || LEGACY_BUCKETS.has(natural);
   return gradedPosition(naturalIsBucket ? player.position : natural);
@@ -443,7 +454,7 @@ const FLANK_PARTNERS: ReadonlySet<string> = new Set([
  * says no.
  */
 export function isPlayerOutOfPosition(
-  player: PlayerData,
+  player: GamePlayerData,
   currentPos: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
@@ -466,7 +477,7 @@ export function isPlayerOutOfPosition(
 }
 
 export function isPlayerExactForSlot(
-  player: PlayerData,
+  player: GamePlayerData,
   currentPos: string,
   familiarity?: FamiliarityTable,
 ): boolean {
@@ -504,8 +515,9 @@ export function getBestRoleForFormation(
   player: PlayerData,
   formation: string,
   positionTable: PositionTable,
+  lineup?: LineupPositions | null,
 ): string {
-  const formationSlots = buildPitchRows(formation).flatMap((row) => row.positions);
+  const formationSlots = slotPositionsOf(formation, lineup);
   // Best role is an ability recommendation, so it is driven by the player's
   // natural position (not player.position, which is only a coarse bucket).
   const naturalPosition = canonicalPosition(naturalPositionOf(player));
@@ -550,8 +562,9 @@ export function buildRoleCoverageSummary(
   formation: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): SquadRoleCoverage[] {
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
+  const slotPositions = slotPositionsOf(formation, lineup);
   const requiredByRole = new Map<string, number>();
   const naturalStartersByRole = new Map<string, number>();
   const benchOptionsByRole = new Map<string, number>();
@@ -648,6 +661,7 @@ export function buildPromoteToStartingXi(
   playerId: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] | null {
   // As for the best-fit slot: no lines known yet means no pick that could be saved.
   if (!lineupReady(positionTable, familiarity)) return currentXiIds;
@@ -665,7 +679,7 @@ export function buildPromoteToStartingXi(
     return null;
   }
 
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
+  const slotPositions = slotPositionsOf(formation, lineup);
 
   const targetSlotIndex = slotPositions
     .map((slotPosition, slotIndex) => {
@@ -759,6 +773,7 @@ export function buildAssignBestFitSlot(
   playerId: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] | null {
   // Fit is graded by the backend's lines; without them every slot ties and the lowest index wins,
   // which is the keeper's. A pick made on that would be saved, so nothing is picked yet.
@@ -769,7 +784,7 @@ export function buildAssignBestFitSlot(
     return null;
   }
 
-  const slotPositions = buildPitchRows(formation).flatMap((row) => row.positions);
+  const slotPositions = slotPositionsOf(formation, lineup);
   const player = playersById.get(playerId);
 
   if (!player) {
@@ -799,6 +814,7 @@ export function buildDemoteFromStartingXi(
   playerId: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
+  lineup?: LineupPositions | null,
 ): string[] | null {
   // As for the best-fit slot: no lines known yet means no replacement that could be saved.
   if (!lineupReady(positionTable, familiarity)) return currentXiIds;
@@ -808,7 +824,7 @@ export function buildDemoteFromStartingXi(
     return currentXiIds;
   }
 
-  const slotPosition = buildPitchRows(formation).flatMap((row) => row.positions)[slotIndex];
+  const slotPosition = slotPositionsOf(formation, lineup)[slotIndex];
   const benchCandidates = availablePlayers.filter(
     (player) => !currentXiIds.includes(player.id) && player.id !== playerId,
   );

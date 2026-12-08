@@ -7,15 +7,19 @@ on:
         description: Optional exact nightly tag (no refs/tags/ or __VERSION__ aliases)
         required: false
         type: string
-  push:
-    branches:
-      - develop
+  # One nightly a day (maintainer, 2 Dec 2026), and only when develop moved since the last
+  # published one (prepare-nightly's should-build). A build per push meant several a day, each
+  # cancelling the one before, and a cancelled build left a half-uploaded draft behind.
+  schedule:
+    - cron: "0 3 * * *"
 
-# Stable-tag overrides share the stable workflow's queue, so neither can publish while the
-# other is still uploading. Ordinary nightlies keep cancelling superseded builds.
+# A stable-tag override (release_tag=v...) waits in the stable workflow's queue, then is refused
+# by create-draft: the nightly build carries the nightly identity, and a stable draft is never
+# this workflow's to replace. A running nightly is never cancelled: with one build a day, a second
+# run (a manual one) waits for it instead of leaving it half-uploaded.
 concurrency:
   group: ${{ startsWith(inputs.release_tag, 'v') && 'stable-release' || 'nightly-release' }}
-  cancel-in-progress: ${{ !startsWith(inputs.release_tag, 'v') }}
+  cancel-in-progress: false
 
 jobs:
   prepare-nightly:
@@ -23,10 +27,15 @@ jobs:
     permissions:
       contents: read
     outputs:
+      # A manual run always builds; the schedule builds only when develop moved.
+      build: ${{ github.event_name != 'schedule' && 'true' || steps.should_build.outputs.build }}
       tag: ${{ steps.release_settings.outputs.tag }}
       display_version: ${{ steps.release_settings.outputs.display_version }}
+      build_date: ${{ steps.release_settings.outputs.build_date }}
       release_name: ${{ steps.release_settings.outputs.release_name }}
       release_body: ${{ steps.release_settings.outputs.release_body }}
+      # The version every leg builds and the feed announces (#583, C3).
+      app_version: ${{ steps.app_version.outputs.app_version }}
     steps:
       # Read-only job: reads tauri.conf.json and calls gh api via GH_TOKEN, never
       # touches git, so the checkout credentials are not needed.
@@ -34,7 +43,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Build only if develop moved since the last published nightly (schedule only)
+        if: github.event_name == 'schedule'
+        id: should_build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/nightly-releases.mjs should-build
+
+      # `<base>-nightly.<run>`: the app version the updater compares, so each run's build ranks
+      # above the one before (#583, C3). Every leg gets this one value; a leg reading the run
+      # number itself would agree, but a version decided once cannot differ between platforms.
+      - name: Resolve the nightly's app version
+        if: github.event_name != 'schedule' || steps.should_build.outputs.build == 'true'
+        id: app_version
+        run: node .github/scripts/updater-release.mjs nightly-version
+
       - name: Resolve nightly release metadata
+        if: github.event_name != 'schedule' || steps.should_build.outputs.build == 'true'
         id: release_settings
         shell: bash
         env:
@@ -56,6 +81,9 @@ jobs:
           # Validate raw overrides before writing outputs: newline injection must not change
           # a nightly-group input into a stable-group tag. Also reject already public tags early.
           RELEASE_TAG="$tag" bash scripts/check-release-state.sh
+          # An override, too, is nightly-<date>-<this commit>: only that namespace can be discarded
+          # when a run fails, and the schedule reads the sha in the tag as the commit built.
+          RELEASE_TAG="$tag" node .github/scripts/nightly-releases.mjs check-tag
           base_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           display_version="${base_version}-nightly.${compact_date}+${short_sha}"
 
@@ -70,6 +98,7 @@ jobs:
           {
             echo "tag=$tag"
             echo "display_version=$display_version"
+            echo "build_date=$compact_date"
             echo "release_name=$release_name"
             echo "release_body<<EOF"
             echo "Rolling nightly build from \`develop\` — **unstable**, expect breakage."
@@ -96,10 +125,39 @@ jobs:
   # gate the tests on the approval rather than the other way round.
   verify:
     needs: prepare-nightly
+    if: needs.prepare-nightly.outputs.build == 'true'
     uses: ./.github/workflows/build-check.yml
 
-  publish-tauri-nightly:
+  # The one release every platform uploads to, made before any of them starts. Each matrix leg
+  # used to pass tauri-action a tag name, and tauri-action creates the release when none exists:
+  # two legs finishing together each found none and each made one, so a tag got two drafts with
+  # half the installers each, and the old finalize published whichever `gh release edit <tag>`
+  # found (2 Dec 2026: 20 tags had two releases, 8 published nightlies were missing platforms).
+  # After verify, so a failed verification leaves no draft behind.
+  create-nightly-draft:
     needs: [prepare-nightly, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-nightly.outputs.tag }}
+          RELEASE_NAME: ${{ needs.prepare-nightly.outputs.release_name }}
+          RELEASE_BODY: ${{ needs.prepare-nightly.outputs.release_body }}
+        run: node .github/scripts/nightly-releases.mjs create-draft
+
+  publish-tauri-nightly:
+    needs: [prepare-nightly, create-nightly-draft]
     environment: ${{ vars.RELEASE_ENVIRONMENT || 'release' }}
     permissions:
       contents: write
@@ -115,8 +173,10 @@ jobs:
             args: ""
           - platform: "ubuntu-22.04-arm"
             args: ""
+          # NSIS only (#583, C3): the MSI bundler refuses a pre-release version such as
+          # 0.3.0-nightly.412 (tauri-bundler windows/msi convert_version). Stable keeps both.
           - platform: "windows-latest"
-            args: ""
+            args: "--bundles nsis"
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -152,13 +212,57 @@ jobs:
       - name: install frontend dependencies
         run: npm ci
 
-      # Same-day reruns and overrides can resolve to an already published tag. Check the
-      # prepared tag directly, including on individual matrix-job retries.
-      - name: Refuse a published nightly tag before upload
+      # The Windows bundler downloads WiX and NSIS into %LOCALAPPDATA%\tauri, and the runner starts
+      # with that folder empty, so every run downloaded both, in one unauthenticated attempt. On
+      # 1 Dec 2026 the NSIS download came back as something other than the zip twice ("hash
+      # mismatch of downloaded file") and those nightlies shipped without Windows. The folder is
+      # now kept between runs, keyed on the Tauri CLI version (which decides the tool versions),
+      # so a warm run downloads neither. On a miss, the tested script fetches them authenticated,
+      # retried and hash-checked; if it fails anyway, the bundler downloads them as before.
+      # actions/cache saves only after a successful job, so a bad folder is never kept.
+      - name: Read the Tauri CLI version (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: tauri_cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('@tauri-apps/cli/package.json').version")"
+          [ -n "$version" ]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Windows bundler's tools (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: bundler_tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-bundler-tools-windows-${{ steps.tauri_cli.outputs.version }}
+
+      - name: Fetch the Windows bundler's tools (windows only, on a cache miss)
+        if: matrix.platform == 'windows-latest' && steps.bundler_tools.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.prepare-nightly.outputs.tag }}
-        run: bash scripts/check-release-state.sh
+        run: bash scripts/fetch-windows-bundler-tools.sh "$HOME/AppData/Local/tauri"
+
+      # Whether this build signs its updater files, decided by the tested script from the committed
+      # public key and whether the secret is set (never the secret itself): while the keypair does
+      # not exist yet the nightly ships unsigned, with a warning. Writes the overlay tauri-action
+      # builds with: this run's version, and the updater files when signed.
+      - name: Plan the updater signing
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          APP_VERSION: ${{ needs.prepare-nightly.outputs.app_version }}
+        run: node .github/scripts/updater-release.mjs prepare nightly
+
+      # A re-run leg ("Re-run failed jobs") reuses the release id of the first attempt. Upload
+      # only while that release is still this run's draft: never into a published nightly, and
+      # never after discard-unfinished-nightly removed it.
+      - name: Upload only to this run's draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/nightly-releases.mjs assert-draft "${{ needs.create-nightly-draft.outputs.release_id }}"
 
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -166,98 +270,105 @@ jobs:
           # Bakes the channel into the bundled frontend so the in-app version
           # reads "v0.3.0-nightly · <sha>" instead of looking like a stable build.
           OFM_CHANNEL: nightly
+          # #1487: the binary's build identity (src-tauri/src/build_info.rs), carried by bug
+          # reports and crash records. The date is prepare-nightly's, not this runner's clock:
+          # the matrix jobs can straddle UTC midnight, and the release's version
+          # (`<semver>-nightly.<date>+<sha7>`) is built from prepare-nightly's date too.
+          OFM_BUILD_COMMIT: ${{ github.sha }}
+          OFM_BUILD_DATE: ${{ needs.prepare-nightly.outputs.build_date }}
+          # #583: signs the updater files when the overlay turns them on. Only this step has the
+          # key; while it is unset the plan above built the overlay without updater files.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         with:
-          tagName: ${{ needs.prepare-nightly.outputs.tag }}
-          releaseName: ${{ needs.prepare-nightly.outputs.release_name }}
-          releaseBody: ${{ needs.prepare-nightly.outputs.release_body }}
-          # Published by `finalize-nightly`, not here. With per-build tags a cancelled run — and
-          # `cancel-in-progress` above means a second push cancels the first — used to leave a
-          # *published* release carrying whichever platforms had uploaded before the axe fell,
-          # with no manifest and no checksums, sitting on the releases page forever looking like
-          # a complete build. The rolling tag repaired that on the next run; a per-build tag has
-          # no next run. A draft is invisible until something says every platform finished.
-          releaseDraft: true
-          prerelease: true
-          args: ${{ matrix.args }}
+          # Only the id of the draft create-nightly-draft made: with a releaseId and no tagName,
+          # tauri-action uploads to that release and never creates one (v1.0.0 src/index.ts), so
+          # two legs finishing together can no longer make two releases for one tag. The name,
+          # notes and draft state are the draft's; finalize-nightly publishes it.
+          releaseId: ${{ needs.create-nightly-draft.outputs.release_id }}
+          # #583: the nightly is a separate install with its own data folder. The overlay gives it
+          # its own identifier (Tauri's app_data_dir() is the OS data directory joined with the
+          # identifier, so a separate folder for saves, settings, logs and reports), its own product
+          # name and its own binary name, so its installers never overwrite the stable build's.
+          # A save opened in a nightly gains migrations that the stable build then refuses; with
+          # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
+          # while its own save list is empty and the player has not answered: a decline, or a
+          # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
+          # overlay is a JSON merge patch over tauri.conf.json and changes the names and the
+          # updater's feed only: same icons, same windows, same public key.
+          # The path is relative to the repository root, where tauri-action runs `tauri build`.
+          # The second overlay, written by "Plan the updater signing", comes last so it wins: this
+          # run's version and, when signed, the updater files (#583).
+          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json --config src-tauri/tauri.release.conf.json
+          # Each leg would download latest.json, merge its platform in and upload it again, and
+          # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
+          # finalize-nightly builds the feed once, from the signatures every leg uploaded.
+          uploadUpdaterJson: false
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland (AMD, Intel, rolling distros). The details are
-      # in docs/LINUX_GRAPHICS.md. Failing here keeps new nightlies drafts: `finalize-nightly`
-      # only publishes when every platform succeeded.
+      # in docs/LINUX_GRAPHICS.md. Failing here fails this leg, so the nightly is not published
+      # and discard-unfinished-nightly removes its draft.
       - name: AppImage must not bundle libwayland-client (ubuntu only)
         if: matrix.platform == 'ubuntu-22.04' || matrix.platform == 'ubuntu-22.04-arm'
         run: scripts/check-appimage-libs.sh src-tauri/target/release/bundle/appimage
 
-  # Nothing is ever deleted here: a failed build must not remove a previous good nightly. A
-  # build that fails or is cancelled leaves a *draft*, which nobody sees, rather than replacing
-  # the last known-good release the way the rolling tag used to.
+  # Nothing is deleted here: a failed build must not remove a previous good nightly.
   #
   # The metadata pipeline is still dispatched explicitly rather than left to `release:
-  # published`. That event fires when the *first* platform creates the release, with four
-  # platforms' assets still uploading, so a manifest built from it would describe a release that
-  # does not exist yet.
+  # published`. That event fires when the release is published, and the manifest is built from
+  # the asset list, so it is dispatched only once this job has published every platform.
   finalize-nightly:
-    needs: [prepare-nightly, publish-tauri-nightly]
+    needs: [prepare-nightly, create-nightly-draft, publish-tauri-nightly]
     # Every platform must have succeeded. `fail-fast: false` lets one fail while the others
-    # upload, and the previous condition here (`result != 'skipped'`) was *true* for a failed
-    # matrix — so a build missing its macOS bundles would still have been published, with
-    # checksums describing a set of assets nobody can download in full. That is the thing the
-    # draft was introduced to prevent one commit ago, and the condition did not honour it.
+    # upload, and an earlier condition here (`result != 'skipped'`) was *true* for a failed
+    # matrix, so a build missing its macOS bundles would still have been published.
     #
-    # A failed or cancelled build now simply stays a draft: invisible, harmless, and still there
-    # to look at. Nothing is deleted, so the last good nightly is untouched.
+    # A succeeded matrix is not yet proof that every platform's installers are on the release, so
+    # the publish command checks them too, and refuses (this job fails, and the draft is
+    # discarded) when any is missing.
     if: ${{ needs.prepare-nightly.result == 'success' && needs.publish-tauri-nightly.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
-      # contents:write to edit the release below; actions:write to dispatch
+      # contents:write to publish the release; actions:write to dispatch
       # nightly-release-manifest.yml.
       contents: write
       actions: write
     steps:
-      # `persist-credentials: false` because nothing in this job pushes any more. The rolling
-      # tag used to be force-moved from here, which needed the credential helper; a per-build tag
-      # is created by tauri-action at the commit it built, so there is nothing left to move.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Publish the release and refresh its metadata
-        id: finalize
+      # #583: the feed is built once, here, from the signatures every leg uploaded, and refused
+      # unless every platform has its updater file with a .sig naming the committed key and this
+      # version (the installed updater verifies the signature itself).
+      # Attached while the release is a draft, so it is published with the files it points at.
+      # A nightly built unsigned (the placeholder key) gets none, and this step says so. This job
+      # cannot see the signing secret; it needs none, because the signing plan only lets a
+      # nightly be signed when the committed key is real.
+      - name: Attach the updater feed to the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.prepare-nightly.outputs.tag }}
+          APP_VERSION: ${{ needs.prepare-nightly.outputs.app_version }}
+          RELEASE_BODY: ${{ needs.prepare-nightly.outputs.release_body }}
+        run: node .github/scripts/updater-release.mjs feed nightly "${{ needs.create-nightly-draft.outputs.release_id }}"
+
+      # By id, never by tag: a tag name can belong to more than one release (the race above
+      # left 20 tags with two). GitHub creates the tag now, at the commit the draft was made for.
+      - name: Publish the release once every platform is on it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_NAME: ${{ needs.prepare-nightly.outputs.release_name }}
           RELEASE_BODY: ${{ needs.prepare-nightly.outputs.release_body }}
-        run: |
-          set -euo pipefail
-
-          # Nothing to finalize if every platform failed and the release was
-          # never created.
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "No $RELEASE_TAG release exists — every build must have failed."
-            echo "released=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "released=true" >> "$GITHUB_OUTPUT"
-
-          # The tag already points at this commit — tauri-action created it there. This step is
-          # what makes the release public, which is the point: reaching here means every platform
-          # in the matrix has finished, so the assets, the notes and the checksums describe the
-          # same build.
-          gh release edit "$RELEASE_TAG" \
-            --title "$RELEASE_NAME" \
-            --notes "$RELEASE_BODY" \
-            --draft=false \
-            --prerelease
+        run: node .github/scripts/nightly-releases.mjs publish "${{ needs.create-nightly-draft.outputs.release_id }}"
 
       - name: Dispatch nightly metadata workflow
-        if: ${{ steps.finalize.outputs.released == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.prepare-nightly.outputs.tag }}
@@ -267,3 +378,57 @@ jobs:
           gh workflow run nightly-release-manifest.yml \
             -f release_tag="$RELEASE_TAG" \
             -f release_version="$RELEASE_VERSION"
+
+      # Installed nightlies read latest.json from the fixed `nightly-feed` release (the nightly
+      # overlay's endpoint). Copied there only now that the files it points at are public, and
+      # only forward: a late re-run of an older nightly leaves the feed where it is and fails here.
+      # Last, so that failure cannot cost the published nightly its manifest. A re-run of this job
+      # leaves a published release's latest.json and a feed already at this version alone. It does
+      # dispatch the metadata workflow again; for an older nightly, after a newer one published,
+      # that republishes the older metadata, as it did before the updater.
+      - name: Move the nightly feed to this nightly
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs promote-nightly-feed "${{ needs.create-nightly-draft.outputs.release_id }}"
+
+  # A run whose release did not finish (a platform failed, the run was cancelled, or finalize
+  # found a platform missing) leaves a draft holding only what had uploaded. The maintainer saw
+  # those at the top of the Releases page (98 on 2 Dec 2026), so this removes it, by id. Only a
+  # nightly draft is deleted (.github/scripts/nightly-releases.mjs, tested beside it): a
+  # published release and a stable tag are left alone. Re-run all jobs to build it again.
+  discard-unfinished-nightly:
+    needs: [create-nightly-draft, publish-tauri-nightly, finalize-nightly]
+    if: ${{ always() && needs.create-nightly-draft.result == 'success' && (needs.publish-tauri-nightly.result == 'failure' || needs.publish-tauri-nightly.result == 'cancelled' || needs.finalize-nightly.result == 'failure' || needs.finalize-nightly.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Delete this run's draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/nightly-releases.mjs discard "${{ needs.create-nightly-draft.outputs.release_id }}"
+
+  # Keep the newest 30 published nightlies (maintainer, 2 Dec 2026; the same count as the
+  # website's nightly-history.json, KEEP in update-nightly-history.mjs). Older ones go, release
+  # and tag; never a draft, a stable release or a legacy tag. More than a handful over the limit
+  # means the one-time clean-up has not run yet: then nothing is deleted, and a warning says so.
+  nightly-retention:
+    needs: [finalize-nightly]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Delete published nightlies beyond the newest 30
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/nightly-releases.mjs retention

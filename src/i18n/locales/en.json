@@ -103,6 +103,7 @@
       "recommended": "Recommended"
     },
     "installPackage": "Install Package (.ofm)",
+    "installingPackage": "Installing package…",
     "noInstalledPackages": "No packages installed",
     "removePackage": "Remove",
     "packageStackErrors": "Package combination errors",
@@ -158,7 +159,8 @@
       "matchTodayStartingXi": "Match today! Set your starting XI",
       "financeCrisis": "Finances critical — balance {{balance}}, runway {{weeks}} week(s)",
       "financeRunway": "Cash runway down to {{count}} week(s)",
-      "wagePressure": "Wage bill at {{percent}}% of budget"
+      "wagePressure": "Wage bill at {{percent}}% of budget",
+      "lineupUnavailable": "Couldn't check your lineup — try again shortly"
     },
     "unemployedBanner": "You are currently without a club. Job offers may arrive in your inbox.",
     "digestAdvancing": "Advancing...",
@@ -236,7 +238,6 @@
     "noLeague": "No league data yet.",
     "squadOverview": "Squad Overview",
     "avgCondition": "Avg Condition",
-    "avgOvr": "Avg OVR",
     "exhaustedPlayers": "{{count}} player(s) exhausted",
     "recentResults": "Recent Results",
     "noMatches": "No matches played yet.",
@@ -353,9 +354,7 @@
       "founded": "founded {{year}}"
     },
     "reputation": "Reputation",
-    "squad": "Squad",
     "finances": "Finances",
-    "avgOvr": "Avg OVR",
     "seats": "{{name}} — {{capacity}} seats",
     "repWorldClass": "World Class",
     "repStrong": "Strong",
@@ -423,8 +422,6 @@
     "noEligibleSeniorPlayers": "No eligible under-21 senior players are available right now.",
     "youthPlayers": "Youth Players",
     "avgOvr": "Avg OVR",
-    "avgPotential": "Avg Potential",
-    "highPotential": "High Potential",
     "youthCoach": "Youth Coach:",
     "youthProspects": "Youth Prospects",
     "noYouthPlayers": "No players are currently assigned to the youth academy.",
@@ -699,7 +696,6 @@
     "reputation": "Reputation",
     "squad": "Squad",
     "finances": "Finances",
-    "avgOvr": "Avg OVR",
     "worldClass": "World Class",
     "strong": "Strong",
     "average": "Average",
@@ -924,6 +920,7 @@
       "CompleteForward": "Complete Forward"
     },
     "playerRoleLabel": "Role",
+    "slotPositionLabel": "Slot position",
     "teamRoles": "Team Roles",
     "viceCaptain": "Vice-captain",
     "setPiecesSection": "Set Pieces",
@@ -1134,6 +1131,7 @@
     "youthSearch": "youth search",
     "youthSearches": "youth searches",
     "hireStaff": "Hire staff member",
+    "outOfReach": "Out of reach",
     "best": "Best",
     "staffActions": "Staff actions for {{name}}",
     "roles": {
@@ -1219,6 +1217,7 @@
     "projectedWeeklyNet": "Projected Weekly Net",
     "cashRunway": "Cash Runway",
     "runwayWeeks": "{{count}} weeks at current pace",
+    "runwayYears": "{{years}} yr {{months}} mo at current pace",
     "runwayStable": "Stable at current pace",
     "boardSupport": "Board Support",
     "boardSupportDescription": "Ask the board for emergency funding to stabilize cash flow. This hurts confidence and usually tightens the transfer budget.",
@@ -1450,7 +1449,8 @@
     "loanOffer": "Loan Offer",
     "counterLoanOffer": "Counter Loan Offer",
     "playerValue": "Value: {{value}}",
-    "bidAmount": "Bid Amount (€M)",
+    "bidAmount": "Bid Amount (millions of €)",
+    "bidAmountExact": "That is {{amount}}",
     "bidImpactTitle": "Projected impact",
     "bidImpactTransferBudget": "Transfer budget {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Transfer budget {{before}} → {{after}} (on {{date}}, when the window opens)",
@@ -1620,7 +1620,6 @@
     "otherClubs": "Other clubs",
     "yourTeam": "Your Team",
     "squad": "Squad",
-    "avgOvr": "Avg OVR",
     "manager": "Manager",
     "rep": "Rep",
     "est": "Est."
@@ -2044,6 +2043,9 @@
     "recentMatches": "Recent Matches",
     "teamStyle": "Team Style"
   },
+  "simLab": {
+    "simulatingGames": "Simulating games: {{games}}"
+  },
   "settings": {
     "title": "Settings",
     "display": "Display",
@@ -2154,7 +2156,13 @@
     "yourReportsDesc": "Reference codes for the reports you have sent. Quote one to ask about a report or have it deleted.",
     "noReports": "You have not sent any reports yet.",
     "reportOutcomeUnknown": "Outcome unknown: it may have arrived. Sending it again may deliver it twice.",
-    "reportIncludedSave": "Save attached"
+    "reportIncludedSave": "Save attached",
+    "onlineFeatures": "Online features",
+    "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser.",
+    "autoUpdateCheck": "Check for updates",
+    "autoUpdateCheckDesc": "Once per launch, when the main menu opens, look for a newer version of the game. Needs online features.",
+    "autoUpdateInstall": "Install updates automatically",
+    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards. Needs online features and the update check. A deb or rpm install gets the download page instead."
   },
   "preMatch": {
     "formationFit": "Formation Fit",
@@ -2237,6 +2245,7 @@
   },
   "match": {
     "live": "Live",
+    "backToLive": "Back to live",
     "paused": "Paused",
     "events": "Events",
     "stats": "Stats",
@@ -3032,6 +3041,9 @@
       "noTeamAssigned": "No team assigned",
       "playerNotOnTeam": "Player does not belong to your team",
       "roleNotValidForPosition": "This role is not valid for the player's position",
+      "slotOutOfRange": "That slot is not in this formation.",
+      "slotPositionOtherLine": "A slot can only change to another position in the same line (defence, midfield or attack).",
+      "slotPositionUnknown": "That is not a position.",
       "invalidPlayerRole": "Invalid player role",
       "playerNotFound": "Player not found",
       "invalidSquadRole": "Invalid squad role",
@@ -3041,6 +3053,8 @@
       "kitChangesLockedInSeason": "Kit design can only be changed during the pre-season",
       "staffMemberNotFound": "Staff member not found",
       "staffMemberAlreadyEmployed": "Staff member already employed by a team",
+      "staffTierOutOfReachS": "Only clubs in the top 10% by reputation can sign an S-tier staff member.",
+      "staffTierOutOfReachA": "Only clubs in the top 40% by reputation can sign an A-tier staff member.",
       "playerNotInSquad": "Player is not in your squad",
       "playerNotInClub": "Player does not belong to your club",
       "invalidDateOfBirth": "Invalid date of birth",
@@ -3201,6 +3215,15 @@
         "loadFailed": "Failed to load the save index.",
         "writeFailed": "Failed to update the save index."
       },
+      "saveCopy": {
+        "sourceInUse": "The stable version was saving this career at the time, so the career was left where it is.",
+        "copyFailed": "This career could not be copied into the nightly build's folder.",
+        "unreadable": "This file is not a save the game can read.",
+        "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
+        "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
+        "busy": "Another window of the nightly build is already copying these careers. Let it finish there.",
+        "answerNotRecorded": "Your answer could not be saved. Try again."
+      },
       "finance": {
         "boardSupportUnavailable": "Emergency board support is only available when cash reserves are under pressure.",
         "boardSupportAlreadyUsed": "The board has already approved emergency support this season.",
@@ -3290,7 +3313,18 @@
       "anotherClubsSquad": "That squad belongs to another club.",
       "startingXiPlayerNotEligible": "A player in this lineup is not eligible to start for your club.",
       "startingXiDuplicatePlayer": "A player appears twice in this lineup.",
-      "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer."
+      "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
+      "online": {
+        "off": "Online features are off. Turn them on in Settings to use this."
+      },
+      "update": {
+        "careerOpen": "Updates install only from the main menu. Leave your career first.",
+        "notSelfUpdating": "This copy of the game can't update itself. Download the new version instead.",
+        "checkFailed": "Couldn't check for updates. Try again later.",
+        "noOffer": "That update is no longer on offer. Restart the game to check again.",
+        "installFailed": "The update couldn't be downloaded or installed. Try again later.",
+        "restartHeld": "The update is installed, but a career opened before the game could restart. The new version starts the next time you open the game."
+      }
     },
     "sender": {
       "boardOfDirectors": "Board of Directors",
@@ -3917,6 +3951,10 @@
       "savedDataSetAside": {
         "subject": "Some saved data was set aside",
         "body": "Part of this save couldn't be read when it loaded. It has been set aside rather than lost, and your career carries on. If something looks missing, a bug report ({{settings}} → {{reportBug}}, with the save attached) lets us look at it."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} will retire at the end of next season",
+        "body": "{{name}} ({{role}}) retires at the end of next season. It is worth looking for a replacement in good time."
       }
     },
     "news": {
@@ -3976,9 +4014,10 @@
       },
       "seasonPreview": {
         "headline0": "Season Preview: {{teamCount}} Teams Battle for Glory",
-        "headline1": "Premier Division Season Set to Begin",
+        "headline1": "{{competition}}: Season Set to Begin",
         "headline2": "Can {{favourite}} Claim the Title? Season Preview",
-        "body": "The Premier Division is set to kick off with {{teamCount}} teams vying for the title.\n\nPre-season predictions have {{favourite}} as the early favourites, but {{darkHorse}} could be the dark horse to watch this campaign.\n\nWith new managers taking the reins at some clubs, this season promises to be one of the most competitive in recent memory. Every point will matter as the race for the title heats up.\n\nTeams: {{teamList}}"
+        "body": "{{competition}} is set to kick off with {{teamCount}} teams vying for the title.\n\nPre-season predictions have {{favourite}} as the early favourites, but {{darkHorse}} could be the dark horse to watch this campaign.\n\nWith new managers taking the reins at some clubs, this season promises to be one of the most competitive in recent memory. Every point will matter as the race for the title heats up.\n\nTeams: {{teamList}}",
+        "leagueFallback": "The league"
       },
       "managerialChange": {
         "headline": "{{team}} sack {{manager}}",
@@ -4743,12 +4782,55 @@
     "referenceCodeSaved": "You can find it again under Settings → Help → Your reports.",
     "notRecorded": "This code could not be added to your list of reports. Please write it down.",
     "copyCodeFor": "Copy code {{code}}",
-    "codeCopied": "Copied"
+    "codeCopied": "Copied",
+    "onlineOff": "Online features are off, so the game can't send this report itself. Save it to a file or open it on GitHub, or turn online features on to send it from here.",
+    "turnOnline": "Turn on online features to send this report"
   },
   "crashPrompt": {
     "title": "The game closed unexpectedly",
     "body": "Your last session ended in a crash. Reporting it helps us fix it — you will see everything that would be sent before anything leaves your computer.",
     "report": "Report it",
     "notNow": "Not now"
+  },
+  "stableSaveCopy": {
+    "title": "Bring your careers over from the stable version?",
+    "body": "This nightly build keeps its saves apart from the stable version's, so it starts with none. It can copy these careers from the stable version so you can carry on with them here. The stable version's own saves stay exactly where they are.",
+    "onceOnly": "If you decline, or once a career has been copied, you won't be asked again. Until then, this offer may come back while the stable version has careers this build can take.",
+    "copyableHeading": "Careers to copy",
+    "newerHeading": "Made by a newer version, left where they are",
+    "unreadableHeading": "Could not be read, left where they are",
+    "copy": "Copy careers",
+    "decline": "Don't copy",
+    "copying": "Copying…",
+    "doneTitle": "Copy finished",
+    "copiedHeading": "Copied",
+    "alreadyHereHeading": "Already here",
+    "failedHeading": "Not copied",
+    "failedTitle": "The careers could not be copied",
+    "done": "Done",
+    "settingLabel": "Copy careers from the stable version",
+    "settingDesc": "Copy careers from the stable version into this nightly build. Nothing in the stable version changes, and careers already here are not copied again.",
+    "settingAction": "Review",
+    "settingsTitle": "Copy careers from the stable version",
+    "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
+    "nothingToCopy": "The stable version has no careers this build can take."
+  },
+  "clubRating": {
+    "label": "Club OVR"
+  },
+  "updatePrompt": {
+    "title": "Update available",
+    "available": "Version {{version}} is available. You have {{current}}.",
+    "notesHeading": "What's new",
+    "noNotes": "This update came without release notes.",
+    "install": "Install and restart",
+    "later": "Later",
+    "installingTitle": "Installing update",
+    "installing": "Downloading and installing the update. The game will restart when it is done.",
+    "failedTitle": "Update failed",
+    "packageInstall": "This copy was installed from a deb or rpm package, so it can't update itself. Download the new version from the download page.",
+    "openDownloadPage": "Open download page",
+    "openFailed": "Couldn't open your browser. The download page is at {{url}}",
+    "installedTitle": "Update installed"
   }
 }

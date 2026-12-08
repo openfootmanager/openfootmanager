@@ -366,7 +366,9 @@ fn a_buyer_moves_on_from_a_target_its_board_would_refuse() {
     }
     let mut dear = bargain("dear", "c", 20_000);
     dear.market_value = 3_000_000;
-    let modest = bargain("modest", "c", 20_000);
+    dear.ovr = 80;
+    let mut modest = bargain("modest", "c", 20_000);
+    modest.ovr = 50;
     let wage_for_a = |game: &Game, player: &Player| {
         i64::from(
             super::execution::buyers_standard_terms(game, player, "a")

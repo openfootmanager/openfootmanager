@@ -163,6 +163,13 @@ export function fixtureHandlers(
       forQuery(query, fixture.playersPageQuery, () => fixture.playersPage),
     get_teams_directory: ({ query }) =>
       forQuery(query, { search: null }, () => fixture.teamsDirectory),
+    // A club's card is its card in the directory, one projection in Rust (Home reads the club's
+    // Club OVR from it); null for an id no club has, as in the Rust command.
+    get_team_card: ({ teamId }) =>
+      fixture.teamsDirectory.regions
+        .flatMap((region) => region.leagues)
+        .flatMap((league) => league.teams)
+        .find((card) => card.team.id === teamId) ?? null,
     get_staff: ({ teamId }) => forUserClub(teamId, () => fixture.staff),
     // A new career has no saved tactics of its own, and nothing from an older build to import.
     list_custom_tactics: () => [],

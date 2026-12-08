@@ -48,6 +48,7 @@ pub fn finish_live_match(
     let league_round_context = session.league_round_context.clone();
     let home_team_id = session.home_team_id.clone();
     let away_team_id = session.away_team_id.clone();
+    let expected_points = session.expected_points.clone();
 
     let report = session.match_state.into_report();
     info!(
@@ -101,16 +102,16 @@ pub fn finish_live_match(
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
             ofm_core::turn::begin_day(game);
-            ofm_core::turn::apply_match_report_with_capture(
+            ofm_core::turn::apply_played_match_with_capture(
                 game,
                 fixture_index,
-                &home_team_id,
-                &away_team_id,
+                (&home_team_id, &away_team_id),
                 &report,
+                expected_points,
                 &mut |capture| captures.push(capture),
             );
 
-            // apply_match_report_with_capture mutates the legacy `game.league`
+            // apply_played_match_with_capture mutates the legacy `game.league`
             // mirror (fixture status, fixture.result, standings). The modern
             // `game.competitions` is the source of truth, and
             // finish_live_match_day's sync_legacy_league would otherwise
@@ -469,6 +470,14 @@ pub fn follow_saved_roles_before_kick_off(state: &StateManager, game: &Game) -> 
         .unwrap_or(Ok(()))
 }
 
+/// A slot the manager moved also reaches the match waiting to be played: its starters take the
+/// moved slot's position, its roles and its familiarity.
+pub fn follow_saved_slots_before_kick_off(state: &StateManager, game: &Game) -> Result<(), String> {
+    state
+        .with_live_match(|session| session.follow_saved_slots_before_kick_off(game))
+        .unwrap_or(Ok(()))
+}
+
 /// The slot the user's player fills in the match waiting at kick-off, with that match's career.
 /// Read before the game lock is taken, never inside it.
 pub fn user_slot_before_kick_off(
@@ -477,6 +486,20 @@ pub fn user_slot_before_kick_off(
 ) -> Option<(u64, domain::player::Position)> {
     state
         .with_live_match(|session| session.user_slot_before_kick_off(player_id))
+        .flatten()
+}
+
+/// The slot index the user's player fills in the match waiting at kick-off (none on its bench), with
+/// that match's career. Read before the game lock is taken, never inside it.
+pub fn user_slot_index_before_kick_off(
+    state: &StateManager,
+    player_id: &str,
+    team_formation: &str,
+) -> Option<(u64, Option<usize>)> {
+    state
+        .with_live_match(|session| {
+            session.user_slot_index_before_kick_off(player_id, team_formation)
+        })
         .flatten()
 }
 

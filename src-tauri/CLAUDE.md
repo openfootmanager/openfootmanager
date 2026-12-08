@@ -20,7 +20,7 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
   ofm-cli          standalone CLI binary     → ofm_core
   sim-bench        balance benchmark harness → engine
   mcp-results      MCP tool result structs   → nothing in this workspace (serde only)
-  mcp-e2e          MCP end-to-end suite      → mcp-results, db
+  mcp-e2e          MCP end-to-end suite      → mcp-results, db, ofm_core (dev)
   season-harness   multi-season invariants   → domain, ofm_core
 ```
 
@@ -55,7 +55,8 @@ guaranteed to match in-game validation — same code, no duplicate validator.
 
 Old save files must keep loading. Two separate obligations:
 
-**a) Serde.** Every new field on a serialized type gets `#[serde(default)]`, or a
+**a) Serde.** Every new field on a type that is read back (a save, a request, a package) gets
+`#[serde(default)]`, an output-only `Serialize` DTO excepted, or a
 `#[serde(default = "…")]` function when zero/empty is the wrong default. This is what lets a save
 written before the field existed deserialize at all.
 

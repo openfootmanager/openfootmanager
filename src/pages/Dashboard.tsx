@@ -1,6 +1,6 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
-import { usePositionTable } from "../hooks/usePositionGroups";
+import { useClubLineup } from "../hooks/useTacticsLineupProjection";
 import { routeForActiveCareer } from "../services/careerService";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyExtraTranslations } from "../lib/extraTranslations";
@@ -13,6 +13,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { MatchModeType } from "../hooks/useAdvanceTime";
 import { useGameStore } from "../store/gameStore";
 import type { GameStateData, PlayerSelectionOptions } from "../store/gameStore";
+import { Spinner } from "../components/ui";
 import DashboardHeader, {
   type DashboardMatchModeMeta,
 } from "../components/dashboard/DashboardHeader";
@@ -34,10 +35,7 @@ import {
   type DashboardNavigateContext,
 } from "../components/dashboard/dashboardProfileNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
-import {
-  DEFAULT_SQUAD_LIST_SORT_STATE,
-  type SquadListSortState,
-} from "../components/squad/SquadRosterView.state";
+import { useSquadListState } from "../components/squad/SquadRosterView.state";
 import {
   isOnboardingPageTab,
   loadVisitedOnboardingTabs,
@@ -119,7 +117,9 @@ export default function Dashboard({
     markClean,
   } = useGameStore();
   const { t } = useTranslation();
-  const positionTable = usePositionTable();
+  // The club's slots as the backend has them, shared with every other screen that asks.
+  const clubLineupAnswer = useClubLineup(gameState);
+  const clubLineup = clubLineupAnswer.lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -148,9 +148,8 @@ export default function Dashboard({
     new Set<string>(),
   );
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
-  const [squadListSortState, setSquadListSortState] = useState<SquadListSortState>(
-    DEFAULT_SQUAD_LIST_SORT_STATE,
-  );
+  // The roster's sort and filters have this one owner, and a different career starts them afresh.
+  const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
@@ -277,10 +276,6 @@ export default function Dashboard({
 
     setVisitedOnboardingTabs(loadVisitedOnboardingTabs(gameState, undefined, activeSaveId));
   }, [gameState, activeSaveId]);
-
-  useEffect(() => {
-    setSquadListSortState(DEFAULT_SQUAD_LIST_SORT_STATE);
-  }, [activeSaveId]);
 
   useEffect(() => {
     if (!backgroundPortraitPrewarmKey) {
@@ -518,8 +513,8 @@ export default function Dashboard({
   if (!gameState) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-page">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-primary-700 border-t-transparent motion-reduce:animate-none" />
+        <div role="status" className="flex flex-col items-center gap-3">
+          <Spinner decorative className="h-8 w-8 border-4 border-primary-700" />
           <span className="font-heading text-body uppercase tracking-label text-fg-muted">
             {t("dashboard.loading")}
           </span>
@@ -538,11 +533,12 @@ export default function Dashboard({
     financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
   const dashboardAlerts = getDashboardAlerts(
     gameState,
-    positionTable,
     hasMatchToday,
     t,
     currentFinanceVerdict,
     squadFitness,
+    clubLineup,
+    clubLineupAnswer.failed,
   );
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
@@ -556,14 +552,16 @@ export default function Dashboard({
     gameState,
     seasonComplete,
     visitedOnboardingTabs,
-    squadListSortState,
+    squadListSortState: squadList.sort,
+    squadListFilters: squadList.filters,
     initialMessageId: profileNavigation.initialMessageId,
     handlers: {
       onSelectPlayer: selectPlayer,
       onSelectTeam: selectTeam,
       onGameUpdate: setGameState,
       onNavigate: handleNavigate,
-      onSquadListSortChange: setSquadListSortState,
+      onSquadListSortChange: squadList.setSort,
+      onSquadListFiltersChange: squadList.setFilters,
     },
   });
 

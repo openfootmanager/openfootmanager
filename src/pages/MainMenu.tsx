@@ -10,6 +10,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
+import { Spinner } from "../components/ui/Spinner";
 import type { CareerStartPhase, CreateManagerFormData } from "../components/menu/CreateManagerForm";
 import type { PackageInfo, PackageIssue } from "../components/menu/WorldSelect";
 import type { ManagerProfile } from "../components/menu/types";
@@ -20,7 +21,7 @@ import { prewarmManagerSquadPortraits } from "../services/portraitService";
 import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } from "lucide-react";
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
-import { CrashReportPrompt } from "../components/diagnostics/CrashReportPrompt";
+import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
 
 function DiscordIcon({ className }: { className?: string }) {
@@ -171,7 +172,7 @@ function focusFirstCreateManagerError(
 function MenuPanelFallback() {
   return (
     <div className="flex min-h-64 items-center justify-center">
-      <div className="h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-primary-500 border-t-transparent" />
+      <Spinner className="h-8 w-8 border-4 border-primary-500" />
     </div>
   );
 }
@@ -469,6 +470,11 @@ export default function MainMenu() {
     }
   };
 
+  // Careers copied from the stable build while the Load Game list is open belong in it now.
+  const handleSavesCopied = () => {
+    if (menuState === "load") void handleOpenLoadMenu();
+  };
+
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
@@ -614,6 +620,11 @@ export default function MainMenu() {
         <div className="h-1.5 bg-gradient-to-r from-primary-500 via-accent-400 to-primary-500 rounded-t-2xl" />
 
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
+          {/* Mounted before the load request starts, so the initial list load is announced. */}
+          <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {isLoadingSaves ? t("menu.loadingSaves") : ""}
+          </div>
+
           {/* Logo */}
           <img
             src="/openfootlogo.svg"
@@ -834,7 +845,12 @@ export default function MainMenu() {
         {formatAppVersion()}
       </div>
 
-      <CrashReportPrompt onReport={() => setReportingBug(true)} />
+      <StartupPrompts
+        onReport={() => setReportingBug(true)}
+        suspended={reportingBug}
+        busy={isStarting || loadingSaveId !== null}
+        onSavesCopied={handleSavesCopied}
+      />
       {reportingBug && <ReportBugModal onClose={() => setReportingBug(false)} />}
     </div>
   );

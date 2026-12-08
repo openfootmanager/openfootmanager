@@ -13,23 +13,6 @@ use crate::player_rating::{
     refresh_player_derived, roll_growth_headroom,
 };
 
-pub(super) fn standard_available_staff_roles() -> [StaffRole; 12] {
-    [
-        StaffRole::Coach,
-        StaffRole::Scout,
-        StaffRole::Physio,
-        StaffRole::Coach,
-        StaffRole::AssistantManager,
-        StaffRole::Scout,
-        StaffRole::Physio,
-        StaffRole::Coach,
-        StaffRole::Coach,
-        StaffRole::Physio,
-        StaffRole::Scout,
-        StaffRole::AssistantManager,
-    ]
-}
-
 // ---------------------------------------------------------------------------
 // Helper functions for world generation
 // ---------------------------------------------------------------------------
@@ -1040,18 +1023,9 @@ pub(super) fn generate_random_player_from_def(
 
     let approx_ovr = ovr_from_attributes(&attributes, &position).round() as u32;
 
-    let age_factor = if age <= 23 {
-        1.5
-    } else if age <= 28 {
-        1.2
-    } else if age <= 32 {
-        0.8
-    } else {
-        0.4
-    };
-    let base_value = (approx_ovr as f64).powi(2) * 500.0;
-    let market_value = (base_value * age_factor) as u64;
-    let wage = (market_value / 200).max(crate::contracts::MINIMUM_DEFAULT_WAGE) as u32;
+    let market_value =
+        crate::contracts::player_worth(approx_ovr, i32::try_from(age).unwrap_or(i32::MAX));
+    let wage = crate::contracts::weekly_wage_for_worth(market_value);
     let contract_years = if age <= 21 {
         rng.random_range(3..6)
     } else if age <= 27 {
@@ -1180,7 +1154,9 @@ pub(super) fn generate_random_staff_unattached_from_def(
         rng.random_range(1..29)
     );
 
-    let attributes = super::staff_bell::free_agent_staff_attributes(&role, rng);
+    // The clubs' own bell, so a club that hires from the market is not hiring from a weaker pool than
+    // the one it came from (#1490).
+    let attributes = super::staff_bell::club_staff_attributes(&role, rng);
 
     let mut s = Staff::new(seeded_id(rng), first_name, last_name, dob, role, attributes);
     s.nationality = nationality.to_string();
@@ -1563,24 +1539,15 @@ pub(super) fn generate_player_from_def(
 
     let approx_ovr =
         crate::player_rating::ovr_from_attributes(&attributes, &def.position).round() as u32;
-    let age_factor = if age <= 23 {
-        1.5
-    } else if age <= 28 {
-        1.2
-    } else if age <= 32 {
-        0.8
-    } else {
-        0.4
-    };
-    let generated_value = ((approx_ovr as f64).powi(2) * 500.0 * age_factor) as u64;
+    let generated_value =
+        crate::contracts::player_worth(approx_ovr, i32::try_from(age).unwrap_or(i32::MAX));
     // An authored figure wins. An omitted wage is sized from the value the player
     // ends up with rather than the one the author replaced, and saturates because an
     // authored value can be far larger than any generated one.
     let market_value = def.value.unwrap_or(generated_value);
-    let wage = def.wage.unwrap_or_else(|| {
-        u32::try_from((market_value / 200).max(crate::contracts::MINIMUM_DEFAULT_WAGE))
-            .unwrap_or(u32::MAX)
-    });
+    let wage = def
+        .wage
+        .unwrap_or_else(|| crate::contracts::weekly_wage_for_worth(market_value));
     // Rolled whether or not a contract was authored, so a package that authors none
     // draws exactly the random numbers it always did and generates the same players.
     let contract_years = if age <= 27 {
@@ -2827,6 +2794,9 @@ mod tests {
         // A club that is not in the package has no id, and keeps its name.
         assert_eq!(player.career[0].team_id, "");
         assert_eq!(player.career[0].team_name, "Juventus");
+        // A package records no minutes or snapshot: 30 appearances with none recorded, not 30
+        // with 0 played.
+        assert_eq!(player.career[0].minutes, None);
         assert_eq!(player.career[0].goals, 10);
         assert_eq!(player.career[1].team_id, "club-x");
     }

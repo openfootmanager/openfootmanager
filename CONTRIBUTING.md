@@ -292,8 +292,24 @@ formatted by `formatAppVersion()` in
 | nightly | `v0.3.0-nightly · f164fcd` |
 | local | `v0.3.0-dev · f164fcd` |
 
-The channel is set by CI via the `OFM_CHANNEL` environment variable; locally it defaults to
-`dev`. It is deliberately not translated — it is part of a semver identifier, not prose.
+The channel is set by CI via the `OFM_CHANNEL` environment variable; a build nothing labelled is
+`dev`, a production build included. It is deliberately not translated: it is part of a semver
+identifier, not prose.
+
+The binary has the same label in its build identity (`src-tauri/src/build_info.rs`, #1487), with
+the commit (`OFM_BUILD_COMMIT`) and the build date (`OFM_BUILD_DATE`, the nightly's date from
+`prepare-nightly`) that both release workflows set on the build step. Bug reports and crash records
+carry them, so a report says which nightly it came from: `0.3.0-nightly.20261130+abc1234`.
+
+`OFM_CHANNEL` only ever labels a build. The nightly is also a separate install: the nightly workflow
+passes `src-tauri/tauri.nightly.conf.json` to `tauri build --config`, which gives it its own
+identifier (`com.sturdyrobot.openfootmanager.nightly`), product name and binary name, so it can be
+installed beside a stable build and keeps its own data folder. Anything the backend *does*
+differently on a nightly is decided by that identifier (`src-tauri/src/release_channel.rs`),
+never by `OFM_CHANNEL`. A local
+`npm run tauri dev` uses `tauri.conf.json`, so it is the stable identifier and shares the stable
+data folder. See `docs/SAVE_SYSTEM_DESIGN.md` for the folders and the nightly's one-time offer to
+copy stable saves.
 
 Version numbers do not carry a maturity tag. There is no `0.4.0-beta`, because the odd/even number
 already says whether a build is stable. Older roadmap entries used `-alpha`/`-beta` suffixes. Those are
@@ -324,20 +340,25 @@ move fast because `release` is the thing that has to be trustworthy.
 
 ### Release workflows
 
-- `publish-nightly` runs on every push to `develop` and publishes **one release per build**,
-  tagged `nightly-<yyyymmdd>-<sha>`. It used to upsert a single rolling `nightly` tag, which meant
-  the releases page showed one entry whose date never advanced and no record existed of what
-  shipped on any given night.
-  Each build is created as a **draft** and only published once every platform in the matrix has
-  uploaded. A build that fails or is cancelled therefore leaves a draft nobody sees, instead of a
-  half-finished release sitting on the page looking complete.
-  Nothing prunes old nightlies — a build should not delete published releases on its own.
+- `publish-nightly` runs **once a day** at 03:00 UTC, and only when `develop` moved since the last
+  published nightly (a manual run always builds). It publishes **one release per build**, tagged
+  `nightly-<yyyymmdd>-<sha>`. It used to upsert a single rolling `nightly` tag, which meant the
+  releases page showed one entry whose date never advanced and no record existed of what shipped on
+  any given night.
+  Each build's **draft** is created once, before any platform starts, and every platform uploads to
+  it by release id: when each platform created the release itself, two finishing together made two
+  drafts for one tag. The draft is published only once every platform's installers are on it. A
+  build that fails or is cancelled has its draft deleted, so no half-finished release is ever left
+  on the page.
+  The newest 30 published nightlies are kept; older ones are deleted, release and tag, after each
+  publish. A stable `v…` release is never touched. `.github/scripts/nightly-releases.mjs` does all
+  of this, and also has the one-time `cleanup` (a dry run that prints the list and writes a plan;
+  `cleanup --apply <plan>` deletes exactly that plan).
 - `publish` runs on pushes to `release` and creates `v__VERSION__` as a non-prerelease, which
   is what gives the releases page its "Latest" badge.
 - The `*-release-manifest` workflows generate the download manifest consumed by the website.
-  `nightly-release-manifest.yml` is dispatch-only: `release: published` would fire when the first
-  of five platforms creates the release, and a manifest built then would describe assets that are
-  still uploading.
+  `nightly-release-manifest.yml` is dispatch-only: `finalize-nightly` dispatches it after it has
+  published the release, the one point at which the asset list is known to be final.
 
 ### Translations
 

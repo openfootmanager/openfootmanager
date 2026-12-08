@@ -66,6 +66,9 @@ fn make_player() -> Player {
     player.stage_wage(12_000);
     player.morale = 75;
     player.market_value = 350_000;
+    // Rated 58: what a 26-year-old of that rating asks, 75 days from the end of his deal, is the
+    // 14,000 these tests were written around (his worth is 2,018,400, a wage of 10,092).
+    player.ovr = 58;
     player
 }
 
@@ -194,6 +197,8 @@ fn make_free_agent() -> Player {
     player.stage_contract_end(None);
     player.stage_wage(0);
     player.market_value = 600_000;
+    // Rated 32: a 26-year-old worth 614,400, who asks 4,000 with no contract.
+    player.ovr = 32;
     player
 }
 
@@ -641,6 +646,9 @@ fn high_value_star_expects_more_than_fringe_player() {
     let mut star = make_player();
     star.stage_contract_end(Some("2028-08-01".to_string()));
     star.market_value = 2_500_000;
+    // Rated 70 at 26: worth 2,940,000, so he asks 19,000, more than the 14,000 offered but not so
+    // much more that the offer insults him (under 65% of his ask, 12,350).
+    star.ovr = 70;
     star.attributes.pace = 88;
     star.attributes.shooting = 90;
     star.attributes.dribbling = 87;
@@ -648,6 +656,7 @@ fn high_value_star_expects_more_than_fringe_player() {
     let mut fringe = make_player();
     fringe.stage_contract_end(Some("2028-08-01".to_string()));
     fringe.market_value = 80_000;
+    fringe.ovr = 35;
     fringe.attributes.pace = 50;
     fringe.attributes.shooting = 48;
     fringe.attributes.dribbling = 49;
@@ -838,34 +847,36 @@ fn free_agent_offer_rejects_contracts_longer_than_five_years() {
     assert_eq!(game.players[0].contract_end(), None);
 }
 
-/// Given a 26-year-old free agent valued at 1,210,000, content (morale 75), with no contract left,
-///       and a manager at a club of reputation 50
+/// Given a 26-year-old free agent rated 45 (worth 1,215,000, a wage of 6,075), content (morale 75),
+///       with no contract left, and a manager at a club of reputation 50
 /// When the manager opens contract talks with him
-/// Then the opening offer is the wage he expects from that club: his 7,000 reference wage raised
-///      for his age, his value and his having no contract (7,000 x 1.05 x 1.10 x 1.10, rounded
-///      up to 9,000), for the three years a player his age expects
+/// Then the opening offer is the wage he expects from that club: his 6,075 raised for his age, his
+///      worth and his having no contract (6,075 x 1.05 x 1.10 x 1.10, rounded up to 8,000), for
+///      the three years a player his age expects
 #[test]
 fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 1_210_000;
+    game.players[0].ovr = 45;
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
     assert_eq!(
         offer,
         RenewalOffer {
-            weekly_wage: 9_000,
+            weekly_wage: 8_000,
             contract_years: 3,
         }
     );
 }
 
-/// A free agent whose demands stack: young, valued at 2,000,000, unhappy, out of contract, and
-/// approached by a small club. His reference wage is 10,000; what he expects there is 16,000, so
-/// anything under 10,400 (65% of that) insults him.
+/// A free agent whose demands stack: young, rated 58 (worth 2,018,400), unhappy, out of contract,
+/// and approached by a small club. His reference wage is 10,000; what he expects there is 16,000,
+/// so anything under 10,400 (65% of that) insults him.
 fn demanding_free_agent_game() -> Game {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 2_000_000;
+    game.players[0].ovr = 58;
     game.players[0].morale = 50;
     game.teams[0].reputation = 39;
     game
@@ -901,7 +912,7 @@ fn sending_the_opening_offer_does_not_block_talks() {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-    /// Given any free agent (age 16 to 40, any morale, valued anywhere up to 80,000,000) and a
+    /// Given any free agent (age 16 to 40, any morale, rated anywhere from 0 to 100) and a
     ///       manager at a club of any reputation
     /// When the manager sends the opening offer as it stands
     /// Then the player never breaks off talks at the insult; the board may still refuse the wage
@@ -909,13 +920,13 @@ proptest! {
     fn the_opening_offer_never_insults_any_free_agent(
         birth_year in 1986..=2010_i32,
         morale in 0..=100_u8,
-        market_value in 0..=80_000_000_u64,
+        ovr in 0..=100_u8,
         club_reputation in 0..=1000_u32,
     ) {
         let mut game = make_free_agent_game();
         game.players[0].date_of_birth = format!("{birth_year}-03-15");
         game.players[0].morale = morale;
-        game.players[0].market_value = market_value;
+        game.players[0].ovr = ovr;
         game.teams[0].reputation = club_reputation;
         let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
@@ -936,6 +947,7 @@ proptest! {
 fn an_old_cheap_free_agents_opening_offer_is_the_floor_wage_for_one_year() {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 50_000;
+    game.players[0].ovr = 20;
     game.players[0].date_of_birth = "1992-01-01".to_string();
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");

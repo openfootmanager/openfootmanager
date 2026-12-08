@@ -89,7 +89,15 @@ fn finance_figures(snapshot: &ofm_core::finances::TeamFinanceSnapshot) -> Financ
 /// club's players and finances, and competition agents follow the same knowledge rule as players.
 /// A projection of it through `ofm_core::player_knowledge` for sandbox mode is the next change.
 pub fn info_game_state(ctx: Arc<McpContext>) -> Result<GameState, String> {
-    full_game_state(&ctx.state_manager)
+    reader_game_state(&ctx.state_manager)
+}
+
+/// The game as a reader receives it: `Game`'s own serializer, which writes every potential as 0.
+fn reader_game_state(state: &StateManager) -> Result<GameState, String> {
+    let game = require_game(state)?;
+    let game = serde_json::to_value(&game)
+        .map_err(|e| format!("Failed to serialize game state: {}", e))?;
+    Ok(GameState { game })
 }
 
 /// The same dump for the end-to-end harness, which compares live state with the saved database and
@@ -99,11 +107,141 @@ pub fn dev_full_game_state(ctx: Arc<McpContext>) -> Result<GameState, String> {
     full_game_state(&ctx.state_manager)
 }
 
+/// The whole game with every true potential, for the developers' dump only: the harness compares
+/// it with a saved game, so it must hold what the save holds (`ofm_core::wire::truthful_value`).
+/// A competition server never offers it.
 fn full_game_state(state: &StateManager) -> Result<GameState, String> {
     let game = require_game(state)?;
-    let game = serde_json::to_value(&game)
+    let game = ofm_core::wire::truthful_value(&game)
         .map_err(|e| format!("Failed to serialize game state: {}", e))?;
     Ok(GameState { game })
+}
+
+#[cfg(test)]
+mod potential_boundary_tests {
+    use super::*;
+    use chrono::TimeZone;
+    use domain::message::InboxMessage;
+    use domain::player::{Player, PlayerAttributes, Position};
+
+    fn attributes() -> PlayerAttributes {
+        serde_json::from_value(serde_json::json!({
+            "pace": 50, "stamina": 50, "strength": 50, "agility": 50, "passing": 50,
+            "shooting": 50, "tackling": 50, "dribbling": 50, "defending": 50,
+            "positioning": 50, "vision": 50, "decisions": 50, "composure": 50,
+            "aggression": 50, "teamwork": 50, "leadership": 50,
+            "handling": 50, "reflexes": 50, "aerial": 50
+        }))
+        .expect("attributes")
+    }
+
+    fn player_with_potential(id: &str, potential: u8) -> Player {
+        let mut player = Player::new(
+            id.to_string(),
+            "P".to_string(),
+            "P".to_string(),
+            "2000-01-01".to_string(),
+            "GB".to_string(),
+            Position::Midfielder,
+            attributes(),
+        );
+        player.potential = potential;
+        player
+    }
+
+    /// A game whose one player has potential 88 and whose youth report holds a prospect of 91.
+    fn state_with_potentials() -> StateManager {
+        let clock = ofm_core::clock::GameClock::new(
+            chrono::Utc.with_ymd_and_hms(2033, 3, 1, 12, 0, 0).unwrap(),
+        );
+        let manager = domain::manager::Manager::new(
+            "mgr".into(),
+            "A".into(),
+            "B".into(),
+            "1980-01-01".into(),
+            "England".into(),
+        );
+        let mut report = InboxMessage::new(
+            "report-1".to_string(),
+            "Youth".to_string(),
+            "Body".to_string(),
+            "Scout".to_string(),
+            "2033-02-28".to_string(),
+        );
+        report.context.youth_prospects = Some(vec![player_with_potential("prospect-1", 91)]);
+        let game = ofm_core::game::Game::new(
+            clock,
+            manager,
+            vec![],
+            vec![player_with_potential("player-1", 88)],
+            vec![],
+            vec![report],
+        );
+        let state = StateManager::new();
+        state.set_game(game);
+        state
+    }
+
+    fn player_potential(game: &serde_json::Value) -> u64 {
+        game["players"][0]["potential"].as_u64().expect("a number")
+    }
+
+    fn prospect_potential(game: &serde_json::Value) -> u64 {
+        game["messages"][0]["context"]["youth_prospects"][0]["potential"]
+            .as_u64()
+            .expect("a number")
+    }
+
+    /// Given a player of potential 88 and a youth prospect of 91
+    /// When an agent asks for the game state
+    /// Then both read 0: agents follow the knowledge rule, and no potential is a number.
+    #[test]
+    fn the_agents_game_state_carries_no_potential() {
+        let state = state_with_potentials();
+
+        let dump = reader_game_state(&state).expect("a dump").game;
+
+        assert_eq!(player_potential(&dump), 0);
+        assert_eq!(prospect_potential(&dump), 0);
+    }
+
+    /// Given the same game
+    /// When the developers' dump is asked for
+    /// Then it holds the truth, 88 and 91: the harness compares it with the saved game.
+    #[test]
+    fn the_developers_dump_keeps_the_true_potentials() {
+        let state = state_with_potentials();
+
+        let dump = full_game_state(&state).expect("a dump").game;
+
+        assert_eq!(player_potential(&dump), 88);
+        assert_eq!(prospect_potential(&dump), 91);
+    }
+
+    /// Given the same game
+    /// When both dumps have been asked for
+    /// Then the live game still holds 88 and 91: neither dump redacts the game itself.
+    #[test]
+    fn asking_for_either_dump_leaves_the_live_game_alone() {
+        let state = state_with_potentials();
+
+        reader_game_state(&state).expect("a dump");
+        full_game_state(&state).expect("a dump");
+
+        let (player, prospect) = state
+            .get_game(|game| {
+                (
+                    game.players[0].potential,
+                    game.messages[0]
+                        .context
+                        .youth_prospects
+                        .as_ref()
+                        .map(|prospects| prospects[0].potential),
+                )
+            })
+            .expect("a game");
+        assert_eq!((player, prospect), (88, Some(91)));
+    }
 }
 
 // ─── info_game_summary ──────────────────────────────────────────────────────
@@ -1136,7 +1274,24 @@ mod info_news_tests {
                 "2026-02-14",
             ),
             ofm_core::news::season_preview_article(
-                &["North".to_string(), "South".to_string()],
+                &ofm_core::news::PreviewDivision {
+                    name: "Premier League",
+                    name_key: None,
+                    country_id: None,
+                    season: 2026,
+                    tier: None,
+                    phase: None,
+                },
+                &[
+                    ofm_core::news::PreviewClub {
+                        name: "North".to_string(),
+                        strength: Some(70.0),
+                    },
+                    ofm_core::news::PreviewClub {
+                        name: "South".to_string(),
+                        strength: Some(65.0),
+                    },
+                ],
                 "2026-02-14",
             ),
         ];

@@ -137,12 +137,15 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         return Ok((index, validations));
     }
 
-    let entries = fs::read_dir(saves_dir).map_err(|_| save_index_load_error())?;
+    // In file-name order, so that the outcome never depends on the order the folder lists them.
+    let mut paths = fs::read_dir(saves_dir)
+        .map_err(|_| save_index_load_error())?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| save_index_load_error())?;
+    paths.sort();
 
-    for entry in entries {
-        let entry = entry.map_err(|_| save_index_load_error())?;
-        let path = entry.path();
-
+    for path in paths {
         if !path.is_file() {
             continue;
         }
@@ -153,7 +156,7 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
 
         match validate_db_file(&path) {
             Ok(save_entry) => {
-                index.add(save_entry.clone());
+                list_most_recent_copy(&mut index, saves_dir, &save_entry, &path);
                 validations.push(DbValidation::Valid(save_entry));
             }
             Err(reason) => {
@@ -166,6 +169,57 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
     }
 
     Ok((index, validations))
+}
+
+/// List `entry`, unless the index already holds the same save from another file. Two files can
+/// hold one save when an interrupted import leaves a copy beside it; the copy saved most recently
+/// is the one with the player's progress, so it is the one listed. The other is logged and left
+/// on disk, never deleted.
+fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEntry, path: &Path) {
+    let Some(at) = index.saves.iter().position(|listed| listed.id == entry.id) else {
+        index.add(entry.clone());
+        return;
+    };
+    let listed = &index.saves[at];
+    let listed_path = saves_dir.join(&listed.db_filename);
+    // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
+    // left by a newer build must not hide a playable one (#1492). Between two copies alike in
+    // that, the one saved more recently has the player's progress.
+    let preference = |entry: &SaveEntry, path: &Path| (loads_here(path), last_saved(entry, path));
+    let (kept, skipped) = if preference(entry, path) > preference(listed, &listed_path) {
+        let skipped = listed.db_filename.clone();
+        index.saves[at] = entry.clone();
+        (entry.db_filename.clone(), skipped)
+    } else {
+        (listed.db_filename.clone(), entry.db_filename.clone())
+    };
+    log::warn!(
+        "[save_index] save {} is in {kept} and {skipped}; listing {kept}, which this build can \
+         load or was saved more recently",
+        entry.id
+    );
+}
+
+/// Whether `load_game` could open the save in this file (`save_manager::check_loadable`).
+fn loads_here(path: &Path) -> bool {
+    crate::save_manager::check_loadable(path).is_ok()
+}
+
+/// When a copy was last saved: the career's own `last_played_at`, then the file's modification
+/// time. A tie keeps the copy listed first, from the file name that sorts first.
+fn last_saved(
+    entry: &SaveEntry,
+    path: &Path,
+) -> (
+    Option<chrono::DateTime<chrono::FixedOffset>>,
+    Option<std::time::SystemTime>,
+) {
+    (
+        chrono::DateTime::parse_from_rfc3339(&entry.last_played_at).ok(),
+        fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok(),
+    )
 }
 
 pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
@@ -181,7 +235,7 @@ pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
 }
 
 /// Validate a single `.db` file: check schema and extract metadata.
-fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
+pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
     let db = GameDatabase::open(path)?;
 
     if !db.validate_schema()? {
@@ -190,8 +244,6 @@ fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
 
     let meta = meta_repo::load_meta(db.conn())?
         .ok_or_else(|| "be.error.gamePersistence.gameMetaMissing".to_string())?;
-
-    let checksum = compute_checksum(path)?;
 
     let filename = path
         .file_name()
@@ -202,6 +254,9 @@ fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
     let (manager_name, team_name) = GamePersistenceReader::read_game(&db)
         .map(|game| save_entry_metadata_from_game(&game))
         .unwrap_or_default();
+    // After the read: reading can move a cell it cannot parse into unreadable_records, and the
+    // checksum is meant to describe the bytes on disk.
+    let checksum = compute_checksum(path)?;
 
     Ok(SaveEntry {
         id: meta.save_id.clone(),
@@ -499,6 +554,7 @@ mod tests {
                 gate_settled_from: None,
                 last_season_rollover_on: None,
                 days_since_last_job_offer: None,
+                board_json: "{}".to_string(),
             },
         )
         .unwrap();
@@ -629,6 +685,7 @@ mod tests {
                 gate_settled_from: None,
                 last_season_rollover_on: None,
                 days_since_last_job_offer: None,
+                board_json: "{}".to_string(),
             },
         )
         .unwrap();

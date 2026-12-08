@@ -29,6 +29,11 @@ dist-ssr
 /src-tauri/target
 coverage/
 
+# The release build's config overlay (version, updater files), written in CI by
+# `.github/scripts/updater-release.mjs prepare` (#583). Never committed: tauri.conf.json leaves
+# createUpdaterArtifacts off so a local `tauri build` needs no signing key.
+/src-tauri/tauri.release.conf.json
+
 # Claude local settings and scratch worktrees
 # (.claude/settings.json, skills/, and agents/ ARE tracked — they are shared
 # contributor tooling. Only per-user and per-session artefacts are ignored.)

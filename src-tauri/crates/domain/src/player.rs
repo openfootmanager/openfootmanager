@@ -59,6 +59,8 @@ pub struct Player {
     #[serde(default)]
     pub ovr: u8,
     /// Player's ceiling rating (1–99). Set at generation; higher than ovr for young players.
+    /// The game's hidden truth: a screen always receives 0 here (`ofm_core::wire`), and reads the
+    /// club's opinion of it from `get_potential_opinion` instead.
     #[serde(default)]
     pub potential: u8,
 
@@ -688,6 +690,25 @@ pub struct CareerEntry {
     // calendar's start); the same on every row of one season.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season_began_on: Option<String>,
+    // The four below are the season's snapshot, written at its end for a row that exists (a
+    // club he appeared for). `None` is not recorded: a row from before they were kept, a row a
+    // package wrote, a generated past season. Left out of the file when None, like the days.
+    //
+    /// His rating at the season's end, before he aged; the same on every row of one season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ovr: Option<u8>,
+    /// His true potential at the season's end: the game's record, never sent to a reader
+    /// (`ofm_core::wire`), and never a number on a list. Same on every row of one season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub potential: Option<u8>,
+    /// The minutes he played for this club that season (`Some(n)`: a row exists only with
+    /// appearances); `None` when they were not recorded, which is not 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+    /// His average match rating at this club over the matches that were rated; `None` when
+    /// none was. Kept as computed: a screen rounds it where it shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_rating: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -1063,6 +1084,32 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a career row written before seasons kept a snapshot (or by a package)
+    /// When it is read
+    /// Then it loads, with none of the snapshot recorded (None, which is not 0), and writes none
+    ///      of it back
+    #[test]
+    fn an_old_career_row_has_no_snapshot() {
+        let entry: CareerEntry = serde_json::from_str(
+            r#"{"season":2024,"team_id":"t","team_name":"T FC","appearances":30,"goals":4,"assists":9}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            (
+                entry.ovr,
+                entry.potential,
+                entry.minutes,
+                entry.average_rating
+            ),
+            (None, None, None, None)
+        );
+        let written = serde_json::to_value(&entry).unwrap();
+        for key in ["ovr", "potential", "minutes", "average_rating"] {
+            assert!(written.get(key).is_none(), "{key} is left out of the file");
+        }
+    }
 
     /// Given a loan from "lender" to "borrower"
     /// When each club, and a third, is asked whether it is a party to it

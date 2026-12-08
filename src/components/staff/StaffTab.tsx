@@ -79,7 +79,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
         if (refresh === latestRefresh.current) setFetchedStaff(slice);
       })
       .catch(() => {});
-  }, [teamId]);
+    // Each accepted game revision asks again: who a club may sign follows its reputation rank, which
+    // moves with the game (a season advanced elsewhere), and the cached slice would keep the old answer.
+  }, [teamId, gameState?.revision]);
 
   const openScoutingWorkflowLabel = t("staff.openScoutingWorkflow");
 
@@ -376,6 +378,12 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                           </span>
                         </p>
 
+                        {view === "available" && staff.refusal ? (
+                          <p className="mt-2 text-caption font-medium text-danger">
+                            {resolveTranslatedErrorMessage(staff.refusal)}
+                          </p>
+                        ) : null}
+
                         {staff.role === "Scout" && onNavigate ? (
                           <button
                             type="button"
@@ -402,9 +410,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                       {view === "available" && (
                         <button
                           type="button"
-                          disabled={isLoading}
+                          disabled={isLoading || Boolean(staff.refusal)}
                           onClick={() => handleHire(staff.id)}
-                          className={`p-2 rounded-lg bg-primary-50 dark:bg-primary-500/10 text-primary-500 hover:bg-primary-100 dark:hover:bg-primary-500/20 transition-colors ${isLoading ? "opacity-50 pointer-events-none" : ""}`}
+                          className={`p-2 rounded-lg bg-primary-50 dark:bg-primary-500/10 text-primary-500 hover:bg-primary-100 dark:hover:bg-primary-500/20 transition-colors ${isLoading || staff.refusal ? "opacity-50 pointer-events-none" : ""}`}
                           title={t("staff.hireStaff")}
                         >
                           <UserPlus className="w-4 h-4" />

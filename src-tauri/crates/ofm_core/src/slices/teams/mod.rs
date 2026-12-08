@@ -1,7 +1,7 @@
 mod indices;
+pub(crate) use indices::league_member_ids;
 mod projection;
 pub(crate) use indices::index_players_by_team as players_by_club;
-pub(crate) use projection::average_rating;
 
 use super::search_text::{contains_folded, fold_needle};
 use crate::game::Game;
@@ -62,9 +62,10 @@ type LeagueKey = (
 pub struct TeamCard {
     pub team: TeamCardTeam,
     pub roster_size: usize,
-    /// The squad's average rating, for the manager's own club and his division rivals only; none
-    /// for any other club (see `KnowledgeView::knows_squad_at`).
-    pub avg_ovr: Option<u8>,
+    /// The club's Club OVR at full strength (`club_rating`), for the manager's own club and his
+    /// division rivals only; none for any other club (see `KnowledgeView::knows_squad_at`), and
+    /// none for a club that cannot field eleven.
+    pub club_ovr: Option<u8>,
     pub total_value: u64,
     pub league_pos: u32,
     pub standing: Option<TeamStanding>,

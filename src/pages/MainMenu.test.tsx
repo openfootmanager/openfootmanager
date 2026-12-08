@@ -76,6 +76,9 @@ vi.mock("../components/ui", async () => ({
   Dialog: (
     await vi.importActual<typeof import("../components/ui/Dialog")>("../components/ui/Dialog")
   ).Dialog,
+  Spinner: (
+    await vi.importActual<typeof import("../components/ui/Spinner")>("../components/ui/Spinner")
+  ).Spinner,
   Button: ({
     children,
     iconRight: _iconRight,
@@ -132,9 +135,16 @@ vi.mock("../components/ui/ThemeToggle", () => ({
   ThemeToggle: () => <div data-testid="theme-toggle" />,
 }));
 
-// Tested on its own; here it would only add a backend call these tests do not expect.
-vi.mock("../components/diagnostics/CrashReportPrompt", () => ({
-  CrashReportPrompt: () => null,
+// Tested on their own; here they would only add backend calls these tests do not expect. The
+// mock keeps the menu's "careers were copied" callback so a test can fire it.
+let announceSavesCopied: (() => void) | undefined;
+let startupBusy: boolean | undefined;
+vi.mock("../components/menu/StartupPrompts", () => ({
+  StartupPrompts: ({ onSavesCopied, busy }: { onSavesCopied?: () => void; busy?: boolean }) => {
+    announceSavesCopied = onSavesCopied;
+    startupBusy = busy;
+    return null;
+  },
 }));
 vi.mock("../components/menu/SavesList", () => ({
   default: ({
@@ -348,6 +358,53 @@ describe("MainMenu", () => {
     // unaffected and are reset in beforeEach.
     vi.restoreAllMocks();
     resetCountryResourcesCache();
+  });
+
+  /**
+   * Given the create-manager panel has not loaded
+   * When the player chooses New Game
+   * Then a loading status is announced while the panel arrives.
+   */
+  it("announces a loading status while the panel loads", () => {
+    render(<MainMenu />);
+
+    fireEvent.click(screen.getByText("menu.newGame"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("common.loading");
+  });
+
+  /**
+   * Given the main menu before the saves list is opened
+   * When Load Game starts a pending saves request
+   * Then a live region that existed before the list announces the load.
+   */
+  it("announces the initial saves load through a region that existed before it", async () => {
+    let resolveSaves!: (value: unknown) => void;
+    mockedInvoke.mockImplementation((command: string) => {
+      if (command === "list_installed_packages") {
+        return Promise.resolve([]);
+      }
+      if (command === "get_saves") {
+        return new Promise((resolve) => {
+          resolveSaves = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<MainMenu />);
+    const live = document.getElementById("saves-loading-status") as HTMLElement;
+    expect(live).not.toBeNull();
+    expect(live).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    expect(document.getElementById("saves-loading-status")).toBe(live);
+    expect(live).toHaveTextContent("menu.loadingSaves");
+
+    await act(async () => {
+      resolveSaves([]);
+    });
   });
 
   it.each(["es", "de", "fr", "it", "pt", "pt-BR"])(
@@ -813,6 +870,73 @@ describe("MainMenu", () => {
     expect(navigateMock).not.toHaveBeenCalledWith("/dashboard");
   });
 
+  /**
+   * Given a new career being generated (seconds of world generation)
+   * When the main menu's startup questions are rendered meanwhile
+   * Then they are told the menu is busy, so no update installs and restarts under the new career.
+   */
+  it("tells the startup questions the menu is busy while a new career is generated", async () => {
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_installed_packages" || command === "get_manager_profiles") return [];
+      if (command === "start_new_game") return new Promise(() => undefined);
+      return null;
+    });
+    render(<MainMenu />);
+    await openCreateManagerForm();
+    fillManagerDetails();
+    await selectNationality("en", "ES");
+    fireEvent.click(screen.getByText("createManager.chooseWorld"));
+    await advanceThroughPackages();
+    expect(startupBusy).toBe(false);
+
+    fireEvent.click(screen.getByText("start-world"));
+
+    await waitFor(() => expect(startupBusy).toBe(true));
+  });
+
+  /**
+   * Given a saved career loading
+   * When the main menu's startup questions are rendered meanwhile
+   * Then they are told the menu is busy until the load ends.
+   */
+  it("tells the startup questions the menu is busy while a save loads", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let failLoad: (reason: unknown) => void = () => undefined;
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_installed_packages") return [];
+      if (command === "get_saves") {
+        return [
+          {
+            id: "save-1",
+            name: "My Save",
+            manager_name: "Ada Lovelace",
+            db_filename: "save-1.db",
+            checksum: "abc",
+            created_at: "2026-01-01T00:00:00Z",
+            last_played_at: "2026-02-01T00:00:00Z",
+          },
+        ];
+      }
+      if (command === "load_game") {
+        return new Promise((_, reject) => {
+          failLoad = reject;
+        });
+      }
+      return null;
+    });
+    render(<MainMenu />);
+    expect(startupBusy).toBe(false);
+
+    fireEvent.click(screen.getByText("menu.loadGame"));
+    fireEvent.click(await screen.findByText("My Save"));
+
+    await waitFor(() => expect(startupBusy).toBe(true));
+    await act(async () =>
+      failLoad("be.error.saveLoad.incompatibleVersion?saveVersion=99&supported=29"),
+    );
+    await waitFor(() => expect(startupBusy).toBe(false));
+  });
+
   it("passes the selected generated history depth when starting a new career", async () => {
     render(<MainMenu />);
 
@@ -1151,6 +1275,47 @@ describe("MainMenu routing of an active career", () => {
     fireEvent.click(await screen.findByText("Abandoned"));
 
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/select-team"));
+  });
+
+  /**
+   * Given the Load Game list open and empty, because the stable careers had not been copied yet
+   * When the copy offer brings careers over
+   * Then the list is fetched again and shows them, without leaving and reopening it.
+   */
+  it("an_open_load_list_shows_careers_copied_from_stable", async () => {
+    let copied = false;
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return copied
+          ? [
+              {
+                id: "save-1",
+                name: "Copied Career",
+                manager_name: "Ada Lovelace",
+                db_filename: "save-1.db",
+                checksum: "abc",
+                created_at: "2026-01-01T00:00:00Z",
+                last_played_at: "2026-02-01T00:00:00Z",
+              },
+            ]
+          : [];
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByText("menu.loadGame"));
+    await waitFor(() => expect(mockedInvoke).toHaveBeenCalledWith("get_saves"));
+    expect(screen.queryByText("Copied Career")).toBeNull();
+
+    copied = true;
+    await act(async () => {
+      announceSavesCopied?.();
+    });
+
+    expect(await screen.findByText("Copied Career")).toBeVisible();
   });
 
   /**

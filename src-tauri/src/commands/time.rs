@@ -1815,6 +1815,71 @@ mod tests {
         );
     }
 
+    /// Given a club with no saved eleven whose manager moved both central-midfield slots of its
+    ///       4-4-2 to defensive midfield, with an expiring natural centre midfielder and an expiring
+    ///       natural defensive midfielder (and one more of each, not expiring)
+    /// When the blockers are computed
+    /// Then the key-contract risk names the defensive midfielder the match selects, and not the
+    ///      centre midfielder it benches: it reads the eleven the match picks from the club's slots.
+    #[test]
+    fn the_contract_risk_reads_the_eleven_the_match_picks_from_the_slots_the_manager_moved() {
+        let mut game = make_game(11);
+        let slots = ofm_core::player_rating::formation_slots("4-4-2");
+        // The four competitors first, so the stable sort by rating keeps them at the front.
+        let mut roster = vec![
+            make_player(
+                "dm_exp",
+                "DM Expiring",
+                "team1",
+                Position::DefensiveMidfielder,
+            ),
+            make_player(
+                "cm_exp",
+                "CM Expiring",
+                "team1",
+                Position::CentralMidfielder,
+            ),
+            make_player("dm_b", "DM Other", "team1", Position::DefensiveMidfielder),
+            make_player("cm_b", "CM Other", "team1", Position::CentralMidfielder),
+        ];
+        for (index, slot) in slots.iter().enumerate() {
+            if index != 6 && index != 7 {
+                roster.push(make_player(
+                    &format!("n{index}"),
+                    &format!("Natural {index}"),
+                    "team1",
+                    slot.clone(),
+                ));
+            }
+        }
+        for player in &mut roster {
+            player.natural_position = player.position.clone();
+        }
+        for id in ["dm_exp", "cm_exp"] {
+            let player = roster.iter_mut().find(|player| player.id == id).unwrap();
+            player.stage_contract_end(Some("2025-08-01".to_string()));
+        }
+        game.players = roster;
+        let mut moved = slots;
+        moved[6] = Position::DefensiveMidfielder;
+        moved[7] = Position::DefensiveMidfielder;
+        let team = &mut game.teams[0];
+        team.formation = "4-4-2".to_string();
+        team.starting_xi_ids.clear();
+        team.slot_positions = moved;
+
+        let blockers = compute_blocking_actions(&game);
+
+        let risk =
+            blocker_by_id(&blockers, "key_contract_risk").expect("a selected player expires");
+        assert_eq!(
+            risk.get("text_params")
+                .and_then(|params| params.get("players"))
+                .and_then(Value::as_str),
+            Some("DM Expiring")
+        );
+    }
+
     #[test]
     fn large_at_risk_wage_share_triggers_finance_blocker() {
         let mut game = make_game(11);
@@ -2103,11 +2168,19 @@ mod tests {
             Some("match_day")
         );
         // Clock must not have advanced — the match should be played interactively.
-        let game: ofm_core::game::Game =
-            serde_json::from_value(result["game"].clone()).expect("game deserializable");
+        // The response's game is a reader's copy, which does not read back as a game: the date is
+        // read from the live game, which is where the day moved (or did not).
+        let game_date = state
+            .get_game(|game| game.clock.current_date.date_naive().to_string())
+            .unwrap();
+        assert!(
+            result["game"]["clock"]["current_date"]
+                .as_str()
+                .is_some_and(|date| date.starts_with(&game_date)),
+            "the response the screens read carries the same day"
+        );
         assert_eq!(
-            game.clock.current_date.date_naive().to_string(),
-            "2025-06-15",
+            game_date, "2025-06-15",
             "clock must not advance on a match day stop"
         );
     }
@@ -2156,12 +2229,18 @@ mod tests {
             "returned date must be the day that was processed"
         );
         // Game clock should now be 2025-06-16.
-        let game: ofm_core::game::Game =
-            serde_json::from_value(result["game"].clone()).expect("game deserializable");
-        assert_eq!(
-            game.clock.current_date.date_naive().to_string(),
-            "2025-06-16"
+        // The response's game is a reader's copy, which does not read back as a game: the date is
+        // read from the live game, which is where the day moved (or did not).
+        let game_date = state
+            .get_game(|game| game.clock.current_date.date_naive().to_string())
+            .unwrap();
+        assert!(
+            result["game"]["clock"]["current_date"]
+                .as_str()
+                .is_some_and(|date| date.starts_with(&game_date)),
+            "the response the screens read carries the same day"
         );
+        assert_eq!(game_date, "2025-06-16");
     }
 
     #[test]
@@ -2181,12 +2260,18 @@ mod tests {
             result.get("action").and_then(Value::as_str),
             Some("advanced")
         );
-        let game: ofm_core::game::Game =
-            serde_json::from_value(result["game"].clone()).expect("game deserializable");
-        assert_eq!(
-            game.clock.current_date.date_naive().to_string(),
-            "2025-06-16"
+        // The response's game is a reader's copy, which does not read back as a game: the date is
+        // read from the live game, which is where the day moved (or did not).
+        let game_date = state
+            .get_game(|game| game.clock.current_date.date_naive().to_string())
+            .unwrap();
+        assert!(
+            result["game"]["clock"]["current_date"]
+                .as_str()
+                .is_some_and(|date| date.starts_with(&game_date)),
+            "the response the screens read carries the same day"
         );
+        assert_eq!(game_date, "2025-06-16");
     }
 
     // -----------------------------------------------------------------------

@@ -56,6 +56,11 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
+# One game window at a time (#1486). Pinned exactly: on Linux its setup builds the D-Bus session
+# address with an `unwrap` (`single_instance::session_address_usable` keeps that from being reached
+# with an address zbus cannot parse), so a new release is read before it is taken, not picked up by
+# a `cargo update`.
+tauri-plugin-single-instance = "=2.4.5"
 log = "0.4"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
@@ -92,10 +97,18 @@ tempfile = "3"
 # outside the `mcp` feature. `rustls` (ring + bundled webpki roots) rather than native TLS, so the
 # three platforms trust the same roots and no system OpenSSL is linked.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# The in-app updater (#583). At least 2.12: `requireSignedVersion`, which `updater.rs` turns on,
+# arrived with it; an older plugin would ignore the setting and accept a replayed older installer.
+tauri-plugin-updater = "2.12"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # WebKitGTK exposes child-process termination; reuse the version Tauri already links.
 webkit2gtk = { version = "2.0", features = ["v2_20"] }
+# `single_instance` asks it for the session address the single-instance plugin will build, the
+# same call, to leave the plugin out where that would panic. Already in the lock (the plugin and
+# tauri-plugin-opener use it), at the version the plugin resolves; its features (the runtime) come
+# from the plugin, hence none here.
+zbus = { version = "=5.19.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gtk = "0.18"
@@ -110,6 +123,9 @@ tauri = { version = "2", features = ["test"] }
 # Both are already in the lock through the proc-macro crates.
 proc-macro2 = "1"
 syn = { version = "2", features = ["full", "visit"] }
+# `release_channel` reads the nightly workflow as YAML, so a commented-out `--config` is not
+# mistaken for one tauri-action receives. Already in the lock through ofm_core and ofm-cli.
+serde_yaml = "0.9"
 
 # Dev builds (`tauri dev`) otherwise run the whole simulation unoptimized, which
 # is the dominant cause of the in-app sluggishness. Lightly optimizing our own

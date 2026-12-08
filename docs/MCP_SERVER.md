@@ -121,8 +121,8 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access); not available in competition mode |
-| `dev_full_game_state` | Test infrastructure: the whole game as JSON. Only with `--dev-full-state`; never in competition mode |
+| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0; see `ofm_core::wire`); not available in competition mode |
+| `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
 | `info_fixtures` | Upcoming fixtures and recent results for your team |
 | `info_match_preview` | Next opponent details, form, and standings comparison |
@@ -215,7 +215,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `club_request_marketing` | Request a marketing campaign for revenue |
 | `club_request_sponsor_pitch` | Request a new sponsor pitch |
 | `staff_get` | List all staff (your team + available unattached) |
-| `staff_hire` | Hire an unattached staff member (triggers staff market rotation) |
+| `staff_hire` | Hire an unattached staff member (the market refills a role the hire leaves below half its size; its monthly turnover is not moved) |
 | `staff_release` | Release a staff member from your team |
 
 ### Scouting (5 tools)
@@ -341,7 +341,9 @@ done
 
 Each instance gets its own port (3001–3008) and its own game state. Agents diverge only through their decisions.
 
-**Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers.
+**Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers. The nightly build already has its own (`com.sturdyrobot.openfootmanager.nightly`, see `docs/SAVE_SYSTEM_DESIGN.md`), so a nightly and a stable instance never share saves.
+
+**Note on single instance**: a normal GUI launch is single-instance (a second launch exits and focuses the running window, #1486), but a launch that passes `--mcp-port` is not guarded, so the instances above run side by side. For the same reason an MCP instance without its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME` is not protected from a GUI instance writing the same saves.
 
 ---
 

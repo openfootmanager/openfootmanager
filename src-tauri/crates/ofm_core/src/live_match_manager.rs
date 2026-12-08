@@ -189,6 +189,10 @@ pub struct LiveMatchSession {
     /// What each side's slots were when the match was built: see `SideSlots`.
     home_slots: SideSlots,
     away_slots: SideSlots,
+    /// What each side was expected to take from this league match, frozen when it kicked off
+    /// (#1509): a formation changed in play cannot move what the boards judge it against. `None`
+    /// for a match nobody is judged on.
+    pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 impl LiveMatchSession {
@@ -537,6 +541,31 @@ impl LiveMatchSession {
         Ok(())
     }
 
+    /// The slots the user's team has saved, handed to the match waiting at kick-off: a slot the
+    /// manager moved after the match was built. Taken only while the match still plays the formation
+    /// the team has (a shape changed in the match is the match's own); the roles the moved slots
+    /// admit and the familiarity each starter carries in his slot follow, as for a change of shape.
+    pub fn follow_saved_slots_before_kick_off(&mut self, game: &Game) -> Result<(), String> {
+        let Some((side, team)) = self.user_team_before_kick_off(game) else {
+            return Ok(());
+        };
+        if self.match_state.team(side).formation != team.formation {
+            return Ok(());
+        }
+        let held = SideSlots {
+            slots: team_slots_for(Some(team), &team.formation),
+            formation: team.formation.clone(),
+        };
+        match side {
+            Side::Home => self.home_slots = held,
+            Side::Away => self.away_slots = held,
+        }
+        self.sync_slot_roles(side);
+        self.normalize_formation_roles(side);
+        self.refit_formation_change(side);
+        Ok(())
+    }
+
     /// Every role the user's team has saved, handed to the match as a whole: for a save that
     /// rewrites them (a formation, a starting eleven or a tactic reconciles them and can drop a
     /// role). A player whose role is gone returns to `Standard`, and the session stops
@@ -663,6 +692,31 @@ impl LiveMatchSession {
             Some(self.squad_players.get(player_id)?.natural_position.clone())
         })?;
         Some((self.career_token, position))
+    }
+
+    /// Where the user's `player_id` plays in the match waiting at kick-off, with that match's career:
+    /// the index of the slot he fills in the eleven (a swap before kick-off may have moved him from
+    /// the slot the saved team has him in). None for the index while he is on the bench, and while the
+    /// match plays another shape than `team_formation` (a change of shape is the match's own: its
+    /// slot indices no longer line up with the saved team's).
+    pub fn user_slot_index_before_kick_off(
+        &self,
+        player_id: &str,
+        team_formation: &str,
+    ) -> Option<(u64, Option<usize>)> {
+        if self.match_state.phase() != MatchPhase::PreKickOff {
+            return None;
+        }
+        let side = self.user_side?;
+        let team = self.match_state.team(side);
+        if team.formation != team_formation {
+            return Some((self.career_token, None));
+        }
+        let index = team
+            .players
+            .iter()
+            .position(|player| player.id == player_id);
+        Some((self.career_token, index))
     }
 
     /// The user's side and saved team, while this career's match still waits at kick-off.
@@ -972,10 +1026,17 @@ fn create_live_match_with(
     let home_team_id = fixture.home_team_id.clone();
     let away_team_id = fixture.away_team_id.clone();
 
-    // Each club's players are found once and serve its team, its bench and its set-piece takers.
+    // Each club's players are found once and serve its team, its bench, its set-piece takers and
+    // what the board expects of it.
     let (home_club, away_club) = (
         club_players_of(game, lookups, &home_team_id),
         club_players_of(game, lookups, &away_team_id),
+    );
+    let expected_points = crate::board_judgement::expected_for_fixture(
+        game,
+        league,
+        fixture,
+        (&home_club, &away_club),
     );
     let squad_players = home_club
         .iter()
@@ -1003,7 +1064,12 @@ fn create_live_match_with(
         away_bench,
         allows_extra_time,
     );
-    let club_record = |team_id: &str| game.teams.iter().find(|team| team.id == team_id);
+    // Only the managed club's moved slots are played: an AI-run club has the formation's own.
+    let club_record = |team_id: &str| {
+        game.teams
+            .iter()
+            .find(|team| team.id == team_id && game.manager.team_id.as_deref() == Some(team_id))
+    };
     let home_slots = capture_side_slots(club_record(&home_team_id), &mut match_state, Side::Home);
     let away_slots = capture_side_slots(club_record(&away_team_id), &mut match_state, Side::Away);
     apply_saved_match_roles(
@@ -1062,6 +1128,7 @@ fn create_live_match_with(
         intended_roles,
         home_slots,
         away_slots,
+        expected_points,
     })
 }
 
@@ -1075,6 +1142,8 @@ pub struct UnwatchedFixture {
     /// The user's league round as it stood before this fixture was played, for
     /// the round digest — see [`crate::matchday::user_league_round_context`].
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
+    /// What each side was expected to take, frozen at kick-off (#1509).
+    pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 /// Play a fixture nobody is watching, start to finish.
@@ -1120,6 +1189,7 @@ pub(crate) fn play_unwatched_fixture_with(
     Ok(UnwatchedFixture {
         home_team_id: session.home_team_id.clone(),
         away_team_id: session.away_team_id.clone(),
+        expected_points: session.expected_points.clone(),
         report: session.match_state.into_report(),
         league_round_context,
     })

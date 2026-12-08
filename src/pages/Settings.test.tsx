@@ -185,3 +185,207 @@ describe("Settings: the choices", () => {
     await waitFor(() => expect(lastSaved()).toMatchObject({ [field]: byDefault }));
   });
 });
+
+describe("Settings: online features", () => {
+  /**
+   * Given a player who never chose (online features are off for everyone by default)
+   * When they turn online features on in Settings
+   * Then the setting is saved on, and the switch says so.
+   */
+  it("starts off and saves online features on when the player turns them on", async () => {
+    renderSettings();
+
+    const toggle = await screen.findByRole("switch", { name: "settings.onlineFeatures" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(lastSaved()?.online_features).toBe(true));
+    expect(toggle).toBeChecked();
+  });
+});
+
+describe("Settings: updates", () => {
+  /**
+   * Given a player who never chose
+   * When they turn online features on
+   * Then the update check stays off: turning online features on never starts checks (25 Nov ruling).
+   */
+  it("leaves the update check off when the player turns online features on", async () => {
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole("switch", { name: "settings.onlineFeatures" }));
+    await waitFor(() => expect(lastSaved()?.online_features).toBe(true));
+
+    expect(lastSaved()?.auto_update_check).toBe(false);
+    expect(lastSaved()?.auto_update_install).toBe(false);
+    expect(screen.getByRole("switch", { name: "settings.autoUpdateCheck" })).not.toBeChecked();
+  });
+
+  /**
+   * Given the two update switches
+   * When a screen reader reaches them
+   * Then each reads its description, which says what it depends on.
+   */
+  it("describes each update switch by what it needs", async () => {
+    renderSettings();
+
+    expect(
+      await screen.findByRole("switch", { name: "settings.autoUpdateCheck" }),
+    ).toHaveAccessibleDescription("settings.autoUpdateCheckDesc");
+    expect(
+      screen.getByRole("switch", { name: "settings.autoUpdateInstall" }),
+    ).toHaveAccessibleDescription("settings.autoUpdateInstallDesc");
+  });
+
+  /**
+   * Given both update switches saved on, and then online features turned off
+   * When the player looks at them
+   * Then both show off, because neither can act; the saved choice comes back with online features.
+   */
+  it("shows the update switches off while online features are off", async () => {
+    answerWithSaved({ online_features: false, auto_update_check: true, auto_update_install: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeDisabled());
+    expect(check).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "settings.autoUpdateInstall" })).not.toBeChecked();
+  });
+
+  /**
+   * Given online features on, and auto-install saved on but the check off
+   * When the player looks at auto-install
+   * Then it shows off: it cannot act without the check.
+   */
+  it("shows auto-install off while the check is off", async () => {
+    answerWithSaved({ online_features: true, auto_update_check: false, auto_update_install: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(screen.getByRole("switch", { name: "settings.autoUpdateInstall" })).not.toBeChecked();
+  });
+
+  /**
+   * Given online features off (how every install starts)
+   * When the player opens Settings
+   * Then both update switches are off and cannot be turned on: nothing goes online without the
+   * master switch.
+   */
+  it("keeps both update switches off and unavailable while online features are off", async () => {
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    expect(check).not.toBeChecked();
+    expect(check).toBeDisabled();
+    expect(install).not.toBeChecked();
+    expect(install).toBeDisabled();
+  });
+
+  /**
+   * Given online features just turned on
+   * When the player looks at the update switches
+   * Then both are still off (they start off, 25 Nov ruling); the check can now be turned on, and
+   * auto-install only once the check is on.
+   */
+  it("starts both update switches off when online features are turned on", async () => {
+    answerWithSaved({ online_features: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(check).not.toBeChecked();
+    expect(install).not.toBeChecked();
+    expect(install).toBeDisabled();
+  });
+
+  /**
+   * Given online features on
+   * When the player turns on the check, then auto-install
+   * Then each is saved on in turn.
+   */
+  it("saves the check, then auto-install, as the player turns them on", async () => {
+    answerWithSaved({ online_features: true });
+    renderSettings();
+
+    const check = await screen.findByRole("switch", { name: "settings.autoUpdateCheck" });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+    await waitFor(() => expect(lastSaved()?.auto_update_check).toBe(true));
+    expect(lastSaved()?.auto_update_install).toBe(false);
+
+    const install = screen.getByRole("switch", { name: "settings.autoUpdateInstall" });
+    await waitFor(() => expect(install).toBeEnabled());
+    fireEvent.click(install);
+    await waitFor(() => expect(lastSaved()?.auto_update_install).toBe(true));
+  });
+});
+
+describe("Settings: copying careers from the stable build", () => {
+  const PLAN = {
+    copyable: [
+      {
+        db_filename: "treble.db",
+        name: "Treble Season",
+        manager_name: "Ada Lovelace",
+        team_name: "London FC",
+        last_played_at: "2026-11-01T10:00:00Z",
+      },
+    ],
+    newer: [],
+    unreadable: [],
+  };
+
+  /** The nightly: the backend has a plan for Settings, and copies when asked. */
+  function answerAsNightly() {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "stable_save_copy_plan") return PLAN;
+      if (command === "copy_stable_saves") {
+        return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
+      }
+      return settings?.(command, args);
+    });
+  }
+
+  /**
+   * Given the nightly build, whose player may have declined the first-launch offer,
+   * When Settings opens and the player reviews the stable careers and copies them
+   * Then the copy runs from Settings and its outcome is shown.
+   */
+  it("offers the copy from Settings on the nightly", async () => {
+    answerAsNightly();
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole("button", { name: "stableSaveCopy.settingAction" }));
+    const dialog = await screen.findByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
+    expect(dialog).toHaveTextContent("Treble Season");
+    fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
+
+    expect(await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" })).toBeVisible();
+    expect(invokeMock).toHaveBeenCalledWith("copy_stable_saves");
+  });
+
+  /**
+   * Given the stable build, whose backend has no plan for Settings
+   * When Settings opens
+   * Then there is no entry to copy careers.
+   */
+  it("has no copy entry on the stable build", async () => {
+    renderSettings();
+
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("stable_save_copy_plan"));
+    expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+  });
+});
+
+describe("Settings: loading", () => {
+  /** Given the settings have not loaded, when the page renders, then it says it is loading. */
+  it("announces that the settings are loading", () => {
+    renderSettings();
+
+    expect(screen.getByRole("status")).toHaveTextContent("common.loading");
+  });
+});

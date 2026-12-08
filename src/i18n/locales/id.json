@@ -103,6 +103,7 @@
       "recommended": "Direkomendasikan"
     },
     "installPackage": "Pasang Paket (.ofm)",
+    "installingPackage": "Memasang paket…",
     "noInstalledPackages": "Belum ada paket yang terpasang",
     "removePackage": "Hapus",
     "packageStackErrors": "Kesalahan kombinasi paket",
@@ -158,7 +159,8 @@
       "matchTodayStartingXi": "Ada pertandingan hari ini! Atur Starting XI",
       "financeCrisis": "Keuangan kritis — saldo {{balance}}, sisa {{weeks}} minggu",
       "financeRunway": "Sisa kas tinggal {{count}} minggu",
-      "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran"
+      "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran",
+      "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi"
     },
     "unemployedBanner": "Kamu sedang tanpa klub. Tawaran pekerjaan akan tiba di kotak masuk.",
     "digestAdvancing": "Melanjutkan...",
@@ -236,7 +238,6 @@
     "noLeague": "Belum ada data liga.",
     "squadOverview": "Ringkasan Skuad",
     "avgCondition": "Rata-rata Kondisi",
-    "avgOvr": "Rata-rata OVR",
     "exhaustedPlayers": "{{count}} pemain kelelahan",
     "recentResults": "Hasil Terbaru",
     "noMatches": "Belum ada pertandingan yang dimainkan.",
@@ -353,9 +354,7 @@
       "founded": "didirikan {{year}}"
     },
     "reputation": "Reputasi",
-    "squad": "Skuad",
     "finances": "Keuangan",
-    "avgOvr": "Rata-rata OVR",
     "seats": "{{name}} — {{capacity}} kursi",
     "repWorldClass": "Kelas Dunia",
     "repStrong": "Kuat",
@@ -423,8 +422,6 @@
     "noEligibleSeniorPlayers": "Belum ada pemain senior di bawah 21 tahun yang memenuhi syarat.",
     "youthPlayers": "Pemain Muda",
     "avgOvr": "Rata-rata OVR",
-    "avgPotential": "Rata-rata Potensi",
-    "highPotential": "Potensi Tinggi",
     "youthCoach": "Pelatih Akademi:",
     "youthProspects": "Prospek Muda",
     "noYouthPlayers": "Belum ada pemain yang ditugaskan ke akademi.",
@@ -699,7 +696,6 @@
     "reputation": "Reputasi",
     "squad": "Skuad",
     "finances": "Keuangan",
-    "avgOvr": "Rata-rata OVR",
     "worldClass": "Kelas Dunia",
     "strong": "Kuat",
     "average": "Cukup",
@@ -924,6 +920,7 @@
       "CompleteForward": "Complete Forward"
     },
     "playerRoleLabel": "Peran",
+    "slotPositionLabel": "Posisi dalam formasi",
     "teamRoles": "Peran Tim",
     "viceCaptain": "Wakil Kapten",
     "setPiecesSection": "Bola Mati",
@@ -1134,6 +1131,7 @@
     "youthSearch": "pencarian pemain muda",
     "youthSearches": "pencarian pemain muda",
     "hireStaff": "Rekrut staf",
+    "outOfReach": "Di luar jangkauan",
     "best": "Terbaik",
     "staffActions": "Tindakan staf untuk {{name}}",
     "roles": {
@@ -1219,6 +1217,7 @@
     "projectedWeeklyNet": "Perkiraan Bersih Mingguan",
     "cashRunway": "Jarak Kas",
     "runwayWeeks": "{{count}} minggu dengan laju saat ini",
+    "runwayYears": "{{years}} thn {{months}} bln dengan laju saat ini",
     "runwayStable": "Stabil pada laju saat ini",
     "boardSupport": "Dukungan Manajemen",
     "boardSupportDescription": "Minta dana darurat kepada manajemen untuk menstabilkan arus kas. Ini mengurangi kepercayaan dan biasanya memperketat anggaran transfer.",
@@ -1450,7 +1449,8 @@
     "loanOffer": "Tawaran Pinjaman",
     "counterLoanOffer": "Tawaran Balik Pinjaman",
     "playerValue": "Nilai: {{value}}",
-    "bidAmount": "Jumlah Tawaran (€M)",
+    "bidAmount": "Jumlah Tawaran (juta €)",
+    "bidAmountExact": "Yaitu {{amount}}",
     "bidImpactTitle": "Perkiraan dampak",
     "bidImpactTransferBudget": "Anggaran transfer {{before}} → {{after}}",
     "bidImpactTransferBudgetDeferred": "Anggaran transfer {{before}} → {{after}} (pada {{date}}, saat jendela transfer dibuka)",
@@ -1620,7 +1620,6 @@
     "otherClubs": "Klub lainnya",
     "yourTeam": "Tim Kamu",
     "squad": "Skuad",
-    "avgOvr": "Rata-rata OVR",
     "manager": "Manajer",
     "rep": "Reputasi",
     "est": "Berdiri"
@@ -2044,6 +2043,9 @@
     "recentMatches": "Pertandingan Terakhir",
     "teamStyle": "Gaya Tim"
   },
+  "simLab": {
+    "simulatingGames": "Simulasi pertandingan: {{games}}"
+  },
   "settings": {
     "title": "Pengaturan",
     "display": "Tampilan",
@@ -2154,7 +2156,13 @@
     "yourReportsDesc": "Kode referensi laporan yang sudah kamu kirim. Sebutkan salah satunya untuk menanyakan laporan atau meminta laporan dihapus.",
     "noReports": "Kamu belum mengirim laporan apa pun.",
     "reportOutcomeUnknown": "Hasil tidak diketahui: mungkin sudah sampai. Mengirim ulang bisa mengirimkannya dua kali.",
-    "reportIncludedSave": "Dengan berkas simpanan"
+    "reportIncludedSave": "Dengan berkas simpanan",
+    "onlineFeatures": "Fitur online",
+    "onlineFeaturesDesc": "Izinkan game terhubung ke internet untuk mengirim laporan bug ke hub Openfoot Manager. Selama ini mati, game tidak membuat koneksi apa pun. Tautan yang kamu buka tetap dibuka di browsermu.",
+    "autoUpdateCheck": "Periksa pembaruan",
+    "autoUpdateCheckDesc": "Sekali setiap kali game dibuka, saat menu utama tampil, cari versi game yang lebih baru. Memerlukan fitur online.",
+    "autoUpdateInstall": "Pasang pembaruan otomatis",
+    "autoUpdateInstallDesc": "Pasang pembaruan begitu ditemukan, tanpa bertanya dulu. Setelah itu game dimulai ulang. Memerlukan fitur online dan pemeriksaan pembaruan. Instalasi deb atau rpm akan mendapat halaman unduhan sebagai gantinya."
   },
   "preMatch": {
     "formationFit": "Kecocokan Formasi",
@@ -2237,6 +2245,7 @@
   },
   "match": {
     "live": "Langsung",
+    "backToLive": "Kembali ke siaran langsung",
     "paused": "Dijeda",
     "events": "Peristiwa",
     "stats": "Statistik",
@@ -3032,6 +3041,9 @@
       "noTeamAssigned": "Tidak ada tim yang ditugaskan",
       "playerNotOnTeam": "Pemain tidak termasuk dalam tim kamu",
       "roleNotValidForPosition": "Peran ini tidak valid untuk posisi pemain",
+      "slotOutOfRange": "Posisi itu tidak ada dalam formasi ini.",
+      "slotPositionOtherLine": "Sebuah posisi hanya bisa diganti ke posisi lain di lini yang sama (pertahanan, tengah, atau penyerang).",
+      "slotPositionUnknown": "Itu bukan posisi.",
       "invalidPlayerRole": "Peran pemain tidak valid",
       "playerNotFound": "Pemain tidak ditemukan",
       "invalidSquadRole": "Peran skuad tidak valid",
@@ -3041,6 +3053,8 @@
       "kitChangesLockedInSeason": "Desain kostum hanya dapat diubah selama pramusim",
       "staffMemberNotFound": "Anggota staf tidak ditemukan",
       "staffMemberAlreadyEmployed": "Anggota staf sudah dipekerjakan oleh sebuah tim",
+      "staffTierOutOfReachS": "Hanya klub dengan reputasi 10% teratas yang bisa merekrut staf tingkat S.",
+      "staffTierOutOfReachA": "Hanya klub dengan reputasi 40% teratas yang bisa merekrut staf tingkat A.",
       "playerNotInSquad": "Pemain tidak ada di skuad kamu",
       "playerNotInClub": "Pemain tidak termasuk dalam klub kamu",
       "invalidDateOfBirth": "Tanggal lahir tidak valid",
@@ -3201,6 +3215,15 @@
         "loadFailed": "Gagal memuat indeks penyimpanan.",
         "writeFailed": "Gagal memperbarui indeks penyimpanan."
       },
+      "saveCopy": {
+        "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
+        "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
+        "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
+        "developmentBuild": "Struktur simpanan ini tidak cocok dengan versi mana pun yang dikenal versi ini, jadi mungkin berasal dari versi pengembangan atau rusak. Simpanan ini tidak bisa disalin dengan aman, jadi dibiarkan di tempatnya.",
+        "legacyFormat": "Simpanan ini memakai format pra-rilis lama yang tidak bisa dibaca versi ini, jadi tidak bisa disalin. Simpanan ini dibiarkan di tempatnya.",
+        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana.",
+        "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
+      },
       "finance": {
         "boardSupportUnavailable": "Dukungan darurat manajemen hanya tersedia ketika cadangan kas sedang tertekan.",
         "boardSupportAlreadyUsed": "Manajemen telah menyetujui dukungan darurat musim ini.",
@@ -3290,7 +3313,18 @@
       "anotherClubsSquad": "Skuad itu milik klub lain.",
       "startingXiPlayerNotEligible": "Salah satu pemain dalam susunan ini tidak dapat menjadi starter untuk klubmu.",
       "startingXiDuplicatePlayer": "Seorang pemain muncul dua kali dalam susunan ini.",
-      "startingXiWrongSize": "Starting eleven harus berisi tepat sebelas pemain, atau semua pemain yang memenuhi syarat jika klub memiliki lebih sedikit."
+      "startingXiWrongSize": "Starting eleven harus berisi tepat sebelas pemain, atau semua pemain yang memenuhi syarat jika klub memiliki lebih sedikit.",
+      "online": {
+        "off": "Fitur online mati. Nyalakan di Pengaturan untuk memakai ini."
+      },
+      "update": {
+        "careerOpen": "Pembaruan hanya bisa dipasang dari menu utama. Keluar dari kariermu dulu.",
+        "notSelfUpdating": "Salinan game ini tidak bisa memperbarui dirinya sendiri. Unduh versi barunya saja.",
+        "checkFailed": "Tidak bisa memeriksa pembaruan. Coba lagi nanti.",
+        "noOffer": "Pembaruan itu sudah tidak ditawarkan. Mulai ulang game untuk memeriksa lagi.",
+        "installFailed": "Pembaruan tidak bisa diunduh atau dipasang. Coba lagi nanti.",
+        "restartHeld": "Pembaruan sudah terpasang, tetapi sebuah karier terbuka sebelum game sempat dimulai ulang. Versi baru akan berjalan saat kamu membuka game berikutnya."
+      }
     },
     "sender": {
       "boardOfDirectors": "Dewan Direksi",
@@ -3917,6 +3951,10 @@
       "savedDataSetAside": {
         "subject": "Sebagian data simpanan disisihkan",
         "body": "Sebagian dari simpanan ini tidak dapat dibaca saat dimuat. Bagian itu disisihkan, bukan hilang, dan kariermu tetap berlanjut. Jika ada yang terasa hilang, laporan bug ({{settings}} → {{reportBug}}, dengan simpanan terlampir) membantu kami memeriksanya."
+      },
+      "staffRetiring": {
+        "subject": "{{name}} akan pensiun di akhir musim depan",
+        "body": "{{name}} ({{role}}) akan pensiun di akhir musim depan. Sebaiknya mulai mencari pengganti sejak dini."
       }
     },
     "news": {
@@ -3976,9 +4014,10 @@
       },
       "seasonPreview": {
         "headline0": "Pratinjau Musim: {{teamCount}} Tim Berebut Kejayaan",
-        "headline1": "Musim Divisi Premier Siap Dimulai",
+        "headline1": "{{competition}}: Musim Siap Dimulai",
         "headline2": "Bisakah {{favourite}} Meraih Gelar? Pratinjau Musim",
-        "body": "Divisi Premier siap bergulir dengan {{teamCount}} tim yang memperebutkan gelar.\n\nPrediksi pramusim menempatkan {{favourite}} sebagai unggulan awal, tetapi {{darkHorse}} bisa menjadi kuda hitam yang patut diperhatikan musim ini.\n\nDengan manajer baru yang mengambil alih di sejumlah klub, musim ini dijanjikan menjadi salah satu yang paling kompetitif dalam ingatan terkini. Setiap poin akan sangat berarti seiring memanasnya persaingan gelar.\n\nTim: {{teamList}}"
+        "body": "{{competition}} siap bergulir dengan {{teamCount}} tim yang memperebutkan gelar.\n\nPrediksi pramusim menempatkan {{favourite}} sebagai unggulan awal, tetapi {{darkHorse}} bisa menjadi kuda hitam yang patut diperhatikan musim ini.\n\nDengan manajer baru yang mengambil alih di sejumlah klub, musim ini dijanjikan menjadi salah satu yang paling kompetitif dalam ingatan terkini. Setiap poin akan sangat berarti seiring memanasnya persaingan gelar.\n\nTim: {{teamList}}",
+        "leagueFallback": "Liga"
       },
       "managerialChange": {
         "headline": "{{team}} Memecat {{manager}}",
@@ -4743,12 +4782,55 @@
     "referenceCodeSaved": "Kamu bisa menemukannya lagi di Pengaturan → Bantuan → Laporanmu.",
     "notRecorded": "Kode ini tidak bisa ditambahkan ke daftar laporanmu. Tolong catat kode ini.",
     "copyCodeFor": "Salin kode {{code}}",
-    "codeCopied": "Disalin"
+    "codeCopied": "Disalin",
+    "onlineOff": "Fitur online mati, jadi game tidak bisa mengirim laporan ini sendiri. Simpan ke berkas atau buka di GitHub, atau nyalakan fitur online untuk mengirimnya dari sini.",
+    "turnOnline": "Nyalakan fitur online untuk mengirim laporan ini"
   },
   "crashPrompt": {
     "title": "Game tertutup secara tiba-tiba",
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
     "notNow": "Nanti saja"
+  },
+  "stableSaveCopy": {
+    "title": "Bawa kariermu dari versi stabil?",
+    "body": "Versi nightly ini menyimpan data simpanan terpisah dari versi stabil, jadi dimulai tanpa simpanan apa pun. Versi ini bisa menyalin karier ini dari versi stabil agar kamu bisa melanjutkannya di sini. Simpanan versi stabil tetap berada di tempatnya.",
+    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
+    "copyableHeading": "Karier yang akan disalin",
+    "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
+    "copy": "Salin karier",
+    "decline": "Jangan salin",
+    "copying": "Menyalin…",
+    "doneTitle": "Penyalinan selesai",
+    "copiedHeading": "Tersalin",
+    "alreadyHereHeading": "Sudah ada di sini",
+    "failedHeading": "Tidak tersalin",
+    "failedTitle": "Karier tidak dapat disalin",
+    "done": "Selesai",
+    "settingLabel": "Salin karier dari versi stabil",
+    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingAction": "Tinjau",
+    "settingsTitle": "Salin karier dari versi stabil",
+    "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
+  },
+  "clubRating": {
+    "label": "OVR klub"
+  },
+  "updatePrompt": {
+    "title": "Pembaruan tersedia",
+    "available": "Versi {{version}} sudah tersedia. Versimu {{current}}.",
+    "notesHeading": "Yang baru",
+    "noNotes": "Pembaruan ini tidak disertai catatan rilis.",
+    "install": "Pasang dan mulai ulang",
+    "later": "Nanti",
+    "installingTitle": "Memasang pembaruan",
+    "installing": "Mengunduh dan memasang pembaruan. Game akan dimulai ulang setelah selesai.",
+    "failedTitle": "Pembaruan gagal",
+    "packageInstall": "Salinan ini dipasang dari paket deb atau rpm, jadi tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman unduhan.",
+    "openDownloadPage": "Buka halaman unduhan",
+    "openFailed": "Browser tidak bisa dibuka. Halaman unduhan ada di {{url}}",
+    "installedTitle": "Pembaruan terpasang"
   }
 }

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::player::Position;
 use crate::team::{MatchRoles, PlayerRole, TacticsPhaseSettings};
 
 /// A tactic the player saved: a name, a formation, a play style and, since #1189, everything else
@@ -41,6 +42,11 @@ pub struct TacticContents {
     /// The captain, vice-captain and set-piece takers.
     #[serde(default)]
     pub match_roles: MatchRoles,
+    /// The position of each slot where the manager moved it within its line, one per slot of the
+    /// formation (`Team::slot_positions`). Empty means every slot is the formation's own, as in a
+    /// tactic saved before a slot could move.
+    #[serde(default)]
+    pub slot_positions: Vec<Position>,
 }
 
 /// One slot of a saved eleven: who plays there and the role he was given.

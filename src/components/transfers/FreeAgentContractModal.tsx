@@ -1,18 +1,19 @@
 import { useTranslation } from "react-i18next";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import type { FreeAgentContractProjection } from "../../services/freeAgentService";
 import type { NegotiationFeedbackPanelData } from "../NegotiationFeedbackPanel";
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
 import { Dialog } from "../ui";
-import { formatExactMoney, formatVal, getTeamName } from "../../lib/helpers";
+import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import { runwayLabel } from "../../lib/finance";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
 const MAX_CONTRACT_YEARS = 5;
 
 export interface FreeAgentContractFormProps {
-  player: PlayerData;
+  player: GamePlayerData;
   teams: TeamData[];
   wage: string;
   onWageChange: (value: string) => void;
@@ -51,13 +52,6 @@ export function FreeAgentContractForm({
   const { t } = useTranslation();
   const titleId = `free-agent-contract-title-${player.id}`;
 
-  // Cash runway is a week count, or null/undefined when cash-flow is positive
-  // (no finite runway → "stable"). Shared by the before/after readouts.
-  const formatRunway = (weeks: number | null | undefined): string =>
-    weeks === null || weeks === undefined
-      ? t("finances.runwayStable")
-      : t("finances.runwayWeeks", { count: weeks });
-
   return (
     <>
       <h3
@@ -76,7 +70,7 @@ export function FreeAgentContractForm({
             <p className="text-xs text-gray-400">
               {player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent")} •{" "}
               {t("transfers.playerValue", {
-                value: formatVal(player.market_value),
+                value: formatExactMoney(player.market_value),
               })}
             </p>
           </div>
@@ -142,8 +136,8 @@ export function FreeAgentContractForm({
           </p>
           <p className="text-xs text-gray-600 dark:text-gray-300">
             {t("playerProfile.renewalProjectionRunway", {
-              before: formatRunway(projection.current_cash_runway_weeks),
-              after: formatRunway(projection.projected_cash_runway_weeks),
+              before: runwayLabel(t, projection.current_cash_runway_weeks),
+              after: runwayLabel(t, projection.projected_cash_runway_weeks),
             })}
           </p>
           {!projection.policy_allows ? (

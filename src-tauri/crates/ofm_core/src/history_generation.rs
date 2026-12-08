@@ -413,11 +413,14 @@ fn prepare_seeded_managers(game: &mut Game, first_season: u32) {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
         manager
             .career_history
             .sort_by(|left, right| left.start_date.cmp(&right.start_date));
     }
+    // The seeded managers' stints opened on today's date, before their spells were backdated.
+    crate::board_state::reconcile_open_stints(game);
 }
 
 /// Adds each generated season to the record of the manager in charge of each club, through the
@@ -454,6 +457,7 @@ fn upsert_manager_history(game: &mut Game, tables: &[Vec<StandingEntry>], season
                 lost: standing.lost,
                 position: *position,
                 on: &on,
+                board_stint: crate::board_state::open_stint_id(&game.board, &manager.id, &team_id),
             },
         );
     }
@@ -587,6 +591,11 @@ fn upsert_player_career(game: &mut Game, season: u32, standings: &[StandingEntry
             appearances: player.stats.appearances,
             goals: player.stats.goals,
             assists: player.stats.assists,
+            // The synthesized season's minutes and rating. Its rating and potential at the end
+            // stay unrecorded: the past is generated, and the player's ratings today are not
+            // what they were then.
+            minutes: Some(player.stats.minutes_played),
+            average_rating: (player.stats.rated_appearances > 0).then_some(player.stats.avg_rating),
             ..Default::default()
         };
 
@@ -924,6 +933,7 @@ mod tests {
             draws: 9,
             losses: 8,
             best_league_position: Some(2),
+            stint_id: None,
         });
         game.sync_user_manager_record();
     }
@@ -1050,6 +1060,25 @@ mod tests {
             .iter()
             .map(|entry| entry.season)
             .collect()
+    }
+
+    /// Given a world whose past is generated
+    /// When a player's generated seasons are read
+    /// Then each records the synthesized minutes (90 a game) and no rating or potential: the past
+    ///      is generated, not remembered
+    #[test]
+    fn a_generated_season_records_its_minutes_and_no_snapshot() {
+        let mut game = make_game();
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        let seasons = &game.players[0].career;
+        assert!(!seasons.is_empty(), "a generated career");
+        for season in seasons {
+            assert_eq!(season.minutes, Some(season.appearances * 90), "{season:?}");
+            assert!(season.appearances > 0);
+            assert_eq!((season.ovr, season.potential), (None, None));
+        }
     }
 
     #[test]
@@ -1840,6 +1869,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         }
     }
 
@@ -1980,6 +2010,35 @@ mod tests {
         super::prepare_seeded_managers(&mut game, 2028);
 
         assert_eq!(open_spell(manager(&game, &id)).start_date, "2028-07-01");
+    }
+
+    /// Given clubs whose AI managers are seeded on the world's provisional date, 1 July 2032
+    /// When the past is prepared from 2028, which backdates each untouched spell to 1 July 2028
+    /// Then each manager's board stint starts when his spell does, and his spell names it
+    #[test]
+    fn a_seeded_managers_board_stint_starts_with_his_backdated_spell() {
+        let mut game = make_game();
+
+        super::prepare_seeded_managers(&mut game, 2028);
+
+        let mut checked = 0;
+        for manager in &game.managers {
+            let Some(club_id) = manager.team_id.as_deref() else {
+                continue;
+            };
+            let spell = open_spell(manager);
+            let stint = game
+                .board
+                .stints
+                .iter()
+                .find(|stint| stint.ended_on.is_none() && stint.manager_id == manager.id)
+                .expect("a stint for the seeded manager");
+            assert_eq!(stint.club_id, club_id);
+            assert_eq!(stint.started_on, spell.start_date, "{}", manager.id);
+            assert_eq!(spell.stint_id, Some(stint.id), "{}", manager.id);
+            checked += 1;
+        }
+        assert!(checked > 0);
     }
 
     /// Given a club's manager whose open spell already has results

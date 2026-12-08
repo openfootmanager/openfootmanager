@@ -15,9 +15,22 @@ const hurt = player("hurt");
 const lineup: TacticsLineup = {
   formation: "4-4-2",
   eleven: [
-    { position: "Goalkeeper", player_id: "gk", role: "SweeperKeeper", familiarity: "natural" },
-    { position: "LeftBack", player_id: "st", role: "Standard", familiarity: "out_of_position" },
+    {
+      position: "Goalkeeper",
+      player_id: "gk",
+      role: "SweeperKeeper",
+      familiarity: "natural",
+      can_become: ["Goalkeeper"],
+    },
+    {
+      position: "LeftBack",
+      player_id: "st",
+      role: "Standard",
+      familiarity: "out_of_position",
+      can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
+    },
   ],
+  slot_positions: ["Goalkeeper", "LeftBack"],
   // The match ranks sub2 above sub1.
   substitutes: ["sub2", "sub1"],
   reserves: ["hurt"],
@@ -51,7 +64,10 @@ describe("buildTableRows", () => {
       role: "SweeperKeeper",
       familiarity: "natural",
     });
-    expect(rows[1]).toMatchObject({ position: "LeftBack", familiarity: "out_of_position" });
+    expect(rows[1]).toMatchObject({
+      position: "LeftBack",
+      familiarity: "out_of_position",
+    });
   });
 
   /**
@@ -64,5 +80,33 @@ describe("buildTableRows", () => {
     const rows = buildTableRows([sub1], [], ["Goalkeeper"], lineup, { sub1: "Stopper" });
 
     expect(rows[0]).toMatchObject({ position: "Goalkeeper", role: "Stopper", familiarity: null });
+  });
+
+  /**
+   * Given the backend's lineup naming a keeper (one position) and a striker at left-back (a line)
+   * When the rows are built
+   * Then each starter carries the positions his slot may take, the backend's list, and a starter
+   *      the lineup doesn't name in his slot, or a substitute, carries none: the table offers a
+   *      move only where the backend has said what is allowed.
+   */
+  it("carries the positions a starter's slot may take, only where the backend has said", () => {
+    const rows = buildTableRows(
+      [gk, st, sub1],
+      [sub2],
+      ["Goalkeeper", "LeftBack", "CenterBack"],
+      lineup,
+      {},
+    );
+
+    expect(rows[0].canBecome).toEqual(["Goalkeeper"]);
+    expect(rows[1].canBecome).toEqual([
+      "LeftBack",
+      "CenterBack",
+      "RightBack",
+      "LeftWingBack",
+      "RightWingBack",
+    ]);
+    expect(rows[2].canBecome).toBeNull();
+    expect(rows[3].canBecome).toBeNull();
   });
 });

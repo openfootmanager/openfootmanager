@@ -108,6 +108,9 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     game.manager.hire(team_id.to_string());
     if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
         team.manager_id = Some(manager_id.clone());
+        // The moved slots belong to a tenure: a manager taking the club over (again, after the AI
+        // ran it) starts from the formation's own slots.
+        team.slot_positions.clear();
     }
 
     game.manager.career_history.push(ManagerCareerEntry::open(
@@ -115,6 +118,7 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
         team_name.clone(),
         date.to_string(),
     ));
+    crate::board_state::open_stint(game, &manager_id, team_id, date);
 
     // Reset satisfaction to neutral
     game.manager.satisfaction = 50;
@@ -168,6 +172,10 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     }
     crate::end_of_season::refresh_user_competition_scope(game);
     crate::season_context::refresh_game_context(game);
+
+    // Objectives belong to the club that set them. Starting the old club's targets would judge
+    // this tenure on another board's season, so every appointment replaces them (#1511).
+    crate::board_objectives::reassign_objectives(game);
 
     info!(
         "[job_offers] Manager {} hired at {} (satisfaction reset to 50)",
@@ -227,6 +235,8 @@ pub fn switch_manager_team(
         t.manager_id = None;
     }
     game.manager.fire(date);
+    let manager_id = game.manager.id.clone();
+    crate::board_state::close_stint(game, &manager_id, &previous_team_id, date);
 
     info!(
         "[job_offers] Manager {} resigning from {} to take new role",
@@ -800,6 +810,25 @@ mod tests {
         );
     }
 
+    /// Given a vacant club that holds slots its last manager moved
+    /// When the manager takes the club over (again, after it was run by the AI)
+    /// Then the club has no moved slots: the moves belong to a tenure, so a returning manager does
+    ///      not get an old tenure's moves back.
+    #[test]
+    fn a_manager_taking_a_club_over_finds_no_moved_slots() {
+        let mut game = make_game(10, false);
+        let mut moved = crate::player_rating::formation_slots("4-4-2");
+        moved[6] = domain::player::Position::DefensiveMidfielder;
+        let team = game.teams.iter_mut().find(|t| t.id == "team2").unwrap();
+        team.formation = "4-4-2".to_string();
+        team.slot_positions = moved;
+
+        hire_manager(&mut game, "team2", "2026-11-01").unwrap();
+
+        let team = game.teams.iter().find(|t| t.id == "team2").unwrap();
+        assert!(team.slot_positions.is_empty());
+    }
+
     #[test]
     fn hire_manager_syncs_user_manager_record() {
         let mut game = make_game(10, false);
@@ -1153,6 +1182,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
 
         let msg = InboxMessage::new(
@@ -1268,6 +1298,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
 
         let result = switch_manager_team(&mut game, "team3", "2026-11-01");
@@ -1278,6 +1309,53 @@ mod tests {
             Some("2026-11-01")
         );
         assert!(game.manager.career_history[1].end_date.is_none());
+    }
+
+    /// Given the user on an open board stint at team1, his career entry there naming it
+    /// When he switches to team3
+    /// Then the team1 stint ends on the day of the switch, a new stint opens at team3 that day,
+    ///      and each career entry names its own stint
+    #[test]
+    fn switch_manager_team_ends_the_old_board_stint_and_names_each_entry_its_own() {
+        let mut game = make_game(50, true);
+        game.manager.career_history.push(ManagerCareerEntry::open(
+            "team1".to_string(),
+            "Old FC".to_string(),
+            "2026-07-01".to_string(),
+        ));
+        let manager_id = game.manager.id.clone();
+        let old_stint =
+            crate::board_state::open_stint(&mut game, &manager_id, "team1", "2026-07-01");
+
+        switch_manager_team(&mut game, "team3", "2026-11-01").expect("the switch");
+
+        let stint = |id: u64| {
+            game.board
+                .stints
+                .iter()
+                .find(|stint| stint.id == id)
+                .expect("the stint")
+        };
+        let entries: Vec<(&str, Option<u64>)> = game
+            .manager
+            .career_history
+            .iter()
+            .map(|entry| (entry.team_id.as_str(), entry.stint_id))
+            .collect();
+        let new_stint = entries[1].1.expect("the new entry names its stint");
+        assert_eq!(
+            entries,
+            vec![("team1", Some(old_stint)), ("team3", Some(new_stint))]
+        );
+        assert_eq!(stint(old_stint).ended_on.as_deref(), Some("2026-11-01"));
+        assert_eq!(
+            (
+                stint(new_stint).club_id.as_str(),
+                stint(new_stint).started_on.as_str(),
+                stint(new_stint).ended_on.as_deref()
+            ),
+            ("team3", "2026-11-01", None)
+        );
     }
 
     #[test]
@@ -1453,6 +1531,7 @@ mod tests {
             draws: 0,
             losses: 0,
             best_league_position: None,
+            stint_id: None,
         });
 
         appoint_manager(&mut game, "team3", "2026-11-01").unwrap();

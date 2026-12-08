@@ -5,6 +5,9 @@ use tauri::State;
 use ofm_core::contract_wage_policy::{hire_wage_policy_allows, hire_wage_policy_error_message};
 use ofm_core::finances::calc_wages;
 use ofm_core::game::Game;
+use ofm_core::staff_rating::staff_rating;
+use ofm_core::staff_signing::signing_refusal;
+use ofm_core::staff_tier::staff_tier;
 use ofm_core::state::{Career, StateManager};
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
@@ -40,6 +43,12 @@ pub fn hire_staff_internal(
                 return Err("be.error.staffMemberAlreadyEmployed".to_string());
             }
 
+            // The club's reputation caps the best tier it can sign: one rule for every club.
+            let tier = staff_tier(&staff.role, staff_rating(staff));
+            if let Some(refusal) = signing_refusal(&game.teams, &team_id, tier) {
+                return Err(refusal.to_string());
+            }
+
             staff.wage
         };
 
@@ -62,8 +71,8 @@ pub fn hire_staff_internal(
             .ok_or("be.error.staffMemberNotFound".to_string())?
             .team_id = Some(team_id);
 
-        game.available_staff_market_last_activity_date =
-            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        // A hire does not move the market's monthly turnover (it used to reset the rotation's clock);
+        // the daily upkeep fills a role the hire has emptied.
         ofm_core::generator::process_available_staff_market(game);
 
         Ok(())
@@ -285,6 +294,124 @@ mod tests {
                 .as_deref(),
             Some("2026-08-01")
         );
+    }
+
+    /// Two clubs, the user's (reputation `own`) managed by the user and a rival (reputation 900),
+    /// and a free coach of the given coaching.
+    fn game_with_a_free_coach(own_reputation: u32, coaching: u8) -> Game {
+        let mut game = make_game();
+        game.teams[0].reputation = own_reputation;
+        let mut rival = make_team();
+        rival.id = "rival".to_string();
+        rival.name = "Rival FC".to_string();
+        rival.manager_id = None;
+        rival.reputation = 900;
+        game.teams.push(rival);
+        game.staff[0].attributes.coaching = coaching;
+        game.staff[0].wage = 1_000;
+        game
+    }
+
+    /// Given a club of the lower reputation and an S-tier coach (coaching 95) on the market
+    /// When the manager hires him
+    /// Then it is refused with the S-tier key and nothing changes: he is still free, and the club's
+    ///      books are untouched.
+    #[test]
+    fn hire_staff_internal_refuses_a_tier_the_clubs_reputation_cannot_sign() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_free_coach(100, 95));
+
+        let refused = hire_staff_internal(&state, Career::Active, "staff-1").err();
+
+        assert_eq!(
+            refused.as_deref(),
+            Some(ofm_core::staff_signing::S_TIER_OUT_OF_REACH_ERROR)
+        );
+        let (team_id, finance) = state
+            .get_game(|game| (game.staff[0].team_id.clone(), game.teams[0].finance))
+            .unwrap();
+        assert_eq!(team_id, None);
+        assert_eq!(finance, 1_000_000);
+    }
+
+    /// Given the same club and an A-tier coach (coaching 85)
+    /// When the manager hires him
+    /// Then it is refused with the A-tier key.
+    #[test]
+    fn hire_staff_internal_names_the_a_tier_when_that_is_what_is_out_of_reach() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_free_coach(100, 85));
+
+        let refused = hire_staff_internal(&state, Career::Active, "staff-1").err();
+
+        assert_eq!(
+            refused.as_deref(),
+            Some(ofm_core::staff_signing::A_TIER_OUT_OF_REACH_ERROR)
+        );
+    }
+
+    /// Given the same low-reputation club and a B-tier coach (coaching 78)
+    /// When the manager hires him
+    /// Then the hire goes through: a cap on the best tiers leaves every club able to sign someone.
+    #[test]
+    fn hire_staff_internal_signs_a_b_tier_candidate_whatever_the_reputation() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_free_coach(100, 78));
+
+        let hired = hire_staff_internal(&state, Career::Active, "staff-1").expect("a B-tier hire");
+
+        assert_eq!(hired.staff[0].team_id.as_deref(), Some("team-1"));
+    }
+
+    /// Given the top club of two and an S-tier coach
+    /// When the manager hires him
+    /// Then the hire goes through: the cap binds the user's club like every other, and the top
+    ///      club is not capped.
+    #[test]
+    fn hire_staff_internal_signs_an_s_tier_candidate_for_the_top_club() {
+        let state = StateManager::new();
+        let mut game = game_with_a_free_coach(950, 95);
+        game.teams[1].reputation = 100;
+        state.set_game(game);
+
+        let hired = hire_staff_internal(&state, Career::Active, "staff-1").expect("the top club");
+
+        assert_eq!(hired.staff[0].team_id.as_deref(), Some("team-1"));
+    }
+
+    /// Given a market whose last monthly turnover was twenty-nine days ago
+    /// When the manager hires a coach on that day, and the clock moves to the thirtieth day
+    /// Then the turnover date is untouched by the hire, in the answer and in the stored game, and
+    ///      the turnover runs on the thirtieth day (a hire does not postpone it).
+    #[test]
+    fn hire_staff_internal_leaves_the_markets_turnover_date_alone() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.available_staff_market_last_activity_date = Some("2026-07-03".to_string());
+        state.set_game(game);
+
+        let hired = hire_staff_internal(&state, Career::Active, "staff-1").expect("hired");
+
+        assert_eq!(
+            hired.available_staff_market_last_activity_date.as_deref(),
+            Some("2026-07-03")
+        );
+        let stored = state
+            .get_game(|game| game.available_staff_market_last_activity_date.clone())
+            .unwrap();
+        assert_eq!(stored.as_deref(), Some("2026-07-03"));
+        state
+            .update_game_for(Career::Active, |game| {
+                game.clock.advance_days(1);
+                ofm_core::generator::process_available_staff_market(game);
+                Ok::<(), String>(())
+            })
+            .expect("the game is there")
+            .expect("the upkeep ran");
+        let after_the_turnover = state
+            .get_game(|game| game.available_staff_market_last_activity_date.clone())
+            .unwrap();
+        assert_eq!(after_the_turnover.as_deref(), Some("2026-08-02"));
     }
 
     /// Given a weekly wage that lands exactly on the board's 110% cap

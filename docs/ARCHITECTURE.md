@@ -234,7 +234,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
 | `get_club_league_standing` | team_id | The club's league table, position and standing, or null | Any club, not only the manager's; in a split season the half the year is on; cups have no table |
-| `get_team_card` | team_id | The club's card from the clubs directory (`slices::teams::query_team_card`), or null for an id no club has | `avg_ovr` is null for a club outside the manager's division (`KnowledgeView::knows_squad_at`), so the team profile and the directory show the same average or the same "–" |
+| `get_team_card` | team_id | The club's card from the clubs directory (`slices::teams::query_team_card`), or null for an id no club has | `club_ovr` (the club's Club OVR at full strength, `club_rating`) is null for a club outside the manager's division (`KnowledgeView::knows_squad_at`) and for a club that cannot field eleven, so the team profile, Home and the directory show the same rating or the same "–" |
 | `get_team_selection_ratings` | — | Every club's squad, best rated first, with its average by the club card's rule (`slices::team_selection`) | Only before a career begins (no club, no career behind him); an empty list once one has, when the knowledge rule decides what the manager sees |
 | `get_scouted_report` | player_id | The scout's dated attribute snapshot with `out_of_date`, or null | Out of date means scouted before the last season rollover (`Game::last_season_rollover_on`), when every player aged and the season's growth applied; decided in Rust |
 | `get_player_knowledge` | player_ids | Per player: `own`, `known` (a club in the manager's division), `scouted` (with `scouted_on` and `current`) or `unknown` (a player the club has not scouted); an id that matches no player is omitted from the answer | The one rule for what the manager's club knows about a player (`ofm_core::player_knowledge`); screens hide what it does not know. The serialized `Game` still carries every value |
@@ -249,6 +249,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_managers_page` | status (`all`, `employed`, `unemployed`) | `managers`: every active manager (`id`, `display_name`, `nationality`, `club` `{id, name}` or null, `interim`, `reputation` `{value, band, tone}`, `record` `{matches, trophies}`), by club name then name, those between jobs last; `vacancies`: every club with no manager (`club_id`, `club_name`, `club_reputation`) | `ofm_core::slices::managers::query_managers_page`. The band is `manager_reputation::ReputationBand` (seven words: World class ≥670, Established, Great, Good, Average, Below average, Unknown <250) and its `RatedTone`; managers retired into the archive are not listed. The record is public, so there is no knowledge gate |
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
 | `set_formation` | formation | `Game` | Change team formation |
+| `set_slot_position` | slot_index, position | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
 | `set_play_style` | play_style | `Game` | Change play style |
 | `apply_tactic_preset` | formation, play_style, keep_instructions? | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |
@@ -294,6 +295,13 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_submitted_reports` | — | `Vec<SubmittedReport>` | Reference codes from `reports.json`, newest first |
 | `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
+| `stable_save_copy_offer` | — | `Option<SaveCopyPlan>` | Nightly only, once: the stable build's saves this build can open, plus those left behind (newer or unreadable). `None` on stable, once answered, or when the nightly already has saves (#583) |
+| `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
+| `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
+| `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
+| `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
+| `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |
+| `dismiss_update` | — | — | The player answered the update offer without installing ("Later", or closing it): it is not offered again this launch |
 
 ---
 
@@ -465,6 +473,46 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 - No URL changes for tab navigation (clean URLs)
 - Profile views (player/team) overlay on top of the current tab with a back-navigation stack
 
+### 8. One Game Window Per App Identifier
+
+A second launch of the same build exits at once, and the running window is restored, shown and
+focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
+#1486), except in the cases listed below: an MCP launch, a Linux session bus the plugin cannot
+use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data folder and both write the saves index, the save files
+and the settings, with nothing to tell either of the other.
+
+What it guarantees, and what it does not:
+
+- **It is keyed on the app identifier**: a D-Bus name on Linux, a named mutex on Windows, a unix
+  socket on macOS. Builds with different identifiers do not see each other, so a stable build and a
+  nightly build that has its own identifier (#1481) can run side by side, each with its own data
+  folder. It does not cover a nightly reading the stable folder: #1481's cross-process lock does.
+- **A launch that asks for the MCP server is not guarded** (`--mcp-port`). Agent instances run side
+  by side on purpose (`docs/MCP_SERVER.md`, "Multi-Instance Competition Setup"). An MCP launch that
+  does not have its own data folder shares it with a GUI instance and nothing stops that; the
+  competition setup gives each instance its own.
+- **It is left out on Linux when the session address zbus builds is invalid** (`DBUS_SESSION_BUS_ADDRESS`
+  set to something that is not a bus address, an empty value say, or no such variable and an
+  `XDG_RUNTIME_DIR` that makes an invalid one): the plugin builds the session address with an
+  `unwrap` while the app starts, so registering it there would stop the game from starting. A bus that is merely not
+  running is not that: the plugin swallows it and the game starts unguarded, as it does in a
+  sandboxed package (Flatpak, Snap) that is not allowed to own the name
+  `<identifier>.SingleInstance` on the session bus.
+- **On Windows a second launch in the first instant of the first can slip through**: the plugin
+  creates its mutex a moment before the window it notifies, and a second launch that finds the mutex
+  but no window carries on. #1481's cross-process lock is what stays between the two writers then.
+- **On macOS two launches started together can both continue**: plugin 2.4.5 binds its unix socket
+  in a spawned task, so a second launch that connects before the first has bound it finds no one to
+  hand over to and carries on. A second launch started after the first has settled is stopped.
+  The same lock is what stays between the two writers then.
+- **A launch the guard stops records nothing about graphics.** On Linux the startup attempt
+  (`docs/LINUX_GRAPHICS.md`) is written by a plugin registered right after the guard
+  (`platform::startup_attempt_plugin`), not by `configure_graphics`: a second launch exits inside
+  the guard's setup, never reaches the code that clears the record, and would otherwise count as a
+  failed startup and push the next real launch onto CPU compositing.
+- A deep link or a file association, if one is added, would arrive through the same second-launch
+  callback.
+
 ---
 
 ## Modding System
@@ -534,3 +582,103 @@ All entity types (`WorldMetaDef`, `ConfederationDef`, `CountryDef`, `TeamDef`, `
 - Size limits: 256 MB compressed, 1 GB uncompressed, 10,000 files
 - Security: paths validated against zip-slip attacks and symlinks
 - `read_package_manifest_from_ofm()` reads only `package.json` without full extraction (used by `ofm-cli info` and the world selector)
+
+### Build identity
+
+`src-tauri/src/build_info.rs` names the build a binary came from: the semver, the channel
+(`stable`, `nightly`, or `dev` for a build nothing labelled), the short commit and the build date.
+They are read at compile time from `OFM_CHANNEL`, `OFM_BUILD_COMMIT` and `OFM_BUILD_DATE`, which
+the release workflows set on the tauri-action step; a test reads both workflows as YAML and pins
+them. Its display version is `0.3.0-nightly.20261130+abc1234` for a nightly, built as
+`prepare-nightly` builds the release's version from the same date and commit, and the bare semver
+for a stable release.
+
+Bug-report diagnostics and the crash record carry it (#1487); `X-OFM-Version` sends as much of it
+as the hub accepts (`report::hub::version_header`). It is a label: behaviour that differs on a
+nightly reads `release_channel::ReleaseChannel`, from the identifier the app runs with (#1481).
+
+### Online features: one gate to the network
+
+The game connects to the internet only when the player turned on "Online features" in Settings,
+off by default for everyone (#583, slice B). `application::online::ensure_online` hands out an
+`OnlinePermit` only then, and the game's one HTTP client, `report::http::UreqTransport::gated`,
+takes one, so code that skips the gate does not compile. The client also re-reads the saved
+setting before every request, so an upload already under way stops, unsent, when the player turns
+online features off. `src-tauri/tests/online_gate.rs` keeps any
+other HTTP client crate out of the shipped manifests and `ureq` out of every module but
+`report/http.rs`; `src/onlineGate.test.ts` keeps `fetch`, XHR, sockets and beacons out of the
+shipped frontend. A new network feature (the updater) goes through the same gate. Links the player
+opens go to their browser and are outside the rule.
+
+### The updater: feeds, versions and signing
+
+`tauri-plugin-updater` is registered (`src-tauri/src/updater.rs`, #583 slice C) with no
+permission for the webview, so the frontend cannot start a check; checks run from Rust, in
+`updater.rs`, behind the online gate (`online_gate.rs` keeps the crate there).
+
+- **When it checks (slice D).** The main menu calls `check_for_update`, and the feed is read once
+  per launch. The rules are in `application/updates.rs`, decided in Rust: online features and the
+  automatic check both on (both start off), no career open, and a build that can be updated. A dev
+  build or an unbundled binary never checks; on macOS, where the bundler records an unbundled
+  binary as `App`, the binary must also run from `<name>.app/Contents/MacOS/`. A missing feed or
+  platform is "no update", never an error shown to the player, since no feed exists until the
+  first signed release. The update found is kept in the backend (`LaunchUpdate`) until the player
+  answers it, so a main menu that went away before the answer arrived loses nothing: the next one
+  offers it, built from the settings of that moment.
+- **What it offers.** Only a version newer than the running one, from this build's own channel: a
+  nightly only a later nightly, a stable build only a release (`may_offer`, set as the plugin's
+  comparator). The player sees the version and its notes as plain text, and installs, unless
+  auto-install is on. The install takes exactly the update shown, then relaunches. The permit is
+  asked again after the download and after the install (`install_then_restart`): a career that
+  opened meanwhile (a new game generating, a load, an agent) stops the install, or holds the
+  restart until the game is next opened. On Windows the installer closes the game itself, so the
+  check after the download is the only gate there. The main menu also holds the offer while a
+  career is starting or loading.
+- **deb and rpm (D1).** The feed has no package for them, and the package manager owns the
+  files, so they are never installed in the app: the player gets a notice and the channel's
+  download page, a constant in the code rather than a URL from the unsigned feed.
+
+- **One feed per channel.** `plugins.updater` in `tauri.conf.json` points a stable build at
+  `releases/latest/download/latest.json`, the newest stable release. The nightly overlay
+  (`tauri.nightly.conf.json`) points a nightly at the fixed `nightly-feed` release, so the two
+  channels never offer each other's builds.
+- **Versions.** A nightly is built as `<base>-nightly.<run>` (`0.3.0-nightly.412`), the nightly
+  workflow's run number, so each run ranks above the one before and below the stable release of
+  that base. That version is what the updater compares; the in-app label is still the build
+  identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
+  then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
+  MSI bundler refuses a pre-release version. Stable releases keep both.
+- **Signatures.** `requireSignedVersion` is on: an update must be signed by the committed public
+  key *for the version it announces*, so an older signed installer cannot be replayed as a newer
+  one. The release workflows decide signing with `.github/scripts/updater-release.mjs prepare`,
+  which writes the build's overlay (`src-tauri/tauri.release.conf.json`, never committed): a stable
+  release is always signed; a nightly ships unsigned, with a warning, only while the whole keypair
+  is missing.
+- **The feed.** Each leg uploads its updater file and `.sig`; tauri-action's own `latest.json` is
+  off, because its per-leg merge races. `finalize` builds `latest.json` once and attaches it while
+  the release is still a draft. It refuses unless every platform has exactly one updater file
+  whose `.sig` names the committed key and this version. That is a check of the signatures'
+  metadata, not of the files: it does not download the installers. The cryptographic check, that
+  the signature matches the bytes, is the installed updater's, before it installs anything. A
+  nightly's feed is then copied to `nightly-feed`, only ever forward. The new `latest.json` is
+  uploaded beside the old one as `latest.json.<version>`; then the old one is deleted and the
+  staged copy renamed into place (a release cannot hold two assets of one name). A failure before
+  the delete leaves the old feed serving. A failure between the delete and the rename leaves only
+  the staged copy, so installed nightlies find no feed until a re-run of finalize-nightly
+  finishes the rename. Either way the highest version, staged or live, is the floor an older
+  nightly cannot go below. deb and rpm installs have no entry of their own.
+
+**Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
+a placeholder, and the stable workflow refuses to build until it is replaced:
+
+1. `npm run tauri -- signer generate -w ~/.tauri/openfootmanager.key` and keep the private key and
+   its password somewhere safe. A lost key means installed builds can never update again.
+2. Put the private key's contents in the `TAURI_SIGNING_PRIVATE_KEY` secret and its password in
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, both in the `release` environment (or the one the
+   `RELEASE_ENVIRONMENT` variable names), the one the build legs
+   use.
+3. Commit the printed public key as `plugins.updater.pubkey`. From the next nightly on, builds are
+   signed and `nightly-feed` is created.
+
+Setting the secret without the public key, or the other way round, fails the build: half a
+keypair is always a mistake.

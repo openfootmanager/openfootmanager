@@ -22,6 +22,7 @@ export const SCREEN_WRITE_COMMANDS = [
   "delete_custom_tactic",
   "mark_legacy_tactics_imported",
   "set_formation",
+  "set_slot_position",
   "apply_tactic_preset",
   "set_starting_xi",
   "set_play_style",

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import {
   clearContractExitIntent,
@@ -11,7 +11,7 @@ import {
 } from "../../services/contractService";
 
 interface UseContractActionsFlowArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   onGameUpdate?: (game: GameStateData) => void;
 }
 

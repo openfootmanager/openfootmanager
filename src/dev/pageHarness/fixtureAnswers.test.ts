@@ -126,6 +126,24 @@ describe("fixture answers", () => {
   });
 
   /**
+   * Given Home asking for the manager's club card (its Club OVR), and a page asking for a club no
+   *       world has
+   * When the harness answers get_team_card
+   * Then it gives the club's card from the generated directory, the projection the command reads,
+   *      and null for the unknown id, as the command does
+   */
+  it("answers a club's card from the directory", () => {
+    const card = handlers.get_team_card({ teamId: club });
+    const listed = teamsDirectory.regions
+      .flatMap((region) => region.leagues)
+      .flatMap((league) => league.teams)
+      .find((entry) => entry.team.id === club);
+    expect(listed).toBeDefined();
+    expect(card).toBe(listed);
+    expect(handlers.get_team_card({ teamId: "no-such-club" })).toBeNull();
+  });
+
+  /**
    * Given Squad colouring its ratings (RatingChip, #952), when it asks for the rating tiers, then
    * the harness gives the backend's table, generated from the ofm_core function the command
    * returns: one tier for every rating from 0 to 99, Rest at the bottom and S at the top.

@@ -5,7 +5,18 @@ mod commands;
 mod crash;
 mod main_window;
 mod platform;
+mod release_channel;
 mod report;
+mod single_instance;
+mod updater;
+// Only the Linux tests change the environment (the session bus address, the graphics profile).
+#[cfg(test)]
+mod release_workflows;
+#[cfg(all(test, target_os = "linux"))]
+mod test_env;
+#[cfg(test)]
+mod workflow_yaml;
+pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
@@ -44,9 +55,16 @@ pub fn run() {
 
     let state_manager = Arc::new(StateManager::new());
 
-    let result = tauri::Builder::default()
+    // The single-instance guard goes first, as the plugin requires: a second launch has to be
+    // seen, and handed to the running window, before anything else starts. The graphics startup
+    // attempt is recorded right after it, so a second launch records nothing. See
+    // `single_instance::guarded_builder`.
+    let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Registered with no permission for the webview: checks go through Rust, behind the
+        // online-features gate (`updater`).
+        .plugin(updater::plugin())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -66,6 +84,7 @@ pub fn run() {
         )
         .manage(state_manager.clone())
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
+        .manage(updater::LaunchUpdate::default())
         .setup(move |app| {
             use tauri::Manager as TauriManager;
 
@@ -281,6 +300,7 @@ pub fn run() {
             get_contract_warning_stages,
             terminate_contract_now,
             set_formation,
+            set_slot_position,
             list_custom_tactics,
             get_custom_tactic_differences,
             save_custom_tactic,
@@ -393,7 +413,14 @@ pub fn run() {
             commands::report::upload_report_bundle,
             commands::report::list_submitted_reports,
             commands::report::crash_notice,
-            commands::report::dismiss_crash_notice
+            commands::report::dismiss_crash_notice,
+            commands::stable_save_copy::stable_save_copy_offer,
+            commands::stable_save_copy::answer_stable_save_copy_offer,
+            commands::stable_save_copy::stable_save_copy_plan,
+            commands::stable_save_copy::copy_stable_saves,
+            commands::updates::check_for_update,
+            commands::updates::install_update,
+            commands::updates::dismiss_update
         ])
         .run(tauri::generate_context!());
 

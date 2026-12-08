@@ -58,10 +58,23 @@ const hurt = player("hurt", "Striker", {
 const lineup: TacticsLineup = {
   formation: "4-4-2",
   eleven: [
-    { position: "Goalkeeper", player_id: "gk", role: "SweeperKeeper", familiarity: "natural" },
-    { position: "LeftBack", player_id: "st", role: "Standard", familiarity: "out_of_position" },
+    {
+      position: "Goalkeeper",
+      player_id: "gk",
+      role: "SweeperKeeper",
+      familiarity: "natural",
+      can_become: ["Goalkeeper"],
+    },
+    {
+      position: "LeftBack",
+      player_id: "st",
+      role: "Standard",
+      familiarity: "out_of_position",
+      can_become: ["LeftBack", "CenterBack", "RightBack", "LeftWingBack", "RightWingBack"],
+    },
   ],
   // The match ranks sub2 above sub1.
+  slot_positions: ["Goalkeeper", "LeftBack"],
   substitutes: ["sub2", "sub1"],
   reserves: ["hurt"],
 };
@@ -70,6 +83,7 @@ function renderTable(overrides: Partial<Parameters<typeof TacticsPlayerTable>[0]
   const handlers = {
     onTacticalSelect: vi.fn(),
     onRoleChange: vi.fn(),
+    onSlotPositionChange: vi.fn(),
     onOpenPlayerProfile: vi.fn(),
     onPromoteBench: vi.fn(),
     onDemoteStarter: vi.fn(),
@@ -180,6 +194,90 @@ describe("TacticsPlayerTable", () => {
     fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.WingBack" }));
 
     expect(handlers.onRoleChange).toHaveBeenCalledWith("st", "WingBack");
+  });
+
+  /**
+   * Given a striker deployed at left-back, whose slot the backend says may take any defender's
+   *       position
+   * When the position of his slot is changed to centre-back
+   * Then the table asks for that move of his slot (the second), and offers only the slot's line:
+   *      no midfield position.
+   */
+  it("moves a starter's slot to another position of its line", () => {
+    const handlers = renderTable();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: ST" }));
+    expect(screen.queryByRole("option", { name: "CM" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "CB" }));
+
+    expect(handlers.onSlotPositionChange).toHaveBeenCalledWith(1, "CenterBack");
+  });
+
+  /**
+   * Given the select of the striker's slot (at left-back)
+   * When the list is opened and the position he already has is chosen again
+   * Then no move is asked for: choosing what is already there changes nothing.
+   */
+  it("asks for no move when the slot's own position is chosen again", () => {
+    const handlers = renderTable();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: ST" }));
+    fireEvent.click(screen.getByRole("option", { name: "LB" }));
+
+    expect(handlers.onSlotPositionChange).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a lineup whose list for a slot does not hold the position the slot shows (a stale or
+   *       partial answer), and the select of a slot that does
+   * When the table is drawn
+   * Then the slot that does not hold it shows its position as text, not a select that would say
+   *      another position; and the select of the other carries the full position name as its title.
+   */
+  it("shows a position its list does not hold as text, and names the position in the title", () => {
+    const stale: TacticsLineup = {
+      ...lineup,
+      eleven: lineup.eleven.map((slot) =>
+        slot.player_id === "gk" ? { ...slot, can_become: ["Goalkeeper", "Defender"] } : slot,
+      ),
+    };
+    renderTable({
+      lineup: {
+        ...stale,
+        eleven: stale.eleven.map((slot) =>
+          slot.player_id === "gk" ? { ...slot, position: "Midfielder" } : slot,
+        ),
+      },
+    });
+
+    expect(screen.queryByRole("combobox", { name: "tactics.slotPositionLabel: GK" })).toBeNull();
+    const striker = screen.getByRole("combobox", { name: "tactics.slotPositionLabel: ST" });
+    expect(striker.getAttribute("title")).toContain("Back");
+  });
+
+  /**
+   * Given the keeper (his slot may only be a goalkeeper's), a substitute and a reserve
+   * When the table is drawn
+   * Then none has a position to choose: the keeper's shows as plain text, and the bench has none.
+   */
+  it("offers no position choice for a slot with one position, nor on the bench", () => {
+    renderTable();
+
+    expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel: GK/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel: SUB/ })).toBeNull();
+    // His position is still drawn (the row's badge draws it too, so more than one element says GK).
+    expect(within(screen.getByTestId("xi-row-gk")).getAllByText("GK").length).toBeGreaterThan(0);
+  });
+
+  /**
+   * Given a table whose backend lineup has not answered
+   * When it is drawn
+   * Then no starter's position can be chosen: what a slot may become is the backend's to say.
+   */
+  it("offers no position choice until the backend's lineup has answered", () => {
+    renderTable({ lineup: null });
+
+    expect(screen.queryByRole("combobox", { name: /tactics\.slotPositionLabel/ })).toBeNull();
   });
 
   /**
