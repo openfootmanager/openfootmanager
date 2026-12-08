@@ -293,15 +293,21 @@ export default function MatchSimulation() {
     }
   }, [hasFinalizedMatch, setGameState, homeTeamId, awayTeamId]);
 
+  // The match is finished and its report shown. A finish that is refused leaves this screen with
+  // nothing to show and no way on: the live screen stops stepping before it hands over, and a
+  // match joined after its whistle has no step left at all. The dashboard is the way out: its
+  // Continue goes to whichever match the backend then holds, where the finish is tried again.
   const handleFullTime = useCallback(() => {
     console.info("[MatchSimulation] handleFullTime");
     void (async () => {
       const finalized = await finalizeMatch();
       if (finalized) {
         setStage("postmatch");
+      } else {
+        navigate("/dashboard");
       }
     })();
-  }, [finalizeMatch]);
+  }, [finalizeMatch, navigate]);
 
   // A match already under way when the screen opens (the dashboard sent the manager back to one the
   // backend still holds) is joined where it stands: where the backend says, not where a copy the
@@ -316,16 +322,12 @@ export default function MatchSimulation() {
     // The live screen collects these as it plays; a match joined late has them only in the snapshot.
     setImportantEvents(snapshot.events.filter((event) => getEventDisplay(event).important));
     if (openingStage === "postmatch") {
-      // Played to the whistle but never finalized: there is no step left to trigger it. A finish
-      // that is refused leaves this screen with no match of its own: the one it read is gone.
-      void finalizeMatch().then((finalized) => {
-        if (finalized) setStage("postmatch");
-        else navigate("/dashboard");
-      });
+      // Played to the whistle but never finalized: there is no step left to trigger it.
+      handleFullTime();
       return;
     }
     setStage(openingStage);
-  }, [snapshot, hasBackendSnapshot, finalizeMatch, navigate]);
+  }, [snapshot, hasBackendSnapshot, handleFullTime]);
 
   const handleFinishMatch = useCallback(async () => {
     console.info("[MatchSimulation] handleFinishMatch:start");

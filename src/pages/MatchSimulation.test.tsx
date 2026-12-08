@@ -246,6 +246,48 @@ describe("MatchSimulation", (): void => {
     });
   });
 
+  /**
+   * Given a managed match on the live screen, and a backend that refuses to finish it: another
+   *       match took its place while the live screen held the final whistle on screen
+   * When the live screen hands over at full time
+   * Then the manager is taken back to the dashboard, with no game stored and no report shown:
+   *      the live screen has stopped stepping by then, so staying on it would leave no way on.
+   */
+  it("goes back to the dashboard when the finish is refused at full time", async (): Promise<void> => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      locationState = { mode: "live", snapshot: makeSnapshot() };
+      mockedInvoke.mockImplementation(async (command: string) => {
+        if (command === "get_match_snapshot") return makeSnapshot();
+        if (command === "finish_live_match") throw "be.error.noActiveLiveMatch";
+        throw new Error(`unexpected command ${command}`);
+      });
+      render(<MatchSimulation />);
+      await waitFor((): void => {
+        expect(screen.getByTestId("prematch-start")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId("prematch-start"));
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live")).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId("match-live"));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/dashboard");
+      });
+      expect(mockedInvoke).toHaveBeenCalledWith("finish_live_match", {
+        careerToken: 0,
+        homeTeamId: "home1",
+        awayTeamId: "away1",
+      });
+      expect(setGameStateMock).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("postmatch-continue")).toBeNull();
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it("finalizes the match on full time and passes the round summary into the digest screen", async (): Promise<void> => {
     locationState = {
       mode: "live",
