@@ -97,7 +97,7 @@ fn target_wage_usage_percent(reputation: u32) -> i64 {
     }
 }
 
-fn normalized_wage_budget(weekly_wage_bill: i64, reputation: u32) -> i64 {
+pub(crate) fn normalized_wage_budget(weekly_wage_bill: i64, reputation: u32) -> i64 {
     let weekly_wage_bill = weekly_wage_bill.max(0);
     let usage_target = target_wage_usage_percent(reputation);
     ((weekly_wage_bill * 100) + usage_target - 1) / usage_target
