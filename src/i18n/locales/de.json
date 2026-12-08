@@ -3286,6 +3286,10 @@
         "noOffer": "Dieses Update wird nicht mehr angeboten. Starte das Spiel neu, um erneut zu suchen.",
         "installFailed": "Das Update konnte nicht heruntergeladen oder installiert werden. Versuche es später erneut.",
         "restartHeld": "Das Update ist installiert, aber eine Karriere wurde geöffnet, bevor das Spiel neu starten konnte. Die neue Version startet, wenn du das Spiel das nächste Mal öffnest."
+      },
+      "channelSwitch": {
+        "byPage": "Diese Kopie des Spiels kann die andere Version nicht selbst installieren. Nutze stattdessen ihre Download-Seite.",
+        "failed": "Die andere Version konnte nicht heruntergeladen oder installiert werden. Versuche es später noch einmal oder nutze ihre Download-Seite."
       }
     },
     "sender": {
@@ -4794,6 +4798,25 @@
     "openDownloadPage": "Download-Seite öffnen",
     "openFailed": "Dein Browser konnte nicht geöffnet werden. Die Download-Seite findest du unter {{url}}",
     "installedTitle": "Update installiert"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Nightly-Version",
+    "toNightlyDesc": "Probiere den neuesten Entwicklungsstand aus. Die Nightly-Version wird neben dieser Version installiert, mit eigenen Karrieren.",
+    "toNightlyAction": "Nightly ausprobieren",
+    "toNightlyTitle": "Nightly-Version ausprobieren?",
+    "toNightlyWarning": "Nightly-Versionen sind instabil: Sie können abstürzen, und eine darin gespeicherte Karriere lässt sich in einer späteren stabilen Version vielleicht nicht öffnen. Diese Version und ihre Karrieren bleiben, wie sie sind.",
+    "toStableLabel": "Stabile Version",
+    "toStableDesc": "Kehre zur stabilen Version zurück. Sie wird neben dieser Nightly-Version installiert, mit eigenen Karrieren.",
+    "toStableAction": "Stabile Version holen",
+    "toStableTitle": "Stabile Version holen?",
+    "toStableWarning": "Eine in dieser Nightly-Version gespeicherte Karriere ist für die stabile Version vielleicht zu neu, um sie zu öffnen. Diese Nightly-Version und ihre Karrieren bleiben, wie sie sind.",
+    "install": "Herunterladen und installieren",
+    "switching": "Wird heruntergeladen. Das kann ein paar Minuten dauern.",
+    "installerStarted": "Das Installationsprogramm ist geöffnet. Folge ihm bis zum Ende. Diese Version läuft weiter, und ihre Karrieren bleiben hier.",
+    "installedBeside": "Die andere Version ist im selben Ordner wie diese installiert. Öffne sie von dort.",
+    "alreadyInstalled": "Die andere Version liegt schon im selben Ordner wie diese. Es wurde nichts ersetzt.",
+    "noNightlyYet": "Es gibt noch keine Nightly-Version zum Installieren. Die Download-Seite zeigt die vorhandenen.",
+    "noNewerStableYet": "Es gibt noch keine stabile Version, die neuer als diese Nightly-Version ist."
   },
   "substitutions": {
     "pitchLabel": "Spieler auf dem Platz",
