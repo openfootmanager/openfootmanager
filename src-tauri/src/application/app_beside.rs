@@ -113,8 +113,11 @@ fn inside_the_app(path: &Path, app_name: &str) -> bool {
 }
 
 /// Refuse the app if any link in it resolves outside it, or to nothing. Resolved on disk, not
-/// read as text, so a link that leads out through another link is caught too. Every link is
-/// relative to where it sits, so where it resolves in staging is where it resolves once placed.
+/// read as text, so a link that leads out through another link is caught too. Staging sits one
+/// folder deeper than the placed app, so only a link that stays inside the app resolves the same
+/// in both places. One that climbs out resolves to nothing in staging (or somewhere else in it)
+/// and is refused, which is why a link to nothing is refused too: once placed, it could reach
+/// the running app beside it.
 fn links_stay_inside(app: &Path) -> io::Result<()> {
     let app = app.canonicalize()?;
     let mut folders = vec![app.clone()];
@@ -457,6 +460,35 @@ mod tests {
             );
             assert!(others_in(folder.path()).is_empty(), "{kind:?}");
         }
+    }
+
+    /// Given an archive with a link that climbs out of the app to the running app beside it
+    ///      (`Contents/run -> ../../Openfoot Manager.app/Contents/MacOS/openfootmanager`), which
+    ///      resolves to nothing in staging, one folder deeper
+    /// When the player switches
+    /// Then it is refused, and nothing is left: placed, that link would run this very build.
+    #[test]
+    fn a_link_to_the_running_app_is_refused() {
+        let (folder, running) = applications();
+        fs::write(
+            running.join("Contents/MacOS/openfootmanager"),
+            b"stable binary",
+        )
+        .expect("the running binary");
+        let reaching = archive(&[
+            Entry::Folder("Openfoot Manager Nightly.app/"),
+            Entry::Folder("Openfoot Manager Nightly.app/Contents/"),
+            Entry::Link(
+                "Openfoot Manager Nightly.app/Contents/run",
+                "../../Openfoot Manager.app/Contents/MacOS/openfootmanager",
+            ),
+        ]);
+
+        assert_eq!(
+            place(&reaching, &running),
+            Err(SWITCH_FAILED_ERROR.to_string())
+        );
+        assert!(others_in(folder.path()).is_empty());
     }
 
     /// Given a download that is not a gzip tar at all
