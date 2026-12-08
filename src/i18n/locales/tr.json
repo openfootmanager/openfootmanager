@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Sahadaki oyuncular",
     "knockAt": "Darbe aldı, {{minute}}′",
-    "replacedBy": "Yerine {{name}} girer"
+    "replacedBy": "Yerine {{name}} girer",
+    "onThePitch": "Sahada",
+    "pressPlayerHint": "Burada veya sahada bir oyuncu seçin",
+    "chooseWhoComesOff": "Önce kimin çıkacağını seçin",
+    "staged": "Beklemede",
+    "alreadyOff": "Zaten oyundan alındı",
+    "flagsColumn": "İşaretler"
   }
 }

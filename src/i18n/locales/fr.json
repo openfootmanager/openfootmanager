@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Joueurs sur le terrain",
     "knockAt": "A reçu un coup, {{minute}}′",
-    "replacedBy": "Remplaçant : {{name}}"
+    "replacedBy": "Remplaçant : {{name}}",
+    "onThePitch": "Sur le terrain",
+    "pressPlayerHint": "Choisir un joueur ici ou sur le terrain",
+    "chooseWhoComesOff": "Choisir d'abord qui sort",
+    "staged": "En attente",
+    "alreadyOff": "Déjà remplacé",
+    "flagsColumn": "Marques"
   }
 }

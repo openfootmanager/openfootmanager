@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Игроки на поле",
     "knockAt": "Получен удар, {{minute}}′",
-    "replacedBy": "Замена: {{name}}"
+    "replacedBy": "Замена: {{name}}",
+    "onThePitch": "На поле",
+    "pressPlayerHint": "Выберите игрока здесь или на поле",
+    "chooseWhoComesOff": "Сначала выберите, кто уходит",
+    "staged": "В списке",
+    "alreadyOff": "Уже заменён",
+    "flagsColumn": "Отметки"
   }
 }

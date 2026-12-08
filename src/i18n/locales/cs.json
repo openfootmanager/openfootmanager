@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Hráči na hřišti",
     "knockAt": "Rána, {{minute}}′",
-    "replacedBy": "Střídání: {{name}}"
+    "replacedBy": "Střídání: {{name}}",
+    "onThePitch": "Na hřišti",
+    "pressPlayerHint": "Vyberte hráče zde nebo na hřišti",
+    "chooseWhoComesOff": "Nejdřív vyberte, kdo odejde",
+    "staged": "Připraveno",
+    "alreadyOff": "Už byl střídán",
+    "flagsColumn": "Značky"
   }
 }

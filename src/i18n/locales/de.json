@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Spieler auf dem Platz",
     "knockAt": "Hat einen Schlag abbekommen, {{minute}}′",
-    "replacedBy": "Ersetzt durch {{name}}"
+    "replacedBy": "Ersetzt durch {{name}}",
+    "onThePitch": "Auf dem Platz",
+    "pressPlayerHint": "Spieler hier oder auf dem Platz wählen",
+    "chooseWhoComesOff": "Zuerst wählen, wer rausgeht",
+    "staged": "Vorgemerkt",
+    "alreadyOff": "Bereits ausgewechselt",
+    "flagsColumn": "Hinweise"
   }
 }

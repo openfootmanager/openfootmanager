@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Players on the pitch",
     "knockAt": "Took a knock, {{minute}}′",
-    "replacedBy": "Replaced by {{name}}"
+    "replacedBy": "Replaced by {{name}}",
+    "onThePitch": "On the pitch",
+    "pressPlayerHint": "Press a player here or on the pitch",
+    "chooseWhoComesOff": "Choose who comes off first",
+    "staged": "Staged",
+    "alreadyOff": "Already substituted off",
+    "flagsColumn": "Flags"
   }
 }

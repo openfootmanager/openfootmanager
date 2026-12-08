@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "场上球员",
     "knockAt": "{{minute}}′ 受到撞击",
-    "replacedBy": "由 {{name}} 替换"
+    "replacedBy": "由 {{name}} 替换",
+    "onThePitch": "场上",
+    "pressPlayerHint": "在此或球场上选择球员",
+    "chooseWhoComesOff": "先选择下场球员",
+    "staged": "待确认",
+    "alreadyOff": "已被换下",
+    "flagsColumn": "标记"
   }
 }

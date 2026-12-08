@@ -4835,6 +4835,12 @@
   "substitutions": {
     "pitchLabel": "Pemain di lapangan",
     "knockAt": "Terkena benturan, {{minute}}′",
-    "replacedBy": "Digantikan oleh {{name}}"
+    "replacedBy": "Digantikan oleh {{name}}",
+    "onThePitch": "Di lapangan",
+    "pressPlayerHint": "Pilih pemain di sini atau di lapangan",
+    "chooseWhoComesOff": "Pilih dulu siapa yang keluar",
+    "staged": "Menunggu",
+    "alreadyOff": "Sudah diganti",
+    "flagsColumn": "Tanda"
   }
 }
