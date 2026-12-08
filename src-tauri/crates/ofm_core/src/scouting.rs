@@ -571,6 +571,53 @@ pub(crate) fn prospect_report(prospect: &Player, opinion: &ProspectOpinion) -> S
     }
 }
 
+/// The stored name of a position: literal text, so a Rust rename cannot change saved messages.
+fn stored_position(position: &Position) -> &'static str {
+    match position {
+        Position::Goalkeeper => "Goalkeeper",
+        Position::Defender => "Defender",
+        Position::RightBack => "RightBack",
+        Position::CenterBack => "CenterBack",
+        Position::LeftBack => "LeftBack",
+        Position::RightWingBack => "RightWingBack",
+        Position::LeftWingBack => "LeftWingBack",
+        Position::Midfielder => "Midfielder",
+        Position::DefensiveMidfielder => "DefensiveMidfielder",
+        Position::CentralMidfielder => "CentralMidfielder",
+        Position::AttackingMidfielder => "AttackingMidfielder",
+        Position::RightMidfielder => "RightMidfielder",
+        Position::LeftMidfielder => "LeftMidfielder",
+        Position::Forward => "Forward",
+        Position::RightWinger => "RightWinger",
+        Position::LeftWinger => "LeftWinger",
+        Position::Striker => "Striker",
+    }
+}
+
+/// The stored name of a youth-search region, as messages have always held it.
+///
+/// This duplicates the `#590` stored-enum list at `db/src/game_persistence.rs:1026-1035`; `db`
+/// depends on `ofm_core`, so the shared list cannot be reused from here yet. Keep the two spellings
+/// in sync (tracked by epic #589).
+fn stored_youth_region(region: YouthScoutingRegion) -> &'static str {
+    match region {
+        YouthScoutingRegion::Domestic => "Domestic",
+        YouthScoutingRegion::International => "International",
+    }
+}
+
+/// The stored name of a youth-search objective, as messages have always held it.
+///
+/// Duplicates the `#590` stored-enum list at `db/src/game_persistence.rs:1026-1035`; keep them in
+/// sync (tracked by epic #589).
+fn stored_youth_objective(objective: YouthScoutingObjective) -> &'static str {
+    match objective {
+        YouthScoutingObjective::Balanced => "Balanced",
+        YouthScoutingObjective::HighPotential => "HighPotential",
+        YouthScoutingObjective::ReadySoon => "ReadySoon",
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_youth_recruitment_report(
     assignment_id: &str,
@@ -610,9 +657,9 @@ fn build_youth_recruitment_report(
         team_id: Some(team_id.to_string()),
         youth_target_position: target_position
             .as_ref()
-            .map(|position| format!("{:?}", position)),
-        youth_search_region: Some(format!("{:?}", region)),
-        youth_search_objective: Some(format!("{:?}", objective)),
+            .map(|position| stored_position(position).to_string()),
+        youth_search_region: Some(stored_youth_region(region).to_string()),
+        youth_search_objective: Some(stored_youth_objective(objective).to_string()),
         youth_prospects: Some(prospects.to_vec()),
         ..MessageContext::default()
     });
@@ -1178,7 +1225,7 @@ fn build_scout_report(
 mod tests {
     use super::build_scout_report;
     use domain::message::{ActionType, MessageCategory, MessagePriority};
-    use domain::player::PlayerAttributes;
+    use domain::player::{PlayerAttributes, Position};
 
     fn sample_attrs() -> PlayerAttributes {
         PlayerAttributes {
@@ -1481,5 +1528,99 @@ mod tests {
             ),
             ((85, 90), (90, 40), (40, 90))
         );
+    }
+
+    /// Given a youth assignment targeting central defenders at home for high potential
+    /// When its inbox report is built
+    /// Then the saved context holds the explicit names the inbox translates, not the enums' Debug text.
+    #[test]
+    fn a_youth_report_stores_explicit_context_names() {
+        let message = super::build_youth_recruitment_report(
+            "assignment-1",
+            "Scout",
+            "team-1",
+            "Test FC",
+            &[],
+            super::YouthScoutingRegion::Domestic,
+            super::YouthScoutingObjective::HighPotential,
+            Some(&Position::CenterBack),
+            "2026-08-01",
+        );
+
+        assert_eq!(
+            message.context.youth_target_position.as_deref(),
+            Some("Defender")
+        );
+        assert_eq!(
+            message.context.youth_search_region.as_deref(),
+            Some("Domestic")
+        );
+        assert_eq!(
+            message.context.youth_search_objective.as_deref(),
+            Some("HighPotential")
+        );
+    }
+
+    /// Given every youth-search context value a message can carry
+    /// When its stored name is asked for
+    /// Then it is the exact spelling the inbox already translates, with no Rust variant names leaking.
+    #[test]
+    fn every_youth_context_name_is_explicit() {
+        use super::{stored_position, stored_youth_objective, stored_youth_region};
+
+        for (position, expected) in [
+            (Position::Goalkeeper, "Goalkeeper"),
+            (Position::Defender, "Defender"),
+            (Position::Midfielder, "Midfielder"),
+            (Position::Forward, "Forward"),
+        ] {
+            assert_eq!(stored_position(&position), expected, "{position:?}");
+        }
+
+        // The youth generator groups with the domain fold; the report must not have a second
+        // fold that disagrees. Every position therefore lands in one of the four stored groups.
+        let groups = ["Goalkeeper", "Defender", "Midfielder", "Forward"];
+        for position in [
+            Position::Goalkeeper,
+            Position::Defender,
+            Position::RightBack,
+            Position::CenterBack,
+            Position::LeftBack,
+            Position::RightWingBack,
+            Position::LeftWingBack,
+            Position::Midfielder,
+            Position::DefensiveMidfielder,
+            Position::CentralMidfielder,
+            Position::AttackingMidfielder,
+            Position::RightMidfielder,
+            Position::LeftMidfielder,
+            Position::Forward,
+            Position::RightWinger,
+            Position::LeftWinger,
+            Position::Striker,
+        ] {
+            let grouped = position.to_group_position();
+            assert!(
+                groups.contains(&stored_position(&grouped)),
+                "{position:?} grouped to {grouped:?} with no stored group name"
+            );
+        }
+
+        for (region, expected) in [
+            (super::YouthScoutingRegion::Domestic, "Domestic"),
+            (super::YouthScoutingRegion::International, "International"),
+        ] {
+            assert_eq!(stored_youth_region(region), expected);
+        }
+        for (objective, expected) in [
+            (super::YouthScoutingObjective::Balanced, "Balanced"),
+            (
+                super::YouthScoutingObjective::HighPotential,
+                "HighPotential",
+            ),
+            (super::YouthScoutingObjective::ReadySoon, "ReadySoon"),
+        ] {
+            assert_eq!(stored_youth_objective(objective), expected);
+        }
     }
 }
