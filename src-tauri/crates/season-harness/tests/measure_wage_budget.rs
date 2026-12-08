@@ -10,6 +10,7 @@
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::staff_distribution::staff_distribution_report;
 use season_harness::wage_budget::{
     ClubWages, SeasonWageFlows, WageFlow, WageFlowLog, WageLog, wage_snapshot,
 };
@@ -137,10 +138,12 @@ fn the_wage_bill_against_the_budget_over_twenty_seasons() {
 
 fn flow_line(label: &str, flows: &[WageFlow; 2]) -> String {
     format!(
-        "{label}: within cap n {} net {:+}; over cap n {} net {:+}; all n {} net {:+}",
+        "{label}: within cap n {} (raised {}) net {:+}; over cap n {} (raised {}) net {:+}; all n {} net {:+}",
         flows[0].count,
+        flows[0].raised,
         flows[0].net(),
         flows[1].count,
+        flows[1].raised,
         flows[1].net(),
         flows[0].count + flows[1].count,
         flows[0].net() + flows[1].net(),
@@ -182,9 +185,6 @@ fn print_flows(season: usize, flows: &SeasonWageFlows) {
 struct Both {
     wages: WageLog,
     flows: WageFlowLog,
-    /// After each season: the free agents (active players with no club), and the emergency squad-floor
-    /// top-ups made so far.
-    census: Vec<(usize, usize)>,
 }
 
 impl SeasonObserver for Both {
@@ -204,8 +204,6 @@ impl SeasonObserver for Both {
             .iter()
             .filter(|player| !player.retired && player.team_id.is_none())
             .count();
-        self.census
-            .push((free_agents, game.squad_floor_top_ups.len()));
         // Printed now and not at the end: a long run shows its progress, and a stopped one keeps it.
         if let (Some(before), Some(after)) = (
             self.wages.before_each_rollover.last(),
@@ -214,6 +212,15 @@ impl SeasonObserver for Both {
             print_world(&format!("S{season} end"), before);
             print_world(&format!("S{} start", season + 1), after);
         }
+        let staff: Vec<String> = staff_distribution_report(game)
+            .roles
+            .iter()
+            .map(|role| format!("{:?} {}", role.role, role.at_clubs.count()))
+            .collect();
+        eprintln!(
+            "STAFF after S{season}, members at clubs by role: {}",
+            staff.join(", ")
+        );
         eprintln!(
             "CENSUS after S{season}: free agents {free_agents}, emergency squad-floor top-ups so far {}",
             game.squad_floor_top_ups.len()

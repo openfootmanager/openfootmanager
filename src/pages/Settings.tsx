@@ -8,6 +8,7 @@ import { SegmentedControl, Spinner, Switch, ThemeToggle, Select } from "../compo
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
 import { Section, SettingRow } from "./Settings.components";
+import { ChannelSwitchSetting } from "./Settings.channelSwitch";
 import { StableSaveCopySetting } from "./Settings.stableSaveCopy";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { SubmittedReports } from "../components/diagnostics/SubmittedReports";
@@ -493,6 +494,7 @@ export default function Settings() {
               />
             )}
           </SettingRow>
+          <ChannelSwitchSetting />
           <SettingRow label={t("settings.reportBug")} description={t("settings.reportBugDesc")}>
             <button
               type="button"

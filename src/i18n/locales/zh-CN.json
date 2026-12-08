@@ -2161,7 +2161,7 @@
     "autoUpdateCheck": "检查更新",
     "autoUpdateCheckDesc": "每次启动游戏后，在打开主菜单时查找一次更新的游戏版本。需要开启在线功能。",
     "autoUpdateInstall": "自动安装更新",
-    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。需要开启在线功能和检查更新。 通过 deb 或 rpm 安装的版本会改为提供下载页面。"
+    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。需要开启在线功能和检查更新。通过 deb 或 rpm 安装的版本会改为提供下载页面。"
   },
   "preMatch": {
     "formationFit": "阵型契合度",
@@ -3323,6 +3323,10 @@
         "noOffer": "该更新已不再提供。请重新启动游戏以再次检查。",
         "installFailed": "无法下载或安装更新。请稍后再试。",
         "restartHeld": "更新已安装，但在游戏重新启动前打开了一个生涯。新版本将在你下次打开游戏时启动。"
+      },
+      "channelSwitch": {
+        "byPage": "这份游戏副本无法自行安装另一个版本。请改用它的下载页面。",
+        "failed": "无法下载或安装另一个版本。请稍后再试，或使用它的下载页面。"
       }
     },
     "sender": {
@@ -4831,5 +4835,24 @@
     "openDownloadPage": "打开下载页面",
     "openFailed": "无法打开浏览器。下载页面地址为 {{url}}",
     "installedTitle": "更新已安装"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "每夜版",
+    "toNightlyDesc": "试用最新的开发进度。每夜版会安装在这个版本旁边，并有自己的生涯。",
+    "toNightlyAction": "试用每夜版",
+    "toNightlyTitle": "要试用每夜版吗？",
+    "toNightlyWarning": "每夜版并不稳定：可能会崩溃，而且在每夜版中保存的生涯可能无法在之后的稳定版中打开。这个版本和它的生涯保持不变。",
+    "toStableLabel": "稳定版",
+    "toStableDesc": "回到稳定版。稳定版会安装在这个每夜版旁边，并有自己的生涯。",
+    "toStableAction": "获取稳定版",
+    "toStableTitle": "要获取稳定版吗？",
+    "toStableWarning": "在这个每夜版中保存的生涯可能太新，稳定版无法打开。这个每夜版和它的生涯保持不变。",
+    "install": "下载并安装",
+    "switching": "正在下载，可能需要几分钟。",
+    "installerStarted": "安装程序已打开，请按提示完成安装。这个版本会继续运行，它的生涯也留在这里。",
+    "installedBeside": "另一个版本已安装在与这个版本相同的文件夹中，请从那里打开它。",
+    "alreadyInstalled": "另一个版本已经在与这个版本相同的文件夹中，没有替换任何内容。",
+    "noNightlyYet": "目前还没有可安装的每夜版。下载页面列出了现有的版本。",
+    "noNewerStableYet": "目前还没有比这个每夜版更新的稳定版。"
   }
 }

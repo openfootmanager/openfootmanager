@@ -36,10 +36,9 @@ fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
         Some("2029-06-30"),
         "a 26-year-old's standard contract ends on 30 June in the third year after the move"
     );
-    // Rated 50 at 26: worth 1,500,000, a wage of 7,500, +5% under 28 and +10% for a worth of
-    // 750,000 or more, rounded up to the thousand.
+    // Rated 50 at 26: worth 1,500,000, a wage of 7,500, +5% under 28 (7,875), to the nearest 500.
     assert_eq!(
-        record.weekly_wage, 9_000,
+        record.weekly_wage, 8_000,
         "the wage is the buyer's standard wage, not the seller's 7,777"
     );
     assert_eq!(player.contract_end(), Some("2029-06-30"));

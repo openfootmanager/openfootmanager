@@ -92,6 +92,10 @@ csv = "1"
 # will hand to someone else — so it uses the same writer. Keep the two declarations identical.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3"
+# A channel switch on macOS unpacks the other build's signed `.app.tar.gz` beside this app (#583, E1).
+# Both are already in the lock through tauri-plugin-updater, which reads the same archives.
+tar = "0.4"
+flate2 = "1"
 # The bug-report upload (#569). Blocking, because the upload already runs on `spawn_blocking` beside
 # the bundle export, and an async client would mean a runtime this crate does not otherwise need
 # outside the `mcp` feature. `rustls` (ring + bundled webpki roots) rather than native TLS, so the
