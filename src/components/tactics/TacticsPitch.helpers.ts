@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { PitchSpot } from "../../store/generated/PitchSpot";
 
 /** A point of the pitch drawing, in percent of its box: `x` from the left edge, `y` from the top. */
@@ -57,4 +59,25 @@ export function nudgedSpot(spot: PitchSpot, key: string): PitchSpot | null {
     default:
       return null;
   }
+}
+
+/** How far a token reaches from its centre, each way: half its width and half its height. */
+export interface TokenReach {
+  x: string;
+  y: string;
+}
+
+/**
+ * The style that draws a token's centre at `point` of the drawing, held the token's `reach` inside
+ * every edge: a slot stood on a goal line or a touchline is drawn as near it as the whole token
+ * fits, not half outside the pitch and cut off. Only the picture is held back. The spot keeps the
+ * whole pitch, and the point is carried as it is in `--token-x` and `--token-y`.
+ */
+export function tokenPlaceStyle(point: PitchPoint, reach: TokenReach): CSSProperties {
+  return {
+    "--token-x": `${point.x}%`,
+    "--token-y": `${point.y}%`,
+    left: `clamp(${reach.x}, var(--token-x), calc(100% - ${reach.x}))`,
+    top: `clamp(${reach.y}, var(--token-y), calc(100% - ${reach.y}))`,
+  } as CSSProperties;
 }

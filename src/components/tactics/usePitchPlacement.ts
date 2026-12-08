@@ -31,6 +31,12 @@ interface Press {
   travelled: boolean;
 }
 
+/** A dropped slot whose save has not been answered: where it was dropped, and by which drop. */
+interface UnansweredDrop {
+  spot: PitchSpot;
+  drop: number;
+}
+
 interface UsePitchPlacementArgs {
   /** The drawing, whose box turns a pointer's place on the screen into a spot on the pitch. */
   drawing: RefObject<HTMLElement | null>;
@@ -53,13 +59,17 @@ function spotOfSlot(slot: TacticsPitchSlot): PitchSpot {
  * where it is now, and the one save when it is dropped. A token is dragged with the pointer, or
  * lifted with Space or Enter, carried with the arrow keys and dropped with Space or Enter; Escape
  * puts it back. Nothing is saved until the drop, and a drop where the slot already stood saves
- * nothing.
+ * nothing. While a save is out the slot stands where it was dropped: it is drawn there, lifted
+ * from there, and a drop anywhere else is saved after it, so the last drop is what stands.
  */
 export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPlacementArgs) {
   const [carried, setCarried] = useState<Carried | null>(null);
   // A dropped slot stays where it was dropped while its save is out; the game then draws it there,
-  // or back where it was if the save was refused.
-  const [dropped, setDropped] = useState<{ slotIndex: number; spot: PitchSpot } | null>(null);
+  // or back where it was if the save was refused. One per slot, each ended by its own save only:
+  // saves are answered one at a time, and another slot's answer, or an earlier one of this slot,
+  // must not take a later drop off the pitch.
+  const [unanswered, setUnanswered] = useState<ReadonlyMap<number, UnansweredDrop>>(new Map());
+  const drops = useRef(0);
   // The press under way. A ref: a drag's last move and its release can land in one frame, before
   // the state a render would read has caught up.
   const press = useRef<Press | null>(null);
@@ -69,12 +79,23 @@ export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPl
     return box ? spotAtPointer(box, event.clientX, event.clientY) : null;
   };
 
+  /** Where `slot` stands once every save asked for it has been answered. */
+  const standsAt = (slot: TacticsPitchSlot): PitchSpot =>
+    unanswered.get(slot.index)?.spot ?? spotOfSlot(slot);
+
   const drop = async (slot: TacticsPitchSlot, spot: PitchSpot): Promise<void> => {
     setCarried(null);
-    if (sameSpot(spot, spotOfSlot(slot))) return;
-    setDropped({ slotIndex: slot.index, spot });
+    if (sameSpot(spot, standsAt(slot))) return;
+    drops.current += 1;
+    const thisDrop = drops.current;
+    setUnanswered((out) => new Map(out).set(slot.index, { spot, drop: thisDrop }));
     const saved = await onPlaceSlot(slot.index, spot);
-    setDropped(null);
+    setUnanswered((out) => {
+      if (out.get(slot.index)?.drop !== thisDrop) return out;
+      const rest = new Map(out);
+      rest.delete(slot.index);
+      return rest;
+    });
     if (saved) announce("dropped", slot);
   };
 
@@ -84,7 +105,8 @@ export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPl
   /** Where the drawing shows `slot` now: carried, dropped and awaiting its save, or at rest. */
   const pointOf = (slot: TacticsPitchSlot): PitchPoint => {
     if (carried?.slotIndex === slot.index) return pointOfSpot(carried.spot);
-    if (dropped?.slotIndex === slot.index) return pointOfSpot(dropped.spot);
+    const dropped = unanswered.get(slot.index);
+    if (dropped) return pointOfSpot(dropped.spot);
     return { x: slot.x, y: slot.y };
   };
 
@@ -95,7 +117,7 @@ export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPl
       if (lifted) {
         void drop(slot, lifted.spot);
       } else {
-        setCarried({ slotIndex: slot.index, spot: spotOfSlot(slot), by: "keys" });
+        setCarried({ slotIndex: slot.index, spot: standsAt(slot), by: "keys" });
         announce("lifted", slot);
       }
       return;
@@ -128,8 +150,12 @@ export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPl
 
   const handlePointerUp = (slot: TacticsPitchSlot, event: PointerEvent<HTMLElement>): void => {
     const pressed = press.current;
+    // Another finger's release is not this press's: the drag stays with the pointer that began it.
+    if (!pressed || pressed.slotIndex !== slot.index || pressed.pointerId !== event.pointerId) {
+      return;
+    }
     press.current = null;
-    if (!pressed || pressed.slotIndex !== slot.index || !pressed.travelled) return;
+    if (!pressed.travelled) return;
     const spot = spotUnder(event) ?? carried?.spot ?? null;
     if (spot) void drop(slot, spot);
     else setCarried(null);
@@ -145,6 +171,9 @@ export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPl
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (event.button !== 0) return;
+      // A second finger while a token is carried: that drag is the first finger's to finish.
+      const held = press.current;
+      if (held?.travelled && held.pointerId !== event.pointerId) return;
       press.current = {
         slotIndex: slot.index,
         pointerId: event.pointerId,
@@ -158,7 +187,8 @@ export function usePitchPlacement({ drawing, onPlaceSlot, announce }: UsePitchPl
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => handlePointerMove(slot, event),
     onPointerUp: (event: PointerEvent<HTMLElement>) => handlePointerUp(slot, event),
-    onPointerCancel: () => {
+    onPointerCancel: (event: PointerEvent<HTMLElement>) => {
+      if (press.current?.pointerId !== event.pointerId) return;
       press.current = null;
       if (carried?.by === "pointer") setCarried(null);
     },

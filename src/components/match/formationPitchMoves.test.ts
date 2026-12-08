@@ -24,12 +24,53 @@ describe("moveForDrop", () => {
   });
 
   /**
-   * Given a striker let go between the two midfielders, nearer the second
+   * Given two midfielders the manager stood close together, 46 and 54 across, and a striker let
+   *       go between them at 52: six points from the first and two from the second, both within
+   *       the eight a swap reaches
    * When the drop is read
-   * Then it is a swap with the nearer of the two.
+   * Then it is a swap with the second, the nearer, though the first comes first in the eleven.
    */
   it("swaps with the nearest teammate when two are within reach", () => {
-    expect(moveForDrop("st", { x: 54, y: 46 }, tokens)).toEqual({
+    const closeTogether: DrawnToken[] = [
+      { id: "m1", x: 46, y: 46, isGoalkeeper: false },
+      { id: "m2", x: 54, y: 46, isGoalkeeper: false },
+      { id: "st", x: 50, y: 22, isGoalkeeper: false },
+    ];
+
+    expect(moveForDrop("st", { x: 52, y: 46 }, closeTogether)).toEqual({
+      kind: "swap",
+      withPlayerId: "m2",
+    });
+  });
+
+  /**
+   * Given a midfielder lined up to come off, and a striker let go on his token
+   * When the drop is read
+   * Then it is no move at all: he is not there to swap with, and the striker is not stood on top
+   *      of him either.
+   */
+  it("reads a drop on a teammate who is coming off as no move", () => {
+    const withOneComingOff = tokens.map((token) =>
+      token.id === "m2" ? { ...token, isComingOff: true } : token,
+    );
+
+    expect(moveForDrop("st", { x: 61, y: 47 }, withOneComingOff)).toBeNull();
+  });
+
+  /**
+   * Given a midfielder lined up to come off, and a striker let go between him and the other
+   *       midfielder, nearer the other one
+   * When the drop is read
+   * Then it is a swap with the other midfielder: only the nearest teammate decides.
+   */
+  it("still swaps with a nearer teammate who is staying on", () => {
+    const closeTogether: DrawnToken[] = [
+      { id: "m1", x: 46, y: 46, isGoalkeeper: false, isComingOff: true },
+      { id: "m2", x: 54, y: 46, isGoalkeeper: false },
+      { id: "st", x: 50, y: 22, isGoalkeeper: false },
+    ];
+
+    expect(moveForDrop("st", { x: 52, y: 46 }, closeTogether)).toEqual({
       kind: "swap",
       withPlayerId: "m2",
     });

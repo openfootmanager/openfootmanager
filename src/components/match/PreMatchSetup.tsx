@@ -16,7 +16,7 @@ import { condColor } from "../../lib/playerConditionDisplay";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import type { PlayerMove } from "./formationPitchMoves";
-import { sendPlayerMove } from "./matchCommands";
+import { sendMatchCommand, sendPlayerMove } from "./matchCommands";
 import { makeTeamFallback } from "./helpers";
 import {
   isPlayerExactForSlot,
@@ -243,11 +243,12 @@ export default function PreMatchSetup({
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);
 
+  // Every change made here goes to the match in the order it was made (`sendMatchCommand`), behind
+  // any move still waiting for its answer: a change of shape clears the placements, so it must not
+  // overtake one, and a late answer must not draw over a newer one.
   const handleFormationChange = async (formation: string) => {
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: { ChangeFormation: { side: userSide, formation } },
-      });
+      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
       onUpdateSnapshot(snap);
     } catch (err) {
       console.error("Formation change failed:", err);
@@ -256,8 +257,8 @@ export default function PreMatchSetup({
 
   const handlePlayStyleChange = async (playStyle: string) => {
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: { ChangePlayStyle: { side: userSide, play_style: playStyle } },
+      const snap = await sendMatchCommand({
+        ChangePlayStyle: { side: userSide, play_style: playStyle },
       });
       onUpdateSnapshot(snap);
     } catch (err) {
@@ -289,13 +290,11 @@ export default function PreMatchSetup({
   const handleSwap = async (benchPlayerId: string) => {
     if (!selectedStarterId) return;
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: {
-          PreMatchSwap: {
-            side: userSide,
-            player_off_id: selectedStarterId,
-            player_on_id: benchPlayerId,
-          },
+      const snap = await sendMatchCommand({
+        PreMatchSwap: {
+          side: userSide,
+          player_off_id: selectedStarterId,
+          player_on_id: benchPlayerId,
         },
       });
       onUpdateSnapshot(snap);
@@ -315,9 +314,7 @@ export default function PreMatchSetup({
     const cmdKey = commandMap[role];
     if (!cmdKey) return;
     try {
-      const snap = await invokeForCareer<MatchSnapshot>("apply_match_command", {
-        command: { [cmdKey]: { side: userSide, player_id: playerId } },
-      });
+      const snap = await sendMatchCommand({ [cmdKey]: { side: userSide, player_id: playerId } });
       onUpdateSnapshot(snap);
     } catch (err) {
       console.error("Set piece taker change failed:", err);

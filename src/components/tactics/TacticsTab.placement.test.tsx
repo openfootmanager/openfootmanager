@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -52,6 +52,15 @@ const mockedInvoke = vi.mocked(invoke);
 const M2_SLOT = 6;
 /** Where a 4-4-2 draws that slot: 40% across its row, which lies 46% down the drawing. */
 const M2_DRAWN = { left: "40%", top: "46%" };
+/**
+ * The point of the drawing a token's place stands for. The style holds the token inside the
+ * pitch's edges with `clamp()`, which the test DOM cannot read, so the point is read from the
+ * variables the style carries it in.
+ */
+const drawnAt = (place: HTMLElement | null) => ({
+  left: place?.style.getPropertyValue("--token-x"),
+  top: place?.style.getPropertyValue("--token-y"),
+});
 /**
  * What the backend says a placed slot does. Not what any rule would give a spot: the screen must
  * show the answer it was handed, not work one out.
@@ -159,7 +168,7 @@ describe("TacticsTab placement", () => {
   it("saves the spot a lifted player was carried to and shows what he does there", async () => {
     renderPlaceableLineup();
     const token = await m2Token();
-    expect(token.parentElement).toHaveStyle(M2_DRAWN);
+    expect(drawnAt(token.parentElement)).toEqual(M2_DRAWN);
 
     token.focus();
     fireEvent.keyDown(token, { key: " " });
@@ -181,7 +190,7 @@ describe("TacticsTab placement", () => {
     );
     expect(placementsSaved()).toHaveLength(1);
     await waitFor(() =>
-      expect(screen.getByTestId("pitch-player-m2").parentElement).toHaveStyle({
+      expect(drawnAt(screen.getByTestId("pitch-player-m2").parentElement)).toEqual({
         left: "38%",
         top: "32%",
       }),
@@ -202,10 +211,10 @@ describe("TacticsTab placement", () => {
     token.focus();
     fireEvent.keyDown(token, { key: "Enter" });
     for (let press = 0; press < 3; press += 1) fireEvent.keyDown(token, { key: "ArrowUp" });
-    expect(token.parentElement).toHaveStyle({ left: "40%", top: "40%" });
+    expect(drawnAt(token.parentElement)).toEqual({ left: "40%", top: "40%" });
     fireEvent.keyDown(token, { key: "Escape" });
 
-    expect(token.parentElement).toHaveStyle(M2_DRAWN);
+    expect(drawnAt(token.parentElement)).toEqual(M2_DRAWN);
     expect(token).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText('tactics.placement.putBack {"name":"M2"}')).toHaveAttribute(
       "aria-live",
@@ -226,7 +235,7 @@ describe("TacticsTab placement", () => {
     token.focus();
     fireEvent.keyDown(token, { key: "ArrowUp" });
 
-    expect(token.parentElement).toHaveStyle(M2_DRAWN);
+    expect(drawnAt(token.parentElement)).toEqual(M2_DRAWN);
     expect(placementsSaved()).toHaveLength(0);
   });
 
@@ -244,7 +253,7 @@ describe("TacticsTab placement", () => {
 
     fireEvent.pointerDown(token, { button: 0, pointerId: 1, clientX: 160, clientY: 230 });
     fireEvent.pointerMove(token, { pointerId: 1, clientX: 180, clientY: 150 });
-    expect(token.parentElement).toHaveStyle({ left: "45%", top: "30%" });
+    expect(drawnAt(token.parentElement)).toEqual({ left: "45%", top: "30%" });
     fireEvent.pointerMove(token, { pointerId: 1, clientX: 200, clientY: 100 });
     fireEvent.pointerUp(token, { pointerId: 1, clientX: 200, clientY: 100 });
 
@@ -272,7 +281,7 @@ describe("TacticsTab placement", () => {
     fireEvent.pointerMove(token, { pointerId: 1, clientX: 161, clientY: 231 });
     fireEvent.pointerUp(token, { pointerId: 1, clientX: 161, clientY: 231 });
 
-    expect(token.parentElement).toHaveStyle(M2_DRAWN);
+    expect(drawnAt(token.parentElement)).toEqual(M2_DRAWN);
     expect(placementsSaved()).toHaveLength(0);
   });
 
@@ -287,7 +296,7 @@ describe("TacticsTab placement", () => {
     renderPlaceableLineup({ placed: { depth: 68, lateral: 37 } });
 
     const token = await m2Token();
-    expect(token.parentElement).toHaveStyle({ left: "37%", top: "32%" });
+    expect(drawnAt(token.parentElement)).toEqual({ left: "37%", top: "32%" });
     expect(await screen.findByText(SHARES_SHOWN)).toBeInTheDocument();
 
     fireEvent.click(
@@ -302,7 +311,7 @@ describe("TacticsTab placement", () => {
       }),
     );
     await waitFor(() =>
-      expect(screen.getByTestId("pitch-player-m2").parentElement).toHaveStyle(M2_DRAWN),
+      expect(drawnAt(screen.getByTestId("pitch-player-m2").parentElement)).toEqual(M2_DRAWN),
     );
     expect(screen.queryByText(SHARES_SHOWN)).toBeNull();
     expect(screen.queryByText("tactics.placement.placedHeading")).toBeNull();
@@ -318,6 +327,20 @@ describe("TacticsTab placement", () => {
     await m2Token();
 
     expect(screen.queryByText("tactics.placement.placedHeading")).toBeNull();
+  });
+
+  /**
+   * Given a midfielder the manager stood on the team's own goal line, half way across
+   * When the pitch is drawn
+   * Then his token's place still stands for that spot, the bottom edge of the drawing: he keeps
+   *      the spot he was given, and the style draws his token inside the pitch from there.
+   */
+  it("keeps the spot of a player stood on the edge of the pitch", async () => {
+    renderPlaceableLineup({ placed: { depth: 0, lateral: 50 } });
+
+    const token = await m2Token();
+
+    expect(drawnAt(token.parentElement)).toEqual({ left: "50%", top: "100%" });
   });
 
   /**
@@ -337,8 +360,70 @@ describe("TacticsTab placement", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByTestId("pitch-player-m2").parentElement).toHaveStyle(M2_DRAWN),
+      expect(drawnAt(screen.getByTestId("pitch-player-m2").parentElement)).toEqual(M2_DRAWN),
     );
     expect(screen.queryByText("tactics.placement.placedHeading")).toBeNull();
+  });
+
+  /**
+   * Given a change of formation to 4-3-3 that the backend has not answered yet, so the pitch
+   *       still draws the 4-4-2
+   * When a midfielder is lifted, carried and dropped on that pitch, and the change is then answered
+   * Then his placement is not saved: his slot was one of the 4-4-2, and the same number in the
+   *      4-3-3 is another slot, whose spot the change of shape has just cleared.
+   */
+  it("does not save a drop made on the pitch of a formation that has since changed", async () => {
+    renderPlaceableLineup();
+    const token = await m2Token();
+    const placeable = mockedInvoke.getMockImplementation();
+    let answerFormationChange: (game: GameStateData) => void = () => {};
+    mockedInvoke.mockImplementation((command: string, args?: unknown) =>
+      command === "set_formation"
+        ? new Promise((resolve) => {
+            answerFormationChange = resolve;
+          })
+        : (placeable?.(command, args as never) ?? Promise.resolve(undefined)),
+    );
+    const reshaped = makeGameState();
+    reshaped.teams[0].formation = "4-3-3";
+
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.formation" }));
+    fireEvent.click(screen.getByRole("option", { name: "4-3-3" }));
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenCalledWith("set_formation", expect.anything()),
+    );
+    token.focus();
+    fireEvent.keyDown(token, { key: " " });
+    fireEvent.keyDown(token, { key: "ArrowUp" });
+    fireEvent.keyDown(token, { key: " " });
+    await act(async () => {
+      answerFormationChange(reshaped);
+      // The queued placement's turn comes a task after the change of shape is answered.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(placementsSaved()).toHaveLength(0);
+  });
+
+  /**
+   * Given a change of play style the backend has answered, the formation still the 4-4-2
+   * When a midfielder is lifted, carried and dropped
+   * Then his placement is saved as ever: only a change of shape puts a drop out of date.
+   */
+  it("still saves a drop made after a change that left the formation alone", async () => {
+    renderPlaceableLineup();
+    const token = await m2Token();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.playStyle" }));
+    fireEvent.click(screen.getAllByRole("option")[1]);
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenCalledWith("set_play_style", expect.anything()),
+    );
+    token.focus();
+    fireEvent.keyDown(token, { key: " " });
+    fireEvent.keyDown(token, { key: "ArrowUp" });
+    fireEvent.keyDown(token, { key: " " });
+
+    await waitFor(() => expect(placementsSaved()).toHaveLength(1));
   });
 });

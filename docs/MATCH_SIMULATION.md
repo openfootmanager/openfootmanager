@@ -119,7 +119,7 @@ The manager of the user's club can stand any outfield slot of his eleven anywher
 | 64 to 72 | midfield and attack, shared the same way |
 | 72 and over | attack alone |
 
-The three shares always add up to one. Each band holds where the screens draw that line's slots, so a slot nudged from its drawn place still plays as an unplaced one. A midfielder stood at 68 answers half as many of the midfield's asks as the midfielder beside him and half as many of the attack's as a forward, and when he answers for the attack he plays that action at his familiarity for the attacking line.
+The three shares always add up to one. The engine reads a weight from any other caller the same way: one that is not a positive finite number counts as none, and one above 1 counts as 1, a whole player's. Each band holds where the screens draw that line's slots, so a slot nudged from its drawn place still plays as an unplaced one. A midfielder stood at 68 answers half as many of the midfield's asks as the midfielder beside him and half as many of the attack's as a forward, and when he answers for the attack he plays that action at his familiarity for the attacking line.
 
 A line nobody is present in is still answered by the players whose line it is. A substitute takes over the placement of the slot he takes, a substitute goalkeeper takes none, and a change of shape during a match clears that side's placements.
 

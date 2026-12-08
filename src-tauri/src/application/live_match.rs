@@ -475,6 +475,15 @@ pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot,
     Ok(snapshot)
 }
 
+/// The side the user manages in the match in progress, or `None` for one the user only watches (a
+/// spectator match, or one between two other clubs). The snapshot does not say, and a screen that
+/// joins a match it did not start has nothing else to tell a managed match from a watched one.
+pub fn live_match_user_side(state: &StateManager) -> Result<Option<engine::Side>, String> {
+    state
+        .with_live_match(|session| session.user_side)
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())
+}
+
 /// Dials saved before kick-off also reach the match waiting to be played.
 pub fn follow_saved_dials_before_kick_off(state: &StateManager, game: &Game) -> Result<(), String> {
     state

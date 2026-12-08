@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { FormationPitch } from "./FormationPitch";
@@ -63,14 +63,18 @@ interface Rendered {
   onPlayerMove: ReturnType<typeof vi.fn>;
 }
 
-/** The pitch with pickable, movable tokens, laid out 400 wide and 500 tall at the screen's corner. */
-function renderPitch(players: EnginePlayerData[] = eleven()): Rendered {
+/**
+ * The pitch with pickable, movable tokens, laid out 400 wide and 500 tall at the screen's corner.
+ * `queuedOffIds` are the players lined up to come off.
+ */
+function renderPitch(players: EnginePlayerData[] = eleven(), queuedOffIds?: Set<string>): Rendered {
   const onPlayerClick = vi.fn();
   const onPlayerMove = vi.fn();
   const { container } = render(
     <FormationPitch
       formation="4-4-2"
       players={players}
+      queuedOffIds={queuedOffIds}
       onPlayerClick={onPlayerClick}
       onPlayerMove={onPlayerMove}
     />,
@@ -244,5 +248,169 @@ describe("FormationPitch", () => {
     fireEvent.pointerUp(control, { pointerId: 1, clientX: 200, clientY: 100 });
 
     expect(onPlayerMove).not.toHaveBeenCalled();
+  });
+  describe("Alt and an arrow pressed again before the match has answered", () => {
+    const up = { key: "ArrowUp", altKey: true };
+
+    /**
+     * Given a midfielder drawn 54% up the pitch, on a screen whose match has not answered yet
+     * When Alt and the up arrow are pressed twice
+     * Then the screen is told 56 and then 58: the second press carries on from where the first
+     *      sends him, not from where he is still drawn.
+     */
+    it("carries on from where the unanswered press sends the player", () => {
+      const onPlayerMove = vi.fn(() => new Promise<void>(() => {}));
+      render(
+        <FormationPitch
+          formation="4-4-2"
+          players={eleven()}
+          onPlayerMove={onPlayerMove}
+          onPlayerClick={vi.fn()}
+        />,
+      );
+
+      fireEvent.keyDown(token("M2"), up);
+      fireEvent.keyDown(token("M2"), up);
+
+      expect(onPlayerMove).toHaveBeenNthCalledWith(1, "m2", {
+        kind: "place",
+        spot: { depth: 56, lateral: 40 },
+      });
+      expect(onPlayerMove).toHaveBeenNthCalledWith(2, "m2", {
+        kind: "place",
+        spot: { depth: 58, lateral: 40 },
+      });
+    });
+
+    /**
+     * Given a midfielder drawn 54% up the pitch, whose move up was answered with him stood at 56
+     * When Alt and the up arrow are pressed again
+     * Then the screen is told 58: he is moved on from where the match now has him.
+     */
+    it("carries on from where the match put the player once it has answered", async () => {
+      const onPlayerMove = vi.fn(() => Promise.resolve());
+      const pitch = (players: EnginePlayerData[]) => (
+        <FormationPitch
+          formation="4-4-2"
+          players={players}
+          onPlayerMove={onPlayerMove}
+          onPlayerClick={vi.fn()}
+        />
+      );
+      const { rerender } = render(pitch(eleven()));
+
+      fireEvent.keyDown(token("M2"), up);
+      await act(async () => {});
+      rerender(pitch(eleven({ m2: { pitch_spot: { depth: 56, lateral: 40 } } })));
+      fireEvent.keyDown(token("M2"), up);
+
+      expect(onPlayerMove).toHaveBeenNthCalledWith(2, "m2", {
+        kind: "place",
+        spot: { depth: 58, lateral: 40 },
+      });
+    });
+
+    /**
+     * Given a midfielder drawn 54% up the pitch, whose move up the match refused: it has answered,
+     *       and he is still drawn where he was
+     * When Alt and the up arrow are pressed again
+     * Then the screen is told 56 again: a refused move is not carried on from.
+     */
+    it("starts again from where the player is drawn once a move was refused", async () => {
+      const onPlayerMove = vi.fn(() => Promise.resolve());
+      render(
+        <FormationPitch
+          formation="4-4-2"
+          players={eleven()}
+          onPlayerMove={onPlayerMove}
+          onPlayerClick={vi.fn()}
+        />,
+      );
+
+      fireEvent.keyDown(token("M2"), up);
+      await act(async () => {});
+      fireEvent.keyDown(token("M2"), up);
+
+      expect(onPlayerMove).toHaveBeenNthCalledWith(2, "m2", {
+        kind: "place",
+        spot: { depth: 56, lateral: 40 },
+      });
+    });
+  });
+
+  /**
+   * Given a midfielder carried by one finger
+   * When a second finger presses another midfielder's token, and the first finger then lets go
+   *      on open pitch
+   * Then the first midfielder's move is reported where he was let go and his token is no longer
+   *      carried, and the second finger's release moves nobody: a drag is its first finger's.
+   */
+  it("keeps a drag with the finger that began it", () => {
+    const { onPlayerMove } = renderPitch();
+    const dragged = token("M2");
+    const other = token("M3");
+
+    fireEvent.pointerDown(dragged, { button: 0, pointerId: 1, clientX: 160, clientY: 230 });
+    fireEvent.pointerMove(dragged, { pointerId: 1, clientX: 180, clientY: 150 });
+    fireEvent.pointerDown(other, { button: 0, pointerId: 2, clientX: 240, clientY: 230 });
+    fireEvent.pointerUp(dragged, { pointerId: 1, clientX: 200, clientY: 100 });
+    fireEvent.pointerUp(other, { pointerId: 2, clientX: 240, clientY: 230 });
+
+    expect(onPlayerMove).toHaveBeenCalledTimes(1);
+    expect(onPlayerMove).toHaveBeenCalledWith("m2", {
+      kind: "place",
+      spot: { depth: 80, lateral: 50 },
+    });
+    expect(dragged).toHaveStyle({ left: "40%", top: "46%" });
+  });
+
+  describe("a player lined up to come off", () => {
+    /**
+     * Given a midfielder lined up to come off
+     * When his token is dragged to open pitch, and when Alt and an arrow are pressed on it
+     * Then nothing is reported either time and his token does not leave its place: the token is
+     *      shown as unavailable, and it is.
+     */
+    it("cannot be moved", () => {
+      const { onPlayerMove } = renderPitch(eleven(), new Set(["m2"]));
+      const comingOff = token("M2");
+
+      fireEvent.pointerDown(comingOff, { button: 0, pointerId: 1, clientX: 160, clientY: 230 });
+      fireEvent.pointerMove(comingOff, { pointerId: 1, clientX: 180, clientY: 150 });
+      expect(comingOff).toHaveStyle({ left: "40%", top: "46%" });
+      fireEvent.pointerUp(comingOff, { pointerId: 1, clientX: 200, clientY: 100 });
+      fireEvent.keyDown(comingOff, { key: "ArrowUp", altKey: true });
+
+      expect(onPlayerMove).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Given a striker lined up to come off, and a midfielder dragged onto his token
+     * When the midfielder is let go
+     * Then nothing is reported: the two do not swap.
+     */
+    it("is not swapped with a teammate let go on him", () => {
+      const { onPlayerMove } = renderPitch(eleven(), new Set(["f1"]));
+
+      drag("M2", { x: 132, y: 110 });
+
+      expect(onPlayerMove).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Given a striker lined up to come off
+     * When another player, a midfielder, is dragged to open pitch
+     * Then that move is reported as ever: only the player coming off is held.
+     */
+    it("leaves his teammates free to move", () => {
+      const { onPlayerMove } = renderPitch(eleven(), new Set(["f1"]));
+
+      drag("M2", { x: 200, y: 250 });
+
+      expect(onPlayerMove).toHaveBeenCalledWith("m2", {
+        kind: "place",
+        spot: { depth: 50, lateral: 50 },
+      });
+    });
   });
 });

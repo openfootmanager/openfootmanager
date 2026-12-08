@@ -228,6 +228,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `apply_match_command` | command | `MatchSnapshot` | Send a tactical command. `SwapStarters { side, player_a_id, player_b_id }` has two players of the eleven change places (each takes the other's slot, line and placement), before kick-off or in play, with no substitution used |
 | `place_live_match_player` | player_id, spot | `MatchSnapshot` | Stand one of the user's starters at a spot on the pitch (`{ depth, lateral }`, or `null` to put him back) for the match in progress only: the saved team keeps what `set_slot_spot` gave it. Refused for the goalkeeper, a player not in the eleven, a spot off the pitch, or a match the user manages no side of |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
+| `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
 | `finish_live_match` | — | `Game` | Apply results and clean up |
 
 ### Team Management Commands

@@ -18,6 +18,7 @@ import {
 import type { TacticsPitchSlot } from "./TacticsTab.helpers";
 import type { TacticsPhaseSettings } from "../../store/types";
 import { MATCH_ROLE_LABEL_KEYS } from "./TacticsRoles.helpers";
+import { tokenPlaceStyle } from "./TacticsPitch.helpers";
 import TacticsPitchMarkings from "./TacticsPitchMarkings";
 import { usePitchPlacement, type PlacementStep } from "./usePitchPlacement";
 
@@ -146,6 +147,12 @@ function getRoleMarkers(
 
   return markers;
 }
+
+/**
+ * How far a token reaches from the point it is drawn at: half its width with its focus ring, and
+ * half its height with the badges that stand above it.
+ */
+const TOKEN_REACH = { x: "3.25rem", y: "3rem" };
 
 /** A token that can be dragged or carried: grabbable, and never scrolled or selected instead. */
 const MOVABLE_TOKEN_CLASS_NAME =
@@ -315,7 +322,7 @@ export default function TacticsPitch({
                 <div
                   key={slot.index}
                   className="absolute"
-                  style={{ left: `${point.x}%`, top: `${point.y}%` }}
+                  style={tokenPlaceStyle(point, TOKEN_REACH)}
                 >
                   <div
                     aria-hidden="true"

@@ -11,6 +11,7 @@ use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
+    live_match_user_side as live_match_user_side_service,
     place_live_match_player as place_live_match_player_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
@@ -175,6 +176,15 @@ pub fn get_match_snapshot(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<engine::MatchSnapshot, String> {
     get_match_snapshot_service(&state)
+}
+
+/// The side the user manages in the match in progress (`"Home"` or `"Away"`), or `null` when the
+/// user only watches it. For a screen that joins a match it did not start.
+#[tauri::command]
+pub fn get_live_match_user_side(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<Option<engine::Side>, String> {
+    live_match_user_side_service(&state)
 }
 
 /// Finish the live match: generate report, update game state, clean up.
@@ -3015,6 +3025,73 @@ mod live_session_tests {
             .unwrap()
             .is_some());
         state
+    }
+
+    /// Given a live match the user manages, in its first half
+    /// When a screen that did not start the match asks which side the user manages
+    /// Then it is told the side the user's club is on: the screen then offers the manager's controls.
+    #[test]
+    fn a_managed_match_answers_the_side_the_user_manages() {
+        let state = state_in_the_first_half_as_manager();
+        let snapshot = live_match::get_match_snapshot(&state).unwrap();
+        let managed_club = state
+            .get_game(|game| game.manager.team_id.clone())
+            .unwrap()
+            .unwrap();
+        let the_users_side = if snapshot.home_team.id == managed_club {
+            engine::Side::Home
+        } else {
+            engine::Side::Away
+        };
+
+        let answered = live_match::live_match_user_side(&state);
+
+        assert_eq!(answered, Ok(Some(the_users_side)));
+    }
+
+    /// Given a live match of the user's own club that the user chose to watch, at minute 30
+    /// When a screen that did not start the match asks which side the user manages
+    /// Then it is told none: the session refuses every command, so the screen must not offer any.
+    #[test]
+    fn a_watched_match_answers_that_the_user_manages_no_side() {
+        let state = state_at_minute_thirty();
+
+        let answered = live_match::live_match_user_side(&state);
+
+        assert_eq!(answered, Ok(None));
+    }
+
+    /// Given a game with no live match in progress
+    /// When a screen asks which side the user manages
+    /// Then it is refused with the no-live-match key, as the snapshot is.
+    #[test]
+    fn asking_the_users_side_with_no_match_in_progress_is_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_matchday());
+
+        let answered = live_match::live_match_user_side(&state);
+
+        assert_eq!(answered, Err("be.error.noActiveLiveMatch".to_string()));
+    }
+
+    /// Given a live match the user manages, and then one the user only watches
+    /// When the screen's own command asks which side the user manages
+    /// Then it answers what the shared service answers for each: a side, and none.
+    #[test]
+    fn the_users_side_command_answers_as_the_service_does() {
+        use crate::commands::wrapper_testkit::WrapperApp;
+        let managed = WrapperApp::around(state_in_the_first_half_as_manager(), 0);
+        let watched = WrapperApp::around(state_at_minute_thirty(), 0);
+
+        let side_of_managed = super::get_live_match_user_side(managed.state());
+        let side_of_watched = super::get_live_match_user_side(watched.state());
+
+        assert_eq!(
+            side_of_managed,
+            live_match::live_match_user_side(&managed.state())
+        );
+        assert!(matches!(side_of_managed, Ok(Some(_))));
+        assert_eq!(side_of_watched, Ok(None));
     }
 
     /// Given a live match the user manages, in its first half

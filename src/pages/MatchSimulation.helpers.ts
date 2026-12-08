@@ -1,4 +1,4 @@
-import type { MatchDayStage } from "../components/match/types";
+import type { MatchDayStage, MatchSnapshot } from "../components/match/types";
 
 /**
  * The stage each engine phase is played or waited out on. The live screen has no stage of its own
@@ -26,4 +26,24 @@ const STAGE_FOR_PHASE: Record<string, MatchDayStage> = {
  */
 export function stageForPhase(phase: string): MatchDayStage {
   return STAGE_FOR_PHASE[phase] ?? "prematch";
+}
+
+/** The two clubs of a match, as far as finding a club's side needs them. */
+interface MatchClubs {
+  home_team: Pick<MatchSnapshot["home_team"], "id">;
+  away_team: Pick<MatchSnapshot["away_team"], "id">;
+}
+
+/**
+ * The side of `match` the club `teamId` plays on, or none: a manager without a club, or a match
+ * between two other clubs, has no side of it to manage.
+ */
+export function sideOfClub(
+  match: MatchClubs,
+  teamId: string | null | undefined,
+): "Home" | "Away" | null {
+  if (!teamId) return null;
+  if (match.home_team.id === teamId) return "Home";
+  if (match.away_team.id === teamId) return "Away";
+  return null;
 }

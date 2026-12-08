@@ -3,7 +3,7 @@ import { buildPitchRows } from "../squad/SquadTab.helpers";
 import type { EnginePlayerData } from "./types";
 import { usePitchTokenFocus } from "../ui";
 import { pointOfSpot } from "../tactics/TacticsPitch.helpers";
-import type { DrawnToken, PlayerMove } from "./formationPitchMoves";
+import type { DrawnToken, PlayerMoveHandler } from "./formationPitchMoves";
 import { useFormationPitchDrag } from "./useFormationPitchDrag";
 
 interface FormationSlot {
@@ -137,7 +137,7 @@ interface FormationPitchProps {
    * stands there), by a drag or by Alt and an arrow key. With it the tokens can be moved; without
    * it the pitch is only looked at and picked from.
    */
-  onPlayerMove?: (playerId: string, move: PlayerMove) => void;
+  onPlayerMove?: PlayerMoveHandler;
   className?: string;
   /**
    * Optional custom token renderer. When provided it replaces the default
@@ -277,6 +277,7 @@ export function FormationPitch({
     x,
     y,
     isGoalkeeper: player.position === "Goalkeeper",
+    isComingOff: queuedOffIds?.has(player.id) ?? false,
   }));
   const drag = useFormationPitchDrag(tokens, onPlayerMove);
 

@@ -70,6 +70,8 @@ vi.mock("../components/match/PreMatchSetup", () => ({
 vi.mock("../components/match/MatchLive", () => ({
   default: ({
     snapshot,
+    userSide,
+    isSpectator,
     preferredSpeed,
     onPreferredSpeedChange,
     onSnapshotUpdate,
@@ -77,13 +79,20 @@ vi.mock("../components/match/MatchLive", () => ({
     onFullTime,
   }: {
     snapshot: { home_team: { name: string } };
+    userSide?: string | null;
+    isSpectator?: boolean;
     preferredSpeed?: string;
     onPreferredSpeedChange?: (speed: string) => void;
     onSnapshotUpdate?: (snapshot: Record<string, unknown>) => void;
     onHalfTime?: () => void;
     onFullTime?: () => void;
   }) => (
-    <div data-testid="match-live-container" data-preferred-speed={preferredSpeed ?? "normal"}>
+    <div
+      data-testid="match-live-container"
+      data-preferred-speed={preferredSpeed ?? "normal"}
+      data-user-side={userSide ?? "none"}
+      data-spectator={String(isSpectator)}
+    >
       {snapshot.home_team.name}
       {/* The step that reaches half time: the snapshot says so before the screen is handed over. */}
       <button
@@ -112,13 +121,15 @@ vi.mock("../components/match/MatchLive", () => ({
 
 vi.mock("../components/match/HalfTimeBreak", () => ({
   default: ({
+    isSpectator,
     onResume,
     importantEvents,
   }: {
+    isSpectator?: boolean;
     onResume?: () => void;
     importantEvents?: { event_type: string }[];
   }) => (
-    <div data-testid="halftime">
+    <div data-testid="halftime" data-spectator={String(isSpectator)}>
       <div data-testid="halftime-important-events">
         {(importantEvents ?? []).map((event) => event.event_type).join(",")}
       </div>
@@ -815,6 +826,9 @@ describe("MatchSimulation", (): void => {
         if (command === "get_match_snapshot") {
           return makeSnapshot({ phase: "Finished", current_minute: 90, home_score: 2 });
         }
+        if (command === "get_live_match_user_side") {
+          return "Home";
+        }
         if (command === "finish_live_match") {
           return { game: makeGameState(), round_summary: null };
         }
@@ -830,6 +844,201 @@ describe("MatchSimulation", (): void => {
         mockedInvoke.mock.calls.filter(([command]) => command === "finish_live_match"),
       ).toHaveLength(1);
       expect(setGameStateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Answers as the backend does for a match it holds: the match as it stands, and the side the
+     * user manages in it (`null` for a match they only watch).
+     */
+    function answerForHeldMatch(
+      snapshot: Record<string, unknown>,
+      userSide: "Home" | "Away" | null,
+    ): void {
+      mockedInvoke.mockImplementation(async (command: string) => {
+        if (command === "get_match_snapshot") return snapshot;
+        if (command === "get_live_match_user_side") return userSide;
+        throw new Error(`unexpected command ${command}`);
+      });
+    }
+
+    /** The game with the user managing a club that plays in neither side of the match. */
+    function gameManagingAnotherClub(): Record<string, unknown> {
+      const game = makeGameState();
+      return { ...game, manager: { ...(game.manager as object), team_id: "elsewhere1" } };
+    }
+
+    /**
+     * Given the backend holds a match of the user's own club that they chose to watch, at half
+     *       time, and the screen is opened with no route state
+     * When the match screen mounts
+     * Then the break is shown as a watched one: the session manages no side for the user and would
+     *      refuse every change the manager's controls sent.
+     */
+    it("opens a match the user only watches without the manager's controls", async (): Promise<void> => {
+      answerForHeldMatch(makeSnapshot({ phase: "HalfTime", current_minute: 45 }), null);
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("halftime")).toHaveAttribute("data-spectator", "true");
+      });
+    });
+
+    /**
+     * Given the backend holds a match the user manages the home side of, at half time
+     * When the match screen mounts with no route state
+     * Then the break is shown with the manager's controls.
+     */
+    it("opens a match the user manages with the manager's controls", async (): Promise<void> => {
+      answerForHeldMatch(makeSnapshot({ phase: "HalfTime", current_minute: 45 }), "Home");
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("halftime")).toHaveAttribute("data-spectator", "false");
+      });
+    });
+
+    /**
+     * Given the backend holds a watched match of the user's own club that has not kicked off
+     * When the match screen mounts with no route state
+     * Then it goes straight to the live screen, as a watched match does when it is started: the
+     *      pre-match setup would offer an eleven nobody may change.
+     */
+    it("takes a watched match that has not kicked off straight to the live screen", async (): Promise<void> => {
+      answerForHeldMatch(makeSnapshot(), null);
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toHaveAttribute(
+          "data-spectator",
+          "true",
+        );
+      });
+      expect(screen.queryByTestId("prematch")).toBeNull();
+    });
+
+    /**
+     * Given the backend holds a match, and has not yet said whether the user manages it
+     * When the match screen has the snapshot
+     * Then it shows no match screen yet; once told the user manages the home side, it opens the
+     *      pre-match setup. The manager's controls are never shown for a match they may not manage.
+     */
+    it("waits to be told whether the user manages the match before it shows it", async (): Promise<void> => {
+      let tellUserSide: (side: "Home" | "Away" | null) => void = () => {};
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "get_match_snapshot") return Promise.resolve(makeSnapshot());
+        if (command === "get_live_match_user_side") {
+          return new Promise((resolve) => {
+            tellUserSide = resolve;
+          });
+        }
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(mockedInvoke).toHaveBeenCalledWith("get_live_match_user_side");
+      });
+      expect(screen.queryByTestId("prematch")).toBeNull();
+      expect(screen.queryByTestId("match-live-container")).toBeNull();
+
+      tellUserSide("Home");
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("prematch")).toBeInTheDocument();
+      });
+    });
+
+    /**
+     * Given the backend holds a match but refuses to say whether the user manages it
+     * When the match screen mounts with no route state
+     * Then the match still opens, as a managed one: the screen is not left on its loading state.
+     */
+    it("opens the match when the backend cannot say whether the user manages it", async (): Promise<void> => {
+      const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        mockedInvoke.mockImplementation(async (command: string) => {
+          if (command === "get_match_snapshot") return makeSnapshot();
+          throw "be.error.noActiveLiveMatch";
+        });
+
+        render(<MatchSimulation />);
+
+        await waitFor((): void => {
+          expect(screen.getByTestId("prematch")).toBeInTheDocument();
+        });
+      } finally {
+        consoleWarnSpy.mockRestore();
+      }
+    });
+
+    /**
+     * Given a match this screen was sent to with its mode (the dashboard started it as a managed
+     *       match)
+     * When the match screen mounts
+     * Then the backend is not asked whether the user manages it: the route already says.
+     */
+    it("does not ask whether the user manages a match whose mode the route gives", async (): Promise<void> => {
+      locationState = { mode: "live", snapshot: makeSnapshot() };
+      mockedInvoke.mockResolvedValue(makeSnapshot());
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("prematch")).toBeInTheDocument();
+      });
+      expect(mockedInvoke).not.toHaveBeenCalledWith("get_live_match_user_side");
+    });
+
+    /**
+     * Given the backend holds a match between two clubs the user does not manage, at half time
+     * When the match screen mounts with no route state
+     * Then it is shown on the live screen, whose next step plays on from the interval: the break
+     *      screen is a dugout, and the user has none in this match.
+     */
+    it("watches a match between two other clubs through half time on the live screen", async (): Promise<void> => {
+      gameStoreState = { gameState: gameManagingAnotherClub(), setGameState: setGameStateMock };
+      answerForHeldMatch(makeSnapshot({ phase: "HalfTime", current_minute: 45 }), null);
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toHaveAttribute(
+          "data-user-side",
+          "none",
+        );
+      });
+      expect(screen.getByTestId("match-live-container")).toHaveAttribute("data-spectator", "true");
+      expect(screen.queryByTestId("halftime")).toBeNull();
+    });
+
+    /**
+     * Given a watched match between two clubs the user does not manage, on the live screen
+     * When the live screen hands over at half time
+     * Then the live screen is still shown, not an empty page: it plays on from the interval.
+     */
+    it("keeps a match between two other clubs on the live screen when it reaches half time", async (): Promise<void> => {
+      gameStoreState = { gameState: gameManagingAnotherClub(), setGameState: setGameStateMock };
+      locationState = { mode: "spectator", snapshot: makeSnapshot() };
+      mockedInvoke.mockResolvedValue(makeSnapshot());
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId("match-trigger-halftime"));
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live-container")).toHaveAttribute(
+          "data-user-side",
+          "none",
+        );
+      });
+      expect(screen.queryByTestId("halftime")).toBeNull();
     });
 
     /**

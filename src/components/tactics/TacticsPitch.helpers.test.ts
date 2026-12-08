@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { nudgedSpot, pointOfSpot, spotAtPointer, spotOfPoint } from "./TacticsPitch.helpers";
+import {
+  nudgedSpot,
+  pointOfSpot,
+  spotAtPointer,
+  spotOfPoint,
+  tokenPlaceStyle,
+} from "./TacticsPitch.helpers";
 
 /** A drawing 400 wide and 500 tall whose top-left corner is at (100, 50) on the screen. */
 const BOX = { left: 100, top: 50, width: 400, height: 500 };
@@ -89,5 +95,23 @@ describe("nudgedSpot", () => {
    */
   it("makes no move for a key that is not an arrow", () => {
     expect(nudgedSpot(spot, "a")).toBeNull();
+  });
+});
+
+describe("tokenPlaceStyle", () => {
+  /**
+   * Given a slot stood on the team's own goal line, 40% across: the bottom edge of the drawing,
+   *       and a token that reaches 3.25rem to each side of its centre and 3rem above and below
+   * When the place its token is drawn at is styled
+   * Then the place is that point, held the token's reach inside every edge of the drawing, so the
+   *      whole token is drawn on the pitch; the point itself is carried unchanged.
+   */
+  it("holds a token's centre its own reach inside the drawing's edges", () => {
+    expect(tokenPlaceStyle({ x: 40, y: 100 }, { x: "3.25rem", y: "3rem" })).toEqual({
+      "--token-x": "40%",
+      "--token-y": "100%",
+      left: "clamp(3.25rem, var(--token-x), calc(100% - 3.25rem))",
+      top: "clamp(3rem, var(--token-y), calc(100% - 3rem))",
+    });
   });
 });

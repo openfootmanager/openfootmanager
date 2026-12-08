@@ -1162,6 +1162,39 @@ mod line_presence_tests {
         }
     }
 
+    /// Given two forwards each given, in the attack, the largest weight a float can hold: a
+    /// caller may, since any positive finite weight counts,
+    /// When the attack is asked for a player again and again,
+    /// Then one of the two answers every ask and they share the asks evenly: weights whose sum
+    /// is past what a float can hold must not stop the match.
+    #[test]
+    fn weights_too_large_to_add_up_still_share_the_line() {
+        let mut side = full_side("h");
+        place(&mut side, "h_fwd0", [0.0, 0.0, 0.0, f64::MAX]);
+        place(&mut side, "h_fwd1", [0.0, 0.0, 0.0, f64::MAX]);
+
+        let shares = shares(&side, &HashSet::new(), Position::Forward);
+
+        assert!((share_of(&shares, "h_fwd0") - 0.5).abs() < TOLERANCE);
+        assert!((share_of(&shares, "h_fwd1") - 0.5).abs() < TOLERANCE);
+    }
+
+    /// Given a forward given three times a whole player's weight in the attack, beside a forward
+    /// nobody placed,
+    /// When the attack is asked for a player again and again,
+    /// Then the two share the asks evenly: a weight is a share of one player's work, and more
+    /// than all of it counts as all of it.
+    #[test]
+    fn a_weight_above_a_whole_player_counts_as_a_whole_player() {
+        let mut side = full_side("h");
+        place(&mut side, "h_fwd0", [0.0, 0.0, 0.0, 3.0]);
+
+        let shares = shares(&side, &HashSet::new(), Position::Forward);
+
+        assert!((share_of(&shares, "h_fwd0") - 0.5).abs() < TOLERANCE);
+        assert!((share_of(&shares, "h_fwd1") - 0.5).abs() < TOLERANCE);
+    }
+
     /// Given a 4-4-2 whose midfielder is placed half in midfield and half in attack,
     /// When the attack is asked for a player,
     /// Then he answers a fifth of the asks (0.5 of the 2.5 present) and each forward two fifths:

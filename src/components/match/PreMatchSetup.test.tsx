@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { resetMatchCommands } from "./matchCommands";
 import PreMatchSetup from "./PreMatchSetup";
 import { ratingTierClass } from "../../lib/ratingTier";
 import type { FixtureData, GameStateData, LeagueData } from "../../store/gameStore";
@@ -401,6 +402,63 @@ describe("PreMatchSetup moving players", () => {
       spot: { depth: 64, lateral: 50 },
     });
     expect(onUpdateSnapshot).toHaveBeenCalledWith(answer);
+  });
+
+  /**
+   * Given a midfielder moved on the pre-match pitch, whose move the match has not answered yet
+   * When the manager changes the formation
+   * Then the match is given the change of shape only once the move has been answered: a change of
+   *      shape clears every placement, so it must not overtake the move made before it.
+   */
+  it("sends a formation change after a move still waiting for its answer", async () => {
+    const mockedInvoke = vi.mocked(invoke);
+    mockedInvoke.mockReset();
+    resetMatchCommands();
+    useGameStore.setState({ gameState: { career_token: 5 } as unknown as GameStateData });
+    let answerMove: (answer: unknown) => void = () => {};
+    mockedInvoke.mockImplementation((command: string) =>
+      command === "place_live_match_player"
+        ? new Promise((resolve) => {
+            answerMove = resolve;
+          })
+        : Promise.resolve(snapshot()),
+    );
+    const formationChangesSent = () =>
+      mockedInvoke.mock.calls.filter(
+        ([command, args]) =>
+          command === "apply_match_command" &&
+          "ChangeFormation" in (args as { command: Record<string, unknown> }).command,
+      );
+    render(
+      <PreMatchSetup
+        snapshot={snapshot() as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.formation" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: "4-3-3" }));
+    });
+    expect(formationChangesSent()).toHaveLength(0);
+
+    await act(async () => {
+      answerMove(snapshot());
+    });
+    expect(formationChangesSent()).toHaveLength(1);
+    expect(formationChangesSent()[0][1]).toMatchObject({
+      careerToken: 5,
+      command: { ChangeFormation: { side: "Home", formation: "4-3-3" } },
+    });
   });
 
   /**

@@ -190,6 +190,84 @@ describe("SubPanel", () => {
     expect(screen.getByText("match.pitchMoveHint")).toBeInTheDocument();
   });
 
+  describe("once every substitution has been used", () => {
+    const allSubsUsed = (): MatchSnapshot => ({ ...createSnapshot(), home_subs_made: 5 });
+
+    /**
+     * Given the panel open with all five substitutions made, on a screen that takes player moves
+     * When Alt and the up arrow are pressed on a starter's token
+     * Then the move is handed to the screen as before: moving a player uses no substitution. The
+     *      panel still says the substitutions are used, and says how the pitch is used now.
+     */
+    it("still hands a player moved on its pitch to the screen", () => {
+      const onPlayerMove = vi.fn();
+      render(<SubPanel {...createProps()} snapshot={allSubsUsed()} onPlayerMove={onPlayerMove} />);
+
+      fireEvent.keyDown(screen.getByRole("button", { name: "Starter One" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+
+      expect(onPlayerMove).toHaveBeenCalledTimes(1);
+      expect(onPlayerMove).toHaveBeenCalledWith(
+        "starter-1",
+        expect.objectContaining({ kind: "place" }),
+      );
+      expect(screen.getByText("match.allSubsUsed")).toBeInTheDocument();
+      expect(screen.getByText("preMatch.pitchMoveHint")).toBeInTheDocument();
+    });
+
+    /**
+     * Given the panel open with all five substitutions made
+     * When one starter's token is picked and then another's
+     * Then the two are handed to the screen as a swap, and the first is no longer picked: with
+     *      nobody left to take off, a pick on the pitch is the first half of a swap.
+     */
+    it("swaps two starters picked one after the other", () => {
+      const onPlayerMove = vi.fn();
+      render(<SubPanel {...createProps()} snapshot={allSubsUsed()} onPlayerMove={onPlayerMove} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Starter One" }));
+      fireEvent.click(screen.getByRole("button", { name: "Starter Two" }));
+
+      expect(onPlayerMove).toHaveBeenCalledTimes(1);
+      expect(onPlayerMove).toHaveBeenCalledWith("starter-1", {
+        kind: "swap",
+        withPlayerId: "starter-2",
+      });
+    });
+
+    /**
+     * Given the panel open with all five substitutions made, and a starter picked on its pitch
+     * When the same starter is picked again
+     * Then nothing is handed to the screen: he is let go.
+     */
+    it("lets go of a starter picked twice", () => {
+      const onPlayerMove = vi.fn();
+      render(<SubPanel {...createProps()} snapshot={allSubsUsed()} onPlayerMove={onPlayerMove} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Starter One" }));
+      fireEvent.click(screen.getByRole("button", { name: "Starter One" }));
+      fireEvent.click(screen.getByRole("button", { name: "Starter Two" }));
+
+      expect(onPlayerMove).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Given the panel open with all five substitutions made, on a screen that takes no player
+     *       moves (a watched match)
+     * When it is drawn
+     * Then it says the substitutions are used and offers no pitch and nobody to take off.
+     */
+    it("offers no pitch on a screen that takes no moves", () => {
+      render(<SubPanel {...createProps()} snapshot={allSubsUsed()} />);
+
+      expect(screen.getByText("match.allSubsUsed")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Starter One" })).toBeNull();
+      expect(screen.queryByTestId("sub-panel-off-starter-1")).toBeNull();
+    });
+  });
+
   it("shows a disabled bench context menu action until a player is selected to come off", () => {
     const props = createProps();
 

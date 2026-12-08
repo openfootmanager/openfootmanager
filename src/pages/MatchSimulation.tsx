@@ -21,8 +21,9 @@ import RoundDigestScreen from "../components/match/RoundDigestScreen";
 import PressConference from "../components/match/PressConference";
 import PenaltyShootoutScreen from "../components/match/PenaltyShootoutScreen";
 import { invokeForCareer } from "../services/careerInvoke";
+import { getLiveMatchUserSide } from "../services/liveMatchService";
 import { Spinner } from "../components/ui";
-import { stageForPhase } from "./MatchSimulation.helpers";
+import { sideOfClub, stageForPhase } from "./MatchSimulation.helpers";
 
 // ---------------------------------------------------------------------------
 // Multi-stage Match Day Orchestrator
@@ -53,8 +54,10 @@ export default function MatchSimulation() {
   const [snapshot, setSnapshot] = useState<MatchSnapshot | null>(routeState?.snapshot ?? null);
   const [stage, setStage] = useState<MatchDayStage>("prematch");
   const [importantEvents, setImportantEvents] = useState<MatchEvent[]>([]);
-  const [userSide, setUserSide] = useState<"Home" | "Away" | null>(null);
-  const [isSpectator, setIsSpectator] = useState(matchMode === "spectator");
+  // Whether the match was started to be watched. The route says so for a match this screen was sent
+  // to with its mode; a match joined from the dashboard comes with none, and the backend is asked.
+  const [isWatchedMatch, setIsWatchedMatch] = useState(matchMode === "spectator");
+  const [isModeKnown, setIsModeKnown] = useState(Boolean(routeState?.mode));
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
   const [cupRoundSummaries, setCupRoundSummaries] = useState<CupRoundSummary[]>([]);
   const [hasFinalizedMatch, setHasFinalizedMatch] = useState(false);
@@ -90,30 +93,46 @@ export default function MatchSimulation() {
     );
   }, [settings.match_speed, hasUserOverriddenSpeed]);
 
-  // Determine user side from game state
+  // The side of the match the user's club plays on. Read from the match itself, not kept: a stage
+  // drawn before a kept copy caught up would take a managed match for one with no side.
+  const managerTeamId = gameState?.manager.team_id;
+  const userSide = snapshot ? sideOfClub(snapshot, managerTeamId) : null;
+  // Nobody manages a match started to be watched, nor one the user's club is not in.
+  const isSpectator = isWatchedMatch || (snapshot !== null && userSide === null);
+
   useEffect(() => {
-    if (!gameState || !snapshot) return;
-    const utid = gameState.manager.team_id;
-    if (!utid) {
-      setIsSpectator(true);
-      return;
-    }
-    if (snapshot.home_team.id === utid) setUserSide("Home");
-    else if (snapshot.away_team.id === utid) setUserSide("Away");
-    else setIsSpectator(true);
-
-    // If mode is spectator, force spectator regardless of team
-    if (matchMode === "spectator") setIsSpectator(true);
-
+    if (!snapshot || !managerTeamId) return;
     console.info("[MatchSimulation] resolveSide", {
       awayTeamId: snapshot.away_team.id,
       homeTeamId: snapshot.home_team.id,
       matchMode,
-      managerTeamId: utid,
-      resolvedUserSide:
-        snapshot.home_team.id === utid ? "Home" : snapshot.away_team.id === utid ? "Away" : null,
+      managerTeamId,
+      resolvedUserSide: sideOfClub(snapshot, managerTeamId),
     });
-  }, [gameState, snapshot?.home_team.id, snapshot?.away_team.id, matchMode]);
+  }, [managerTeamId, snapshot?.home_team.id, snapshot?.away_team.id, matchMode]);
+
+  // A match this screen did not start arrives with no mode, and its snapshot does not say whether
+  // anyone manages it. A session started to be watched manages no side and refuses every command,
+  // so the manager's controls must not be offered for it.
+  const hasSnapshot = snapshot !== null;
+  useEffect(() => {
+    if (isModeKnown || !hasSnapshot) return;
+    let isCancelled = false;
+    getLiveMatchUserSide()
+      .then((managedSide) => {
+        if (!isCancelled && managedSide === null) setIsWatchedMatch(true);
+      })
+      .catch((error: unknown) => {
+        // The match opens as a managed one, as it did before the backend was asked.
+        console.warn("[MatchSimulation] could not read the side the user manages", error);
+      })
+      .finally(() => {
+        if (!isCancelled) setIsModeKnown(true);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isModeKnown, hasSnapshot]);
 
   // Fetch initial snapshot
   useEffect(() => {
@@ -334,8 +353,8 @@ export default function MatchSimulation() {
     setPreferredSpeed(speed);
   }, []);
 
-  // Loading state
-  if (!snapshot || !gameState) {
+  // Loading state: also while a joined match has not said whether the user manages it.
+  if (!snapshot || !gameState || !isModeKnown) {
     return (
       <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex items-center justify-center transition-colors duration-300">
         <div role="status" className="flex flex-col items-center gap-3">
@@ -349,6 +368,24 @@ export default function MatchSimulation() {
   }
 
   const currentFixture = resolveMatchFixture(gameState, snapshot, routeState ?? undefined);
+
+  const liveScreen = (
+    <MatchLive
+      key={stage}
+      snapshot={snapshot}
+      gameState={gameState}
+      userSide={userSide}
+      isSpectator={isSpectator}
+      importantEvents={importantEvents}
+      preferredSpeed={preferredSpeed}
+      onPreferredSpeedChange={handlePreferredSpeedChange}
+      onSnapshotUpdate={handleSnapshotUpdate}
+      onImportantEvent={handleImportantEvent}
+      onHalfTime={handleHalfTime}
+      onFullTime={handleFullTime}
+      onPenaltyShootout={handlePenaltyShootout}
+    />
+  );
 
   // Render the current stage
   switch (stage) {
@@ -368,27 +405,13 @@ export default function MatchSimulation() {
     case "first_half":
     case "second_half":
     case "extra_time_second_half":
-      return (
-        <MatchLive
-          key={stage}
-          snapshot={snapshot}
-          gameState={gameState}
-          userSide={userSide}
-          isSpectator={isSpectator}
-          importantEvents={importantEvents}
-          preferredSpeed={preferredSpeed}
-          onPreferredSpeedChange={handlePreferredSpeedChange}
-          onSnapshotUpdate={handleSnapshotUpdate}
-          onImportantEvent={handleImportantEvent}
-          onHalfTime={handleHalfTime}
-          onFullTime={handleFullTime}
-          onPenaltyShootout={handlePenaltyShootout}
-        />
-      );
+      return liveScreen;
 
     case "halftime":
     case "extra_time_halftime":
-      if (!userSide) return null;
+      // The break is the user's dugout. A match their club is not in has none: it is watched
+      // through the interval on the live screen, whose next step plays on.
+      if (!userSide) return liveScreen;
       return (
         <HalfTimeBreak
           key={stage}

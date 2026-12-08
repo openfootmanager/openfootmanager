@@ -156,6 +156,10 @@ pub struct PitchSpot {
     pub lateral: u8,
 }
 
+/// The weight of a player who does all of his work in one line: what an unplaced player has in
+/// his own, and the most a placed one can have in any.
+const WHOLE_PRESENCE: f64 = 1.0;
+
 /// What a caller gave one slot of the eleven: how much of each line's work it does, and where it
 /// was stood. It belongs to the slot, so it moves between players as a whole.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -204,9 +208,11 @@ pub struct PlayerData {
     /// player of a side nobody has placed, so that side is picked from exactly as it always was.
     /// The engine does not decide the weights: the caller does (for a club match, ofm_core, from
     /// where the manager stood him on the pitch). A weight that is not a positive finite number
-    /// counts as none. Picked for a line that is not his own, he plays that action at his
-    /// `line_familiarity` for it. The line averages still count him in `position` alone. A
-    /// substitute takes over the presence of the slot he takes, and a change of shape clears it.
+    /// counts as none, and one above 1 counts as 1: a weight is a share of one player's work, and
+    /// nobody does more than all of it. Picked for a line that is not his own, he plays that
+    /// action at his `line_familiarity` for it. The line averages still count him in `position`
+    /// alone. A substitute takes over the presence of the slot he takes, and a change of shape
+    /// clears it.
     #[serde(default)]
     pub line_presence: Option<[f64; 4]>,
     /// Where the caller stood this player's slot on the pitch, for the screens that draw the side.
@@ -327,15 +333,16 @@ impl PlayerData {
     }
 
     /// His weight when `line` is asked for a player (`line_presence`): unplaced, all of it in his
-    /// own line and none elsewhere. A weight that is not a positive finite number is none.
+    /// own line and none elsewhere. A weight that is not a positive finite number is none, and
+    /// one above a whole player's is a whole player's, so the weights of a side always add up.
     pub(crate) fn presence_in(&self, line: Position) -> f64 {
         match self.line_presence {
-            None if self.position == line => 1.0,
+            None if self.position == line => WHOLE_PRESENCE,
             None => 0.0,
             Some(presence) => {
                 let weight = presence[line_entry(line)];
                 if weight.is_finite() && weight > 0.0 {
-                    weight
+                    weight.min(WHOLE_PRESENCE)
                 } else {
                     0.0
                 }

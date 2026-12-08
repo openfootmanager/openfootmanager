@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { stageForPhase } from "./MatchSimulation.helpers";
+import { sideOfClub, stageForPhase } from "./MatchSimulation.helpers";
 
 describe("stageForPhase", () => {
   /**
@@ -35,5 +35,30 @@ describe("stageForPhase", () => {
    */
   it("opens a phase it does not know at the pre-match stage", () => {
     expect(stageForPhase("VarReview")).toBe("prematch");
+  });
+});
+
+describe("sideOfClub", () => {
+  const match = { home_team: { id: "home1" }, away_team: { id: "away1" } };
+
+  /**
+   * Given a match between two clubs
+   * When the side of the home club, and then of the away club, is asked for
+   * Then each is on the side it plays on.
+   */
+  it("finds the side a club in the match plays on", () => {
+    expect(sideOfClub(match, "home1")).toBe("Home");
+    expect(sideOfClub(match, "away1")).toBe("Away");
+  });
+
+  /**
+   * Given a match between two clubs, and a manager of a third club, and then one with no club
+   * When the manager's side of the match is asked for
+   * Then there is none: nobody in this match is theirs to manage.
+   */
+  it("finds no side for a club that is not in the match, or for no club", () => {
+    expect(sideOfClub(match, "elsewhere1")).toBeNull();
+    expect(sideOfClub(match, null)).toBeNull();
+    expect(sideOfClub(match, undefined)).toBeNull();
   });
 });

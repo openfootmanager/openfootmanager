@@ -11,8 +11,9 @@ import {
 import { getPlayerName } from "./helpers";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { FormationPitch } from "./FormationPitch";
-import type { PlayerMove } from "./formationPitchMoves";
+import type { PlayerMoveHandler } from "./formationPitchMoves";
 import { PlayerRolesPanel } from "./PlayerRolesPanel";
+import { SubPanelMovesPitch } from "./SubPanelMovesPitch";
 import { condBgColor, condColor } from "../../lib/playerConditionDisplay";
 import { Badge, Button, Dialog, DialogCloseButton, Select } from "../ui";
 import {
@@ -78,7 +79,7 @@ export function SubPanel({
    * A starter moved on the panel's pitch: let go on a teammate (the two swap) or on open pitch (he
    * stands there). For this match only. Without it the pitch is only picked from.
    */
-  onPlayerMove?: (playerId: string, move: PlayerMove) => void;
+  onPlayerMove?: PlayerMoveHandler;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -287,13 +288,21 @@ export function SubPanel({
       </div>
 
       {subsMade >= snapshot.max_subs ? (
-        <div className="flex flex-1 items-center justify-center p-12">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 overflow-auto p-8">
           <div className="flex flex-col items-center gap-3">
             <AlertTriangle className="h-8 w-8 text-yellow-500" />
             <p className="font-heading text-sm font-bold uppercase tracking-wider text-yellow-500">
               {t("match.allSubsUsed")}
             </p>
           </div>
+          {onPlayerMove ? (
+            <SubPanelMovesPitch
+              team={team}
+              sentOff={snapshot.sent_off}
+              subbedOnIds={subbedOnIds}
+              onPlayerMove={onPlayerMove}
+            />
+          ) : null}
         </div>
       ) : (
         <>
