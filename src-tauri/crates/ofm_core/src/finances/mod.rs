@@ -19,7 +19,7 @@ pub use journal::{
 /// Weeks of committed wages a club must be able to cover after the weekly unit lock.
 pub const MIN_OPENING_RUNWAY_WEEKS: i64 = 16;
 
-pub(crate) use self::board_pressure::{charged_this_season, open_new_season_envelopes};
+pub(crate) use self::board_pressure::open_new_season_envelopes;
 use self::league_position::{league_position, league_positions};
 use crate::game::Game;
 use chrono::{Datelike, NaiveDate};

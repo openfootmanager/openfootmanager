@@ -5,9 +5,8 @@
 //! - after that, −2 a week at Warning and −4 at Critical;
 //! - all finance charges of one stint in one season, board support's included, stop at 15.
 //!
-//! The user's satisfaction is cumulative, so his charge is taken off it when made. An AI manager's
-//! is rebuilt from his results every day (`ai_hiring::update_ai_manager_satisfaction`), so that
-//! rebuild subtracts what his stint has been charged this season instead.
+//! Every manager's satisfaction is cumulative, moved match by match (#1509), so the charge comes
+//! off it when it is made.
 
 use super::FinanceHealthLevel;
 use crate::game::Game;
@@ -106,6 +105,12 @@ pub(super) fn charge_weekly_finances(
         if is_users_stint(game, &stint) {
             game.manager.satisfaction = game.manager.satisfaction.saturating_sub(due);
             users_charge = Some((status, due));
+        } else if let Some(manager) = game
+            .managers
+            .iter_mut()
+            .find(|manager| manager.id == stint.manager_id)
+        {
+            manager.satisfaction = manager.satisfaction.saturating_sub(due);
         }
     }
     users_charge
@@ -128,17 +133,6 @@ pub(super) fn record_board_support_charge(game: &mut Game, club_id: &str, charge
     if let Some(stint) = open_stint_mut(game, club_id) {
         stint.finance_used += u32::from(charge);
     }
-}
-
-/// What the board's finance charges have cost `manager_id`'s open stint at `club_id` this season.
-pub(crate) fn charged_this_season(game: &Game, manager_id: &str, club_id: &str) -> u32 {
-    game.board
-        .stints
-        .iter()
-        .find(|stint| {
-            stint.ended_on.is_none() && stint.manager_id == manager_id && stint.club_id == club_id
-        })
-        .map_or(0, |stint| stint.finance_used)
 }
 
 /// Opens a new season's envelope on every open stint. Run once, at the season rollover.

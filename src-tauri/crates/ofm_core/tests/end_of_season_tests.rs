@@ -103,6 +103,7 @@ fn make_completed_fixture(id: &str, home: &str, away: &str, hg: u8, ag: u8) -> F
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         }),
         ..Default::default()
     }
@@ -1207,6 +1208,7 @@ fn season_not_complete_while_another_division_is_unfinished() {
         report: None,
         home_penalties: None,
         away_penalties: None,
+        expected_points: None,
     });
     assert!(is_season_complete(&game));
 }
@@ -1747,6 +1749,7 @@ fn round_robin_season_game(
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         });
         for entry in &mut standings {
             if entry.team_id == fixture.home_team_id {
@@ -1953,6 +1956,7 @@ fn season_not_complete_with_truncated_completed_fixture_list() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -1972,6 +1976,7 @@ fn season_not_complete_with_truncated_completed_fixture_list() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -3049,4 +3054,39 @@ fn the_rollover_warns_the_users_short_club_as_a_load_would() {
         "the short club was not warned on the day"
     );
     assert_eq!(users_markers(&game), users_markers(&loaded));
+}
+
+/// Given a finished season and an AI manager in post whose board stands at 90
+/// When the season rolls over
+/// Then his board moves part of the way back toward 50, and not past it: each board drifts toward
+///      the middle at the rollover, so one season's swing does not carry whole into the next
+///      (#1514, #1560)
+#[test]
+fn the_rollover_moves_every_board_part_of_the_way_back_toward_the_middle() {
+    let mut game = single_round_robin_season_game(Some(1));
+    let mut rival = Manager::new(
+        "mgr-ai".to_string(),
+        "Ai".to_string(),
+        "Manager".to_string(),
+        "1975-01-01".to_string(),
+        "England".to_string(),
+    );
+    rival.hire("team3".to_string());
+    rival.satisfaction = 90;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "team3")
+        .unwrap()
+        .manager_id = Some(rival.id.clone());
+    game.managers.push(rival);
+
+    advance_to_next_season(&mut game).expect("the season should roll over");
+
+    let after = game
+        .managers
+        .iter()
+        .find(|manager| manager.id == "mgr-ai")
+        .unwrap()
+        .satisfaction;
+    assert!((50..90).contains(&after), "{after}");
 }

@@ -5,18 +5,106 @@
 
 use std::collections::HashMap;
 
-use domain::league::{FixtureStatus, League};
+use crate::game::Game;
+use domain::league::{ExpectedPoints, FixtureStatus, League};
+
+/// Plays today's fixtures of every competition outside the active scope by scoreline, and has
+/// the boards of both sides of each league match judge it as an engine-played one is judged: by
+/// what each side took against what it was expected to take at kick-off (#1509). The expectation
+/// is frozen before the match is settled, from the clubs as they can line up today and the
+/// scoreline model.
+pub(super) fn play_dormant_tier(game: &mut Game, today: &str) {
+    let dormant_competitions = super::dormant_competition_indices_due_today(game, today);
+    if dormant_competitions.is_empty() {
+        return;
+    }
+    // Found once for the whole dormant tier, for every club playing in it today: a scoreline
+    // moves no player.
+    let clubs_playing: Vec<String> = dormant_competitions
+        .iter()
+        .flat_map(|&index| due_today(&game.competitions[index], today))
+        .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])
+        .collect();
+    // Every club's players, grouped once for both the scorelines and the boards' expectations.
+    let (strengths, expected) = {
+        let squads = crate::match_day_eligibility::players_by_club(&game.players);
+        let strengths = crate::catchup::club_strengths_among(
+            game,
+            clubs_playing.iter().map(String::as_str),
+            &squads,
+        );
+        let expected = kick_off_expectations(game, &dormant_competitions, today, &squads);
+        (strengths, expected)
+    };
+    for &competition_index in &dormant_competitions {
+        simulate_dormant_competition_day(
+            &mut game.competitions[competition_index],
+            game.seed,
+            &strengths,
+            today,
+            |fixture_id| {
+                expected
+                    .get(&(competition_index, fixture_id.to_string()))
+                    .cloned()
+            },
+        );
+    }
+    // In a fixed order, so a save never depends on how the map hashed.
+    let mut judged: Vec<(usize, String)> = expected.into_keys().collect();
+    judged.sort();
+    for (competition_index, fixture_id) in judged {
+        crate::board_judgement::judge_competition_result(game, competition_index, &fixture_id);
+    }
+}
+
+fn due_today<'a>(
+    competition: &'a League,
+    today: &'a str,
+) -> impl Iterator<Item = &'a domain::league::Fixture> {
+    competition
+        .fixtures
+        .iter()
+        .filter(move |fixture| fixture.date == today && fixture.status == FixtureStatus::Scheduled)
+}
+
+/// What each side of every league fixture due today in `competitions` is expected to take, keyed
+/// by the competition's index and the fixture's id. A fixture that does not count for the table,
+/// or a side that cannot field eleven, has none.
+fn kick_off_expectations(
+    game: &Game,
+    competitions: &[usize],
+    today: &str,
+    squads: &HashMap<&str, Vec<&domain::player::Player>>,
+) -> HashMap<(usize, String), ExpectedPoints> {
+    let squad = |club: &str| squads.get(club).map_or(&[][..], Vec::as_slice);
+    let mut expected = HashMap::new();
+    for &competition_index in competitions {
+        let league = &game.competitions[competition_index];
+        for fixture in due_today(league, today) {
+            let sides = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
+            if let Some(points) =
+                crate::board_judgement::expected_for_fixture(game, league, fixture, sides)
+            {
+                expected.insert((competition_index, fixture.id.clone()), points);
+            }
+        }
+    }
+    expected
+}
 
 /// Resolve every fixture due `today` in the dormant `competition` with a scoreline-only model:
 /// update the fixture result and league standings, and advance any group/knockout progression —
 /// but skip the expensive per-player post-match work that the full engine path does.
 /// `strengths` holds every club playing today, as `catchup::club_strengths` finds them; a club
 /// missing from it is rated neutral.
+/// `expected_at_kick_off` gives what each side of a fixture, by its id, was expected to take at
+/// kick-off; the result keeps it.
 pub(super) fn simulate_dormant_competition_day(
     competition: &mut League,
     seed: u64,
     strengths: &HashMap<String, f64>,
     today: &str,
+    expected_at_kick_off: impl Fn(&str) -> Option<ExpectedPoints>,
 ) {
     let due: Vec<usize> = competition
         .fixtures
@@ -35,11 +123,143 @@ pub(super) fn simulate_dormant_competition_day(
             competition.id, fixture.home_team_id, fixture.away_team_id
         );
         let mut rng = crate::seed::rng_for_seed(seed, &tag, today);
+        let expected = expected_at_kick_off(&fixture.id);
         crate::catchup::resolve_fixture_with_strengths(
             competition,
             fixture_index,
             |team_id| crate::catchup::strength_in(strengths, team_id),
             &mut rng,
+        );
+        if let Some(result) = competition.fixtures[fixture_index].result.as_mut() {
+            result.expected_points = expected;
+        }
+    }
+}
+
+#[cfg(test)]
+mod judged_tests {
+    use super::play_dormant_tier;
+    use crate::board_expectations::match_expected_points;
+    use crate::club_rating::{Availability, club_ovr};
+    use crate::game::Game;
+    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+    use chrono::{TimeZone, Utc};
+    use domain::board::Settlement;
+    use domain::league::{ExpectedPoints, FixtureStatus};
+    use domain::manager::Manager;
+
+    /// The user at "user", outside the league; AI managers in charge of "a" (rated 80) and "b"
+    /// (rated 50), each on an open stint with the board at 50. Their league is outside the
+    /// career's active scope, its double round robin unplayed.
+    fn dormant_league_of_two_ai_clubs() -> Game {
+        let teams = ["user", "a", "b"].into_iter().map(club_in_442).collect();
+        let players = [("a", 80), ("b", 50)]
+            .into_iter()
+            .flat_map(|(club, rating)| natural_eleven(&format!("{club}-p"), club, rating))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        for club in ["a", "b"] {
+            let mut manager = Manager::new(
+                format!("{club}-manager"),
+                "AI".into(),
+                "Manager".into(),
+                "1975-01-01".into(),
+                "England".into(),
+            );
+            manager.hire(club.to_string());
+            manager.satisfaction = 50;
+            game.managers.push(manager);
+            if let Some(team) = game.teams.iter_mut().find(|team| team.id == club) {
+                team.manager_id = Some(format!("{club}-manager"));
+            }
+            crate::board_state::open_stint(
+                &mut game,
+                &format!("{club}-manager"),
+                club,
+                "2026-07-01",
+            );
+        }
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Dormant League",
+            2026,
+            &["a".to_string(), "b".to_string()],
+            start,
+        ));
+        game.active_competition_ids = vec!["another-competition".to_string()];
+        game
+    }
+
+    fn satisfaction_of(game: &Game, manager_id: &str) -> u8 {
+        game.managers
+            .iter()
+            .find(|manager| manager.id == manager_id)
+            .map(|manager| manager.satisfaction)
+            .expect("the manager")
+    }
+
+    fn league_points(scored: u8, conceded: u8) -> f64 {
+        f64::from(domain::league::league_points(scored, conceded))
+    }
+
+    /// Given a league outside the career's active scope, between two AI clubs 30 Club OVR points
+    ///       apart, each with a manager on an open stint and the board at 50
+    /// When the dormant tier plays its first match day
+    /// Then the result keeps what each side was expected to take at kick-off by the scoreline
+    ///      model, not the match engine's, and each board moves by its side's points against that
+    ///      expectation, as an engine-played match moves it (at this gap no result leaves either
+    ///      board where it was)
+    #[test]
+    fn a_dormant_league_match_is_judged_against_the_scoreline_expectation_it_kicked_off_with() {
+        let mut game = dormant_league_of_two_ai_clubs();
+        let first = game.competitions[0]
+            .fixtures
+            .iter()
+            .min_by(|left, right| left.date.cmp(&right.date))
+            .expect("a fixture")
+            .clone();
+        let ovr = |club: &str| club_ovr(&game, club, Availability::Today).expect("rated");
+        let (home_ovr, away_ovr) = (ovr(&first.home_team_id), ovr(&first.away_team_id));
+        let stint = |club: &str| {
+            crate::board_state::open_stint_id(&game.board, &format!("{club}-manager"), club)
+        };
+        let (home, away) = match_expected_points(home_ovr, away_ovr, Settlement::Scoreline);
+        let engine = match_expected_points(home_ovr, away_ovr, Settlement::MatchEngine);
+        assert!(
+            (home - engine.0).abs() > 0.1,
+            "the two sets must differ here"
+        );
+        let expected = ExpectedPoints {
+            home,
+            away,
+            home_stint: stint(&first.home_team_id),
+            away_stint: stint(&first.away_team_id),
+        };
+
+        play_dormant_tier(&mut game, &first.date);
+
+        let played = game.competitions[0]
+            .fixtures
+            .iter()
+            .find(|fixture| fixture.id == first.id)
+            .expect("the fixture");
+        assert_eq!(played.status, FixtureStatus::Completed);
+        let result = played.result.as_ref().expect("a result");
+        assert_eq!(result.expected_points.as_ref(), Some(&expected));
+        let (home_goals, away_goals) = (result.home_goals, result.away_goals);
+        let moved = |taken: f64, expected: f64| {
+            (50.0 + (1.25 * (taken - expected)).round()).clamp(0.0, 100.0) as u8
+        };
+        let home_after = moved(league_points(home_goals, away_goals), home);
+        let away_after = moved(league_points(away_goals, home_goals), away);
+        assert_ne!((home_after, away_after), (50, 50));
+        assert_eq!(
+            (
+                satisfaction_of(&game, &format!("{}-manager", first.home_team_id)),
+                satisfaction_of(&game, &format!("{}-manager", first.away_team_id)),
+            ),
+            (home_after, away_after),
+            "{home_goals}-{away_goals}"
         );
     }
 }
@@ -114,7 +334,13 @@ mod tests {
     fn play_day(game: &mut Game, today: &str) {
         let strengths =
             crate::catchup::club_strengths(game, game.teams.iter().map(|team| team.id.as_str()));
-        simulate_dormant_competition_day(&mut game.competitions[0], game.seed, &strengths, today);
+        simulate_dormant_competition_day(
+            &mut game.competitions[0],
+            game.seed,
+            &strengths,
+            today,
+            |_| None,
+        );
     }
 
     fn player(id: &str, team_id: &str, ovr: u8) -> Player {
