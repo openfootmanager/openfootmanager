@@ -227,6 +227,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `step_live_match` | minutes | `Vec<MinuteResult>` | Advance simulation by N minutes |
 | `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
+| `get_live_player_status` | — | `LiveClubStatus` | The user's players' live condition (band, word, tone) and the club's morale, by player id |
 | `finish_live_match` | — | `Game` | Apply results and clean up |
 
 ### Team Management Commands

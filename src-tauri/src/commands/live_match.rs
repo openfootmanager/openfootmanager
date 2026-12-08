@@ -11,6 +11,7 @@ use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
+    live_player_status as live_player_status_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
@@ -20,6 +21,7 @@ use crate::application::press_conference::{
 use crate::application::team_talk::apply_team_talk as apply_team_talk_service;
 use crate::commands::util::user_team_id;
 use ofm_core::game::Game;
+use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
     interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
@@ -163,6 +165,15 @@ pub fn get_match_snapshot(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<engine::MatchSnapshot, String> {
     get_match_snapshot_service(&state)
+}
+
+/// How the user's own players stand in the live match: each one's condition (band, word and tone,
+/// by the one rule) and the club's morale for him. Empty when the user only watches.
+#[tauri::command]
+pub fn get_live_player_status(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<LiveClubStatus, String> {
+    live_player_status_service(&state)
 }
 
 /// Finish the live match: generate report, update game state, clean up.
@@ -3796,6 +3807,72 @@ mod live_session_tests {
         assert!(
             user.iter().any(|(_, factor)| *factor != 1.0),
             "the talk moved no factor in the match"
+        );
+    }
+
+    /// Given the user's club in a live match, its players holding morale 70 in the club's books,
+    /// When the live player status is asked,
+    /// Then it covers the user's players and only them, each with the club's morale.
+    #[test]
+    fn the_live_status_covers_the_users_players_with_the_clubs_morale() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .expect("start live match");
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert!(status.players.len() >= 11, "the eleven at least");
+        assert!(
+            status.players.keys().all(|id| id.starts_with("t1_")),
+            "only the user's club: {:?}",
+            status.players.keys().collect::<Vec<_>>()
+        );
+        assert!(status.players.values().all(|player| player.morale == 70));
+    }
+
+    /// Given a match the user only watches,
+    /// When the live player status is asked,
+    /// Then it is empty: there is no club of his in it.
+    #[test]
+    fn a_spectator_has_no_live_status() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "spectator",
+            false,
+            None,
+            None,
+        )
+        .expect("start live match");
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert!(status.players.is_empty());
+    }
+
+    /// Given no live match,
+    /// When the live player status is asked,
+    /// Then the error is the translation key for "no active live match".
+    #[test]
+    fn the_live_status_without_a_match_is_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+
+        assert_eq!(
+            crate::application::live_match::live_player_status(&state),
+            Err("be.error.noActiveLiveMatch".to_string())
         );
     }
 }

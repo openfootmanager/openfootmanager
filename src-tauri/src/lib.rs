@@ -369,6 +369,7 @@ pub fn run() {
             step_live_match,
             apply_match_command,
             get_match_snapshot,
+            get_live_player_status,
             finish_live_match,
             generate_player_portrait,
             prewarm_player_portraits,
