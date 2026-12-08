@@ -25,6 +25,7 @@
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use crate::application::channel_switch::may_switch_to;
 use crate::application::online::OnlinePermit;
 use crate::application::updates::{self, may_offer, FoundUpdate};
 use crate::release_channel::ReleaseChannel;
@@ -48,8 +49,8 @@ const NIGHTLY_FEED: &str =
 /// constants to the configs.
 fn switch_feed(from: ReleaseChannel) -> &'static str {
     match from {
-        ReleaseChannel::Stable => STABLE_FEED,
-        ReleaseChannel::Nightly => NIGHTLY_FEED,
+        ReleaseChannel::Stable => NIGHTLY_FEED,
+        ReleaseChannel::Nightly => STABLE_FEED,
     }
 }
 
@@ -68,10 +69,6 @@ pub(crate) type LaunchUpdate = updates::LaunchUpdate<Update>;
 /// The update this build's own feed offers, if any. The permit is the proof the online-features
 /// gate was passed. Only a version `may_offer` accepts is offered, so this build's channel and the
 /// "never older" rule are pinned by this crate's tests rather than the plugin's default.
-///
-/// No feed is not a failure: until the first signed release publishes one, the stable feed is a
-/// 404 and the nightly feed does not exist, and a feed may lack this platform. Each of those is
-/// "no update", logged; only other failures are errors, and the main menu shows none of them.
 pub(crate) async fn fetch<R: Runtime>(
     app: &AppHandle<R>,
     _permit: &OnlinePermit,
@@ -81,17 +78,48 @@ pub(crate) async fn fetch<R: Runtime>(
         .updater_builder()
         .version_comparator(move |current, release| may_offer(channel, &current, &release.version))
         .build()
-        .map_err(|error| {
-            log::warn!("[updater] could not set up the check: {error}");
-            CHECK_FAILED_ERROR.to_string()
-        })?;
+        .map_err(setup_failed)?;
+    check(updater).await
+}
+
+/// The build on the other channel's feed that this build, on `from`, may switch to
+/// (`channel_switch::may_switch_to`), if any. Read and signed like an update: the same public key
+/// signs both channels.
+pub(crate) async fn fetch_other_channel<R: Runtime>(
+    app: &AppHandle<R>,
+    _permit: &OnlinePermit,
+    from: ReleaseChannel,
+) -> Result<Option<Update>, String> {
+    let feed = tauri::Url::parse(switch_feed(from)).map_err(|error| {
+        log::warn!("[updater] the other channel's feed is not a URL: {error}");
+        CHECK_FAILED_ERROR.to_string()
+    })?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![feed])
+        .map_err(setup_failed)?
+        .version_comparator(move |current, release| may_switch_to(from, &current, &release.version))
+        .build()
+        .map_err(setup_failed)?;
+    check(updater).await
+}
+
+fn setup_failed(error: tauri_plugin_updater::Error) -> String {
+    log::warn!("[updater] could not set up the check: {error}");
+    CHECK_FAILED_ERROR.to_string()
+}
+
+/// Read a feed. No feed is not a failure: until the first signed release publishes one, the
+/// stable feed is a 404 and the nightly feed does not exist, and a feed may lack this platform.
+/// Each of those is "nothing found", logged; only other failures are errors.
+async fn check(updater: tauri_plugin_updater::Updater) -> Result<Option<Update>, String> {
     match updater.check().await {
         Ok(update) => Ok(update),
         Err(
             error @ (tauri_plugin_updater::Error::ReleaseNotFound
             | tauri_plugin_updater::Error::TargetsNotFound(_)),
         ) => {
-            log::info!("[updater] no update offered: {error}");
+            log::info!("[updater] nothing on the feed for this build: {error}");
             Ok(None)
         }
         Err(error) => {
