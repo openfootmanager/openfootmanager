@@ -1,5 +1,6 @@
 pub(crate) mod auto_save;
 pub(crate) mod career;
+pub(crate) mod channel_switch;
 pub mod live_match;
 pub mod live_session;
 pub(crate) mod online;
