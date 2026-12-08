@@ -1,4 +1,5 @@
-//! The posts a club's week produces on a Monday: its wages, upkeep and sponsorship.
+//! The posts a club's week produces on a Monday: its wages, upkeep, standing commercial income
+//! and sponsor deal.
 
 use std::collections::HashMap;
 
@@ -88,6 +89,15 @@ pub(super) fn weekly_posts_by_club(
                 &team.id,
                 -upkeep,
                 CashKind::Upkeep,
+                post_date,
+            ));
+        }
+        let standing_income = super::commercial::weekly_commercial_income(game, &team.id);
+        if standing_income > 0 {
+            reqs.push(PostRequest::new(
+                &team.id,
+                standing_income,
+                CashKind::CommercialIncome,
                 post_date,
             ));
         }

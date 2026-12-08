@@ -46,7 +46,7 @@ pub(super) fn publish(game: &mut Game) {
 
 /// The tier of a generated division (1 is the top flight), or `None` for a hand-made one, which has
 /// no calendar identity: what lets the frontend name a third tier or lower in the player's language.
-pub(super) fn division_tier(division: &League) -> Option<u32> {
+pub(crate) fn division_tier(division: &League) -> Option<u32> {
     division
         .calendar
         .as_ref()

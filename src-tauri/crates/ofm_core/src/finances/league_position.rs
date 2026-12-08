@@ -33,6 +33,12 @@ pub(super) fn league_position(game: &Game, club_id: &str) -> Option<u32> {
     own_table(game, club_id).and_then(|league| ranking(league).remove(club_id))
 }
 
+/// The tier of the division a club plays in (1 is the top flight): `None` when it plays in none,
+/// or in a hand-made one that has no tier.
+pub(super) fn division_tier(game: &Game, club_id: &str) -> Option<u32> {
+    own_table(game, club_id).and_then(crate::end_of_season::division_tier)
+}
+
 /// Every club's place in its own league table, each table ranked once. A club in no league table
 /// has no entry.
 pub(super) fn league_positions(game: &Game) -> HashMap<String, u32> {

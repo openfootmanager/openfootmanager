@@ -44,6 +44,21 @@ impl WeeklyCommercial {
     }
 }
 
+/// What `club_id` earns in a week: its reputation and the tier of the division it plays in.
+/// Zero for a club that is not in the game.
+pub(super) fn weekly_commercial_income(game: &crate::game::Game, club_id: &str) -> i64 {
+    game.teams
+        .iter()
+        .find(|team| team.id == club_id)
+        .map_or(0, |team| {
+            weekly_commercial(
+                team.reputation,
+                super::league_position::division_tier(game, club_id),
+            )
+            .total()
+        })
+}
+
 /// What a club of `reputation` in a division of `tier` (1 is the top flight; `None` for a
 /// division that has none) earns in a week.
 pub fn weekly_commercial(reputation: u32, tier: Option<u32>) -> WeeklyCommercial {

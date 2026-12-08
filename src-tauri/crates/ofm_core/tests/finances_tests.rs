@@ -1,3 +1,5 @@
+#[path = "finances_tests/commercial.rs"]
+mod commercial;
 #[path = "finances_tests/levers.rs"]
 mod levers;
 

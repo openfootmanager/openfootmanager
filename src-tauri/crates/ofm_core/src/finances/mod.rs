@@ -422,6 +422,7 @@ fn finance_health(
     team: &Team,
     weekly_wage_spend: i64,
     weekly_matchday_income: i64,
+    weekly_commercial_income: i64,
     current_position: Option<u32>,
 ) -> FinanceHealth {
     let annual_wage_bill = weekly_wage_spend;
@@ -433,7 +434,8 @@ fn finance_health(
                 + evaluate_sponsorship_bonus(current_position, &team.form, sponsorship)
         })
         .unwrap_or(0);
-    let weekly_recurring_income = weekly_sponsor_income + weekly_matchday_income;
+    let weekly_recurring_income =
+        weekly_sponsor_income + weekly_matchday_income + weekly_commercial_income;
     let projected_weekly_net = weekly_recurring_income - weekly_wage_spend;
     let cash_runway_weeks = calc_cash_runway_weeks(team.finance, projected_weekly_net);
     let wage_budget_usage_percent = ((annual_wage_bill * 100) / std::cmp::max(1, team.wage_budget))
@@ -475,6 +477,7 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         team,
         calc_wages(game, team_id),
         gate::expected_gate_next_week(game, team_id, team.stadium_capacity),
+        commercial::weekly_commercial_income(game, team_id),
         league_position(game, team_id),
     );
     let annual_wage_bill = weekly_wage_spend;
@@ -1233,7 +1236,8 @@ pub fn process_weekly_finances(game: &mut Game) {
         let wages = wage_bills.get(club_id).copied().unwrap_or(0);
         let gate = gates.get(club_id).copied().unwrap_or(0);
         let position = positions.get(club_id).copied();
-        Some(finance_health(team, wages, gate, position).overall())
+        let commercial = commercial::weekly_commercial_income(game, club_id);
+        Some(finance_health(team, wages, gate, commercial, position).overall())
     };
     let users_charge =
         board_pressure::charge_weekly_finances(game, &posted_clubs, post_date, overall_status);
