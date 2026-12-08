@@ -61,6 +61,16 @@ pub struct Stint {
     pub finance_last_applied: Option<String>,
 }
 
+/// How a league's matches are settled in a career, which decides the per-match model a forecast
+/// of that league is scored with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Settlement {
+    /// Played by the match engine: a competition in the career's active scope.
+    MatchEngine,
+    /// Settled by scoreline alone: a dormant competition, outside the active scope.
+    Scoreline,
+}
+
 /// What the club's Club OVR says its league points should be in one edition of one competition,
 /// issued once per edition and closed with the actual result when the edition ends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -101,6 +111,12 @@ pub struct ClubEditionForecast {
     pub actual_points: Option<u32>,
     #[serde(default)]
     pub actual_games: Option<u32>,
+    /// How the league's matches were settled when `ovr_points` was last scored. A league that
+    /// changes settlement mid-edition (the user takes a job there) is scored again. `None` on a
+    /// forecast saved before this was recorded, which is scored again too: no default could say
+    /// which model it was scored with.
+    #[serde(default)]
+    pub settlement: Option<Settlement>,
 }
 
 #[cfg(test)]
@@ -152,6 +168,7 @@ mod tests {
                 partial: true,
                 actual_points: Some(58),
                 actual_games: Some(38),
+                settlement: Some(Settlement::Scoreline),
             }],
         };
 
@@ -159,5 +176,27 @@ mod tests {
         let back: BoardState = serde_json::from_str(&json).unwrap();
 
         assert_eq!(back, state);
+    }
+
+    /// Given a forecast saved before the board recorded how its league was settled
+    /// When it is read back
+    /// Then its settlement is unrecorded, and the rest of it reads as saved
+    #[test]
+    fn a_forecast_saved_without_a_settlement_reads_as_unrecorded() {
+        let json = r#"{"forecasts":[{"club_id":"c1","competition_id":"league-1","season":2026,
+            "model_version":1,"ovr_points":61.5}]}"#;
+
+        let state: BoardState = serde_json::from_str(json).unwrap();
+
+        let forecast = &state.forecasts[0];
+        assert_eq!(forecast.settlement, None);
+        assert_eq!(
+            (
+                forecast.club_id.as_str(),
+                forecast.model_version,
+                forecast.ovr_points
+            ),
+            ("c1", 1, 61.5)
+        );
     }
 }

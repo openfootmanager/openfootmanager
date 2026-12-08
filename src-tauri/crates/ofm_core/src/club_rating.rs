@@ -30,7 +30,7 @@ const DEFAULT_FORMATION: &str = "4-4-2";
 
 /// Which of a club's players count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Availability {
+pub enum Availability {
     /// Every player the club can call on over a season, injured or not: what a season is
     /// expected from.
     FullStrength,
@@ -38,8 +38,9 @@ pub(crate) enum Availability {
     Today,
 }
 
-/// Club OVR of `club_id`, or `None` when it cannot field eleven players.
-pub(crate) fn club_ovr(game: &Game, club_id: &str, availability: Availability) -> Option<f64> {
+/// Club OVR of `club_id`, or `None` when it cannot field eleven players. Public for the season
+/// harness, which fits the board's model on it (`season-harness/tests/measure_board_fit.rs`).
+pub fn club_ovr(game: &Game, club_id: &str, availability: Availability) -> Option<f64> {
     let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
     let formation = game
         .teams
