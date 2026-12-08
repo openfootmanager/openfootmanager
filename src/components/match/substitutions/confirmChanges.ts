@@ -1,7 +1,6 @@
 // Sends the changes a manager has staged to the engine, in the order he staged them.
-//
-// This file is a scaffold for the red tests: it sends nothing yet; the real body arrives with the
-// implementation commit.
+import { applyRoleChange } from "../applyRoleChange";
+import { applySubstitutions } from "../applySubstitutions";
 import type { MatchSnapshot } from "../types";
 import type { StagedChange, StagedPlan } from "./stagedChanges";
 
@@ -15,10 +14,29 @@ export interface ConfirmOutcome {
   refused?: { change: StagedChange; reason: string };
 }
 
+/**
+ * Each change is validated by the engine on its own, so the first refusal stops the confirmation:
+ * what was applied stays applied (and is reported through `onSnapshot` as it happens), and the
+ * refused change and the ones after it are left staged for the manager to look at.
+ */
 export async function confirmChanges(
-  _side: "Home" | "Away",
+  side: "Home" | "Away",
   plan: StagedPlan,
-  _onSnapshot: (snapshot: MatchSnapshot) => void,
+  onSnapshot: (snapshot: MatchSnapshot) => void,
 ): Promise<ConfirmOutcome> {
-  return { appliedCount: 0, total: plan.length, remaining: [...plan] };
+  for (const [index, change] of plan.entries()) {
+    const result =
+      change.kind === "swap"
+        ? await applySubstitutions(side, [{ offId: change.offId, onId: change.onId }], onSnapshot)
+        : await applyRoleChange(side, change.playerId, change.role, onSnapshot);
+    if (!result.applied) {
+      return {
+        appliedCount: index,
+        total: plan.length,
+        remaining: plan.slice(index),
+        refused: { change, reason: result.reason },
+      };
+    }
+  }
+  return { appliedCount: plan.length, total: plan.length, remaining: [] };
 }
