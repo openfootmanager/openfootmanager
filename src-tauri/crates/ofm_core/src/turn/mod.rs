@@ -576,7 +576,9 @@ mod tests {
 
         finish_live_match_day(&mut game);
 
-        assert_eq!(game.teams[0].finance, initial_finance - 1_200);
+        let standing =
+            crate::finances::commercial::weekly_commercial(game.teams[0].reputation, None).total();
+        assert_eq!(game.teams[0].finance, initial_finance - 1_200 + standing);
     }
 
     /// Given a fixture that cannot be played live and no competition in the
