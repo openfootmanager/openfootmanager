@@ -10,20 +10,135 @@
 //! - where any of that cannot hold (a translocated app, a folder it cannot write), the download
 //!   page is the switch.
 
+use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path};
 
-use crate::application::channel_switch::SwitchOutcome;
+use flate2::read::GzDecoder;
+
+use crate::application::channel_switch::{
+    SwitchOutcome, SWITCH_BY_PAGE_ERROR, SWITCH_FAILED_ERROR,
+};
 
 /// Unpack `archive`, a gzip tar of `<target_name>.app`, into the folder `running_app` sits in.
 /// `rename` makes the final move, so a test can fail it.
 pub(crate) fn place_app_beside(
-    _archive: &[u8],
-    _running_app: &Path,
-    _target_name: &str,
-    _rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    archive: &[u8],
+    running_app: &Path,
+    target_name: &str,
+    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<SwitchOutcome, String> {
-    Err(String::from("not placed yet"))
+    if is_translocated(running_app) {
+        log::info!("[updater] this app runs translocated; the switch is the download page");
+        return Err(SWITCH_BY_PAGE_ERROR.to_string());
+    }
+    let Some(folder) = running_app.parent() else {
+        return Err(SWITCH_BY_PAGE_ERROR.to_string());
+    };
+    let app_name = format!("{target_name}.app");
+    let target = folder.join(&app_name);
+    // Checked again by nothing before the rename: a folder that appears in between is replaced
+    // only if it is empty, which rename(2) allows and which loses nothing.
+    if fs::symlink_metadata(&target).is_ok() {
+        return Ok(SwitchOutcome::AlreadyInstalled);
+    }
+    // Removed when dropped, on every path out of this function.
+    let staging = tempfile::Builder::new()
+        .prefix(".ofm-switch-")
+        .tempdir_in(folder)
+        .map_err(|error| {
+            log::warn!("[updater] cannot stage the other app beside this one: {error}");
+            SWITCH_BY_PAGE_ERROR.to_string()
+        })?;
+    let failed = |error: io::Error| {
+        log::warn!("[updater] the other build's app could not be placed: {error}");
+        SWITCH_FAILED_ERROR.to_string()
+    };
+    unpack(archive, staging.path(), &app_name).map_err(failed)?;
+    let staged = staging.path().join(&app_name);
+    if !staged.is_dir() {
+        return Err(failed(io::Error::other(format!(
+            "the archive holds no {app_name}"
+        ))));
+    }
+    rename(&staged, &target).map_err(failed)?;
+    Ok(SwitchOutcome::InstalledBeside)
+}
+
+/// Whether macOS runs this app from a translocated copy: a quarantined app opened where it was
+/// downloaded runs from a random read-only mount under `AppTranslocation`.
+fn is_translocated(app: &Path) -> bool {
+    app.components()
+        .any(|component| component.as_os_str() == "AppTranslocation")
+}
+
+/// Unpack every entry into `into`, refusing the whole archive at the first entry outside
+/// `app_name`, the first link out of it, or any entry that is not a file, a folder or a link.
+fn unpack(archive: &[u8], into: &Path, app_name: &str) -> io::Result<()> {
+    let mut archive = tar::Archive::new(GzDecoder::new(archive));
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let path = entry.path()?.into_owned();
+        if !inside_the_app(&path, app_name) {
+            return Err(io::Error::other(format!(
+                "{} is outside {app_name}",
+                path.display()
+            )));
+        }
+        match entry.header().entry_type() {
+            tar::EntryType::Regular | tar::EntryType::Directory => {}
+            tar::EntryType::Symlink => {
+                let target = entry
+                    .link_name()?
+                    .ok_or_else(|| io::Error::other("a link with no target"))?
+                    .into_owned();
+                if !link_stays_inside(&path, &target) {
+                    return Err(io::Error::other(format!(
+                        "{} links out of {app_name}",
+                        path.display()
+                    )));
+                }
+            }
+            kind => {
+                return Err(io::Error::other(format!(
+                    "{} is a {kind:?}, not a file, folder or link",
+                    path.display()
+                )));
+            }
+        }
+        if !entry.unpack_in(into)? {
+            return Err(io::Error::other(format!("{} was refused", path.display())));
+        }
+    }
+    Ok(())
+}
+
+/// Whether an entry's path is plain names only, starting with the app's own folder.
+fn inside_the_app(path: &Path, app_name: &str) -> bool {
+    let mut components = path.components();
+    components.next() == Some(Component::Normal(app_name.as_ref()))
+        && components.all(|component| matches!(component, Component::Normal(_)))
+}
+
+/// Whether a link at `link` (inside the app) to `target` resolves inside the app: relative, and
+/// never climbing above the app's own folder.
+fn link_stays_inside(link: &Path, target: &Path) -> bool {
+    // Folders between the app's parent and the link: the app's own folder is 1.
+    let mut depth = link.components().count().saturating_sub(1);
+    for component in target.components() {
+        match component {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return false;
+                }
+            }
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    true
 }
 
 #[cfg(test)]
