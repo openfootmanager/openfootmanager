@@ -12,4 +12,5 @@ mod outcomes;
 
 pub(crate) use forecast::{
     close_completed_editions, issue_missing_forecasts, reissue_open_forecasts,
+    rescore_forecasts_on_changed_settlement,
 };
