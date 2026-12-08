@@ -535,6 +535,16 @@ pub struct StandingEntry {
     pub points: u32,
 }
 
+/// The league points a side takes from a match it scored `scored` in and conceded `conceded`: 3
+/// for a win, 1 for a draw, none for a defeat. The one rule the table and the board both read.
+pub fn league_points(scored: u8, conceded: u8) -> u32 {
+    match scored.cmp(&conceded) {
+        std::cmp::Ordering::Greater => 3,
+        std::cmp::Ordering::Equal => 1,
+        std::cmp::Ordering::Less => 0,
+    }
+}
+
 impl StandingEntry {
     pub fn new(team_id: String) -> Self {
         Self {
@@ -557,14 +567,11 @@ impl StandingEntry {
         self.played += 1;
         self.goals_for += goals_for as u32;
         self.goals_against += goals_against as u32;
-        if goals_for > goals_against {
-            self.won += 1;
-            self.points += 3;
-        } else if goals_for == goals_against {
-            self.drawn += 1;
-            self.points += 1;
-        } else {
-            self.lost += 1;
+        self.points += league_points(goals_for, goals_against);
+        match goals_for.cmp(&goals_against) {
+            std::cmp::Ordering::Greater => self.won += 1,
+            std::cmp::Ordering::Equal => self.drawn += 1,
+            std::cmp::Ordering::Less => self.lost += 1,
         }
     }
 }
@@ -686,6 +693,24 @@ impl Default for Fixture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a win, a draw and a defeat, each by any score
+    /// When each is worth its league points
+    /// Then a win is worth 3, a draw 1 and a defeat none
+    #[test]
+    fn a_win_is_worth_three_points_a_draw_one_and_a_defeat_none() {
+        assert_eq!(
+            [
+                super::league_points(1, 0),
+                super::league_points(5, 2),
+                super::league_points(0, 0),
+                super::league_points(3, 3),
+                super::league_points(0, 1),
+                super::league_points(2, 4),
+            ],
+            [3, 3, 1, 1, 0, 0]
+        );
+    }
 
     /// Given a fixture of each competition kind
     /// When it is asked whether it is competitive

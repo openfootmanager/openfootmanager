@@ -156,11 +156,7 @@ fn margin_for(result: &MatchResult, stint: u64) -> Option<f64> {
 }
 
 fn league_points(scored: u8, conceded: u8) -> f64 {
-    match scored.cmp(&conceded) {
-        std::cmp::Ordering::Greater => 3.0,
-        std::cmp::Ordering::Equal => 1.0,
-        std::cmp::Ordering::Less => 0.0,
-    }
+    f64::from(domain::league::league_points(scored, conceded))
 }
 
 fn scaled(points_above_expectation: f64) -> i32 {
