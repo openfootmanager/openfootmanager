@@ -8,7 +8,7 @@ use crate::types::{Side, Zone};
 // TeamStats — aggregate stats for one side
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamStats {
     pub goals: u8,
     pub shots: u16,
