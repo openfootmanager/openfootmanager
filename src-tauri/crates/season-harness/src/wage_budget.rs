@@ -202,10 +202,30 @@ impl WageFlowLog {
                 flow.add(0, *wage);
             }
         }
+        // A player the day before had who is gone from the game (a retirement is archived out of it)
+        // left his club for none.
+        let gone: Vec<(Option<String>, i64)> = self
+            .before
+            .iter()
+            .filter(|(id, _)| !now.contains_key(*id))
+            .map(|(_, (team, wage, _))| (team.clone(), *wage))
+            .collect();
+        for (team, wage) in gone {
+            if in_ai(&team) {
+                let over = self.over(team.as_deref());
+                self.current.departures_to_none[over].add(wage, 0);
+            }
+        }
     }
 }
 
 impl WageFlowLog {
+    /// Take the opening game as the day before, so the changes of the first day are measured
+    /// against it and not lost as a baseline.
+    pub fn observe_opening(&mut self, game: &Game) {
+        self.observe(game);
+    }
+
     /// Compare `game` with the day before, and keep it as the new day before.
     fn observe(&mut self, game: &Game) {
         let ai = self
@@ -430,6 +450,197 @@ mod tests {
         log.record_changes(&state(&[("p", Some("mine"), 9_000)]), &ai(&["a"]));
 
         assert_eq!(log.current, SeasonWageFlows::default());
+    }
+
+    /// Given a player of an AI club who is no longer in the game the next day (a retirement)
+    /// When the day is observed
+    /// Then he is a departure to none, with his wage
+    #[test]
+    fn a_player_gone_from_the_game_left_his_club_for_none() {
+        let mut log = log_after(
+            &[("old", Some("a"), 3_000), ("stays", Some("a"), 1_000)],
+            &[],
+        );
+
+        log.record_changes(&state(&[("stays", Some("a"), 1_000)]), &ai(&["a"]));
+
+        let left = log.current.departures_to_none[0];
+        assert_eq!(
+            (left.count, left.wage_before, left.wage_after),
+            (1, 3_000, 0)
+        );
+    }
+
+    /// The player's club "user" and the AI club "ai" (budget 50,000) in one division of priority 3,
+    /// on 1 August 2026: "ai" has two players rated 60 and 70 at 26 (worth wages of 10,800 and
+    /// 14,700) on 2,000 and 3,000 and a coach on 1,000; "user" has one rated 50 (worth wage 7,500)
+    /// on 4,000.
+    fn small_game() -> Game {
+        use chrono::{TimeZone, Utc};
+        use domain::league::League;
+        use domain::manager::Manager;
+        use domain::player::{Player, PlayerAttributes, Position};
+        use domain::staff::{Staff, StaffAttributes, StaffRole};
+        use domain::team::Team;
+        use ofm_core::clock::GameClock;
+
+        let team = |id: &str, budget: i64| {
+            let mut team = Team::new(
+                id.to_string(),
+                id.to_string(),
+                id.to_string(),
+                "England".to_string(),
+                "City".to_string(),
+                "Ground".to_string(),
+                10_000,
+            );
+            team.wage_budget = budget;
+            team
+        };
+        let player = |id: &str, club: &str, ovr: u8, wage: u32| {
+            let mut player = Player::new(
+                id.to_string(),
+                id.to_string(),
+                id.to_string(),
+                "2000-01-01".to_string(),
+                "England".to_string(),
+                Position::Midfielder,
+                PlayerAttributes {
+                    pace: 60,
+                    stamina: 60,
+                    strength: 60,
+                    agility: 60,
+                    passing: 60,
+                    shooting: 60,
+                    tackling: 60,
+                    dribbling: 60,
+                    defending: 60,
+                    positioning: 60,
+                    vision: 60,
+                    decisions: 60,
+                    composure: 60,
+                    aggression: 60,
+                    teamwork: 60,
+                    leadership: 60,
+                    handling: 30,
+                    reflexes: 30,
+                    aerial: 60,
+                },
+            );
+            player.team_id = Some(club.to_string());
+            player.ovr = ovr;
+            player.stage_wage(wage);
+            player
+        };
+        let mut coach = Staff::new(
+            "coach".to_string(),
+            "Sam".to_string(),
+            "Coach".to_string(),
+            "1985-01-01".to_string(),
+            StaffRole::Coach,
+            StaffAttributes {
+                coaching: 50,
+                judging_ability: 50,
+                judging_potential: 50,
+                physiotherapy: 50,
+            },
+        );
+        coach.wage = 1_000;
+        coach.team_id = Some("ai".to_string());
+        let mut manager = Manager::new(
+            "mgr".to_string(),
+            "Una".to_string(),
+            "User".to_string(),
+            "1980-01-01".to_string(),
+            "England".to_string(),
+        );
+        manager.hire("user".to_string());
+        let mut game = Game::new(
+            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            manager,
+            vec![team("user", 100_000), team("ai", 50_000)],
+            vec![
+                player("a", "ai", 60, 2_000),
+                player("b", "ai", 70, 3_000),
+                player("u", "user", 50, 4_000),
+            ],
+            vec![coach],
+            vec![],
+        );
+        let mut division = League::new(
+            "div".to_string(),
+            "div".to_string(),
+            2026,
+            &["user".to_string(), "ai".to_string()],
+        );
+        division.priority = 3;
+        game.competitions = vec![division];
+        game
+    }
+
+    /// Given a division of the player's club and an AI club
+    /// When the game is snapshotted
+    /// Then each club has its division, its bill, its staff share, the bill it would have at its
+    ///      players' worth (staff included) and its budget, and only the player's club is the user's
+    #[test]
+    fn the_snapshot_prices_each_club_as_it_stands() {
+        let rows = wage_snapshot(&small_game());
+
+        let summary = |row: &ClubWages| {
+            (
+                row.division_priority,
+                row.is_user,
+                row.weekly_bill,
+                row.weekly_staff_bill,
+                row.weekly_worth_bill,
+                row.weekly_budget,
+            )
+        };
+        let user = rows
+            .iter()
+            .find(|row| row.is_user)
+            .expect("the user's club");
+        let ai = rows.iter().find(|row| !row.is_user).expect("the AI club");
+        assert_eq!(
+            (rows.len(), summary(user), summary(ai)),
+            (
+                2,
+                (3, true, 4_000, 0, 7_500, 100_000),
+                (3, false, 6_000, 1_000, 26_500, 50_000)
+            )
+        );
+    }
+
+    /// Given a game observed before a rollover
+    /// When the log is told of it
+    /// Then it keeps that snapshot
+    #[test]
+    fn the_log_keeps_the_snapshot_taken_before_a_rollover() {
+        let game = small_game();
+        let mut log = WageLog::default();
+
+        log.on_before_rollover(&game, 1);
+
+        assert_eq!(log.before_each_rollover, vec![wage_snapshot(&game)]);
+    }
+
+    /// Given the opening game taken as the day before, and a wage that changes on the first day
+    /// When the first day is observed
+    /// Then the change is a renewal: it is measured against the opening game, not lost as a baseline
+    #[test]
+    fn the_first_days_changes_are_measured_against_the_opening_game() {
+        let mut game = small_game();
+        let mut log = WageFlowLog::default();
+        log.observe_opening(&game);
+        game.players[0].stage_wage(2_600);
+
+        log.observe(&game);
+
+        let renewals = log.current.renewals[0];
+        assert_eq!(
+            (renewals.count, renewals.wage_before, renewals.wage_after),
+            (1, 2_000, 2_600)
+        );
     }
 
     /// Given a club whose budget is 0
