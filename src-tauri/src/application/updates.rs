@@ -520,7 +520,10 @@ mod tests {
     ///      before anything goes online.
     #[test]
     fn an_app_run_from_a_read_only_place_counts_as_unbundled() {
-        let bundle = |path: &str| installed_app_bundle(Path::new(path));
+        // A fn, not a closure: a closure cannot return a borrow of its argument.
+        fn bundle(path: &str) -> Option<&Path> {
+            installed_app_bundle(Path::new(path))
+        }
 
         assert_eq!(
             bundle(concat!(
