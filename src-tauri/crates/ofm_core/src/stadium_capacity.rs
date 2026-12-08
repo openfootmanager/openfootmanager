@@ -13,8 +13,8 @@
 //! A ground an author wrote into a package (a later change) is a value in place of this one: the
 //! caller takes it when there is one and asks here when there is not, so nothing here changes.
 
-use crate::game::Game;
 use crate::stable_hash::stable_hash;
+use domain::team::Team;
 
 /// The smallest and largest ground the world has ever held; the rule stays inside them.
 pub const CAPACITY_MIN: u32 = 10_000;
@@ -76,12 +76,12 @@ fn fmix64(mut hash: u64) -> u64 {
 /// Resize every club of a save made before the rule, the player's club included (one rule for
 /// every club). Returns whether any club's ground changed.
 ///
-/// Runs once, when the save's format is upgraded; only the gate that is paid after it reads the
-/// new size, and nothing already posted is touched.
-pub fn resize_every_club(game: &mut Game) -> bool {
-    let seed = game.seed;
+/// Takes the game's seed and its clubs, not the game: it reads nothing else and writes only the
+/// grounds. Runs once, when the save's format is upgraded; only the gate that is paid after it
+/// reads the new size, and nothing already posted is touched.
+pub fn resize_every_club(seed: u64, teams: &mut [Team]) -> bool {
     let mut changed = false;
-    for team in &mut game.teams {
+    for team in teams {
         let seats = capacity_for(team.reputation, position_of_club(seed, &team.id));
         if team.stadium_capacity != seats {
             team.stadium_capacity = seats;
@@ -95,6 +95,7 @@ pub fn resize_every_club(game: &mut Game) -> bool {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::game::Game;
     use crate::world::start_date_for_year;
     use crate::world::test_fixtures::{manager_for, nation_team};
 
@@ -220,7 +221,7 @@ mod tests {
     fn resizing_sets_every_club_by_the_rule_once() {
         let mut game = game_with_clubs(&[150, 500, 950]);
 
-        assert!(resize_every_club(&mut game));
+        assert!(resize_every_club(game.seed, &mut game.teams));
 
         for team in &game.teams {
             let expected = capacity_for(team.reputation, position_of_club(99, &team.id));
@@ -232,7 +233,7 @@ mod tests {
         );
         let sized: Vec<u32> = game.teams.iter().map(|t| t.stadium_capacity).collect();
         assert!(
-            !resize_every_club(&mut game),
+            !resize_every_club(game.seed, &mut game.teams),
             "a second resize changes nothing"
         );
         assert_eq!(

@@ -13,7 +13,8 @@ const SEED: u64 = 20_260_820;
 /// The digest of what the seed generates, taken over the fields below and not over the whole
 /// serialized world, so that a PR which adds a field to `Team`, `Player` or `Staff` does not move
 /// it: only a change to a seeded draw does. Recorded from the generator at `813cb40f3` (develop
-/// with #1564, the last commit before the rule), three runs agreeing.
+/// with #1564, the last commit before the rule), three runs agreeing. `generate_world_seeded_in`
+/// did not exist there: it was ported back to that commit for the recording, and nothing else was.
 const SEEDED_FIELDS_BEFORE_THE_RULE: u64 = 6_747_672_831_437_171_120;
 
 /// The year the pinned world opens in. A world opens in the real calendar year unless told, so

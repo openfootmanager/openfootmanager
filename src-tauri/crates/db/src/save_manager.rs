@@ -192,7 +192,7 @@ fn apply_save_format_upgrades(game: &mut Game, save_id: &str, save_format_versio
         // Grounds were a draw unrelated to reputation. Every club is resized once, the player's
         // included, by the rule a new world is built with; after the seed above, which the
         // resize is derived from. Nothing already posted to the journal is touched.
-        ofm_core::stadium_capacity::resize_every_club(game);
+        ofm_core::stadium_capacity::resize_every_club(game.seed, &mut game.teams);
     }
     true
 }
@@ -5593,7 +5593,10 @@ mod tests {
         let id = manager.create_save(&game, "Old grounds").unwrap();
         stamp_format(&manager, &id, 9);
         let mut expected = game.clone();
-        assert!(ofm_core::stadium_capacity::resize_every_club(&mut expected));
+        assert!(ofm_core::stadium_capacity::resize_every_club(
+            expected.seed,
+            &mut expected.teams
+        ));
 
         let loaded = manager.load_game(&id).unwrap();
 
