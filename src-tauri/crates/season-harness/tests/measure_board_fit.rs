@@ -382,6 +382,16 @@ fn the_rows_the_boards_model_is_fitted_on() {
     let mut failed = Vec::new();
     for (seed, rows) in seeds.iter().zip(run_in_parallel(&seeds, |seed| run(*seed))) {
         match rows {
+            // A seed that played its seasons but printed no match or no edition rows would read
+            // as complete to the fit, so it fails like a seed that could not be played.
+            Ok(rows)
+                if !["BOARD_FIT_MATCH ", "BOARD_FIT_EDITION "]
+                    .iter()
+                    .all(|kind| rows.iter().any(|row| row.starts_with(kind))) =>
+            {
+                println!("BOARD_FIT seed {seed}: RUN FAILED: no match or no edition rows");
+                failed.push(*seed);
+            }
             Ok(rows) => rows.iter().for_each(|row| println!("{row}")),
             Err(error) => {
                 println!("BOARD_FIT seed {seed}: RUN FAILED: {error}");
