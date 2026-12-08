@@ -11,7 +11,9 @@ import type { ConditionStatus } from "../../../store/types";
  * whenever `revision` changes: pass something that changes with the match (its minute and the
  * substitutions made), so a band never outlives the number beside it.
  */
-export function useLivePlayerStatus(revision: string): (playerId: string) => ConditionStatus | undefined {
+export function useLivePlayerStatus(
+  revision: string,
+): (playerId: string) => ConditionStatus | undefined {
   const [status, setStatus] = useState<LiveClubStatus | null>(null);
 
   // `revision` is the trigger: the effect does not read it, it only has to run when it changes.
@@ -31,8 +33,5 @@ export function useLivePlayerStatus(revision: string): (playerId: string) => Con
     };
   }, [revision]);
 
-  return useCallback(
-    (playerId: string) => status?.players[playerId]?.condition,
-    [status],
-  );
+  return useCallback((playerId: string) => status?.players[playerId]?.condition, [status]);
 }
