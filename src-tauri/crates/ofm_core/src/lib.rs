@@ -89,6 +89,7 @@ pub mod slices;
 pub mod squad_floor;
 pub mod squad_safety;
 pub(crate) mod stable_hash;
+pub mod stadium_capacity;
 pub mod staff_rating;
 mod staff_retirement;
 pub mod staff_signing;
