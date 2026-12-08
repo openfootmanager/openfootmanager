@@ -725,6 +725,7 @@ mod tests {
             draws: 20,
             losses: 26,
             best_league_position: Some(5),
+            stint_id: None,
         });
 
         assert!(query_team_selection(&game).clubs.is_empty());

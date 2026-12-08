@@ -100,6 +100,7 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
         let mut stand_in = game.managers.remove(position);
         stand_in.fire(&today);
         game.retired_managers.push(stand_in);
+        crate::board_state::close_stint(game, stand_in_id, team_id, &today);
     }
     let Some(chosen) = game.managers.iter_mut().find(|m| m.id == chosen_id) else {
         return;
@@ -124,6 +125,7 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
     }
     crate::job_offers::expire_outstanding_job_offers_for_team(game, team_id);
     game.news.push(article);
+    crate::board_state::open_stint(game, chosen_id, team_id, &today);
 }
 
 #[cfg(test)]
@@ -196,6 +198,36 @@ mod tests {
             .find(|t| t.id == club)
             .and_then(|t| t.manager_id.as_deref())
             .unwrap()
+    }
+
+    /// Given a club whose assistant has covered on a board stint since 1 July 2031, and an
+    ///       unemployed manager of matching standing
+    /// When the club's appointments are processed on 1 August 2031
+    /// Then the stand-in's stint ends that day, and the new manager's opens that day, named by his
+    ///      career entry there
+    #[test]
+    fn a_permanent_appointment_hands_the_board_stint_on() {
+        let mut game = game_on("2031-08-01");
+        add_club_covered_since(&mut game, "c1", 600, "2031-07-01");
+        add_unemployed(&mut game, "free1", 620);
+        let stand_in_stint =
+            crate::board_state::open_stint(&mut game, "mgr_c1_assistant", "c1", "2031-07-01");
+
+        appoint_permanent_managers(&mut game);
+
+        let stint = |id: u64| game.board.stints.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(
+            stint(stand_in_stint).ended_on.as_deref(),
+            Some("2031-08-01")
+        );
+        let hired = game.managers.iter().find(|m| m.id == "free1").unwrap();
+        let hired_stint = hired
+            .current_stint("c1")
+            .and_then(|entry| entry.stint_id)
+            .expect("the new manager's career entry names his stint");
+        assert_eq!(stint(hired_stint).manager_id, "free1");
+        assert_eq!(stint(hired_stint).started_on, "2031-08-01");
+        assert_eq!(stint(hired_stint).ended_on, None);
     }
 
     /// Given a club whose assistant has covered for a month and an unemployed manager of matching standing
