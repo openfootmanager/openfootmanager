@@ -51,8 +51,14 @@ impl ReleaseChannel {
 
     /// The channel a version was released on: a release has no prerelease part, a nightly's is
     /// `nightly.<n>`. Anything else (an rc, a beta) is on neither.
-    pub(crate) fn of_version(_version: &semver::Version) -> Option<Self> {
-        None
+    pub(crate) fn of_version(version: &semver::Version) -> Option<Self> {
+        if version.pre.is_empty() {
+            Some(Self::Stable)
+        } else if version.pre.as_str().starts_with("nightly.") {
+            Some(Self::Nightly)
+        } else {
+            None
+        }
     }
 
     /// This channel's product name: the name of its app, its install folder, its shortcuts.

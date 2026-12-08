@@ -73,22 +73,17 @@ pub(crate) fn update_route(
     }
 }
 
-/// The macOS app bundle `executable` runs from (`<name>.app/Contents/MacOS/<binary>`), if any.
-pub(crate) fn app_bundle_of(_executable: &Path) -> Option<&Path> {
-    None
-}
-
-/// Whether `executable` runs from inside a macOS app bundle (`<name>.app/Contents/MacOS/<binary>`),
-/// the only place the updater may replace on macOS.
-pub(crate) fn runs_inside_app_bundle(executable: &Path) -> bool {
-    let mut folders = executable
-        .ancestors()
-        .skip(1)
-        .map(|folder| folder.file_name().and_then(OsStr::to_str));
-    matches!(
-        (folders.next(), folders.next(), folders.next()),
-        (Some(Some("MacOS")), Some(Some("Contents")), Some(Some(bundle))) if bundle.ends_with(".app")
-    )
+/// The macOS app bundle `executable` runs from (`<name>.app/Contents/MacOS/<binary>`), if any:
+/// the only place the updater may replace on macOS, and the app a channel switch puts the other
+/// one beside.
+pub(crate) fn app_bundle_of(executable: &Path) -> Option<&Path> {
+    let mut folders = executable.ancestors().skip(1);
+    let name = |folder: Option<&Path>| folder.and_then(Path::file_name).and_then(OsStr::to_str);
+    let (mac_os, contents, bundle) = (folders.next(), folders.next(), folders.next());
+    match (name(mac_os), name(contents), name(bundle)) {
+        (Some("MacOS"), Some("Contents"), Some(app)) if app.ends_with(".app") => bundle,
+        _ => None,
+    }
 }
 
 /// The permit for the main menu's check, with this build's route, when it may run: the player
@@ -298,11 +293,7 @@ pub(crate) fn may_offer(
     current: &semver::Version,
     offered: &semver::Version,
 ) -> bool {
-    let from_this_channel = match channel {
-        ReleaseChannel::Stable => offered.pre.is_empty(),
-        ReleaseChannel::Nightly => offered.pre.as_str().starts_with("nightly."),
-    };
-    from_this_channel && offered > current
+    ReleaseChannel::of_version(offered) == Some(channel) && offered > current
 }
 
 /// An update a check found, as the updater reported it.
@@ -489,7 +480,7 @@ mod tests {
     ///      merely ends in `Contents/MacOS`.
     #[test]
     fn only_a_binary_inside_an_app_bundle_counts_as_bundled() {
-        let bundled = |path: &str| runs_inside_app_bundle(Path::new(path));
+        let bundled = |path: &str| app_bundle_of(Path::new(path)).is_some();
 
         assert!(bundled(
             "/Applications/OpenFoot Manager.app/Contents/MacOS/openfootmanager"

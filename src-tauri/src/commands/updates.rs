@@ -20,19 +20,22 @@ use crate::release_channel::ReleaseChannel;
 use crate::updater::{self, LaunchUpdate};
 
 /// How this running build was installed: a dev build or not, the format the bundler recorded in
-/// it, and, for macOS, whether it really runs from an app bundle.
+/// it, and, for macOS, the app bundle it really runs from.
 struct Installed {
     dev_build: bool,
     bundle: Option<tauri::utils::config::BundleType>,
-    in_app_bundle: bool,
+    app_bundle: Option<PathBuf>,
 }
 
 fn installed() -> Installed {
+    let executable = tauri::utils::platform::current_exe().ok();
     Installed {
         dev_build: tauri::is_dev(),
         bundle: tauri::utils::platform::bundle_type(),
-        in_app_bundle: tauri::utils::platform::current_exe()
-            .is_ok_and(|executable| updates::runs_inside_app_bundle(&executable)),
+        app_bundle: executable
+            .as_deref()
+            .and_then(updates::app_bundle_of)
+            .map(Path::to_path_buf),
     }
 }
 
@@ -42,17 +45,20 @@ fn installed_route() -> Option<UpdateRoute> {
     updates::update_route(
         installed.dev_build,
         installed.bundle.as_ref(),
-        installed.in_app_bundle,
+        installed.app_bundle.is_some(),
     )
 }
 
 /// How this running build gets the other channel's build.
 fn installed_switch_route() -> SwitchRoute {
-    let installed = installed();
+    switch_route_of(&installed())
+}
+
+fn switch_route_of(installed: &Installed) -> SwitchRoute {
     channel_switch::switch_route(
         installed.dev_build,
         installed.bundle.as_ref(),
-        installed.in_app_bundle,
+        installed.app_bundle.is_some(),
     )
 }
 
@@ -141,8 +147,9 @@ pub fn channel_switch_plan(app: AppHandle) -> ChannelSwitchPlan {
 #[tauri::command]
 pub async fn switch_channel(app: AppHandle) -> Result<SwitchOutcome, String> {
     let channel = ReleaseChannel::from_identifier(&app.config().identifier);
-    let route = installed_switch_route();
-    let target_name = channel.other().product_name();
+    let installed = installed();
+    let route = switch_route_of(&installed);
+    let target_name = channel_switch::switch_target_name(channel);
     let still_allowed = || channel_switch::switch_permit(online_features_enabled(&app), route);
     let feed_app = app.clone();
     channel_switch::switch_channel(
@@ -164,10 +171,10 @@ pub async fn switch_channel(app: AppHandle) -> Result<SwitchOutcome, String> {
                 target_name,
                 |installer| start_installer(&app, installer),
             ),
-            SwitchRoute::AppBeside => running_app().map_or_else(
+            SwitchRoute::AppBeside => installed.app_bundle.as_deref().map_or_else(
                 || Err(SWITCH_BY_PAGE_ERROR.to_string()),
                 |running| {
-                    app_beside::place_app_beside(&package, &running, target_name, |from, to| {
+                    app_beside::place_app_beside(&package, running, target_name, |from, to| {
                         std::fs::rename(from, to)
                     })
                 },
@@ -176,15 +183,6 @@ pub async fn switch_channel(app: AppHandle) -> Result<SwitchOutcome, String> {
         },
     )
     .await
-}
-
-/// The `.app` this build runs from (`<name>.app/Contents/MacOS/<binary>`), if it runs from one.
-fn running_app() -> Option<PathBuf> {
-    let executable = tauri::utils::platform::current_exe().ok()?;
-    if !updates::runs_inside_app_bundle(&executable) {
-        return None;
-    }
-    executable.ancestors().nth(3).map(Path::to_path_buf)
 }
 
 /// Start a saved installer the way Windows starts a program the player opens (`ShellExecute`), so

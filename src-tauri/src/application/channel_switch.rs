@@ -146,8 +146,8 @@ pub(crate) fn switch_route(
 
 /// The product name of the build a switch from `from` places: the other channel's, never this
 /// one's (which would find this very app "already installed").
-pub(crate) fn switch_target_name(_from: ReleaseChannel) -> &'static str {
-    ""
+pub(crate) fn switch_target_name(from: ReleaseChannel) -> &'static str {
+    from.other().product_name()
 }
 
 /// Whether a build announced on the other channel's feed may be switched to, from a build on
@@ -162,10 +162,11 @@ pub(crate) fn may_switch_to(
     running: &semver::Version,
     announced: &semver::Version,
 ) -> bool {
-    match from {
-        ReleaseChannel::Stable => announced.pre.as_str().starts_with("nightly."),
-        ReleaseChannel::Nightly => announced.pre.is_empty() && announced > running,
-    }
+    let newer_if_stable = match from {
+        ReleaseChannel::Stable => true,
+        ReleaseChannel::Nightly => announced > running,
+    };
+    ReleaseChannel::of_version(announced) == Some(from.other()) && newer_if_stable
 }
 
 #[cfg(test)]
@@ -400,7 +401,8 @@ mod tests {
 
     /// Given a stable build that switches by its installer
     /// When Settings asks where a switch goes
-    /// Then it goes to the nightly, by that route, with the nightly's download page to fall back on.
+    /// Then it goes to the nightly, by that route, with the nightly's download page to fall back
+    ///      on.
     #[test]
     fn a_stable_build_switches_to_the_nightly() {
         assert_eq!(
