@@ -81,9 +81,11 @@ pub(crate) fn update_route(
     match bundle? {
         BundleType::Deb | BundleType::Rpm => Some(UpdateRoute::DownloadPage),
         BundleType::AppImage | BundleType::Msi | BundleType::Nsis => Some(UpdateRoute::InApp),
-        BundleType::App | BundleType::Dmg => {
-            (place == BundlePlace::Writable).then_some(UpdateRoute::InApp)
-        }
+        BundleType::App | BundleType::Dmg => match place {
+            BundlePlace::Writable => Some(UpdateRoute::InApp),
+            BundlePlace::ReadOnly => Some(UpdateRoute::DownloadPage),
+            BundlePlace::Outside => None,
+        },
     }
 }
 
@@ -117,8 +119,12 @@ pub(crate) fn runs_from_a_read_only_place(app: &Path) -> bool {
 }
 
 /// Where `executable` runs from: outside a `.app`, or in one that is read-only or writable.
-pub(crate) fn bundle_place(_executable: &Path) -> BundlePlace {
-    BundlePlace::Outside
+pub(crate) fn bundle_place(executable: &Path) -> BundlePlace {
+    match app_bundle_of(executable) {
+        None => BundlePlace::Outside,
+        Some(app) if runs_from_a_read_only_place(app) => BundlePlace::ReadOnly,
+        Some(_) => BundlePlace::Writable,
+    }
 }
 
 /// The app bundle this build runs from, if it may be updated in place or have the other build put

@@ -38,8 +38,19 @@ pub(crate) fn probe_app_beside(
     let Some(folder) = running_app.parent() else {
         return Err(SWITCH_BY_PAGE_ERROR.to_string());
     };
-    if fs::symlink_metadata(folder.join(format!("{target_name}.app"))).is_ok() {
+    let target = folder.join(format!("{target_name}.app"));
+    // Followed: an app folder, or a link to one, is the other build already installed.
+    if fs::metadata(&target).is_ok_and(|target| target.is_dir()) {
         return Ok(Some(SwitchOutcome::AlreadyInstalled));
+    }
+    // Anything else under that name (a file, a link to nothing) is left as it is: no build runs
+    // from it, and it is not this switch's to replace.
+    if fs::symlink_metadata(&target).is_ok() {
+        log::info!(
+            "[updater] {} is in the way; the switch is the download page",
+            target.display()
+        );
+        return Err(SWITCH_BY_PAGE_ERROR.to_string());
     }
     // Staged and removed at once: the one sure test that this folder can be written.
     stage_in(folder)?;

@@ -64,10 +64,10 @@ pub(crate) fn switch_permit(
 }
 
 /// Run a switch: look on the other channel's feed, download what it offers, and place it beside
-/// this build. `still_allowed` is asked before the look and again before the download, so turning
-/// online features off meanwhile stops it. `probe` runs before the look and needs no network: an
-/// outcome or a refusal from it settles the switch with nothing looked up or downloaded. Nothing
-/// on the feed is [`SwitchOutcome::Unavailable`], with nothing downloaded.
+/// this build. `still_allowed` is asked before the look, before the download and before the
+/// placing, so turning online features off meanwhile stops it. `probe` runs before the look and
+/// needs no network: an outcome or a refusal from it settles the switch with nothing looked up or
+/// downloaded. Nothing on the feed is [`SwitchOutcome::Unavailable`], with nothing downloaded.
 pub(crate) async fn switch_channel<Found, Package, Look, Looked, Download, Downloaded>(
     still_allowed: impl Fn() -> Result<OnlinePermit, String>,
     probe: impl FnOnce() -> Result<Option<SwitchOutcome>, String>,
@@ -89,6 +89,9 @@ where
         return Ok(SwitchOutcome::Unavailable);
     };
     let package = download(found, still_allowed()?).await?;
+    // Asked once more: online features turned off during a long download stop the placing, as
+    // they stop an update's install.
+    still_allowed()?;
     place(package)
 }
 
