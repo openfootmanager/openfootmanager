@@ -36,8 +36,9 @@ pub(super) fn play_dormant_tier(game: &mut Game, today: &str) {
         let expected = kick_off_expectations(game, &dormant_competitions, today, &squads);
         (strengths, expected)
     };
+    let mut board_steps = crate::board_judgement::BoardSteps::default();
     for &competition_index in &dormant_competitions {
-        simulate_dormant_competition_day(
+        board_steps.extend(simulate_dormant_competition_day(
             &mut game.competitions[competition_index],
             game.seed,
             &strengths,
@@ -47,14 +48,9 @@ pub(super) fn play_dormant_tier(game: &mut Game, today: &str) {
                     .get(&(competition_index, fixture_id.to_string()))
                     .cloned()
             },
-        );
+        ));
     }
-    // In a fixed order, so a save never depends on how the map hashed.
-    let mut judged: Vec<(usize, String)> = expected.into_keys().collect();
-    judged.sort();
-    for (competition_index, fixture_id) in judged {
-        crate::board_judgement::judge_competition_result(game, competition_index, &fixture_id);
-    }
+    board_steps.apply(game);
 }
 
 fn due_today<'a>(
@@ -98,14 +94,16 @@ fn kick_off_expectations(
 /// `strengths` holds every club playing today, as `catchup::club_strengths` finds them; a club
 /// missing from it is rated neutral.
 /// `expected_at_kick_off` gives what each side of a fixture, by its id, was expected to take at
-/// kick-off; the result keeps it.
+/// kick-off; the result keeps it. Returns how the boards the day's results are judged for move,
+/// in the order the fixtures were settled, for the caller to apply.
 pub(super) fn simulate_dormant_competition_day(
     competition: &mut League,
     seed: u64,
     strengths: &HashMap<String, f64>,
     today: &str,
     expected_at_kick_off: impl Fn(&str) -> Option<ExpectedPoints>,
-) {
+) -> crate::board_judgement::BoardSteps {
+    let mut board_steps = crate::board_judgement::BoardSteps::default();
     let due: Vec<usize> = competition
         .fixtures
         .iter()
@@ -124,16 +122,17 @@ pub(super) fn simulate_dormant_competition_day(
         );
         let mut rng = crate::seed::rng_for_seed(seed, &tag, today);
         let expected = expected_at_kick_off(&fixture.id);
-        crate::catchup::resolve_fixture_with_strengths(
+        if let Some(steps) = crate::catchup::resolve_fixture_with_strengths(
             competition,
             fixture_index,
             |team_id| crate::catchup::strength_in(strengths, team_id),
+            expected,
             &mut rng,
-        );
-        if let Some(result) = competition.fixtures[fixture_index].result.as_mut() {
-            result.expected_points = expected;
+        ) {
+            board_steps.extend(steps);
         }
     }
+    board_steps
 }
 
 #[cfg(test)]
@@ -443,10 +442,11 @@ mod tests {
                 );
                 let mut rng = scanned.rng_for(&tag, today);
                 let rated = scanned.clone();
-                crate::catchup::resolve_fixture_with_strengths(
+                let _ = crate::catchup::resolve_fixture_with_strengths(
                     &mut scanned.competitions[0],
                     fixture_index,
                     |team_id| crate::catchup::club_strength(&rated, team_id, None),
+                    None,
                     &mut rng,
                 );
             }

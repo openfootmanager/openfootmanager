@@ -5,10 +5,11 @@
 //! quick scoreline-only results so the player joins a living, in-progress
 //! season rather than a blank table.
 
+use crate::board_judgement::BoardSteps;
 use crate::game::Game;
 use crate::turn::matchday_lookups::MatchdayLookups;
 use chrono::{DateTime, NaiveDate, Utc};
-use domain::league::{CompetitionType, FixtureStatus, League, MatchResult};
+use domain::league::{CompetitionType, ExpectedPoints, FixtureStatus, League, MatchResult};
 use domain::player::{Player, Position};
 use rand::Rng;
 use std::collections::{HashMap, HashSet};
@@ -133,16 +134,17 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 /// tier plays every fixture, and how an active one is settled when a side
 /// cannot be fielded at all.
 /// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
-/// every fixture the caller settles).
+/// every fixture the caller settles). `expected_points` is what each side was expected to take at
+/// kick-off, kept on the result; how each board it is judged for moves is returned, for the
+/// caller to apply (`None` when the fixture was not there to settle).
 pub(crate) fn resolve_fixture_with_strengths(
     competition: &mut League,
     fixture_index: usize,
     strength_of: impl Fn(&str) -> f64,
+    expected_points: Option<ExpectedPoints>,
     rng: &mut impl rand::Rng,
-) {
-    let Some(fixture) = competition.fixtures.get(fixture_index) else {
-        return;
-    };
+) -> Option<BoardSteps> {
+    let fixture = competition.fixtures.get(fixture_index)?;
     let (fixture_id, home_team_id, away_team_id) = (
         fixture.id.clone(),
         fixture.home_team_id.clone(),
@@ -156,34 +158,23 @@ pub(crate) fn resolve_fixture_with_strengths(
     // advances with a real winner instead of defaulting to home.
     let penalties = (home_goals == away_goals && competition.is_knockout_fixture(&fixture_id))
         .then(|| crate::national_team::simulate_shootout(home_strength, away_strength, rng));
-    apply_simulated_result(
+    crate::settlement::settle_fixture(
         competition,
         fixture_index,
-        &home_team_id,
-        &away_team_id,
-        home_goals,
-        away_goals,
-        penalties,
-    );
+        (&home_team_id, &away_team_id),
+        scoreline_result((home_goals, away_goals), penalties, expected_points),
+    )
 }
 
-/// Apply a pre-computed scoreline to a fixture, updating standings and
-/// advancing group/knockout state. The last step of the one scoreline resolver.
-/// `penalties` carries a simulated shootout score for level knockout ties so
-/// the round advances with a real winner instead of defaulting to home.
-fn apply_simulated_result(
-    competition: &mut League,
-    fixture_index: usize,
-    home_team_id: &str,
-    away_team_id: &str,
-    home_goals: u8,
-    away_goals: u8,
+/// A result settled by scoreline alone: no scorers and no report. `penalties` carries a simulated
+/// shootout score for a level knockout tie, so the round advances with a real winner instead of
+/// defaulting to home.
+fn scoreline_result(
+    (home_goals, away_goals): (u8, u8),
     penalties: Option<(u8, u8)>,
-) {
-    let fixture = &mut competition.fixtures[fixture_index];
-    fixture.status = FixtureStatus::Completed;
-    let counts = fixture.counts_for_league_standings();
-    fixture.result = Some(MatchResult {
+    expected_points: Option<ExpectedPoints>,
+) -> MatchResult {
+    MatchResult {
         home_goals,
         away_goals,
         home_scorers: Vec::new(),
@@ -191,19 +182,8 @@ fn apply_simulated_result(
         report: None,
         home_penalties: penalties.map(|(home, _)| home),
         away_penalties: penalties.map(|(_, away)| away),
-        expected_points: None,
-    });
-    if counts {
-        crate::competition_results::record_result(
-            &mut competition.standings,
-            home_team_id,
-            away_team_id,
-            home_goals,
-            away_goals,
-        );
+        expected_points,
     }
-    crate::group_stage::process_completed_fixture(competition, fixture_index);
-    crate::schedule::advance_knockout_competition_round(competition);
 }
 
 /// Simulate all fixtures in `competition` whose date is before `cutoff`,
@@ -259,10 +239,12 @@ pub(crate) fn simulate_past_fixtures_with(
         }
         resolved += due.len();
         for idx in due {
-            resolve_fixture_with_strengths(
+            // A catch-up or a repair records no expectation, so its steps are empty.
+            let _ = resolve_fixture_with_strengths(
                 competition,
                 idx,
                 |team_id| strength_in(strengths, team_id),
+                None,
                 rng,
             );
         }
@@ -483,11 +465,16 @@ fn fixture_states(game: &Game) -> HashMap<(String, String), (FixtureStatus, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::apply_simulated_result;
+    use super::scoreline_result;
     use domain::league::{
         CompetitionFormat, CompetitionRules, Fixture, FixtureCompetition, FixtureStatus,
-        KnockoutRoundState, League,
+        KnockoutRoundState, League, MatchResult,
     };
+
+    /// Settles the cup's first tie, "home" against "away", as `result`.
+    fn settle_fixture_for_test(cup: &mut League, result: MatchResult) {
+        let _ = crate::settlement::settle_fixture(cup, 0, ("home", "away"), result);
+    }
 
     fn make_knockout_cup() -> League {
         League {
@@ -526,7 +513,7 @@ mod tests {
     #[test]
     fn simulated_shootout_score_persists_and_decides_the_tie() {
         let mut cup = make_knockout_cup();
-        apply_simulated_result(&mut cup, 0, "home", "away", 1, 1, Some((3, 4)));
+        settle_fixture_for_test(&mut cup, scoreline_result((1, 1), Some((3, 4)), None));
 
         let result = cup.fixtures[0].result.as_ref().unwrap();
         assert_eq!(result.home_penalties, Some(3));
@@ -538,7 +525,7 @@ mod tests {
     #[test]
     fn decisive_result_carries_no_shootout() {
         let mut cup = make_knockout_cup();
-        apply_simulated_result(&mut cup, 0, "home", "away", 2, 0, None);
+        settle_fixture_for_test(&mut cup, scoreline_result((2, 0), None, None));
 
         let result = cup.fixtures[0].result.as_ref().unwrap();
         assert_eq!(result.home_penalties, None);
@@ -1052,7 +1039,7 @@ mod tests {
         assert_eq!(fixture.status, FixtureStatus::Completed);
         let result = fixture.result.as_ref().expect("the tie was resolved");
 
-        // `apply_simulated_result` — the club sweep's applier — stores an empty scorer list. The
+        // `scoreline_result` — what the club sweep writes — stores an empty scorer list. The
         // national path names who scored, from the called-up squad.
         let goals = usize::from(result.home_goals) + usize::from(result.away_goals);
         assert_eq!(
@@ -1116,10 +1103,11 @@ mod tests {
         let (mut drawn_league, mut drawn_tie, mut decided_tie) = (false, false, false);
         for seed in 0..400u64 {
             let mut league = league_with_fixture_on("2030-06-01");
-            super::resolve_fixture_with_strengths(
+            let _ = super::resolve_fixture_with_strengths(
                 &mut league,
                 0,
                 |_| 50.0,
+                None,
                 &mut rand::rngs::StdRng::seed_from_u64(seed),
             );
             let result = league.fixtures[0].result.as_ref().expect("resolved");
@@ -1129,10 +1117,11 @@ mod tests {
             }
 
             let mut cup = eight_team_cup_starting_on("2030-06-01");
-            super::resolve_fixture_with_strengths(
+            let _ = super::resolve_fixture_with_strengths(
                 &mut cup,
                 0,
                 |_| 50.0,
+                None,
                 &mut rand::rngs::StdRng::seed_from_u64(seed),
             );
             let result = cup.fixtures[0].result.as_ref().expect("resolved");

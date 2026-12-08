@@ -57,34 +57,30 @@ fn stint_in_charge(game: &Game, club_id: &str) -> Option<u64> {
     open_stint_id(&game.board, manager_id, club_id)
 }
 
-/// The boards of both sides of the league result at `fixture_index` of `game.league` (the
-/// competition the match engine is playing) answer it, each by what its side took against what it
-/// was expected to take.
-pub(crate) fn judge_league_result(game: &mut Game, fixture_index: usize) {
-    let changes = game
-        .league
-        .as_ref()
-        .map(|league| board_changes(league, fixture_index))
-        .unwrap_or_default();
-    move_boards(game, changes);
-}
+/// How each board a settled league result is judged for moves: both sides', each by what its side
+/// took against what it was expected to take. Found by the settlement writer
+/// (`settlement::settle_fixture`) when it writes the result, and applied by its caller, which
+/// holds the game; the writer may be working on a competition taken out of it.
+#[derive(Debug, Default)]
+pub(crate) struct BoardSteps(Vec<(u64, i32)>);
 
-/// [`judge_league_result`] for the result of `fixture_id` in `game.competitions[competition_index]`:
-/// a dormant league, settled by scoreline where it stands.
-pub(crate) fn judge_competition_result(
-    game: &mut Game,
-    competition_index: usize,
-    fixture_id: &str,
-) {
-    let changes = game
-        .competitions
-        .get(competition_index)
-        .and_then(|league| {
-            let fixture_index = league.fixtures.iter().position(|f| f.id == fixture_id)?;
-            Some(board_changes(league, fixture_index))
-        })
-        .unwrap_or_default();
-    move_boards(game, changes);
+impl BoardSteps {
+    /// The steps of the league result at `fixture_index` of `league`, just written.
+    pub(crate) fn for_result(league: &League, fixture_index: usize) -> Self {
+        Self(board_changes(league, fixture_index))
+    }
+
+    /// Moves each board by its step, if its stint is still running and its manager still in post.
+    pub(crate) fn apply(self, game: &mut Game) {
+        for (stint, change) in self.0 {
+            move_board(game, stint, change);
+        }
+    }
+
+    /// Adds `other`'s steps after these.
+    pub(crate) fn extend(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
 }
 
 /// The move of each board the league result at `fixture_index` of `league` is judged for.
@@ -107,12 +103,6 @@ fn board_changes(league: &League, fixture_index: usize) -> Vec<(u64, i32)> {
         .flatten()
         .map(|stint| (stint, satisfaction_change(league, &fixture.id, stint)))
         .collect()
-}
-
-fn move_boards(game: &mut Game, changes: Vec<(u64, i32)>) {
-    for (stint, change) in changes {
-        move_board(game, stint, change);
-    }
 }
 
 /// What the result of `fixture_id` moves the board of `stint` by: the step in the rounded running
@@ -203,7 +193,6 @@ mod tests {
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use chrono::{TimeZone, Utc};
     use domain::board::Stint;
-    use domain::league::FixtureStatus;
 
     /// The user in charge of "a" and an AI manager in charge of "b", each on an open stint, both
     /// boards at 50; one league of the two, its double round robin unplayed. `ratings` rates each
@@ -269,15 +258,21 @@ mod tests {
     /// lets both boards answer it.
     fn played(game: &mut Game, index: usize, score: (u8, u8), expected: Option<ExpectedPoints>) {
         let league = game.league.as_mut().unwrap();
-        let fixture = &mut league.fixtures[index];
-        fixture.status = FixtureStatus::Completed;
-        fixture.result = Some(MatchResult {
-            home_goals: score.0,
-            away_goals: score.1,
-            expected_points: expected,
-            ..MatchResult::default()
-        });
-        judge_league_result(game, index);
+        let fixture = &league.fixtures[index];
+        let clubs = (fixture.home_team_id.clone(), fixture.away_team_id.clone());
+        let steps = crate::settlement::settle_fixture(
+            league,
+            index,
+            (&clubs.0, &clubs.1),
+            MatchResult {
+                home_goals: score.0,
+                away_goals: score.1,
+                expected_points: expected,
+                ..MatchResult::default()
+            },
+        )
+        .expect("the fixture is still to be played");
+        steps.apply(game);
     }
 
     /// What fixture `index` of the league is expected to give each side, as the clubs stand now.
@@ -305,6 +300,42 @@ mod tests {
             .iter()
             .position(|fixture| fixture.home_team_id == club)
             .unwrap()
+    }
+
+    /// Given a league match already settled, the stronger home side beaten and both boards moved
+    /// When the same fixture is settled again
+    /// Then nothing is written: the table counts it once and neither board moves a second time
+    #[test]
+    fn a_settled_fixture_is_settled_once() {
+        let mut game = two_club_game([Some(80), Some(50)]);
+        let index = first_fixture_with_home(&game, "a");
+        let expected = expected_at(&game, index);
+        played(&mut game, index, (0, 1), expected.clone());
+        let after_first = (game.manager.satisfaction, rival_satisfaction(&game));
+        assert!(after_first.0 < 50 && after_first.1 > 50, "{after_first:?}");
+
+        let league = game.league.as_mut().unwrap();
+        let again = crate::settlement::settle_fixture(
+            league,
+            index,
+            ("a", "b"),
+            MatchResult {
+                home_goals: 3,
+                away_goals: 0,
+                expected_points: expected,
+                ..MatchResult::default()
+            },
+        );
+
+        assert!(again.is_none());
+        let league = game.league.as_ref().unwrap();
+        let result = league.fixtures[index].result.as_ref().unwrap();
+        assert_eq!((result.home_goals, result.away_goals), (0, 1));
+        assert!(league.standings.iter().all(|entry| entry.played == 1));
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            after_first
+        );
     }
 
     /// Given the user's club at home to an AI club of the same rating, both boards at 50
