@@ -54,9 +54,11 @@ pub struct Stint {
     /// `YYYY-MM-DD`. None while the manager is still in charge.
     #[serde(default)]
     pub ended_on: Option<String>,
-    /// Board-support charges used this season; the finance rules fill it.
+    /// Satisfaction the board's finance charges have cost this stint this season, board support
+    /// included; it stops at the season's cap and opens again at the rollover.
     #[serde(default)]
     pub finance_used: u32,
+    /// `YYYY-MM-DD` of the last weekly finance charge, so one day is never charged twice.
     #[serde(default)]
     pub finance_last_applied: Option<String>,
 }
