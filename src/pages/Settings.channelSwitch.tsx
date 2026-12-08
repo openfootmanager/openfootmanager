@@ -1,8 +1,8 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, Dialog } from "../components/ui";
+import { useOpenDownloadPage } from "../hooks/useOpenDownloadPage";
 import { logError } from "../lib/logger";
 import { channelSwitchPlan, switchChannel } from "../services/channelSwitchService";
 import type { ChannelSwitchPlan } from "../store/generated/ChannelSwitchPlan";
@@ -99,7 +99,6 @@ function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () 
   const bodyId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState<Step>({ kind: "confirm" });
-  const [pageUnopened, setPageUnopened] = useState(false);
   const wording = WORDING[plan.target];
   const switching = step.kind === "switching";
 
@@ -109,14 +108,10 @@ function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () 
     if (step.kind !== "confirm") headingRef.current?.focus();
   }, [step.kind]);
 
-  const openPage = () => {
-    openUrl(plan.download_page)
-      .then(onClose)
-      .catch((error: unknown) => {
-        logError(`[updater] could not open ${plan.download_page}: ${String(error)}`);
-        setPageUnopened(true);
-      });
-  };
+  const { open: openPage, unopened: pageUnopened } = useOpenDownloadPage(
+    plan.download_page,
+    onClose,
+  );
 
   // Started from the click, not an effect: one confirmation is one switch, in strict mode too.
   const install = () => {
