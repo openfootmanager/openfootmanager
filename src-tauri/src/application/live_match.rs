@@ -18,16 +18,49 @@ pub struct FinishLiveMatchResponse {
 
 type FinishedDay = (Game, Option<RoundSummaryDto>, Vec<CupRoundSummary>);
 
+/// The match a screen saw, as far as its snapshot names it: its two clubs, home and away.
+#[derive(Debug, Clone, Copy)]
+pub struct ObservedMatch<'a> {
+    pub home_team_id: &'a str,
+    pub away_team_id: &'a str,
+}
+
+/// Finishes whichever live match is in progress.
 pub fn finish_live_match(
     state: &StateManager,
     career: Career,
 ) -> Result<FinishLiveMatchResponse, String> {
+    finish_observed_live_match(state, career, None)
+}
+
+/// Finishes the live match in progress, and when the caller says which match it saw (`observed`),
+/// only if it is between the same home and away clubs: a screen reads a match and asks to finish
+/// it in two calls, and another match can have taken its place in between. Refused then with the
+/// no-live-match key, which is what the screen's own match now is, and the match in progress is
+/// left as it stands. The two clubs are all a snapshot names, so another fixture between the same
+/// home and away clubs is not told apart.
+pub fn finish_observed_live_match(
+    state: &StateManager,
+    career: Career,
+    observed: Option<ObservedMatch<'_>>,
+) -> Result<FinishLiveMatchResponse, String> {
     let _operation = super::live_session::operation();
     info!("[cmd] finish_live_match");
     // Checked before the session is taken, under the career lock `install_career` also holds, so
-    // a finish meant for another career leaves this one's match where it is.
+    // a finish meant for another career, or for another match, leaves this one where it is.
     state
-        .with_live_match(|session| career.check_token(session.career_token))
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            let is_the_match_observed = observed.is_none_or(|seen| {
+                session.home_team_id == seen.home_team_id
+                    && session.away_team_id == seen.away_team_id
+            });
+            if is_the_match_observed {
+                Ok(())
+            } else {
+                Err("be.error.noActiveLiveMatch".to_string())
+            }
+        })
         .ok_or("be.error.noActiveLiveMatch")??;
     let mut session = state
         .take_live_match()
@@ -452,6 +485,15 @@ pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot,
     );
 
     Ok(snapshot)
+}
+
+/// The side the user manages in the match in progress, or `None` for one the user only watches (a
+/// spectator match, or one between two other clubs). The snapshot does not say, and a screen that
+/// joins a match it did not start has nothing else to tell a managed match from a watched one.
+pub fn live_match_user_side(state: &StateManager) -> Result<Option<engine::Side>, String> {
+    state
+        .with_live_match(|session| session.user_side)
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())
 }
 
 /// Dials saved before kick-off also reach the match waiting to be played.

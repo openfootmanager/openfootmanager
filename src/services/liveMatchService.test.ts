@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type GameStateData, useGameStore } from "../store/gameStore";
-import { getMatchSnapshot, stepLiveMatch } from "./liveMatchService";
+import { getLiveMatchUserSide, getMatchSnapshot, stepLiveMatch } from "./liveMatchService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -40,5 +40,39 @@ describe("liveMatchService", () => {
 
     await expect(getMatchSnapshot()).resolves.toBe(snapshot);
     expect(mockedInvoke).toHaveBeenCalledWith("get_match_snapshot");
+  });
+
+  /**
+   * Given a live match the user manages the away side of
+   * When the screen asks which side the user manages
+   * Then the backend's command answers that side.
+   */
+  it("reads the side the user manages in the live match", async () => {
+    mockedInvoke.mockResolvedValueOnce("Away");
+
+    await expect(getLiveMatchUserSide()).resolves.toBe("Away");
+    expect(mockedInvoke).toHaveBeenCalledWith("get_live_match_user_side");
+  });
+
+  /**
+   * Given a live match the user only watches
+   * When the screen asks which side the user manages
+   * Then the answer is none.
+   */
+  it("reads no side for a live match the user only watches", async () => {
+    mockedInvoke.mockResolvedValueOnce(null);
+
+    await expect(getLiveMatchUserSide()).resolves.toBeNull();
+  });
+
+  /**
+   * Given no live match in progress
+   * When the screen asks which side the user manages
+   * Then the backend's refusal reaches the caller as it was given.
+   */
+  it("passes on the refusal when there is no live match", async () => {
+    mockedInvoke.mockRejectedValueOnce("be.error.noActiveLiveMatch");
+
+    await expect(getLiveMatchUserSide()).rejects.toBe("be.error.noActiveLiveMatch");
   });
 });
