@@ -906,3 +906,85 @@ mod morale_factor_tests {
         assert_eq!(state.team(Side::Home).players[1].morale_factor, 1.0);
     }
 }
+
+#[cfg(test)]
+mod booked_player_tests {
+    use super::line_familiarity_tests::{player, side};
+    use crate::live_match::{LiveMatchState, MatchCommand};
+    use crate::types::{MatchConfig, Position, Side};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Two sides of two on the pitch (`h_gk`, `h_d`, `a_gk`, `a_d`) and one substitute each.
+    fn state() -> LiveMatchState {
+        let mut state = LiveMatchState::new(
+            side("h"),
+            side("a"),
+            MatchConfig::default(),
+            vec![player("h_sub", Position::Defender)],
+            vec![player("a_sub", Position::Defender)],
+            false,
+        );
+        state.step_minute(&mut StdRng::seed_from_u64(1));
+        state
+    }
+
+    fn substitute(state: &mut LiveMatchState, side: Side, off: &str, on: &str) {
+        state
+            .apply_command(MatchCommand::Substitute {
+                side,
+                player_off_id: off.to_string(),
+                player_on_id: on.to_string(),
+            })
+            .expect("the substitution is legal");
+    }
+
+    /// Given a home defender who has a yellow card,
+    /// When he is substituted off and a snapshot is taken,
+    /// Then his card is still the home side's, and the away side has none.
+    #[test]
+    fn a_booked_home_player_substituted_off_keeps_his_card_on_his_side() {
+        let mut state = state();
+        state.yellows.insert("h_d".to_string(), 1);
+
+        substitute(&mut state, Side::Home, "h_d", "h_sub");
+        let snapshot = state.snapshot();
+
+        assert_eq!(snapshot.home_yellows.get("h_d"), Some(&1));
+        assert!(snapshot.away_yellows.is_empty());
+    }
+
+    /// Given an away defender who has a yellow card,
+    /// When he is substituted off and a snapshot is taken,
+    /// Then his card is still the away side's, and the home side has none.
+    /// (Characterisation: the away side only kept it because the fallback branch was "away".)
+    #[test]
+    fn a_booked_away_player_substituted_off_keeps_his_card_on_his_side() {
+        let mut state = state();
+        state.yellows.insert("a_d".to_string(), 1);
+
+        substitute(&mut state, Side::Away, "a_d", "a_sub");
+        let snapshot = state.snapshot();
+
+        assert_eq!(snapshot.away_yellows.get("a_d"), Some(&1));
+        assert!(snapshot.home_yellows.is_empty());
+    }
+
+    /// Given a booked player on each side, the home one substituted off,
+    /// When a snapshot is taken,
+    /// Then each card is on its own side's map.
+    #[test]
+    fn each_side_keeps_its_own_cards_when_only_one_player_has_gone_to_the_bench() {
+        let mut state = state();
+        state.yellows.insert("h_d".to_string(), 1);
+        state.yellows.insert("a_gk".to_string(), 1);
+
+        substitute(&mut state, Side::Home, "h_d", "h_sub");
+        let snapshot = state.snapshot();
+
+        assert_eq!(snapshot.home_yellows.len(), 1);
+        assert_eq!(snapshot.home_yellows.get("h_d"), Some(&1));
+        assert_eq!(snapshot.away_yellows.len(), 1);
+        assert_eq!(snapshot.away_yellows.get("a_gk"), Some(&1));
+    }
+}
