@@ -100,7 +100,15 @@ function useRowName() {
       .join(", ");
 }
 
-function TableCard({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function TableCard({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-line px-3">
@@ -215,7 +223,10 @@ export function XiTable({
               <span aria-hidden="true" className="flex min-w-0 items-center gap-2 font-semibold">
                 <span className="truncate">{player.name}</span>
                 {replacement ? (
-                  <Badge variant="primary" size="sm">{`→ #${replacement.number ?? replacement.name}`}</Badge>
+                  <Badge
+                    variant="primary"
+                    size="sm"
+                  >{`→ #${replacement.number ?? replacement.name}`}</Badge>
                 ) : null}
                 {isSentOff ? (
                   <Badge variant="danger" size="sm">
@@ -284,13 +295,15 @@ export function BenchTable({
     >
       <Header
         columns={BENCH_COLUMNS}
-        labels={["#", t("common.position"), t("common.player"), t("common.condition"), t("common.ovr")]}
+        labels={[
+          "#",
+          t("common.position"),
+          t("common.player"),
+          t("common.condition"),
+          t("common.ovr"),
+        ]}
       />
-      <div
-        role="group"
-        aria-label={t("match.bench")}
-        className="min-h-0 flex-1 overflow-y-auto"
-      >
+      <div role="group" aria-label={t("match.bench")} className="min-h-0 flex-1 overflow-y-auto">
         {ordered.map((player, index) => {
           const status = conditionOf(player.id);
           const number = numberOf(player.id);

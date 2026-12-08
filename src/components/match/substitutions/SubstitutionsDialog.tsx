@@ -92,7 +92,10 @@ export function SubstitutionsDialog({
   const [outcome, setOutcome] = useState<ConfirmOutcome | null>(null);
 
   const everyone = useMemo(
-    () => new Map<string, EnginePlayerData>([...mine.team.players, ...mine.bench].map((p) => [p.id, p])),
+    () =>
+      new Map<string, EnginePlayerData>(
+        [...mine.team.players, ...mine.bench].map((p) => [p.id, p]),
+      ),
     [mine.team.players, mine.bench],
   );
   const substitutedOffIds = useMemo(
@@ -111,8 +114,7 @@ export function SubstitutionsDialog({
     }),
   );
   const selectedIsComingOff = selectedId !== null && swaps.some((c) => c.offId === selectedId);
-  const canChoose =
-    selectedId !== null && (selectedIsComingOff || swapsStaged(plan) < subsLeft);
+  const canChoose = selectedId !== null && (selectedIsComingOff || swapsStaged(plan) < subsLeft);
 
   const nameOf = (id: string) => {
     const number = numberOf(id);
@@ -224,7 +226,12 @@ export function SubstitutionsDialog({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 bg-page p-3">
-        <TabPanel idPrefix={ids} tabId="players" hidden={tab !== "players"} className="min-h-0 flex-1">
+        <TabPanel
+          idPrefix={ids}
+          tabId="players"
+          hidden={tab !== "players"}
+          className="min-h-0 flex-1"
+        >
           <div className="grid size-full min-h-0 grid-cols-[14rem_minmax(0,1fr)_minmax(0,1fr)] gap-3 @6xl:grid-cols-[18rem_minmax(0,1fr)_minmax(0,0.85fr)]">
             <div className="min-h-0">
               <SubsPitch
@@ -274,9 +281,7 @@ export function SubstitutionsDialog({
                   incoming={incoming}
                   plan={plan}
                   comingOff={selectedIsComingOff}
-                  onRole={(role) =>
-                    setPlan(stageRole(plan, selected.id, role, selected.role))
-                  }
+                  onRole={(role) => setPlan(stageRole(plan, selected.id, role, selected.role))}
                 />
               ) : null}
             </div>
