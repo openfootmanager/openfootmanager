@@ -301,6 +301,39 @@ fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
     assert!(game.competition_in_active_scope(league_of(&game, "br-00")));
 }
 
+/// Given the same English career, and the Brazilian club's league listing it in its table but not
+///       among its participants (a club `resolve_simulation_scope` counts as the league's own)
+/// When the manager takes a job at that club
+/// Then the league is in the active scope: a job decides which competitions are the club's by the
+///      rule a career's start does
+#[test]
+fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
+    let mut game = production_world(2035, "eng-39");
+    let (regions, competitions) =
+        resolve_simulation_scope(&game, "eng-39", None, None).expect("a valid scope");
+    game.active_region_ids = regions;
+    game.active_competition_ids = competitions;
+    let brazil_league = league_of(&game, "br-00").id.clone();
+    let league = game
+        .competitions
+        .iter_mut()
+        .find(|competition| competition.id == brazil_league)
+        .expect("the league");
+    league.participant_ids.clear();
+    assert!(
+        league
+            .standings
+            .iter()
+            .any(|entry| entry.team_id == "br-00"),
+        "the club is still in the league's table"
+    );
+
+    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
+
+    assert!(game.competition_in_active_scope(by_competition_id(&game, &brazil_league)));
+}
+
 /// Given a career whose scope filters nothing (both lists empty: every competition and region is
 ///       simulated, as an older save may hold it)
 /// When the manager takes a job at a Brazilian club

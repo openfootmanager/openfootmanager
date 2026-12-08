@@ -658,7 +658,7 @@ pub fn refresh_user_competition_scope(game: &mut Game) {
     let clubs_competitions: Vec<&domain::league::League> = game
         .competitions
         .iter()
-        .filter(|competition| competition.participant_ids.contains(&team_id))
+        .filter(|competition| Game::club_takes_part_in(competition, &team_id))
         .collect();
     let joined: Vec<String> = clubs_competitions
         .iter()
