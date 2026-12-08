@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const channelSwitchPlan = vi.fn();
@@ -254,7 +254,8 @@ describe("ChannelSwitchSetting", () => {
   /**
    * Given a switch still downloading
    * When the player presses Escape
-   * Then the dialog stays, says it is working, and offers no button to start a second switch.
+   * Then the dialog stays, says it is working, and has no button: none to start a second switch,
+   *      none to close it mid-download.
    */
   it("holds the dialog while the switch runs", async () => {
     switchChannel.mockReturnValueOnce(new Promise(() => undefined));
@@ -262,8 +263,9 @@ describe("ChannelSwitchSetting", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("channelSwitch.switching");
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "channelSwitch.install" })).toBeNull();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeVisible();
+    expect(within(dialog).queryAllByRole("button")).toEqual([]);
   });
 
   /**
