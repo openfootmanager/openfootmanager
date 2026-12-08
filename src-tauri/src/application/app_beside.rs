@@ -368,6 +368,74 @@ mod tests {
         }
     }
 
+    /// Given an archive whose app is itself a link (to `.`, the folder it is unpacked into)
+    /// When the player switches
+    /// Then it is refused: what lands in /Applications must be the app, not a link to elsewhere.
+    #[test]
+    fn an_app_that_is_a_link_is_refused() {
+        let (folder, running) = applications();
+        let linked = archive(&[Entry::Link("Openfoot Manager Nightly.app", ".")]);
+
+        assert_eq!(
+            place(&linked, &running),
+            Err(SWITCH_FAILED_ERROR.to_string())
+        );
+        assert!(others_in(folder.path()).is_empty());
+    }
+
+    /// Given an archive with a link that stays inside the app by its text, but resolves out of it
+    /// through another link (`A -> S/../..` where `S -> ../..` is the app itself)
+    /// When the player switches
+    /// Then it is refused, and nothing is left.
+    #[test]
+    fn a_link_out_of_the_app_through_another_link_is_refused() {
+        let (folder, running) = applications();
+        let chained = archive(&[
+            Entry::Folder("Openfoot Manager Nightly.app/"),
+            Entry::Folder("Openfoot Manager Nightly.app/a/"),
+            Entry::Folder("Openfoot Manager Nightly.app/a/b/"),
+            Entry::Link("Openfoot Manager Nightly.app/a/b/S", "../.."),
+            Entry::Link("Openfoot Manager Nightly.app/a/b/A", "S/../.."),
+        ]);
+
+        assert_eq!(
+            place(&chained, &running),
+            Err(SWITCH_FAILED_ERROR.to_string())
+        );
+        assert!(others_in(folder.path()).is_empty());
+    }
+
+    /// Given an app with a link that stays inside it, as a framework's `Versions/Current -> A`
+    /// When the player switches
+    /// Then it is placed, with the link kept.
+    #[test]
+    fn a_link_inside_the_app_is_kept() {
+        let (folder, running) = applications();
+        let framework = archive(&[
+            Entry::Folder("Openfoot Manager Nightly.app/"),
+            Entry::Folder("Openfoot Manager Nightly.app/Contents/"),
+            Entry::Folder("Openfoot Manager Nightly.app/Contents/Versions/"),
+            Entry::Folder("Openfoot Manager Nightly.app/Contents/Versions/A/"),
+            Entry::Link(
+                "Openfoot Manager Nightly.app/Contents/Versions/Current",
+                "A",
+            ),
+            Entry::Link(
+                "Openfoot Manager Nightly.app/Contents/Up",
+                "Versions/A/../../Versions",
+            ),
+        ]);
+
+        assert_eq!(
+            place(&framework, &running),
+            Ok(SwitchOutcome::InstalledBeside)
+        );
+        let current = folder
+            .path()
+            .join("Openfoot Manager Nightly.app/Contents/Versions/Current");
+        assert_eq!(fs::read_link(current).expect("the link"), Path::new("A"));
+    }
+
     /// Given a download that is not a gzip tar at all
     /// When the player switches
     /// Then it is refused, and nothing is left.
