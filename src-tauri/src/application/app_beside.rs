@@ -4,7 +4,8 @@
 //! The rules, so a switch can never damage the build the player is in:
 //! - the other app goes into the folder this app runs from, as `<its product name>.app`;
 //! - an app already there is never replaced or deleted: the switch says it is installed;
-//! - every entry must sit inside that one app, with no absolute path, no `..`, and no link out;
+//! - every entry must sit inside that one app, with no absolute path and no `..`, and every link
+//!   in it must resolve inside it (resolved on disk, so a chain of links cannot lead out);
 //! - it unpacks into a staging folder in the same folder (one volume, so the final move is a
 //!   rename), and the staging folder is removed whatever happens;
 //! - where any of that cannot hold (a translocated app, a folder it cannot write), the download
@@ -56,11 +57,13 @@ pub(crate) fn place_app_beside(
     };
     unpack(archive, staging.path(), &app_name).map_err(failed)?;
     let staged = staging.path().join(&app_name);
-    if !staged.is_dir() {
+    // Not followed: the app must be a folder, not a link to one somewhere else.
+    if !fs::symlink_metadata(&staged).is_ok_and(|staged| staged.is_dir()) {
         return Err(failed(io::Error::other(format!(
             "the archive holds no {app_name}"
         ))));
     }
+    links_stay_inside(&staged).map_err(failed)?;
     rename(&staged, &target).map_err(failed)?;
     Ok(SwitchOutcome::InstalledBeside)
 }
@@ -86,19 +89,8 @@ fn unpack(archive: &[u8], into: &Path, app_name: &str) -> io::Result<()> {
             )));
         }
         match entry.header().entry_type() {
-            tar::EntryType::Regular | tar::EntryType::Directory => {}
-            tar::EntryType::Symlink => {
-                let target = entry
-                    .link_name()?
-                    .ok_or_else(|| io::Error::other("a link with no target"))?
-                    .into_owned();
-                if !link_stays_inside(&path, &target) {
-                    return Err(io::Error::other(format!(
-                        "{} links out of {app_name}",
-                        path.display()
-                    )));
-                }
-            }
+            // Where a link points is checked once all are unpacked: one can lead through another.
+            tar::EntryType::Regular | tar::EntryType::Directory | tar::EntryType::Symlink => {}
             kind => {
                 return Err(io::Error::other(format!(
                     "{} is a {kind:?}, not a file, folder or link",
@@ -120,25 +112,28 @@ fn inside_the_app(path: &Path, app_name: &str) -> bool {
         && components.all(|component| matches!(component, Component::Normal(_)))
 }
 
-/// Whether a link at `link` (inside the app) to `target` resolves inside the app: relative, and
-/// never climbing above the app's own folder.
-fn link_stays_inside(link: &Path, target: &Path) -> bool {
-    // Folders between the app's parent and the link: the app's own folder is 1.
-    let mut depth = link.components().count().saturating_sub(1);
-    for component in target.components() {
-        match component {
-            Component::Normal(_) => depth += 1,
-            Component::CurDir => {}
-            Component::ParentDir => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return false;
-                }
+/// Refuse the app if any link in it resolves outside it, or to nothing. Resolved on disk, not
+/// read as text, so a link that leads out through another link is caught too. Every link is
+/// relative to where it sits, so where it resolves in staging is where it resolves once placed.
+fn links_stay_inside(app: &Path) -> io::Result<()> {
+    let app = app.canonicalize()?;
+    let mut folders = vec![app.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            // The entry's own type, not its target's: a link to a folder is not walked into.
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                folders.push(entry.path());
+            } else if kind.is_symlink() && !entry.path().canonicalize()?.starts_with(&app) {
+                return Err(io::Error::other(format!(
+                    "{} links out of the app",
+                    entry.path().display()
+                )));
             }
-            Component::RootDir | Component::Prefix(_) => return false,
         }
     }
-    true
+    Ok(())
 }
 
 #[cfg(test)]
