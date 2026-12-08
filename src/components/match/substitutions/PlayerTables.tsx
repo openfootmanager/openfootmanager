@@ -18,7 +18,7 @@ import {
 } from "../../squad/SquadTab.helpers";
 import { Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
 import { rovingTarget } from "../../ui/roving";
-import { sortByPositionGroup } from "../SubPanel.helpers";
+import { sortByPositionGroup } from "../sortByPositionGroup";
 import type { EnginePlayerData } from "../types";
 
 const XI_COLUMNS = "grid-cols-[1.75rem_2.5rem_minmax(0,1fr)_3.25rem_8rem_2.5rem]";

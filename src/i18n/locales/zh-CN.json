@@ -2274,9 +2274,7 @@
     "yellowCards": "黄牌",
     "bench": "替补席",
     "substitutions": "换人",
-    "substitutionsTitle": "换人",
     "subsUsed": "已用{{used}}/{{max}}",
-    "allSubsUsed": "换人名额已用完",
     "selectPlayerOff": "选择要换下的球员",
     "takingOff": "换下：{{name}}",
     "selectReplacement": "从替补席选择替换球员",
@@ -2288,15 +2286,7 @@
     "swapWithSelectedStarter": "与已选首发互换",
     "benchPlayers": "替补球员",
     "selectBenchToCompare": "选择替补球员进行比较",
-    "confirmSubstitution": "确认换人",
-    "queueSubstitution": "加入队列",
-    "queuedSubstitutions": "排队中的换人",
-    "confirmAllSubstitutions": "全部确认（{{count}}）",
-    "confirmSubstitutions": "确认 {{count}} 次换人",
-    "removeQueuedSubstitution": "将 {{off}} → {{on}} 从队列中移除",
     "alreadyQueued": "已排队等待换人",
-    "substitutionsPartlyMade": "已完成 {{applied}}/{{total}} 次换人",
-    "substitutionRefused": "换人被拒绝：{{off}} 换 {{on}}。{{reason}}",
     "roleFor": "{{player}}的角色",
     "roleChangeRefused": "无法更改{{player}}的角色。{{reason}}",
     "noBenchAvailable": "没有可用的替补球员",
@@ -2888,33 +2878,6 @@
     "roleFit": "角色适配",
     "fitExact": "完全适配",
     "fitAdjusted": "调整适配",
-    "subRecommendationReasons": {
-      "low-fitness": "体能偏低",
-      "yellow-risk": "黄牌风险",
-      "fresh-legs": "生力军",
-      "upgrade": "实力提升",
-      "role-match": "角色匹配",
-      "attacking-boost": "增强进攻",
-      "defensive-cover": "防守补位"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "稳健管理",
-        "description": "暂时不需要强行提速。优先考虑平稳恢复体能，以及同位置的直接轮换。"
-      },
-      "protect-lead": {
-        "title": "守住领先",
-        "description": "当前首要目标是控制比赛并确保防守稳定。新鲜体能和更稳妥的球员类型现在最重要。"
-      },
-      "find-winner": {
-        "title": "争取制胜球",
-        "description": "这场比赛仍有机会拿下。寻找体能更充沛、侵略性更强的选择。"
-      },
-      "chase-goal": {
-        "title": "全力追球",
-        "description": "你需要更多威胁。优先考虑进攻能量、承担风险，以及能够改变节奏的球员。"
-      }
-    },
     "matchReport": "比赛报告",
     "playerRatings": "球员评分",
     "tacticsTab": "战术",

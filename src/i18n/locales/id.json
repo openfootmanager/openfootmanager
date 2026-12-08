@@ -2274,9 +2274,7 @@
     "yellowCards": "Kartu Kuning",
     "bench": "Cadangan",
     "substitutions": "Pergantian Pemain",
-    "substitutionsTitle": "Pergantian Pemain",
     "subsUsed": "{{used}}/{{max}} digunakan",
-    "allSubsUsed": "Semua pergantian pemain telah digunakan",
     "selectPlayerOff": "Pilih pemain yang akan diganti",
     "takingOff": "Ditarik keluar: {{name}}",
     "selectReplacement": "Pilih pemain pengganti dari bangku cadangan",
@@ -2292,15 +2290,7 @@
     "noRecommendedChanges": "Belum ada perubahan yang jelas terlihat.",
     "quickTacticalTweaks": "Penyesuaian taktik cepat",
     "selectBenchToCompare": "Pilih pemain cadangan untuk dibandingkan",
-    "confirmSubstitution": "Konfirmasi pergantian",
-    "queueSubstitution": "Tambahkan ke antrean",
-    "queuedSubstitutions": "Pergantian dalam antrean",
-    "confirmAllSubstitutions": "Konfirmasi semua ({{count}})",
-    "confirmSubstitutions": "Konfirmasi {{count}} pergantian",
-    "removeQueuedSubstitution": "Hapus {{off}} → {{on}} dari antrean",
     "alreadyQueued": "Sudah masuk antrean pergantian",
-    "substitutionsPartlyMade": "{{applied}} dari {{total}} pergantian dilakukan",
-    "substitutionRefused": "Pergantian ditolak: {{off}} diganti {{on}}. {{reason}}",
     "roleFor": "Peran {{player}}",
     "roleChangeRefused": "Peran {{player}} tidak dapat diubah. {{reason}}",
     "noBenchAvailable": "Tidak ada pemain cadangan tersedia",
@@ -2310,33 +2300,6 @@
     "roleFit": "Kecocokan Peran",
     "fitExact": "Pas",
     "fitAdjusted": "Disesuaikan",
-    "subRecommendationReasons": {
-      "low-fitness": "Kebugaran rendah",
-      "yellow-risk": "Risiko kartu",
-      "fresh-legs": "Kaki segar",
-      "upgrade": "Peningkatan kualitas",
-      "role-match": "Cocok dengan peran",
-      "attacking-boost": "Dorongan menyerang",
-      "defensive-cover": "Penutup pertahanan"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Manajemen Tenang",
-        "description": "Belum perlu memaksakan permainan. Utamakan penghematan tenaga dan pergantian yang setara."
-      },
-      "protect-lead": {
-        "title": "Amankan Keunggulan",
-        "description": "Prioritasnya kontrol dan keamanan pertahanan. Kaki segar dan profil yang lebih aman paling dibutuhkan saat ini."
-      },
-      "find-winner": {
-        "title": "Buru Kemenangan",
-        "description": "Pertandingan masih bisa dimenangkan. Cari kaki yang lebih tajam dan opsi yang lebih agresif."
-      },
-      "chase-goal": {
-        "title": "Kejar Gol",
-        "description": "Kamu butuh ancaman ekstra. Utamakan energi menyerang, keberanian mengambil risiko, dan pemain yang bisa mengubah tempo."
-      }
-    },
     "halfTime": "Turun Minum",
     "ht": "HT",
     "extraTimeHalfTime": "Turun Minum Perpanjangan Waktu",

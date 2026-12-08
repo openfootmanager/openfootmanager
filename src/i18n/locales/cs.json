@@ -2274,9 +2274,7 @@
     "yellowCards": "Žluté karty",
     "bench": "Lavička",
     "substitutions": "Střídání",
-    "substitutionsTitle": "Střídání",
     "subsUsed": "Využito střídání: {{used}}/{{max}}",
-    "allSubsUsed": "Všechna střídání byla využita",
     "selectPlayerOff": "Vyberte hráče, kterého chcete vystřídat",
     "takingOff": "Střídá dolů: {{name}}",
     "selectReplacement": "Vyberte náhradníka z lavičky",
@@ -2292,15 +2290,7 @@
     "noRecommendedChanges": "Zatím se nenabízí žádná jednoznačná změna.",
     "quickTacticalTweaks": "Rychlé taktické úpravy",
     "selectBenchToCompare": "Vyberte hráče z lavičky pro porovnání",
-    "confirmSubstitution": "Potvrdit střídání",
-    "queueSubstitution": "Přidat do fronty",
-    "queuedSubstitutions": "Střídání ve frontě",
-    "confirmAllSubstitutions": "Potvrdit vše ({{count}})",
-    "confirmSubstitutions": "Potvrdit střídání: {{count}}",
-    "removeQueuedSubstitution": "Odebrat {{off}} → {{on}} z fronty",
     "alreadyQueued": "Už čeká ve frontě na střídání",
-    "substitutionsPartlyMade": "Provedeno střídání: {{applied}} z {{total}}",
-    "substitutionRefused": "Střídání zamítnuto: {{off}} za {{on}}. {{reason}}",
     "roleFor": "Role hráče {{player}}",
     "roleChangeRefused": "Roli hráče {{player}} se nepodařilo změnit. {{reason}}",
     "noBenchAvailable": "Na lavičce nejsou k dispozici žádní hráči",
@@ -2310,33 +2300,6 @@
     "roleFit": "Vhodnost role",
     "fitExact": "Přesná",
     "fitAdjusted": "Přizpůsobená",
-    "subRecommendationReasons": {
-      "low-fitness": "Nízká kondice",
-      "yellow-risk": "Riziko karty",
-      "fresh-legs": "Čerstvé síly",
-      "upgrade": "Zvýšení kvality",
-      "role-match": "Typologická shoda",
-      "attacking-boost": "Posílení útoku",
-      "defensive-cover": "Zabezpečení obrany"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Rozvážné vedení týmu",
-        "description": "Zatím není důvod hru lámat přes koleno. Upřednostněte pošetření sil a střídání kus za kus."
-      },
-      "protect-lead": {
-        "title": "Udržení náskoku",
-        "description": "Prioritou je kontrola zápasu a defenzivní jistota. Čerstvé síly a defenzivnější typy hráčů jsou teď nejdůležitější."
-      },
-      "find-winner": {
-        "title": "Snaha o vítězný gól",
-        "description": "Zápas je stále otevřený a dá se vyhrát. Hledejte čerstvější nohy a ofenzivnější varianty."
-      },
-      "chase-goal": {
-        "title": "Vše pro vstřelení gólu",
-        "description": "Potřebujete zvýšit nebezpečí v útoku. Vsaďte na ofenzivní energii, riziko a hráče, kteří dokážou změnit tempo hry."
-      }
-    },
     "halfTime": "Poločas",
     "ht": "Plč.",
     "extraTimeHalfTime": "Poločas prodloužení",

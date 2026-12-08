@@ -2274,9 +2274,7 @@
     "yellowCards": "Жёлтые карточки",
     "bench": "Скамейка",
     "substitutions": "Замены",
-    "substitutionsTitle": "Замены",
     "subsUsed": "Использовано {{used}}/{{max}}",
-    "allSubsUsed": "Все замены использованы",
     "selectPlayerOff": "Выберите игрока на замену",
     "takingOff": "Снимаем: {{name}}",
     "selectReplacement": "Выберите замену со скамейки",
@@ -2288,15 +2286,7 @@
     "swapWithSelectedStarter": "Обмен на выбранный стартер",
     "benchPlayers": "Игроки на скамейке",
     "selectBenchToCompare": "Выберите запасного для сравнения",
-    "confirmSubstitution": "Подтвердить замену",
-    "queueSubstitution": "Добавить в очередь",
-    "queuedSubstitutions": "Замены в очереди",
-    "confirmAllSubstitutions": "Подтвердить все ({{count}})",
-    "confirmSubstitutions": "Подтвердить замен: {{count}}",
-    "removeQueuedSubstitution": "Убрать {{off}} → {{on}} из очереди",
     "alreadyQueued": "Уже в очереди на замену",
-    "substitutionsPartlyMade": "Выполнено замен: {{applied}} из {{total}}",
-    "substitutionRefused": "Замена отклонена: {{off}} на {{on}}. {{reason}}",
     "roleFor": "Роль игрока {{player}}",
     "roleChangeRefused": "Не удалось сменить роль игрока {{player}}. {{reason}}",
     "noBenchAvailable": "На скамейке нет игроков",
@@ -2888,33 +2878,6 @@
     "roleFit": "Соответствие роли",
     "fitExact": "Точное",
     "fitAdjusted": "С поправкой",
-    "subRecommendationReasons": {
-      "low-fitness": "Низкая готовность",
-      "yellow-risk": "Риск карточки",
-      "fresh-legs": "Свежие ноги",
-      "upgrade": "Усиление качества",
-      "role-match": "Подходящая роль",
-      "attacking-boost": "Атакующее усиление",
-      "defensive-cover": "Оборонительное прикрытие"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Спокойное Управление",
-        "description": "Пока не нужно форсировать игру. Отдавайте приоритет чистому набору энергии и заменам по позиции."
-      },
-      "protect-lead": {
-        "title": "Удержать Преимущество",
-        "description": "Главный приоритет сейчас — контроль и надежность в обороне. Свежие ноги и более безопасные профили особенно важны."
-      },
-      "find-winner": {
-        "title": "Дожать На Победу",
-        "description": "Матч еще можно выиграть. Ищите более свежие ноги и более агрессивные варианты."
-      },
-      "chase-goal": {
-        "title": "Нужен Гол",
-        "description": "Вам нужна дополнительная острота. Отдавайте приоритет атакующей энергии, риску и игрокам, которые могут изменить темп."
-      }
-    },
     "matchReport": "Отчёт о матче",
     "playerRatings": "Рейтинги игроков",
     "tacticsTab": "Тактика",

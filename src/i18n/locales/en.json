@@ -2274,9 +2274,7 @@
     "yellowCards": "Yellow Cards",
     "bench": "Bench",
     "substitutions": "Substitutions",
-    "substitutionsTitle": "Substitutions",
     "subsUsed": "{{used}}/{{max}} used",
-    "allSubsUsed": "All substitutions used",
     "selectPlayerOff": "Select a player to substitute off",
     "takingOff": "Taking off: {{name}}",
     "selectReplacement": "Select replacement from bench",
@@ -2292,15 +2290,7 @@
     "noRecommendedChanges": "No clear change stands out yet.",
     "quickTacticalTweaks": "Quick tactical tweaks",
     "selectBenchToCompare": "Select a bench player to compare",
-    "confirmSubstitution": "Confirm substitution",
-    "queueSubstitution": "Add to queue",
-    "queuedSubstitutions": "Queued substitutions",
-    "confirmAllSubstitutions": "Confirm all ({{count}})",
-    "confirmSubstitutions": "Confirm {{count}} substitutions",
-    "removeQueuedSubstitution": "Remove {{off}} → {{on}} from the queue",
     "alreadyQueued": "Already queued for a substitution",
-    "substitutionsPartlyMade": "{{applied}} of {{total}} substitutions made",
-    "substitutionRefused": "Substitution refused: {{off}} for {{on}}. {{reason}}",
     "roleFor": "Role for {{player}}",
     "roleChangeRefused": "Could not change {{player}}'s role. {{reason}}",
     "noBenchAvailable": "No bench players available",
@@ -2310,33 +2300,6 @@
     "roleFit": "Role fit",
     "fitExact": "Exact",
     "fitAdjusted": "Adjusted",
-    "subRecommendationReasons": {
-      "low-fitness": "Low fitness",
-      "yellow-risk": "Card risk",
-      "fresh-legs": "Fresh legs",
-      "upgrade": "Quality boost",
-      "role-match": "Role match",
-      "attacking-boost": "Attacking push",
-      "defensive-cover": "Defensive cover"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Steady Management",
-        "description": "No need to force the game yet. Favor clean energy gains and like-for-like changes."
-      },
-      "protect-lead": {
-        "title": "Protect The Lead",
-        "description": "The priority is control and defensive security. Fresh legs and safer profiles matter most now."
-      },
-      "find-winner": {
-        "title": "Push For A Winner",
-        "description": "The match is still there to be taken. Look for sharper legs and more aggressive options."
-      },
-      "chase-goal": {
-        "title": "Chase The Goal",
-        "description": "You need extra threat. Favor attacking energy, risk, and players who can change the tempo."
-      }
-    },
     "halfTime": "Half Time",
     "ht": "HT",
     "extraTimeHalfTime": "Extra Time Half Time",

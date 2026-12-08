@@ -2274,9 +2274,7 @@
     "yellowCards": "Gelbe Karten",
     "bench": "Bank",
     "substitutions": "Wechsel",
-    "substitutionsTitle": "Wechsel",
     "subsUsed": "{{used}}/{{max}} genutzt",
-    "allSubsUsed": "Alle Wechsel verbraucht",
     "selectPlayerOff": "Wähle einen Spieler zum Auswechseln",
     "takingOff": "Auswechslung: {{name}}",
     "selectReplacement": "Ersatzspieler von der Bank wählen",
@@ -2288,15 +2286,7 @@
     "swapWithSelectedStarter": "Mit ausgewähltem Stammspieler tauschen",
     "benchPlayers": "Bankspieler",
     "selectBenchToCompare": "Wähle einen Bankspieler zum Vergleichen",
-    "confirmSubstitution": "Wechsel bestätigen",
-    "queueSubstitution": "Zur Warteschlange hinzufügen",
-    "queuedSubstitutions": "Vorgemerkte Wechsel",
-    "confirmAllSubstitutions": "Alle bestätigen ({{count}})",
-    "confirmSubstitutions": "{{count}} Wechsel bestätigen",
-    "removeQueuedSubstitution": "{{off}} → {{on}} aus der Warteschlange entfernen",
     "alreadyQueued": "Bereits für einen Wechsel vorgemerkt",
-    "substitutionsPartlyMade": "{{applied}} von {{total}} Wechseln durchgeführt",
-    "substitutionRefused": "Wechsel abgelehnt: {{off}} für {{on}}. {{reason}}",
     "roleFor": "Rolle von {{player}}",
     "roleChangeRefused": "Die Rolle von {{player}} konnte nicht geändert werden. {{reason}}",
     "noBenchAvailable": "Keine Bankspieler verfügbar",
@@ -2888,33 +2878,6 @@
     "roleFit": "Rollenpassung",
     "fitExact": "Exakt",
     "fitAdjusted": "Angepasst",
-    "subRecommendationReasons": {
-      "low-fitness": "Geringe Fitness",
-      "yellow-risk": "Kartenrisiko",
-      "fresh-legs": "Frische Beine",
-      "upgrade": "Qualitätsplus",
-      "role-match": "Rollenpassung",
-      "attacking-boost": "Offensiver Schub",
-      "defensive-cover": "Defensive Absicherung"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Ruhiges Management",
-        "description": "Es gibt noch keinen Grund, das Spiel zu erzwingen. Bevorzuge saubere Energiegewinne und positionsgetreue Wechsel."
-      },
-      "protect-lead": {
-        "title": "Führung Absichern",
-        "description": "Priorität haben Kontrolle und defensive Stabilität. Frische Beine und verlässlichere Profile zählen jetzt am meisten."
-      },
-      "find-winner": {
-        "title": "Auf Den Sieg Drängen",
-        "description": "Das Spiel kann noch gewonnen werden. Suche nach frischeren Beinen und aggressiveren Optionen."
-      },
-      "chase-goal": {
-        "title": "Tor Erzwingen",
-        "description": "Du brauchst mehr Durchschlagskraft. Bevorzuge offensive Energie, Risiko und Spieler, die das Tempo verändern können."
-      }
-    },
     "matchReport": "Spielbericht",
     "playerRatings": "Spielerbewertungen",
     "tacticsTab": "Taktik",
