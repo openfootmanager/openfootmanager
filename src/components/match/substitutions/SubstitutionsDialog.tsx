@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getRoleOptions } from "../../../lib/playerRoles";
-import type { ConditionStatus } from "../../../store/types";
+import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import { resolveBackendText } from "../../../utils/backendI18n";
 import { translatePositionAbbreviation } from "../../squad/SquadTab.helpers";
 import { Dialog, DialogCloseButton, SegmentedControl, Select, TabPanel, Tabs } from "../../ui";
@@ -281,7 +281,9 @@ export function SubstitutionsDialog({
                   incoming={incoming}
                   plan={plan}
                   comingOff={selectedIsComingOff}
-                  onRole={(role) => setPlan(stageRole(plan, selected.id, role, selected.role))}
+                  onRole={(role) =>
+                    setPlan(stageRole(plan, selected.id, role, selected.role as PlayerRole))
+                  }
                 />
               ) : null}
             </div>
@@ -295,7 +297,9 @@ export function SubstitutionsDialog({
             plan={plan}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
-            onRole={(player, role) => setPlan(stageRole(plan, player.id, role, player.role))}
+            onRole={(player, role) =>
+              setPlan(stageRole(plan, player.id, role, player.role as PlayerRole))
+            }
           />
         </TabPanel>
         <ChangesTray
@@ -334,7 +338,7 @@ function SelectedPanel({
   incoming: EnginePlayerData | undefined;
   plan: StagedPlan;
   comingOff: boolean;
-  onRole: (role: string) => void;
+  onRole: (role: PlayerRole) => void;
 }) {
   const { t } = useTranslation();
   const roleId = useId();
@@ -364,21 +368,13 @@ function SelectedPanel({
         <span className="text-caption text-fg-muted">
           {t("match.roleFor", { player: selected.name })}
         </span>
-        <Select
+        <RoleSelect
           id={roleId}
-          selectSize="xs"
-          value={role}
+          player={selected}
+          role={role}
           disabled={comingOff}
-          title={comingOff ? t("substitutions.roleComingOff") : undefined}
-          onChange={(event) => onRole(event.target.value)}
-          aria-label={t("match.roleFor", { player: selected.name })}
-        >
-          {getRoleOptions(selected.position, role).map((option) => (
-            <option key={option} value={option}>
-              {t(`tactics.playerRoles.${option}`)}
-            </option>
-          ))}
-        </Select>
+          onRole={onRole}
+        />
       </label>
     </section>
   );
@@ -400,7 +396,7 @@ function ShapePanel({
   plan: StagedPlan;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
-  onRole: (player: EnginePlayerData, role: string) => void;
+  onRole: (player: EnginePlayerData, role: PlayerRole) => void;
 }) {
   const { t } = useTranslation();
   const labelId = useId();
@@ -447,24 +443,54 @@ function ShapePanel({
                 </span>
                 {player.name}
               </span>
-              <Select
-                selectSize="xs"
-                value={role}
+              <RoleSelect
+                player={player}
+                role={role}
                 disabled={comingOff}
-                title={comingOff ? t("substitutions.roleComingOff") : undefined}
-                onChange={(event) => onRole(player, event.target.value)}
-                aria-label={t("match.roleFor", { player: player.name })}
-              >
-                {getRoleOptions(player.position, role).map((option) => (
-                  <option key={option} value={option}>
-                    {t(`tactics.playerRoles.${option}`)}
-                  </option>
-                ))}
-              </Select>
+                onRole={(next) => onRole(player, next)}
+              />
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+/** A player's role as a select: the roles his position takes, the one he has among them. */
+function RoleSelect({
+  id,
+  player,
+  role,
+  disabled,
+  onRole,
+}: {
+  id?: string;
+  player: EnginePlayerData;
+  role: string;
+  disabled: boolean;
+  onRole: (role: PlayerRole) => void;
+}) {
+  const { t } = useTranslation();
+  const options = getRoleOptions(player.position, role);
+  return (
+    <Select
+      id={id}
+      selectSize="xs"
+      value={role}
+      disabled={disabled}
+      title={disabled ? t("substitutions.roleComingOff") : undefined}
+      onChange={(event) => {
+        const chosen = options.find((option) => option === event.target.value);
+        if (chosen) onRole(chosen);
+      }}
+      aria-label={t("match.roleFor", { player: player.name })}
+    >
+      {options.map((option) => (
+        <option key={option} value={option}>
+          {t(`tactics.playerRoles.${option}`)}
+        </option>
+      ))}
+    </Select>
   );
 }
