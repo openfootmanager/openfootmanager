@@ -3810,32 +3810,55 @@ mod live_session_tests {
         );
     }
 
-    /// Given the user's club in a live match, its players holding morale 70 in the club's books,
-    /// When the live player status is asked,
-    /// Then it covers the user's players and only them, each with the club's morale.
-    #[test]
-    fn the_live_status_covers_the_users_players_with_the_clubs_morale() {
+    /// A live match from the matchday game, the user's club (`team1`) at morale 70 and the rival
+    /// (`team2`) at morale 20, so the two clubs' figures cannot be mistaken for one another.
+    fn state_with_live_match(mode: &str) -> StateManager {
         let state = StateManager::new();
-        state.set_game(make_game_with_round());
-        super::start_live_match_internal(
+        let mut game = make_game_with_matchday();
+        for player in &mut game.players {
+            player.morale = if player.team_id.as_deref() == Some("team1") {
+                70
+            } else {
+                20
+            };
+        }
+        state.set_game(game);
+        live_match::start_live_match_with_identity(
             &state,
             ofm_core::state::Career::Active,
             0,
-            "live",
+            mode,
             false,
             None,
             None,
         )
         .expect("start live match");
+        state
+    }
+
+    /// Given the user's club in a live match, its players holding morale 70 in the club's books
+    ///       and the rival's holding 20,
+    /// When the live player status is asked,
+    /// Then it covers the user's players and only them, each with the club's morale.
+    #[test]
+    fn the_live_status_covers_the_users_players_with_the_clubs_morale() {
+        let state = state_with_live_match("live");
+        let mut users_players: Vec<String> = state
+            .get_game(|game| {
+                game.players
+                    .iter()
+                    .filter(|player| player.team_id.as_deref() == Some("team1"))
+                    .map(|player| player.id.clone())
+                    .collect()
+            })
+            .expect("a game");
+        users_players.sort();
 
         let status = crate::application::live_match::live_player_status(&state).expect("status");
 
-        assert!(status.players.len() >= 11, "the eleven at least");
-        assert!(
-            status.players.keys().all(|id| id.starts_with("t1_")),
-            "only the user's club: {:?}",
-            status.players.keys().collect::<Vec<_>>()
-        );
+        let mut covered: Vec<String> = status.players.keys().cloned().collect();
+        covered.sort();
+        assert_eq!(covered, users_players, "the user's players and nobody else");
         assert!(status.players.values().all(|player| player.morale == 70));
     }
 
@@ -3844,18 +3867,7 @@ mod live_session_tests {
     /// Then it is empty: there is no club of his in it.
     #[test]
     fn a_spectator_has_no_live_status() {
-        let state = StateManager::new();
-        state.set_game(make_game_with_round());
-        super::start_live_match_internal(
-            &state,
-            ofm_core::state::Career::Active,
-            0,
-            "spectator",
-            false,
-            None,
-            None,
-        )
-        .expect("start live match");
+        let state = state_with_live_match("spectator");
 
         let status = crate::application::live_match::live_player_status(&state).expect("status");
 
@@ -3868,7 +3880,7 @@ mod live_session_tests {
     #[test]
     fn the_live_status_without_a_match_is_refused() {
         let state = StateManager::new();
-        state.set_game(make_game_with_round());
+        state.set_game(make_game_with_matchday());
 
         assert_eq!(
             crate::application::live_match::live_player_status(&state),
