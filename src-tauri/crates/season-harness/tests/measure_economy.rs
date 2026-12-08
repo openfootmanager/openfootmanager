@@ -14,6 +14,8 @@ use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::economy::{ClubGroup, ClubSeason, EconomyLog, INCOME_KINDS};
 use season_harness::worlds::WorldSpec;
 
+/// Nearest rank: on a group of an even size the 50th percentile is its upper middle value, half a
+/// place above the textbook median. Every run that is compared with another uses this definition.
 fn percentile(values: &mut [f64], share: f64) -> f64 {
     if values.is_empty() {
         return f64::NAN;

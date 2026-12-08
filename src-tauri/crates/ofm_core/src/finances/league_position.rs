@@ -36,7 +36,11 @@ pub(super) fn league_position(game: &Game, club_id: &str) -> Option<u32> {
 /// The tier of the division a club plays in (1 is the top flight): `None` when it plays in none,
 /// or in a hand-made one that has no tier.
 pub(super) fn division_tier(game: &Game, club_id: &str) -> Option<u32> {
-    own_table(game, club_id).and_then(crate::end_of_season::division_tier)
+    // A legacy save's one table is every club's `own_table`, so membership is checked here as
+    // `league_position` checks it through the ranking: a club the table does not list has no tier.
+    own_table(game, club_id)
+        .filter(|league| Game::club_takes_part_in(league, club_id))
+        .and_then(crate::end_of_season::division_tier)
 }
 
 /// Every club's place in its own league table, each table ranked once. A club in no league table

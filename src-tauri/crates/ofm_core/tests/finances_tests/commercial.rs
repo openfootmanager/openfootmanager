@@ -82,6 +82,28 @@ fn a_clubs_division_tier_sets_its_broadcast_money() {
     assert!(first[0] > third[0]);
 }
 
+/// Given a save with only the legacy league table, a first division that lists one club
+/// When a Monday's finances are processed
+/// Then that club is paid its division's tier, and a club the table does not list is not: it takes
+///      no tier from a table it is not in
+#[test]
+fn a_club_outside_the_legacy_league_table_does_not_take_its_tier() {
+    let mut game = two_clubs_of_reputation(600);
+    game.competitions.clear();
+    game.league = Some(division_of_tier("legacy", 1, &["team1"]));
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        amounts_of(&game, "team1", CashKind::CommercialIncome),
+        vec![weekly_commercial(600, Some(1)).total()]
+    );
+    assert_eq!(
+        amounts_of(&game, "team2", CashKind::CommercialIncome),
+        vec![weekly_commercial(600, None).total()]
+    );
+}
+
 /// Given a club with no reputation at all
 /// When a Monday's finances are processed
 /// Then it is still paid the floor of the rule, not nothing
