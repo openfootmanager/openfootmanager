@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::{LiveMatchState, MatchPhase, MatchSnapshot, PenaltyShootoutSnapshot};
+use crate::types::Side;
 
 // ---------------------------------------------------------------------------
 // Snapshot generation — read-only view of match state for the UI
@@ -38,18 +39,15 @@ impl LiveMatchState {
         };
 
         // Separate yellows by side. A player substituted off sits on his own bench, so a side is
-        // its eleven and its bench together: reading the eleven alone gave his card to the other
-        // side the moment he left the pitch.
-        let belongs_to =
-            |players: &[crate::types::PlayerData],
-             bench: &[crate::types::PlayerData],
-             pid: &str| { players.iter().chain(bench).any(|p| p.id == pid) };
+        // its whole squad: reading the eleven alone gave his card to the other side the moment he
+        // left the pitch.
+        let belongs_to = |side: Side, pid: &str| self.squad(side).any(|p| p.id == pid);
         let mut home_yellows = HashMap::new();
         let mut away_yellows = HashMap::new();
         for (pid, count) in &self.yellows {
-            if belongs_to(&self.home.players, &self.home_bench, pid) {
+            if belongs_to(Side::Home, pid) {
                 home_yellows.insert(pid.clone(), *count);
-            } else if belongs_to(&self.away.players, &self.away_bench, pid) {
+            } else if belongs_to(Side::Away, pid) {
                 away_yellows.insert(pid.clone(), *count);
             }
         }
