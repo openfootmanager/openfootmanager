@@ -3323,6 +3323,9 @@
         "noOffer": "Dieses Update wird nicht mehr angeboten. Starte das Spiel neu, um erneut zu suchen.",
         "installFailed": "Das Update konnte nicht heruntergeladen oder installiert werden. Versuche es später erneut.",
         "restartHeld": "Das Update ist installiert, aber eine Karriere wurde geöffnet, bevor das Spiel neu starten konnte. Die neue Version startet, wenn du das Spiel das nächste Mal öffnest."
+      },
+      "channelSwitch": {
+        "byPage": "Diese Kopie des Spiels kann die andere Version nicht selbst installieren. Nutze stattdessen ihre Download-Seite."
       }
     },
     "sender": {

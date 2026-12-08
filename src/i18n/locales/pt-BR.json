@@ -3323,6 +3323,9 @@
         "noOffer": "Essa atualização não está mais disponível. Reinicie o jogo para procurar de novo.",
         "installFailed": "Não foi possível baixar ou instalar a atualização. Tente mais tarde.",
         "restartHeld": "A atualização está instalada, mas uma carreira foi aberta antes que o jogo pudesse reiniciar. A nova versão vai iniciar na próxima vez que você abrir o jogo."
+      },
+      "channelSwitch": {
+        "byPage": "Esta cópia do jogo não consegue instalar a outra versão sozinha. Use a página de downloads dela."
       }
     },
     "sender": {

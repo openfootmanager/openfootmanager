@@ -3,12 +3,16 @@
 //! installs beside this one and never replaces it (slice A).
 //!
 //! Pure policy, so it is tested without the plugin: how this build gets the other one
-//! ([`switch_route`]), and which announced version it may switch to ([`may_switch_to`]).
+//! ([`switch_route`]), which announced version it may switch to ([`may_switch_to`]), and the
+//! order a switch runs in ([`switch_channel`]).
+
+use std::future::Future;
 
 use serde::Serialize;
 use tauri::utils::config::BundleType;
 use ts_rs::TS;
 
+use crate::application::online::{ensure_online, OnlinePermit};
 use crate::application::updates;
 use crate::release_channel::ReleaseChannel;
 
@@ -24,6 +28,52 @@ pub enum SwitchRoute {
     /// The other channel's download page: Linux (maintainer ruling E1a), and any build that cannot
     /// place the other one itself.
     DownloadPage,
+}
+
+/// This build cannot place the other one itself: the download page is the switch.
+pub(crate) const SWITCH_BY_PAGE_ERROR: &str = "be.error.channelSwitch.byPage";
+
+/// What a switch did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchOutcome {
+    /// Windows: the other build's installer is open. The player follows it; this game runs on.
+    InstallerStarted,
+    /// macOS: the other build's app is now in the folder this app runs from.
+    InstalledBeside,
+    /// macOS: the other build is already in that folder, and nothing was replaced.
+    AlreadyInstalled,
+    /// The other channel's feed has nothing this build may switch to: no feed yet, nothing for
+    /// this platform, or, from a nightly, no stable release newer than it.
+    Unavailable,
+}
+
+/// The permit to switch by installing: online features on, and a route that installs. The update
+/// check's own setting plays no part: a switch is the player's own action, not a check.
+pub(crate) fn switch_permit(
+    _online_features: bool,
+    _route: SwitchRoute,
+) -> Result<OnlinePermit, String> {
+    ensure_online(true)
+}
+
+/// Run a switch: look on the other channel's feed, download what it offers, and place it beside
+/// this build. `still_allowed` is asked before the look and again before the download, so turning
+/// online features off meanwhile stops it. Nothing on the feed is [`SwitchOutcome::Unavailable`],
+/// with nothing downloaded.
+pub(crate) async fn switch_channel<Found, Package, Look, Looked, Download, Downloaded>(
+    _still_allowed: impl Fn() -> Result<OnlinePermit, String>,
+    _look: Look,
+    _download: Download,
+    _place: impl FnOnce(Package) -> Result<SwitchOutcome, String>,
+) -> Result<SwitchOutcome, String>
+where
+    Look: FnOnce(OnlinePermit) -> Looked,
+    Looked: Future<Output = Result<Option<Found>, String>>,
+    Download: FnOnce(Found, OnlinePermit) -> Downloaded,
+    Downloaded: Future<Output = Result<Package, String>>,
+{
+    Err(String::from("not switched yet"))
 }
 
 /// The channel a switch goes to.
@@ -104,7 +154,149 @@ pub(crate) fn may_switch_to(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
+    use crate::application::online::ONLINE_OFF_ERROR;
+
+    /// What a switch did, step by step, with a fake feed, download and placement.
+    struct Switch {
+        result: Result<SwitchOutcome, String>,
+        looked: bool,
+        downloaded: bool,
+        placed: Option<Vec<u8>>,
+    }
+
+    /// A switch whose permit is refused from the `refuse_from`th ask on, whose feed answers
+    /// `feed`, and whose download answers `package`.
+    fn run_switch(
+        refuse_from: Option<u32>,
+        feed: Result<Option<&'static str>, String>,
+        package: Result<Vec<u8>, String>,
+    ) -> Switch {
+        let asks = Cell::new(0);
+        let looked = Cell::new(false);
+        let downloaded = Cell::new(false);
+        let placed = std::cell::RefCell::new(None);
+        let result = tauri::async_runtime::block_on(switch_channel(
+            || {
+                asks.set(asks.get() + 1);
+                if refuse_from.is_some_and(|from| asks.get() >= from) {
+                    Err(ONLINE_OFF_ERROR.to_string())
+                } else {
+                    ensure_online(true)
+                }
+            },
+            |_permit| {
+                looked.set(true);
+                std::future::ready(feed)
+            },
+            |found: &'static str, _permit| {
+                assert_eq!(found, "0.3.0-nightly.7");
+                downloaded.set(true);
+                std::future::ready(package)
+            },
+            |bytes: Vec<u8>| {
+                *placed.borrow_mut() = Some(bytes);
+                Ok(SwitchOutcome::InstallerStarted)
+            },
+        ));
+        Switch {
+            result,
+            looked: looked.get(),
+            downloaded: downloaded.get(),
+            placed: placed.into_inner(),
+        }
+    }
+
+    /// Given a build that switches by the download page (a Linux install)
+    /// When it asks to switch by installing
+    /// Then it is refused: the page is its whole switch.
+    #[test]
+    fn a_build_that_switches_by_the_page_may_not_install() {
+        assert_eq!(
+            switch_permit(true, SwitchRoute::DownloadPage).unwrap_err(),
+            SWITCH_BY_PAGE_ERROR
+        );
+        assert!(switch_permit(true, SwitchRoute::Installer).is_ok());
+        assert!(switch_permit(true, SwitchRoute::AppBeside).is_ok());
+    }
+
+    /// Given online features off
+    /// When the player switches by installing
+    /// Then it is refused, with the online-features error, whatever the route.
+    #[test]
+    fn a_switch_needs_online_features() {
+        for route in [SwitchRoute::Installer, SwitchRoute::AppBeside] {
+            assert_eq!(switch_permit(false, route).unwrap_err(), ONLINE_OFF_ERROR);
+        }
+    }
+
+    /// Given the other channel's feed has a build this one may switch to
+    /// When the player switches
+    /// Then it is downloaded and placed, and the placement's outcome is the switch's.
+    #[test]
+    fn a_found_build_is_downloaded_and_placed() {
+        let switch = run_switch(None, Ok(Some("0.3.0-nightly.7")), Ok(vec![1, 2, 3]));
+
+        assert_eq!(switch.result, Ok(SwitchOutcome::InstallerStarted));
+        assert_eq!(switch.placed, Some(vec![1, 2, 3]));
+    }
+
+    /// Given the other channel's feed has nothing for this build (no feed yet, say)
+    /// When the player switches
+    /// Then the switch is unavailable, and nothing is downloaded or placed.
+    #[test]
+    fn nothing_on_the_other_feed_is_unavailable() {
+        let switch = run_switch(None, Ok(None), Ok(vec![1]));
+
+        assert_eq!(switch.result, Ok(SwitchOutcome::Unavailable));
+        assert!(switch.looked);
+        assert!(!switch.downloaded);
+        assert_eq!(switch.placed, None);
+    }
+
+    /// Given a download that fails (or whose signature does not verify)
+    /// When the player switches
+    /// Then its error is the switch's, and nothing is placed.
+    #[test]
+    fn a_failed_download_places_nothing() {
+        let switch = run_switch(
+            None,
+            Ok(Some("0.3.0-nightly.7")),
+            Err(String::from("be.error.update.installFailed")),
+        );
+
+        assert_eq!(
+            switch.result,
+            Err(String::from("be.error.update.installFailed"))
+        );
+        assert_eq!(switch.placed, None);
+    }
+
+    /// Given online features turned off while the feed was being read
+    /// When the switch would download
+    /// Then it does not: refused, nothing downloaded or placed.
+    #[test]
+    fn online_features_turned_off_during_the_look_stop_the_download() {
+        let switch = run_switch(Some(2), Ok(Some("0.3.0-nightly.7")), Ok(vec![1]));
+
+        assert_eq!(switch.result, Err(ONLINE_OFF_ERROR.to_string()));
+        assert!(switch.looked);
+        assert!(!switch.downloaded);
+        assert_eq!(switch.placed, None);
+    }
+
+    /// Given online features off from the start
+    /// When the player switches
+    /// Then the feed is not read.
+    #[test]
+    fn a_refused_switch_reads_nothing() {
+        let switch = run_switch(Some(1), Ok(Some("0.3.0-nightly.7")), Ok(vec![1]));
+
+        assert_eq!(switch.result, Err(ONLINE_OFF_ERROR.to_string()));
+        assert!(!switch.looked);
+    }
 
     fn version(text: &str) -> semver::Version {
         semver::Version::parse(text).expect("a test version parses")

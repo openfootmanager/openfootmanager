@@ -3323,6 +3323,9 @@
         "noOffer": "Bu güncelleme artık sunulmuyor. Yeniden denetlemek için oyunu yeniden başlat.",
         "installFailed": "Güncelleme indirilemedi ya da yüklenemedi. Daha sonra yeniden dene.",
         "restartHeld": "Güncelleme yüklendi, ancak oyun yeniden başlamadan önce bir kariyer açıldı. Yeni sürüm, oyunu bir sonraki açışında başlayacak."
+      },
+      "channelSwitch": {
+        "byPage": "Oyunun bu kopyası diğer sürümü kendisi kuramaz. Bunun yerine onun indirme sayfasını kullan."
       }
     },
     "sender": {

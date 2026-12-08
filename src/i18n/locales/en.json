@@ -3323,6 +3323,9 @@
         "noOffer": "That update is no longer on offer. Restart the game to check again.",
         "installFailed": "The update couldn't be downloaded or installed. Try again later.",
         "restartHeld": "The update is installed, but a career opened before the game could restart. The new version starts the next time you open the game."
+      },
+      "channelSwitch": {
+        "byPage": "This copy of the game can't install the other version itself. Use its download page instead."
       }
     },
     "sender": {

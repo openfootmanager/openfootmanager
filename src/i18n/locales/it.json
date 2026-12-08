@@ -3323,6 +3323,9 @@
         "noOffer": "Quell'aggiornamento non è più disponibile. Riavvia il gioco per cercare di nuovo.",
         "installFailed": "Impossibile scaricare o installare l'aggiornamento. Riprova più tardi.",
         "restartHeld": "L'aggiornamento è installato, ma si è aperta una carriera prima che il gioco potesse riavviarsi. La nuova versione partirà la prossima volta che apri il gioco."
+      },
+      "channelSwitch": {
+        "byPage": "Questa copia del gioco non può installare da sola l'altra versione. Usa invece la sua pagina dei download."
       }
     },
     "sender": {

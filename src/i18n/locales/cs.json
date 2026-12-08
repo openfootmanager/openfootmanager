@@ -3323,6 +3323,9 @@
         "noOffer": "Tato aktualizace už není nabízena. Restartujte hru a zkuste to znovu.",
         "installFailed": "Aktualizaci se nepodařilo stáhnout ani nainstalovat. Zkuste to později.",
         "restartHeld": "Aktualizace je nainstalovaná, ale než se hra stihla restartovat, otevřela se kariéra. Nová verze se spustí při příštím otevření hry."
+      },
+      "channelSwitch": {
+        "byPage": "Tato kopie hry nedokáže druhou verzi nainstalovat sama. Použijte místo toho její stránku ke stažení."
       }
     },
     "sender": {

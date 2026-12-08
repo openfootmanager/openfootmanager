@@ -3323,6 +3323,9 @@
         "noOffer": "Essa atualização já não está disponível. Reinicia o jogo para procurar de novo.",
         "installFailed": "Não foi possível transferir ou instalar a atualização. Tenta mais tarde.",
         "restartHeld": "A atualização está instalada, mas abriu-se uma carreira antes de o jogo reiniciar. A nova versão arranca da próxima vez que abrires o jogo."
+      },
+      "channelSwitch": {
+        "byPage": "Esta cópia do jogo não consegue instalar a outra versão sozinha. Usa a página de downloads dela."
       }
     },
     "sender": {

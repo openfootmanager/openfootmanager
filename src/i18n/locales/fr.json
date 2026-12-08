@@ -3323,6 +3323,9 @@
         "noOffer": "Cette mise à jour n'est plus proposée. Redémarrez le jeu pour vérifier à nouveau.",
         "installFailed": "La mise à jour n'a pas pu être téléchargée ou installée. Réessayez plus tard.",
         "restartHeld": "La mise à jour est installée, mais une carrière s'est ouverte avant que le jeu ne redémarre. La nouvelle version se lancera la prochaine fois que vous ouvrirez le jeu."
+      },
+      "channelSwitch": {
+        "byPage": "Cette copie du jeu ne peut pas installer l'autre version elle-même. Utilisez plutôt sa page de téléchargement."
       }
     },
     "sender": {
