@@ -4,6 +4,16 @@ import { describe, expect, it, vi } from "vitest";
 import { FormationPitch } from "./FormationPitch";
 import type { EnginePlayerData } from "./types";
 
+// The key, followed by what it was given: the announcements carry names, and a test has to see
+// which.
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+      options ? `${key} ${JSON.stringify(options)}` : key,
+  }),
+}));
+
 function player(id: string, position: string, over: Partial<EnginePlayerData> = {}) {
   return {
     id,
@@ -275,7 +285,7 @@ describe("FormationPitch", () => {
      *      sends him, not from where he is still drawn.
      */
     it("carries on from where the unanswered press sends the player", () => {
-      const onPlayerMove = vi.fn(() => new Promise<void>(() => {}));
+      const onPlayerMove = vi.fn(() => new Promise<undefined>(() => {}));
       render(
         <FormationPitch
           formation="4-4-2"
@@ -304,7 +314,7 @@ describe("FormationPitch", () => {
      * Then the screen is told 58: he is moved on from where the match now has him.
      */
     it("carries on from where the match put the player once it has answered", async () => {
-      const onPlayerMove = vi.fn(() => Promise.resolve());
+      const onPlayerMove = vi.fn(() => Promise.resolve(undefined));
       const pitch = (players: EnginePlayerData[]) => (
         <FormationPitch
           formation="4-4-2"
@@ -333,7 +343,7 @@ describe("FormationPitch", () => {
      * Then the screen is told 56 again: a refused move is not carried on from.
      */
     it("starts again from where the player is drawn once a move was refused", async () => {
-      const onPlayerMove = vi.fn(() => Promise.resolve());
+      const onPlayerMove = vi.fn(() => Promise.resolve(undefined));
       render(
         <FormationPitch
           formation="4-4-2"
@@ -456,7 +466,7 @@ describe("FormationPitch", () => {
         <FormationPitch
           formation="4-4-2"
           players={inTheCorner()}
-          tokenReach={{ x: "3.25rem", y: "3rem" }}
+          tokenReach={{ x: 3.25, y: 3 }}
           onPlayerClick={vi.fn()}
         />,
       );
@@ -467,7 +477,7 @@ describe("FormationPitch", () => {
 
   describe("a key pressed before the match has answered a drag", () => {
     const up = { key: "ArrowUp", altKey: true };
-    const unanswered = () => vi.fn(() => new Promise<void>(() => {}));
+    const unanswered = () => vi.fn(() => new Promise<undefined>(() => {}));
 
     /** The pitch laid out 400 by 500, on a screen whose match answers nothing yet. */
     function renderUnanswered() {
@@ -550,5 +560,193 @@ describe("FormationPitch", () => {
         spot: { depth: 58, lateral: 60 },
       });
     });
+  });
+
+  describe("swapping two players from the keyboard", () => {
+    const pick = { key: "Enter", altKey: true };
+
+    /**
+     * Given a pitch whose tokens can be moved
+     * When Alt and Enter are pressed on a midfielder, and then on a striker
+     * Then the midfielder is first shown and announced as picked, the pick itself picks nobody
+     *      for the screen, and the second press tells the screen the two swap and lets him go.
+     */
+    it("picks one player with Alt and Enter and swaps him with the next", () => {
+      const { onPlayerMove, onPlayerClick } = renderPitch();
+
+      fireEvent.keyDown(token("M2"), pick);
+      expect(token("M2")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText('match.pitchMoves.picked {"name":"M2"}')).toHaveAttribute(
+        "aria-live",
+        "polite",
+      );
+      expect(onPlayerMove).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(token("F1"), pick);
+
+      expect(onPlayerMove).toHaveBeenCalledTimes(1);
+      expect(onPlayerMove).toHaveBeenCalledWith("m2", { kind: "swap", withPlayerId: "f1" });
+      expect(token("M2")).toHaveAttribute("aria-pressed", "false");
+      expect(onPlayerClick).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Given a midfielder picked for a swap
+     * When Alt and Enter are pressed on him again
+     * Then he is let go, it is announced, and nothing is told to the screen.
+     */
+    it("lets go of a player picked twice", () => {
+      const { onPlayerMove } = renderPitch();
+
+      fireEvent.keyDown(token("M2"), pick);
+      fireEvent.keyDown(token("M2"), pick);
+
+      expect(token("M2")).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByText('match.pitchMoves.letGo {"name":"M2"}')).toBeInTheDocument();
+      expect(onPlayerMove).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Given a midfielder lined up to come off
+     * When Alt and Enter are pressed on him, and then on a striker
+     * Then he is not picked, and the striker is: a player coming off is not swapped.
+     */
+    it("does not pick a player who is coming off", () => {
+      const { onPlayerMove } = renderPitch(eleven(), new Set(["m2"]));
+
+      fireEvent.keyDown(token("M2"), pick);
+      fireEvent.keyDown(token("F1"), pick);
+
+      expect(token("F1")).toHaveAttribute("aria-pressed", "true");
+      expect(onPlayerMove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("what a move is said to have done", () => {
+    const pitchAnswering = (answer: () => unknown) => {
+      const onPlayerMove = vi.fn(() => Promise.resolve(answer()));
+      render(
+        <FormationPitch
+          formation="4-4-2"
+          players={eleven()}
+          hintId="how-to-move"
+          onPlayerClick={vi.fn()}
+          onPlayerMove={onPlayerMove as never}
+        />,
+      );
+      return onPlayerMove;
+    };
+
+    /**
+     * Given a screen whose match takes a move
+     * When a midfielder is moved with Alt and an arrow, and then swapped with a striker
+     * Then each is announced once the match has answered: he moved, and the two swapped.
+     */
+    it("announces a move and a swap the match took", async () => {
+      pitchAnswering(() => undefined);
+
+      fireEvent.keyDown(token("M2"), { key: "ArrowUp", altKey: true });
+      await act(async () => {});
+      expect(screen.getByText('match.pitchMoves.moved {"name":"M2"}')).toHaveAttribute(
+        "aria-live",
+        "polite",
+      );
+
+      fireEvent.keyDown(token("M2"), { key: "Enter", altKey: true });
+      fireEvent.keyDown(token("F1"), { key: "Enter", altKey: true });
+      await act(async () => {});
+      expect(
+        screen.getByText('match.pitchMoves.swapped {"name":"M2","other":"F1"}'),
+      ).toBeInTheDocument();
+    });
+
+    /**
+     * Given a screen whose match refuses a move and says why
+     * When a midfielder is moved with Alt and an arrow
+     * Then the reason is shown as an alert on the pitch, and he is not announced as moved; the
+     *      alert is gone again at the next move the match takes.
+     */
+    it("shows why the match refused a move", async () => {
+      let refuse = true;
+      pitchAnswering(() => (refuse ? { refused: "Every line needs a player." } : undefined));
+
+      fireEvent.keyDown(token("M2"), { key: "ArrowUp", altKey: true });
+      await act(async () => {});
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Every line needs a player.");
+      expect(screen.queryByText('match.pitchMoves.moved {"name":"M2"}')).toBeNull();
+
+      refuse = false;
+      fireEvent.keyDown(token("M2"), { key: "ArrowUp", altKey: true });
+      await act(async () => {});
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    /**
+     * Given a pitch told where its screen explains how players are moved
+     * When it is looked at
+     * Then the pitch, as a group, points at that explanation, so it is said once on entering it,
+     *      and each movable token names its keyboard shortcuts.
+     */
+    it("points the pitch at the hint and names each token's shortcuts", () => {
+      pitchAnswering(() => undefined);
+
+      expect(screen.getByRole("group", { name: "tactics.pitch" })).toHaveAttribute(
+        "aria-describedby",
+        "how-to-move",
+      );
+      expect(token("M2").getAttribute("aria-keyshortcuts")).toContain("Alt+Enter");
+    });
+  });
+
+  /**
+   * Given a pitch with a player the screen has selected
+   * When it is drawn
+   * Then his token says it is pressed and the others say they are not.
+   */
+  it("says which player the screen has selected", () => {
+    render(
+      <FormationPitch
+        formation="4-4-2"
+        players={eleven()}
+        selectedId="m2"
+        onPlayerClick={vi.fn()}
+      />,
+    );
+
+    expect(token("M2")).toHaveAttribute("aria-pressed", "true");
+    expect(token("M3")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  /**
+   * Given a striker stood in his own right-hand corner, whose token the pitch therefore draws
+   *       held inside the edges: on a pitch 400 by 500 with a 16-pixel rem, at 94% across and
+   *       95.2% down
+   * When a midfielder is dragged onto the token where it is drawn, and let go
+   * Then the two swap: the drop is read against where the token is drawn, not against the corner
+   *      its spot stands for, which the drop is too far from.
+   */
+  it("reads a drop on a token held inside the edge as a swap with him", () => {
+    const { onPlayerMove } = renderPitch(
+      eleven({ f1: { pitch_spot: { depth: 0, lateral: 100 } } }),
+    );
+
+    drag("M2", { x: 376, y: 475 });
+
+    expect(onPlayerMove).toHaveBeenCalledTimes(1);
+    expect(onPlayerMove).toHaveBeenCalledWith("m2", { kind: "swap", withPlayerId: "f1" });
+  });
+
+  /**
+   * Given a pitch whose tokens can be moved
+   * When a token is looked at
+   * Then only its size is animated, and not at all for a reader who asked for less motion: its
+   *      place is not, so a nudged token does not glide and a dragged one does not lag.
+   */
+  it("animates a token's size but not its place", () => {
+    renderPitch();
+
+    expect(token("M2")).not.toHaveClass("transition-all");
+    expect(token("M2")).toHaveClass("transition-transform", "motion-reduce:transition-none");
   });
 });

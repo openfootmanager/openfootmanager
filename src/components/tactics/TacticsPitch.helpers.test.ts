@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  drawnPoint,
   nudgedSpot,
   pointOfSpot,
   spotAtPointer,
@@ -107,7 +108,7 @@ describe("tokenPlaceStyle", () => {
    *      whole token is drawn on the pitch; the point itself is carried unchanged.
    */
   it("holds a token's centre its own reach inside the drawing's edges", () => {
-    expect(tokenPlaceStyle({ x: 40, y: 100 }, { x: "3.25rem", y: "3rem" })).toEqual({
+    expect(tokenPlaceStyle({ x: 40, y: 100 }, { x: 3.25, y: 3 })).toEqual({
       "--token-x": "40%",
       "--token-y": "100%",
       "--token-reach-x": "3.25rem",
@@ -115,5 +116,23 @@ describe("tokenPlaceStyle", () => {
       left: "clamp(var(--token-reach-x), var(--token-x), calc(100% - var(--token-reach-x)))",
       top: "clamp(var(--token-reach-y), var(--token-y), calc(100% - var(--token-reach-y)))",
     });
+  });
+});
+
+describe("drawnPoint", () => {
+  /**
+   * Given a drawing 400 wide and 500 tall on a screen whose rem is 16 pixels, and a token that
+   *       reaches 1.5rem each way: 24 pixels, 6% of the width and 4.8% of the height
+   * When a token stood in the bottom right corner, and one in the middle, are asked where they
+   *      are really drawn
+   * Then the first is held its reach inside both edges (94% across, 95.2% down) and the second
+   *      is where its spot says: the same hold the style applies, worked out in percent.
+   */
+  it("works out where a token held inside the edges is really drawn", () => {
+    const reach = { x: 1.5, y: 1.5 };
+
+    expect(drawnPoint({ x: 100, y: 100 }, reach, BOX, 16)).toEqual({ x: 94, y: 95.2 });
+    expect(drawnPoint({ x: 50, y: 50 }, reach, BOX, 16)).toEqual({ x: 50, y: 50 });
+    expect(drawnPoint({ x: 0, y: 0 }, reach, BOX, 16)).toEqual({ x: 6, y: 4.8 });
   });
 });

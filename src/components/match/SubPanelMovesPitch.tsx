@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FormationPitch } from "./FormationPitch";
@@ -15,8 +15,8 @@ interface SubPanelMovesPitchProps {
 /**
  * The substitutions panel's pitch once every substitution is used. Nobody can come off any more,
  * but moving the eleven uses no substitution, and during play this panel is the only place to do it.
- * A pick on the pitch is therefore the first half of a swap, as before kick-off: a second starter
- * picked changes places with the first. Dragging and Alt with an arrow key work as they always do.
+ * A pick on the pitch is therefore the first half of a swap: a second starter picked changes
+ * places with the first. Dragging, and Alt with Enter or an arrow key, work as they always do.
  */
 export function SubPanelMovesPitch({
   team,
@@ -26,6 +26,7 @@ export function SubPanelMovesPitch({
 }: SubPanelMovesPitchProps) {
   const { t } = useTranslation();
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const hintId = useId();
 
   const handlePick = (playerId: string) => {
     if (pickedId && pickedId !== playerId) {
@@ -46,9 +47,12 @@ export function SubPanelMovesPitch({
         subbedOnIds={subbedOnIds}
         onPlayerClick={handlePick}
         onPlayerMove={onPlayerMove}
+        hintId={hintId}
         className="h-[210px] shrink-0"
       />
-      <p className="text-caption text-fg-muted">{t("preMatch.pitchMoveHint")}</p>
+      <p id={hintId} className="text-caption text-fg-muted">
+        {t("match.movesOnlyPitchHint")}
+      </p>
     </div>
   );
 }

@@ -14,11 +14,14 @@ use domain::player::Position;
 use domain::team::{PitchSpot, Team};
 
 use crate::player_rating::{SLOT_OUT_OF_RANGE_ERROR, formation_slots};
+use crate::turn::squad::engine_line;
 
 /// The error for a spot that is not on the pitch: a depth or a lateral past 100.
 pub const SLOT_SPOT_OFF_THE_PITCH_ERROR: &str = "be.error.slotSpotOffThePitch";
 /// The error for placing the goalkeeper's slot: he stands in goal.
 pub const SLOT_SPOT_GOALKEEPER_ERROR: &str = "be.error.slotSpotGoalkeeper";
+/// The error for a change that would leave a line of the eleven with nobody in it.
+pub const SLOT_SPOT_EMPTIES_A_LINE_ERROR: &str = "be.error.slotSpotEmptiesALine";
 
 /// The far end of the pitch, and its far touchline, in a spot's percent.
 const PITCH_END: u8 = 100;
@@ -73,12 +76,50 @@ pub(crate) fn check_on_the_pitch(spot: PitchSpot) -> Result<(), String> {
     Ok(())
 }
 
+/// One of an eleven as far as a line having somebody in it goes: the line he plays in, and the
+/// share of each line's work he was given if he was stood somewhere.
+pub(crate) type Manning = (engine::Position, Option<[f64; 4]>);
+
+const OUTFIELD_LINES: [engine::Position; 3] = [
+    engine::Position::Defender,
+    engine::Position::Midfielder,
+    engine::Position::Forward,
+];
+
+/// Whether somebody of `eleven` does any of `line`'s work, by the engine's own weights.
+fn has_somebody_in(eleven: &[Manning], line: engine::Position) -> bool {
+    eleven
+        .iter()
+        .any(|(own_line, presence)| engine::presence_weight(*own_line, *presence, line) > 0.0)
+}
+
+/// Refuses, with a translation key, a change of placements that takes the last player out of an
+/// outfield line: one with somebody in it `before` and nobody `after`. The engine gives a line
+/// nobody is in back to the players whose line it is, so the player stood out of it would do all
+/// of its work on top of his share elsewhere, more than one player's, while the screen showed him
+/// doing none of it. A line already empty (a striker sent off, a side stored before this rule) is
+/// not this change's doing, and does not stop it. The one check, for a slot of the saved team and
+/// for a starter in a live match.
+pub(crate) fn check_no_line_is_emptied(
+    before: &[Manning],
+    after: &[Manning],
+) -> Result<(), String> {
+    let empties_a_line = OUTFIELD_LINES
+        .into_iter()
+        .any(|line| has_somebody_in(before, line) && !has_somebody_in(after, line));
+    if empties_a_line {
+        return Err(SLOT_SPOT_EMPTIES_A_LINE_ERROR.to_string());
+    }
+    Ok(())
+}
+
 /// Stands slot `slot_index` of `team`'s formation at `spot`, or back where the formation draws it
 /// (`None`): the one rule for a manager placing a slot, whoever asks.
 ///
-/// The slot must exist in the formation, must not be the goalkeeper's, and the spot must be on the
-/// pitch, else nothing is stored and the error is a translation key. The list stored is the whole
-/// one, one entry per slot; it is empty again when no slot is placed.
+/// The slot must exist in the formation, must not be the goalkeeper's, the spot must be on the
+/// pitch, and the change must not leave a line with nobody in it (`check_no_line_is_emptied`),
+/// else nothing is stored and the error is a translation key. The list stored is the whole one,
+/// one entry per slot; it is empty again when no slot is placed.
 pub fn set_slot_spot(
     team: &mut Team,
     slot_index: usize,
@@ -94,8 +135,17 @@ pub fn set_slot_spot(
         }
         check_on_the_pitch(spot)?;
     }
-    let mut spots = team_slot_spots(team);
+    let stood = team_slot_spots(team);
+    let mut spots = stood.clone();
     spots[slot_index] = spot;
+    let eleven = |spots: &[Option<PitchSpot>]| -> Vec<Manning> {
+        slots
+            .iter()
+            .zip(spots)
+            .map(|(slot, spot)| (engine_line(slot), spot.map(line_presence)))
+            .collect()
+    };
+    check_no_line_is_emptied(&eleven(&stood), &eleven(&spots))?;
     team.slot_spots = if spots.iter().all(Option::is_none) {
         Vec::new()
     } else {
@@ -334,5 +384,74 @@ mod tests {
 
         assert_eq!(spots[KEEPER], None);
         assert_eq!(spots[CENTRE_BACK], Some(at(40)));
+    }
+
+    /// The two strikers of the 4-4-2, and its wide midfielder on the right.
+    const SECOND_STRIKER: usize = 10;
+    const WIDE_MIDFIELDER: usize = 8;
+
+    /// Given a 4-4-2 whose first striker already stands in midfield
+    /// When the second striker is stood in midfield too, which would leave nobody in attack
+    /// Then it is refused with its own key and he is not placed: every line the formation fields
+    ///      keeps somebody in it, so no player does a line's whole work on top of his own share.
+    #[test]
+    fn a_placement_that_leaves_a_line_with_nobody_in_it_is_refused() {
+        let mut team = team();
+        set_slot_spot(&mut team, STRIKER, Some(at(60))).unwrap();
+        let before = team.slot_spots.clone();
+
+        let refused = set_slot_spot(&mut team, SECOND_STRIKER, Some(at(60)));
+
+        assert_eq!(refused, Err(SLOT_SPOT_EMPTIES_A_LINE_ERROR.to_string()));
+        assert_eq!(team.slot_spots, before);
+    }
+
+    /// Given a 4-4-2 whose first striker stands in midfield
+    /// When the second striker is stood between the lines, where he still does part of the
+    ///      attack's work
+    /// Then it is accepted: the attack still has somebody in it.
+    #[test]
+    fn a_placement_that_keeps_a_share_of_the_line_is_accepted() {
+        let mut team = team();
+        set_slot_spot(&mut team, STRIKER, Some(at(60))).unwrap();
+
+        let accepted = set_slot_spot(&mut team, SECOND_STRIKER, Some(at(68)));
+
+        assert_eq!(accepted, Ok(()));
+    }
+
+    /// Given a 4-4-2 with a midfielder stood in attack and both strikers then stood in midfield,
+    ///       so that midfielder is the only one in attack
+    /// When the midfielder is put back where the formation draws him
+    /// Then it is refused and he stays where he was stood: putting a slot back can empty a line
+    ///      as surely as standing one somewhere.
+    #[test]
+    fn putting_back_the_only_slot_in_a_line_is_refused() {
+        let mut team = team();
+        set_slot_spot(&mut team, WIDE_MIDFIELDER, Some(at(80))).unwrap();
+        set_slot_spot(&mut team, STRIKER, Some(at(60))).unwrap();
+        set_slot_spot(&mut team, SECOND_STRIKER, Some(at(60))).unwrap();
+        let before = team.slot_spots.clone();
+
+        let refused = set_slot_spot(&mut team, WIDE_MIDFIELDER, None);
+
+        assert_eq!(refused, Err(SLOT_SPOT_EMPTIES_A_LINE_ERROR.to_string()));
+        assert_eq!(team.slot_spots, before);
+    }
+
+    /// Given a 4-4-2 stored with both strikers in midfield, by a build from before the rule
+    /// When a centre back is stood a little further up, which empties no line that had somebody
+    /// Then it is accepted: only a change that empties a line is refused, so a side already
+    ///      short of a line can still be put right one slot at a time.
+    #[test]
+    fn a_side_already_short_of_a_line_can_still_be_changed() {
+        let mut team = team();
+        let mut stored = vec![None; 11];
+        stored[STRIKER] = Some(at(60));
+        stored[SECOND_STRIKER] = Some(at(60));
+        team.slot_spots = stored;
+
+        assert_eq!(set_slot_spot(&mut team, CENTRE_BACK, Some(at(34))), Ok(()));
+        assert_eq!(set_slot_spot(&mut team, STRIKER, None), Ok(()));
     }
 }

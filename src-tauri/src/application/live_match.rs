@@ -34,9 +34,11 @@ pub fn finish_live_match(
 }
 
 /// Finishes the live match in progress, and when the caller says which match it saw (`observed`),
-/// only if that is the one: a screen reads a match and asks to finish it in two calls, and
-/// another match can have taken its place in between. Refused then with the no-live-match key,
-/// which is what the screen's own match now is, and the match in progress is left as it stands.
+/// only if it is between the same home and away clubs: a screen reads a match and asks to finish
+/// it in two calls, and another match can have taken its place in between. Refused then with the
+/// no-live-match key, which is what the screen's own match now is, and the match in progress is
+/// left as it stands. The two clubs are all a snapshot names, so another fixture between the same
+/// home and away clubs is not told apart.
 pub fn finish_observed_live_match(
     state: &StateManager,
     career: Career,

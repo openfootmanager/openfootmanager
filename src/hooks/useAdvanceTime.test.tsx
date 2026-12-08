@@ -21,11 +21,14 @@ const mockedInvoke = vi.mocked(invoke);
 function HookHarness(props: {
   defaultMatchMode?: "live" | "spectator" | "delegate";
   hasMatchToday: boolean;
+  /** The "Continue skips to the next event" setting: Continue runs the day-by-day digest. */
+  continueToNextEvent?: boolean;
   onAutoSaveFailed?: (error: string) => void;
 }): JSX.Element {
   const [, setGameState] = useState<GameStateData | null>(null);
   const {
     blockerModal,
+    digestStopReason,
     handleConfirmMatch,
     handleContinue,
     handleSkipToMatchDay,
@@ -36,7 +39,7 @@ function HookHarness(props: {
     props.defaultMatchMode,
     true,
     false,
-    false,
+    props.continueToNextEvent ?? false,
     props.onAutoSaveFailed,
   );
 
@@ -53,6 +56,7 @@ function HookHarness(props: {
       </button>
       <div data-testid="show-match-confirm">{String(showMatchConfirm)}</div>
       <div data-testid="blocker-count">{blockerModal?.blockers.length ?? 0}</div>
+      <div data-testid="digest-stop">{digestStopReason?.kind ?? "none"}</div>
     </div>
   );
 }
@@ -322,6 +326,55 @@ describe("useAdvanceTime", (): void => {
         expect(navigateMock).toHaveBeenCalledWith("/match");
       });
       expect(navigateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Given the "Continue skips to the next event" setting on, a day with no match of the
+     *       manager's own, and a backend that still holds a match, so it refuses to advance
+     * When the manager presses Continue, which runs the day-by-day digest
+     * Then they are taken to the match screen as on the other two ways to advance, and the digest
+     *      does not stop on an error it gives no way out of.
+     */
+    it("takes the manager back to the match when the day-by-day digest is refused", async (): Promise<void> => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "check_blocking_actions") return Promise.resolve([]);
+        if (command === "advance_one_day") return Promise.reject(MATCH_IN_PROGRESS);
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+      render(<HookHarness hasMatchToday={false} defaultMatchMode="live" continueToNextEvent />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/match");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("digest-stop")).toHaveTextContent("none");
+      consoleError.mockRestore();
+    });
+
+    /**
+     * Given the same setting, and a backend that refuses the day for another reason
+     * When the manager presses Continue
+     * Then they stay on the dashboard and the digest stops on its error, as before.
+     */
+    it("stops the digest on its error when the day fails for another reason", async (): Promise<void> => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "check_blocking_actions") return Promise.resolve([]);
+        if (command === "advance_one_day") return Promise.reject("be.error.careerChanged");
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+      render(<HookHarness hasMatchToday={false} defaultMatchMode="live" continueToNextEvent />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("digest-stop")).toHaveTextContent("error");
+      });
+      expect(navigateMock).not.toHaveBeenCalled();
+      consoleError.mockRestore();
     });
 
     /**

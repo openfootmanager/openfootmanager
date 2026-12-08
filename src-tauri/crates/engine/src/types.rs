@@ -160,6 +160,29 @@ pub struct PitchSpot {
 /// his own, and the most a placed one can have in any.
 const WHOLE_PRESENCE: f64 = 1.0;
 
+/// The weight, when `asked` is asked for a player, of one who plays in `own_line` and was given
+/// `line_presence` (`PlayerData::line_presence`): unplaced, all of it in his own line and none
+/// elsewhere. The rule the engine picks by, for a caller that must know, before it places a slot,
+/// which lines would still have somebody in them.
+pub fn presence_weight(
+    own_line: Position,
+    line_presence: Option<[f64; 4]>,
+    asked: Position,
+) -> f64 {
+    match line_presence {
+        None if own_line == asked => WHOLE_PRESENCE,
+        None => 0.0,
+        Some(presence) => {
+            let weight = presence[line_entry(asked)];
+            if weight.is_finite() && weight > 0.0 {
+                weight.min(WHOLE_PRESENCE)
+            } else {
+                0.0
+            }
+        }
+    }
+}
+
 /// What a caller gave one slot of the eleven: how much of each line's work it does, and where it
 /// was stood. It belongs to the slot, so it moves between players as a whole.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -336,18 +359,7 @@ impl PlayerData {
     /// own line and none elsewhere. A weight that is not a positive finite number is none, and
     /// one above a whole player's is a whole player's, so the weights of a side always add up.
     pub(crate) fn presence_in(&self, line: Position) -> f64 {
-        match self.line_presence {
-            None if self.position == line => WHOLE_PRESENCE,
-            None => 0.0,
-            Some(presence) => {
-                let weight = presence[line_entry(line)];
-                if weight.is_finite() && weight > 0.0 {
-                    weight.min(WHOLE_PRESENCE)
-                } else {
-                    0.0
-                }
-            }
-        }
+        presence_weight(self.position, self.line_presence, line)
     }
 
     /// Overall rating (simple mean of core 11 attributes).

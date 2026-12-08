@@ -358,15 +358,46 @@ describe("PreMatchSetup moving players", () => {
   /**
    * Given the pre-match pitch with a midfielder and a forward in the eleven
    * When the manager picks the midfielder and then the forward
-   * Then the match is given one swap command naming the two, for the manager's side, and the
-   *      screen shows the match's answer: two starters picked one after the other change places.
+   * Then nothing is sent to the match, and the forward is now the one selected: a second pick
+   *      moves the selection, as it always did, and does not swap the two.
    */
-  it("swaps two starters picked one after the other", async () => {
-    const { mockedInvoke, onUpdateSnapshot, answer } = renderMovable();
+  it("moves the selection on a second pick, and swaps nobody", async () => {
+    const { mockedInvoke } = renderMovable();
 
     fireEvent.click(screen.getByRole("button", { name: "Home Mid" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Home Fwd" }));
+    });
+
+    expect(mockedInvoke).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Home Fwd" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Home Mid" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  /**
+   * Given the pre-match pitch with a midfielder and a forward in the eleven
+   * When Alt and Enter are pressed on the midfielder and then on the forward
+   * Then the match is given one swap command naming the two, for the manager's side, and the
+   *      screen shows the match's answer: the keyboard swaps two starters without a pointer.
+   */
+  it("swaps two starters picked with Alt and Enter", async () => {
+    const { mockedInvoke, onUpdateSnapshot, answer } = renderMovable();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+      key: "Enter",
+      altKey: true,
+    });
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Fwd" }), {
+        key: "Enter",
+        altKey: true,
+      });
     });
 
     expect(mockedInvoke).toHaveBeenCalledTimes(1);
@@ -544,5 +575,110 @@ describe("PreMatchSetup starting the match", () => {
     });
 
     expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a move still on its way to the match, and Start pressed, so kick-off is waiting for it
+   * When the manager moves another player during the wait
+   * Then that move is not sent: once Start is pressed the lineup is closed, since a change made
+   *      now would be sent after the ones kick-off waits for and reach a match under way.
+   */
+  it("closes the lineup once Start is pressed", async () => {
+    let answerMove: (answer: unknown) => void = () => {};
+    const onStart = renderStartable(
+      () =>
+        new Promise((resolve) => {
+          answerMove = resolve;
+        }),
+    );
+    const placementsSent = () =>
+      vi.mocked(invoke).mock.calls.filter(([command]) => command === "place_live_match_player");
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+    await act(async () => {
+      fireEvent.click(startButton());
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Fwd" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+    expect(placementsSent()).toHaveLength(1);
+
+    await act(async () => {
+      answerMove(snapshot());
+    });
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(placementsSent()).toHaveLength(1);
+  });
+});
+
+describe("PreMatchSetup pitch tokens", () => {
+  /**
+   * Given the pre-match pitch, whose own-side token stands taller than the Tactics pitch's: it
+   *       holds a role select under the shared token
+   * When a starter's token is drawn
+   * Then its place is held 4.25rem inside the top and bottom edges, and 3.25rem inside the sides:
+   *      a player stood on a goal line is drawn whole, not cut off above or below.
+   */
+  it("holds its taller token further inside the top and bottom edges", () => {
+    vi.mocked(invoke).mockReset();
+    render(
+      <PreMatchSetup
+        snapshot={snapshot() as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+
+    const place = screen.getByRole("button", { name: "Home Mid" }).style;
+
+    expect(place.getPropertyValue("--token-reach-y")).toBe("4.25rem");
+    expect(place.getPropertyValue("--token-reach-x")).toBe("3.25rem");
+  });
+
+  /**
+   * Given a match that refuses a move made on the pre-match pitch
+   * When a midfielder is moved with Alt and an arrow
+   * Then the pitch shows an alert saying why, instead of only snapping him back.
+   */
+  it("shows why the match refused a move", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const mockedInvoke = vi.mocked(invoke);
+    mockedInvoke.mockReset();
+    resetMatchCommands();
+    useGameStore.setState({ gameState: { career_token: 5 } as unknown as GameStateData });
+    mockedInvoke.mockImplementation((command: string) =>
+      command === "place_live_match_player"
+        ? Promise.reject("be.error.slotSpotEmptiesALine")
+        : Promise.resolve(snapshot()),
+    );
+    render(
+      <PreMatchSetup
+        snapshot={snapshot() as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: "Home Mid" }), {
+        key: "ArrowUp",
+        altKey: true,
+      });
+    });
+
+    expect(screen.getByRole("alert").textContent).not.toBe("");
+    consoleError.mockRestore();
   });
 });

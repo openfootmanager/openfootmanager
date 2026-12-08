@@ -157,6 +157,79 @@ fn the_goalkeeper_a_spot_off_the_pitch_and_a_bench_player_are_refused() {
     );
 }
 
+/// Given a match in which one striker of the user's 4-4-2 already stands in midfield
+/// When the manager stands the other striker in midfield too, which would leave nobody in attack
+/// Then it is refused with the empties-a-line key and he keeps the place he had; stood between
+///      the lines instead, where he still does part of the attack's work, he is accepted.
+#[test]
+fn a_placement_that_leaves_a_line_with_nobody_in_it_is_refused_in_a_match() {
+    let mut session = waiting_session(&make_game_with_fixture());
+    let first_striker = id_at(&session, ATTACK_SLOT);
+    let second_striker = id_at(&session, ATTACK_SLOT + 1);
+    let in_midfield = PitchSpot {
+        depth: 60,
+        lateral: 50,
+    };
+    session
+        .place_player(&first_striker, Some(in_midfield))
+        .unwrap();
+
+    let refused = session.place_player(&second_striker, Some(in_midfield));
+
+    assert_eq!(refused, Err("be.error.slotSpotEmptiesALine".to_string()));
+    assert!(
+        home_eleven(&session)[ATTACK_SLOT + 1]
+            .line_presence
+            .is_none()
+    );
+    assert_eq!(
+        session.place_player(&second_striker, Some(BETWEEN_THE_LINES)),
+        Ok(())
+    );
+}
+
+/// Given a match in which both strikers of the user's 4-4-2 have been sent off, so the attack
+///       has nobody in it already
+/// When the manager stands a midfielder a little further up, still in midfield
+/// Then it is accepted: the move empties no line that had somebody in it.
+#[test]
+fn a_line_emptied_by_sendings_off_does_not_stop_other_moves() {
+    let mut session = waiting_session(&make_game_with_fixture());
+    for slot in [ATTACK_SLOT, ATTACK_SLOT + 1] {
+        let striker = id_at(&session, slot);
+        session.match_state.test_send_off(&striker);
+    }
+    let midfielder = id_at(&session, MIDFIELD_SLOT);
+
+    let placed = session.place_player(
+        &midfielder,
+        Some(PitchSpot {
+            depth: 58,
+            lateral: 40,
+        }),
+    );
+
+    assert_eq!(placed, Ok(()));
+}
+
+/// Given a match in which a midfielder of the user's eleven has been sent off
+/// When the manager stands him somewhere
+/// Then it is refused with the not-on-the-pitch key, as a swap with him is, and he is not placed.
+#[test]
+fn a_player_who_was_sent_off_cannot_be_stood_anywhere() {
+    let mut session = waiting_session(&make_game_with_fixture());
+    let midfielder = id_at(&session, MIDFIELD_SLOT);
+    session.match_state.test_send_off(&midfielder);
+
+    let refused = session.place_player(&midfielder, Some(BETWEEN_THE_LINES));
+
+    assert_eq!(
+        refused,
+        Err("be.error.liveMatch.playerNotOnPitch".to_string())
+    );
+    assert!(home_eleven(&session)[MIDFIELD_SLOT].line_presence.is_none());
+}
+
 /// Given a match the user only watches (no side is theirs)
 /// When a placement is asked for
 /// Then it is refused with the not-your-side key: there is no eleven of theirs to place.

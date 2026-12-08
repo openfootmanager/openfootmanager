@@ -6,11 +6,18 @@ export type PlayerMove =
   | { kind: "swap"; withPlayerId: string }
   | { kind: "place"; spot: PitchSpot };
 
+/** What the match made of a move: nothing to say when it took it, or why it refused it. */
+export type PlayerMoveAnswer = undefined | { refused: string };
+
 /**
  * What a screen does with a move made on its pitch: it sends it to the match. A screen that waits
- * for the match's answer says so with the promise, which is settled once the answer is drawn from.
+ * for the match's answer says so with the promise, which is settled once the answer is drawn from,
+ * and answers a refusal with its reason in the player's language, for the pitch to show.
  */
-export type PlayerMoveHandler = (playerId: string, move: PlayerMove) => void | Promise<void>;
+export type PlayerMoveHandler = (
+  playerId: string,
+  move: PlayerMove,
+) => PlayerMoveAnswer | Promise<PlayerMoveAnswer>;
 
 /** A player's token where the pitch draws it, in percent of the drawing. */
 export interface DrawnToken {

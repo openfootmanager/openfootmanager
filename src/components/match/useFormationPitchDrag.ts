@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 import type { PitchSpot } from "../../store/generated/PitchSpot";
-
 import {
+  drawnPoint,
   nudgedSpot,
   pointOfSpot,
   spotAtPointer,
   spotOfPoint,
   type PitchPoint,
+  type TokenReach,
 } from "../tactics/TacticsPitch.helpers";
 import {
   moveForDrop,
@@ -18,6 +19,9 @@ import {
 
 /** How far a press must travel, in screen pixels, before it is a drag and not a click. */
 const DRAG_THRESHOLD_PX = 4;
+
+/** The size of a rem on a screen that does not say (a test's): the browsers' own default. */
+const DEFAULT_REM_PIXELS = 16;
 
 /** The controls a rich token may hold (the pre-match role select): a press on one is its own. */
 const TOKEN_CONTROLS = "select, input, textarea, button, [role='combobox'], [role='listbox']";
@@ -36,22 +40,41 @@ interface SentTo {
   answered: boolean;
 }
 
+/** What happened on the pitch, for it to say to a screen reader or show. */
+export type PitchMoveStep =
+  | { kind: "picked" | "letGo" | "moved"; id: string }
+  | { kind: "swapped"; id: string; withId: string }
+  | { kind: "refused"; reason: string };
+
+interface UseFormationPitchDragArgs {
+  tokens: readonly DrawnToken[];
+  onPlayerMove?: PlayerMoveHandler;
+  /** How far the tokens reach: where each is really drawn, for reading a drop against it. */
+  tokenReach: TokenReach;
+  onStep: (step: PitchMoveStep) => void;
+}
+
 /**
  * Moving the tokens of the match pitch: a token is dragged onto a teammate (the two swap) or onto
- * open pitch (he stands there), or moved two points with Alt and an arrow key. The pitch only
- * reports the move (`onPlayerMove`); the screen sends it to the match, whose answer draws it. With
- * no `onPlayerMove` nothing can be moved.
+ * open pitch (he stands there), moved two points with Alt and an arrow key, or picked with Alt and
+ * Enter and swapped with the next one picked so. The pitch only reports the move (`onPlayerMove`);
+ * the screen sends it to the match, whose answer draws it. With no `onPlayerMove` nothing can be
+ * moved.
  */
-export function useFormationPitchDrag(
-  tokens: readonly DrawnToken[],
-  onPlayerMove?: PlayerMoveHandler,
-) {
+export function useFormationPitchDrag({
+  tokens,
+  onPlayerMove,
+  tokenReach,
+  onStep,
+}: UseFormationPitchDragArgs) {
   const pitch = useRef<HTMLDivElement>(null);
   // The press under way. A ref: a drag's last move and its release can land in one frame.
   const press = useRef<Press | null>(null);
   // A drag that ends on the token it started on is followed by a click, which is not a pick.
   const endedADrag = useRef(false);
   const [carried, setCarried] = useState<{ id: string; point: PitchPoint } | null>(null);
+  // The player picked with Alt and Enter, waiting for the one to swap with.
+  const [pickedForSwapId, setPickedForSwapId] = useState<string | null>(null);
   // A token is drawn where the match's last answer has it, so a key pressed before the answer to the
   // move before (a key press, a drag or a swap) would start from the same place: two presses would
   // send the same spot twice, and one after a drag would undo the drag. Each press starts from
@@ -89,19 +112,39 @@ export function useFormationPitchDrag(
         remember(other.id, mine);
       }
     }
-    const answered = () => {
+    const answered = (refusal?: string) => {
       for (const record of sent) record.answered = true;
       // A refused move changes no token, so nothing else would draw again and forget it.
       drawAfterAnswer((draws) => draws + 1);
+      if (refusal !== undefined) onStep({ kind: "refused", reason: refusal });
+      else if (move.kind === "place") onStep({ kind: "moved", id: token.id });
+      else onStep({ kind: "swapped", id: token.id, withId: move.withPlayerId });
     };
     // Answered either way: a screen whose send fails has still had its answer.
-    void Promise.resolve(onPlayerMove(token.id, move)).then(answered, answered);
+    void Promise.resolve(onPlayerMove(token.id, move)).then(
+      (answer) => answered(answer ? answer.refused : undefined),
+      () => answered(""),
+    );
   };
 
+  const boxOfPitch = () => pitch.current?.getBoundingClientRect() ?? null;
+
   const pointUnder = (event: PointerEvent<HTMLElement>): PitchPoint | null => {
-    const box = pitch.current?.getBoundingClientRect();
+    const box = boxOfPitch();
     const spot = box ? spotAtPointer(box, event.clientX, event.clientY) : null;
     return spot ? pointOfSpot(spot) : null;
+  };
+
+  /** The tokens where the pitch really draws them: each held inside the edges by its reach. */
+  const tokensAsDrawn = (): DrawnToken[] => {
+    const box = boxOfPitch();
+    if (!box) return [...tokens];
+    const rem =
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || DEFAULT_REM_PIXELS;
+    return tokens.map((token) => ({
+      ...token,
+      ...drawnPoint({ x: token.x, y: token.y }, tokenReach, box, rem),
+    }));
   };
 
   const startsOnAControl = (event: PointerEvent<HTMLElement>): boolean => {
@@ -128,7 +171,7 @@ export function useFormationPitchDrag(
     endedADrag.current = true;
     const point = pointUnder(event) ?? carried?.point ?? null;
     setCarried(null);
-    const move = point ? moveForDrop(token.id, point, tokens) : null;
+    const move = point ? moveForDrop(token.id, point, tokensAsDrawn()) : null;
     if (move) send(token, move);
   };
 
@@ -182,9 +225,37 @@ export function useFormationPitchDrag(
     return true;
   };
 
+  /**
+   * Picks `token` for a swap, or swaps him with the player picked before; picked twice, he is let
+   * go. Whether the press did any of it: a player who is coming off is never picked.
+   */
+  const pickForSwap = (token: DrawnToken): boolean => {
+    if (!onPlayerMove || token.isComingOff) return false;
+    const first = tokens.find((candidate) => candidate.id === pickedForSwapId);
+    if (!first || first.isComingOff) {
+      setPickedForSwapId(token.id);
+      onStep({ kind: "picked", id: token.id });
+    } else if (first.id === token.id) {
+      setPickedForSwapId(null);
+      onStep({ kind: "letGo", id: token.id });
+    } else {
+      setPickedForSwapId(null);
+      send(first, { kind: "swap", withPlayerId: token.id });
+    }
+    return true;
+  };
+
   /** Where `token` is drawn now: under the pointer while it is carried, else where it stands. */
   const pointOf = (token: DrawnToken): PitchPoint =>
     carried?.id === token.id ? carried.point : { x: token.x, y: token.y };
 
-  return { pitch, pointOf, tokenDragProps, isEndOfDrag, moveByKey };
+  return {
+    pitch,
+    pointOf,
+    tokenDragProps,
+    isEndOfDrag,
+    moveByKey,
+    pickForSwap,
+    pickedForSwapId,
+  };
 }

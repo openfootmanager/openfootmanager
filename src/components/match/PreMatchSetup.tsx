@@ -1,7 +1,7 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { knownPlayers } from "../../lib/playerKnowledge";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
@@ -16,7 +16,7 @@ import { condColor } from "../../lib/playerConditionDisplay";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import type { PlayerMove } from "./formationPitchMoves";
-import { matchCommandsAnswered, sendMatchCommand, sendPlayerMove } from "./matchCommands";
+import { matchCommandsAnswered, sendMatchCommand, sendPitchMove } from "./matchCommands";
 import { makeTeamFallback } from "./helpers";
 import {
   isPlayerExactForSlot,
@@ -33,6 +33,13 @@ import { ChevronRight, Crown, Footprints, CornerDownRight, CircleDot, Wand2 } fr
 import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { currentCareerToken, invokeForCareer } from "../../services/careerInvoke";
+
+/**
+ * How far this screen's own-side token reaches from the point it is drawn at. It is the shared
+ * token with a role select under it, so it stands taller than the Tactics pitch's: about 8rem with
+ * the badges above it.
+ */
+const USER_TOKEN_REACH = { x: PITCH_TOKEN_REACH.x, y: 4.25 };
 
 interface PreMatchSetupProps {
   snapshot: MatchSnapshot;
@@ -244,42 +251,11 @@ export default function PreMatchSetup({
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);
 
-  // Every change made here goes to the match in the order it was made (`sendMatchCommand`), behind
-  // any move still waiting for its answer: a change of shape clears the placements, so it must not
-  // overtake one, and a late answer must not draw over a newer one.
-  const handleFormationChange = async (formation: string) => {
-    try {
-      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
-      onUpdateSnapshot(snap);
-    } catch (err) {
-      console.error("Formation change failed:", err);
-    }
-  };
-
-  const handlePlayStyleChange = async (playStyle: string) => {
-    try {
-      const snap = await sendMatchCommand({
-        ChangePlayStyle: { side: userSide, play_style: playStyle },
-      });
-      onUpdateSnapshot(snap);
-    } catch (err) {
-      console.error("Play style change failed:", err);
-    }
-  };
-
-  // Two starters swapped or one stood somewhere on the pitch: for this match only, never the
-  // saved team, whose placements are the Tactics screen's.
-  const handlePlayerMove = async (playerId: string, move: PlayerMove) => {
-    try {
-      onUpdateSnapshot(await sendPlayerMove(userSide, playerId, move));
-    } catch (err) {
-      console.error("Player move failed:", err);
-    }
-  };
-
   // Kick-off waits for every change still on its way to the match. The live screen's first step
   // does not queue behind them, so a swap waiting its turn would reach the match after kick-off,
   // be refused as too late, and leave an eleven the manager did not pick.
+  // Once Start is pressed the lineup is closed: a change made during the wait would be sent after
+  // the ones kick-off waits for, and reach a match already under way.
   const [isStarting, setIsStarting] = useState(false);
   // A ref beside the state: a second press can land before the first has been drawn as disabled.
   const startingRef = useRef(false);
@@ -296,19 +272,49 @@ export default function PreMatchSetup({
     }
   };
 
-  // A second starter picked while one is selected changes places with him; the same starter
-  // picked again is let go.
-  const handleStarterPick = (playerId: string) => {
-    if (selectedStarterId && selectedStarterId !== playerId) {
-      void handlePlayerMove(selectedStarterId, { kind: "swap", withPlayerId: playerId });
-      setSelectedStarterId(null);
-      return;
+  const moveHintId = useId();
+
+  // Every change made here goes to the match in the order it was made (`sendMatchCommand`), behind
+  // any move still waiting for its answer: a change of shape clears the placements, so it must not
+  // overtake one, and a late answer must not draw over a newer one.
+  const handleFormationChange = async (formation: string) => {
+    if (startingRef.current) return;
+    try {
+      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
+      onUpdateSnapshot(snap);
+    } catch (err) {
+      console.error("Formation change failed:", err);
     }
+  };
+
+  const handlePlayStyleChange = async (playStyle: string) => {
+    if (startingRef.current) return;
+    try {
+      const snap = await sendMatchCommand({
+        ChangePlayStyle: { side: userSide, play_style: playStyle },
+      });
+      onUpdateSnapshot(snap);
+    } catch (err) {
+      console.error("Play style change failed:", err);
+    }
+  };
+
+  // Two starters swapped or one stood somewhere on the pitch: for this match only, never the
+  // saved team, whose placements are the Tactics screen's.
+  const handlePlayerMove = async (playerId: string, move: PlayerMove) => {
+    if (startingRef.current) return undefined;
+    return sendPitchMove(userSide, playerId, move, onUpdateSnapshot);
+  };
+
+  // A pick selects the starter a bench player will replace; a second pick moves the selection,
+  // and the same starter picked again is let go. Two starters change places by a drag, or by
+  // Alt and Enter on each (the pitch's own gesture), never by a plain second pick.
+  const handleStarterPick = (playerId: string) => {
     setSelectedStarterId(playerId === selectedStarterId ? null : playerId);
   };
 
   const handleSwap = async (benchPlayerId: string) => {
-    if (!selectedStarterId) return;
+    if (!selectedStarterId || startingRef.current) return;
     try {
       const snap = await sendMatchCommand({
         PreMatchSwap: {
@@ -325,6 +331,7 @@ export default function PreMatchSetup({
   };
 
   const handleSetPieceTaker = async (role: string, playerId: string) => {
+    if (startingRef.current) return;
     const commandMap: Record<string, string> = {
       penalty: "SetPenaltyTaker",
       freekick: "SetFreeKickTaker",
@@ -342,6 +349,7 @@ export default function PreMatchSetup({
   };
 
   const handleAutoSelect = async () => {
+    if (startingRef.current) return;
     if (!positionTable.loaded) return;
     setIsAutoSelecting(true);
     try {
@@ -537,11 +545,12 @@ export default function PreMatchSetup({
             renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
               renderUserToken(p, isSelected, slotPosition, descriptionId, focused)
             }
-            tokenReach={PITCH_TOKEN_REACH}
+            tokenReach={USER_TOKEN_REACH}
+            hintId={moveHintId}
             className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
           />
         </div>
-        <p className="shrink-0 text-center text-caption text-fg-muted">
+        <p id={moveHintId} className="shrink-0 text-center text-caption text-fg-muted">
           {t("preMatch.pitchMoveHint")}
         </p>
       </div>

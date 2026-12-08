@@ -47,6 +47,43 @@ pub fn build_team_with_tactics(
     }
 }
 
+/// Stands the starter at `starter` of `team`'s eleven somewhere: gives him `presence`, his share
+/// of each line's work in the engine's order (goalkeeper, defence, midfield, attack), as a caller
+/// that placed his slot on the pitch would.
+pub fn place(team: &mut TeamData, starter: usize, presence: [f64; 4]) {
+    team.players[starter].line_presence = Some(presence);
+}
+
+/// Makes the starter at `starter` of `team`'s eleven `points` better or worse at everything: a
+/// star or a weak link in an otherwise level side.
+pub fn shift_rating(team: &mut TeamData, starter: usize, points: i8) {
+    let player = &mut team.players[starter];
+    let shifted = |value: u8| (i16::from(value) + i16::from(points)).clamp(1, 99) as u8;
+    for attribute in [
+        &mut player.pace,
+        &mut player.stamina,
+        &mut player.strength,
+        &mut player.agility,
+        &mut player.passing,
+        &mut player.shooting,
+        &mut player.tackling,
+        &mut player.dribbling,
+        &mut player.defending,
+        &mut player.positioning,
+        &mut player.vision,
+        &mut player.decisions,
+        &mut player.composure,
+        &mut player.aggression,
+        &mut player.teamwork,
+        &mut player.leadership,
+        &mut player.handling,
+        &mut player.reflexes,
+        &mut player.aerial,
+    ] {
+        *attribute = shifted(*attribute);
+    }
+}
+
 /// Build a full 22-man squad: a starting XI plus a same-shaped bench.
 ///
 /// Real squads carry a second choice for every slot, which is exactly what the

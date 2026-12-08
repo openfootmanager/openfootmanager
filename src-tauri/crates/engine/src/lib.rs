@@ -22,5 +22,5 @@ pub use shared::role_has_match_effect;
 pub use types::{
     BreakSpeed, CounterPressDuration, DefensiveLine, DefensiveShape, MarkingStyle, MatchConfig,
     PitchSpot, PlayStyle, PlayerData, PlayerRole, Position, PressingIntensity, Side, TacticalDial,
-    TacticsBuildUpStyle, TacticsConfig, TacticsPitchWidth, TeamData, Tempo, Zone,
+    TacticsBuildUpStyle, TacticsConfig, TacticsPitchWidth, TeamData, Tempo, Zone, presence_weight,
 };

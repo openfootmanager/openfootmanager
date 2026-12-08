@@ -1,4 +1,5 @@
-import type { PlayerMove } from "./formationPitchMoves";
+import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
+import type { PlayerMove, PlayerMoveAnswer } from "./formationPitchMoves";
 import type { MatchSnapshot } from "./types";
 import type { PitchSpot } from "../../store/generated/PitchSpot";
 import {
@@ -62,6 +63,26 @@ export function sendPlayerMove(
     });
   }
   return sendPlayerPlacement(playerId, move.spot);
+}
+
+/**
+ * Sends a move made on a match pitch for `side` and hands the match's answer to the screen
+ * (`onSnapshot`). What every screen with a movable pitch gives it as `onPlayerMove`: a refusal is
+ * answered with its reason in the player's language, for the pitch to show.
+ */
+export async function sendPitchMove(
+  side: "Home" | "Away",
+  playerId: string,
+  move: PlayerMove,
+  onSnapshot: (snapshot: MatchSnapshot) => void,
+): Promise<PlayerMoveAnswer> {
+  try {
+    onSnapshot(await sendPlayerMove(side, playerId, move));
+    return undefined;
+  } catch (error) {
+    console.error("Player move failed:", error);
+    return { refused: resolveTranslatedErrorMessage(error) };
+  }
 }
 
 function sendInOrder(

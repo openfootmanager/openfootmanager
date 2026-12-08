@@ -556,6 +556,12 @@ impl LiveMatchState {
         }
     }
 
+    /// Whether `player_id` has been sent off: still listed in his side's eleven, no longer on the
+    /// pitch.
+    pub fn is_sent_off(&self, player_id: &str) -> bool {
+        self.sent_off.contains(player_id)
+    }
+
     /// Simulate a red card for a player (adds to sent_off set).
     /// Primarily used for testing substitution guards.
     #[doc(hidden)]

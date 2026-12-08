@@ -363,8 +363,9 @@ impl LiveMatchSession {
     /// where his slot is drawn (`None`): where a manager moves a player during a match, or before
     /// it on the match screen. The saved team is not touched; the Tactics screen is where a
     /// placement is kept (`pitch_spot::set_slot_spot`). Refused with a translation key when the
-    /// user manages no side of this match, the player is not in the eleven, he is the goalkeeper,
-    /// or the spot is off the pitch.
+    /// user manages no side of this match, the player is not in the eleven or was sent off, he is
+    /// the goalkeeper, the spot is off the pitch, or the change would leave a line of the eleven on
+    /// the pitch with nobody in it.
     pub fn place_player(
         &mut self,
         player_id: &str,
@@ -377,6 +378,7 @@ impl LiveMatchSession {
             .players
             .iter()
             .find(|player| player.id == player_id)
+            .filter(|player| !self.match_state.is_sent_off(&player.id))
             .ok_or(PLAYER_NOT_ON_PITCH)?;
         if let Some(spot) = spot {
             if starter.position == engine::Position::Goalkeeper {
@@ -385,6 +387,25 @@ impl LiveMatchSession {
             crate::pitch_spot::check_on_the_pitch(spot)?;
         }
         let (line_presence, pitch_spot) = spot.map(engine_placement).unzip();
+        let on_the_pitch = |presence_of: &dyn Fn(&engine::PlayerData) -> Option<[f64; 4]>| {
+            self.match_state
+                .team(side)
+                .players
+                .iter()
+                .filter(|player| !self.match_state.is_sent_off(&player.id))
+                .map(|player| (player.position, presence_of(player)))
+                .collect::<Vec<crate::pitch_spot::Manning>>()
+        };
+        crate::pitch_spot::check_no_line_is_emptied(
+            &on_the_pitch(&|player| player.line_presence),
+            &on_the_pitch(&|player| {
+                if player.id == player_id {
+                    line_presence
+                } else {
+                    player.line_presence
+                }
+            }),
+        )?;
         self.match_state
             .set_placement(side, player_id, line_presence, pitch_spot);
         Ok(())

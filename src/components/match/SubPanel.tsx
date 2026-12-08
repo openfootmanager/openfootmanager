@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type MatchSnapshot,
@@ -98,6 +98,7 @@ export function SubPanel({
     { kind: "chip"; swap: SubstitutionSwap } | { kind: "off" } | null
   >(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const moveHintId = useId();
   const submittingRef = useRef(false);
 
   const team = side === "Home" ? snapshot.home_team : snapshot.away_team;
@@ -404,10 +405,11 @@ export function SubPanel({
                 queuedOffIds={queuedOffIds}
                 onPlayerClick={handleSelectOffPlayer}
                 onPlayerMove={onPlayerMove}
+                hintId={moveHintId}
                 className="mx-4 mt-3 h-[210px] shrink-0"
               />
               {onPlayerMove ? (
-                <p className="mx-4 mt-1 shrink-0 text-caption text-fg-muted">
+                <p id={moveHintId} className="mx-4 mt-1 shrink-0 text-caption text-fg-muted">
                   {t("match.pitchMoveHint")}
                 </p>
               ) : null}

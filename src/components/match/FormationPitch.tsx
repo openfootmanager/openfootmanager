@@ -1,10 +1,11 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { buildPitchRows } from "../squad/SquadTab.helpers";
 import type { EnginePlayerData } from "./types";
 import { usePitchTokenFocus } from "../ui";
 import { pointOfSpot, tokenPlaceStyle, type TokenReach } from "../tactics/TacticsPitch.helpers";
 import type { DrawnToken, PlayerMoveHandler } from "./formationPitchMoves";
-import { useFormationPitchDrag } from "./useFormationPitchDrag";
+import { useFormationPitchDrag, type PitchMoveStep } from "./useFormationPitchDrag";
 
 interface FormationSlot {
   player: EnginePlayerData;
@@ -144,6 +145,11 @@ interface FormationPitchProps {
    * draws larger ones (`renderToken`) and says theirs.
    */
   tokenReach?: TokenReach;
+  /**
+   * The id of the text where the screen says how players are moved. The pitch points at it as a
+   * group, so it is said once on entering the pitch and each token keeps its own description.
+   */
+  hintId?: string;
   className?: string;
   /**
    * Optional custom token renderer. When provided it replaces the default
@@ -164,7 +170,10 @@ interface FormationPitchProps {
 }
 
 /** The reach of the pitch's own token: a small disc with a short name under it. */
-const SMALL_TOKEN_REACH: TokenReach = { x: "1.5rem", y: "1.5rem" };
+const SMALL_TOKEN_REACH: TokenReach = { x: 1.5, y: 1.5 };
+
+/** The keys that move a player's token, as a screen reader is told them. */
+const MOVE_SHORTCUTS = "Alt+Enter Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight";
 
 /**
  * The pitch's surface and markings. Decorative: everything a screen reader needs is in the player
@@ -274,10 +283,30 @@ export function FormationPitch({
   onPlayerClick,
   onPlayerMove,
   tokenReach = SMALL_TOKEN_REACH,
+  hintId,
   className,
   renderToken,
 }: FormationPitchProps) {
+  const { t } = useTranslation();
   const { focusedPlayerId, focusToken, blurToken, getDescriptionId } = usePitchTokenFocus();
+  // What the last move did, for a screen reader, and why the match refused one, for everybody: a
+  // refused move snaps back, and without the reason that is all the manager would see.
+  const [announcement, setAnnouncement] = useState("");
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const nameOf = (id: string) => players.find((player) => player.id === id)?.name ?? "";
+  const sayStep = (step: PitchMoveStep) => {
+    if (step.kind === "refused") {
+      setAnnouncement("");
+      setRefusal(step.reason);
+      return;
+    }
+    setRefusal(null);
+    setAnnouncement(
+      step.kind === "swapped"
+        ? t("match.pitchMoves.swapped", { name: nameOf(step.id), other: nameOf(step.withId) })
+        : t(`match.pitchMoves.${step.kind}`, { name: nameOf(step.id) }),
+    );
+  };
   const slots = atTheirSpots(
     buildSlotAlignedSlots(formation, players, sentOff) ??
       buildFormationSlots(formation, players, sentOff),
@@ -289,14 +318,32 @@ export function FormationPitch({
     isGoalkeeper: player.position === "Goalkeeper",
     isComingOff: queuedOffIds?.has(player.id) ?? false,
   }));
-  const drag = useFormationPitchDrag(tokens, onPlayerMove);
+  const drag = useFormationPitchDrag({ tokens, onPlayerMove, tokenReach, onStep: sayStep });
+  // A pitch that can be moved on is a group that points at the screen's hint: it is said once on
+  // entering the pitch, and each token keeps its own description.
+  const hintedGroup =
+    onPlayerMove && hintId
+      ? { role: "group" as const, "aria-label": t("tactics.pitch"), "aria-describedby": hintId }
+      : {};
 
   return (
     <div
       ref={drag.pitch}
+      {...hintedGroup}
       className={`relative overflow-hidden rounded-xl bg-gradient-to-b from-primary-500 to-primary-700 ${className ?? ""}`}
     >
       <PitchMarkings />
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+      {refusal ? (
+        <p
+          role="alert"
+          className="absolute inset-x-2 bottom-2 z-30 rounded-lg border border-line bg-danger-tint px-3 py-1 text-center text-caption font-medium text-danger"
+        >
+          {refusal}
+        </p>
+      ) : null}
       {slots.map(({ player: p, slotPosition }, slotNumber) => {
         const drawn = tokens[slotNumber];
         const { x, y } = drag.pointOf(drawn);
@@ -305,13 +352,14 @@ export function FormationPitch({
         const isSelected = selectedId === p.id;
         const isSubOn = subbedOnIds?.has(p.id) ?? false;
         const isQueuedOff = queuedOffIds?.has(p.id) ?? false;
+        const isPickedForSwap = drag.pickedForSwapId === p.id;
         const initials = p.name
           .split(" ")
           .map((n) => n[0])
           .slice(0, 2)
           .join("")
           .toUpperCase();
-        const sharedClass = `absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 transition-all ${onPlayerClick ? "cursor-pointer hover:scale-110" : ""} ${onPlayerMove ? "touch-none select-none" : ""} ${isSelected ? "scale-110" : ""}`;
+        const sharedClass = `absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 transition-transform motion-reduce:transition-none ${onPlayerClick ? "cursor-pointer hover:scale-110" : ""} ${onPlayerMove ? "touch-none select-none" : ""} ${isSelected ? "scale-110" : ""}`;
         const sharedStyle = tokenPlaceStyle({ x, y }, tokenReach);
         const tokenContent = renderToken ? (
           renderToken(p, {
@@ -359,10 +407,12 @@ export function FormationPitch({
               tabIndex={0}
               aria-label={p.name}
               aria-disabled={isQueuedOff || undefined}
+              aria-pressed={isSelected || isPickedForSwap}
+              aria-keyshortcuts={onPlayerMove && !isQueuedOff ? MOVE_SHORTCUTS : undefined}
               aria-describedby={renderToken ? descriptionId : undefined}
               onFocus={() => focusToken(p.id)}
               onBlur={blurToken}
-              className={`${sharedClass} rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300/70 ${isQueuedOff ? "opacity-50" : ""}`}
+              className={`${sharedClass} rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300/70 ${isQueuedOff ? "opacity-50" : ""} ${isPickedForSwap ? "ring-2 ring-accent-300/70" : ""}`}
               style={sharedStyle}
               {...dragProps}
               onClick={() => {
@@ -371,6 +421,10 @@ export function FormationPitch({
                 if (!isQueuedOff) onPlayerClick(p.id);
               }}
               onKeyDown={(e) => {
+                if (e.altKey && e.key === "Enter" && drag.pickForSwap(drawn)) {
+                  e.preventDefault();
+                  return;
+                }
                 if (e.altKey && drag.moveByKey(drawn, e.key)) {
                   e.preventDefault();
                   return;

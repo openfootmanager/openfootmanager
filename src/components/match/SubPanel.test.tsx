@@ -214,7 +214,7 @@ describe("SubPanel", () => {
         expect.objectContaining({ kind: "place" }),
       );
       expect(screen.getByText("match.allSubsUsed")).toBeInTheDocument();
-      expect(screen.getByText("preMatch.pitchMoveHint")).toBeInTheDocument();
+      expect(screen.getByText("match.movesOnlyPitchHint")).toBeInTheDocument();
     });
 
     /**

@@ -73,6 +73,16 @@ export function useAdvanceTime(
   // read the stale false and fire two concurrent backend calls.
   const advanceInFlightRef = useRef(false);
 
+  // Nothing advances while the backend holds a live match, and the dashboard has no other way back
+  // to one: the match screen asks for the match it holds and opens where it stands. Returns whether
+  // the failure was that refusal. Every way to advance asks it: the single day, the skip and the
+  // day-by-day digest.
+  const rejoinMatchInProgress = (error: unknown): boolean => {
+    if (error !== MATCH_IN_PROGRESS_ERROR) return false;
+    navigate("/match");
+    return true;
+  };
+
   const {
     isRunning: isDigestRunning,
     isAborting: isDigestAborting,
@@ -83,7 +93,12 @@ export function useAdvanceTime(
     showStaticDigest,
     abortDigest,
     dismissDigest,
-  } = useDigestAdvance(setGameState, () => setShowFiredModal(true), onAutoSaveFailed);
+  } = useDigestAdvance(
+    setGameState,
+    () => setShowFiredModal(true),
+    onAutoSaveFailed,
+    rejoinMatchInProgress,
+  );
 
   // Sync matchMode with settings when loaded
   useEffect(() => {
@@ -107,15 +122,6 @@ export function useAdvanceTime(
     setShowMatchConfirm(options?.showMatchConfirm ?? false);
     setBlockerModal(options?.blockerModal ?? null);
   }
-
-  // Nothing advances while the backend holds a live match, and the dashboard has no other way back
-  // to one: the match screen asks for the match it holds and opens where it stands. Returns whether
-  // the failure was that refusal.
-  const rejoinMatchInProgress = (error: unknown): boolean => {
-    if (error !== MATCH_IN_PROGRESS_ERROR) return false;
-    navigate("/match");
-    return true;
-  };
 
   const runStreamingDigest = (options?: { resume?: boolean }) => {
     resumeAfterBlockerRef.current = () => void startDigest({ resume: true });

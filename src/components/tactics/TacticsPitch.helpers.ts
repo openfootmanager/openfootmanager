@@ -61,17 +61,17 @@ export function nudgedSpot(spot: PitchSpot, key: string): PitchSpot | null {
   }
 }
 
-/** How far a token reaches from its centre, each way: half its width and half its height. */
+/** How far a token reaches from its centre, each way, in rem: half its width, half its height. */
 export interface TokenReach {
-  x: string;
-  y: string;
+  x: number;
+  y: number;
 }
 
 /**
  * The reach of the shared `PitchToken` in the 6rem box the Tactics and pre-match pitches draw it
  * in: half its width with its focus ring, and half its height with the badges that stand above it.
  */
-export const PITCH_TOKEN_REACH: TokenReach = { x: "3.25rem", y: "3rem" };
+export const PITCH_TOKEN_REACH: TokenReach = { x: 3.25, y: 3 };
 
 /**
  * The style that draws a token's centre at `point` of the drawing, held the token's `reach` inside
@@ -84,9 +84,32 @@ export function tokenPlaceStyle(point: PitchPoint, reach: TokenReach): CSSProper
   return {
     "--token-x": `${point.x}%`,
     "--token-y": `${point.y}%`,
-    "--token-reach-x": reach.x,
-    "--token-reach-y": reach.y,
+    "--token-reach-x": `${reach.x}rem`,
+    "--token-reach-y": `${reach.y}rem`,
     left: "clamp(var(--token-reach-x), var(--token-x), calc(100% - var(--token-reach-x)))",
     top: "clamp(var(--token-reach-y), var(--token-y), calc(100% - var(--token-reach-y)))",
   } as CSSProperties;
+}
+
+/**
+ * Where a token whose place is `point` is really drawn in a drawing of `box`, on a screen whose rem
+ * is `remPixels`: `tokenPlaceStyle`'s hold inside the edges, worked out in percent of the box. For
+ * reading a drop against the token the manager sees, not against a spot it is no longer drawn at.
+ */
+export function drawnPoint(
+  point: PitchPoint,
+  reach: TokenReach,
+  box: PitchBox,
+  remPixels: number,
+): PitchPoint {
+  const held = (percent: number, reachRem: number, size: number): number => {
+    if (size <= 0) return percent;
+    // A token wider than the drawing is drawn at its middle, as `clamp()` resolves it.
+    const inside = Math.min(((reachRem * remPixels) / size) * PITCH_END, PITCH_END / 2);
+    return Math.min(PITCH_END - inside, Math.max(inside, percent));
+  };
+  return {
+    x: held(point.x, reach.x, box.width),
+    y: held(point.y, reach.y, box.height),
+  };
 }

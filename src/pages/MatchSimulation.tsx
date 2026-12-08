@@ -374,8 +374,10 @@ export default function MatchSimulation() {
   // leaving): its pre-match setup is never the thing to show meanwhile.
   const isFinishedMatchOpening = stage === "prematch" && snapshot?.phase === "Finished";
 
-  // Loading state: also while a joined match has not said whether the user manages it.
-  if (!snapshot || !gameState || !isModeKnown || isFinishedMatchOpening) {
+  // Loading state: also until the backend has said where the match stands (a copy the route kept
+  // may be stale, and nothing may be pressed on it), and while a joined match has not said whether
+  // the user manages it.
+  if (!snapshot || !gameState || !hasBackendSnapshot || !isModeKnown || isFinishedMatchOpening) {
     return (
       <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex items-center justify-center transition-colors duration-300">
         <div role="status" className="flex flex-col items-center gap-3">
