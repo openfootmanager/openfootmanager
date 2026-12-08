@@ -103,6 +103,7 @@
       "recommended": "推荐"
     },
     "installPackage": "安装包 (.ofm)",
+    "installingPackage": "正在安装包…",
     "noInstalledPackages": "未安装任何包",
     "removePackage": "移除",
     "packageStackErrors": "包组合错误",
@@ -2052,6 +2053,9 @@
     "recentMatches": "近期比赛",
     "teamStyle": "球队风格"
   },
+  "simLab": {
+    "simulatingGames": "正在模拟比赛：{{games}}"
+  },
   "settings": {
     "title": "设置",
     "display": "显示",
@@ -2164,7 +2168,11 @@
     "reportOutcomeUnknown": "结果未知：可能已送达。再次发送可能会送达两次。",
     "reportIncludedSave": "附带存档",
     "onlineFeatures": "在线功能",
-    "onlineFeaturesDesc": "允许游戏连接互联网，把错误报告发送到 Openfoot Manager 中心。关闭时，游戏不会建立任何连接。你打开的链接仍会在浏览器中打开。"
+    "onlineFeaturesDesc": "允许游戏连接互联网，把错误报告发送到 Openfoot Manager 中心。关闭时，游戏不会建立任何连接。你打开的链接仍会在浏览器中打开。",
+    "autoUpdateCheck": "检查更新",
+    "autoUpdateCheckDesc": "每次启动游戏后，在打开主菜单时查找一次更新的游戏版本。需要开启在线功能。",
+    "autoUpdateInstall": "自动安装更新",
+    "autoUpdateInstallDesc": "找到更新后立即安装，不再先询问。安装后游戏会重新启动。需要开启在线功能和检查更新。 通过 deb 或 rpm 安装的版本会改为提供下载页面。"
   },
   "preMatch": {
     "formationFit": "阵型契合度",
@@ -3322,6 +3330,14 @@
       "startingXiWrongSize": "首发阵容必须正好有十一名球员；如果俱乐部球员不足，则为所有可出场球员。",
       "online": {
         "off": "在线功能已关闭。请在设置中开启后再使用。"
+      },
+      "update": {
+        "careerOpen": "只能在主菜单中安装更新。请先退出你的生涯。",
+        "notSelfUpdating": "此游戏副本无法自行更新。请改为下载新版本。",
+        "checkFailed": "无法检查更新。请稍后再试。",
+        "noOffer": "该更新已不再提供。请重新启动游戏以再次检查。",
+        "installFailed": "无法下载或安装更新。请稍后再试。",
+        "restartHeld": "更新已安装，但在游戏重新启动前打开了一个生涯。新版本将在你下次打开游戏时启动。"
       }
     },
     "sender": {
@@ -4815,5 +4831,20 @@
   },
   "clubRating": {
     "label": "俱乐部综合"
+  },
+  "updatePrompt": {
+    "title": "有可用更新",
+    "available": "{{version}} 版本已可用。你当前的版本是 {{current}}。",
+    "notesHeading": "更新内容",
+    "noNotes": "此更新没有附带更新说明。",
+    "install": "安装并重启",
+    "later": "稍后",
+    "installingTitle": "正在安装更新",
+    "installing": "正在下载并安装更新。完成后游戏会重新启动。",
+    "failedTitle": "更新失败",
+    "packageInstall": "此副本是通过 deb 或 rpm 软件包安装的，无法自行更新。请从下载页面下载新版本。",
+    "openDownloadPage": "打开下载页面",
+    "openFailed": "无法打开浏览器。下载页面地址为 {{url}}",
+    "installedTitle": "更新已安装"
   }
 }

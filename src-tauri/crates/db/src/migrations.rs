@@ -15,7 +15,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 69;
+const EXPECTED_MIGRATION_COUNT: usize = 70;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -210,10 +210,15 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "v068_team_slot_positions.sql",
         include_str!("sql/v068_team_slot_positions.sql"),
     ),
-    // V69: Where the manager stood a slot on the pitch, when he moved it from the formation's spot
+    // V69: The board's stored state (manager stints, club-edition forecasts) as one JSON cell
     (
-        "v069_team_slot_spots.sql",
-        include_str!("sql/v069_team_slot_spots.sql"),
+        "v069_board_state.sql",
+        include_str!("sql/v069_board_state.sql"),
+    ),
+    // V70: Where the manager stood a slot on the pitch, when he moved it from the formation's spot
+    (
+        "v070_team_slot_spots.sql",
+        include_str!("sql/v070_team_slot_spots.sql"),
     ),
 ];
 
@@ -1190,7 +1195,8 @@ mod tests {
     ("v066_player_competition_stats.sql", 0x80ce31187d396eed),
     ("v067_player_season_stints.sql", 0xf1b727b06deb6941),
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
-    ("v069_team_slot_spots.sql", 0xae5f2118e80c4eca),
+    ("v069_board_state.sql", 0x8264e88debde2f44),
+    ("v070_team_slot_spots.sql", 0xae5f2118e80c4eca),
     ];
 
     /// Given the migrations already shipped

@@ -103,6 +103,7 @@
       "recommended": "Recommended"
     },
     "installPackage": "Install Package (.ofm)",
+    "installingPackage": "Installing package…",
     "noInstalledPackages": "No packages installed",
     "removePackage": "Remove",
     "packageStackErrors": "Package combination errors",
@@ -2052,6 +2053,9 @@
     "recentMatches": "Recent Matches",
     "teamStyle": "Team Style"
   },
+  "simLab": {
+    "simulatingGames": "Simulating games: {{games}}"
+  },
   "settings": {
     "title": "Settings",
     "display": "Display",
@@ -2164,7 +2168,11 @@
     "reportOutcomeUnknown": "Outcome unknown: it may have arrived. Sending it again may deliver it twice.",
     "reportIncludedSave": "Save attached",
     "onlineFeatures": "Online features",
-    "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser."
+    "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser.",
+    "autoUpdateCheck": "Check for updates",
+    "autoUpdateCheckDesc": "Once per launch, when the main menu opens, look for a newer version of the game. Needs online features.",
+    "autoUpdateInstall": "Install updates automatically",
+    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards. Needs online features and the update check. A deb or rpm install gets the download page instead."
   },
   "preMatch": {
     "formationFit": "Formation Fit",
@@ -3322,6 +3330,14 @@
       "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
       "online": {
         "off": "Online features are off. Turn them on in Settings to use this."
+      },
+      "update": {
+        "careerOpen": "Updates install only from the main menu. Leave your career first.",
+        "notSelfUpdating": "This copy of the game can't update itself. Download the new version instead.",
+        "checkFailed": "Couldn't check for updates. Try again later.",
+        "noOffer": "That update is no longer on offer. Restart the game to check again.",
+        "installFailed": "The update couldn't be downloaded or installed. Try again later.",
+        "restartHeld": "The update is installed, but a career opened before the game could restart. The new version starts the next time you open the game."
       }
     },
     "sender": {
@@ -4815,5 +4831,20 @@
   },
   "clubRating": {
     "label": "Club OVR"
+  },
+  "updatePrompt": {
+    "title": "Update available",
+    "available": "Version {{version}} is available. You have {{current}}.",
+    "notesHeading": "What's new",
+    "noNotes": "This update came without release notes.",
+    "install": "Install and restart",
+    "later": "Later",
+    "installingTitle": "Installing update",
+    "installing": "Downloading and installing the update. The game will restart when it is done.",
+    "failedTitle": "Update failed",
+    "packageInstall": "This copy was installed from a deb or rpm package, so it can't update itself. Download the new version from the download page.",
+    "openDownloadPage": "Open download page",
+    "openFailed": "Couldn't open your browser. The download page is at {{url}}",
+    "installedTitle": "Update installed"
   }
 }

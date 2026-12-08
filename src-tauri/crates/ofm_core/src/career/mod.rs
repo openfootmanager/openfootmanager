@@ -66,6 +66,8 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
         rebuild_competitions_for_management_date(game, actual_start);
         game.national_teams.clear();
         ensure_multi_competition_foundations(game);
+        // Stints opened on the date the world was built on would start after the career opens.
+        crate::board_state::reconcile_open_stints(game);
     }
 }
 
