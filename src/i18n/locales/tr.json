@@ -4831,5 +4831,10 @@
     "openDownloadPage": "İndirme sayfasını aç",
     "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}",
     "installedTitle": "Güncelleme yüklendi"
+  },
+  "substitutions": {
+    "pitchLabel": "Sahadaki oyuncular",
+    "knockAt": "Darbe aldı, {{minute}}′",
+    "replacedBy": "Yerine {{name}} girer"
   }
 }

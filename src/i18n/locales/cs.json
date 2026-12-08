@@ -4831,5 +4831,10 @@
     "openDownloadPage": "Otevřít stránku ke stažení",
     "openFailed": "Prohlížeč se nepodařilo otevřít. Stránka ke stažení je na adrese {{url}}",
     "installedTitle": "Aktualizace nainstalována"
+  },
+  "substitutions": {
+    "pitchLabel": "Hráči na hřišti",
+    "knockAt": "Rána, {{minute}}′",
+    "replacedBy": "Střídání: {{name}}"
   }
 }

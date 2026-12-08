@@ -4831,5 +4831,10 @@
     "openDownloadPage": "Открыть страницу загрузки",
     "openFailed": "Не удалось открыть браузер. Страница загрузки находится по адресу {{url}}",
     "installedTitle": "Обновление установлено"
+  },
+  "substitutions": {
+    "pitchLabel": "Игроки на поле",
+    "knockAt": "Получен удар, {{minute}}′",
+    "replacedBy": "Замена: {{name}}"
   }
 }

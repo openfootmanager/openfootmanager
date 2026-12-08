@@ -4831,5 +4831,10 @@
     "openDownloadPage": "Open download page",
     "openFailed": "Couldn't open your browser. The download page is at {{url}}",
     "installedTitle": "Update installed"
+  },
+  "substitutions": {
+    "pitchLabel": "Players on the pitch",
+    "knockAt": "Took a knock, {{minute}}′",
+    "replacedBy": "Replaced by {{name}}"
   }
 }

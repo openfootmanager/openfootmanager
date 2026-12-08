@@ -4831,5 +4831,10 @@
     "openDownloadPage": "Abrir a página de downloads",
     "openFailed": "Não foi possível abrir o navegador. A página de downloads está em {{url}}",
     "installedTitle": "Atualização instalada"
+  },
+  "substitutions": {
+    "pitchLabel": "Jogadores em campo",
+    "knockAt": "Levou uma pancada, {{minute}}′",
+    "replacedBy": "Entra {{name}}"
   }
 }

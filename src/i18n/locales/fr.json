@@ -4831,5 +4831,10 @@
     "openDownloadPage": "Ouvrir la page de téléchargement",
     "openFailed": "Impossible d'ouvrir votre navigateur. La page de téléchargement se trouve à l'adresse {{url}}",
     "installedTitle": "Mise à jour installée"
+  },
+  "substitutions": {
+    "pitchLabel": "Joueurs sur le terrain",
+    "knockAt": "A reçu un coup, {{minute}}′",
+    "replacedBy": "Remplaçant : {{name}}"
   }
 }

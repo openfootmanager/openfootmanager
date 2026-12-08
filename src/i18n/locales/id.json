@@ -4831,5 +4831,10 @@
     "openDownloadPage": "Buka halaman unduhan",
     "openFailed": "Browser tidak bisa dibuka. Halaman unduhan ada di {{url}}",
     "installedTitle": "Pembaruan terpasang"
+  },
+  "substitutions": {
+    "pitchLabel": "Pemain di lapangan",
+    "knockAt": "Terkena benturan, {{minute}}′",
+    "replacedBy": "Digantikan oleh {{name}}"
   }
 }

@@ -4831,5 +4831,10 @@
     "openDownloadPage": "打开下载页面",
     "openFailed": "无法打开浏览器。下载页面地址为 {{url}}",
     "installedTitle": "更新已安装"
+  },
+  "substitutions": {
+    "pitchLabel": "场上球员",
+    "knockAt": "{{minute}}′ 受到撞击",
+    "replacedBy": "由 {{name}} 替换"
   }
 }

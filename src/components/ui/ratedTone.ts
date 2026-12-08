@@ -21,3 +21,12 @@ export const TONE_FILL: Record<RatedTone, string> = {
   low: "bg-tone-low-solid",
   bad: "bg-tone-bad-solid",
 };
+
+/** A ring or outline in a step of the scale. */
+export const TONE_RING: Record<RatedTone, string> = {
+  top: "border-tone-top-solid",
+  good: "border-tone-good-solid",
+  fair: "border-tone-fair-solid",
+  low: "border-tone-low-solid",
+  bad: "border-tone-bad-solid",
+};
