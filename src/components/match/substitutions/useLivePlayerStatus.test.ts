@@ -52,12 +52,12 @@ describe("useLivePlayerStatus", () => {
    * Then it answers nothing for everyone and does not throw.
    */
   it("answers nothing when the backend refuses", async () => {
-    mockedGet.mockRejectedValue("be.error.noLiveMatch");
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedGet.mockImplementation(() => Promise.reject(new Error("be.error.noLiveMatch")));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { result } = renderHook(() => useLivePlayerStatus("minute-58"));
 
-    await waitFor(() => expect(mockedGet).toHaveBeenCalled());
+    await waitFor(() => expect(logged).toHaveBeenCalled());
     expect(result.current("p1")).toBeUndefined();
   });
 });
