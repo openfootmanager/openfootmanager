@@ -3323,6 +3323,10 @@
         "noOffer": "That update is no longer on offer. Restart the game to check again.",
         "installFailed": "The update couldn't be downloaded or installed. Try again later.",
         "restartHeld": "The update is installed, but a career opened before the game could restart. The new version starts the next time you open the game."
+      },
+      "channelSwitch": {
+        "byPage": "This copy of the game can't install the other version itself. Use its download page instead.",
+        "failed": "The other version couldn't be downloaded or installed. Try again later, or use its download page."
       }
     },
     "sender": {
@@ -4831,5 +4835,24 @@
     "openDownloadPage": "Open download page",
     "openFailed": "Couldn't open your browser. The download page is at {{url}}",
     "installedTitle": "Update installed"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Nightly build",
+    "toNightlyDesc": "Try the newest work in progress. The nightly build installs beside this version, with its own careers.",
+    "toNightlyAction": "Try the nightly",
+    "toNightlyTitle": "Try the nightly build?",
+    "toNightlyWarning": "Nightly builds are unstable: they can crash, and a career saved in one may not open in a later stable version. This version and its careers stay as they are.",
+    "toStableLabel": "Stable version",
+    "toStableDesc": "Go back to the stable version. It installs beside this nightly build, with its own careers.",
+    "toStableAction": "Get the stable version",
+    "toStableTitle": "Get the stable version?",
+    "toStableWarning": "A career saved in this nightly build may be too new for the stable version to open. This nightly build and its careers stay as they are.",
+    "install": "Download and install",
+    "switching": "Downloading. This can take a few minutes.",
+    "installerStarted": "The installer is open. Follow it to finish. This version keeps running, and its careers stay here.",
+    "installedBeside": "The other version is installed in the same folder as this one. Open it from there.",
+    "alreadyInstalled": "The other version is already in the same folder as this one. Nothing was replaced.",
+    "noNightlyYet": "No nightly build is available to install yet. The download page lists the ones there are.",
+    "noNewerStableYet": "There is no stable version newer than this nightly build yet."
   }
 }

@@ -45,8 +45,8 @@ fn a_free_agent_who_was_overpaid_signs_at_what_he_asks() {
     assert!(matches!(outcome.decision, RenewalDecision::Accepted));
 }
 
-/// A 30-year-old free agent valued 4,000,000: he expects 26,000 a week, will not hear below
-/// 17,000 (85% of the 20,000 his value implies), and is only insulted below 16,900.
+/// A 30-year-old free agent valued 4,000,000: he expects 20,000 a week, will not hear below
+/// 17,000 (85% of the 20,000 his value implies), and is only insulted below 13,000.
 fn valuable_veteran_free_agent_game() -> Game {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 4_000_000;
@@ -78,7 +78,7 @@ fn a_free_agent_offered_just_below_his_minimum_turns_it_down_without_a_counter()
 
 /// Given the valuable veteran free agent
 /// When he is offered exactly his minimum, 17,000 a week
-/// Then he counters at the 26,000 he expects
+/// Then he counters at the 20,000 he expects
 #[test]
 fn a_free_agent_offered_exactly_his_minimum_makes_a_counter_offer() {
     let mut game = valuable_veteran_free_agent_game();
@@ -87,7 +87,7 @@ fn a_free_agent_offered_exactly_his_minimum_makes_a_counter_offer() {
         .expect("the offer is answered");
 
     assert!(matches!(outcome.decision, RenewalDecision::CounterOffer));
-    assert_eq!(outcome.suggested_wage, Some(26_000));
+    assert_eq!(outcome.suggested_wage, Some(20_000));
 }
 
 /// Given player-1 agreed a renewal at 14,000 a week for three years this morning
