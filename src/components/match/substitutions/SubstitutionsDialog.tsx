@@ -28,6 +28,7 @@ import {
   type StagedChange,
   type StagedPlan,
 } from "./stagedChanges";
+import { knockMinutes } from "./knocks";
 import { SubsPitch } from "./SubsPitch";
 
 const PLAY_STYLES = [
@@ -59,13 +60,7 @@ function sideOf(snapshot: MatchSnapshot, side: "Home" | "Away") {
     ...team.players.map((player) => player.id),
     ...(home ? snapshot.home_bench : snapshot.away_bench).map((player) => player.id),
   ]);
-  // The minute each of the side's players took a knock; a later one replaces an earlier.
-  const knocks: Record<string, number> = {};
-  for (const event of snapshot.events) {
-    if (event.event_type === "Injury" && event.player_id && playerIds.has(event.player_id)) {
-      knocks[event.player_id] = event.minute;
-    }
-  }
+  const knocks = knockMinutes(snapshot.events, playerIds);
   return {
     team,
     bench: home ? snapshot.home_bench : snapshot.away_bench,
