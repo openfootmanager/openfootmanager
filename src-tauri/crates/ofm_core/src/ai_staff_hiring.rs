@@ -7,7 +7,7 @@
 //! replaces a member it has, and never touches the player's club: the player fills their own
 //! vacancies.
 //!
-//! TEMPORARY exemption (#1535): see [`AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP`]. The board's wage cap
+//! TEMPORARY exemption (#1571): see [`AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP`]. The board's wage cap
 //! (`contract_wage_policy`), which the player's own hire meets, is not asked of an AI club.
 //!
 //! The assistant who stands in as an AI club's interim manager keeps his staff record
@@ -26,14 +26,14 @@ use crate::staff_rating::staff_rating;
 use crate::staff_signing::signing_refusal;
 use crate::staff_tier::staff_tier;
 
-/// TEMPORARY, AI clubs only, until #1535 is fixed: an AI club fills an empty role whatever its wage
+/// TEMPORARY, AI clubs only, until #1571 is fixed: an AI club fills an empty role whatever its wage
 /// budget. The "one rule for the user and the AI" ruling says the AI should meet the same hire cap
-/// as the player, but in a 20-season run (`season-harness`, `measure_staff_churn`) AI clubs' wage
-/// bills already stand 1.2 to 2 times their wage budgets from season 2 on (#1535), so a club held
-/// to the cap never refilled a retired post (0.45 staff a club by season 20; a staff wage is about
-/// 1% of such a bill). Removing the exemption is this one line: set the constant to `false` (the
-/// cap then applies, as the `without_the_exemption_*` tests show), once AI wage bills sit inside
-/// their budgets.
+/// as the player. With the board's one cap and each AI club's budget following its squad (#1535) the
+/// AI bills sit at 0.83-0.95 of their budgets and the cap is rarely met, but with the exemption off
+/// one club of 440 stays without a coach from season 7 on (`season-harness`, `measure_staff_churn`,
+/// 20 seasons; the other 1,759 posts stay filled), so the cap cannot yet be applied here. Removing
+/// the exemption is this one line: set the constant to `false` (the cap then applies, as the
+/// `without_the_exemption_*` tests show) once #1571 explains and fixes that club.
 const AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP: bool = true;
 
 /// Run every AI club's staff review that falls on this weekday.
@@ -315,7 +315,7 @@ mod tests {
     /// Given "low" without a coach, a wage bill far over its wage budget, and two coaches on the
     ///       market (rated 74 and 60, the better one dearer)
     /// When every AI club reviews its staff, as shipped
-    /// Then it hires the better one: the temporary exemption (#1535) fills an empty role whatever
+    /// Then it hires the better one: the temporary exemption (#1571) fills an empty role whatever
     ///      the budget.
     #[test]
     fn a_club_over_its_wage_budget_still_fills_an_empty_role() {
