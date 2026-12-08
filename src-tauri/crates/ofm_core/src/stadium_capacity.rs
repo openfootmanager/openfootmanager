@@ -6,8 +6,9 @@
 //!
 //! Capacity was a uniform draw from 10,000 to 80,000, unrelated to reputation, which made the
 //! gate a lottery and every income ratio impossible to calibrate (#678). The rule is linear in
-//! reputation so that the mean capacity of a world stays where the uniform draw left it (about
-//! 45,000): the change moves gate between clubs, it does not add to the league's income.
+//! reputation so that the mean capacity of a world stays close to where the uniform draw left it
+//! (45,000; about 46,500 in the shipped world, whose clubs average a reputation of about 520): the
+//! change moves gate between clubs and adds about 3% to the league's (estimated from the club mix).
 //!
 //! A ground an author wrote into a package (a later change) is a value in place of this one: the
 //! caller takes it when there is one and asks here when there is not, so nothing here changes.
@@ -47,15 +48,29 @@ pub fn capacity_for(reputation: u32, position_in_spread: f64) -> u32 {
 /// Where a new world's club falls in the spread: the draw the generator has always made for its
 /// capacity (`CAPACITY_MIN..CAPACITY_MAX`), read as a position. Keeping that draw is what keeps
 /// the seeded stream of everything built after it unchanged.
-pub fn position_of_draw(draw: u32) -> f64 {
+pub(crate) fn position_of_draw(draw: u32) -> f64 {
     f64::from(draw.saturating_sub(CAPACITY_MIN)) / f64::from(CAPACITY_MAX - CAPACITY_MIN)
 }
 
 /// Where a club of an existing save falls in the spread: a pure function of the game's seed and
 /// the club's id, so the same save is resized the same way every time it is opened.
 fn position_of_club(game_seed: u64, club_id: &str) -> f64 {
+    // FNV-1a ends on `(hash ^ last byte) * prime`, so ids that differ only in their last
+    // characters (`club-01`, `club-02`) hash to nearly the same top bits and would sit at the
+    // same place in the spread. The murmur3 finalizer mixes every bit into every other.
+    let mixed = fmix64(stable_hash(club_id.as_bytes(), game_seed));
     // The top 53 bits make a double that is exact and strictly below 1.0.
-    (stable_hash(club_id.as_bytes(), game_seed) >> 11) as f64 / (1u64 << 53) as f64
+    (mixed >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// The 64-bit finalizer of MurmurHash3: a bijection that makes each output bit depend on every
+/// input bit.
+fn fmix64(mut hash: u64) -> u64 {
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    hash ^ (hash >> 33)
 }
 
 /// Resize every club of a save made before the rule, the player's club included (one rule for
@@ -169,6 +184,20 @@ mod tests {
             let position = position_of_club(11, &format!("club-{n}"));
             assert!((0.0..1.0).contains(&position));
         }
+    }
+
+    /// Given nine clubs whose ids differ only in their last character
+    /// When each takes its place in the spread under one seed
+    /// Then the places span more than half of it: numbered ids do not all get the same ground
+    #[test]
+    fn clubs_with_numbered_ids_do_not_share_a_place_in_the_spread() {
+        let positions: Vec<f64> = (1..=9)
+            .map(|n| position_of_club(7, &format!("club-0{n}")))
+            .collect();
+        let (lowest, highest) = positions
+            .iter()
+            .fold((1.0_f64, 0.0_f64), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+        assert!(highest - lowest > 0.5, "{positions:?}");
     }
 
     fn game_with_clubs(reputations: &[u32]) -> Game {

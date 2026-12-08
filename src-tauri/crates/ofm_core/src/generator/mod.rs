@@ -1605,12 +1605,21 @@ pub fn generate_world_seeded(
     seed: u64,
     sources: &definitions::DefinitionSources,
 ) -> (Vec<domain::team::Team>, Vec<Player>, Vec<Staff>) {
+    generate_world_seeded_in(seed, None, sources)
+}
+
+/// [`generate_world_seeded`] for a named opening year. With `None` the world opens in the real
+/// calendar year, so ages and contract dates move every 1 January; a test that pins what a seed
+/// generates names the year.
+pub fn generate_world_seeded_in(
+    seed: u64,
+    opening_year: Option<u32>,
+    sources: &definitions::DefinitionSources,
+) -> (Vec<domain::team::Team>, Vec<Player>, Vec<Staff>) {
     use rand::SeedableRng;
-    generate_world_with_rng(
-        rand::rngs::StdRng::seed_from_u64(seed),
-        &clubs::WorldGenConfig::standard_from(sources),
-        sources,
-    )
+    let mut config = clubs::WorldGenConfig::standard_from(sources);
+    config.opening_year = opening_year.or(config.opening_year);
+    generate_world_with_rng(rand::rngs::StdRng::seed_from_u64(seed), &config, sources)
 }
 
 /// Core world generation from an explicit rng and config.

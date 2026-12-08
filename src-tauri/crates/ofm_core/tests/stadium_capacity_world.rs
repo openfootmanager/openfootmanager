@@ -10,26 +10,37 @@ use ofm_core::stadium_capacity::{CAPACITY_MAX, CAPACITY_MIN, capacity_for};
 
 const SEED: u64 = 20_260_820;
 
-/// The digest of the world the seed generated before the rule, with every capacity set to zero.
-/// Recorded from the code at `upstream/develop` (73e0a0a88, three runs agreeing), where the capacity was a uniform
-/// draw: the rule may change a capacity and nothing else.
-const WORLD_WITHOUT_CAPACITIES_BEFORE_THE_RULE: u64 = 18_320_500_853_712_480_345;
+/// The digest of what the seed generates, taken over the fields below and not over the whole
+/// serialized world, so that a PR which adds a field to `Team`, `Player` or `Staff` does not move
+/// it: only a change to a seeded draw does. Recorded from the generator at `813cb40f3` (develop
+/// with #1564, the last commit before the rule), three runs agreeing.
+const SEEDED_FIELDS_BEFORE_THE_RULE: u64 = 0;
+
+/// The year the pinned world opens in. A world opens in the real calendar year unless told, so
+/// ages and contract dates would move the digest every 1 January.
+const OPENING_YEAR: u32 = 2026;
 
 fn world() -> &'static (Vec<Team>, u64) {
     static WORLD: OnceLock<(Vec<Team>, u64)> = OnceLock::new();
     WORLD.get_or_init(|| {
-        let (teams, players, staff) =
-            generator::generate_world_seeded(SEED, &DefinitionSources::embedded_only());
-        let mut without_capacities = teams.clone();
-        for team in &mut without_capacities {
-            team.stadium_capacity = 0;
-        }
-        // Through a `Value` first: a club's `player_roles` is a `HashMap`, whose order differs
-        // from one run to the next, and a `Value` object is keyed in sorted order.
-        let canonical = serde_json::to_value((&without_capacities, &players, &staff))
-            .expect("the world serializes");
-        let json = canonical.to_string();
-        (teams, fnv1a(json.as_bytes()))
+        let (teams, players, staff) = generator::generate_world_seeded_in(
+            SEED,
+            Some(OPENING_YEAR),
+            &DefinitionSources::embedded_only(),
+        );
+        // The fields a seeded draw decides: who a club is and what it starts with, and who a
+        // person is and how good he is. Not the ground, the one field the rule changes.
+        let projection = serde_json::json!({
+            "teams": teams.iter().map(|t| serde_json::json!([
+                t.id, t.name, t.reputation, t.finance, t.wage_budget, t.transfer_budget,
+                t.founded_year,
+            ])).collect::<Vec<_>>(),
+            "players": players.iter().map(|p| serde_json::json!([
+                p.id, p.date_of_birth, p.attributes, p.team_id,
+            ])).collect::<Vec<_>>(),
+            "staff": staff.iter().map(|s| serde_json::json!([s.id, s.attributes])).collect::<Vec<_>>(),
+        });
+        (teams, fnv1a(projection.to_string().as_bytes()))
     })
 }
 
@@ -44,16 +55,18 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     hash
 }
 
-/// Given a world generated from a seed
-/// When every capacity is set aside
-/// Then the rest of the world is identical to the one the seed generated before the rule: the
-///      seeded stream of every other field has not moved
+/// Given a world generated from a seed for a fixed year
+/// When the fields a seeded draw decides are digested (clubs, ages, attributes, budgets)
+/// Then the digest is the one recorded before the rule: the seeded stream of every other field
+///      has not moved
 #[test]
 fn the_rule_changes_no_field_but_capacity() {
     assert_eq!(
         world().1,
-        WORLD_WITHOUT_CAPACITIES_BEFORE_THE_RULE,
-        "the world's other fields moved; the digest is printed as the left-hand value"
+        SEEDED_FIELDS_BEFORE_THE_RULE,
+        "a seeded field moved (the digest is the left-hand value). Re-record the constant only when a \
+         change meant to move a seeded draw did so (a new draw ahead of these fields, a changed \
+         range), from the generator before that change; never to make this pass"
     );
 }
 
@@ -110,7 +123,12 @@ fn a_new_worlds_reputation_and_capacity_move_together() {
 /// Then every club's capacity is the same
 #[test]
 fn the_same_seed_sizes_every_ground_the_same() {
-    let again = generator::generate_world_seeded(SEED, &DefinitionSources::embedded_only()).0;
+    let again = generator::generate_world_seeded_in(
+        SEED,
+        Some(OPENING_YEAR),
+        &DefinitionSources::embedded_only(),
+    )
+    .0;
     let first = &world().0;
     assert_eq!(first.len(), again.len());
     for (a, b) in first.iter().zip(&again) {

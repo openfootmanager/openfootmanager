@@ -5548,6 +5548,9 @@ mod tests {
     /// so none can be a size the rule gives), the user's club among them.
     fn game_with_grounds_unrelated_to_reputation() -> Game {
         let mut game = sample_game();
+        // Not the default 0, so the expected resize and the loaded one agree only if the seed that
+        // was saved is the seed the upgrade read.
+        game.seed = 0x5EED_0678;
         for (n, reputation) in [(0, 400), (1, 150), (2, 950)] {
             if n > 0 {
                 game.teams.push(Team::new(
