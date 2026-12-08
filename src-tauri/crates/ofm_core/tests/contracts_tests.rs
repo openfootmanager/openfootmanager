@@ -1363,6 +1363,9 @@ fn renewal_at_the_wage_a_club_past_its_cap_already_pays_is_allowed() {
     game.players[0].stage_wage(48_000);
     game.players
         .push(make_player_with("player-2", 40_000, "2027-06-30"));
+    // With the squad at the floor in his group the board would waive its policy to keep him, and
+    // this test would pass whatever the policy said.
+    give_squad_depth(&mut game);
 
     let outcome = propose_renewal(
         &mut game,
