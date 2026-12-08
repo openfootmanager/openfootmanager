@@ -73,6 +73,11 @@ pub(crate) fn update_route(
     }
 }
 
+/// The macOS app bundle `executable` runs from (`<name>.app/Contents/MacOS/<binary>`), if any.
+pub(crate) fn app_bundle_of(_executable: &Path) -> Option<&Path> {
+    None
+}
+
 /// Whether `executable` runs from inside a macOS app bundle (`<name>.app/Contents/MacOS/<binary>`),
 /// the only place the updater may replace on macOS.
 pub(crate) fn runs_inside_app_bundle(executable: &Path) -> bool {
@@ -494,6 +499,23 @@ mod tests {
         ));
         assert!(!bundled("/Users/dev/Contents/MacOS/openfootmanager"));
         assert!(!bundled("openfootmanager"));
+    }
+
+    /// Given a binary inside a macOS app bundle, and one that is not
+    /// When a channel switch asks which app this build runs from (to put the other one beside it)
+    /// Then it is the `.app` folder itself, and none outside a bundle.
+    #[test]
+    fn the_app_bundle_is_the_app_folder_the_binary_runs_from() {
+        assert_eq!(
+            app_bundle_of(Path::new(
+                "/Applications/Openfoot Manager.app/Contents/MacOS/openfootmanager"
+            )),
+            Some(Path::new("/Applications/Openfoot Manager.app"))
+        );
+        assert_eq!(
+            app_bundle_of(Path::new("/Users/dev/Contents/MacOS/openfootmanager")),
+            None
+        );
     }
 
     /// Given a stable build at 0.4.0

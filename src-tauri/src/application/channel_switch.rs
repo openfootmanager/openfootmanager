@@ -144,6 +144,12 @@ pub(crate) fn switch_route(
     }
 }
 
+/// The product name of the build a switch from `from` places: the other channel's, never this
+/// one's (which would find this very app "already installed").
+pub(crate) fn switch_target_name(_from: ReleaseChannel) -> &'static str {
+    ""
+}
+
 /// Whether a build announced on the other channel's feed may be switched to, from a build on
 /// `from` running `running`.
 ///
@@ -261,6 +267,35 @@ mod tests {
         let switch = run_switch(None, Ok(None), Ok(vec![1]));
 
         assert_eq!(switch.result, Ok(SwitchOutcome::Unavailable));
+        assert!(switch.looked);
+        assert!(!switch.downloaded);
+        assert_eq!(switch.placed, None);
+    }
+
+    /// Given each channel
+    /// When a switch names the build it places
+    /// Then it is the other channel's product, never this one's.
+    #[test]
+    fn a_switch_places_the_other_channels_build() {
+        assert_eq!(
+            switch_target_name(ReleaseChannel::Stable),
+            "Openfoot Manager Nightly"
+        );
+        assert_eq!(
+            switch_target_name(ReleaseChannel::Nightly),
+            "Openfoot Manager"
+        );
+    }
+
+    /// Given the other channel's feed failing (no network, a bad answer)
+    /// When the player switches
+    /// Then the failure is reported, not taken for "nothing there yet", and nothing is downloaded
+    ///      or placed.
+    #[test]
+    fn a_feed_that_fails_is_reported() {
+        let switch = run_switch(None, Err(SWITCH_FAILED_ERROR.to_string()), Ok(vec![1]));
+
+        assert_eq!(switch.result, Err(SWITCH_FAILED_ERROR.to_string()));
         assert!(switch.looked);
         assert!(!switch.downloaded);
         assert_eq!(switch.placed, None);

@@ -156,6 +156,7 @@ mod tests {
         File(&'a str, &'a [u8], u32),
         Folder(&'a str),
         Link(&'a str, &'a str),
+        Other(&'a str, tar::EntryType),
     }
 
     fn header(kind: tar::EntryType, mode: u32, size: u64) -> tar::Header {
@@ -183,6 +184,7 @@ mod tests {
                     link.set_link_name(target).expect("a test link name fits");
                     (path, link, &[])
                 }
+                Entry::Other(path, kind) => (path, header(*kind, 0o644, 0), &[]),
             };
             let name = &mut header.as_gnu_mut().expect("a GNU header").name;
             name[..path.len()].copy_from_slice(path.as_bytes());
@@ -429,6 +431,32 @@ mod tests {
             .path()
             .join("Openfoot Manager Nightly.app/Contents/Versions/Current");
         assert_eq!(fs::read_link(current).expect("the link"), Path::new("A"));
+    }
+
+    /// Given archives holding an entry that is not a file, a folder or a link: a hard link, a
+    ///      named pipe, a device
+    /// When the player switches
+    /// Then each is refused, and nothing is left.
+    #[test]
+    fn an_entry_of_another_kind_is_refused() {
+        for kind in [
+            tar::EntryType::Link,
+            tar::EntryType::Fifo,
+            tar::EntryType::Char,
+        ] {
+            let (folder, running) = applications();
+            let odd = archive(&[
+                Entry::Folder("Openfoot Manager Nightly.app/"),
+                Entry::Other("Openfoot Manager Nightly.app/odd", kind),
+            ]);
+
+            assert_eq!(
+                place(&odd, &running),
+                Err(SWITCH_FAILED_ERROR.to_string()),
+                "{kind:?}"
+            );
+            assert!(others_in(folder.path()).is_empty(), "{kind:?}");
+        }
     }
 
     /// Given a download that is not a gzip tar at all

@@ -49,6 +49,12 @@ impl ReleaseChannel {
         }
     }
 
+    /// The channel a version was released on: a release has no prerelease part, a nightly's is
+    /// `nightly.<n>`. Anything else (an rc, a beta) is on neither.
+    pub(crate) fn of_version(_version: &semver::Version) -> Option<Self> {
+        None
+    }
+
     /// This channel's product name: the name of its app, its install folder, its shortcuts.
     pub(crate) fn product_name(self) -> &'static str {
         match self {
@@ -123,6 +129,22 @@ pub(crate) mod tests {
             Some("openfootmanager-nightly")
         );
         assert!(string_field(&stable, "mainBinaryName").is_none());
+    }
+
+    /// Given versions as the feeds announce them
+    /// When the updater asks which channel each was released on
+    /// Then a release is stable, `-nightly.<n>` is the nightly, and any other prerelease is
+    ///      neither, so no rule mistakes an rc for either channel.
+    #[test]
+    fn a_version_says_which_channel_it_is_from() {
+        let channel = |text: &str| {
+            ReleaseChannel::of_version(&semver::Version::parse(text).expect("a test version"))
+        };
+
+        assert_eq!(channel("0.4.0"), Some(ReleaseChannel::Stable));
+        assert_eq!(channel("0.4.1-nightly.12"), Some(ReleaseChannel::Nightly));
+        assert_eq!(channel("0.4.1-rc.1"), None);
+        assert_eq!(channel("0.4.1-nightlyish"), None);
     }
 
     /// Given each build's config
