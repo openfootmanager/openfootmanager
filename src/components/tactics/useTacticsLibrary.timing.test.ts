@@ -287,6 +287,46 @@ describe("useCustomTacticStore timing (#1438)", () => {
   });
 
   /**
+   * Given a manual formation write still out when Save is pressed
+   * When the write answers with the new formation
+   * Then the save waited its turn and stores that formation, not the one the screen showed before
+   *      the write (#1462)
+   */
+  it("saves the formation a manual write still out leaves behind", async () => {
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_custom_tactics") return [];
+      if (command === "legacy_tactics_import_pending") return false;
+      if (command === "save_current_tactic") return [wire("saved")];
+      return { modified: false };
+    });
+    const { result, rerender } = mount();
+    await waitFor(() => expect(result.current.libraryLoaded).toBe(true));
+
+    // The manager changed the formation; its write is out and the screen still shows 4-4-2.
+    const manual = deferred<boolean>();
+    act(() => {
+      void result.current.runAfterApplies(() => manual.promise);
+    });
+    act(() => {
+      void result.current.handleSaveTactic();
+    });
+
+    expect(callsTo("save_current_tactic")).toHaveLength(0);
+
+    // The write answers, and the screen now shows 4-3-3.
+    rerender({ game: career("mgr1"), formation: "4-3-3" });
+    await act(async () => manual.resolve(true));
+
+    await waitFor(() => expect(callsTo("save_current_tactic")).toHaveLength(1));
+    const [call] = callsTo("save_current_tactic");
+    expect(call[1]).toEqual(
+      expect.objectContaining({
+        tactic: expect.objectContaining({ formation: "4-3-3" }),
+      }),
+    );
+  });
+
+  /**
    * Given a tactic made and saved, and a delete of it that the save refuses
    * When the refusal arrives (the save's list still holds the tactic)
    * Then the tactic is back in the picker: a delete that the save refused must not stay applied, and

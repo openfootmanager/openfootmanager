@@ -211,12 +211,21 @@ export function useCustomTacticStore({
   }
 
   // A save is the team's tactic as it stands, whole (#1189): the backend reads it from the team,
-  // and the entry only gives it its id, name and description.
-  function persistTactic(tactic: TacticsLibraryEntry): Promise<boolean> {
-    return changeSave(() => saveCurrentTactic(toCustomTactic(tactic), careerToken), onWriteError, {
-      id: tactic.id,
-      entry: tactic,
-    });
+  // and the entry only gives it its id, name and description. `beforeWrite` lets a save wait for
+  // the manual formation and play-style writes and read the setup they leave (#1462); what it
+  // makes is shown from the call, so the picker answers at once.
+  function persistTactic(
+    tactic: TacticsLibraryEntry,
+    beforeWrite?: () => Promise<TacticsLibraryEntry>,
+  ): Promise<boolean> {
+    return changeSave(
+      async () => {
+        const stored = beforeWrite ? await beforeWrite() : tactic;
+        return saveCurrentTactic(toCustomTactic(stored), careerToken);
+      },
+      onWriteError,
+      { id: tactic.id, entry: tactic },
+    );
   }
 
   return {

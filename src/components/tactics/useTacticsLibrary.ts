@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { GameStateData } from "../../store/gameStore";
@@ -47,6 +48,10 @@ export function useTacticsLibrary({
   const { t } = useTranslation();
   const userTeam = gameState?.teams.find((team) => team.id === gameState.manager.team_id);
   const blueprintModified = useBlueprintModified(activePlayStyle, userTeam);
+  // The setup as of the latest render, for a Save that runs after a pending manual write: the
+  // write's answer re-renders this hook with the formation the manager chose.
+  const latestSetup = useRef({ formation, playStyle: activePlayStyle });
+  latestSetup.current = { formation, playStyle: activePlayStyle };
   const {
     customTactics,
     setCustomTactics,
@@ -161,40 +166,46 @@ export function useTacticsLibrary({
     return reason;
   }
 
-  function handleSaveTactic(): Promise<boolean> {
+  // Save runs through the same queue as the manual formation and play-style writes: a save that
+  // reached the backend first would record the setup from before the write (#1462). The screen
+  // shows the saved tactic at once; when the save's turn comes it reads the setup those writes
+  // left, so the stored tactic is the one the manager sees.
+  async function handleSaveTactic(): Promise<boolean> {
     const nextName = draftTacticName.trim() || t("tactics.customTactic");
+    const activeId = isActiveCustomTactic ? (activeTactic?.id ?? null) : null;
+    const setup = latestSetup.current;
+    const existing = activeId
+      ? (latestCustomTactics.current.find((entry) => entry.id === activeId) ?? null)
+      : null;
 
-    if (
-      isActiveCustomTactic &&
-      activeTactic &&
-      customTactics.some((e) => e.id === activeTactic.id)
-    ) {
-      const updated: TacticsLibraryEntry = {
-        ...activeTactic,
-        description: activeTactic.description,
-        formation,
+    let entry: TacticsLibraryEntry;
+    if (existing) {
+      entry = {
+        ...existing,
+        description: existing.description,
+        formation: setup.formation,
         name: nextName,
-        playStyle: activePlayStyle,
+        playStyle: setup.playStyle,
       };
-      setCustomTactics((current) =>
-        current.map((entry) => (entry.id === activeTactic.id ? updated : entry)),
-      );
-      return persistTactic(updated);
+      setCustomTactics((current) => current.map((held) => (held.id === entry.id ? entry : held)));
+    } else {
+      entry = createCustomTacticEntry({
+        description: activeTactic?.description,
+        formation: setup.formation,
+        name: nextName,
+        playStyle: setup.playStyle,
+        sourcePresetName: activeTactic?.name ?? null,
+      });
+      setCustomTactics((current) => [entry, ...current]);
+      setActiveTacticId(entry.id);
+      setDraftTacticName(entry.name);
     }
 
-    const nextTactic = createCustomTacticEntry({
-      description: activeTactic?.description,
-      formation,
-      name: nextName,
-      playStyle: activePlayStyle,
-      sourcePresetName: activeTactic?.name ?? null,
+    return persistTactic(entry, async () => {
+      await runAfterApplies(async () => true);
+      const latest = latestSetup.current;
+      return { ...entry, formation: latest.formation, playStyle: latest.playStyle };
     });
-
-    setCustomTactics((current) => [nextTactic, ...current]);
-    const saved = persistTactic(nextTactic);
-    setActiveTacticId(nextTactic.id);
-    setDraftTacticName(nextTactic.name);
-    return saved;
   }
 
   // What Reset goes back to: a preset applies as a whole (formation, style and phase blueprint, the
