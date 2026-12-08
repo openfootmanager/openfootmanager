@@ -48,9 +48,9 @@ const NIGHTLY_FEED: &str =
 /// names only its own feed, so the switch names the other one here; this module's tests pin both
 /// constants to the configs.
 fn switch_feed(from: ReleaseChannel) -> &'static str {
-    match from {
-        ReleaseChannel::Stable => NIGHTLY_FEED,
-        ReleaseChannel::Nightly => STABLE_FEED,
+    match from.other() {
+        ReleaseChannel::Stable => STABLE_FEED,
+        ReleaseChannel::Nightly => NIGHTLY_FEED,
     }
 }
 

@@ -41,6 +41,14 @@ impl ReleaseChannel {
         }
     }
 
+    /// The channel a switch from this one goes to.
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::Stable => Self::Nightly,
+            Self::Nightly => Self::Stable,
+        }
+    }
+
     /// This channel's product name: the name of its app, its install folder, its shortcuts.
     pub(crate) fn product_name(self) -> &'static str {
         match self {
