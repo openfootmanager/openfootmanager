@@ -323,6 +323,14 @@ pub struct UpdateOffer {
     pub install_without_asking: bool,
 }
 
+/// A channel's download page, for a build that cannot install that channel's build itself.
+pub(crate) fn download_page(channel: ReleaseChannel) -> &'static str {
+    match channel {
+        ReleaseChannel::Stable => STABLE_DOWNLOAD_PAGE,
+        ReleaseChannel::Nightly => NIGHTLY_DOWNLOAD_PAGE,
+    }
+}
+
 /// What the player is offered for an update the check found.
 pub(crate) fn offer(
     found: FoundUpdate,
@@ -330,16 +338,12 @@ pub(crate) fn offer(
     channel: ReleaseChannel,
     preferences: UpdatePreferences,
 ) -> UpdateOffer {
-    let download_page = match channel {
-        ReleaseChannel::Stable => STABLE_DOWNLOAD_PAGE,
-        ReleaseChannel::Nightly => NIGHTLY_DOWNLOAD_PAGE,
-    };
     UpdateOffer {
         version: found.version,
         current_version: found.current_version,
         notes: found.notes.unwrap_or_default(),
         route,
-        download_page: download_page.to_string(),
+        download_page: download_page(channel).to_string(),
         install_without_asking: preferences.auto_install && route == UpdateRoute::InApp,
     }
 }
