@@ -29,8 +29,8 @@ function sameChange(left: StagedChange, right: StagedChange): boolean {
  * Lines up `onId` to replace `offId`. A starter comes off once and a bench player goes on once, so a
  * swap that names either replaces the earlier one, and takes that one's place in the order. A role
  * staged for the starter goes with him, and one staged for a player whose swap is replaced goes
- * with that swap (unless he is still the one coming on): he would still be on the bench when it was sent. Unchanged when the
- * substitutions left cannot cover it.
+ * with that swap (unless he is still the one coming on): he would still be on the bench when it
+ * was sent. Unchanged when the substitutions left cannot cover it.
  */
 export function stageSwap(
   plan: StagedPlan,
