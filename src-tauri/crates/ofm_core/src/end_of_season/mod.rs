@@ -1167,6 +1167,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     //     Before step 7, which regenerates the competitions and with them their standings.
     crate::board_expectations::close_completed_editions(game);
     crate::board_state::prune_stints(game, season);
+    // A new season opens a new finance envelope on every stint still running.
+    crate::finances::open_new_season_envelopes(game);
 
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.
@@ -1178,6 +1180,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         rollover_division(game).map(|division| (division.id.clone(), division.priority));
     regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
     notify_user_division_change(game, user_division_before, &last_fixture_date);
+    // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
+    crate::squad_floor::warn_users_club_after_the_rollover(game);
 
     // The preview is of the user's division as the new season has it, after promotion and
     // relegation (#1179).
@@ -1319,6 +1323,8 @@ pub fn advance_to_next_season(game: &mut Game) -> Result<EndOfSeasonSummary, Str
 
     let summary = process_end_of_season(game);
     crate::firing::check_manager_firing(game);
+    // After the season's sackings, so a board is judged on the season it saw (#1514).
+    crate::board_judgement::drift_toward_neutral(game);
     crate::inbox_archive::archive_old_mail(game);
     Ok(summary)
 }

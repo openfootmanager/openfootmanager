@@ -708,6 +708,17 @@ fn rolled_over() -> &'static RolledOver {
     static ROLLED_OVER: OnceLock<RolledOver> = OnceLock::new();
     ROLLED_OVER.get_or_init(|| {
         let (mut game, mut stats) = career();
+        // One manager out of work and past retirement age, so the rollover retires someone and
+        // the archive checks below have a manager to carry. A compact world's two seasons used to
+        // fill it with sacked stand-ins; a board that judges each match against expectation sacks
+        // far fewer (#1509, #1560).
+        game.managers.push(Manager::new(
+            "save-round-trip-retiree".to_string(),
+            "Old".to_string(),
+            "Hand".to_string(),
+            "1950-01-01".to_string(),
+            "England".to_string(),
+        ));
         assert!(
             game.last_season_rollover_on.is_none(),
             "a career that has just begun has not rolled a season over"

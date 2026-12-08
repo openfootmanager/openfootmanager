@@ -243,6 +243,21 @@ pub(crate) fn make_game_with_match() -> Game {
     game
 }
 
+/// Puts `manager_id` in post at `club_id` with an open board stint `id`, begun on 1 Jan 2025: the
+/// record a board judges its manager's league results against (#1509).
+pub(crate) fn open_stint(game: &mut Game, id: u64, manager_id: &str, club_id: &str) {
+    if let Some(team) = game.teams.iter_mut().find(|team| team.id == club_id) {
+        team.manager_id = Some(manager_id.to_string());
+    }
+    game.board.stints.push(domain::board::Stint {
+        id,
+        manager_id: manager_id.to_string(),
+        club_id: club_id.to_string(),
+        started_on: "2025-01-01".to_string(),
+        ..domain::board::Stint::default()
+    });
+}
+
 /// A 22-man squad: two players for each slot of a 4-4-2, so there is a real
 /// bench to leave out.
 pub(crate) fn make_deep_squad(team_id: &str, prefix: &str) -> Vec<Player> {
@@ -501,6 +516,7 @@ pub(crate) fn make_round_summary_game() -> Game {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -529,6 +545,7 @@ pub(crate) fn make_round_summary_game() -> Game {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },

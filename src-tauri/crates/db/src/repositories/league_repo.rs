@@ -433,6 +433,7 @@ mod tests {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -513,6 +514,32 @@ mod tests {
         let result = loaded.fixtures[1].result.as_ref().unwrap();
         assert_eq!(result.home_goals, 2);
         assert_eq!(result.away_goals, 1);
+    }
+
+    /// Given a league result judged against what each side was expected to take, home for stint 7
+    ///       and away for stint 9
+    /// When the league is saved and loaded back
+    /// Then the expectation comes back whole, so the board reads the same numbers after a load
+    ///      (#1509)
+    #[test]
+    fn a_results_expected_points_survive_a_save() {
+        let db = test_db();
+        let mut league = sample_league();
+        let expected = domain::league::ExpectedPoints {
+            home: 1.734,
+            away: 0.981,
+            home_stint: Some(7),
+            away_stint: Some(9),
+        };
+        league.fixtures[1].result.as_mut().unwrap().expected_points = Some(expected.clone());
+
+        upsert_league(db.conn(), &league).unwrap();
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+
+        assert_eq!(
+            loaded.fixtures[1].result.as_ref().unwrap().expected_points,
+            Some(expected)
+        );
     }
 
     #[test]
