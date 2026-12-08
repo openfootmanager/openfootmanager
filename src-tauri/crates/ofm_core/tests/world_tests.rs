@@ -261,6 +261,56 @@ fn a_brazilian_career_promotes_and_relegates_every_season() {
     }
 }
 
+/// The user's league table among `game.competitions`: the one that lists `team_id`.
+fn league_of<'a>(game: &'a Game, team_id: &str) -> &'a League {
+    game.competitions
+        .iter()
+        .find(|competition| {
+            competition.rules.format == CompetitionFormat::LeagueTable
+                && competition.participant_ids.iter().any(|id| id == team_id)
+        })
+        .expect("the club plays in a league table")
+}
+
+/// Given a career begun at an English club, its scope resolved for England, so Brazil's league is
+///       outside it
+/// When the manager takes a job at a Brazilian club
+/// Then the new club's league is in the active scope, as it would be had the career begun there:
+///      its competition and its region both enter it (#1569)
+#[test]
+fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
+    let mut game = production_world(2035, "eng-00");
+    let (regions, competitions) =
+        resolve_simulation_scope(&game, "eng-00", None, None).expect("a valid scope");
+    game.active_region_ids = regions;
+    game.active_competition_ids = competitions;
+    assert!(
+        !game.competition_in_active_scope(league_of(&game, "br-00")),
+        "the Brazilian league starts outside an English career's scope"
+    );
+
+    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
+
+    assert!(game.competition_in_active_scope(league_of(&game, "br-00")));
+}
+
+/// Given a career whose scope filters nothing (both lists empty: every competition and region is
+///       simulated, as an older save may hold it)
+/// When the manager takes a job at a Brazilian club
+/// Then both lists stay empty: a job never narrows a scope that filtered nothing
+#[test]
+fn a_job_leaves_a_scope_that_filters_nothing_as_it_was() {
+    let mut game = production_world(2035, "eng-00");
+    game.active_region_ids.clear();
+    game.active_competition_ids.clear();
+
+    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
+
+    assert!(game.active_region_ids.is_empty() && game.active_competition_ids.is_empty());
+}
+
 fn by_competition_id<'a>(game: &'a Game, id: &str) -> &'a League {
     game.competitions
         .iter()
