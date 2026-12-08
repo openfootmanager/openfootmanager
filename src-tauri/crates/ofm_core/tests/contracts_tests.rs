@@ -1027,8 +1027,9 @@ fn low_morale_player_becomes_harder_to_renew_than_content_player() {
     unhappy_player.stage_contract_end(Some("2028-08-01".to_string()));
     unhappy_player.morale = 35;
 
+    // The content player asks 14,000, the unhappy one 15,500 (+10% for his morale).
     let offer = RenewalOffer {
-        weekly_wage: 13_000,
+        weekly_wage: 14_000,
         contract_years: 3,
     };
 
