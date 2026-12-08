@@ -248,7 +248,11 @@ export interface BenchTableProps {
   substitutedOffIds: ReadonlySet<string>;
   /** Whether a starter is chosen to come off, so a bench row can be pressed. */
   canChoose: boolean;
+  /** Why no row can be pressed, when it is not for want of a chosen starter. */
+  blockedReason?: string;
   onChoose: (playerId: string) => void;
+  /** The row under the pointer or the focus, or null when it is left: for a preview of the swap. */
+  onPreview?: (playerId: string | null) => void;
 }
 
 export function BenchTable({
@@ -258,7 +262,9 @@ export function BenchTable({
   stagedOnIds,
   substitutedOffIds,
   canChoose,
+  blockedReason,
   onChoose,
+  onPreview,
 }: BenchTableProps) {
   const { t } = useTranslation();
   const tierOf = useRatingTiers();
@@ -268,7 +274,7 @@ export function BenchTable({
   return (
     <TableCard
       title={`${t("match.bench")} · ${players.length}`}
-      hint={canChoose ? undefined : t("substitutions.chooseWhoComesOff")}
+      hint={canChoose ? undefined : (blockedReason ?? t("substitutions.chooseWhoComesOff"))}
     >
       <Header
         columns={BENCH_COLUMNS}
@@ -294,6 +300,10 @@ export function BenchTable({
               aria-pressed={isStaged}
               tabIndex={roving.tabIndex(index)}
               onClick={() => onChoose(player.id)}
+              onMouseEnter={() => onPreview?.(player.id)}
+              onMouseLeave={() => onPreview?.(null)}
+              onFocus={() => onPreview?.(player.id)}
+              onBlur={() => onPreview?.(null)}
               onKeyDown={roving.onKeyDown(index)}
               aria-label={rowName({
                 number,

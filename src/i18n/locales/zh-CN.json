@@ -4853,6 +4853,15 @@
     "removeChange": "移除此更改",
     "discardAll": "全部放弃",
     "confirmCount": "确认（{{count}}）",
-    "nothingStaged": "尚无待确认项"
+    "nothingStaged": "尚无待确认项",
+    "tabPlayers": "球员",
+    "tabShape": "阵型",
+    "noSubsLeft": "没有剩余换人名额",
+    "appliesNow": "立即生效",
+    "lineStays": "角色保持不变",
+    "lineResets": "角色重置为标准",
+    "lineLabel": "线路",
+    "previewTitle": "预览",
+    "roleComingOff": "他将被换下，因此无法更改角色"
   }
 }

@@ -4853,6 +4853,15 @@
     "removeChange": "Rimuovi questo cambio",
     "discardAll": "Scarta tutto",
     "confirmCount": "Conferma ({{count}})",
-    "nothingStaged": "Ancora nulla in attesa"
+    "nothingStaged": "Ancora nulla in attesa",
+    "tabPlayers": "Giocatori",
+    "tabShape": "Assetto",
+    "noSubsLeft": "Nessuna sostituzione rimasta",
+    "appliesNow": "Ha effetto subito",
+    "lineStays": "Il ruolo resta",
+    "lineResets": "Il ruolo torna a Standard",
+    "lineLabel": "Reparto",
+    "previewTitle": "Anteprima",
+    "roleComingOff": "Esce, quindi il suo ruolo non può cambiare"
   }
 }

@@ -4853,6 +4853,15 @@
     "removeChange": "Remove this change",
     "discardAll": "Discard all",
     "confirmCount": "Confirm ({{count}})",
-    "nothingStaged": "Nothing staged yet"
+    "nothingStaged": "Nothing staged yet",
+    "tabPlayers": "Players",
+    "tabShape": "Shape",
+    "noSubsLeft": "No substitutions left",
+    "appliesNow": "Applies now",
+    "lineStays": "The role stays",
+    "lineResets": "The role resets to Standard",
+    "lineLabel": "Line",
+    "previewTitle": "Preview",
+    "roleComingOff": "He is coming off, so his role cannot change"
   }
 }

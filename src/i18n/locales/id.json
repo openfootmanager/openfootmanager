@@ -4853,6 +4853,15 @@
     "removeChange": "Hapus perubahan ini",
     "discardAll": "Buang semua",
     "confirmCount": "Konfirmasi ({{count}})",
-    "nothingStaged": "Belum ada yang menunggu"
+    "nothingStaged": "Belum ada yang menunggu",
+    "tabPlayers": "Pemain",
+    "tabShape": "Susunan",
+    "noSubsLeft": "Tidak ada pergantian tersisa",
+    "appliesNow": "Berlaku langsung",
+    "lineStays": "Peran tetap",
+    "lineResets": "Peran kembali ke Standar",
+    "lineLabel": "Lini",
+    "previewTitle": "Pratinjau",
+    "roleComingOff": "Dia akan keluar, jadi perannya tidak bisa diubah"
   }
 }

@@ -4853,6 +4853,15 @@
     "removeChange": "Quitar este cambio",
     "discardAll": "Descartar todo",
     "confirmCount": "Confirmar ({{count}})",
-    "nothingStaged": "Aún no hay nada pendiente"
+    "nothingStaged": "Aún no hay nada pendiente",
+    "tabPlayers": "Jugadores",
+    "tabShape": "Forma",
+    "noSubsLeft": "No quedan cambios",
+    "appliesNow": "Se aplica al instante",
+    "lineStays": "El rol se mantiene",
+    "lineResets": "El rol vuelve a Estándar",
+    "lineLabel": "Línea",
+    "previewTitle": "Vista previa",
+    "roleComingOff": "Sale del campo, así que su rol no puede cambiar"
   }
 }

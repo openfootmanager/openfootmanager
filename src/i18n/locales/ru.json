@@ -4853,6 +4853,15 @@
     "removeChange": "Убрать это изменение",
     "discardAll": "Отменить все",
     "confirmCount": "Подтвердить ({{count}})",
-    "nothingStaged": "Пока ничего не выбрано"
+    "nothingStaged": "Пока ничего не выбрано",
+    "tabPlayers": "Игроки",
+    "tabShape": "Схема",
+    "noSubsLeft": "Замен не осталось",
+    "appliesNow": "Действует сразу",
+    "lineStays": "Роль сохраняется",
+    "lineResets": "Роль сбрасывается на «Стандарт»",
+    "lineLabel": "Линия",
+    "previewTitle": "Предпросмотр",
+    "roleComingOff": "Он уходит, поэтому роль изменить нельзя"
   }
 }

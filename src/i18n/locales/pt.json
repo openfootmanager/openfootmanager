@@ -4853,6 +4853,15 @@
     "removeChange": "Remover esta alteração",
     "discardAll": "Descartar tudo",
     "confirmCount": "Confirmar ({{count}})",
-    "nothingStaged": "Ainda nada pendente"
+    "nothingStaged": "Ainda nada pendente",
+    "tabPlayers": "Jogadores",
+    "tabShape": "Estrutura",
+    "noSubsLeft": "Não restam substituições",
+    "appliesNow": "Aplica-se de imediato",
+    "lineStays": "O papel mantém-se",
+    "lineResets": "O papel volta a Padrão",
+    "lineLabel": "Linha",
+    "previewTitle": "Pré-visualização",
+    "roleComingOff": "Vai sair, por isso o papel não pode mudar"
   }
 }

@@ -4853,6 +4853,15 @@
     "removeChange": "Retirer ce changement",
     "discardAll": "Tout abandonner",
     "confirmCount": "Confirmer ({{count}})",
-    "nothingStaged": "Rien en attente pour l'instant"
+    "nothingStaged": "Rien en attente pour l'instant",
+    "tabPlayers": "Joueurs",
+    "tabShape": "Forme",
+    "noSubsLeft": "Plus de remplacements",
+    "appliesNow": "S'applique tout de suite",
+    "lineStays": "Le rôle reste",
+    "lineResets": "Le rôle revient à Standard",
+    "lineLabel": "Ligne",
+    "previewTitle": "Aperçu",
+    "roleComingOff": "Il sort, son rôle ne peut donc pas changer"
   }
 }

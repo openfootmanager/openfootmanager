@@ -4853,6 +4853,15 @@
     "removeChange": "Diese Änderung entfernen",
     "discardAll": "Alle verwerfen",
     "confirmCount": "Bestätigen ({{count}})",
-    "nothingStaged": "Noch nichts vorgemerkt"
+    "nothingStaged": "Noch nichts vorgemerkt",
+    "tabPlayers": "Spieler",
+    "tabShape": "Aufstellung",
+    "noSubsLeft": "Keine Wechsel mehr",
+    "appliesNow": "Gilt sofort",
+    "lineStays": "Die Rolle bleibt",
+    "lineResets": "Die Rolle wird auf Standard zurückgesetzt",
+    "lineLabel": "Reihe",
+    "previewTitle": "Vorschau",
+    "roleComingOff": "Er geht runter, seine Rolle lässt sich nicht ändern"
   }
 }

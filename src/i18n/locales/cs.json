@@ -4853,6 +4853,15 @@
     "removeChange": "Odebrat tuto změnu",
     "discardAll": "Zahodit vše",
     "confirmCount": "Potvrdit ({{count}})",
-    "nothingStaged": "Zatím nic není připraveno"
+    "nothingStaged": "Zatím nic není připraveno",
+    "tabPlayers": "Hráči",
+    "tabShape": "Rozestavení",
+    "noSubsLeft": "Žádná střídání nezbývají",
+    "appliesNow": "Platí ihned",
+    "lineStays": "Role zůstává",
+    "lineResets": "Role se vrátí na Standardní",
+    "lineLabel": "Řada",
+    "previewTitle": "Náhled",
+    "roleComingOff": "Odchází, takže jeho roli nelze změnit"
   }
 }

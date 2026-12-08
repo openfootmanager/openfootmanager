@@ -4853,6 +4853,15 @@
     "removeChange": "Bu değişikliği kaldır",
     "discardAll": "Hepsinden vazgeç",
     "confirmCount": "Onayla ({{count}})",
-    "nothingStaged": "Henüz bir şey beklemede değil"
+    "nothingStaged": "Henüz bir şey beklemede değil",
+    "tabPlayers": "Oyuncular",
+    "tabShape": "Diziliş",
+    "noSubsLeft": "Değişiklik hakkı kalmadı",
+    "appliesNow": "Hemen uygulanır",
+    "lineStays": "Rol aynı kalır",
+    "lineResets": "Rol Standart'a döner",
+    "lineLabel": "Hat",
+    "previewTitle": "Önizleme",
+    "roleComingOff": "Çıkıyor, bu yüzden rolü değiştirilemez"
   }
 }
