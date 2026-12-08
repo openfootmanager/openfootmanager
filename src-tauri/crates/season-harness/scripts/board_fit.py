@@ -536,15 +536,18 @@ def selftest():
     assert unchecked_divisions(fitted, {"eng1": []}) == ["por1"], "a fitted division with no rows must fail"
     print("SELFTEST a fitted division missing from the held-out rows fails G-R")
 
-    # Level sides, a home win, an away win and a draw in turn: a model with no home edge and even
-    # odds expects 4/3 points a side, exactly what they take. A shipped set with a home edge of 1
-    # misses that band by far, so the gate must fail on it even though the pooled set passes.
-    level = [{"mechanism": "engine", "comp": "eng1", "today_home": "60", "today_away": "60",
-              "score": score_text} for score_text in ("1-0", "0-1", "1-1") * 100]
-    even = {"b": 0.07, "h": 0.0, "nu": 1.0}
-    assert calibration_by_gap("pooled", {"engine": even}, level), "the even set fits level matches"
-    shipped_off = dict(even, by_mechanism={"engine": {"b": 0.07, "h": 1.0, "nu": 1.0}})
-    assert not calibration_gate(shipped_off, level), "a pooled pass must not stand in for the shipped set"
+    # A 5-point favourite at home, so favourite and underdog fall in different gap bands and their
+    # errors cannot cancel. The results are the pooled set's own odds at that gap (b 0.07, h 0,
+    # nu 1: 45.4% home wins, 32.0% draws, 22.6% away wins), so the pooled set passes every band.
+    # The shipped set's slope of 0.5 expects 2.8 points of the favourite, so the gate must fail.
+    gapped = [{"mechanism": "engine", "comp": "eng1", "today_home": "65", "today_away": "60",
+               "score": score_text}
+              for score_text, count in (("1-0", 454), ("1-1", 320), ("0-1", 226))
+              for _ in range(count)]
+    pooled_fit = {"b": 0.07, "h": 0.0, "nu": 1.0}
+    assert calibration_by_gap("pooled", {"engine": pooled_fit}, gapped), "the pooled set fits these"
+    shipped_off = dict(pooled_fit, by_mechanism={"engine": {"b": 0.5, "h": 0.0, "nu": 1.0}})
+    assert not calibration_gate(shipped_off, gapped), "a pooled pass must not stand in for the shipped set"
     print("SELFTEST the calibration gate reads the shipped sets")
 
     missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
