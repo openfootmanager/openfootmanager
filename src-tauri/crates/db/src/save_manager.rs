@@ -24,11 +24,10 @@ use crate::save_index::{SaveEntry, compute_checksum, save_entry_metadata_from_ga
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
 
-/// A save's in-game time progress, read from that save's database: when the
-/// career started, the date the game has reached, and the whole days between.
+/// A save's in-game time progress, read from that save's database: the date
+/// the game has reached and the whole days since the career started.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SaveProgress {
-    pub start_date: String,
     pub game_date: String,
     pub days_elapsed: u32,
 }
@@ -474,7 +473,6 @@ impl SaveManager {
         let current = DateTime::parse_from_rfc3339(&meta.game_date).ok()?;
         let days_elapsed = (current - start).num_days().max(0) as u32;
         Some(SaveProgress {
-            start_date: meta.start_date,
             game_date: meta.game_date,
             days_elapsed,
         })
@@ -1164,7 +1162,6 @@ mod tests {
             .expect("progress for a readable save");
 
         // Dates are stored as `to_rfc3339()` output, which uses a `+00:00` offset, not `Z`.
-        assert_eq!(progress.start_date, "2026-07-01T00:00:00+00:00");
         assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
         assert_eq!(progress.days_elapsed, 45);
     }

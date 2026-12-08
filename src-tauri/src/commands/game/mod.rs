@@ -299,7 +299,6 @@ pub struct SaveEntryView {
     #[serde(flatten)]
     pub entry: SaveEntry,
     pub game_date: Option<String>,
-    pub start_date: Option<String>,
     pub days_elapsed: Option<u32>,
 }
 
@@ -324,7 +323,6 @@ pub(crate) fn get_saves_internal(
             let progress = sm.save_progress(&entry.id);
             SaveEntryView {
                 game_date: progress.as_ref().map(|p| p.game_date.clone()),
-                start_date: progress.as_ref().map(|p| p.start_date.clone()),
                 days_elapsed: progress.map(|p| p.days_elapsed),
                 entry,
             }

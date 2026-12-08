@@ -14,7 +14,12 @@ beforeAll(async () => {
 });
 
 function save(
-  overrides: Partial<{ id: string; name: string; game_date: string | null; days_elapsed: number | null }> = {},
+  overrides: Partial<{
+    id: string;
+    name: string;
+    game_date: string | null;
+    days_elapsed: number | null;
+  }> = {},
 ) {
   return {
     id: "save-1",

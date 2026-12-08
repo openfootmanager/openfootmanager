@@ -57,7 +57,6 @@ interface SaveEntry {
   last_played_at: string;
   /** In-game time progress from the save's database; absent when it could not be read. */
   game_date?: string | null;
-  start_date?: string | null;
   days_elapsed?: number | null;
 }
 

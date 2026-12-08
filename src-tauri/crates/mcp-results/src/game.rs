@@ -11,11 +11,27 @@ pub struct SaveSummary {
     pub id: String,
     pub manager_name: String,
     pub last_played_at: String,
+    /// In-game time progress, absent when the save's database could not be read.
+    #[serde(default)]
+    pub game_date: Option<String>,
+    #[serde(default)]
+    pub days_elapsed: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveList {
     pub saves: Vec<SaveSummary>,
+}
+
+/// The In-Game column of the save table: the in-game date and day count, or a
+/// dash when the save's database could not be read for progress.
+fn in_game_cell(save: &SaveSummary) -> String {
+    match (&save.game_date, save.days_elapsed) {
+        (Some(date), Some(days)) => {
+            format!("{} (day {days})", date.get(..10).unwrap_or(date.as_str()))
+        }
+        _ => "\u{2014}".to_string(),
+    }
 }
 
 impl fmt::Display for SaveList {
@@ -25,13 +41,16 @@ impl fmt::Display for SaveList {
         }
         write!(
             f,
-            "## Saves\n\n| ID | Manager | Last Played |\n|---|---|---|"
+            "## Saves\n\n| ID | Manager | Last Played | In-Game |\n|---|---|---|---|"
         )?;
         for save in &self.saves {
             write!(
                 f,
-                "\n| {} | {} | {} |",
-                save.id, save.manager_name, save.last_played_at
+                "\n| {} | {} | {} | {} |",
+                save.id,
+                save.manager_name,
+                save.last_played_at,
+                in_game_cell(save)
             )?;
         }
         Ok(())
