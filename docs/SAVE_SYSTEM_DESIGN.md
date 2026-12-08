@@ -325,6 +325,12 @@ is skipped on the IPC payload because it only grows.
   a loaded roster is archived on that load and the load writes the move back, so the roster only
   ever holds people who play. An older build refuses a format 9 save rather than open it with its
   retirees missing.
+- **Save format 10.** A save written before a club's ground followed its reputation has every
+  club's `stadium_capacity` resized once on load by `ofm_core::stadium_capacity::resize_every_club`
+  (the player's club included), each club's place in the spread taken from the game's seed and its id,
+  so the same old save is resized the same way every time; the resave writes it, and a format 10 save
+  is never resized again. An older build refuses a format 10 save rather than open it with grounds
+  it did not draw.
 - **Readers.** The Hall of Fame, a retiree's profile, his stats overview and the names on old
   results read the archive (`ofm_core::retirees`, `ofm_core::hall_of_fame`).
 
