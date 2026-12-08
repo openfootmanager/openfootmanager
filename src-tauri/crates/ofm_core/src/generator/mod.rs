@@ -56,6 +56,7 @@ use uuid::Uuid;
 
 use crate::finances::MIN_OPENING_RUNWAY_WEEKS;
 use crate::stable_hash::stable_hash;
+use crate::stadium_capacity;
 use chrono::Datelike;
 use generation::*;
 
@@ -679,6 +680,11 @@ fn build_team_with_identity(
         .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
     let fin_range = tdef.finance_range.unwrap_or([500_000, 10_000_000]);
 
+    // The draw this field has always taken, kept at its place in the stream so that everything
+    // drawn after it is what it always was; it is the club's position in the spread of grounds
+    // of one reputation, and the ground itself is set once the reputation is known.
+    let ground_draw =
+        rng.random_range(stadium_capacity::CAPACITY_MIN..stadium_capacity::CAPACITY_MAX);
     let mut team = domain::team::Team::new(
         team_id,
         tdef.name.clone(),
@@ -686,7 +692,7 @@ fn build_team_with_identity(
         tdef.country.clone(),
         tdef.city.clone(),
         stadium,
-        rng.random_range(10000..80000),
+        0,
     );
     // Inclusive *and* ordered, because `rand` panics on any empty range and that
     // panic is uniquely expensive here: `build_team` runs inside `start_new_game`,
@@ -710,6 +716,10 @@ fn build_team_with_identity(
     team.finance = rng.random_range(fin_lo..=fin_hi);
     team.reputation =
         anonymous.map_or_else(|| rng.random_range(rep_lo..=rep_hi), |club| club.reputation);
+    team.stadium_capacity = stadium_capacity::capacity_for(
+        team.reputation,
+        stadium_capacity::position_of_draw(ground_draw),
+    );
     team.wage_budget = (team.finance as f64 * 0.06) as i64;
     team.transfer_budget = (team.finance as f64 * 0.15) as i64;
     team.founded_year = tdef.founded_year.unwrap_or(rng.random_range(1880..1960));
