@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "先选择下场球员",
     "staged": "待确认",
     "alreadyOff": "已被换下",
-    "flagsColumn": "标记"
+    "flagsColumn": "标记",
+    "changesTitle": "更改",
+    "stagedCount": "待确认：{{count}}",
+    "leftAfter": "这些之后剩余换人名额：{{count}}",
+    "appliedOf": "已应用 {{applied}}/{{total}}。",
+    "leaveTitle": "未确认的更改：{{count}}",
+    "confirmAndClose": "确认并关闭",
+    "discard": "放弃",
+    "keepEditing": "继续编辑",
+    "removeChange": "移除此更改",
+    "discardAll": "全部放弃",
+    "confirmCount": "确认（{{count}}）",
+    "nothingStaged": "尚无待确认项"
   }
 }

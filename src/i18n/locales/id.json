@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Pilih dulu siapa yang keluar",
     "staged": "Menunggu",
     "alreadyOff": "Sudah diganti",
-    "flagsColumn": "Tanda"
+    "flagsColumn": "Tanda",
+    "changesTitle": "Perubahan",
+    "stagedCount": "Menunggu: {{count}}",
+    "leftAfter": "Sisa pergantian setelah ini: {{count}}",
+    "appliedOf": "Diterapkan {{applied}} dari {{total}}.",
+    "leaveTitle": "Perubahan belum dikonfirmasi: {{count}}",
+    "confirmAndClose": "Konfirmasi dan tutup",
+    "discard": "Buang",
+    "keepEditing": "Lanjut mengedit",
+    "removeChange": "Hapus perubahan ini",
+    "discardAll": "Buang semua",
+    "confirmCount": "Konfirmasi ({{count}})",
+    "nothingStaged": "Belum ada yang menunggu"
   }
 }

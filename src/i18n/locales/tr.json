@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Önce kimin çıkacağını seçin",
     "staged": "Beklemede",
     "alreadyOff": "Zaten oyundan alındı",
-    "flagsColumn": "İşaretler"
+    "flagsColumn": "İşaretler",
+    "changesTitle": "Değişiklikler",
+    "stagedCount": "Beklemede: {{count}}",
+    "leftAfter": "Bunlardan sonra kalan değişiklik hakkı: {{count}}",
+    "appliedOf": "{{total}} değişiklikten {{applied}} tanesi uygulandı.",
+    "leaveTitle": "Onaylanmamış değişiklikler: {{count}}",
+    "confirmAndClose": "Onayla ve kapat",
+    "discard": "Vazgeç",
+    "keepEditing": "Düzenlemeye devam et",
+    "removeChange": "Bu değişikliği kaldır",
+    "discardAll": "Hepsinden vazgeç",
+    "confirmCount": "Onayla ({{count}})",
+    "nothingStaged": "Henüz bir şey beklemede değil"
   }
 }

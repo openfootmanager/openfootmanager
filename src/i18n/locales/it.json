@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Scegliere prima chi esce",
     "staged": "In attesa",
     "alreadyOff": "Già sostituito",
-    "flagsColumn": "Segnali"
+    "flagsColumn": "Segnali",
+    "changesTitle": "Cambi",
+    "stagedCount": "In attesa: {{count}}",
+    "leftAfter": "Sostituzioni rimaste dopo queste: {{count}}",
+    "appliedOf": "Applicati {{applied}} su {{total}}.",
+    "leaveTitle": "Cambi non confermati: {{count}}",
+    "confirmAndClose": "Conferma e chiudi",
+    "discard": "Scarta",
+    "keepEditing": "Continua a modificare",
+    "removeChange": "Rimuovi questo cambio",
+    "discardAll": "Scarta tutto",
+    "confirmCount": "Conferma ({{count}})",
+    "nothingStaged": "Ancora nulla in attesa"
   }
 }

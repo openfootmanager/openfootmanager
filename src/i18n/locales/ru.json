@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Сначала выберите, кто уходит",
     "staged": "В списке",
     "alreadyOff": "Уже заменён",
-    "flagsColumn": "Отметки"
+    "flagsColumn": "Отметки",
+    "changesTitle": "Изменения",
+    "stagedCount": "В списке: {{count}}",
+    "leftAfter": "Замен останется после этих: {{count}}",
+    "appliedOf": "Применено {{applied}} из {{total}}.",
+    "leaveTitle": "Не подтверждено изменений: {{count}}",
+    "confirmAndClose": "Подтвердить и закрыть",
+    "discard": "Отменить",
+    "keepEditing": "Продолжить",
+    "removeChange": "Убрать это изменение",
+    "discardAll": "Отменить все",
+    "confirmCount": "Подтвердить ({{count}})",
+    "nothingStaged": "Пока ничего не выбрано"
   }
 }

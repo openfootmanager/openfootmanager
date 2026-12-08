@@ -1,6 +1,12 @@
 // The tray at the foot of the substitutions screen: what is staged, and what to do with it.
 //
-// This file is a scaffold for the red tests: it draws nothing yet.
+// Nothing in it reaches the engine: Confirm hands the plan to the screen, which sends it. Leaving
+// with changes staged is answered here too, so a close never loses them silently.
+import { X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+
+import { resolveBackendError } from "../../../utils/backendI18n";
+import { Badge, Button } from "../../ui";
 import type { ConfirmOutcome } from "./confirmChanges";
 import type { StagedChange } from "./stagedChanges";
 
@@ -28,6 +34,106 @@ export interface ChangesTrayProps {
   onLeaveKeep: () => void;
 }
 
-export function ChangesTray(_props: ChangesTrayProps) {
-  return null;
+const ALERT_CLASS =
+  "flex flex-wrap items-center gap-2 rounded-lg border border-warning-solid bg-warning-tint px-3 py-2 text-body text-fg";
+
+export function ChangesTray({
+  lines,
+  substitutionsLeft,
+  outcome,
+  busy,
+  leaving,
+  onUnstage,
+  onConfirm,
+  onDiscardAll,
+  onLeaveConfirm,
+  onLeaveDiscard,
+  onLeaveKeep,
+}: ChangesTrayProps) {
+  const { t } = useTranslation();
+
+  return (
+    <section className="flex min-h-0 flex-col gap-2 rounded-xl border border-line bg-panel p-3">
+      <header className="flex flex-wrap items-center gap-2">
+        <h3 className="font-heading text-lead font-semibold uppercase tracking-label">
+          {t("substitutions.changesTitle")}
+        </h3>
+        <Badge variant="primary" size="sm">
+          {t("substitutions.stagedCount", { count: lines.length })}
+        </Badge>
+        <span className="text-caption text-fg-subtle">
+          {t("substitutions.leftAfter", { count: substitutionsLeft })}
+        </span>
+      </header>
+
+      {outcome?.refused ? (
+        <p role="alert" className={ALERT_CLASS}>
+          <span className="font-semibold">
+            {t("substitutions.appliedOf", {
+              applied: outcome.appliedCount,
+              total: outcome.total,
+            })}
+          </span>
+          <span>{resolveBackendError(outcome.refused.reason)}</span>
+        </p>
+      ) : null}
+
+      {leaving ? (
+        <div role="alert" className={ALERT_CLASS}>
+          <span className="min-w-0 flex-1 font-semibold">
+            {t("substitutions.leaveTitle", { count: lines.length })}
+          </span>
+          <Button size="sm" onClick={onLeaveConfirm}>
+            {t("substitutions.confirmAndClose")}
+          </Button>
+          <Button size="sm" variant="outline" onClick={onLeaveDiscard}>
+            {t("substitutions.discard")}
+          </Button>
+          <Button size="sm" variant="outline" onClick={onLeaveKeep}>
+            {t("substitutions.keepEditing")}
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {lines.length === 0 ? (
+          <p className="py-2 text-body text-fg-muted">{t("substitutions.nothingStaged")}</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {lines.map(({ change, text, facts }) => (
+              <li
+                key={JSON.stringify(change)}
+                className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-hover"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold tabular-nums">{text}</span>
+                  {facts ? <span className="ml-2 text-caption text-fg-subtle">{facts}</span> : null}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("substitutions.removeChange")}
+                  disabled={busy}
+                  onClick={() => onUnstage(change)}
+                  className="rounded-md p-1 text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {leaving ? null : (
+        <footer className="flex items-center justify-end gap-2">
+          <Button variant="outline" disabled={busy || lines.length === 0} onClick={onDiscardAll}>
+            {t("substitutions.discardAll")}
+          </Button>
+          <Button disabled={busy || lines.length === 0} onClick={onConfirm}>
+            {t("substitutions.confirmCount", { count: lines.length })}
+          </Button>
+        </footer>
+      )}
+    </section>
+  );
 }

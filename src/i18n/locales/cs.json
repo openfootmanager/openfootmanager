@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Nejdřív vyberte, kdo odejde",
     "staged": "Připraveno",
     "alreadyOff": "Už byl střídán",
-    "flagsColumn": "Značky"
+    "flagsColumn": "Značky",
+    "changesTitle": "Změny",
+    "stagedCount": "Připraveno: {{count}}",
+    "leftAfter": "Střídání zbývá po těchto: {{count}}",
+    "appliedOf": "Provedeno {{applied}} z {{total}}.",
+    "leaveTitle": "Nepotvrzené změny: {{count}}",
+    "confirmAndClose": "Potvrdit a zavřít",
+    "discard": "Zahodit",
+    "keepEditing": "Pokračovat v úpravách",
+    "removeChange": "Odebrat tuto změnu",
+    "discardAll": "Zahodit vše",
+    "confirmCount": "Potvrdit ({{count}})",
+    "nothingStaged": "Zatím nic není připraveno"
   }
 }

@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Choose who comes off first",
     "staged": "Staged",
     "alreadyOff": "Already substituted off",
-    "flagsColumn": "Flags"
+    "flagsColumn": "Flags",
+    "changesTitle": "Changes",
+    "stagedCount": "Staged: {{count}}",
+    "leftAfter": "Substitutions left after these: {{count}}",
+    "appliedOf": "Applied {{applied}} of {{total}}.",
+    "leaveTitle": "Changes not confirmed: {{count}}",
+    "confirmAndClose": "Confirm and close",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "removeChange": "Remove this change",
+    "discardAll": "Discard all",
+    "confirmCount": "Confirm ({{count}})",
+    "nothingStaged": "Nothing staged yet"
   }
 }

@@ -4841,6 +4841,18 @@
     "chooseWhoComesOff": "Zuerst wählen, wer rausgeht",
     "staged": "Vorgemerkt",
     "alreadyOff": "Bereits ausgewechselt",
-    "flagsColumn": "Hinweise"
+    "flagsColumn": "Hinweise",
+    "changesTitle": "Änderungen",
+    "stagedCount": "Vorgemerkt: {{count}}",
+    "leftAfter": "Verbleibende Wechsel danach: {{count}}",
+    "appliedOf": "{{applied}} von {{total}} angewendet.",
+    "leaveTitle": "Nicht bestätigte Änderungen: {{count}}",
+    "confirmAndClose": "Bestätigen und schließen",
+    "discard": "Verwerfen",
+    "keepEditing": "Weiter bearbeiten",
+    "removeChange": "Diese Änderung entfernen",
+    "discardAll": "Alle verwerfen",
+    "confirmCount": "Bestätigen ({{count}})",
+    "nothingStaged": "Noch nichts vorgemerkt"
   }
 }
