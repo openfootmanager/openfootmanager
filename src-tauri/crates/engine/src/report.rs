@@ -559,4 +559,64 @@ mod tests {
             (2, 1)
         );
     }
+
+    /// A log that uses every kind of event the team figures count, split over both sides:
+    /// home has 2 goals (one a penalty), 1 saved shot, 1 off target, 1 blocked, 1 penalty miss,
+    /// a penalty awarded, 2 fouls, 1 corner, 1 free kick, a yellow and a second yellow, a
+    /// completed pass and a tackle; away has 1 on-target shot, 1 red card, 2 corners, 1 foul, 1
+    /// pass intercepted, 1 interception. The shootout kick belongs to neither side's figures.
+    fn mixed_log() -> Vec<MatchEvent> {
+        vec![
+            event(5, EventType::Goal, Side::Home, "h1"),
+            event(10, EventType::PenaltyAwarded, Side::Home, "h1"),
+            event(11, EventType::PenaltyGoal, Side::Home, "h1"),
+            event(12, EventType::ShotSaved, Side::Home, "h2"),
+            event(13, EventType::ShotOffTarget, Side::Home, "h2"),
+            event(14, EventType::ShotBlocked, Side::Home, "h3"),
+            event(15, EventType::PenaltyMiss, Side::Home, "h3"),
+            event(16, EventType::Foul, Side::Home, "h4"),
+            event(17, EventType::Foul, Side::Home, "h4"),
+            event(18, EventType::Corner, Side::Home, "h5"),
+            event(19, EventType::FreeKick, Side::Home, "h5"),
+            event(20, EventType::YellowCard, Side::Home, "h4"),
+            event(60, EventType::SecondYellow, Side::Home, "h4"),
+            event(21, EventType::PassCompleted, Side::Home, "h6"),
+            event(22, EventType::Tackle, Side::Home, "h7"),
+            event(30, EventType::ShotOnTarget, Side::Away, "a1"),
+            event(31, EventType::RedCard, Side::Away, "a2"),
+            event(32, EventType::Corner, Side::Away, "a3"),
+            event(33, EventType::Corner, Side::Away, "a3"),
+            event(34, EventType::Foul, Side::Away, "a4"),
+            event(35, EventType::PassIntercepted, Side::Away, "a5"),
+            event(36, EventType::Interception, Side::Away, "a6"),
+            event(120, EventType::ShootoutGoal, Side::Away, "a1"),
+        ]
+    }
+
+    /// Given a log with every event the team figures count, split over both sides,
+    /// When the report is built,
+    /// Then each side's figures are exactly the hand-counted ones.
+    #[test]
+    fn a_report_counts_each_sides_figures_from_the_events() {
+        let report = MatchReport::from_events(mixed_log(), 60, 40, 90);
+        let home = &report.home_stats;
+        let away = &report.away_stats;
+
+        assert_eq!((home.goals, home.shots, home.shots_on_target), (2, 6, 3));
+        assert_eq!((home.shots_off_target, home.shots_blocked), (1, 1));
+        assert_eq!((home.fouls, home.corners, home.free_kicks), (2, 1, 1));
+        assert_eq!(
+            (home.penalties, home.yellow_cards, home.red_cards),
+            (3, 2, 1)
+        );
+        assert_eq!((home.passes_completed, home.tackles), (1, 1));
+        assert_eq!((away.goals, away.shots, away.shots_on_target), (0, 1, 1));
+        assert_eq!((away.fouls, away.corners, away.red_cards), (1, 2, 1));
+        assert_eq!((away.passes_intercepted, away.interceptions), (1, 1));
+        assert_eq!(
+            (away.yellow_cards, away.penalties, away.free_kicks),
+            (0, 0, 0)
+        );
+        assert_eq!((home.possession_ticks, away.possession_ticks), (60, 40));
+    }
 }
