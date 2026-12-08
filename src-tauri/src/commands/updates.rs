@@ -1,26 +1,53 @@
-//! The main menu's update check and install (#583, slice D). Each command reads the player's
-//! settings, whether a career is open, this build's channel and how it was installed, and leaves
-//! the decision to `application::updates`; only then does `crate::updater` go online.
+//! The main menu's update check and install (#583, slice D), and the Settings channel switch
+//! (slice E1). Each command reads the player's settings, whether a career is open, this build's
+//! channel and how it was installed, and leaves the decision to `application::updates` or
+//! `application::channel_switch`; only then does `crate::updater` go online.
 
 use std::sync::Arc;
 
 use ofm_core::state::StateManager;
 use tauri::{AppHandle, State};
 
+use crate::application::channel_switch::{self, ChannelSwitchPlan, SwitchRoute};
 use crate::application::updates::{self, ThisMenu, UpdateOffer, UpdateRoute};
 use crate::commands::settings::update_preferences;
 use crate::release_channel::ReleaseChannel;
 use crate::updater::{self, LaunchUpdate};
 
-/// How this running build takes an update, from the format the bundler recorded in it and, for
-/// macOS, whether it really runs from an app bundle.
+/// How this running build was installed: a dev build or not, the format the bundler recorded in
+/// it, and, for macOS, whether it really runs from an app bundle.
+struct Installed {
+    dev_build: bool,
+    bundle: Option<tauri::utils::config::BundleType>,
+    in_app_bundle: bool,
+}
+
+fn installed() -> Installed {
+    Installed {
+        dev_build: tauri::is_dev(),
+        bundle: tauri::utils::platform::bundle_type(),
+        in_app_bundle: tauri::utils::platform::current_exe()
+            .is_ok_and(|executable| updates::runs_inside_app_bundle(&executable)),
+    }
+}
+
+/// How this running build takes an update.
 fn installed_route() -> Option<UpdateRoute> {
-    let in_app_bundle = tauri::utils::platform::current_exe()
-        .is_ok_and(|executable| updates::runs_inside_app_bundle(&executable));
+    let installed = installed();
     updates::update_route(
-        tauri::is_dev(),
-        tauri::utils::platform::bundle_type().as_ref(),
-        in_app_bundle,
+        installed.dev_build,
+        installed.bundle.as_ref(),
+        installed.in_app_bundle,
+    )
+}
+
+/// How this running build gets the other channel's build.
+fn installed_switch_route() -> SwitchRoute {
+    let installed = installed();
+    channel_switch::switch_route(
+        installed.dev_build,
+        installed.bundle.as_ref(),
+        installed.in_app_bundle,
     )
 }
 
@@ -92,4 +119,12 @@ pub async fn install_update(
 #[tauri::command]
 pub fn dismiss_update(launch: State<'_, LaunchUpdate>) {
     launch.answer();
+}
+
+/// What the Settings channel entry offers this build: the other channel, how this build gets it,
+/// and that channel's download page. Reads nothing online.
+#[tauri::command]
+pub fn channel_switch_plan(app: AppHandle) -> ChannelSwitchPlan {
+    let channel = ReleaseChannel::from_identifier(&app.config().identifier);
+    channel_switch::switch_plan(channel, installed_switch_route())
 }

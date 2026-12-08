@@ -52,6 +52,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<db::save_copy::SaveCopyReport>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
+    // `channel_switch_plan` returns it (#583, slice E1).
+    visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
 }
 
 /// `u64` would otherwise be `bigint`, but `JSON.parse` hands the screen a `number`.

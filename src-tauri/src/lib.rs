@@ -16,6 +16,7 @@ mod release_workflows;
 mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
+pub use application::channel_switch::{ChannelSwitchPlan, SwitchRoute, SwitchTarget};
 pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
@@ -420,7 +421,8 @@ pub fn run() {
             commands::stable_save_copy::copy_stable_saves,
             commands::updates::check_for_update,
             commands::updates::install_update,
-            commands::updates::dismiss_update
+            commands::updates::dismiss_update,
+            commands::updates::channel_switch_plan
         ])
         .run(tauri::generate_context!());
 

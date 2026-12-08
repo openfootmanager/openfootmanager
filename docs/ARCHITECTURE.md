@@ -302,6 +302,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
 | `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |
 | `dismiss_update` | — | — | The player answered the update offer without installing ("Later", or closing it): it is not offered again this launch |
+| `channel_switch_plan` | — | `ChannelSwitchPlan` | What the Settings channel entry offers this build: the other channel, how this build gets it (its installer on Windows, an app beside this one on macOS, the download page on Linux and wherever it cannot), and that channel's download page. Reads nothing online |
 
 ---
 
