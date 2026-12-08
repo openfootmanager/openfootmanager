@@ -199,8 +199,8 @@ describe("ChannelSwitchSetting", () => {
 
   /**
    * Given a stable build on macOS
-   * When the switch puts the nightly's app beside this one, or finds it already there
-   * Then the dialog says which.
+   * When the switch puts the nightly's app beside this one
+   * Then the dialog says where it is.
    */
   it("says where the other app is on macOS", async () => {
     switchChannel.mockResolvedValueOnce("installed_beside");
@@ -208,6 +208,11 @@ describe("ChannelSwitchSetting", () => {
     expect(await screen.findByText("channelSwitch.installedBeside")).toBeVisible();
   });
 
+  /**
+   * Given a stable build on macOS whose folder already holds the nightly's app
+   * When the player switches
+   * Then the dialog says it was already there, and nothing was replaced.
+   */
   it("says the other app was already there on macOS", async () => {
     switchChannel.mockResolvedValueOnce("already_installed");
     await confirmInstall(STABLE_ON_MAC);
@@ -228,6 +233,11 @@ describe("ChannelSwitchSetting", () => {
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith(NIGHTLY_PAGE));
   });
 
+  /**
+   * Given a nightly on Windows, and no release on the stable feed newer than it
+   * When the player switches back to stable
+   * Then the dialog says no newer stable version exists yet, not that there is none at all.
+   */
   it("says when no stable version is newer than this nightly", async () => {
     switchChannel.mockResolvedValueOnce("unavailable");
     await confirmInstall(NIGHTLY_ON_WINDOWS);
@@ -278,5 +288,28 @@ describe("ChannelSwitchSetting", () => {
 
     expect(await screen.findByText("channelSwitch.installerStarted")).toBeVisible();
     expect(switchChannel).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given the switch dialog
+   * When each step replaces the buttons the player pressed (switching, then its outcome)
+   * Then focus moves to the dialog's heading, so it is not lost and a screen reader starts there.
+   */
+  it("moves focus to the heading at each step", async () => {
+    let finish: (outcome: string) => void = () => undefined;
+    switchChannel.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await confirmInstall(STABLE_ON_WINDOWS);
+    const heading = screen.getByRole("heading", { name: "channelSwitch.toNightlyTitle" });
+
+    await waitFor(() => expect(heading).toHaveFocus());
+    heading.blur();
+    finish("installer_started");
+
+    expect(await screen.findByText("channelSwitch.installerStarted")).toBeVisible();
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 });
