@@ -32,4 +32,5 @@ pub mod pyramid;
 pub mod reputation;
 pub mod staff_churn;
 pub mod staff_distribution;
+pub mod wage_budget;
 pub mod worlds;
