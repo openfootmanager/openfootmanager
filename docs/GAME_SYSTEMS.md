@@ -510,6 +510,10 @@ Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amoun
 
 Gate income is paid for each completed home fixture in any competition. Sponsorship and prize money also post through the journal. The Finances tab reads `get_finance_snapshot`.
 
+A club's stadium capacity follows its reputation (`ofm_core::stadium_capacity`): 10,000 seats at reputation 0 rising in a straight line to 80,000 at 1000, within 10% either way (so two clubs of one reputation differ), quoted to the hundred. A club of reputation 500 has about 45,000 seats, one of 200 about 24,000, one of 900 about 73,000. The same function sizes the grounds of a new world as it is built and, once, those of a save made before the rule (save format 10): **every club in an older save is resized, the player's club included**, so a ground an older save drew at random becomes the size its reputation gives. Nothing already paid is changed; the gate paid from then on uses the new size. A club keeps its ground when it changes division or its reputation moves.
+
+A career started from a world file (a world exported from a career or written in the World Editor) keeps the grounds the file stores: a world file counts as authored, like the stadium capacity a package will be able to carry, and is not resized. A world file made before this rule still holds the old random grounds. The same is true of a save brought over from the old single-file `saves.db`: it is created at the current save format, so it was never resized, as it was never upgraded by any earlier format step either.
+
 ---
 
 ## Transfers
