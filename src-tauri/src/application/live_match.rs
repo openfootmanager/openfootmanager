@@ -4,7 +4,8 @@ use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use domain::league::FixtureStatus;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
-use ofm_core::state::{Career, StateManager};
+use ofm_core::live_player_status::{live_club_status, LiveClubStatus};
+use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 use serde::{Deserialize, Serialize};
 
@@ -444,14 +445,33 @@ pub fn apply_match_command(
 /// How the user's own players stand in the match as it is now (`ofm_core::live_player_status`):
 /// condition by the one band rule, and the club's morale beside it. Empty when the user is not
 /// playing in the match.
-pub fn live_player_status(
-    state: &StateManager,
-) -> Result<ofm_core::live_player_status::LiveClubStatus, String> {
-    // Scaffold for the red tests: the real answer arrives with the implementation commit.
-    state
-        .with_live_match(|_| ())
+pub fn live_player_status(state: &StateManager) -> Result<LiveClubStatus, String> {
+    // The match first, and its lock let go, then the game: the data locks are taken one at a time.
+    let players_if_playing = state
+        .with_live_match(|session| {
+            let side = session.user_side?;
+            // The snapshot carries the live condition of the eleven; the bench has not tired.
+            let snapshot = session.snapshot();
+            let (team, bench) = match side {
+                engine::Side::Home => (snapshot.home_team, snapshot.home_bench),
+                engine::Side::Away => (snapshot.away_team, snapshot.away_bench),
+            };
+            Some([team.players, bench].concat())
+        })
         .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
-    Ok(ofm_core::live_player_status::LiveClubStatus::default())
+    let Some(players) = players_if_playing else {
+        return Ok(LiveClubStatus::default());
+    };
+    state
+        .get_game(|game| {
+            live_club_status(&players, |id| {
+                game.players
+                    .iter()
+                    .find(|player| player.id == id)
+                    .map(|player| player.morale)
+            })
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())
 }
 
 pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot, String> {

@@ -37,9 +37,20 @@ pub fn live_club_status<'a>(
     players: impl IntoIterator<Item = &'a PlayerData>,
     morale_of: impl Fn(&str) -> Option<u8>,
 ) -> LiveClubStatus {
-    // Scaffold for the red tests: the body arrives with the implementation commit.
-    let _ = (players, morale_of, condition_status);
-    LiveClubStatus::default()
+    let players = players
+        .into_iter()
+        .filter_map(|player| {
+            let morale = morale_of(&player.id)?;
+            Some((
+                player.id.clone(),
+                LivePlayerStatus {
+                    condition: condition_status(player.condition),
+                    morale,
+                },
+            ))
+        })
+        .collect();
+    LiveClubStatus { players }
 }
 
 #[cfg(test)]
