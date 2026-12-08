@@ -441,6 +441,19 @@ pub fn apply_match_command(
     Ok(snapshot)
 }
 
+/// How the user's own players stand in the match as it is now (`ofm_core::live_player_status`):
+/// condition by the one band rule, and the club's morale beside it. Empty when the user is not
+/// playing in the match.
+pub fn live_player_status(
+    state: &StateManager,
+) -> Result<ofm_core::live_player_status::LiveClubStatus, String> {
+    // Scaffold for the red tests: the real answer arrives with the implementation commit.
+    state
+        .with_live_match(|_| ())
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
+    Ok(ofm_core::live_player_status::LiveClubStatus::default())
+}
+
 pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot, String> {
     log::debug!("[cmd] get_match_snapshot");
     let snapshot = state

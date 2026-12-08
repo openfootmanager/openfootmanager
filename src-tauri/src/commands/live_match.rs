@@ -3798,4 +3798,70 @@ mod live_session_tests {
             "the talk moved no factor in the match"
         );
     }
+
+    /// Given the user's club in a live match, its players holding morale 70 in the club's books,
+    /// When the live player status is asked,
+    /// Then it covers the user's players and only them, each with the club's morale.
+    #[test]
+    fn the_live_status_covers_the_users_players_with_the_clubs_morale() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .expect("start live match");
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert!(status.players.len() >= 11, "the eleven at least");
+        assert!(
+            status.players.keys().all(|id| id.starts_with("t1_")),
+            "only the user's club: {:?}",
+            status.players.keys().collect::<Vec<_>>()
+        );
+        assert!(status.players.values().all(|player| player.morale == 70));
+    }
+
+    /// Given a match the user only watches,
+    /// When the live player status is asked,
+    /// Then it is empty: there is no club of his in it.
+    #[test]
+    fn a_spectator_has_no_live_status() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "spectator",
+            false,
+            None,
+            None,
+        )
+        .expect("start live match");
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert!(status.players.is_empty());
+    }
+
+    /// Given no live match,
+    /// When the live player status is asked,
+    /// Then the error is the translation key for "no active live match".
+    #[test]
+    fn the_live_status_without_a_match_is_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+
+        assert_eq!(
+            crate::application::live_match::live_player_status(&state),
+            Err("be.error.noActiveLiveMatch".to_string())
+        );
+    }
 }
