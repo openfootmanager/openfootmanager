@@ -4831,5 +4831,17 @@
     "openDownloadPage": "Buka halaman unduhan",
     "openFailed": "Browser tidak bisa dibuka. Halaman unduhan ada di {{url}}",
     "installedTitle": "Pembaruan terpasang"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versi nightly",
+    "toNightlyDesc": "Coba hasil pengembangan terbaru. Versi nightly dipasang di samping versi ini, dengan kariernya sendiri.",
+    "toNightlyAction": "Coba versi nightly",
+    "toNightlyTitle": "Coba versi nightly?",
+    "toNightlyWarning": "Versi nightly tidak stabil: bisa mogok, dan karier yang disimpan di dalamnya mungkin tidak bisa dibuka di versi stabil berikutnya. Versi ini dan kariernya tetap seperti semula.",
+    "toStableLabel": "Versi stabil",
+    "toStableDesc": "Kembali ke versi stabil. Versi stabil dipasang di samping versi nightly ini, dengan kariernya sendiri.",
+    "toStableAction": "Dapatkan versi stabil",
+    "toStableTitle": "Dapatkan versi stabil?",
+    "toStableWarning": "Karier yang disimpan di versi nightly ini mungkin terlalu baru untuk dibuka oleh versi stabil. Versi nightly ini dan kariernya tetap seperti semula."
   }
 }

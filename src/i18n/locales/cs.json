@@ -4831,5 +4831,17 @@
     "openDownloadPage": "Otevřít stránku ke stažení",
     "openFailed": "Prohlížeč se nepodařilo otevřít. Stránka ke stažení je na adrese {{url}}",
     "installedTitle": "Aktualizace nainstalována"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Noční sestavení",
+    "toNightlyDesc": "Vyzkoušejte to nejnovější, na čem se pracuje. Noční sestavení se nainstaluje vedle této verze, s vlastními kariérami.",
+    "toNightlyAction": "Vyzkoušet noční sestavení",
+    "toNightlyTitle": "Vyzkoušet noční sestavení?",
+    "toNightlyWarning": "Noční sestavení jsou nestabilní: mohou spadnout a kariéra v nich uložená se nemusí otevřít v pozdější stabilní verzi. Tato verze a její kariéry zůstanou, jak jsou.",
+    "toStableLabel": "Stabilní verze",
+    "toStableDesc": "Vraťte se ke stabilní verzi. Nainstaluje se vedle tohoto nočního sestavení, s vlastními kariérami.",
+    "toStableAction": "Získat stabilní verzi",
+    "toStableTitle": "Získat stabilní verzi?",
+    "toStableWarning": "Kariéra uložená v tomto nočním sestavení může být pro stabilní verzi příliš nová, aby ji otevřela. Toto noční sestavení a jeho kariéry zůstanou, jak jsou."
   }
 }

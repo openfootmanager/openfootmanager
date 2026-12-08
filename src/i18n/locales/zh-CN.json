@@ -4831,5 +4831,17 @@
     "openDownloadPage": "打开下载页面",
     "openFailed": "无法打开浏览器。下载页面地址为 {{url}}",
     "installedTitle": "更新已安装"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "每夜版",
+    "toNightlyDesc": "试用最新的开发进度。每夜版会安装在这个版本旁边，并有自己的生涯。",
+    "toNightlyAction": "试用每夜版",
+    "toNightlyTitle": "要试用每夜版吗？",
+    "toNightlyWarning": "每夜版并不稳定：可能会崩溃，而且在每夜版中保存的生涯可能无法在之后的稳定版中打开。这个版本和它的生涯保持不变。",
+    "toStableLabel": "稳定版",
+    "toStableDesc": "回到稳定版。稳定版会安装在这个每夜版旁边，并有自己的生涯。",
+    "toStableAction": "获取稳定版",
+    "toStableTitle": "要获取稳定版吗？",
+    "toStableWarning": "在这个每夜版中保存的生涯可能太新，稳定版无法打开。这个每夜版和它的生涯保持不变。"
   }
 }

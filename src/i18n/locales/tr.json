@@ -4831,5 +4831,17 @@
     "openDownloadPage": "İndirme sayfasını aç",
     "openFailed": "Tarayıcın açılamadı. İndirme sayfası şu adreste: {{url}}",
     "installedTitle": "Güncelleme yüklendi"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Nightly sürüm",
+    "toNightlyDesc": "Üzerinde çalışılan en yeni şeyleri dene. Nightly sürüm, kendi kariyerleriyle bu sürümün yanına kurulur.",
+    "toNightlyAction": "Nightly sürümü dene",
+    "toNightlyTitle": "Nightly sürüm denensin mi?",
+    "toNightlyWarning": "Nightly sürümler kararsızdır: çökebilirler ve birinde kaydedilen bir kariyer sonraki bir kararlı sürümde açılmayabilir. Bu sürüm ve kariyerleri olduğu gibi kalır.",
+    "toStableLabel": "Kararlı sürüm",
+    "toStableDesc": "Kararlı sürüme geri dön. Kendi kariyerleriyle bu nightly sürümün yanına kurulur.",
+    "toStableAction": "Kararlı sürümü al",
+    "toStableTitle": "Kararlı sürüm alınsın mı?",
+    "toStableWarning": "Bu nightly sürümde kaydedilen bir kariyer, kararlı sürümün açamayacağı kadar yeni olabilir. Bu nightly sürüm ve kariyerleri olduğu gibi kalır."
   }
 }

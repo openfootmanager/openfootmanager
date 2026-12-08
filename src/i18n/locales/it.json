@@ -4831,5 +4831,17 @@
     "openDownloadPage": "Apri la pagina dei download",
     "openFailed": "Impossibile aprire il browser. La pagina dei download si trova all'indirizzo {{url}}",
     "installedTitle": "Aggiornamento installato"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versione nightly",
+    "toNightlyDesc": "Prova gli ultimi sviluppi in corso. La versione nightly si installa accanto a questa versione, con le sue carriere.",
+    "toNightlyAction": "Prova la nightly",
+    "toNightlyTitle": "Provare la versione nightly?",
+    "toNightlyWarning": "Le versioni nightly sono instabili: possono bloccarsi, e una carriera salvata in una di esse potrebbe non aprirsi in una versione stabile successiva. Questa versione e le sue carriere restano come sono.",
+    "toStableLabel": "Versione stabile",
+    "toStableDesc": "Torna alla versione stabile. Si installa accanto a questa versione nightly, con le sue carriere.",
+    "toStableAction": "Ottieni la versione stabile",
+    "toStableTitle": "Ottenere la versione stabile?",
+    "toStableWarning": "Una carriera salvata in questa versione nightly potrebbe essere troppo recente perché la versione stabile la apra. Questa versione nightly e le sue carriere restano come sono."
   }
 }

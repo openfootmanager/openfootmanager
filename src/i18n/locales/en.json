@@ -4831,5 +4831,17 @@
     "openDownloadPage": "Open download page",
     "openFailed": "Couldn't open your browser. The download page is at {{url}}",
     "installedTitle": "Update installed"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Nightly build",
+    "toNightlyDesc": "Try the newest work in progress. The nightly build installs beside this version, with its own careers.",
+    "toNightlyAction": "Try the nightly",
+    "toNightlyTitle": "Try the nightly build?",
+    "toNightlyWarning": "Nightly builds are unstable: they can crash, and a career saved in one may not open in a later stable version. This version and its careers stay as they are.",
+    "toStableLabel": "Stable version",
+    "toStableDesc": "Go back to the stable version. It installs beside this nightly build, with its own careers.",
+    "toStableAction": "Get the stable version",
+    "toStableTitle": "Get the stable version?",
+    "toStableWarning": "A career saved in this nightly build may be too new for the stable version to open. This nightly build and its careers stay as they are."
   }
 }

@@ -4831,5 +4831,17 @@
     "openDownloadPage": "Abrir a página de downloads",
     "openFailed": "Não foi possível abrir o navegador. A página de downloads está em {{url}}",
     "installedTitle": "Atualização instalada"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versão nightly",
+    "toNightlyDesc": "Experimente o trabalho mais recente em andamento. A versão nightly é instalada ao lado desta versão, com suas próprias carreiras.",
+    "toNightlyAction": "Experimentar a nightly",
+    "toNightlyTitle": "Experimentar a versão nightly?",
+    "toNightlyWarning": "As versões nightly são instáveis: podem travar, e uma carreira salva em uma delas pode não abrir em uma versão estável posterior. Esta versão e suas carreiras continuam como estão.",
+    "toStableLabel": "Versão estável",
+    "toStableDesc": "Volte para a versão estável. Ela é instalada ao lado desta versão nightly, com suas próprias carreiras.",
+    "toStableAction": "Obter a versão estável",
+    "toStableTitle": "Obter a versão estável?",
+    "toStableWarning": "Uma carreira salva nesta versão nightly pode ser recente demais para a versão estável abrir. Esta versão nightly e suas carreiras continuam como estão."
   }
 }
