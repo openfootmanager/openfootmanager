@@ -4846,6 +4846,13 @@
     "toStableDesc": "Kararlı sürüme geri dön. Kendi kariyerleriyle bu nightly sürümün yanına kurulur.",
     "toStableAction": "Kararlı sürümü al",
     "toStableTitle": "Kararlı sürüm alınsın mı?",
-    "toStableWarning": "Bu nightly sürümde kaydedilen bir kariyer, kararlı sürümün açamayacağı kadar yeni olabilir. Bu nightly sürüm ve kariyerleri olduğu gibi kalır."
+    "toStableWarning": "Bu nightly sürümde kaydedilen bir kariyer, kararlı sürümün açamayacağı kadar yeni olabilir. Bu nightly sürüm ve kariyerleri olduğu gibi kalır.",
+    "install": "İndir ve kur",
+    "switching": "İndiriliyor. Bu birkaç dakika sürebilir.",
+    "installerStarted": "Kurulum programı açık. Bitirmek için adımlarını izle. Bu sürüm çalışmaya devam eder ve kariyerleri burada kalır.",
+    "installedBeside": "Diğer sürüm bununla aynı klasöre kuruldu. Onu oradan aç.",
+    "alreadyInstalled": "Diğer sürüm zaten bununla aynı klasörde. Hiçbir şey değiştirilmedi.",
+    "noNightlyYet": "Henüz kurulacak bir nightly sürüm yok. İndirme sayfası mevcut olanları listeler.",
+    "noNewerStableYet": "Henüz bu nightly sürümden daha yeni bir kararlı sürüm yok."
   }
 }

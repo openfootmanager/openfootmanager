@@ -4846,6 +4846,13 @@
     "toStableDesc": "Revenez à la version stable. Elle s'installe à côté de cette version nightly, avec ses propres carrières.",
     "toStableAction": "Obtenir la version stable",
     "toStableTitle": "Obtenir la version stable ?",
-    "toStableWarning": "Une carrière sauvegardée dans cette version nightly peut être trop récente pour que la version stable l'ouvre. Cette version nightly et ses carrières restent telles quelles."
+    "toStableWarning": "Une carrière sauvegardée dans cette version nightly peut être trop récente pour que la version stable l'ouvre. Cette version nightly et ses carrières restent telles quelles.",
+    "install": "Télécharger et installer",
+    "switching": "Téléchargement en cours. Cela peut prendre quelques minutes.",
+    "installerStarted": "Le programme d'installation est ouvert. Suivez-le pour terminer. Cette version reste ouverte, et ses carrières restent ici.",
+    "installedBeside": "L'autre version est installée dans le même dossier que celle-ci. Ouvrez-la depuis ce dossier.",
+    "alreadyInstalled": "L'autre version est déjà dans le même dossier que celle-ci. Rien n'a été remplacé.",
+    "noNightlyYet": "Aucune version nightly n'est encore disponible à l'installation. La page de téléchargement liste celles qui existent.",
+    "noNewerStableYet": "Il n'y a pas encore de version stable plus récente que cette version nightly."
   }
 }

@@ -1,18 +1,27 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, Dialog } from "../components/ui";
 import { logError } from "../lib/logger";
-import { channelSwitchPlan } from "../services/channelSwitchService";
+import { channelSwitchPlan, switchChannel } from "../services/channelSwitchService";
 import type { ChannelSwitchPlan } from "../store/generated/ChannelSwitchPlan";
+import type { SwitchOutcome } from "../store/generated/SwitchOutcome";
 import type { SwitchTarget } from "../store/generated/SwitchTarget";
+import { resolveBackendError } from "../utils/backendI18n";
 import { SettingRow } from "./Settings.components";
 
 /** The words for each direction, as literal keys so the locale checks can see every one. */
 const WORDING: Record<
   SwitchTarget,
-  { label: string; description: string; action: string; title: string; warning: string }
+  {
+    label: string;
+    description: string;
+    action: string;
+    title: string;
+    warning: string;
+    unavailable: string;
+  }
 > = {
   nightly: {
     label: "channelSwitch.toNightlyLabel",
@@ -20,6 +29,7 @@ const WORDING: Record<
     action: "channelSwitch.toNightlyAction",
     title: "channelSwitch.toNightlyTitle",
     warning: "channelSwitch.toNightlyWarning",
+    unavailable: "channelSwitch.noNightlyYet",
   },
   stable: {
     label: "channelSwitch.toStableLabel",
@@ -27,8 +37,22 @@ const WORDING: Record<
     action: "channelSwitch.toStableAction",
     title: "channelSwitch.toStableTitle",
     warning: "channelSwitch.toStableWarning",
+    unavailable: "channelSwitch.noNewerStableYet",
   },
 };
+
+/** What a finished switch says, whichever way it went. Unavailable depends on the direction. */
+const DONE: Record<Exclude<SwitchOutcome, "unavailable">, string> = {
+  installer_started: "channelSwitch.installerStarted",
+  installed_beside: "channelSwitch.installedBeside",
+  already_installed: "channelSwitch.alreadyInstalled",
+};
+
+type Step =
+  | { kind: "confirm" }
+  | { kind: "switching" }
+  | { kind: "done"; outcome: SwitchOutcome }
+  | { kind: "failed"; message: string };
 
 /**
  * The Settings entry to switch between the stable release and the nightly (#583, slice E1). The
@@ -68,13 +92,22 @@ export function ChannelSwitchSetting() {
   );
 }
 
-/** The warning before a switch, and the switch itself once the player confirms. */
+/** The warning before a switch, the switch itself once the player confirms, and its outcome. */
 function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () => void }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const warningId = useId();
+  const bodyId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [step, setStep] = useState<Step>({ kind: "confirm" });
   const [pageUnopened, setPageUnopened] = useState(false);
   const wording = WORDING[plan.target];
+  const switching = step.kind === "switching";
+
+  // Each step replaces the buttons the player pressed, so focus moves to the heading, and the
+  // status region below says what changed.
+  useEffect(() => {
+    if (step.kind !== "confirm") headingRef.current?.focus();
+  }, [step.kind]);
 
   const openPage = () => {
     openUrl(plan.download_page)
@@ -85,35 +118,78 @@ function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () 
       });
   };
 
+  // Started from the click, not an effect: one confirmation is one switch, in strict mode too.
+  const install = () => {
+    setStep({ kind: "switching" });
+    switchChannel()
+      .then((outcome) => setStep({ kind: "done", outcome }))
+      .catch((error: unknown) => {
+        logError(`[updater] the channel switch failed: ${String(error)}`);
+        setStep({ kind: "failed", message: resolveBackendError(error) });
+      });
+  };
+
+  const status =
+    step.kind === "switching"
+      ? t("channelSwitch.switching")
+      : step.kind === "done"
+        ? t(step.outcome === "unavailable" ? wording.unavailable : DONE[step.outcome])
+        : "";
+  const offersPage =
+    step.kind === "failed" || (step.kind === "done" && step.outcome === "unavailable");
+
   return (
     <Dialog
       labelledBy={titleId}
-      describedBy={warningId}
-      onClose={onClose}
+      describedBy={bodyId}
+      onClose={switching ? undefined : onClose}
+      busy={switching}
       className="flex max-h-full w-full max-w-lg flex-col rounded-xl p-6"
     >
       <h2
         id={titleId}
-        className="font-heading text-title font-bold uppercase tracking-label text-fg"
+        ref={headingRef}
+        tabIndex={-1}
+        className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-none"
       >
         {t(wording.title)}
       </h2>
-      <div className="mt-3 space-y-3 text-body text-fg">
-        <p id={warningId}>{t(wording.warning)}</p>
+      <div id={bodyId} className="mt-3 space-y-3 text-body text-fg">
+        {step.kind === "confirm" && <p>{t(wording.warning)}</p>}
+        {step.kind === "failed" && <p role="alert">{step.message}</p>}
+        {/* Present from the start and filled in later: a live region that appears already
+            holding its text is often not read. */}
+        <p role="status" className={status ? undefined : "sr-only"}>
+          {status}
+        </p>
         {pageUnopened && (
           <p role="alert" className="break-words">
             {t("updatePrompt.openFailed", { url: plan.download_page })}
           </p>
         )}
       </div>
-      <div className="mt-6 flex gap-3">
-        <Button className="flex-1" onClick={openPage}>
-          {t("updatePrompt.openDownloadPage")}
-        </Button>
-        <Button variant="outline" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-      </div>
+      {!switching && (
+        <div className="mt-6 flex gap-3">
+          {step.kind === "confirm" && plan.route === "download_page" && (
+            <Button className="flex-1" onClick={openPage}>
+              {t("updatePrompt.openDownloadPage")}
+            </Button>
+          )}
+          {step.kind === "confirm" && plan.route !== "download_page" && (
+            <Button className="flex-1" onClick={install}>
+              {t("channelSwitch.install")}
+            </Button>
+          )}
+          {offersPage && (
+            <Button className="flex-1" onClick={openPage}>
+              {t("updatePrompt.openDownloadPage")}
+            </Button>
+          )}
+          <Button variant="outline" onClick={onClose}>
+            {step.kind === "confirm" ? t("common.cancel") : t("common.close")}
+          </Button>
+        </div>
+      )}
     </Dialog>
   );
 }

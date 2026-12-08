@@ -4846,6 +4846,13 @@
     "toStableDesc": "Vraťte se ke stabilní verzi. Nainstaluje se vedle tohoto nočního sestavení, s vlastními kariérami.",
     "toStableAction": "Získat stabilní verzi",
     "toStableTitle": "Získat stabilní verzi?",
-    "toStableWarning": "Kariéra uložená v tomto nočním sestavení může být pro stabilní verzi příliš nová, aby ji otevřela. Toto noční sestavení a jeho kariéry zůstanou, jak jsou."
+    "toStableWarning": "Kariéra uložená v tomto nočním sestavení může být pro stabilní verzi příliš nová, aby ji otevřela. Toto noční sestavení a jeho kariéry zůstanou, jak jsou.",
+    "install": "Stáhnout a nainstalovat",
+    "switching": "Stahuje se. Může to trvat několik minut.",
+    "installerStarted": "Instalační program je otevřený. Dokončete instalaci podle něj. Tato verze dál běží a její kariéry zůstávají tady.",
+    "installedBeside": "Druhá verze je nainstalovaná ve stejné složce jako tato. Otevřete ji odtamtud.",
+    "alreadyInstalled": "Druhá verze už je ve stejné složce jako tato. Nic nebylo nahrazeno.",
+    "noNightlyYet": "Zatím není k dispozici žádné noční sestavení k instalaci. Stránka ke stažení uvádí ta, která existují.",
+    "noNewerStableYet": "Zatím neexistuje stabilní verze novější než toto noční sestavení."
   }
 }

@@ -4846,6 +4846,13 @@
     "toStableDesc": "Kembali ke versi stabil. Versi stabil dipasang di samping versi nightly ini, dengan kariernya sendiri.",
     "toStableAction": "Dapatkan versi stabil",
     "toStableTitle": "Dapatkan versi stabil?",
-    "toStableWarning": "Karier yang disimpan di versi nightly ini mungkin terlalu baru untuk dibuka oleh versi stabil. Versi nightly ini dan kariernya tetap seperti semula."
+    "toStableWarning": "Karier yang disimpan di versi nightly ini mungkin terlalu baru untuk dibuka oleh versi stabil. Versi nightly ini dan kariernya tetap seperti semula.",
+    "install": "Unduh dan pasang",
+    "switching": "Sedang mengunduh. Ini bisa memakan waktu beberapa menit.",
+    "installerStarted": "Penginstal sudah terbuka. Ikuti langkahnya sampai selesai. Versi ini tetap berjalan, dan kariernya tetap di sini.",
+    "installedBeside": "Versi lainnya sudah terpasang di folder yang sama dengan versi ini. Buka dari sana.",
+    "alreadyInstalled": "Versi lainnya sudah ada di folder yang sama dengan versi ini. Tidak ada yang diganti.",
+    "noNightlyYet": "Belum ada versi nightly yang bisa dipasang. Halaman unduhan menampilkan versi yang tersedia.",
+    "noNewerStableYet": "Belum ada versi stabil yang lebih baru dari versi nightly ini."
   }
 }
