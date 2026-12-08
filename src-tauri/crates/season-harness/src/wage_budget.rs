@@ -68,11 +68,17 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
         .iter()
         .filter(|c| c.kind == CompetitionType::League && c.scope == CompetitionScope::Domestic);
     let mut rows = Vec::new();
+    // A club plays in one division at a time, but a split season (Argentina's Apertura and Clausura)
+    // lists it in two: one row per club.
+    let mut seen: HashSet<&str> = HashSet::new();
     for division in divisions {
         for team_id in &division.participant_ids {
             let Some(team) = game.teams.iter().find(|team| &team.id == team_id) else {
                 continue;
             };
+            if !seen.insert(team.id.as_str()) {
+                continue;
+            }
             rows.push(ClubWages {
                 division_priority: division.priority,
                 is_user: game.manager.team_id.as_deref() == Some(team.id.as_str()),
@@ -617,17 +623,41 @@ mod tests {
         );
     }
 
-    /// Given a game observed before a rollover
-    /// When the log is told of it
-    /// Then it keeps that snapshot
+    /// Given a game observed before a rollover, which then changes (a wage moves)
+    /// When the log is told of the rollover's end
+    /// Then it keeps the snapshot from before and a different one from after, each as the game
+    ///      stood when it was told
     #[test]
-    fn the_log_keeps_the_snapshot_taken_before_a_rollover() {
-        let game = small_game();
+    fn the_log_keeps_the_snapshots_from_before_and_after_a_rollover() {
+        let mut game = small_game();
         let mut log = WageLog::default();
+        let before = wage_snapshot(&game);
 
         log.on_before_rollover(&game, 1);
+        game.players[0].stage_wage(2_600);
+        let after = wage_snapshot(&game);
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
 
-        assert_eq!(log.before_each_rollover, vec![wage_snapshot(&game)]);
+        assert_eq!(
+            (log.before_each_rollover, log.after_each_season),
+            (vec![before.clone()], vec![after.clone()])
+        );
+        assert_ne!(before, after);
+    }
+
+    /// Given a split season, in which two divisions list the same two clubs
+    /// When the game is snapshotted
+    /// Then each club has one row, not two
+    #[test]
+    fn a_club_listed_in_two_divisions_has_one_row() {
+        let mut game = small_game();
+        let mut second = game.competitions[0].clone();
+        second.id = "div-clausura".to_string();
+        game.competitions.push(second);
+
+        let rows = wage_snapshot(&game);
+
+        assert_eq!(rows.len(), 2);
     }
 
     /// Given the opening game taken as the day before, and a wage that changes on the first day

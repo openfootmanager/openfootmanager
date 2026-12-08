@@ -184,9 +184,6 @@ fn print_flows(season: usize, flows: &SeasonWageFlows) {
 struct Both {
     wages: WageLog,
     flows: WageFlowLog,
-    /// After each season: the free agents (active players with no club), and the emergency squad-floor
-    /// top-ups made so far.
-    census: Vec<(usize, usize)>,
 }
 
 impl SeasonObserver for Both {
@@ -206,8 +203,6 @@ impl SeasonObserver for Both {
             .iter()
             .filter(|player| !player.retired && player.team_id.is_none())
             .count();
-        self.census
-            .push((free_agents, game.squad_floor_top_ups.len()));
         // Printed now and not at the end: a long run shows its progress, and a stopped one keeps it.
         if let (Some(before), Some(after)) = (
             self.wages.before_each_rollover.last(),
