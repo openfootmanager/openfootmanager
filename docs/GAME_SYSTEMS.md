@@ -500,7 +500,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 | Field | Description |
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative) |
-| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split) |
+| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club. An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped: the finance lever sets it |
 | `transfer_budget` | Board limit on transfer fees; agreed `PendingRegistration` fees sit against it until settlement |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
@@ -593,9 +593,21 @@ of that club's plan. Nothing is created to fill the gap and no money moves. The 
 who joined, and when the board turned any away (`be.msg.youthIntake`).
 
 Measured on a three-nation pyramid of 80 clubs over five seasons and three seeds
-(`tests/youth_intake_wages_probe.rs`, ignored, run in release): the board turned away none of 2,240
-planned recruits. From the second season on, every club sits over its wage budget on the policy's
-25,000-a-week grace, which is allowed per decision, so a recruit at the minimum cannot be refused.
+(`tests/youth_intake_wages_probe.rs`, ignored, run in release, before the cap below): the board
+turned away none of 2,240 planned recruits, because every club sat over its wage budget on a
+25,000-a-week allowance judged per decision, which a recruit at the minimum could not exhaust.
+
+Since #1535 the cap is one total, not an allowance for each decision: a club's bill may reach 110% of
+its wage budget and no further, so a club whose bill is past it refuses every recruit, the youth
+minimum included, until its bill is back under it (an academy player never gets the squad-floor
+waiver). In a world made by the current rules the AI clubs' bills sit at 0.83-0.95 of their budgets
+over twenty seasons and none is past the cap, so no recruit is refused
+(`season-harness/tests/measure_wage_budget.rs`, ignored). A save made before the rule, whose AI clubs
+sit at 1.6-1.7 of their budgets from the fourth season, takes no intake at its first season's end
+(the intake is judged before that rollover sets the budgets again; 439 of 439 AI clubs in the
+measurement), and from the next season's end 0 or 1 of 439 clubs take none
+(`season-harness/tests/measure_upgraded_save.rs`, ignored: three seasons played, then the AI clubs'
+wages re-priced to 1.28 times their squads' worth and their budgets set to a 1.65th of their bills).
 `tests/squad_floor_seasons.rs` fails if a solvent AI club ever goes two season ends running without
 a youngster.
 
