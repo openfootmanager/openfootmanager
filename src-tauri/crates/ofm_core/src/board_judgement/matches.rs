@@ -41,20 +41,27 @@ pub(crate) fn expected_for_fixture(
     Some(ExpectedPoints {
         home: home_points,
         away: away_points,
-        home_stint: stint_in_charge(game, home),
-        away_stint: stint_in_charge(game, away),
+        home_stint: stint_in_charge(game, home, &fixture.date),
+        away_stint: stint_in_charge(game, away, &fixture.date),
     })
 }
 
-/// The open board stint of the manager in post at `club_id`, if there is one.
-fn stint_in_charge(game: &Game, club_id: &str) -> Option<u64> {
+/// The open board stint of the manager in post at `club_id`, if it had begun by `date`, the
+/// fixture's (`YYYY-MM-DD`, as a stint's dates are). A fixture from before the manager took charge,
+/// left unplayed in the past and settled late, is not his to answer for.
+fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
     let manager_id = game
         .teams
         .iter()
         .find(|team| team.id == club_id)?
         .manager_id
         .as_deref()?;
-    open_stint_id(&game.board, manager_id, club_id)
+    let stint_id = open_stint_id(&game.board, manager_id, club_id)?;
+    game.board
+        .stints
+        .iter()
+        .find(|stint| stint.id == stint_id && stint.started_on.as_str() <= date)
+        .map(|stint| stint.id)
 }
 
 /// How each board a settled league result is judged for moves: both sides', each by what its side
@@ -373,6 +380,24 @@ mod tests {
             (expected.home_stint, expected.away_stint),
             (Some(1), Some(2))
         );
+    }
+
+    /// Given a league fixture dated before the user's stint began (a match left unplayed in the
+    ///       past and settled late, after a new manager took over)
+    /// When its expectation is frozen
+    /// Then the user's side names no stint, so the result is judged for nobody there; the rival,
+    ///      in charge since before it, keeps his
+    #[test]
+    fn a_fixture_from_before_a_stint_began_is_not_judged_for_it() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        let index = first_fixture_with_home(&game, "a");
+        let fixture_date = game.league.as_ref().unwrap().fixtures[index].date.clone();
+        game.board.stints[0].started_on = "2099-01-01".into();
+        assert!(fixture_date.as_str() < "2099-01-01");
+
+        let expected = expected_at(&game, index).unwrap();
+
+        assert_eq!((expected.home_stint, expected.away_stint), (None, Some(2)));
     }
 
     /// Given a club one player short of a side
