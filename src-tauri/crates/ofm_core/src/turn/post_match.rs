@@ -2,8 +2,8 @@ use crate::game::Game;
 use crate::messages;
 use crate::morale::apply_morale_change;
 use domain::league::{
-    CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, ExpectedPoints, FixtureStatus,
-    GoalEvent, MatchResult,
+    CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, ExpectedPoints, GoalEvent,
+    MatchResult,
 };
 use domain::player::{PlayerIssue, PlayerIssueCategory, PlayerPromiseKind, PlayerSeasonStats};
 use domain::stats::{PlayerMatchStatsRecord, StatsState, TeamMatchStatsRecord};
@@ -157,33 +157,28 @@ pub(super) fn apply_match_report_in<F>(
     // A report with no fixture to say otherwise counts, as it always has.
     let mut is_competitive = true;
 
-    // Update fixture status, standings
+    // The fixture, the table and both boards, through the one writer. A fixture already settled
+    // is left as it is, and nothing below runs for it a second time.
+    let mut board_steps = crate::board_judgement::BoardSteps::default();
     if let Some(league) = game.league.as_mut() {
-        let fixture = &mut league.fixtures[fixture_index];
-        fixture.status = FixtureStatus::Completed;
-        counts_for_standings = fixture.counts_for_league_standings();
-        generates_match_news = fixture.generates_match_report_news();
-        is_competitive = fixture.is_competitive();
-
-        if counts_for_standings {
-            crate::competition_results::record_result(
-                &mut league.standings,
-                home_team_id,
-                away_team_id,
-                result.home_goals,
-                result.away_goals,
-            );
+        if let Some(fixture) = league.fixtures.get(fixture_index) {
+            counts_for_standings = fixture.counts_for_league_standings();
+            generates_match_news = fixture.generates_match_report_news();
+            is_competitive = fixture.is_competitive();
         }
-
-        fixture.result = Some(result);
-        crate::group_stage::process_completed_fixture(league, fixture_index);
-        crate::schedule::advance_knockout_competition_round(league);
+        let Some(steps) = crate::settlement::settle_fixture(
+            league,
+            fixture_index,
+            (home_team_id, away_team_id),
+            result,
+        ) else {
+            return;
+        };
+        board_steps = steps;
     }
 
     // Both boards weigh the result against what their side was expected to take (#1509).
-    if counts_for_standings {
-        crate::board_judgement::judge_league_result(game, fixture_index);
-    }
+    board_steps.apply(game);
 
     // Where the two clubs' players stand, found once for every step below. None of them moves a
     // player between clubs, so the positions hold from here to the end of the report.
@@ -750,6 +745,7 @@ mod tests {
     use super::*;
     use crate::{clock::GameClock, test_support::uniform_attributes};
     use chrono::{TimeZone, Utc};
+    use domain::league::FixtureStatus;
     use domain::player::Position as DomainPosition;
     use domain::{
         league::{Fixture, FixtureCompetition, League, StandingEntry},

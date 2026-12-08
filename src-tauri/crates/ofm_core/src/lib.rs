@@ -86,6 +86,7 @@ pub mod scouting;
 pub mod season_awards;
 pub mod season_context;
 pub mod seed;
+mod settlement;
 pub mod slices;
 pub mod squad_floor;
 pub mod squad_safety;
