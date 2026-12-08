@@ -22,6 +22,8 @@ use std::collections::HashMap;
 mod determinism;
 #[path = "turn_tests/fixtures.rs"]
 mod fixtures;
+#[path = "turn_tests/kick_off_expectation.rs"]
+mod kick_off_expectation;
 #[path = "turn_tests/live_match_day.rs"]
 mod live_match_day;
 #[path = "turn_tests/match_injuries.rs"]
