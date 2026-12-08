@@ -132,10 +132,11 @@ describe("useLoanOfferFlow buy option fee", () => {
   });
 
   /**
-   * Given a manager who chose pounds and a club that suggests a €1,290,000 buy option
+   * Given a manager who chose pounds and a club that suggests a €1,290,004 buy option (a figure
+   *       £1,109,403 does not convert back to: that round trip loses a euro)
    * When the suggestion pre-fills the field
-   * Then it is £1,109,400, the amount in the currency the field holds, and submitting it untouched
-   *      asks for the euros the club suggested.
+   * Then it is £1,109,403, the amount in the currency the field holds, and submitting it untouched
+   *      asks for the €1,290,004 the club suggested rather than €1,290,003.
    */
   it("pre-fills a suggested option in the chosen currency", async () => {
     speak("GBP");
@@ -145,7 +146,7 @@ describe("useLoanOfferFlow buy option fee", () => {
       offer_id: "offer-1",
       suggested_wage_contribution_pct: null,
       suggested_end_date: null,
-      suggested_buy_option_fee: 1_290_000,
+      suggested_buy_option_fee: 1_290_004,
       is_terminal: false,
       game: gameWith(player),
     });
@@ -157,7 +158,7 @@ describe("useLoanOfferFlow buy option fee", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Buy option fee")).toHaveValue("1109400");
+      expect(screen.getByLabelText("Buy option fee")).toHaveValue("1109403");
     });
 
     mockedMakeLoanOffer.mockResolvedValue({
@@ -176,7 +177,7 @@ describe("useLoanOfferFlow buy option fee", () => {
         player.id,
         expect.any(String),
         100,
-        1_290_000,
+        1_290_004,
       );
     });
   });

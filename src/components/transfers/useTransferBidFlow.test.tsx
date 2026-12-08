@@ -766,10 +766,11 @@ describe("useTransferBidFlow", (): void => {
   );
 
   /**
-   * Given a manager who chose pounds and a player the club values at €1,500,000
+   * Given a manager who chose pounds and a player the club values at €1,290,004 (a figure
+   *       £1,109,403 does not convert back to: that round trip loses a euro)
    * When the bid panel opens and the amount is submitted untouched
-   * Then the input reads the value in pounds (1.29), not euros, and the bid sent is the stored
-   *      euros the club values him at.
+   * Then the input reads the value in pounds (1.109403), not euros, and the bid sent is the stored
+   *      €1,290,004 rather than the €1,290,003 a round trip would send.
    */
   it("opens at the market value in the chosen currency and sends the stored euros", async (): Promise<void> => {
     const currencies = {
@@ -783,7 +784,7 @@ describe("useTransferBidFlow", (): void => {
     }));
 
     try {
-      const target = createPlayer({ market_value: 1_500_000 });
+      const target = createPlayer({ market_value: 1_290_004 });
       const gameState = createGameState([target]);
       mockedMakeTransferBid.mockResolvedValue({
         decision: "accepted",
@@ -804,10 +805,10 @@ describe("useTransferBidFlow", (): void => {
       render(<HookHarness gameState={gameState} target={target} />);
       fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
-      expect(screen.getByLabelText("Bid amount")).toHaveValue("1.29");
+      expect(screen.getByLabelText("Bid amount")).toHaveValue("1.109403");
       fireEvent.click(screen.getByRole("button", { name: "Submit" }));
       await waitFor((): void => {
-        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, 1_500_000);
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, 1_290_004);
       });
     } finally {
       useSettingsStore.setState((state) => ({

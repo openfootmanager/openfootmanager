@@ -34,6 +34,8 @@ interface UseFreeAgentContractFlowResult {
   freeAgentTarget: GamePlayerData | null;
   contractWage: string;
   setContractWage: (value: string) => void;
+  /** The wage the offer stands for in stored euros: what a projection, a submit or a summary uses. */
+  offeredBaseWage: number | null;
   contractLength: string;
   setContractLength: (value: string) => void;
   contractStatus: RenewalStatus;
@@ -80,23 +82,23 @@ export function useFreeAgentContractFlow({
   const [contractSuggestedYears, setContractSuggestedYears] = useState<number | null>(null);
   const [contractIsTerminal, setContractIsTerminal] = useState(false);
 
-  const offeredWage = Number(contractWage);
   // The field shows the chosen currency; the backend stores euros. An untouched prefill keeps the
-  // stored wage exactly.
+  // stored wage exactly. Validity is judged on the stored amount, so a display figure that rounds
+  // to nothing cannot be submitted as a wage.
   const offeredBaseWage = baseAmountForInput(
     contractWage,
     contractWagePrefill,
     parseWholeMoneyInput,
   );
   const offeredYears = Number(contractLength);
-  const isContractWageValid = Number.isFinite(offeredWage) && offeredWage > 0;
+  const isContractWageValid = offeredBaseWage !== null && offeredBaseWage > 0;
   const isContractLengthValid =
     Number.isInteger(offeredYears) && offeredYears > 0 && offeredYears <= MAX_CONTRACT_YEARS;
   const contractViolatesSoftCap =
     isContractWageValid && contractProjection !== null && !contractProjection.policy_allows;
 
   useEffect(() => {
-    if (!freeAgentTarget || !isContractWageValid) {
+    if (!freeAgentTarget || offeredBaseWage === null || offeredBaseWage <= 0) {
       setContractProjection(null);
       return;
     }
@@ -105,10 +107,7 @@ export function useFreeAgentContractFlow({
 
     const loadProjection = async (): Promise<void> => {
       try {
-        const result = await previewFreeAgentContractImpact(
-          freeAgentTarget.id,
-          offeredBaseWage ?? offeredWage,
-        );
+        const result = await previewFreeAgentContractImpact(freeAgentTarget.id, offeredBaseWage);
 
         if (!cancelled) {
           setContractProjection(result.projection ?? null);
@@ -125,7 +124,7 @@ export function useFreeAgentContractFlow({
     return () => {
       cancelled = true;
     };
-  }, [freeAgentTarget, isContractWageValid, offeredWage, offeredBaseWage]);
+  }, [freeAgentTarget, offeredBaseWage]);
 
   useEffect(() => {
     if (freeAgentTargetId === null) {
@@ -195,7 +194,7 @@ export function useFreeAgentContractFlow({
   };
 
   const submitFreeAgentContract = async (): Promise<void> => {
-    if (!freeAgentTarget || !isContractWageValid || !isContractLengthValid) {
+    if (!freeAgentTarget || offeredBaseWage === null || !isContractLengthValid) {
       return;
     }
 
@@ -206,7 +205,7 @@ export function useFreeAgentContractFlow({
     try {
       const result = await offerFreeAgentContract(
         freeAgentTarget.id,
-        offeredBaseWage ?? offeredWage,
+        offeredBaseWage,
         offeredYears,
       );
 
@@ -241,6 +240,7 @@ export function useFreeAgentContractFlow({
     freeAgentTarget,
     contractWage,
     setContractWage,
+    offeredBaseWage,
     contractLength,
     setContractLength,
     contractStatus,

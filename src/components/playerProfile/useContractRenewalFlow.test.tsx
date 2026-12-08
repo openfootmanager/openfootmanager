@@ -123,18 +123,19 @@ beforeEach(() => {
 
 describe("useContractRenewalFlow: the wage in the chosen currency", () => {
   /**
-   * Given a manager who chose pounds and a player on €12,000 a week
+   * Given a manager who chose pounds and a player on €12,004 a week (a figure £10,323 does not
+   *       convert back to: that round trip loses a euro)
    * When the modal opens and the offer is submitted untouched
-   * Then it reads £10,320, and the offer sent is his stored €12,000 rather than a round trip of
-   *      the display figure.
+   * Then it reads £10,323, and the offer sent is his stored €12,004 rather than the €12,003 a
+   *      round trip would send.
    */
   it("opens at the wage in pounds and sends the stored euros", async () => {
     speak("GBP");
     invoke.mockResolvedValue(response());
-    const { result } = setup();
+    const { result } = setup({ player: aPlayer({ wage: 12_004 }) });
     open(result);
 
-    expect(result.current.renewalWage).toBe("10320");
+    expect(result.current.renewalWage).toBe("10323");
 
     await act(async () => {
       await result.current.handleRenewalSubmit();
@@ -142,7 +143,7 @@ describe("useContractRenewalFlow: the wage in the chosen currency", () => {
 
     expect(invoke).toHaveBeenCalledWith(
       "propose_renewal",
-      expect.objectContaining({ weeklyWage: 12_000 }),
+      expect.objectContaining({ weeklyWage: 12_004 }),
     );
   });
 

@@ -80,16 +80,16 @@ export function useContractRenewalFlow({
   const [renewalSubmitting, setRenewalSubmitting] = useState(false);
   const { negotiation, patch, reset } = useRenewalNegotiation();
 
-  const renewalOfferedWage = Number(renewalWage);
   const renewalOfferedYears = Number(renewalLength);
-  const isRenewalWageValid = Number.isFinite(renewalOfferedWage) && renewalOfferedWage > 0;
   // The input shows the chosen currency; the backend stores euros. An untouched prefill keeps the
-  // stored wage exactly.
+  // stored wage exactly. Validity is judged on the stored amount, so a display figure that rounds
+  // to nothing cannot be submitted as a wage.
   const renewalBaseWage = baseAmountForInput(renewalWage, renewalPrefill, parseWholeMoneyInput);
+  const isRenewalWageValid = renewalBaseWage !== null && renewalBaseWage > 0;
   const isRenewalLengthValid = Number.isInteger(renewalOfferedYears) && renewalOfferedYears > 0;
   const { projection: renewalProjection, clearProjection } = useRenewalProjection(
     player.id,
-    renewalBaseWage ?? renewalOfferedWage,
+    renewalBaseWage ?? 0,
     showRenewalModal && isRenewalWageValid,
   );
   const renewalViolatesSoftCap =
@@ -138,7 +138,7 @@ export function useContractRenewalFlow({
   }
 
   async function handleRenewalSubmit(): Promise<void> {
-    if (renewalSubmitDisabled) {
+    if (renewalSubmitDisabled || renewalBaseWage === null) {
       return;
     }
 
@@ -148,7 +148,7 @@ export function useContractRenewalFlow({
     try {
       const result = await invokeForCareer<RenewalResponseData>("propose_renewal", {
         playerId: player.id,
-        weeklyWage: renewalBaseWage ?? renewalOfferedWage,
+        weeklyWage: renewalBaseWage,
         contractYears: renewalOfferedYears,
       });
 

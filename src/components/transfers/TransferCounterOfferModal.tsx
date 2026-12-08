@@ -59,13 +59,13 @@ export default function TransferCounterOfferModal({
   onClose,
 }: TransferCounterOfferModalProps) {
   const { t } = useTranslation();
-  // The field holds the chosen currency; the offer it is compared with is stored in euros, and the
-  // flow resolved the typed figure (an untouched prefill keeps its own stored amount).
+  // The typed figure in the chosen currency, echoed exactly as typed.
   const parsedCounterAmount = parseTransferFeeInput(counterAmount);
   // The backend refuses a counter that is not above the club's current offer, and it stays the
   // authority; the dialog says so before the manager presses Submit (the default amount, with no
   // suggested counter, is the offer). Only for talks that are still going: an accepted counter
-  // leaves the offer at the fee the manager asked for, which is not a mistake.
+  // leaves the offer at the fee the manager asked for, which is not a mistake. `counterFee` is the
+  // stored euros the flow resolved from the field (an untouched prefill keeps its own amount).
   const currentOfferFee = activeCounterOffer?.fee ?? counterTarget.fee;
   const feeNotAboveOffer =
     activeCounterOffer?.status === "Pending" &&
@@ -136,7 +136,7 @@ export default function TransferCounterOfferModal({
         />
         {parsedCounterAmount !== null ? (
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-            {formatDisplayMoney(parsedCounterAmount)}{" "}
+            {formatDisplayMoney(parsedCounterAmount)}
           </p>
         ) : null}
         {feeNotAboveOffer ? (

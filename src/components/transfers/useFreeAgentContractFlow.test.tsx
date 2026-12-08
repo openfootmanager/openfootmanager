@@ -200,6 +200,7 @@ function HookHarness({
     contractError,
     contractWage,
     setContractWage,
+    offeredBaseWage,
     contractLength,
     setContractLength,
     openFreeAgentContract,
@@ -215,6 +216,7 @@ function HookHarness({
         Open other
       </button>
       <output aria-label="Error">{contractError ?? ""}</output>
+      <output aria-label="base-wage">{offeredBaseWage ?? "none"}</output>
       <label htmlFor="wage">Wage</label>
       <input
         id="wage"
@@ -258,15 +260,18 @@ describe("useFreeAgentContractFlow", () => {
   });
 
   /**
-   * Given a manager who chose pounds and a club that opens at €3,000 a week
+   * Given a manager who chose pounds and a club that opens at €3,004 a week (a figure £2,583 does
+   *       not convert back to: that round trip loses a euro)
    * When the modal opens and is submitted untouched
-   * Then it reads £2,580, and the offer sent is the club's own €3,000 rather than a round trip of
-   *      the display figure.
+   * Then it reads £2,583, the wage the summary would show is the stored €3,004, and the offer
+   *      sent is the club's own €3,004 rather than the €3,003 a round trip of the display figure
+   *      would send.
    */
   it("opens at the opening offer in pounds and sends the stored euros", async () => {
     speak("GBP");
     const target = createPlayer();
     const gameState = createGameState([target]);
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue({ weekly_wage: 3_004, contract_years: 3 });
     mockedOfferFreeAgentContract.mockResolvedValue({
       outcome: "accepted",
       game: gameState,
@@ -280,13 +285,14 @@ describe("useFreeAgentContractFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Wage")).toHaveValue("2580");
+      expect(screen.getByLabelText("Wage")).toHaveValue("2583");
     });
+    expect(screen.getByLabelText("base-wage")).toHaveTextContent("3004");
 
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
     await waitFor(() => {
-      expect(mockedOfferFreeAgentContract).toHaveBeenCalledWith(target.id, 3_000, 3);
+      expect(mockedOfferFreeAgentContract).toHaveBeenCalledWith(target.id, 3_004, 3);
     });
   });
 

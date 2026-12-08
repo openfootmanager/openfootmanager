@@ -91,14 +91,14 @@ describe("useTransferCounterFlow in the chosen currency", () => {
   });
 
   /**
-   * Given a manager who chose pounds and an offer of €6,000,000 with no suggested counter
+   * Given a manager who chose pounds and an offer of €1,004 with no suggested counter
    * When the dialog opens and the amount is submitted untouched
-   * Then it pre-fills £5,160,000, and the counter sent is the club's own €6,000,000 rather than a
-   *      round trip of the display figure.
+   * Then it pre-fills £863, resolves the stored €1,004 (£863 does not convert back to it: that
+   *      round trip loses a euro), and sends that €1,004 rather than €1,003.
    */
   it("opens at the offer in pounds and sends the stored euros", async () => {
     speak("GBP");
-    const offer = { ...OFFER, fee: 6_000_000 };
+    const offer = { ...OFFER, fee: 1_004 };
     const player = createPlayer({ id: "player-1", transfer_offers: [offer] });
     const gameState = createGameState([player]);
     mockedCounterOffer.mockResolvedValue(accepted(gameState));
@@ -110,13 +110,14 @@ describe("useTransferCounterFlow in the chosen currency", () => {
       hook.result.current.openCounterNegotiation(player, offer);
     });
 
-    expect(hook.result.current.counterAmount).toBe("5160000");
+    expect(hook.result.current.counterAmount).toBe("863");
+    expect(hook.result.current.counterFee).toBe(1_004);
 
     await act(async () => {
       await hook.result.current.handleCounterOffer();
     });
 
-    expect(mockedCounterOffer).toHaveBeenCalledWith(player.id, offer.id, 6_000_000);
+    expect(mockedCounterOffer).toHaveBeenCalledWith(player.id, offer.id, 1_004);
   });
 
   /**
@@ -139,6 +140,8 @@ describe("useTransferCounterFlow in the chosen currency", () => {
     act(() => {
       hook.result.current.setCounterAmount("6000000");
     });
+
+    expect(hook.result.current.counterFee).toBe(6_976_744);
 
     await act(async () => {
       await hook.result.current.handleCounterOffer();

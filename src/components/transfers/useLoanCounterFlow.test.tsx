@@ -36,7 +36,7 @@ const OFFER: LoanOfferData = {
   start_date: "2026-08-01",
   end_date: "2027-01-01",
   wage_contribution_pct: 60,
-  buy_option_fee: 1_290_000,
+  buy_option_fee: 1_290_004,
   status: "Pending",
   date: "2026-08-01",
 };
@@ -107,10 +107,11 @@ describe("useLoanCounterFlow buy option fee", () => {
   });
 
   /**
-   * Given a manager who chose pounds and a club's loan offer with a €1,290,000 buy option
+   * Given a manager who chose pounds and a club's loan offer with a €1,290,004 buy option (a figure
+   *       £1,109,403 does not convert back to: that round trip loses a euro)
    * When the counter dialog opens and is submitted untouched
-   * Then the option reads £1,109,400, and the counter sends the club's own €1,290,000 rather than
-   *      a round trip of the display figure.
+   * Then the option reads £1,109,403, and the counter sends the club's own €1,290,004 rather than
+   *      the €1,290,003 a round trip would send.
    */
   it("opens at the offer in pounds and sends the stored euros", async () => {
     speak("GBP");
@@ -129,7 +130,7 @@ describe("useLoanCounterFlow buy option fee", () => {
     render(<Harness player={player} />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
-    expect(screen.getByLabelText("Buy option fee")).toHaveValue("1109400");
+    expect(screen.getByLabelText("Buy option fee")).toHaveValue("1109403");
 
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
@@ -139,7 +140,7 @@ describe("useLoanCounterFlow buy option fee", () => {
         OFFER.id,
         expect.any(String),
         expect.any(Number),
-        1_290_000,
+        1_290_004,
       );
     });
   });
