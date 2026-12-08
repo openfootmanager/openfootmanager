@@ -45,11 +45,15 @@ pub struct ChannelSwitchPlan {
 }
 
 /// Where a switch from a build on `from` goes, and how, for a build that switches by `route`.
-pub(crate) fn switch_plan(_from: ReleaseChannel, route: SwitchRoute) -> ChannelSwitchPlan {
+pub(crate) fn switch_plan(from: ReleaseChannel, route: SwitchRoute) -> ChannelSwitchPlan {
+    let (target, target_channel) = match from {
+        ReleaseChannel::Stable => (SwitchTarget::Nightly, ReleaseChannel::Nightly),
+        ReleaseChannel::Nightly => (SwitchTarget::Stable, ReleaseChannel::Stable),
+    };
     ChannelSwitchPlan {
-        target: SwitchTarget::Nightly,
+        target,
         route,
-        download_page: updates::download_page(ReleaseChannel::Stable).to_string(),
+        download_page: updates::download_page(target_channel).to_string(),
     }
 }
 
