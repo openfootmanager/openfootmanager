@@ -75,7 +75,7 @@ pub async fn install_update(
         )
     };
     let update = &update;
-    let outcome = updates::install_then_restart(
+    updates::install_then_restart(
         launch.inner(),
         still_allowed,
         move |permit| async move { updater::download(update, &permit).await },
@@ -84,15 +84,7 @@ pub async fn install_update(
             app.restart();
         },
     )
-    .await;
-    if outcome
-        .as_ref()
-        .is_err_and(|error| error == updates::RESTART_HELD_ERROR)
-    {
-        // Installed: the new version starts next time, so it is not offered again this launch.
-        launch.answer();
-    }
-    outcome
+    .await
 }
 
 /// The player answered the update offer without installing ("Later", or closing it): no main

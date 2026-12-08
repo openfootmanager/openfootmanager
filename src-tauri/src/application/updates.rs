@@ -128,6 +128,12 @@ impl<T> LaunchUpdate<T> {
     fn look(&self) -> MutexGuard<'_, Look<T>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// The player answered the offer, or the update is installed: no main menu offers it again
+    /// this launch.
+    pub(crate) fn answer(&self) {
+        *self.look() = Look::Answered;
+    }
 }
 
 impl<T: Clone> LaunchUpdate<T> {
@@ -137,12 +143,6 @@ impl<T: Clone> LaunchUpdate<T> {
             Look::Found(found) => found.clone(),
             Look::NotYet | Look::Looking | Look::Answered => None,
         }
-    }
-
-    /// The player answered the offer, or the update is installed: no main menu offers it again
-    /// this launch.
-    pub(crate) fn answer(&self) {
-        *self.look() = Look::Answered;
     }
 }
 
@@ -240,9 +240,10 @@ impl<T> Drop for LookUnderWay<'_, T> {
 
 /// Download the update, install it, and restart into it, asking `still_allowed` again before the
 /// install and before the restart: a career can open during the download (a new game
-/// generating, a load, an agent), and a restart under it would end it unsaved.
+/// generating, a load, an agent), and a restart under it would end it unsaved. A restart held
+/// that way answers the launch's update: it is installed, so no main menu offers it again.
 pub(crate) async fn install_then_restart<T, Package, Download, Downloaded>(
-    _launch: &LaunchUpdate<T>,
+    launch: &LaunchUpdate<T>,
     still_allowed: impl Fn() -> Result<OnlinePermit, String>,
     download: Download,
     install: impl FnOnce(Package) -> Result<(), String>,
@@ -261,6 +262,7 @@ where
     install(package)?;
     // A career opened during the install (macOS and Linux replace the files, then restart).
     if still_allowed().is_err() {
+        launch.answer();
         return Err(RESTART_HELD_ERROR.to_string());
     }
     restart();
