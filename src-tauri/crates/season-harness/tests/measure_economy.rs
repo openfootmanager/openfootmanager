@@ -38,6 +38,7 @@ fn kind_name(kind: CashKind) -> &'static str {
     match kind {
         CashKind::Matchday => "gate",
         CashKind::Sponsorship => "sponsor",
+        CashKind::CommercialIncome => "commercial",
         CashKind::CommercialCampaign => "campaign",
         CashKind::PrizeMoney => "prize",
         CashKind::Other => "other",
@@ -93,13 +94,14 @@ fn print_reputation_deciles(season: usize, rows: &[ClubSeason]) {
         let group = &ai[from..to];
         let mut ratios: Vec<f64> = group.iter().filter_map(|c| c.wage_to_revenue()).collect();
         eprintln!(
-            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | tier p50 {} | gate {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
+            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | tier p50 {} | gate {:>9} commercial {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
             group.len(),
             group.first().map_or(0, |c| c.reputation),
             group.last().map_or(0, |c| c.reputation),
             median_of(group, |c| i64::from(c.reputation)),
             median_of(group, |c| i64::from(c.division_priority)),
             median_of(group, |c| c.of(CashKind::Matchday)),
+            median_of(group, |c| c.of(CashKind::CommercialIncome)),
             median_of(group, |c| c.of(CashKind::PrizeMoney)),
             median_of(group, |c| c.wages()),
             percentile(&mut ratios, 0.5),
@@ -109,8 +111,33 @@ fn print_reputation_deciles(season: usize, rows: &[ClubSeason]) {
     }
 }
 
+/// Every AI club of the world in one group: the figures the income is calibrated against (the
+/// median wage over revenue about 0.65, the 90th percentile under 1.2), and how many clubs are
+/// over 1.2 and over 2.
+fn print_world(season: usize, rows: &[ClubSeason]) {
+    let ai: Vec<&ClubSeason> = rows
+        .iter()
+        .filter(|row| row.group != ClubGroup::User)
+        .collect();
+    let mut ratios: Vec<f64> = ai.iter().filter_map(|c| c.wage_to_revenue()).collect();
+    let over = |limit: f64| {
+        ratios.iter().filter(|ratio| **ratio > limit).count() as f64 * 100.0
+            / ratios.len().max(1) as f64
+    };
+    let (over_12, over_2) = (over(1.2), over(2.0));
+    eprintln!(
+        "WORLD S{season} AI clubs {:>3} | wage/revenue p50 {:.2} p90 {:.2} | over 1.2 {over_12:>5.1}% over 2 {over_2:>5.1}% | median commercial {:>9} median closing cash {:>11}",
+        ai.len(),
+        percentile(&mut ratios.clone(), 0.5),
+        percentile(&mut ratios.clone(), 0.9),
+        median_of(&ai, |c| c.of(CashKind::CommercialIncome)),
+        median_of(&ai, |c| c.closing_cash),
+    );
+}
+
 fn print_season(season: usize, rows: &[ClubSeason]) {
-    if season <= 2 {
+    print_world(season, rows);
+    if season <= 2 || season % 4 == 0 {
         print_reputation_deciles(season, rows);
     }
     let label = format!("S{season}");

@@ -18,9 +18,10 @@ use crate::driver::SeasonObserver;
 
 /// The kinds of money in, in the order the report lists them. `TransferFeeIn` and `BoardSupport` are
 /// not earnings: a sale of a player and a bail-out.
-pub const INCOME_KINDS: [CashKind; 7] = [
+pub const INCOME_KINDS: [CashKind; 8] = [
     CashKind::Matchday,
     CashKind::Sponsorship,
+    CashKind::CommercialIncome,
     CashKind::CommercialCampaign,
     CashKind::PrizeMoney,
     CashKind::Other,
@@ -65,6 +66,7 @@ impl ClubSeason {
         [
             CashKind::Matchday,
             CashKind::Sponsorship,
+            CashKind::CommercialIncome,
             CashKind::PrizeMoney,
             CashKind::Other,
         ]
@@ -300,6 +302,25 @@ mod tests {
                 row("far").wage_to_revenue()
             ),
             (8_000, Some(0.5), 0, None)
+        );
+    }
+
+    /// Given a club paid its standing commercial income and a gate
+    /// When its operating income and wage-to-revenue are read
+    /// Then the standing income is part of what it earned
+    #[test]
+    fn a_clubs_standing_commercial_income_is_part_of_what_it_earned() {
+        let mut game = game();
+        post(&mut game, "mate", 6_000, CashKind::Matchday, day()).unwrap();
+        post(&mut game, "mate", 2_000, CashKind::CommercialIncome, day()).unwrap();
+        post(&mut game, "mate", -4_000, CashKind::PlayerWages, day()).unwrap();
+
+        let rows = season_rows(&game, 0);
+
+        let mate = rows.iter().find(|row| row.club_id == "mate").unwrap();
+        assert_eq!(
+            (mate.operating_income(), mate.wage_to_revenue()),
+            (8_000, Some(0.5))
         );
     }
 
