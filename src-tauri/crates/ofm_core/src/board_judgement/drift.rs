@@ -31,11 +31,11 @@ pub(crate) fn drift_toward_neutral(game: &mut Game) {
     }
 }
 
+/// The distance left to the middle is what is rounded, so two boards the same distance either side
+/// of it end the same distance from it (a half rounds away from the middle on both sides).
 fn drifted(satisfaction: u8) -> u8 {
-    let satisfaction = f64::from(satisfaction);
-    (satisfaction + ROLLOVER_DRIFT * (NEUTRAL - satisfaction))
-        .round()
-        .clamp(0.0, 100.0) as u8
+    let remaining = (1.0 - ROLLOVER_DRIFT) * (f64::from(satisfaction) - NEUTRAL);
+    (NEUTRAL + remaining.round()).clamp(0.0, 100.0) as u8
 }
 
 #[cfg(test)]
@@ -68,7 +68,7 @@ mod tests {
     }
 
     fn expected(satisfaction: f64) -> u8 {
-        (satisfaction + ROLLOVER_DRIFT * (NEUTRAL - satisfaction)).round() as u8
+        (NEUTRAL + ((1.0 - ROLLOVER_DRIFT) * (satisfaction - NEUTRAL)).round()) as u8
     }
 
     /// Given the user's board at 20 and an AI manager's at 90
@@ -88,6 +88,24 @@ mod tests {
             (expected(20.0), expected(90.0))
         );
         assert!(game.manager.satisfaction > 20 && ai < 90);
+    }
+
+    /// Given the user's board at 45 and an AI manager's at 55, the same distance either side of
+    ///       the middle, where the share moved back lands each on a half point
+    /// When the season rolls over
+    /// Then both end the same distance from 50
+    #[test]
+    fn boards_the_same_distance_either_side_of_the_middle_end_the_same_distance_from_it() {
+        let mut game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("b")], vec![]);
+        game.manager.satisfaction = 45;
+        game.managers.push(ai_manager("ai", Some("b"), 55));
+
+        drift_toward_neutral(&mut game);
+
+        assert_eq!(
+            (game.manager.satisfaction, satisfaction_of(&game, "ai")),
+            (46, 54)
+        );
     }
 
     /// Given a manager out of work, his last board at 10
