@@ -12,6 +12,7 @@ use crate::board_expectations::{match_expected_points, settlement_of};
 use crate::board_state::open_stint_id;
 use crate::club_rating::{Availability, club_ovr_among};
 use crate::game::Game;
+use domain::board::Settlement;
 use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
 use domain::manager::Manager;
 use domain::player::Player;
@@ -28,7 +29,20 @@ pub(crate) fn expected_for_fixture(
     game: &Game,
     league: &League,
     fixture: &Fixture,
+    squads: (&[&Player], &[&Player]),
+) -> Option<ExpectedPoints> {
+    expected_for_fixture_settled_by(game, league, fixture, squads, settlement_of(game, league))
+}
+
+/// [`expected_for_fixture`] under the match model of `settlement`, for a fixture settled some other
+/// way than its league's scope settles it: a fixture stranded in the past is settled by scoreline
+/// even in a league the match engine plays.
+pub(crate) fn expected_for_fixture_settled_by(
+    game: &Game,
+    league: &League,
+    fixture: &Fixture,
     (home_squad, away_squad): (&[&Player], &[&Player]),
+    settlement: Settlement,
 ) -> Option<ExpectedPoints> {
     if !fixture.counts_for_league_standings() {
         return None;
@@ -36,8 +50,7 @@ pub(crate) fn expected_for_fixture(
     let (home, away) = (fixture.home_team_id.as_str(), fixture.away_team_id.as_str());
     let home_ovr = club_ovr_among(game, home, home_squad, Availability::Today)?;
     let away_ovr = club_ovr_among(game, away, away_squad, Availability::Today)?;
-    let (home_points, away_points) =
-        match_expected_points(home_ovr, away_ovr, settlement_of(game, league));
+    let (home_points, away_points) = match_expected_points(home_ovr, away_ovr, settlement);
     Some(ExpectedPoints {
         home: home_points,
         away: away_points,
