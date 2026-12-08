@@ -36,6 +36,23 @@ pub(crate) fn plugin<R: tauri::Runtime>(
     tauri_plugin_updater::Builder::new().build()
 }
 
+/// The stable feed, as `tauri.conf.json` declares it (`plugins.updater.endpoints`).
+const STABLE_FEED: &str =
+    "https://github.com/openfootmanager/openfootmanager/releases/latest/download/latest.json";
+/// The nightly feed, as `tauri.nightly.conf.json` declares it.
+const NIGHTLY_FEED: &str =
+    "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-feed/latest.json";
+
+/// The feed a channel switch reads from a build on `from`: the other channel's. A build's config
+/// names only its own feed, so the switch names the other one here; this module's tests pin both
+/// constants to the configs.
+fn switch_feed(from: ReleaseChannel) -> &'static str {
+    match from {
+        ReleaseChannel::Stable => STABLE_FEED,
+        ReleaseChannel::Nightly => NIGHTLY_FEED,
+    }
+}
+
 /// The check could not reach or read the feed for a reason other than "there is none yet".
 pub(crate) const CHECK_FAILED_ERROR: &str = "be.error.update.checkFailed";
 /// The install asked for an update that is not the one the player was shown, or none was found.
@@ -133,12 +150,9 @@ pub(crate) fn install(update: &Update, package: &[u8]) -> Result<(), String> {
 mod tests {
     use serde_json::Value;
 
+    use super::{switch_feed, NIGHTLY_FEED, STABLE_FEED};
     use crate::release_channel::tests::config_file;
-
-    const STABLE_FEED: &str =
-        "https://github.com/openfootmanager/openfootmanager/releases/latest/download/latest.json";
-    const NIGHTLY_FEED: &str =
-        "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-feed/latest.json";
+    use crate::release_channel::ReleaseChannel;
 
     /// RFC 7396 JSON merge patch, the way `tauri build --config <overlay>` merges an overlay.
     fn merge_patch(target: &mut Value, patch: &Value) {
@@ -270,5 +284,20 @@ mod tests {
             read += 1;
         }
         assert!(read > 0, "no capability was read");
+    }
+
+    /// Given a stable build and a nightly, each reading its own feed
+    /// When the player switches channel
+    /// Then each reads the feed the other build's config declares.
+    #[test]
+    fn a_switch_reads_the_other_channels_feed() {
+        assert_eq!(
+            feeds(&nightly_config()),
+            [switch_feed(ReleaseChannel::Stable)]
+        );
+        assert_eq!(
+            feeds(&stable_config()),
+            [switch_feed(ReleaseChannel::Nightly)]
+        );
     }
 }
