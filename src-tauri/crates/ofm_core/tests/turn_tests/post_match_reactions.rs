@@ -83,7 +83,7 @@ fn an_ai_managers_board_weighs_the_same_match_by_the_same_rule() {
     assert_eq!((game.manager.satisfaction, rival.satisfaction), (52, 48));
 }
 
-/// Given the user's club whose board stint has ended (a new manager's stint has not begun)
+/// Given the user's club with no open board stint
 /// When it wins
 /// Then the board does not move: a result is judged only for the stint in charge at kick-off
 #[test]
