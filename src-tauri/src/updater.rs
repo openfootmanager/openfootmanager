@@ -22,6 +22,8 @@
 //! (#583, C1). The release workflows refuse to publish a stable release with it, and a nightly
 //! built with it ships without updater files (`updater-release.mjs`, `signingPlan`).
 
+use std::time::Duration;
+
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -54,6 +56,14 @@ fn switch_feed(from: ReleaseChannel) -> &'static str {
     }
 }
 
+/// How long a feed may take to answer. It is a small JSON file: a server silent this long will
+/// not answer, and the player is waiting on it (the switch dialog has no button while it runs).
+const FEED_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a whole download may take, body included (the request's total time). An app or an
+/// installer is about 15 MB, so this allows a connection of about 17 KB/s; a download that has
+/// stalled ends with the failure that offers the download page.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
 /// The check could not reach or read the feed for a reason other than "there is none yet".
 pub(crate) const CHECK_FAILED_ERROR: &str = "be.error.update.checkFailed";
 /// The install asked for an update that is not the one the player was shown, or none was found.
@@ -77,6 +87,7 @@ pub(crate) async fn fetch<R: Runtime>(
     let updater = app
         .updater_builder()
         .version_comparator(move |current, release| may_offer(channel, &current, &release.version))
+        .timeout(FEED_TIMEOUT)
         .build()
         .map_err(setup_failed)?;
     check(updater).await
@@ -99,6 +110,7 @@ pub(crate) async fn fetch_other_channel<R: Runtime>(
         .endpoints(vec![feed])
         .map_err(setup_failed)?
         .version_comparator(move |current, release| may_switch_to(from, &current, &release.version))
+        .timeout(FEED_TIMEOUT)
         .build()
         .map_err(setup_failed)?;
     check(updater).await
@@ -114,7 +126,7 @@ fn setup_failed(error: tauri_plugin_updater::Error) -> String {
 /// Each of those is "nothing found", logged; only other failures are errors.
 async fn check(updater: tauri_plugin_updater::Updater) -> Result<Option<Update>, String> {
     match updater.check().await {
-        Ok(update) => Ok(update),
+        Ok(update) => Ok(update.map(bounded_download)),
         Err(
             error @ (tauri_plugin_updater::Error::ReleaseNotFound
             | tauri_plugin_updater::Error::TargetsNotFound(_)),
@@ -127,6 +139,13 @@ async fn check(updater: tauri_plugin_updater::Updater) -> Result<Option<Update>,
             Err(CHECK_FAILED_ERROR.to_string())
         }
     }
+}
+
+/// The plugin builds each update it finds with no timeout of its own, whatever the builder had
+/// (2.12: `timeout: None` in `Updater::check`), so its download is bounded here.
+fn bounded_download(mut update: Update) -> Update {
+    update.timeout = Some(DOWNLOAD_TIMEOUT);
+    update
 }
 
 /// What the main menu needs to know about an update the plugin found.
