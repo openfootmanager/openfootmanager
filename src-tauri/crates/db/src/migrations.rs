@@ -40,7 +40,7 @@ const _: () = assert!(
 // One line per migration on purpose: this is a table, and rustfmt's four-line-per-entry form
 // makes it four times longer and much harder to scan for a version number.
 #[rustfmt::skip]
-const MIGRATIONS: &[(&str, &str)] = &[
+pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     // V1: Initial schema — all game entity tables
     ("v001_initial_schema.sql", include_str!("sql/v001_initial_schema.sql")),
     // V2: Training groups per team

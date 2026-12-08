@@ -3925,14 +3925,31 @@ mod tests {
         SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
-            old.execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
+            // The version before the board migration, wherever it sits now: a migration added
+            // after it (the competition logo) must not make this fixture claim a layout it does
+            // not have. Every column such a migration adds is dropped, so the file's tables match
+            // the version it is given; a later migration that adds a table needs its own handling.
+            let version_before_the_board = crate::migrations::MIGRATIONS
+                .iter()
+                .position(|(name, _)| *name == "v069_board_state.sql")
+                .expect("the board migration is registered");
+            let before = crate::migrations::expected_layout(version_before_the_board).unwrap();
+            let latest =
+                crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
+            for (table, columns) in &latest {
+                let kept = before.get(table);
+                for column in columns {
+                    if !kept.is_some_and(|names| names.contains(column)) {
+                        old.execute(
+                            &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
+                            [],
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+            old.pragma_update(None, "user_version", version_before_the_board as i64)
                 .unwrap();
-            old.pragma_update(
-                None,
-                "user_version",
-                (crate::migrations::MIGRATION_COUNT - 1) as i64,
-            )
-            .unwrap();
         }
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
