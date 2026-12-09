@@ -199,7 +199,8 @@ describe("portraitService prewarm planning", () => {
    * When the dashboard queues the background prewarm
    * Then no batch runs and the queue key is not held.
    */
-  it("does not queue background prewarm batches when the portrait setting is off", async () => {
+  it("does not queue background prewarm batches when the portrait setting is off", () => {
+    vi.useFakeTimers();
     useSettingsStore.setState({
       settings: { ...useSettingsStore.getState().settings, generate_player_portraits: false },
     });
@@ -207,7 +208,7 @@ describe("portraitService prewarm planning", () => {
 
     queueBackgroundPortraitPrewarm(state, { delayMs: 1 });
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(vi.getTimerCount()).toBe(0);
     expect(invokeMock).not.toHaveBeenCalled();
   });
 

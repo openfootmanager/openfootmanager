@@ -157,6 +157,18 @@ describe("PlayerAvatar", () => {
    */
   it("shows the initials placeholder when the portrait setting is off", async () => {
     mockedIsTauri.mockReturnValue(true);
+    mockedInvoke.mockResolvedValue({
+      generator: "test",
+      cacheKey: "player-1",
+      sourceId: "player-1",
+      cachePath: "/tmp/player-1.png",
+      dataUrl: null,
+      generated: true,
+      renderMs: 10,
+      elapsedMs: 10,
+      width: 128,
+      height: 128,
+    });
     useSettingsStore.setState({
       settings: { ...useSettingsStore.getState().settings, generate_player_portraits: false },
     });
