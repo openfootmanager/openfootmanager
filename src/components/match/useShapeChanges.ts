@@ -29,8 +29,7 @@ export function useShapeChanges(
 
   return {
     failure,
-    changeFormation: (formation: string) =>
-      send({ ChangeFormation: { side, formation } }),
+    changeFormation: (formation: string) => send({ ChangeFormation: { side, formation } }),
     changePlayStyle: (playStyle: string) =>
       send({ ChangePlayStyle: { side, play_style: playStyle } }),
   };
