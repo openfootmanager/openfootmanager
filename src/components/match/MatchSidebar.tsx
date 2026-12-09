@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { type MatchPace, MatchSpeedControl } from "./MatchSpeedControl";
+import { ShapeFailure } from "./ShapeFailure";
 import { getEventDisplay, getPlayerName } from "./helpers";
 import { FORMATIONS, type MatchEvent, type MatchSnapshot } from "./types";
 
@@ -32,6 +33,8 @@ interface MatchSidebarProps {
   onToggleSubPanel: () => void;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
+  /** The engine's refusal of the last formation or play style change, if it refused. */
+  shapeFailure: string | null;
 }
 
 /** The right-hand controls: speed, the manager's team changes and the key-events list. */
@@ -54,6 +57,7 @@ export function MatchSidebar({
   onToggleSubPanel,
   onFormationChange,
   onPlayStyleChange,
+  shapeFailure,
 }: MatchSidebarProps) {
   const { t } = useTranslation();
   const keyEvents = importantEvents
@@ -162,6 +166,7 @@ export function MatchSidebar({
               })}
             </div>
           </div>
+          <ShapeFailure failure={shapeFailure} />
         </div>
       )}
 

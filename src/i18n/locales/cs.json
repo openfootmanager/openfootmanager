@@ -2898,7 +2898,8 @@
     "resume": "Pokračovat",
     "pausedResumesAt": "Pozastaveno · pokračuje: {{speed}}",
     "playingAt": "Běží: {{speed}}",
-    "spaceKey": "Mezerník"
+    "spaceKey": "Mezerník",
+    "shapeNotChanged": "Nezměněno: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Sezóna dokončena",

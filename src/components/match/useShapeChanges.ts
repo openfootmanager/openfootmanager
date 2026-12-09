@@ -1,15 +1,37 @@
 // Formation and play style changes a manager makes in a live match, and the engine's refusal of one.
-//
-// Scaffold for the red tests: it sends nothing and keeps nothing.
+import { useState } from "react";
+
+import { sendMatchCommand } from "./matchCommands";
 import type { MatchSnapshot } from "./types";
 
+/**
+ * The two changes that take effect at once, for the manager's side (`null`: he only watches, so
+ * nothing is sent). A refusal is kept as the engine's translation key, for `ShapeFailure` to say in
+ * words, until the next change goes through; the screen's snapshot is passed on only for a change
+ * the engine took.
+ */
 export function useShapeChanges(
-  _side: "Home" | "Away" | null,
-  _onSnapshot: (snapshot: MatchSnapshot) => void,
+  side: "Home" | "Away" | null,
+  onSnapshot: (snapshot: MatchSnapshot) => void,
 ) {
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function send(command: Record<string, unknown>) {
+    if (!side) return;
+    try {
+      onSnapshot(await sendMatchCommand(command));
+      setFailure(null);
+    } catch (error) {
+      console.error("Shape change failed:", error);
+      setFailure(String(error));
+    }
+  }
+
   return {
-    failure: null as string | null,
-    changeFormation: async (_formation: string) => {},
-    changePlayStyle: async (_playStyle: string) => {},
+    failure,
+    changeFormation: (formation: string) =>
+      send({ ChangeFormation: { side, formation } }),
+    changePlayStyle: (playStyle: string) =>
+      send({ ChangePlayStyle: { side, play_style: playStyle } }),
   };
 }

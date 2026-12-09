@@ -2898,7 +2898,8 @@
     "resume": "Fortsetzen",
     "pausedResumesAt": "Pausiert · weiter mit {{speed}}",
     "playingAt": "Läuft mit {{speed}}",
-    "spaceKey": "Leertaste"
+    "spaceKey": "Leertaste",
+    "shapeNotChanged": "Nicht geändert: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Saison beendet",

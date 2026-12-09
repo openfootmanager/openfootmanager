@@ -2898,7 +2898,8 @@
     "resume": "Lanjutkan",
     "pausedResumesAt": "Dijeda · lanjut dengan {{speed}}",
     "playingAt": "Berjalan dengan {{speed}}",
-    "spaceKey": "Spasi"
+    "spaceKey": "Spasi",
+    "shapeNotChanged": "Tidak diubah: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Musim Selesai",

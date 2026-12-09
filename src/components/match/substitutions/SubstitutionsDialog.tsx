@@ -13,6 +13,7 @@ import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import { resolveBackendText } from "../../../utils/backendI18n";
 import { translatePositionAbbreviation } from "../../squad/SquadTab.helpers";
 import { Dialog, DialogCloseButton, SegmentedControl, Select, TabPanel, Tabs } from "../../ui";
+import { ShapeFailure } from "../ShapeFailure";
 import { FORMATIONS, type EnginePlayerData, type MatchSnapshot } from "../types";
 import { ChangesTray, type TrayLine } from "./ChangesTray";
 import { confirmChanges, type ConfirmOutcome } from "./confirmChanges";
@@ -49,6 +50,8 @@ export interface SubstitutionsDialogProps {
   onSnapshot: (snapshot: MatchSnapshot) => void;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
+  /** The engine's refusal of the last formation or play style change, if it refused. */
+  shapeFailure: string | null;
   onClose: () => void;
 }
 
@@ -78,6 +81,7 @@ export function SubstitutionsDialog({
   onSnapshot,
   onFormationChange,
   onPlayStyleChange,
+  shapeFailure,
   onClose,
 }: SubstitutionsDialogProps) {
   const { t } = useTranslation();
@@ -297,6 +301,7 @@ export function SubstitutionsDialog({
             plan={plan}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
+            shapeFailure={shapeFailure}
             onRole={(player, role) =>
               setPlan(stageRole(plan, player.id, role, player.role as PlayerRole))
             }
@@ -388,6 +393,7 @@ function ShapePanel({
   plan,
   onFormationChange,
   onPlayStyleChange,
+  shapeFailure,
   onRole,
 }: {
   snapshot: MatchSnapshot;
@@ -396,6 +402,7 @@ function ShapePanel({
   plan: StagedPlan;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
+  shapeFailure: string | null;
   onRole: (player: EnginePlayerData, role: PlayerRole) => void;
 }) {
   const { t } = useTranslation();
@@ -431,6 +438,7 @@ function ShapePanel({
         />
         <span className="text-caption text-fg-subtle">{t("substitutions.appliesNow")}</span>
       </div>
+      <ShapeFailure failure={shapeFailure} />
       <ul className="grid gap-2 @6xl:grid-cols-2">
         {players.map((player) => {
           const comingOff = plan.some((c) => c.kind === "swap" && c.offId === player.id);

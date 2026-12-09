@@ -145,6 +145,7 @@ export default function MatchLive({
           onToggleSubPanel={() => setShowSubPanel(!showSubPanel)}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
+          shapeFailure={shapeFailure}
         />
       </div>
 
@@ -156,6 +157,7 @@ export default function MatchLive({
           onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
+          shapeFailure={shapeFailure}
           onClose={() => setShowSubPanel(false)}
         />
       )}
