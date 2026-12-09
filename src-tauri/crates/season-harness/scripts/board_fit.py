@@ -438,17 +438,24 @@ GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, mat
 def calibration_by_gap(label, sets, matches):
     """Mean (points - xP) of each side, by the side's kick-off gap to its opponent."""
     bands = defaultdict(list)
+    missing_models = set()
     for row, home, away in kick_off_rows(matches):
-        model = sets[row["mechanism"]]
+        comp, mechanism = row["comp"], row["mechanism"]
+        model = sets.get(mechanism)
+        if model is None:
+            missing_models.add((comp, mechanism))
+            continue
         hg, ag = score(row)
         home_points, away_points = match_points(hg, ag)
         home_xp, away_xp = expected_points(model["b"], model["h"], model["nu"], home, away)
         for gap, gain in ((home - away, home_points - home_xp), (away - home, away_points - away_xp)):
             band = next(i for i, (low, high) in enumerate(GAP_BANDS) if low <= gap < high)
-            bands[(row["comp"], row["mechanism"], band)].append(gain)
-    ok = bool(bands)
-    if not bands:
+            bands[(comp, mechanism, band)].append(gain)
+    ok = bool(bands) and not missing_models
+    if not bands and not missing_models:
         print(f"BAND {label}: no league match with both kick-off ratings to check, FAIL")
+    for comp, mechanism in sorted(missing_models):
+        print(f"BAND {label} {comp} {mechanism}: no fitted settlement model, FAIL")
     for (comp, mechanism, band), values in sorted(bands.items()):
         mean = float(np.mean(values))
         band_ok = abs(mean) <= MATCH_TOLERANCE
@@ -549,6 +556,13 @@ def selftest():
     shipped_off = dict(pooled_fit, by_mechanism={"engine": {"b": 0.5, "h": 0.0, "nu": 1.0}})
     assert not calibration_gate(shipped_off, gapped), "a pooled pass must not stand in for the shipped set"
     print("SELFTEST the calibration gate reads the shipped sets")
+
+    missing_settlement = [dict(row, mechanism="scoreline") for row in gapped]
+    only_engine_fitted = dict(pooled_fit, by_mechanism={"engine": pooled_fit})
+    assert not calibration_gate(only_engine_fitted, [*gapped, *missing_settlement]), (
+        "a held-out match without a fitted settlement must fail the gate"
+    )
+    print("SELFTEST a missing settlement model fails the calibration gate")
 
     missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
     assert refused(lambda: require_seeds(missing_seed, FIT_SEEDS, "fit")), "a missing seed must be refused"
