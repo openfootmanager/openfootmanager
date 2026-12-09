@@ -281,7 +281,9 @@ export default function Settings() {
               <Switch
                 labelledBy={labelId}
                 checked={settings.generate_player_portraits}
-                onChange={(generate_player_portraits) => handleUpdate({ generate_player_portraits })}
+                onChange={(generate_player_portraits) =>
+                  handleUpdate({ generate_player_portraits })
+                }
               />
             )}
           </SettingRow>
