@@ -22,6 +22,7 @@ pub struct TeamStats {
     pub fouls: u16,
     pub corners: u16,
     pub free_kicks: u16,
+    /// Penalty kicks taken during the match, excluding the shootout.
     pub penalties: u16,
     pub yellow_cards: u8,
     pub red_cards: u8,
@@ -57,7 +58,6 @@ impl TeamStats {
                 self.shots += 1;
                 self.penalties += 1;
             }
-            EventType::PenaltyAwarded => self.penalties += 1,
             EventType::ShotOnTarget | EventType::ShotSaved => {
                 self.shots += 1;
                 self.shots_on_target += 1;
@@ -506,6 +506,27 @@ mod tests {
         assert_eq!(reported_minutes(vec![], "starter"), 90);
     }
 
+    /// Given a scored and a missed penalty plus a shootout, when the report is built,
+    /// then it counts only the penalties actually taken during the match.
+    #[test]
+    fn penalties_count_match_kicks_only() {
+        let events = vec![
+            event(20, EventType::PenaltyAwarded, Side::Away, "a1"),
+            event(20, EventType::PenaltyGoal, Side::Away, "a1"),
+            event(50, EventType::PenaltyAwarded, Side::Home, "h1"),
+            event(50, EventType::PenaltyMiss, Side::Home, "h1"),
+            MatchEvent::new(120, EventType::PenaltyAwarded, Side::Home, Zone::Midfield),
+            event(121, EventType::ShootoutGoal, Side::Home, "h1"),
+            event(121, EventType::ShootoutMiss, Side::Away, "a1"),
+        ];
+        let report = MatchReport::from_events(events, 50, 50, 120);
+
+        assert_eq!(
+            (report.home_stats.penalties, report.away_stats.penalties),
+            (1, 1)
+        );
+    }
+
     // Regression: shootout kicks used to be counted as match goals, inflating
     // the scoreline (1-1 won 4-3 on pens was reported as 5-4) and the
     // scorers' goal tallies.
@@ -606,7 +627,7 @@ mod tests {
         assert_eq!((home.fouls, home.corners, home.free_kicks), (2, 1, 1));
         assert_eq!(
             (home.penalties, home.yellow_cards, home.red_cards),
-            (3, 2, 1)
+            (2, 2, 1)
         );
         assert_eq!((home.passes_completed, home.tackles), (1, 1));
         assert_eq!((away.goals, away.shots, away.shots_on_target), (0, 1, 1));
