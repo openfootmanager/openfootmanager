@@ -16,6 +16,9 @@ mod release_workflows;
 mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
+pub use application::channel_switch::{
+    ChannelSwitchPlan, SwitchOutcome, SwitchRoute, SwitchTarget,
+};
 pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
@@ -369,6 +372,7 @@ pub fn run() {
             step_live_match,
             apply_match_command,
             get_match_snapshot,
+            get_live_player_status,
             finish_live_match,
             generate_player_portrait,
             prewarm_player_portraits,
@@ -420,7 +424,9 @@ pub fn run() {
             commands::stable_save_copy::copy_stable_saves,
             commands::updates::check_for_update,
             commands::updates::install_update,
-            commands::updates::dismiss_update
+            commands::updates::dismiss_update,
+            commands::updates::channel_switch_plan,
+            commands::updates::switch_channel
         ])
         .run(tauri::generate_context!());
 

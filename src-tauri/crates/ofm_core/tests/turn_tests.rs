@@ -569,6 +569,42 @@ fn apply_match_report_updates_player_stats() {
     assert!(scorer.stats.avg_rating > 0.0);
 }
 
+/// Given a league match in which a forward scores twice, its report already applied
+/// When the same report is applied to that fixture a second time
+/// Then nothing counts twice: the forward keeps one appearance and two goals, each club's form
+///      keeps one result, and the table one match each
+#[test]
+fn a_match_report_applied_twice_counts_once() {
+    let mut game = make_game_with_match();
+    let report = report_with_scorer(2, 0, "t1_fwd0", Side::Home);
+    turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
+    let form_lengths = |game: &Game| -> Vec<usize> {
+        ["team1", "team2"]
+            .iter()
+            .map(|club| {
+                game.teams
+                    .iter()
+                    .find(|team| team.id == *club)
+                    .unwrap()
+                    .form
+                    .len()
+            })
+            .collect()
+    };
+    let form_after_one = form_lengths(&game);
+
+    turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
+
+    let scorer = game.players.iter().find(|p| p.id == "t1_fwd0").unwrap();
+    assert_eq!((scorer.stats.appearances, scorer.stats.goals), (1, 2));
+    assert_eq!(form_lengths(&game), form_after_one);
+    let standings = &game.league.as_ref().unwrap().standings;
+    for club in ["team1", "team2"] {
+        let row = standings.iter().find(|row| row.team_id == club).unwrap();
+        assert_eq!(row.played, 1, "{club} played once");
+    }
+}
+
 /// team1's fixture, played as `competition`, with t1_fwd0 scoring twice in a 2-0.
 fn scorer_after(competition: FixtureCompetition) -> domain::player::PlayerSeasonStats {
     let mut game = make_game_with_match();

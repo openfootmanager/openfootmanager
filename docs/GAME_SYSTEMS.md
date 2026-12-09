@@ -500,7 +500,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 | Field | Description |
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative) |
-| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split) |
+| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped: the finance lever sets it |
 | `transfer_budget` | Board limit on transfer fees; agreed `PendingRegistration` fees sit against it until settlement |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
@@ -509,6 +509,10 @@ Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amoun
 `reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. Agreed `PendingRegistration` fees still have to fit the new transfer limit. At season end the board refills the transfer limit to 15% of cash (the same share worldgen uses); wage permission is not refilled. Settlement still debits or credits the live transfer-budget scalar.
 
 Gate income is paid for each completed home fixture in any competition. Sponsorship and prize money also post through the journal. The Finances tab reads `get_finance_snapshot`.
+
+A club's stadium capacity follows its reputation (`ofm_core::stadium_capacity`): 10,000 seats at reputation 0 rising in a straight line to 80,000 at 1000, within 10% either way (so two clubs of one reputation differ), quoted to the hundred. A club of reputation 500 has about 45,000 seats, one of 200 about 24,000, one of 900 about 73,000. The same function sizes the grounds of a new world as it is built and, once, those of a save made before the rule (save format 10): **every club in an older save is resized, the player's club included**, so a ground an older save drew at random becomes the size its reputation gives. Nothing already paid is changed; the gate paid from then on uses the new size. A club keeps its ground when it changes division or its reputation moves.
+
+A career started from a world file (a world exported from a career or written in the World Editor) keeps the grounds the file stores: a world file counts as authored, like the stadium capacity a package will be able to carry, and is not resized. A world file made before this rule still holds the old random grounds. The same is true of a save brought over from the old single-file `saves.db`: it is created at the current save format, so it was never resized, as it was never upgraded by any earlier format step either.
 
 ---
 
@@ -593,9 +597,25 @@ of that club's plan. Nothing is created to fill the gap and no money moves. The 
 who joined, and when the board turned any away (`be.msg.youthIntake`).
 
 Measured on a three-nation pyramid of 80 clubs over five seasons and three seeds
-(`tests/youth_intake_wages_probe.rs`, ignored, run in release): the board turned away none of 2,240
-planned recruits. From the second season on, every club sits over its wage budget on the policy's
-25,000-a-week grace, which is allowed per decision, so a recruit at the minimum cannot be refused.
+(`tests/youth_intake_wages_probe.rs`, ignored, run in release, before the cap below): the board
+turned away none of 2,240 planned recruits, because every club sat over its wage budget on a
+25,000-a-week allowance judged per decision, which a recruit at the minimum could not exhaust.
+
+Since #1535 the cap is one total, not an allowance for each decision: a club's bill may reach 110% of
+its wage budget and no further, so a club whose bill is past it refuses every recruit, the youth
+minimum included, until its bill is back under it (an academy player never gets the squad-floor
+waiver). In a world made by the current rules the AI clubs' bills sit at 0.83-0.95 of their budgets
+over twenty seasons and none is past the cap (`season-harness/tests/measure_wage_budget.rs`, ignored;
+it counts the clubs past the cap, not the recruits refused, and a club under the cap with less
+headroom than a recruit's wage would still refuse him: at 0.95 of a budget of about 400,000 a week the
+headroom is some 60,000, against a minimum of 500). A save made before the rule is simulated, not loaded (`season-harness/tests/measure_upgraded_save.rs`,
+ignored): a current-rule world is played for three seasons, then each AI player's wage is scaled by 1.28
+through a recorded renewal (the AI clubs' bill rises 1.27 times) and each AI club's budget is set to a
+1.65th of its bill. Its AI clubs take no youngster at the first season's end (439 of 439: the intake
+is judged before that rollover sets the budgets again); at the second 14 of 439 take none, 27 clubs
+being past the cap; from the third, 0 or 1 of 439. The median bill over budget after each of the eight
+seasons is 0.98, 1.02, 0.99, 0.95, 0.93, 0.94, 0.96 and 0.97 (90th percentile 1.05, 1.09, 1.04, 1.01,
+1.00, 1.01, 1.01 and 1.02), and the clubs past the cap 11, 27, 1, 1, 0, 0, 0 and 0.
 `tests/squad_floor_seasons.rs` fails if a solvent AI club ever goes two season ends running without
 a youngster.
 

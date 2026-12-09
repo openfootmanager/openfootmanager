@@ -7,6 +7,7 @@ import { SubPanel } from "./SubPanel";
 import { sortByPositionGroup } from "./SubPanel.helpers";
 import type { EnginePlayerData, MatchSnapshot } from "./types";
 import { cannedPositionTable } from "../../test-utils/positionTable";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");
@@ -88,6 +89,8 @@ function snapshotWithBench(bench: EnginePlayerData[]): MatchSnapshot {
     },
     substitutions: [],
     allows_extra_time: false,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     home_yellows: {},
     away_yellows: {},
     sent_off: [],

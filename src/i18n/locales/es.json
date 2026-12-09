@@ -1689,6 +1689,7 @@
     },
     "noGoals": "Ningún gol marcado todavía.",
     "worldCupChampion": "Campeón del mundo",
+    "competitionLogoAlt": "Escudo de {{competition}}",
     "competitions": {
       "title": "Todos los torneos",
       "statusNotStarted": "No iniciado",
@@ -3323,6 +3324,10 @@
         "noOffer": "Esa actualización ya no está disponible. Reinicia el juego para volver a buscar.",
         "installFailed": "No se pudo descargar ni instalar la actualización. Inténtalo más tarde.",
         "restartHeld": "La actualización está instalada, pero se abrió una carrera antes de que el juego pudiera reiniciarse. La nueva versión se iniciará la próxima vez que abras el juego."
+      },
+      "channelSwitch": {
+        "byPage": "Esta copia del juego no puede instalar la otra versión por sí misma. Usa su página de descargas.",
+        "failed": "No se pudo descargar ni instalar la otra versión. Inténtalo más tarde o usa su página de descargas."
       }
     },
     "sender": {
@@ -4831,5 +4836,24 @@
     "openDownloadPage": "Abrir la página de descargas",
     "openFailed": "No se pudo abrir el navegador. La página de descargas está en {{url}}",
     "installedTitle": "Actualización instalada"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versión nightly",
+    "toNightlyDesc": "Prueba lo último en desarrollo. La versión nightly se instala junto a esta versión, con sus propias carreras.",
+    "toNightlyAction": "Probar la nightly",
+    "toNightlyTitle": "¿Probar la versión nightly?",
+    "toNightlyWarning": "Las versiones nightly son inestables: pueden fallar, y una carrera guardada en una puede no abrirse en una versión estable posterior. Esta versión y sus carreras se quedan como están.",
+    "toStableLabel": "Versión estable",
+    "toStableDesc": "Vuelve a la versión estable. Se instala junto a esta versión nightly, con sus propias carreras.",
+    "toStableAction": "Obtener la versión estable",
+    "toStableTitle": "¿Obtener la versión estable?",
+    "toStableWarning": "Una carrera guardada en esta versión nightly puede ser demasiado nueva para que la versión estable la abra. Esta versión nightly y sus carreras se quedan como están.",
+    "install": "Descargar e instalar",
+    "switching": "Descargando. Puede tardar unos minutos.",
+    "installerStarted": "El instalador está abierto. Síguelo para terminar. Esta versión sigue abierta y sus carreras se quedan aquí.",
+    "installedBeside": "La otra versión está instalada en la misma carpeta que esta. Ábrela desde allí.",
+    "alreadyInstalled": "La otra versión ya está en la misma carpeta que esta. No se ha reemplazado nada.",
+    "noNightlyYet": "Todavía no hay ninguna versión nightly para instalar. La página de descargas muestra las que hay.",
+    "noNewerStableYet": "Todavía no hay una versión estable más reciente que esta versión nightly."
   }
 }
