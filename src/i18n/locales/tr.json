@@ -1689,6 +1689,7 @@
     },
     "noGoals": "Henüz gol atılmadı.",
     "worldCupChampion": "Dünya Kupası Şampiyonu",
+    "competitionLogoAlt": "{{competition}} rozeti",
     "competitions": {
       "title": "Tüm Turnuvalar",
       "statusNotStarted": "Başlamadı",
