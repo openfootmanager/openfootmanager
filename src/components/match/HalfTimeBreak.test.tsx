@@ -70,6 +70,73 @@ describe("HalfTimeBreak", () => {
     expect(within(eventsCard).getByText("BTA")).toBeInTheDocument();
   });
 
+  describe("the substitutions", () => {
+    beforeEach(() => {
+      invokeMock.mockReset();
+      invokeMock.mockResolvedValue({ players: {} });
+    });
+
+    /**
+     * Given the manager at half time
+     * When they press Make a substitution
+     * Then the new substitutions dialog opens (the same one as in play) and reads the live status.
+     */
+    it("opens the same substitutions dialog as the live match", () => {
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={makeSnapshot()}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={() => {}}
+          />
+        </ThemeProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "match.makeSubstitution" }));
+
+      expect(screen.getByRole("dialog", { name: "match.substitutions" })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "substitutions.onThePitch" })).toBeInTheDocument();
+      expect(invokeMock).toHaveBeenCalledWith("get_live_player_status");
+    });
+  });
+
+  describe("the formation", () => {
+    beforeEach(() => {
+      invokeMock.mockReset();
+    });
+
+    /**
+     * Given the engine refusing a formation change at half time
+     * When the manager picks another formation
+     * Then the refusal is shown as text next to the formation choices.
+     */
+    it("shows a refused formation change", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      invokeMock.mockRejectedValue("be.error.noActiveLiveMatch");
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={makeSnapshot()}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={() => {}}
+          />
+        </ThemeProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "4-3-3" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("match.shapeNotChanged");
+    });
+  });
+
   describe("the team talk", () => {
     beforeEach(() => {
       invokeMock.mockReset();

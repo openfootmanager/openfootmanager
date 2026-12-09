@@ -3,8 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../i18n";
 import PreMatchLineup from "./PreMatchLineup";
-import { SubPanel } from "./SubPanel";
-import { sortByPositionGroup } from "./SubPanel.helpers";
+import { sortByPositionGroup } from "./sortByPositionGroup";
 import type { EnginePlayerData, MatchSnapshot } from "./types";
 import { cannedPositionTable } from "../../test-utils/positionTable";
 import { emptyTeamStats } from "../../test-utils/teamStats";
@@ -118,54 +117,6 @@ describe("sortByPositionGroup", () => {
 
     expect(sorted.map((p) => p.id)).toEqual(["g", "d1", "d2", "m", "f"]);
     expect(input.map((p) => p.id)).toEqual(snapshot);
-  });
-});
-
-describe("SubPanel bench order", () => {
-  beforeAll(async () => {
-    await i18nReady;
-  });
-
-  /**
-   * Given a bench supplied as forward, goalkeeper, midfielder, defender
-   * When the substitutions panel is open
-   * Then the bench rows read goalkeeper, defender, midfielder, forward
-   *      and so do the players on the pitch
-   */
-  it("lists the bench in the same position order as the players on the pitch", () => {
-    const bench = [
-      player("b-fwd", "Forward"),
-      player("b-gk", "Goalkeeper"),
-      player("b-mid", "Midfielder"),
-      player("b-def", "Defender"),
-    ];
-
-    render(
-      <SubPanel
-        snapshot={snapshotWithBench(bench)}
-        side="Home"
-        onSubstitute={vi.fn()}
-        onFormationChange={vi.fn()}
-        onPlayStyleChange={vi.fn()}
-        onChangeRole={vi.fn().mockResolvedValue({ applied: true })}
-        onClose={vi.fn()}
-      />,
-    );
-
-    const benchIds = screen
-      .getAllByTestId(/^sub-panel-bench-/)
-      .map((row) => row.getAttribute("data-testid"));
-    expect(benchIds).toEqual([
-      "sub-panel-bench-b-gk",
-      "sub-panel-bench-b-def",
-      "sub-panel-bench-b-mid",
-      "sub-panel-bench-b-fwd",
-    ]);
-
-    const pitchIds = screen
-      .getAllByTestId(/^sub-panel-off-/)
-      .map((row) => row.getAttribute("data-testid"));
-    expect(pitchIds).toEqual(["sub-panel-off-s2", "sub-panel-off-s1"]);
   });
 });
 

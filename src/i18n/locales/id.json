@@ -2275,9 +2275,7 @@
     "yellowCards": "Kartu Kuning",
     "bench": "Cadangan",
     "substitutions": "Pergantian Pemain",
-    "substitutionsTitle": "Pergantian Pemain",
     "subsUsed": "{{used}}/{{max}} digunakan",
-    "allSubsUsed": "Semua pergantian pemain telah digunakan",
     "selectPlayerOff": "Pilih pemain yang akan diganti",
     "takingOff": "Ditarik keluar: {{name}}",
     "selectReplacement": "Pilih pemain pengganti dari bangku cadangan",
@@ -2293,15 +2291,7 @@
     "noRecommendedChanges": "Belum ada perubahan yang jelas terlihat.",
     "quickTacticalTweaks": "Penyesuaian taktik cepat",
     "selectBenchToCompare": "Pilih pemain cadangan untuk dibandingkan",
-    "confirmSubstitution": "Konfirmasi pergantian",
-    "queueSubstitution": "Tambahkan ke antrean",
-    "queuedSubstitutions": "Pergantian dalam antrean",
-    "confirmAllSubstitutions": "Konfirmasi semua ({{count}})",
-    "confirmSubstitutions": "Konfirmasi {{count}} pergantian",
-    "removeQueuedSubstitution": "Hapus {{off}} → {{on}} dari antrean",
     "alreadyQueued": "Sudah masuk antrean pergantian",
-    "substitutionsPartlyMade": "{{applied}} dari {{total}} pergantian dilakukan",
-    "substitutionRefused": "Pergantian ditolak: {{off}} diganti {{on}}. {{reason}}",
     "roleFor": "Peran {{player}}",
     "roleChangeRefused": "Peran {{player}} tidak dapat diubah. {{reason}}",
     "noBenchAvailable": "Tidak ada pemain cadangan tersedia",
@@ -2311,33 +2301,6 @@
     "roleFit": "Kecocokan Peran",
     "fitExact": "Pas",
     "fitAdjusted": "Disesuaikan",
-    "subRecommendationReasons": {
-      "low-fitness": "Kebugaran rendah",
-      "yellow-risk": "Risiko kartu",
-      "fresh-legs": "Kaki segar",
-      "upgrade": "Peningkatan kualitas",
-      "role-match": "Cocok dengan peran",
-      "attacking-boost": "Dorongan menyerang",
-      "defensive-cover": "Penutup pertahanan"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Manajemen Tenang",
-        "description": "Belum perlu memaksakan permainan. Utamakan penghematan tenaga dan pergantian yang setara."
-      },
-      "protect-lead": {
-        "title": "Amankan Keunggulan",
-        "description": "Prioritasnya kontrol dan keamanan pertahanan. Kaki segar dan profil yang lebih aman paling dibutuhkan saat ini."
-      },
-      "find-winner": {
-        "title": "Buru Kemenangan",
-        "description": "Pertandingan masih bisa dimenangkan. Cari kaki yang lebih tajam dan opsi yang lebih agresif."
-      },
-      "chase-goal": {
-        "title": "Kejar Gol",
-        "description": "Kamu butuh ancaman ekstra. Utamakan energi menyerang, keberanian mengambil risiko, dan pemain yang bisa mengubah tempo."
-      }
-    },
     "halfTime": "Turun Minum",
     "ht": "HT",
     "extraTimeHalfTime": "Turun Minum Perpanjangan Waktu",
@@ -2936,7 +2899,8 @@
     "resume": "Lanjutkan",
     "pausedResumesAt": "Dijeda · lanjut dengan {{speed}}",
     "playingAt": "Berjalan dengan {{speed}}",
-    "spaceKey": "Spasi"
+    "spaceKey": "Spasi",
+    "shapeNotChanged": "Tidak diubah: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Musim Selesai",
@@ -4855,5 +4819,37 @@
     "alreadyInstalled": "Versi lainnya sudah ada di folder yang sama dengan versi ini. Tidak ada yang diganti.",
     "noNightlyYet": "Belum ada versi nightly yang bisa dipasang. Halaman unduhan menampilkan versi yang tersedia.",
     "noNewerStableYet": "Belum ada versi stabil yang lebih baru dari versi nightly ini."
+  },
+  "substitutions": {
+    "pitchLabel": "Pemain di lapangan",
+    "knockAt": "Terkena benturan, {{minute}}′",
+    "replacedBy": "Digantikan oleh {{name}}",
+    "onThePitch": "Di lapangan",
+    "pressPlayerHint": "Pilih pemain di sini atau di lapangan",
+    "chooseWhoComesOff": "Pilih dulu siapa yang keluar",
+    "staged": "Menunggu",
+    "alreadyOff": "Sudah diganti",
+    "flagsColumn": "Tanda",
+    "changesTitle": "Perubahan",
+    "stagedCount": "Menunggu: {{count}}",
+    "leftAfter": "Sisa pergantian setelah ini: {{count}}",
+    "appliedOf": "Diterapkan {{applied}} dari {{total}}.",
+    "leaveTitle": "Perubahan belum dikonfirmasi: {{count}}",
+    "confirmAndClose": "Konfirmasi dan tutup",
+    "discard": "Buang",
+    "keepEditing": "Lanjut mengedit",
+    "removeChange": "Hapus perubahan ini",
+    "discardAll": "Buang semua",
+    "confirmCount": "Konfirmasi ({{count}})",
+    "nothingStaged": "Belum ada yang menunggu",
+    "tabPlayers": "Pemain",
+    "tabShape": "Susunan",
+    "noSubsLeft": "Tidak ada pergantian tersisa",
+    "appliesNow": "Berlaku langsung",
+    "lineStays": "Peran tetap",
+    "lineResets": "Peran kembali ke Standar",
+    "lineLabel": "Lini",
+    "previewTitle": "Pratinjau",
+    "roleComingOff": "Dia akan keluar, jadi perannya tidak bisa diubah"
   }
 }

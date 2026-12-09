@@ -4,7 +4,7 @@ import type { MatchSnapshot, MatchEvent } from "./types";
 import { makeTeamFallback } from "./helpers";
 import { useSettingsStore } from "../../store/settingsStore";
 import MatchScreenLayout from "./MatchScreenLayout";
-import { SubPanel } from "./SubPanel";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { useMatchPace } from "./useMatchPace";
 import type { MatchPace } from "./MatchSpeedControl";
 import { useCommentaryFollowing } from "./useCommentaryFollowing";
@@ -63,10 +63,9 @@ export default function MatchLive({
   const {
     showSubPanel,
     setShowSubPanel,
-    handleSubstitutions,
     handleFormationChange,
-    handleRoleChange,
     handlePlayStyleChange,
+    shapeFailure,
   } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -151,17 +150,19 @@ export default function MatchLive({
           onToggleSubPanel={() => setShowSubPanel(!showSubPanel)}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
+          shapeFailure={shapeFailure}
         />
       </div>
 
       {showSubPanel && userSide && !subsClosed && (
-        <SubPanel
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
+          shapeFailure={shapeFailure}
           onClose={() => setShowSubPanel(false)}
         />
       )}

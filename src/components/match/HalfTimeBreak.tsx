@@ -1,10 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
 import {
   type MatchSnapshot,
-  type SubstitutionOutcome,
-  type SubstitutionSwap,
   type MatchEvent,
   FORMATIONS,
   PLAY_STYLES,
@@ -14,10 +12,9 @@ import {
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
-import { SubPanel } from "./SubPanel";
-import { applyRoleChange } from "./applyRoleChange";
-import { sendMatchCommand } from "./matchCommands";
-import { applySubstitutions } from "./applySubstitutions";
+import { ShapeFailure } from "./ShapeFailure";
+import { useShapeChanges } from "./useShapeChanges";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
 import { invokeForCareer } from "../../services/careerInvoke";
@@ -67,6 +64,14 @@ export default function HalfTimeBreak({
     }[]
   >([]);
 
+  const playerJerseyMap = useMemo(() => {
+    const numbers = new Map<string, number>();
+    for (const player of gameState.players) {
+      if (player.jersey_number != null) numbers.set(player.id, player.jersey_number);
+    }
+    return numbers;
+  }, [gameState.players]);
+
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
   const homeTeam = homeFullTeam ?? makeTeamFallback(snapshot.home_team.name);
@@ -89,36 +94,7 @@ export default function HalfTimeBreak({
     ].includes(e.event_type),
   );
 
-  const handleFormationChange = async (formation: string) => {
-    try {
-      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
-      onUpdateSnapshot(snap);
-    } catch (err) {
-      console.error("Formation change failed:", err);
-    }
-  };
-
-  const handleRoleChange = (playerId: string, role: string) =>
-    applyRoleChange(userSide, playerId, role, onUpdateSnapshot);
-
-  const handlePlayStyleChange = async (playStyle: string) => {
-    try {
-      const snap = await sendMatchCommand({
-        ChangePlayStyle: { side: userSide, play_style: playStyle },
-      });
-      onUpdateSnapshot(snap);
-    } catch (err) {
-      console.error("Play style change failed:", err);
-    }
-  };
-
-  const handleSubstitutions = async (swaps: SubstitutionSwap[]): Promise<SubstitutionOutcome> => {
-    const outcome = await applySubstitutions(userSide, swaps, onUpdateSnapshot);
-    if (outcome.applied) {
-      setShowSubPanel(false);
-    }
-    return outcome;
-  };
+  const shape = useShapeChanges(userSide, onUpdateSnapshot);
 
   const handleDeliverTalk = async () => {
     if (!selectedTalk || talkPending) return;
@@ -409,7 +385,7 @@ export default function HalfTimeBreak({
                       <button
                         type="button"
                         key={f}
-                        onClick={() => handleFormationChange(f)}
+                        onClick={() => shape.changeFormation(f)}
                         className={`py-2 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.formation === f
                             ? "bg-primary-500/20 text-primary-400 ring-1 ring-primary-500/50"
@@ -432,7 +408,7 @@ export default function HalfTimeBreak({
                       <button
                         type="button"
                         key={style}
-                        onClick={() => handlePlayStyleChange(style)}
+                        onClick={() => shape.changePlayStyle(style)}
                         className={`flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.play_style === style
                             ? "bg-primary-500/20 text-primary-400 ring-1 ring-primary-500/50"
@@ -444,6 +420,7 @@ export default function HalfTimeBreak({
                       </button>
                     ))}
                   </div>
+                  <ShapeFailure failure={shape.failure} />
                 </div>
 
                 {/* Substitutions */}
@@ -473,15 +450,15 @@ export default function HalfTimeBreak({
         </div>
       </div>
 
-      {/* Substitution Modal — reuses the full SubPanel from MatchLive */}
       {showSubPanel && (
-        <SubPanel
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
-          onFormationChange={handleFormationChange}
-          onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={onUpdateSnapshot}
+          onFormationChange={shape.changeFormation}
+          onPlayStyleChange={shape.changePlayStyle}
+          shapeFailure={shape.failure}
           onClose={() => setShowSubPanel(false)}
         />
       )}

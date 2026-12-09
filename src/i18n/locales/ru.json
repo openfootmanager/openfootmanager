@@ -2275,9 +2275,7 @@
     "yellowCards": "Жёлтые карточки",
     "bench": "Скамейка",
     "substitutions": "Замены",
-    "substitutionsTitle": "Замены",
     "subsUsed": "Использовано {{used}}/{{max}}",
-    "allSubsUsed": "Все замены использованы",
     "selectPlayerOff": "Выберите игрока на замену",
     "takingOff": "Снимаем: {{name}}",
     "selectReplacement": "Выберите замену со скамейки",
@@ -2289,15 +2287,7 @@
     "swapWithSelectedStarter": "Обмен на выбранный стартер",
     "benchPlayers": "Игроки на скамейке",
     "selectBenchToCompare": "Выберите запасного для сравнения",
-    "confirmSubstitution": "Подтвердить замену",
-    "queueSubstitution": "Добавить в очередь",
-    "queuedSubstitutions": "Замены в очереди",
-    "confirmAllSubstitutions": "Подтвердить все ({{count}})",
-    "confirmSubstitutions": "Подтвердить замен: {{count}}",
-    "removeQueuedSubstitution": "Убрать {{off}} → {{on}} из очереди",
     "alreadyQueued": "Уже в очереди на замену",
-    "substitutionsPartlyMade": "Выполнено замен: {{applied}} из {{total}}",
-    "substitutionRefused": "Замена отклонена: {{off}} на {{on}}. {{reason}}",
     "roleFor": "Роль игрока {{player}}",
     "roleChangeRefused": "Не удалось сменить роль игрока {{player}}. {{reason}}",
     "noBenchAvailable": "На скамейке нет игроков",
@@ -2889,33 +2879,6 @@
     "roleFit": "Соответствие роли",
     "fitExact": "Точное",
     "fitAdjusted": "С поправкой",
-    "subRecommendationReasons": {
-      "low-fitness": "Низкая готовность",
-      "yellow-risk": "Риск карточки",
-      "fresh-legs": "Свежие ноги",
-      "upgrade": "Усиление качества",
-      "role-match": "Подходящая роль",
-      "attacking-boost": "Атакующее усиление",
-      "defensive-cover": "Оборонительное прикрытие"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Спокойное Управление",
-        "description": "Пока не нужно форсировать игру. Отдавайте приоритет чистому набору энергии и заменам по позиции."
-      },
-      "protect-lead": {
-        "title": "Удержать Преимущество",
-        "description": "Главный приоритет сейчас — контроль и надежность в обороне. Свежие ноги и более безопасные профили особенно важны."
-      },
-      "find-winner": {
-        "title": "Дожать На Победу",
-        "description": "Матч еще можно выиграть. Ищите более свежие ноги и более агрессивные варианты."
-      },
-      "chase-goal": {
-        "title": "Нужен Гол",
-        "description": "Вам нужна дополнительная острота. Отдавайте приоритет атакующей энергии, риску и игрокам, которые могут изменить темп."
-      }
-    },
     "matchReport": "Отчёт о матче",
     "playerRatings": "Рейтинги игроков",
     "tacticsTab": "Тактика",
@@ -2936,7 +2899,8 @@
     "resume": "Продолжить",
     "pausedResumesAt": "Пауза · продолжится: {{speed}}",
     "playingAt": "Идёт: {{speed}}",
-    "spaceKey": "Пробел"
+    "spaceKey": "Пробел",
+    "shapeNotChanged": "Не изменено: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Сезон завершён",
@@ -4855,5 +4819,37 @@
     "alreadyInstalled": "Другая версия уже есть в той же папке, что и эта. Ничего не заменено.",
     "noNightlyYet": "Пока нет ночной сборки для установки. Доступные сборки перечислены на странице загрузки.",
     "noNewerStableYet": "Пока нет стабильной версии новее этой ночной сборки."
+  },
+  "substitutions": {
+    "pitchLabel": "Игроки на поле",
+    "knockAt": "Получен удар, {{minute}}′",
+    "replacedBy": "Замена: {{name}}",
+    "onThePitch": "На поле",
+    "pressPlayerHint": "Выберите игрока здесь или на поле",
+    "chooseWhoComesOff": "Сначала выберите, кто уходит",
+    "staged": "В списке",
+    "alreadyOff": "Уже заменён",
+    "flagsColumn": "Отметки",
+    "changesTitle": "Изменения",
+    "stagedCount": "В списке: {{count}}",
+    "leftAfter": "Замен останется после этих: {{count}}",
+    "appliedOf": "Применено {{applied}} из {{total}}.",
+    "leaveTitle": "Не подтверждено изменений: {{count}}",
+    "confirmAndClose": "Подтвердить и закрыть",
+    "discard": "Отменить",
+    "keepEditing": "Продолжить",
+    "removeChange": "Убрать это изменение",
+    "discardAll": "Отменить все",
+    "confirmCount": "Подтвердить ({{count}})",
+    "nothingStaged": "Пока ничего не выбрано",
+    "tabPlayers": "Игроки",
+    "tabShape": "Схема",
+    "noSubsLeft": "Замен не осталось",
+    "appliesNow": "Действует сразу",
+    "lineStays": "Роль сохраняется",
+    "lineResets": "Роль сбрасывается на «Стандарт»",
+    "lineLabel": "Линия",
+    "previewTitle": "Предпросмотр",
+    "roleComingOff": "Он уходит, поэтому роль изменить нельзя"
   }
 }

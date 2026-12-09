@@ -2275,9 +2275,7 @@
     "yellowCards": "Sarı Kart",
     "bench": "Yedek Kulübesi",
     "substitutions": "Oyuncu Değişiklikleri",
-    "substitutionsTitle": "Oyuncu Değişiklikleri",
     "subsUsed": "{{used}}/{{max}} kullanıldı",
-    "allSubsUsed": "Tüm oyuncu değişiklikleri kullanıldı",
     "selectPlayerOff": "Oyundan çıkacak oyuncuyu seç",
     "takingOff": "Çıkan oyuncu: {{name}}",
     "selectReplacement": "Yedek kulübesinden yerini alacak oyuncuyu seç",
@@ -2293,15 +2291,7 @@
     "noRecommendedChanges": "Henüz öne çıkan bir değişiklik yok.",
     "quickTacticalTweaks": "Hızlı taktik ayarları",
     "selectBenchToCompare": "Karşılaştırmak için bir yedek oyuncu seç",
-    "confirmSubstitution": "Değişikliği onayla",
-    "queueSubstitution": "Kuyruğa ekle",
-    "queuedSubstitutions": "Sıradaki oyuncu değişiklikleri",
-    "confirmAllSubstitutions": "Tümünü onayla ({{count}})",
-    "confirmSubstitutions": "{{count}} değişikliği onayla",
-    "removeQueuedSubstitution": "{{off}} → {{on}} değişikliğini kuyruktan kaldır",
     "alreadyQueued": "Zaten bir oyuncu değişikliği için sırada",
-    "substitutionsPartlyMade": "{{total}} değişiklikten {{applied}} tanesi yapıldı",
-    "substitutionRefused": "Oyuncu değişikliği reddedildi: {{off}} yerine {{on}}. {{reason}}",
     "roleFor": "{{player}} oyuncusunun rolü",
     "roleChangeRefused": "{{player}} oyuncusunun rolü değiştirilemedi. {{reason}}",
     "noBenchAvailable": "Uygun yedek oyuncu yok",
@@ -2311,33 +2301,6 @@
     "roleFit": "Rol uyumu",
     "fitExact": "Tam",
     "fitAdjusted": "Uyarlanmış",
-    "subRecommendationReasons": {
-      "low-fitness": "Düşük kondisyon",
-      "yellow-risk": "Kart riski",
-      "fresh-legs": "Dinç oyuncu",
-      "upgrade": "Kalite artışı",
-      "role-match": "Rol uyumu",
-      "attacking-boost": "Hücum hamlesi",
-      "defensive-cover": "Savunma önlemi"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Sakin Yönetim",
-        "description": "Henüz oyunu zorlamaya gerek yok. Temiz enerji kazanımlarına ve birebir değişikliklere öncelik verin."
-      },
-      "protect-lead": {
-        "title": "Üstünlüğü Koru",
-        "description": "Öncelik kontrol ve savunma güvenliği. Şu anda en önemlisi dinç oyuncular ve daha güvenli profiller."
-      },
-      "find-winner": {
-        "title": "Galibiyeti Zorla",
-        "description": "Maç hâlâ alınabilir. Daha dinç ayaklar ve daha agresif seçenekler arayın."
-      },
-      "chase-goal": {
-        "title": "Gol Peşinde Koş",
-        "description": "Ekstra tehdide ihtiyacınız var. Hücum enerjisine, riske ve tempoyu değiştirebilecek oyunculara öncelik verin."
-      }
-    },
     "halfTime": "Devre Arası",
     "ht": "İY",
     "extraTimeHalfTime": "Uzatma Devre Arası",
@@ -2936,7 +2899,8 @@
     "resume": "Devam et",
     "pausedResumesAt": "Duraklatıldı · {{speed}} hızında sürecek",
     "playingAt": "{{speed}} hızında oynanıyor",
-    "spaceKey": "Boşluk"
+    "spaceKey": "Boşluk",
+    "shapeNotChanged": "Değiştirilmedi: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Sezon Tamamlandı",
@@ -4855,5 +4819,37 @@
     "alreadyInstalled": "Diğer sürüm zaten bununla aynı klasörde. Hiçbir şey değiştirilmedi.",
     "noNightlyYet": "Henüz kurulacak bir nightly sürümü yok. İndirme sayfası mevcut olanları listeler.",
     "noNewerStableYet": "Henüz bu nightly sürümünden daha yeni bir kararlı sürüm yok."
+  },
+  "substitutions": {
+    "pitchLabel": "Sahadaki oyuncular",
+    "knockAt": "Darbe aldı, {{minute}}′",
+    "replacedBy": "Yerine {{name}} girer",
+    "onThePitch": "Sahada",
+    "pressPlayerHint": "Burada veya sahada bir oyuncu seçin",
+    "chooseWhoComesOff": "Önce kimin çıkacağını seçin",
+    "staged": "Beklemede",
+    "alreadyOff": "Zaten oyundan alındı",
+    "flagsColumn": "İşaretler",
+    "changesTitle": "Değişiklikler",
+    "stagedCount": "Beklemede: {{count}}",
+    "leftAfter": "Bunlardan sonra kalan değişiklik hakkı: {{count}}",
+    "appliedOf": "{{total}} değişiklikten {{applied}} tanesi uygulandı.",
+    "leaveTitle": "Onaylanmamış değişiklikler: {{count}}",
+    "confirmAndClose": "Onayla ve kapat",
+    "discard": "Vazgeç",
+    "keepEditing": "Düzenlemeye devam et",
+    "removeChange": "Bu değişikliği kaldır",
+    "discardAll": "Hepsinden vazgeç",
+    "confirmCount": "Onayla ({{count}})",
+    "nothingStaged": "Henüz bir şey beklemede değil",
+    "tabPlayers": "Oyuncular",
+    "tabShape": "Diziliş",
+    "noSubsLeft": "Değişiklik hakkı kalmadı",
+    "appliesNow": "Hemen uygulanır",
+    "lineStays": "Rol aynı kalır",
+    "lineResets": "Rol Standart'a döner",
+    "lineLabel": "Hat",
+    "previewTitle": "Önizleme",
+    "roleComingOff": "Çıkıyor, bu yüzden rolü değiştirilemez"
   }
 }

@@ -2275,9 +2275,7 @@
     "yellowCards": "Yellow Cards",
     "bench": "Bench",
     "substitutions": "Substitutions",
-    "substitutionsTitle": "Substitutions",
     "subsUsed": "{{used}}/{{max}} used",
-    "allSubsUsed": "All substitutions used",
     "selectPlayerOff": "Select a player to substitute off",
     "takingOff": "Taking off: {{name}}",
     "selectReplacement": "Select replacement from bench",
@@ -2293,15 +2291,7 @@
     "noRecommendedChanges": "No clear change stands out yet.",
     "quickTacticalTweaks": "Quick tactical tweaks",
     "selectBenchToCompare": "Select a bench player to compare",
-    "confirmSubstitution": "Confirm substitution",
-    "queueSubstitution": "Add to queue",
-    "queuedSubstitutions": "Queued substitutions",
-    "confirmAllSubstitutions": "Confirm all ({{count}})",
-    "confirmSubstitutions": "Confirm {{count}} substitutions",
-    "removeQueuedSubstitution": "Remove {{off}} → {{on}} from the queue",
     "alreadyQueued": "Already queued for a substitution",
-    "substitutionsPartlyMade": "{{applied}} of {{total}} substitutions made",
-    "substitutionRefused": "Substitution refused: {{off}} for {{on}}. {{reason}}",
     "roleFor": "Role for {{player}}",
     "roleChangeRefused": "Could not change {{player}}'s role. {{reason}}",
     "noBenchAvailable": "No bench players available",
@@ -2311,33 +2301,6 @@
     "roleFit": "Role fit",
     "fitExact": "Exact",
     "fitAdjusted": "Adjusted",
-    "subRecommendationReasons": {
-      "low-fitness": "Low fitness",
-      "yellow-risk": "Card risk",
-      "fresh-legs": "Fresh legs",
-      "upgrade": "Quality boost",
-      "role-match": "Role match",
-      "attacking-boost": "Attacking push",
-      "defensive-cover": "Defensive cover"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Steady Management",
-        "description": "No need to force the game yet. Favor clean energy gains and like-for-like changes."
-      },
-      "protect-lead": {
-        "title": "Protect The Lead",
-        "description": "The priority is control and defensive security. Fresh legs and safer profiles matter most now."
-      },
-      "find-winner": {
-        "title": "Push For A Winner",
-        "description": "The match is still there to be taken. Look for sharper legs and more aggressive options."
-      },
-      "chase-goal": {
-        "title": "Chase The Goal",
-        "description": "You need extra threat. Favor attacking energy, risk, and players who can change the tempo."
-      }
-    },
     "halfTime": "Half Time",
     "ht": "HT",
     "extraTimeHalfTime": "Extra Time Half Time",
@@ -2936,7 +2899,8 @@
     "resume": "Resume",
     "pausedResumesAt": "Paused · resumes at {{speed}}",
     "playingAt": "Playing at {{speed}}",
-    "spaceKey": "Space"
+    "spaceKey": "Space",
+    "shapeNotChanged": "Not changed: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Season Complete",
@@ -4855,5 +4819,37 @@
     "alreadyInstalled": "The other version is already in the same folder as this one. Nothing was replaced.",
     "noNightlyYet": "No nightly build is available to install yet. The download page lists the ones there are.",
     "noNewerStableYet": "There is no stable version newer than this nightly build yet."
+  },
+  "substitutions": {
+    "pitchLabel": "Players on the pitch",
+    "knockAt": "Took a knock, {{minute}}′",
+    "replacedBy": "Replaced by {{name}}",
+    "onThePitch": "On the pitch",
+    "pressPlayerHint": "Press a player here or on the pitch",
+    "chooseWhoComesOff": "Choose who comes off first",
+    "staged": "Staged",
+    "alreadyOff": "Already substituted off",
+    "flagsColumn": "Flags",
+    "changesTitle": "Changes",
+    "stagedCount": "Staged: {{count}}",
+    "leftAfter": "Substitutions left after these: {{count}}",
+    "appliedOf": "Applied {{applied}} of {{total}}.",
+    "leaveTitle": "Changes not confirmed: {{count}}",
+    "confirmAndClose": "Confirm and close",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "removeChange": "Remove this change",
+    "discardAll": "Discard all",
+    "confirmCount": "Confirm ({{count}})",
+    "nothingStaged": "Nothing staged yet",
+    "tabPlayers": "Players",
+    "tabShape": "Shape",
+    "noSubsLeft": "No substitutions left",
+    "appliesNow": "Applies now",
+    "lineStays": "The role stays",
+    "lineResets": "The role resets to Standard",
+    "lineLabel": "Line",
+    "previewTitle": "Preview",
+    "roleComingOff": "He is coming off, so his role cannot change"
   }
 }
