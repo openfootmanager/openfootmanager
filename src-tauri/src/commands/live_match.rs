@@ -1643,6 +1643,41 @@ mod tests {
         );
     }
 
+    /// Given a live league match whose session carries what each side was expected to take at
+    ///       kick-off
+    /// When the match is finished
+    /// Then the stored result keeps the session's expectation, not one worked out after the match
+    #[test]
+    fn finishing_a_live_match_keeps_the_expectation_its_session_kicked_off_with() {
+        let state = StateManager::new();
+        let game = make_game_with_round();
+        let mut session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
+        session.run_to_completion();
+        // Values no rating of these squads gives, so only the session can be their source.
+        let frozen = domain::league::ExpectedPoints {
+            home: 2.75,
+            away: 0.125,
+            home_stint: None,
+            away_stint: None,
+        };
+        session.expected_points = Some(frozen.clone());
+        state.set_game(game);
+        state.set_live_match(session);
+
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match response");
+
+        let persisted = state
+            .get_game(|game| game.clone())
+            .expect("game persisted in state after finish_live_match_internal");
+        let result = persisted.competitions[0].fixtures[0]
+            .result
+            .clone()
+            .expect("the user's fixture was played");
+        assert_eq!(result.expected_points, Some(frozen));
+    }
+
     #[test]
     fn finish_live_match_returns_completed_round_summary_response() {
         let state = StateManager::new();

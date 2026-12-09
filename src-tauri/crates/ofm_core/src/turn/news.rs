@@ -969,6 +969,7 @@ mod tests {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         }
@@ -1713,6 +1714,7 @@ mod tests {
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         });
         league.fixtures[1].competition = domain::league::FixtureCompetition::Friendly;
         league.fixtures[1].status = FixtureStatus::Completed;
@@ -1725,6 +1727,7 @@ mod tests {
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         });
 
         generate_weekly_digest_news(&mut game, "2025-08-11");

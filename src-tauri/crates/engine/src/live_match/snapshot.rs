@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
 use super::{LiveMatchState, MatchPhase, MatchSnapshot, PenaltyShootoutSnapshot};
+use crate::report::TeamStats;
+use crate::types::Side;
 
 // ---------------------------------------------------------------------------
 // Snapshot generation — read-only view of match state for the UI
@@ -37,13 +39,16 @@ impl LiveMatchState {
             50.0
         };
 
-        // Separate yellows by side
+        // Separate yellows by side. A player substituted off sits on his own bench, so a side is
+        // its whole squad: reading the eleven alone gave his card to the other side the moment he
+        // left the pitch.
+        let belongs_to = |side: Side, pid: &str| self.squad(side).any(|p| p.id == pid);
         let mut home_yellows = HashMap::new();
         let mut away_yellows = HashMap::new();
         for (pid, count) in &self.yellows {
-            if self.home.players.iter().any(|p| p.id == *pid) {
+            if belongs_to(Side::Home, pid) {
                 home_yellows.insert(pid.clone(), *count);
-            } else {
+            } else if belongs_to(Side::Away, pid) {
                 away_yellows.insert(pid.clone(), *count);
             }
         }
@@ -60,6 +65,11 @@ impl LiveMatchState {
                 p.condition = cond.round() as u8;
             }
         }
+
+        let mut home_stats = TeamStats::tally(&self.events, Side::Home);
+        let mut away_stats = TeamStats::tally(&self.events, Side::Away);
+        home_stats.possession_ticks = self.home_possession_ticks;
+        away_stats.possession_ticks = self.away_possession_ticks;
 
         let has_shootout_data =
             self.penalty_state.home_taken > 0 || self.penalty_state.away_taken > 0;
@@ -116,6 +126,131 @@ impl LiveMatchState {
             sent_off: self.sent_off.clone(),
             penalty_shootout,
             player_ratings,
+            home_stats,
+            away_stats,
         }
+    }
+}
+
+#[cfg(test)]
+mod team_stats_tests {
+    use crate::event::{EventType, MatchEvent};
+    use crate::live_match::LiveMatchState;
+    use crate::test_support::full_side;
+    use crate::types::{MatchConfig, Side, Zone};
+
+    fn state() -> LiveMatchState {
+        LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            MatchConfig::default(),
+            vec![],
+            vec![],
+            false,
+        )
+    }
+
+    fn log(
+        state: &mut LiveMatchState,
+        minute: u8,
+        event_type: EventType,
+        side: Side,
+        player: &str,
+    ) {
+        state.events.push(
+            MatchEvent::new(minute, event_type, side, Zone::attacking_box(side))
+                .with_player(player),
+        );
+    }
+
+    /// Given a match in which home shot twice (one saved, one blocked) and won a corner, and away
+    /// committed a foul and was booked,
+    /// When a snapshot is taken,
+    /// Then each side's figures are its own.
+    #[test]
+    fn a_snapshot_carries_each_sides_running_figures() {
+        let mut state = state();
+        log(&mut state, 10, EventType::ShotSaved, Side::Home, "h_fwd0");
+        log(&mut state, 12, EventType::ShotBlocked, Side::Home, "h_fwd1");
+        log(&mut state, 15, EventType::Corner, Side::Home, "h_mid0");
+        log(&mut state, 20, EventType::Foul, Side::Away, "a_def0");
+        log(&mut state, 20, EventType::YellowCard, Side::Away, "a_def0");
+
+        let snapshot = state.snapshot();
+
+        assert_eq!(snapshot.home_stats.shots, 2);
+        assert_eq!(snapshot.home_stats.shots_on_target, 1);
+        assert_eq!(snapshot.home_stats.corners, 1);
+        assert_eq!(snapshot.home_stats.fouls, 0);
+        assert_eq!(snapshot.away_stats.fouls, 1);
+        assert_eq!(snapshot.away_stats.yellow_cards, 1);
+        assert_eq!(snapshot.away_stats.shots, 0);
+    }
+
+    /// Given a match with some events,
+    /// When a snapshot is taken and then more events happen and another is taken,
+    /// Then the second shows the running total, not the first's figures.
+    #[test]
+    fn the_figures_run_on_as_the_match_goes() {
+        let mut state = state();
+        log(&mut state, 5, EventType::Foul, Side::Home, "h_def0");
+        assert_eq!(state.snapshot().home_stats.fouls, 1);
+
+        log(&mut state, 30, EventType::Foul, Side::Home, "h_def1");
+        log(&mut state, 31, EventType::Goal, Side::Home, "h_fwd0");
+
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot.home_stats.fouls, 2);
+        assert_eq!(snapshot.home_stats.goals, 1);
+        assert_eq!(snapshot.home_stats.shots_on_target, 1);
+    }
+
+    /// Given a match in which the home side held the ball for 60 ticks and the away side for 40,
+    /// When a snapshot is taken,
+    /// Then each side's figures carry its own ticks, not the other's: the half-time summary reads
+    ///      the possession from them.
+    #[test]
+    fn a_snapshot_carries_each_sides_own_possession_ticks() {
+        let mut state = state();
+        state.home_possession_ticks = 60;
+        state.away_possession_ticks = 40;
+
+        let snapshot = state.snapshot();
+
+        assert_eq!(
+            (
+                snapshot.home_stats.possession_ticks,
+                snapshot.away_stats.possession_ticks
+            ),
+            (60, 40)
+        );
+    }
+
+    /// Given a match with a mixed log,
+    /// When the snapshot's figures are compared with the report built from the same events,
+    /// Then they are equal: the live figures and the post-match ones are one rule.
+    #[test]
+    fn the_live_figures_are_the_reports_figures() {
+        let mut state = state();
+        for (minute, kind, side, who) in [
+            (3, EventType::PassCompleted, Side::Home, "h_mid0"),
+            (4, EventType::PassIntercepted, Side::Away, "a_mid0"),
+            (8, EventType::Tackle, Side::Away, "a_def0"),
+            (9, EventType::ShotOffTarget, Side::Home, "h_fwd0"),
+            (11, EventType::PenaltyAwarded, Side::Away, "a_fwd0"),
+            (12, EventType::PenaltyGoal, Side::Away, "a_fwd0"),
+            (30, EventType::SecondYellow, Side::Home, "h_def0"),
+        ] {
+            log(&mut state, minute, kind, side, who);
+        }
+
+        let snapshot = state.snapshot();
+        let report = state.report_from(state.events.clone());
+
+        assert_eq!(snapshot.home_stats, report.home_stats);
+        assert_eq!(snapshot.away_stats, report.away_stats);
+        // Still one taken penalty counted twice (awarded, then scored): #1584. This pins that the
+        // live figure and the report's agree about it, and is the line to change with the fix.
+        assert_eq!(snapshot.away_stats.penalties, 2);
     }
 }

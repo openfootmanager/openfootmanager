@@ -1689,6 +1689,7 @@
     },
     "noGoals": "Aucun but marqué.",
     "worldCupChampion": "Champion du monde",
+    "competitionLogoAlt": "Écusson de {{competition}}",
     "competitions": {
       "title": "Toutes les compétitions",
       "statusNotStarted": "Pas commencé",
@@ -3323,6 +3324,10 @@
         "noOffer": "Cette mise à jour n'est plus proposée. Redémarrez le jeu pour vérifier à nouveau.",
         "installFailed": "La mise à jour n'a pas pu être téléchargée ou installée. Réessayez plus tard.",
         "restartHeld": "La mise à jour est installée, mais une carrière s'est ouverte avant que le jeu ne redémarre. La nouvelle version se lancera la prochaine fois que vous ouvrirez le jeu."
+      },
+      "channelSwitch": {
+        "byPage": "Cette copie du jeu ne peut pas installer l'autre version elle-même. Utilisez plutôt sa page de téléchargement.",
+        "failed": "L'autre version n'a pas pu être téléchargée ni installée. Réessayez plus tard, ou utilisez sa page de téléchargement."
       }
     },
     "sender": {
@@ -4831,5 +4836,24 @@
     "openDownloadPage": "Ouvrir la page de téléchargement",
     "openFailed": "Impossible d'ouvrir votre navigateur. La page de téléchargement se trouve à l'adresse {{url}}",
     "installedTitle": "Mise à jour installée"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Version nightly",
+    "toNightlyDesc": "Essayez les derniers travaux en cours. La version nightly s'installe à côté de cette version, avec ses propres carrières.",
+    "toNightlyAction": "Essayer la nightly",
+    "toNightlyTitle": "Essayer la version nightly ?",
+    "toNightlyWarning": "Les versions nightly sont instables : elles peuvent planter, et une carrière sauvegardée dans l'une d'elles peut ne pas s'ouvrir dans une version stable ultérieure. Cette version et ses carrières restent telles quelles.",
+    "toStableLabel": "Version stable",
+    "toStableDesc": "Revenez à la version stable. Elle s'installe à côté de cette version nightly, avec ses propres carrières.",
+    "toStableAction": "Obtenir la version stable",
+    "toStableTitle": "Obtenir la version stable ?",
+    "toStableWarning": "Une carrière sauvegardée dans cette version nightly peut être trop récente pour que la version stable l'ouvre. Cette version nightly et ses carrières restent telles quelles.",
+    "install": "Télécharger et installer",
+    "switching": "Téléchargement en cours. Cela peut prendre quelques minutes.",
+    "installerStarted": "Le programme d'installation est ouvert. Suivez-le pour terminer. Cette version reste ouverte, et ses carrières restent ici.",
+    "installedBeside": "L'autre version est installée dans le même dossier que celle-ci. Ouvrez-la depuis ce dossier.",
+    "alreadyInstalled": "L'autre version est déjà dans le même dossier que celle-ci. Rien n'a été remplacé.",
+    "noNightlyYet": "Aucune version nightly n'est encore disponible à l'installation. La page de téléchargement liste celles qui existent.",
+    "noNewerStableYet": "Il n'y a pas encore de version stable plus récente que cette version nightly."
   }
 }

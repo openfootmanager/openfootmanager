@@ -95,7 +95,10 @@ fn default_board_json() -> String {
 /// v9 = retired players live in the `retired_players` archive, not in `game.players`; a pre-v9
 /// save has its flagged retirees moved there once on load, and an older build must not open a
 /// v9 save and find them gone.
-pub const CURRENT_SAVE_FORMAT_VERSION: u32 = 9;
+/// v10 = a club's ground follows its reputation (`ofm_core::stadium_capacity`); a pre-v10 save has
+/// every club resized once on load, and an older build must not open a v10 save and read grounds
+/// it did not draw.
+pub const CURRENT_SAVE_FORMAT_VERSION: u32 = 10;
 
 /// Baseline for a save that predates the version field entirely (reads as the
 /// pre-gate format, so it gets migrated and restamped to current on load).
