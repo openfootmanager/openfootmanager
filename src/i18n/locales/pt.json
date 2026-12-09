@@ -103,6 +103,7 @@
       "recommended": "Recomendado"
     },
     "installPackage": "Instalar pacote (.ofm)",
+    "installingPackage": "A instalar o pacote…",
     "noInstalledPackages": "Nenhum pacote instalado",
     "removePackage": "Remover",
     "packageStackErrors": "Erros de combinação de pacotes",
@@ -1688,6 +1689,7 @@
     },
     "noGoals": "Nenhum golo marcado ainda.",
     "worldCupChampion": "Campeão do Mundo",
+    "competitionLogoAlt": "Emblema de {{competition}}",
     "competitions": {
       "title": "Todas as competições",
       "statusNotStarted": "Não iniciado",
@@ -2041,6 +2043,9 @@
     "recentMatches": "Jogos recentes",
     "teamStyle": "Estilo de jogo"
   },
+  "simLab": {
+    "simulatingGames": "A simular jogos: {{games}}"
+  },
   "settings": {
     "title": "Definições",
     "display": "Ecrã",
@@ -2153,7 +2158,11 @@
     "reportOutcomeUnknown": "Resultado desconhecido: pode ter chegado. Voltar a enviá-lo pode entregá-lo duas vezes.",
     "reportIncludedSave": "Com jogo guardado",
     "onlineFeatures": "Funcionalidades online",
-    "onlineFeaturesDesc": "Deixa o jogo ligar-se à internet para enviar relatórios de erros para o hub do Openfoot Manager. Enquanto estiver desligado, o jogo não faz nenhuma ligação. Os links que abres continuam a ir para o teu navegador."
+    "onlineFeaturesDesc": "Deixa o jogo ligar-se à internet para enviar relatórios de erros para o hub do Openfoot Manager. Enquanto estiver desligado, o jogo não faz nenhuma ligação. Os links que abres continuam a ir para o teu navegador.",
+    "autoUpdateCheck": "Procurar atualizações",
+    "autoUpdateCheckDesc": "Uma vez por sessão, ao abrir o menu principal, procura uma versão mais recente do jogo. Requer as funcionalidades online.",
+    "autoUpdateInstall": "Instalar atualizações automaticamente",
+    "autoUpdateInstallDesc": "Instala uma atualização assim que é encontrada, sem perguntar primeiro. O jogo reinicia a seguir. Requer as funcionalidades online e a procura de atualizações. Uma instalação deb ou rpm recebe antes a página de downloads."
   },
   "preMatch": {
     "formationFit": "Ajuste da Formação",
@@ -3307,6 +3316,18 @@
       "startingXiWrongSize": "O onze inicial tem de ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos.",
       "online": {
         "off": "As funcionalidades online estão desligadas. Liga-as nas Definições para usar isto."
+      },
+      "update": {
+        "careerOpen": "As atualizações só se instalam a partir do menu principal. Sai primeiro da tua carreira.",
+        "notSelfUpdating": "Esta cópia do jogo não se consegue atualizar sozinha. Transfere antes a nova versão.",
+        "checkFailed": "Não foi possível procurar atualizações. Tenta mais tarde.",
+        "noOffer": "Essa atualização já não está disponível. Reinicia o jogo para procurar de novo.",
+        "installFailed": "Não foi possível transferir ou instalar a atualização. Tenta mais tarde.",
+        "restartHeld": "A atualização está instalada, mas abriu-se uma carreira antes de o jogo reiniciar. A nova versão arranca da próxima vez que abrires o jogo."
+      },
+      "channelSwitch": {
+        "byPage": "Esta cópia do jogo não consegue instalar a outra versão sozinha. Usa a página de downloads dela.",
+        "failed": "Não foi possível transferir nem instalar a outra versão. Tenta mais tarde ou usa a página de downloads dela."
       }
     },
     "sender": {
@@ -4800,5 +4821,39 @@
   },
   "clubRating": {
     "label": "OVR do clube"
+  },
+  "updatePrompt": {
+    "title": "Atualização disponível",
+    "available": "A versão {{version}} está disponível. Tens a {{current}}.",
+    "notesHeading": "Novidades",
+    "noNotes": "Esta atualização não traz notas de versão.",
+    "install": "Instalar e reiniciar",
+    "later": "Mais tarde",
+    "installingTitle": "A instalar a atualização",
+    "installing": "A transferir e a instalar a atualização. O jogo reinicia quando terminar.",
+    "failedTitle": "A atualização falhou",
+    "packageInstall": "Esta cópia foi instalada a partir de um pacote deb ou rpm, por isso não se consegue atualizar sozinha. Transfere a nova versão na página de downloads.",
+    "openDownloadPage": "Abrir a página de downloads",
+    "openFailed": "Não foi possível abrir o navegador. A página de downloads está em {{url}}",
+    "installedTitle": "Atualização instalada"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Versão nightly",
+    "toNightlyDesc": "Experimenta o trabalho mais recente em curso. A versão nightly instala-se ao lado desta versão, com as suas próprias carreiras.",
+    "toNightlyAction": "Experimentar a nightly",
+    "toNightlyTitle": "Experimentar a versão nightly?",
+    "toNightlyWarning": "As versões nightly são instáveis: podem falhar, e uma carreira guardada numa delas pode não abrir numa versão estável posterior. Esta versão e as suas carreiras ficam como estão.",
+    "toStableLabel": "Versão estável",
+    "toStableDesc": "Volta à versão estável. Instala-se ao lado desta versão nightly, com as suas próprias carreiras.",
+    "toStableAction": "Obter a versão estável",
+    "toStableTitle": "Obter a versão estável?",
+    "toStableWarning": "Uma carreira guardada nesta versão nightly pode ser demasiado recente para a versão estável a abrir. Esta versão nightly e as suas carreiras ficam como estão.",
+    "install": "Transferir e instalar",
+    "switching": "A transferir. Pode demorar alguns minutos.",
+    "installerStarted": "O instalador está aberto. Segue-o para terminar. Esta versão continua aberta, e as suas carreiras ficam aqui.",
+    "installedBeside": "A outra versão está instalada na mesma pasta que esta. Abre-a a partir daí.",
+    "alreadyInstalled": "A outra versão já está na mesma pasta que esta. Nada foi substituído.",
+    "noNightlyYet": "Ainda não há nenhuma versão nightly para instalar. A página de downloads mostra as que existem.",
+    "noNewerStableYet": "Ainda não há uma versão estável mais recente do que esta versão nightly."
   }
 }

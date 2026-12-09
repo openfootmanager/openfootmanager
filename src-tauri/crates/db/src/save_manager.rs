@@ -188,6 +188,12 @@ fn apply_save_format_upgrades(game: &mut Game, save_id: &str, save_format_versio
         // a new game is drawn from its seed.
         game.legacy_world_cup_draw = true;
     }
+    if save_format_version < 10 {
+        // Grounds were a draw unrelated to reputation. Every club is resized once, the player's
+        // included, by the rule a new world is built with; after the seed above, which the
+        // resize is derived from. Nothing already posted to the journal is touched.
+        ofm_core::stadium_capacity::resize_every_club(game.seed, &mut game.teams);
+    }
     true
 }
 
@@ -230,6 +236,11 @@ fn repair_legacy_roster_and_managers(game: &mut Game) -> bool {
     // Whatever the format version, one found on the roster is archived, so the roster only ever
     // holds people who play; the resave deletes the old active rows.
     if ofm_core::retirees::archive_legacy_retirees(game) > 0 {
+        needs_resave = true;
+    }
+    // Before any path below that appoints a manager, so the managers already in post are
+    // adopted with their real start dates and not the day of this load.
+    if ofm_core::board_state::adopt(game) {
         needs_resave = true;
     }
     let manager_count_before = game.managers.len();
@@ -932,6 +943,10 @@ impl SaveManager {
             }
         }
         ofm_core::transfers::seed_opening_ai_loan_market(&mut game);
+
+        // The stints and forecasts are the old career's history: the new one starts from the
+        // managers now in post, on the reset clock.
+        ofm_core::board_state::restart(&mut game);
 
         // Clear league (will be regenerated)
         game.league = None;
@@ -3813,6 +3828,207 @@ mod tests {
         );
     }
 
+    /// A board state with nothing at its default: a closed and an open stint, a forecast closed
+    /// with its real points and one still open, the next id and the adoption step moved on.
+    fn a_board_nothing_like_the_default() -> domain::board::BoardState {
+        use domain::board::{BoardState, ClubEditionForecast, Stint};
+        let forecast = |club: &str, season: u32, actual: Option<(u32, u32)>| ClubEditionForecast {
+            club_id: club.into(),
+            competition_id: "league-1".into(),
+            season,
+            model_version: 1,
+            issued_on: format!("{season}-07-01"),
+            club_ovr: 68.125,
+            ovr_rank: 4,
+            clubs: 18,
+            games: 34,
+            ovr_points: 51.75,
+            residual_points: -3.25,
+            partial: actual.is_none(),
+            actual_points: actual.map(|(points, _)| points),
+            actual_games: actual.map(|(_, games)| games),
+            settlement: Some(domain::board::Settlement::Scoreline),
+        };
+        BoardState {
+            adoption_version: 1,
+            next_stint_id: 7,
+            stints: vec![
+                Stint {
+                    id: 5,
+                    manager_id: "mgr-ai".into(),
+                    club_id: "team-002".into(),
+                    started_on: "2025-08-01".into(),
+                    ended_on: Some("2026-03-09".into()),
+                    finance_used: 2,
+                    finance_last_applied: Some("2026-01-05".into()),
+                },
+                Stint {
+                    id: 6,
+                    manager_id: "mgr-user".into(),
+                    club_id: "team-001".into(),
+                    started_on: "2026-07-01".into(),
+                    ..Stint::default()
+                },
+            ],
+            forecasts: vec![
+                forecast("team-001", 2025, Some((58, 34))),
+                forecast("team-001", 2026, None),
+            ],
+        }
+    }
+
+    /// Given a career whose board state has stints (one ended) and forecasts (one closed)
+    /// When it is saved and loaded by a fresh manager
+    /// Then the board state is exactly what was saved, and it sits in the board_json cell
+    #[test]
+    fn the_board_state_survives_a_save_and_a_fresh_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.board = a_board_nothing_like_the_default();
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Board")
+            .unwrap();
+
+        let stored: String = rusqlite::Connection::open(saves.join(format!("{id}.db")))
+            .unwrap()
+            .query_row("SELECT board_json FROM game_meta", [], |row| row.get(0))
+            .unwrap();
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+
+        assert_ne!(stored, "{}");
+        assert_eq!(loaded.board, game.board);
+    }
+
+    /// Given a save written by the build before the board existed: its game_meta has no
+    /// board_json column and the database is at the previous migration, and its user is in
+    /// charge of a club since 1 July 2026
+    /// When it is loaded
+    /// Then the board state is the default, adopted: one stint for that club from that date, the
+    /// career entry carrying its id, and the adoption step set
+    #[test]
+    fn a_save_from_before_the_board_loads_with_the_default_state_and_is_adopted() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.teams[0].manager_id = Some("mgr-user".to_string());
+        game.manager
+            .career_history
+            .push(domain::manager::ManagerCareerEntry::open(
+                "team-001".into(),
+                "London FC".into(),
+                "2026-07-01".into(),
+            ));
+        game.sync_user_manager_record();
+        game.board = domain::board::BoardState::default();
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Before the board")
+            .unwrap();
+        // One load first, so every other first-load repair is settled and saved: the load under
+        // test then has only the adoption to save.
+        SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        {
+            let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
+            // The version before the board migration, wherever it sits now: a migration added
+            // after it (the competition logo) must not make this fixture claim a layout it does
+            // not have. Every column such a migration adds is dropped, so the file's tables match
+            // the version it is given; a later migration that adds a table needs its own handling.
+            let version_before_the_board = crate::migrations::MIGRATIONS
+                .iter()
+                .position(|(name, _)| *name == "v069_board_state.sql")
+                .expect("the board migration is registered");
+            let before = crate::migrations::expected_layout(version_before_the_board).unwrap();
+            let latest =
+                crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
+            for (table, columns) in &latest {
+                let kept = before.get(table);
+                for column in columns {
+                    if !kept.is_some_and(|names| names.contains(column)) {
+                        old.execute(
+                            &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
+                            [],
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+            old.pragma_update(None, "user_version", version_before_the_board as i64)
+                .unwrap();
+        }
+
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+
+        assert_eq!(loaded.board.adoption_version, 1);
+        assert_eq!(loaded.board.stints.len(), 1);
+        let stint = &loaded.board.stints[0];
+        assert_eq!(
+            (stint.manager_id.as_str(), stint.club_id.as_str()),
+            ("mgr-user", "team-001")
+        );
+        assert_eq!(stint.started_on, "2026-07-01");
+        assert_eq!(
+            loaded.manager.current_stint("team-001").unwrap().stint_id,
+            Some(stint.id)
+        );
+        let stored: String = rusqlite::Connection::open(saves.join(format!("{id}.db")))
+            .unwrap()
+            .query_row("SELECT board_json FROM game_meta", [], |row| row.get(0))
+            .unwrap();
+        let stored: domain::board::BoardState = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored, loaded.board, "the adoption was saved");
+    }
+
+    /// Given a save whose board_json no longer parses
+    /// When it is loaded
+    /// Then the load fails, and does not start the board over from the default
+    #[test]
+    fn a_save_whose_board_state_does_not_read_does_not_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.board = a_board_nothing_like_the_default();
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Broken board")
+            .unwrap();
+        rusqlite::Connection::open(saves.join(format!("{id}.db")))
+            .unwrap()
+            .execute("UPDATE game_meta SET board_json = '{\"stints\": [oops'", [])
+            .unwrap();
+
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id);
+
+        assert!(loaded.is_err());
+    }
+
+    /// Given a career with stints and forecasts, and a manager in post at a club
+    /// When a new career is started from its save
+    /// Then the old career's stints and forecasts are gone and the managers now in post are
+    ///      adopted afresh
+    #[test]
+    fn a_new_career_from_a_save_does_not_inherit_the_old_boards_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        game.teams[0].manager_id = Some("mgr-user".to_string());
+        game.board = a_board_nothing_like_the_default();
+        let id = manager.create_save(&game, "Old career").unwrap();
+
+        let fresh = manager.new_game_from_save(&id).unwrap();
+
+        assert!(fresh.board.forecasts.is_empty());
+        let stints: Vec<(u64, &str)> = fresh
+            .board
+            .stints
+            .iter()
+            .map(|stint| (stint.id, stint.manager_id.as_str()))
+            .collect();
+        assert_eq!(stints, vec![(1, "mgr-user")]);
+        assert_eq!(fresh.board.adoption_version, 1);
+    }
+
     /// Given an active job-offer cooldown
     /// When the career is saved and loaded by a fresh manager
     /// Then the elapsed cooldown days survive.
@@ -4647,6 +4863,69 @@ mod tests {
         assert_eq!(fixture_count, 1);
     }
 
+    /// Given a manager whose old club expected the title
+    /// When he moves to a weaker club mid-season and the game is saved and loaded
+    /// Then the loaded game keeps the new club's pro-rated objectives
+    #[test]
+    fn board_objectives_follow_a_mid_season_move_through_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+
+        let mut game = sample_game_with_league();
+        game.teams[0].reputation = 900;
+        game.teams[1].reputation = 300;
+        let mut league = game.league.take().expect("the sample has a league");
+        league.fixtures = vec![
+            Fixture {
+                id: "fix-played".to_string(),
+                matchday: 1,
+                date: "2026-08-15".to_string(),
+                home_team_id: "team-001".to_string(),
+                away_team_id: "team-002".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Completed,
+                ..Default::default()
+            },
+            Fixture {
+                id: "fix-left".to_string(),
+                matchday: 2,
+                date: "2026-12-20".to_string(),
+                home_team_id: "team-002".to_string(),
+                away_team_id: "team-001".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Default::default()
+            },
+        ];
+        game.league = Some(league);
+
+        ofm_core::board_objectives::generate_objectives(&mut game);
+        let target = |game: &Game, objective_type: ObjectiveType| {
+            game.board_objectives
+                .iter()
+                .find(|objective| objective.objective_type == objective_type)
+                .expect("an objective")
+                .target
+        };
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 1);
+
+        ofm_core::job_offers::switch_manager_team(&mut game, "team-002", "2026-12-01")
+            .expect("a vacant club");
+
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 2);
+        assert_eq!(target(&game, ObjectiveType::Wins), 1);
+        assert_eq!(target(&game, ObjectiveType::GoalsScored), 5);
+
+        let save_id = sm.create_save(&game, "Mid-season move").unwrap();
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert_eq!(loaded.board_objectives.len(), 4);
+        assert_eq!(target(&loaded, ObjectiveType::LeaguePosition), 2);
+        assert_eq!(target(&loaded, ObjectiveType::Wins), 1);
+        assert_eq!(target(&loaded, ObjectiveType::GoalsScored), 5);
+    }
+
     #[test]
     fn load_game_backfills_opening_balances_from_the_legacy_ledger() {
         use domain::finance::CashKind;
@@ -5280,6 +5559,132 @@ mod tests {
         assert!(loaded.players.iter().all(|player| player.id != retiree_id));
         assert_eq!(loaded.retired_players.len(), 1);
         assert_eq!(loaded.retired_players[0].id, retiree_id);
+    }
+
+    /// A game whose three clubs have grounds that follow nothing (none a multiple of a hundred,
+    /// so none can be a size the rule gives), the user's club among them.
+    fn game_with_grounds_unrelated_to_reputation() -> Game {
+        let mut game = sample_game();
+        // Not the default 0, so the expected resize and the loaded one agree only if the seed that
+        // was saved is the seed the upgrade read.
+        game.seed = 0x5EED_0678;
+        for (n, reputation) in [(0, 400), (1, 150), (2, 950)] {
+            if n > 0 {
+                game.teams.push(Team::new(
+                    format!("team-10{n}"),
+                    format!("Club {n}"),
+                    format!("C{n}"),
+                    "GB".to_string(),
+                    "Leeds".to_string(),
+                    "Ground".to_string(),
+                    0,
+                ));
+            }
+            game.teams[n].reputation = reputation;
+            game.teams[n].stadium_capacity = 12_345 + n as u32;
+        }
+        game
+    }
+
+    fn stored_capacity(manager: &SaveManager, save_id: &str, team_id: &str) -> u32 {
+        rusqlite::Connection::open(manager.save_db_path(save_id).unwrap())
+            .unwrap()
+            .query_row(
+                "SELECT stadium_capacity FROM teams WHERE id = ?1",
+                [team_id],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    /// Given a save made before grounds followed reputation (format 9), the user's club among
+    ///       its clubs,
+    /// When it is loaded,
+    /// Then every club's ground is the rule's for its reputation and the save's seed, the
+    ///      user's club included, and the resize is in the file for a reader that opens it next
+    #[test]
+    fn a_save_from_before_the_rule_has_every_ground_resized_on_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let game = game_with_grounds_unrelated_to_reputation();
+        let id = manager.create_save(&game, "Old grounds").unwrap();
+        stamp_format(&manager, &id, 9);
+        let mut expected = game.clone();
+        assert!(ofm_core::stadium_capacity::resize_every_club(
+            expected.seed,
+            &mut expected.teams
+        ));
+
+        let loaded = manager.load_game(&id).unwrap();
+
+        assert_eq!(loaded.teams.len(), 3);
+        for club in &loaded.teams {
+            let wanted = expected.teams.iter().find(|t| t.id == club.id).unwrap();
+            assert_eq!(
+                club.stadium_capacity, wanted.stadium_capacity,
+                "{}",
+                club.id
+            );
+            assert_eq!(
+                stored_capacity(&manager, &id, &club.id),
+                wanted.stadium_capacity,
+                "{} is in the file",
+                club.id
+            );
+        }
+        let users_club = loaded
+            .teams
+            .iter()
+            .find(|club| Some(club.id.as_str()) == loaded.manager.team_id.as_deref())
+            .expect("the user's club");
+        assert_ne!(users_club.stadium_capacity, 12_345, "the user's club too");
+    }
+
+    /// Given a save that has had the rule applied once,
+    /// When a ground is changed and the game is saved, and it is loaded again,
+    /// Then the second load leaves it alone: the resize ran once, at the format upgrade
+    #[test]
+    fn the_resize_runs_once_not_on_every_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let id = manager
+            .create_save(&game_with_grounds_unrelated_to_reputation(), "Old grounds")
+            .unwrap();
+        stamp_format(&manager, &id, 9);
+        let mut once = manager.load_game(&id).unwrap();
+        once.teams
+            .iter_mut()
+            .find(|t| t.id == "team-101")
+            .unwrap()
+            .stadium_capacity = 33_333;
+        manager.save_game(&once, &id).unwrap();
+
+        let twice = manager.load_game(&id).unwrap();
+
+        let club = twice.teams.iter().find(|t| t.id == "team-101").unwrap();
+        assert_eq!(club.stadium_capacity, 33_333);
+    }
+
+    /// Given a save made under the rule (the current format) whose grounds are not the rule's,
+    /// When it is loaded,
+    /// Then they are untouched: only a save from before the rule is resized
+    #[test]
+    fn a_save_made_under_the_rule_keeps_the_grounds_it_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let game = game_with_grounds_unrelated_to_reputation();
+        let id = manager.create_save(&game, "New grounds").unwrap();
+
+        let loaded = manager.load_game(&id).unwrap();
+
+        for club in &loaded.teams {
+            let before = game.teams.iter().find(|t| t.id == club.id).unwrap();
+            assert_eq!(
+                club.stadium_capacity, before.stadium_capacity,
+                "{}",
+                club.id
+            );
+        }
     }
 
     /// Given a career that has been loaded once (so every other backfill has already been written

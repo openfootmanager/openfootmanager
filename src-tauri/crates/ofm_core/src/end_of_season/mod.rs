@@ -645,23 +645,39 @@ fn regenerate_competitions_for_new_season(
 /// and taking a new job calls this too — otherwise a manager appointed
 /// mid-career keeps a scope that never mentions their new club, and the day
 /// loop resolves their own matches through dormant simulation.
+///
+/// A competition is in scope only when its regions are too
+/// (`Game::competition_in_active_scope`), so each of the club's competitions
+/// brings the regions it needs, as at the career's start: a job in another
+/// region would otherwise leave the new league dormant (#1569). Either list,
+/// when empty, filters nothing and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
-    if game.active_competition_ids.is_empty() {
-        return;
-    }
     let Some(team_id) = game.manager.team_id.clone() else {
         return;
     };
-    let joined: Vec<String> = game
+    let clubs_competitions: Vec<&domain::league::League> = game
         .competitions
         .iter()
-        .filter(|competition| {
-            competition.participant_ids.contains(&team_id)
-                && !game.active_competition_ids.contains(&competition.id)
-        })
-        .map(|competition| competition.id.clone())
+        .filter(|competition| Game::club_takes_part_in(competition, &team_id))
         .collect();
-    game.active_competition_ids.extend(joined);
+    let joined: Vec<String> = clubs_competitions
+        .iter()
+        .map(|competition| competition.id.clone())
+        .filter(|id| !game.active_competition_ids.contains(id))
+        .collect();
+    let mut regions: Vec<String> = clubs_competitions
+        .iter()
+        .flat_map(|competition| crate::world::competition_required_region_ids(competition))
+        .filter(|region| !game.active_region_ids.contains(region))
+        .collect();
+    regions.sort();
+    regions.dedup();
+    if !game.active_competition_ids.is_empty() {
+        game.active_competition_ids.extend(joined);
+    }
+    if !game.active_region_ids.is_empty() {
+        game.active_region_ids.extend(regions);
+    }
 }
 
 /// Decide what the upcoming season's international calendar looks like:
@@ -1104,6 +1120,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     career_history::record_season_career_entries(game, season);
 
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
+    // After the turnover, so the squad each club's budget is set from is the one it starts the next
+    // season with.
+    crate::ai_wage_budget::restamp_ai_wage_budgets(game);
 
     player_statistics::reset_for_new_season(game);
 
@@ -1123,6 +1142,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
             .map(|t| t.name.clone())
             .unwrap_or_default();
         let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let board_stint =
+            crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id);
         crate::manager_records::credit_league_season(
             &mut game.manager,
             &crate::manager_records::LeagueSeason {
@@ -1133,6 +1154,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
                 lost: standing.lost,
                 position: user_position,
                 on: &today,
+                board_stint,
             },
         );
     }
@@ -1160,6 +1182,13 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         game.news.push(article);
     }
 
+    // 6e. Close the board's forecasts with the real tables, and drop the stints too old to keep.
+    //     Before step 7, which regenerates the competitions and with them their standings.
+    crate::board_expectations::close_completed_editions(game);
+    crate::board_state::prune_stints(game, season);
+    // A new season opens a new finance envelope on every stint still running.
+    crate::finances::open_new_season_envelopes(game);
+
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.
     //    Each competition computes its own next-season start from its stored
@@ -1170,6 +1199,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         rollover_division(game).map(|division| (division.id.clone(), division.priority));
     regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
     notify_user_division_change(game, user_division_before, &last_fixture_date);
+    // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
+    crate::squad_floor::warn_users_club_after_the_rollover(game);
 
     // The preview is of the user's division as the new season has it, after promotion and
     // relegation (#1179).
@@ -1311,6 +1342,8 @@ pub fn advance_to_next_season(game: &mut Game) -> Result<EndOfSeasonSummary, Str
 
     let summary = process_end_of_season(game);
     crate::firing::check_manager_firing(game);
+    // After the season's sackings, so a board is judged on the season it saw (#1514).
+    crate::board_judgement::drift_toward_neutral(game);
     crate::inbox_archive::archive_old_mail(game);
     Ok(summary)
 }

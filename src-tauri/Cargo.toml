@@ -92,11 +92,18 @@ csv = "1"
 # will hand to someone else — so it uses the same writer. Keep the two declarations identical.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = "3"
+# A channel switch on macOS unpacks the other build's signed `.app.tar.gz` beside this app (#583, E1).
+# Both are already in the lock through tauri-plugin-updater, which reads the same archives.
+tar = "0.4"
+flate2 = "1"
 # The bug-report upload (#569). Blocking, because the upload already runs on `spawn_blocking` beside
 # the bundle export, and an async client would mean a runtime this crate does not otherwise need
 # outside the `mcp` feature. `rustls` (ring + bundled webpki roots) rather than native TLS, so the
 # three platforms trust the same roots and no system OpenSSL is linked.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# The in-app updater (#583). At least 2.12: `requireSignedVersion`, which `updater.rs` turns on,
+# arrived with it; an older plugin would ignore the setting and accept a replayed older installer.
+tauri-plugin-updater = "2.12"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # WebKitGTK exposes child-process termination; reuse the version Tauri already links.

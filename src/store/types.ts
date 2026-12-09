@@ -617,6 +617,8 @@ export interface ManagerCareerEntry {
   draws: number;
   losses: number;
   best_league_position: number | null;
+  /** The board's stint this spell is; absent for a spell kept from before stints. Nothing reads it yet. */
+  stint_id?: number;
 }
 
 export interface ManagerData {
@@ -765,6 +767,8 @@ export interface LeagueData {
   kind?: string;
   scope?: string;
   season: number;
+  /** The competition's badge, relative to the asset root; absent in legacy saves. */
+  logo?: string | null;
   region_id?: string | null;
   country_id?: string | null;
   required_region_ids?: string[];

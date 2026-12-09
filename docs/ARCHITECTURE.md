@@ -227,6 +227,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `step_live_match` | minutes | `Vec<MinuteResult>` | Advance simulation by N minutes |
 | `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
+| `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
 | `finish_live_match` | — | `Game` | Apply results and clean up |
 
 ### Team Management Commands
@@ -299,6 +300,11 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
 | `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
 | `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
+| `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
+| `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |
+| `dismiss_update` | — | — | The player answered the update offer without installing ("Later", or closing it): it is not offered again this launch |
+| `switch_channel` | — | `SwitchOutcome` | Settings: the other channel's build from its feed, downloaded and checked like an update, then put beside this one (Windows starts its installer, with its own window; macOS unpacks its app next to this one, never over one already there). Never closes or replaces this build. Refused offline and for a build that switches by the download page; any failure offers that page |
+| `channel_switch_plan` | — | `ChannelSwitchPlan` | What the Settings channel entry offers this build: the other channel, how this build gets it (its installer on Windows, an app beside this one on macOS, the download page on Linux and wherever it cannot), and that channel's download page. Reads nothing online |
 
 ---
 
@@ -606,3 +612,76 @@ other HTTP client crate out of the shipped manifests and `ureq` out of every mod
 `report/http.rs`; `src/onlineGate.test.ts` keeps `fetch`, XHR, sockets and beacons out of the
 shipped frontend. A new network feature (the updater) goes through the same gate. Links the player
 opens go to their browser and are outside the rule.
+
+### The updater: feeds, versions and signing
+
+`tauri-plugin-updater` is registered (`src-tauri/src/updater.rs`, #583 slice C) with no
+permission for the webview, so the frontend cannot start a check; checks run from Rust, in
+`updater.rs`, behind the online gate (`online_gate.rs` keeps the crate there).
+
+- **When it checks (slice D).** The main menu calls `check_for_update`, and the feed is read once
+  per launch. The rules are in `application/updates.rs`, decided in Rust: online features and the
+  automatic check both on (both start off), no career open, and a build that can be updated. A dev
+  build or an unbundled binary never checks; on macOS, where the bundler records an unbundled
+  binary as `App`, the binary must also run from `<name>.app/Contents/MacOS/`. A missing feed or
+  platform is "no update", never an error shown to the player, since no feed exists until the
+  first signed release. The update found is kept in the backend (`LaunchUpdate`) until the player
+  answers it, so a main menu that went away before the answer arrived loses nothing: the next one
+  offers it, built from the settings of that moment.
+- **What it offers.** Only a version newer than the running one, from this build's own channel: a
+  nightly only a later nightly, a stable build only a release (`may_offer`, set as the plugin's
+  comparator). The player sees the version and its notes as plain text, and installs, unless
+  auto-install is on. The install takes exactly the update shown, then relaunches. The permit is
+  asked again after the download and after the install (`install_then_restart`): a career that
+  opened meanwhile (a new game generating, a load, an agent) stops the install, or holds the
+  restart until the game is next opened. On Windows the installer closes the game itself, so the
+  check after the download is the only gate there. The main menu also holds the offer while a
+  career is starting or loading.
+- **deb and rpm (D1).** The feed has no package for them, and the package manager owns the
+  files, so they are never installed in the app: the player gets a notice and the channel's
+  download page, a constant in the code rather than a URL from the unsigned feed.
+
+- **One feed per channel.** `plugins.updater` in `tauri.conf.json` points a stable build at
+  `releases/latest/download/latest.json`, the newest stable release. The nightly overlay
+  (`tauri.nightly.conf.json`) points a nightly at the fixed `nightly-feed` release, so the two
+  channels never offer each other's builds.
+- **Versions.** A nightly is built as `<base>-nightly.<run>` (`0.3.0-nightly.412`), the nightly
+  workflow's run number, so each run ranks above the one before and below the stable release of
+  that base. That version is what the updater compares; the in-app label is still the build
+  identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
+  then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
+  MSI bundler refuses a pre-release version. Stable releases keep both.
+- **Signatures.** `requireSignedVersion` is on: an update must be signed by the committed public
+  key *for the version it announces*, so an older signed installer cannot be replayed as a newer
+  one. The release workflows decide signing with `.github/scripts/updater-release.mjs prepare`,
+  which writes the build's overlay (`src-tauri/tauri.release.conf.json`, never committed): a stable
+  release is always signed; a nightly ships unsigned, with a warning, only while the whole keypair
+  is missing.
+- **The feed.** Each leg uploads its updater file and `.sig`; tauri-action's own `latest.json` is
+  off, because its per-leg merge races. `finalize` builds `latest.json` once and attaches it while
+  the release is still a draft. It refuses unless every platform has exactly one updater file
+  whose `.sig` names the committed key and this version. That is a check of the signatures'
+  metadata, not of the files: it does not download the installers. The cryptographic check, that
+  the signature matches the bytes, is the installed updater's, before it installs anything. A
+  nightly's feed is then copied to `nightly-feed`, only ever forward. The new `latest.json` is
+  uploaded beside the old one as `latest.json.<version>`; then the old one is deleted and the
+  staged copy renamed into place (a release cannot hold two assets of one name). A failure before
+  the delete leaves the old feed serving. A failure between the delete and the rename leaves only
+  the staged copy, so installed nightlies find no feed until a re-run of finalize-nightly
+  finishes the rename. Either way the highest version, staged or live, is the floor an older
+  nightly cannot go below. deb and rpm installs have no entry of their own.
+
+**Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
+a placeholder, and the stable workflow refuses to build until it is replaced:
+
+1. `npm run tauri -- signer generate -w ~/.tauri/openfootmanager.key` and keep the private key and
+   its password somewhere safe. A lost key means installed builds can never update again.
+2. Put the private key's contents in the `TAURI_SIGNING_PRIVATE_KEY` secret and its password in
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, both in the `release` environment (or the one the
+   `RELEASE_ENVIRONMENT` variable names), the one the build legs
+   use.
+3. Commit the printed public key as `plugins.updater.pubkey`. From the next nightly on, builds are
+   signed and `nightly-feed` is created.
+
+Setting the secret without the public key, or the other way round, fails the build: half a
+keypair is always a mistake.

@@ -11,6 +11,7 @@ use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
+    live_player_status as live_player_status_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
@@ -20,6 +21,7 @@ use crate::application::press_conference::{
 use crate::application::team_talk::apply_team_talk as apply_team_talk_service;
 use crate::commands::util::user_team_id;
 use ofm_core::game::Game;
+use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
     interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
@@ -163,6 +165,15 @@ pub fn get_match_snapshot(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<engine::MatchSnapshot, String> {
     get_match_snapshot_service(&state)
+}
+
+/// How the user's own players stand in the live match: each one's condition (band, word and tone,
+/// by the one rule) and the club's morale for him. Empty when the user only watches.
+#[tauri::command]
+pub fn get_live_player_status(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<LiveClubStatus, String> {
+    live_player_status_service(&state)
 }
 
 /// Finish the live match: generate report, update game state, clean up.
@@ -1613,6 +1624,41 @@ mod tests {
             user_fixture.result.is_some(),
             "user fixture result must be recorded",
         );
+    }
+
+    /// Given a live league match whose session carries what each side was expected to take at
+    ///       kick-off
+    /// When the match is finished
+    /// Then the stored result keeps the session's expectation, not one worked out after the match
+    #[test]
+    fn finishing_a_live_match_keeps_the_expectation_its_session_kicked_off_with() {
+        let state = StateManager::new();
+        let game = make_game_with_round();
+        let mut session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
+        session.run_to_completion();
+        // Values no rating of these squads gives, so only the session can be their source.
+        let frozen = domain::league::ExpectedPoints {
+            home: 2.75,
+            away: 0.125,
+            home_stint: None,
+            away_stint: None,
+        };
+        session.expected_points = Some(frozen.clone());
+        state.set_game(game);
+        state.set_live_match(session);
+
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match response");
+
+        let persisted = state
+            .get_game(|game| game.clone())
+            .expect("game persisted in state after finish_live_match_internal");
+        let result = persisted.competitions[0].fixtures[0]
+            .result
+            .clone()
+            .expect("the user's fixture was played");
+        assert_eq!(result.expected_points, Some(frozen));
     }
 
     #[test]
@@ -3761,6 +3807,221 @@ mod live_session_tests {
         assert!(
             user.iter().any(|(_, factor)| *factor != 1.0),
             "the talk moved no factor in the match"
+        );
+    }
+
+    /// A live match from the matchday game. The user's club (`team1`) has a bench of three, its
+    /// eleven at condition 76 (just Fresh, so a few minutes' play tires them into the next band)
+    /// and every player at morale 70; the rival's players are at morale 20, so the two clubs'
+    /// figures cannot be mistaken for one another. With `user_is_home` false the fixture is
+    /// turned round: the user plays away.
+    fn state_with_live_match(mode: &str, user_is_home: bool) -> StateManager {
+        let state = StateManager::new();
+        let mut game = make_game_with_matchday();
+        for idx in 23..=25 {
+            let mut substitute = make_player(
+                &format!("p{idx}"),
+                &format!("Player {idx}"),
+                "team1",
+                Position::Midfielder,
+            );
+            substitute.condition = 100;
+            game.players.push(substitute);
+        }
+        for player in &mut game.players {
+            let users = player.team_id.as_deref() == Some("team1");
+            player.morale = if users { 70 } else { 20 };
+            if users && game.teams[0].starting_xi_ids.contains(&player.id) {
+                player.condition = 76;
+            }
+        }
+        if !user_is_home {
+            for league in game.league.iter_mut().chain(game.competitions.iter_mut()) {
+                for fixture in &mut league.fixtures {
+                    std::mem::swap(&mut fixture.home_team_id, &mut fixture.away_team_id);
+                }
+            }
+        }
+        state.set_game(game);
+        live_match::start_live_match_with_identity(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            mode,
+            false,
+            None,
+            None,
+        )
+        .expect("start live match");
+        state
+    }
+
+    /// The user's side in the live match and every player of his the match knows (the eleven and
+    /// the bench), each with the condition the match has for him now.
+    fn users_players_in_match(state: &StateManager) -> (engine::Side, Vec<(String, u8)>) {
+        state
+            .with_live_match(|session| {
+                let side = session.user_side.expect("the user plays in this match");
+                let snapshot = session.snapshot();
+                let (team, bench) = match side {
+                    engine::Side::Home => (snapshot.home_team, snapshot.home_bench),
+                    engine::Side::Away => (snapshot.away_team, snapshot.away_bench),
+                };
+                let players = [team.players, bench]
+                    .concat()
+                    .into_iter()
+                    .map(|player| (player.id, player.condition))
+                    .collect();
+                (side, players)
+            })
+            .expect("a live match")
+    }
+
+    fn users_player_ids(state: &StateManager) -> Vec<String> {
+        let mut ids: Vec<String> = state
+            .get_game(|game| {
+                game.players
+                    .iter()
+                    .filter(|player| player.team_id.as_deref() == Some("team1"))
+                    .map(|player| player.id.clone())
+                    .collect()
+            })
+            .expect("a game");
+        ids.sort();
+        ids
+    }
+
+    fn covered_ids(status: &ofm_core::live_player_status::LiveClubStatus) -> Vec<String> {
+        let mut covered: Vec<String> = status.players.keys().cloned().collect();
+        covered.sort();
+        covered
+    }
+
+    /// Given the user's club at home with a bench of three, its players at morale 70 in the club's
+    ///       books and the rival's at 20,
+    /// When the live player status is asked,
+    /// Then it covers the user's eleven and bench and nobody else, each with the club's morale.
+    #[test]
+    fn the_live_status_covers_the_users_players_with_the_clubs_morale() {
+        let state = state_with_live_match("live", true);
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert_eq!(covered_ids(&status), users_player_ids(&state));
+        assert_eq!(
+            status.players.len(),
+            14,
+            "the eleven and the bench of three"
+        );
+        assert!(status.players.values().all(|player| player.morale == 70));
+    }
+
+    /// Given the user playing away (his club is the fixture's second named side),
+    /// When the live player status is asked,
+    /// Then it covers his own club, not the home side's.
+    #[test]
+    fn the_live_status_of_a_user_playing_away_is_his_own_clubs() {
+        let state = state_with_live_match("live", false);
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        let (side, _) = users_players_in_match(&state);
+        assert_eq!(side, engine::Side::Away);
+        assert_eq!(covered_ids(&status), users_player_ids(&state));
+        assert!(status.players.values().all(|player| player.morale == 70));
+    }
+
+    /// Given a match played on for thirty minutes by a side that started at condition 76,
+    /// When the live player status is asked,
+    /// Then each player's band is the one `condition_status` gives the number the match has for
+    ///      him now, and the tired starters have left the band they began in.
+    #[test]
+    fn the_live_status_reads_each_players_condition_from_the_match() {
+        let state = state_with_live_match("live", true);
+        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).expect("step");
+        let (_, players) = users_players_in_match(&state);
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        for (id, condition) in &players {
+            assert_eq!(
+                status.players[id].condition,
+                ofm_core::training::condition_status(*condition),
+                "{id} is at {condition} in the match"
+            );
+        }
+        let fresh_at_kick_off = ofm_core::training::condition_status(76);
+        assert!(
+            players
+                .iter()
+                .any(|(id, _)| status.players[id].condition != fresh_at_kick_off),
+            "thirty minutes tired nobody out of Fresh: {players:?}"
+        );
+    }
+
+    /// Given a starter who has tired to a lower band in the match and is substituted off,
+    /// When the live player status is asked,
+    /// Then he reads the band he left the pitch in, not the one he began in.
+    #[test]
+    fn a_player_substituted_off_keeps_the_band_he_left_the_pitch_in() {
+        let state = state_with_live_match("live", true);
+        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).expect("step");
+        let (side, players) = users_players_in_match(&state);
+        // The goalkeeper (p1) is left out: a midfielder taking his place is a different question.
+        let (tired_id, tired_condition) = players
+            .iter()
+            .take(11)
+            .filter(|(id, _)| id != "p1")
+            .min_by_key(|(_, condition)| *condition)
+            .cloned()
+            .expect("an eleven");
+        live_match::apply_match_command(
+            &state,
+            ofm_core::state::Career::Active,
+            engine::MatchCommand::Substitute {
+                side,
+                player_off_id: tired_id.clone(),
+                player_on_id: "p23".to_string(),
+            },
+        )
+        .expect("the substitution is legal");
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert_eq!(
+            status.players[&tired_id].condition,
+            ofm_core::training::condition_status(tired_condition)
+        );
+        assert_ne!(
+            status.players[&tired_id].condition,
+            ofm_core::training::condition_status(76),
+            "he was still Fresh after thirty minutes ({tired_condition}), so this proves nothing"
+        );
+    }
+
+    /// Given a match the user only watches,
+    /// When the live player status is asked,
+    /// Then it is empty: there is no club of his in it.
+    #[test]
+    fn a_spectator_has_no_live_status() {
+        let state = state_with_live_match("spectator", true);
+
+        let status = crate::application::live_match::live_player_status(&state).expect("status");
+
+        assert!(status.players.is_empty());
+    }
+
+    /// Given no live match,
+    /// When the live player status is asked,
+    /// Then the error is the translation key for "no active live match".
+    #[test]
+    fn the_live_status_without_a_match_is_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_matchday());
+
+        assert_eq!(
+            crate::application::live_match::live_player_status(&state),
+            Err("be.error.noActiveLiveMatch".to_string())
         );
     }
 }

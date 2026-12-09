@@ -130,6 +130,26 @@ mod tests {
         game
     }
 
+    /// Given two leagues of two clubs each
+    /// When every club's position is read at once
+    /// Then each is the position the club's own lookup gives, so a batched reader sees the same
+    ///      tables as a single one
+    #[test]
+    fn every_clubs_position_read_at_once_matches_its_own_lookup() {
+        let game = two_league_game();
+
+        let positions = super::league_positions(&game);
+
+        for club in ["alpha", "bravo", "charlie", "delta"] {
+            assert_eq!(
+                positions.get(club).copied(),
+                super::league_position(&game, club),
+                "{club}"
+            );
+        }
+        assert_eq!(positions.len(), 4);
+    }
+
     fn sponsorship_paid(game: &Game, club_id: &str) -> i64 {
         game.cash_journal
             .iter()

@@ -103,6 +103,7 @@
       "recommended": "Recommended"
     },
     "installPackage": "Install Package (.ofm)",
+    "installingPackage": "Installing package…",
     "noInstalledPackages": "No packages installed",
     "removePackage": "Remove",
     "packageStackErrors": "Package combination errors",
@@ -1688,6 +1689,7 @@
     },
     "noGoals": "No goals scored yet.",
     "worldCupChampion": "World Cup Champion",
+    "competitionLogoAlt": "{{competition}} badge",
     "competitions": {
       "title": "All Competitions",
       "statusNotStarted": "Not Started",
@@ -2041,6 +2043,9 @@
     "recentMatches": "Recent Matches",
     "teamStyle": "Team Style"
   },
+  "simLab": {
+    "simulatingGames": "Simulating games: {{games}}"
+  },
   "settings": {
     "title": "Settings",
     "display": "Display",
@@ -2153,7 +2158,11 @@
     "reportOutcomeUnknown": "Outcome unknown: it may have arrived. Sending it again may deliver it twice.",
     "reportIncludedSave": "Save attached",
     "onlineFeatures": "Online features",
-    "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser."
+    "onlineFeaturesDesc": "Let the game connect to the internet to send bug reports to the Openfoot Manager hub. While this is off, the game makes no connection at all. Links you open still go to your browser.",
+    "autoUpdateCheck": "Check for updates",
+    "autoUpdateCheckDesc": "Once per launch, when the main menu opens, look for a newer version of the game. Needs online features.",
+    "autoUpdateInstall": "Install updates automatically",
+    "autoUpdateInstallDesc": "Install an update as soon as it is found, without asking first. The game restarts afterwards. Needs online features and the update check. A deb or rpm install gets the download page instead."
   },
   "preMatch": {
     "formationFit": "Formation Fit",
@@ -3307,6 +3316,18 @@
       "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
       "online": {
         "off": "Online features are off. Turn them on in Settings to use this."
+      },
+      "update": {
+        "careerOpen": "Updates install only from the main menu. Leave your career first.",
+        "notSelfUpdating": "This copy of the game can't update itself. Download the new version instead.",
+        "checkFailed": "Couldn't check for updates. Try again later.",
+        "noOffer": "That update is no longer on offer. Restart the game to check again.",
+        "installFailed": "The update couldn't be downloaded or installed. Try again later.",
+        "restartHeld": "The update is installed, but a career opened before the game could restart. The new version starts the next time you open the game."
+      },
+      "channelSwitch": {
+        "byPage": "This copy of the game can't install the other version itself. Use its download page instead.",
+        "failed": "The other version couldn't be downloaded or installed. Try again later, or use its download page."
       }
     },
     "sender": {
@@ -4800,5 +4821,39 @@
   },
   "clubRating": {
     "label": "Club OVR"
+  },
+  "updatePrompt": {
+    "title": "Update available",
+    "available": "Version {{version}} is available. You have {{current}}.",
+    "notesHeading": "What's new",
+    "noNotes": "This update came without release notes.",
+    "install": "Install and restart",
+    "later": "Later",
+    "installingTitle": "Installing update",
+    "installing": "Downloading and installing the update. The game will restart when it is done.",
+    "failedTitle": "Update failed",
+    "packageInstall": "This copy was installed from a deb or rpm package, so it can't update itself. Download the new version from the download page.",
+    "openDownloadPage": "Open download page",
+    "openFailed": "Couldn't open your browser. The download page is at {{url}}",
+    "installedTitle": "Update installed"
+  },
+  "channelSwitch": {
+    "toNightlyLabel": "Nightly build",
+    "toNightlyDesc": "Try the newest work in progress. The nightly build installs beside this version, with its own careers.",
+    "toNightlyAction": "Try the nightly",
+    "toNightlyTitle": "Try the nightly build?",
+    "toNightlyWarning": "Nightly builds are unstable: they can crash, and a career saved in one may not open in a later stable version. This version and its careers stay as they are.",
+    "toStableLabel": "Stable version",
+    "toStableDesc": "Go back to the stable version. It installs beside this nightly build, with its own careers.",
+    "toStableAction": "Get the stable version",
+    "toStableTitle": "Get the stable version?",
+    "toStableWarning": "A career saved in this nightly build may be too new for the stable version to open. This nightly build and its careers stay as they are.",
+    "install": "Download and install",
+    "switching": "Downloading. This can take a few minutes.",
+    "installerStarted": "The installer is open. Follow it to finish. This version keeps running, and its careers stay here.",
+    "installedBeside": "The other version is installed in the same folder as this one. Open it from there.",
+    "alreadyInstalled": "The other version is already in the same folder as this one. Nothing was replaced.",
+    "noNightlyYet": "No nightly build is available to install yet. The download page lists the ones there are.",
+    "noNewerStableYet": "There is no stable version newer than this nightly build yet."
   }
 }

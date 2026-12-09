@@ -22,6 +22,8 @@ use std::collections::HashMap;
 mod determinism;
 #[path = "turn_tests/fixtures.rs"]
 mod fixtures;
+#[path = "turn_tests/kick_off_expectation.rs"]
+mod kick_off_expectation;
 #[path = "turn_tests/live_match_day.rs"]
 mod live_match_day;
 #[path = "turn_tests/match_injuries.rs"]
@@ -145,8 +147,13 @@ fn process_day_routes_world_cup_fixtures_to_the_national_team_engine() {
     );
 }
 
+/// Given an AI manager already warned, whose board has fallen to 5 (league results move it match
+///       by match, #1509; the day's turn no longer rebuilds it from form)
+/// When a day with no match is processed
+/// Then he is sacked: the club has no manager, the news reports the change, and the user keeps
+///      his job
 #[test]
-fn process_day_fires_ai_manager_after_heavy_losing_run() {
+fn process_day_fires_an_ai_manager_whose_board_has_run_out_of_patience() {
     let mut game = make_game_without_match_today();
 
     game.teams
@@ -154,16 +161,6 @@ fn process_day_fires_ai_manager_after_heavy_losing_run() {
         .find(|team| team.id == "team2")
         .unwrap()
         .manager_id = Some("mgr2".to_string());
-    game.teams
-        .iter_mut()
-        .find(|team| team.id == "team2")
-        .unwrap()
-        .form = vec![
-        "L".to_string(),
-        "L".to_string(),
-        "L".to_string(),
-        "L".to_string(),
-    ];
 
     let mut ai_manager = Manager::new(
         "mgr2".to_string(),
@@ -173,6 +170,7 @@ fn process_day_fires_ai_manager_after_heavy_losing_run() {
         "Italy".to_string(),
     );
     ai_manager.hire("team2".to_string());
+    ai_manager.satisfaction = 5;
     ai_manager.warning_stage = 1;
     game.managers.push(ai_manager);
 
@@ -569,6 +567,42 @@ fn apply_match_report_updates_player_stats() {
     assert_eq!(scorer.stats.interceptions, 1);
     assert_eq!(scorer.stats.fouls_committed, 1);
     assert!(scorer.stats.avg_rating > 0.0);
+}
+
+/// Given a league match in which a forward scores twice, its report already applied
+/// When the same report is applied to that fixture a second time
+/// Then nothing counts twice: the forward keeps one appearance and two goals, each club's form
+///      keeps one result, and the table one match each
+#[test]
+fn a_match_report_applied_twice_counts_once() {
+    let mut game = make_game_with_match();
+    let report = report_with_scorer(2, 0, "t1_fwd0", Side::Home);
+    turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
+    let form_lengths = |game: &Game| -> Vec<usize> {
+        ["team1", "team2"]
+            .iter()
+            .map(|club| {
+                game.teams
+                    .iter()
+                    .find(|team| team.id == *club)
+                    .unwrap()
+                    .form
+                    .len()
+            })
+            .collect()
+    };
+    let form_after_one = form_lengths(&game);
+
+    turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
+
+    let scorer = game.players.iter().find(|p| p.id == "t1_fwd0").unwrap();
+    assert_eq!((scorer.stats.appearances, scorer.stats.goals), (1, 2));
+    assert_eq!(form_lengths(&game), form_after_one);
+    let standings = &game.league.as_ref().unwrap().standings;
+    for club in ["team1", "team2"] {
+        let row = standings.iter().find(|row| row.team_id == club).unwrap();
+        assert_eq!(row.played, 1, "{club} played once");
+    }
 }
 
 /// team1's fixture, played as `competition`, with t1_fwd0 scoring twice in a 2-0.
@@ -990,6 +1024,7 @@ fn apply_match_report_form_caps_at_5() {
 #[test]
 fn apply_match_report_board_satisfaction_increases_on_win() {
     let mut game = make_game_with_match();
+    open_stint(&mut game, 1, "mgr1", "team1");
     game.manager.satisfaction = 50;
     let report = empty_report(3, 0);
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
@@ -1002,6 +1037,7 @@ fn apply_match_report_board_satisfaction_increases_on_win() {
 #[test]
 fn apply_match_report_board_satisfaction_decreases_on_loss() {
     let mut game = make_game_with_match();
+    open_stint(&mut game, 1, "mgr1", "team1");
     game.manager.satisfaction = 50;
     let report = empty_report(0, 3);
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
@@ -1548,17 +1584,18 @@ fn pre_match_message_not_duplicated() {
 #[test]
 fn apply_match_report_satisfaction_clamps() {
     let mut game = make_game_with_match();
-    game.manager.satisfaction = 2;
-    let report = empty_report(0, 5); // Loss = -3
+    open_stint(&mut game, 1, "mgr1", "team1");
+    game.manager.satisfaction = 1;
+    let report = empty_report(0, 5); // a home defeat: -2
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
-    assert!(game.manager.satisfaction <= 2); // clamped to 0 min
+    assert_eq!(game.manager.satisfaction, 0);
 
     game.league.as_mut().unwrap().fixtures[0].status = FixtureStatus::Scheduled;
     game.league.as_mut().unwrap().fixtures[0].result = None;
     game.manager.satisfaction = 99;
-    let report = empty_report(5, 0); // Win = +2
+    let report = empty_report(5, 0); // a home win: +2
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
-    assert!(game.manager.satisfaction <= 100);
+    assert_eq!(game.manager.satisfaction, 100);
 }
 
 #[test]
@@ -1968,6 +2005,7 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             report: None,
             home_penalties: Some(3),
             away_penalties: Some(5),
+            expected_points: None,
         });
         // The other match is an ordinary draw, so the shootout is the only upset.
         league.fixtures[1].result = Some(domain::league::MatchResult {
@@ -1978,6 +2016,7 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         });
     }
 

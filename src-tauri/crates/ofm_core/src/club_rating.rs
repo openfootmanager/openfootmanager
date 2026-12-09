@@ -30,7 +30,7 @@ const DEFAULT_FORMATION: &str = "4-4-2";
 
 /// Which of a club's players count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Availability {
+pub enum Availability {
     /// Every player the club can call on over a season, injured or not: what a season is
     /// expected from.
     FullStrength,
@@ -38,15 +38,27 @@ pub(crate) enum Availability {
     Today,
 }
 
-/// Club OVR of `club_id`, or `None` when it cannot field eleven players.
-pub(crate) fn club_ovr(game: &Game, club_id: &str, availability: Availability) -> Option<f64> {
+/// Club OVR of `club_id`, or `None` when it cannot field eleven players. Public for the season
+/// harness, which fits the board's model on it (`season-harness/tests/measure_board_fit.rs`).
+pub fn club_ovr(game: &Game, club_id: &str, availability: Availability) -> Option<f64> {
     let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
+    club_ovr_among(game, club_id, &squad, availability)
+}
+
+/// [`club_ovr`] of `club_id` from `squad`, its players as the caller has already found them: a
+/// match day finds each club's once, where [`club_ovr`] would scan every player again.
+pub(crate) fn club_ovr_among(
+    game: &Game,
+    club_id: &str,
+    squad: &[&Player],
+    availability: Availability,
+) -> Option<f64> {
     let formation = game
         .teams
         .iter()
         .find(|team| team.id == club_id)
         .map_or(DEFAULT_FORMATION, |team| team.formation.as_str());
-    squad_ovr(&squad, formation, availability)
+    squad_ovr(squad, formation, availability)
 }
 
 /// Club OVR of a club whose players are `squad`, lining up in `formation`. It takes the players

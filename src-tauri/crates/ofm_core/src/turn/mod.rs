@@ -27,7 +27,7 @@ pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summa
 pub use news::generate_matchday_news;
 #[cfg(test)]
 pub(crate) use news::generate_weekly_rumours_for_test;
-pub use post_match::{apply_match_report, apply_match_report_with_capture};
+pub use post_match::{apply_match_report, apply_played_match_with_capture};
 pub use round_summary::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
     build_round_summary,
@@ -186,6 +186,9 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Board objectives (generate if missing, update progress)
     board_objectives::generate_objectives(game);
     board_objectives::update_objective_progress(game);
+    // Shadow forecasts only: kept on the board, read by nothing, and no dice.
+    crate::board_expectations::issue_missing_forecasts(game);
+    crate::board_expectations::rescore_forecasts_on_changed_settlement(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);
@@ -204,7 +207,6 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Before the market's upkeep, which refills a role the clubs have hired down.
     crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);
     crate::generator::process_available_staff_market(game);
-    crate::ai_hiring::update_ai_manager_satisfaction(game);
 
     news::generate_weekly_digest_news(game, today);
     news::generate_pre_match_messages(game, today);
@@ -249,27 +251,7 @@ where
 
     // Tiered simulation: competitions outside the active scope are resolved by
     // scoreline only, keeping the dormant world moving without the full engine.
-    let dormant_competitions = dormant_competition_indices_due_today(game, today);
-    if !dormant_competitions.is_empty() {
-        // Found once for the whole dormant tier, for every club playing in it today: a scoreline
-        // moves no player.
-        let clubs_playing: Vec<String> = dormant_competitions
-            .iter()
-            .flat_map(|&index| game.competitions[index].fixtures.iter())
-            .filter(|fixture| fixture.date == today && fixture.status == FixtureStatus::Scheduled)
-            .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])
-            .collect();
-        let strengths =
-            crate::catchup::club_strengths(game, clubs_playing.iter().map(String::as_str));
-        for competition_index in dormant_competitions {
-            dormant::simulate_dormant_competition_day(
-                &mut game.competitions[competition_index],
-                game.seed,
-                &strengths,
-                today,
-            );
-        }
-    }
+    dormant::play_dormant_tier(game, today);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.
@@ -361,6 +343,143 @@ mod tests {
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
+
+    /// Given a domestic league whose fixtures are scheduled and whose two clubs can each field
+    /// eleven
+    /// When a day is processed
+    /// Then the board holds a shadow forecast for each club of that edition
+    #[test]
+    fn a_day_issues_the_boards_forecasts_for_a_scheduled_league() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// Given a career that follows only the first division, and the second division's forecasts
+    ///       scored with the scoreline model
+    /// When the user takes a job at a second-division club mid-season and a day passes
+    /// Then that club's forecast is scored with the match engine model
+    #[test]
+    fn a_job_in_a_dormant_league_has_its_forecasts_scored_by_the_engine_the_next_day() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        use domain::board::Settlement;
+        let first = [("a", 65), ("b", 65)];
+        let second = [("c", 70), ("d", 60)];
+        let teams = std::iter::once("user")
+            .chain(first.iter().chain(&second).map(|(id, _)| *id))
+            .map(club_in_442)
+            .collect();
+        let players = first
+            .iter()
+            .chain(&second)
+            .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        for (name, clubs) in [("First Division", &first), ("Second Division", &second)] {
+            let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
+            game.competitions
+                .push(crate::schedule::generate_league(name, 2026, &ids, start));
+        }
+        game.active_competition_ids = vec![game.competitions[0].id.clone()];
+        super::process_day(&mut game);
+        let forecast_of_c = |game: &Game| {
+            game.board
+                .forecasts
+                .iter()
+                .find(|forecast| forecast.club_id == "c")
+                .cloned()
+                .expect("c's forecast")
+        };
+        let dormant = forecast_of_c(&game);
+        assert_eq!(dormant.settlement, Some(Settlement::Scoreline));
+
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        crate::job_offers::switch_manager_team(&mut game, "c", &today).unwrap();
+        super::process_day(&mut game);
+
+        let followed = forecast_of_c(&game);
+        assert_eq!(followed.settlement, Some(Settlement::MatchEngine));
+        // The stronger side gains with the engine's steeper slope.
+        assert!(
+            followed.ovr_points > dormant.ovr_points + 0.5,
+            "{} against {}",
+            followed.ovr_points,
+            dormant.ovr_points
+        );
+    }
+
+    /// Given a club a player short of a side on the day its league's forecasts are issued
+    /// When it is whole again (a signing, or the squad floor's top-up) and the next day passes
+    /// Then that club has its forecast too
+    #[test]
+    fn a_club_short_of_a_side_on_the_day_its_league_is_forecast_gets_its_forecast_once_whole() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b", "c"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| {
+                let squad = natural_eleven(&format!("{id}-p"), id, 65);
+                let fielded = if *id == "c" { 10 } else { 11 };
+                squad.into_iter().take(fielded)
+            })
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+        let short_on_the_day = game.board.forecasts.iter().all(|f| f.club_id != "c");
+        game.players.extend(natural_eleven("c-p", "c", 65).pop());
+        super::process_day(&mut game);
+
+        assert!(short_on_the_day, "c was a player short on the first day");
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
 
     fn make_team() -> Team {
         let mut team = Team::new(
@@ -554,6 +673,7 @@ fn simulate_single_match_with_capture<F>(
             idx,
             (&played.home_team_id, &played.away_team_id),
             &played.report,
+            played.expected_points.clone(),
             lookups.as_deref(),
             on_capture,
         ),
@@ -561,7 +681,9 @@ fn simulate_single_match_with_capture<F>(
         // player and no free agent: the world has run out of players, which
         // ordinary squad management exists to prevent. The day still finishes —
         // the fixture is settled by scoreline, as the dormant tier settles every
-        // fixture, rather than left scheduled in the past.
+        // fixture, rather than left scheduled in the past. No board judges it:
+        // a side the kick-off could not field has fewer than eleven, so no
+        // Club OVR to set an expectation from (#1509).
         Err(error) => {
             log::error!(
                 "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"
@@ -586,10 +708,12 @@ fn simulate_single_match_with_capture<F>(
                 );
                 return;
             };
-            crate::catchup::resolve_fixture_with_strengths(
+            // No expectation, so no board moves: see above.
+            let _ = crate::catchup::resolve_fixture_with_strengths(
                 league,
                 idx,
                 |team_id| crate::catchup::strength_in(&strengths, team_id),
+                None,
                 &mut fallback_rng,
             );
         }

@@ -65,10 +65,18 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
     message
 }
 
+/// What a player asks a week to be kept or signed: the wage his worth now implies (rating and age,
+/// never the wage he has, so asking again after a renewal gives the same ask) with what his
+/// situation adds or takes off: his age, his morale and the club's standing, rounded to the nearest
+/// 500. It can be lower than his wage today.
+///
+/// There is no premium for how important he is or for how little of his contract is left. The
+/// generator prices a player at his worth with neither, so a premium on each renewal re-priced every
+/// squad above the budget set from it (#1535), and rounding up added about 4% to an average wage.
 pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
-    let mut wage = reference_player_wage(player) as f32;
     let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-    let remaining_days = remaining_contract_days(player, current_date);
+    let worth = player_worth(u32::from(player.ovr), age);
+    let mut wage = weekly_wage_for_worth(worth) as f32;
 
     if age <= 27 {
         wage *= 1.05;
@@ -80,20 +88,32 @@ pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDat
         wage *= 1.10;
     }
 
-    wage *= importance_wage_multiplier(player);
-
     if team.reputation < 40 {
         wage *= 1.05;
     }
 
-    if remaining_days <= 180 {
-        wage *= 1.10;
-    } else if remaining_days <= 365 {
-        wage *= 1.05;
-    }
+    round_to_nearest_500(wage)
+}
 
-    let rounded = round_up_to_nearest_thousand(wage.ceil() as u32);
-    rounded.max(reference_player_wage(player))
+/// `wage` to the nearest 500, a half rounding up, and never under the least anyone is paid.
+fn round_to_nearest_500(wage: f32) -> u32 {
+    let nearest = ((wage / 500.0).round() as u32) * 500;
+    nearest.max(MINIMUM_DEFAULT_WAGE as u32)
+}
+
+/// The least a player asks to stay at his club: three quarters of the wage he has. A player
+/// resists a big cut, so what he is worth now cannot take his ask lower than that in one renewal;
+/// wages come down by steps, and nothing about it compounds upward.
+fn least_a_player_asks_to_stay(current_wage: u32) -> u32 {
+    u32::try_from((u64::from(current_wage) * 3).div_ceil(4)).unwrap_or(u32::MAX)
+}
+
+/// What a player asks to be kept: what he is worth now ([`expected_wage`]), never under three
+/// quarters of his current wage. The one ask for the manager's renewals, the assistant's, and an AI
+/// club's. An offer below it is refused, and a player not kept leaves for free agency when his
+/// contract ends.
+pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
+    expected_wage(player, team, current_date).max(least_a_player_asks_to_stay(player.wage()))
 }
 
 pub(crate) fn reference_player_wage(player: &Player) -> u32 {
@@ -104,22 +124,6 @@ pub(crate) fn reference_player_wage(player: &Player) -> u32 {
     let derived_wage = (player.market_value / MARKET_VALUE_TO_WAGE_RATIO).max(MINIMUM_DEFAULT_WAGE);
 
     round_up_to_nearest_thousand(derived_wage.min(u32::MAX as u64) as u32)
-}
-
-pub(crate) fn importance_wage_multiplier(player: &Player) -> f32 {
-    if player.market_value >= 2_000_000 {
-        return 1.18;
-    }
-
-    if player.market_value >= 750_000 {
-        return 1.10;
-    }
-
-    if player.market_value <= 150_000 {
-        return 0.95;
-    }
-
-    1.0
 }
 
 pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) -> u32 {
@@ -147,13 +151,10 @@ pub(crate) fn minimum_acceptable_wage(current_wage: u32) -> u32 {
     ((current_wage as f32) * 0.85).floor() as u32
 }
 
-pub(crate) fn is_insulting_wage_offer(
-    reference_wage: u32,
-    expected_wage: u32,
-    offered_wage: u32,
-) -> bool {
-    let anchor_wage = reference_wage.max(expected_wage);
-    let insulting_floor = ((anchor_wage as f32) * 0.65).floor() as u32;
+/// An offer under two thirds of what he asks is an insult. The yardstick is his ask alone: a
+/// player paid more than he is worth does not call an offer at his ask an insult.
+pub(crate) fn is_insulting_wage_offer(expected_wage: u32, offered_wage: u32) -> bool {
+    let insulting_floor = ((expected_wage as f32) * 0.65).floor() as u32;
 
     offered_wage < insulting_floor
 }
@@ -249,58 +250,283 @@ mod tests {
         NaiveDate::from_ymd_opt(2026, 8, 1).unwrap()
     }
 
-    /// Given a player just 32 on 100,000 a week, valued 400,000, content, 100 days from the end of
-    ///       his contract at a club of some standing
+    /// Given a player just 32 rated 95 (worth 3,610,000, a wage of 18,050 a week), content, 100 days
+    ///       from the end of his contract at a club of some standing
     /// When his expected wage is worked out
-    /// Then it is 105,000: from 32 his age takes 5% off the tenth his expiring contract adds
+    /// Then it is 17,000: from 32 his age takes 5% off the 18,050, 17,147, to the nearest 500
     #[test]
     fn a_player_of_thirty_two_or_more_expects_five_percent_less() {
-        let veteran = on_the_books("1994-01-01", 100_000, 400_000);
+        let veteran = rated_and_paid("1994-01-01", 95, 100_000);
 
         assert_eq!(
             expected_wage(&veteran, &club_of_standing(), first_of_august()),
-            105_000
+            17_000
         );
     }
 
     /// Given a 31-year-old on the same terms, a year short of the veteran discount
     /// When his expected wage is worked out
-    /// Then it is 110,000: between 28 and 31 age neither adds nor takes anything
+    /// Then it is 18,000: between 28 and 31 age neither adds nor takes anything from the 18,050
     #[test]
     fn a_player_in_his_prime_expects_no_age_adjustment() {
-        let prime = on_the_books("1995-01-01", 100_000, 400_000);
+        let prime = rated_and_paid("1995-01-01", 95, 100_000);
 
         assert_eq!(
             expected_wage(&prime, &club_of_standing(), first_of_august()),
-            110_000
+            18_000
         );
     }
 
-    /// Given squad players valued 400,000, 150,000 and 150,001
-    /// When their importance to the club is weighed for wage demands
-    /// Then the 400,000 and 150,001 players carry no premium or discount, and the 150,000 one
-    ///      takes 5% less
+    /// A player of `ovr` born on `born`, content, 100 days from the end of his contract on 2026-08-01
+    /// and paid `weekly_wage`. His stored market value is left at 0 on purpose: a renewal reads
+    /// what he is worth now, from his rating and age.
+    fn rated_and_paid(born: &str, ovr: u8, weekly_wage: u32) -> Player {
+        let mut player = on_the_books(born, weekly_wage, 0);
+        player.ovr = ovr;
+        player
+    }
+
+    /// Given two players of the same rating and age, one paid 5,000 a week and one paid 80,000
+    /// When each is asked what he expects at renewal
+    /// Then both ask the same: the ask is worked from what he is worth, not from the wage he has
     #[test]
-    fn a_squad_player_valued_between_150k_and_750k_carries_no_importance_premium_or_discount() {
-        let multiplier = |value| importance_wage_multiplier(&on_the_books("1997-01-01", 0, value));
+    fn a_renewal_ask_does_not_depend_on_the_wage_the_player_has() {
+        let underpaid = rated_and_paid("1996-01-01", 70, 5_000);
+        let overpaid = rated_and_paid("1996-01-01", 70, 80_000);
+
+        let asks = [
+            expected_wage(&underpaid, &club_of_standing(), first_of_august()),
+            expected_wage(&overpaid, &club_of_standing(), first_of_august()),
+        ];
+
+        assert_eq!(asks[0], asks[1]);
+    }
+
+    /// Given a player who is renewed at exactly what he asked
+    /// When he is asked again on the same terms (a year later his rating and age are the same)
+    /// Then he asks the same wage: a renewal does not raise the next ask
+    #[test]
+    fn asking_again_after_a_renewal_gives_the_same_ask() {
+        let mut player = rated_and_paid("1996-01-01", 70, 12_000);
+        let first = expected_wage(&player, &club_of_standing(), first_of_august());
+
+        player.stage_wage(first);
+        let second = expected_wage(&player, &club_of_standing(), first_of_august());
+
+        assert_eq!(second, first);
+    }
+
+    /// Given a 30-year-old rated 60 paid 100,000 a week, far above what he is worth
+    /// When he is asked what he is worth
+    /// Then it is less than he is paid now: a worth can fall as well as rise
+    #[test]
+    fn an_overpaid_player_asks_less_than_he_has() {
+        let overpaid = rated_and_paid("1996-01-01", 60, 100_000);
+
+        let ask = expected_wage(&overpaid, &club_of_standing(), first_of_august());
+
+        assert!(ask < 100_000, "he asked {ask}");
+    }
+
+    /// Given a 22-year-old rated 80 paid 3,000 a week, far below what he is worth
+    /// When he is asked what he expects at renewal
+    /// Then he asks 25,000: his worth (80 squared, times 500, times 1.5 under 24, over 200) is
+    ///      24,000, +5% under 28, 25,200, to the nearest 500
+    #[test]
+    fn an_underpaid_young_player_asks_for_what_he_is_worth() {
+        let underpaid = rated_and_paid("2004-01-01", 80, 3_000);
+
+        let ask = expected_wage(&underpaid, &club_of_standing(), first_of_august());
+
+        assert_eq!(ask, 25_000);
+    }
+
+    /// Given 27-year-olds rated 65, 80 and 50 (worth wages of 12,675, 19,200 and 7,500), content,
+    ///       100 days from the end of their contracts at a club of some standing
+    /// When each is asked what he expects
+    /// Then they ask 13,500, 20,000 and 8,000: the worth and the 5% for his age, to the nearest
+    ///      500. No premium for how important he is (the rated 80 is worth over 2,000,000 and would
+    ///      have asked 24,000), none for the end of his contract (13,500, not 14,500), and no round up
+    ///      to the thousand (14,000, 21,000 and 8,000)
+    #[test]
+    fn a_27_year_old_asks_his_worth_and_five_percent_to_the_nearest_500() {
+        let team = club_of_standing();
+        let ask = |ovr| {
+            expected_wage(
+                &rated_and_paid("1999-01-01", ovr, 100_000),
+                &team,
+                first_of_august(),
+            )
+        };
+
+        assert_eq!([ask(65), ask(80), ask(50)], [13_500, 20_000, 8_000]);
+    }
+
+    /// Given a 27-year-old rated 65 whose contract has 700 days left, and the same player with 100
+    /// When each is asked what he expects
+    /// Then both ask 13,500: the end of a contract adds nothing to an ask
+    #[test]
+    fn the_end_of_a_contract_adds_nothing_to_the_ask() {
+        let team = club_of_standing();
+        let mut far = rated_and_paid("1999-01-01", 65, 100_000);
+        far.stage_contract_end(Some("2028-07-01".to_string()));
+        let near = rated_and_paid("1999-01-01", 65, 100_000);
 
         assert_eq!(
             [
-                multiplier(400_000),
-                multiplier(150_001),
-                multiplier(150_000)
+                expected_wage(&far, &team, first_of_august()),
+                expected_wage(&near, &team, first_of_august()),
             ],
-            [1.0, 1.0, 0.95]
+            [13_500, 13_500]
         );
     }
 
-    /// Given squad players valued 750,000 and 749,999
-    /// When their importance to the club is weighed for wage demands
-    /// Then the 750,000 player is an important one, asking 10% more, and the 749,999 one is not
+    /// Given the same 27-year-old rated 65 at morale 40, and at a club of reputation 39
+    /// When each is asked what he expects
+    /// Then the unhappy one asks 14,500 (13,309 and 10%) and the one at the small club 14,000 (13,309
+    ///      and 5%): the morale and club-standing premia stay
     #[test]
-    fn a_player_valued_750k_or_more_carries_a_ten_percent_importance_premium() {
-        let multiplier = |value| importance_wage_multiplier(&on_the_books("1997-01-01", 0, value));
+    fn morale_and_the_clubs_standing_still_move_the_ask() {
+        let mut unhappy = rated_and_paid("1999-01-01", 65, 100_000);
+        unhappy.morale = 40;
+        let content = rated_and_paid("1999-01-01", 65, 100_000);
+        let mut small_club = club_of_standing();
+        small_club.reputation = 39;
 
-        assert_eq!([multiplier(750_000), multiplier(749_999)], [1.10, 1.0]);
+        assert_eq!(
+            [
+                expected_wage(&unhappy, &club_of_standing(), first_of_august()),
+                expected_wage(&content, &small_club, first_of_august()),
+            ],
+            [14_500, 14_000]
+        );
+    }
+
+    /// Given wages of 12,249.6 and 12,250 (either side of the halfway point between 12,000 and 12,500)
+    ///       and 100
+    /// When each is rounded to the nearest 500
+    /// Then they come to 12,000, 12,500 and the minimum wage: the value is rounded once, so 12,249.6
+    ///      does not round to 12,250 first and then up
+    #[test]
+    fn rounding_to_the_nearest_500_rounds_once() {
+        assert_eq!(
+            [
+                round_to_nearest_500(12_249.6),
+                round_to_nearest_500(12_250.0),
+                round_to_nearest_500(100.0)
+            ],
+            [12_000, 12_500, MINIMUM_DEFAULT_WAGE as u32]
+        );
+    }
+
+    /// Given a 33-year-old rated 62, worth 3,844 a week, and a 33-year-old rated 20, worth less than
+    ///       the least anyone is paid
+    /// When each is asked what he expects
+    /// Then the first asks 3,500 (3,652 with the age discount) and the second the minimum, 500
+    #[test]
+    fn a_small_ask_is_rounded_to_the_nearest_500_and_never_below_the_minimum() {
+        let team = club_of_standing();
+        let ask = |ovr| {
+            expected_wage(
+                &rated_and_paid("1993-01-01", ovr, 100_000),
+                &team,
+                first_of_august(),
+            )
+        };
+
+        assert_eq!([ask(62), ask(20)], [3_500, 500]);
+    }
+
+    /// Given a 30-year-old rated 60 paid 100,000 a week, whose ask (three quarters of that) is
+    ///       below what he has
+    /// When he is offered exactly what he asks, for the length he expects
+    /// Then he accepts: no pay-cut floor is set above what he himself asks
+    #[test]
+    fn a_player_accepts_an_offer_at_his_ask_even_when_it_is_below_his_wage() {
+        let player = rated_and_paid("1996-01-01", 60, 100_000);
+        let team = club_of_standing();
+        let ask = renewal_ask(&player, &team, first_of_august());
+        let years = expected_renewal_years(&player, first_of_august()).expect("he can extend");
+        let offer = crate::contracts::RenewalOffer {
+            weekly_wage: ask,
+            contract_years: years,
+        };
+
+        let outcome =
+            crate::contracts::evaluate_renewal_offer(&player, &team, first_of_august(), &offer);
+
+        assert_eq!(
+            outcome.decision,
+            crate::contracts::RenewalDecision::Accepted
+        );
+    }
+
+    /// Given a 33-year-old rated 62 on 45,000 a week, far more than he is worth (his worth asks
+    ///       about 5,000), 100 days from the end of his contract
+    /// When he is asked what he wants to stay
+    /// Then it is 33,750, three quarters of his wage, and a player worth more than that asks his worth
+    #[test]
+    fn a_player_asks_at_least_three_quarters_of_his_wage_to_stay() {
+        let overpaid = rated_and_paid("1993-01-01", 62, 45_000);
+        let underpaid = rated_and_paid("2004-01-01", 80, 3_000);
+        let team = club_of_standing();
+
+        assert_eq!(
+            [
+                renewal_ask(&overpaid, &team, first_of_august()),
+                renewal_ask(&underpaid, &team, first_of_august()),
+            ],
+            [33_750, 25_000]
+        );
+    }
+
+    /// Given a 33-year-old rated 62 on 45,000 a week, far more than he is worth (his worth asks
+    ///       about 5,000), 100 days from the end of his contract
+    /// When he is offered 20,000 for the year he expects
+    /// Then he turns it down as an insult and does not stay: a player resists a big cut, and asks at
+    ///      least three quarters of what he has (33,750), so 20,000 is under two thirds of his ask
+    #[test]
+    fn a_player_resists_a_big_pay_cut_at_renewal() {
+        let player = rated_and_paid("1993-01-01", 62, 45_000);
+        let offer = crate::contracts::RenewalOffer {
+            weekly_wage: 20_000,
+            contract_years: 1,
+        };
+
+        let outcome = crate::contracts::evaluate_renewal_offer(
+            &player,
+            &club_of_standing(),
+            first_of_august(),
+            &offer,
+        );
+
+        assert_eq!(
+            outcome.decision,
+            crate::contracts::RenewalDecision::Rejected
+        );
+    }
+
+    /// Given the same 33-year-old on 45,000
+    /// When he is offered 33,750, three quarters of his wage, for the year he expects
+    /// Then he accepts: a cut he can bear is a cut he takes, and nothing asks him for more
+    #[test]
+    fn a_player_takes_a_cut_to_three_quarters_of_his_wage_at_renewal() {
+        let player = rated_and_paid("1993-01-01", 62, 45_000);
+        let offer = crate::contracts::RenewalOffer {
+            weekly_wage: 33_750,
+            contract_years: 1,
+        };
+
+        let outcome = crate::contracts::evaluate_renewal_offer(
+            &player,
+            &club_of_standing(),
+            first_of_august(),
+            &offer,
+        );
+
+        assert_eq!(
+            outcome.decision,
+            crate::contracts::RenewalDecision::Accepted
+        );
     }
 }
