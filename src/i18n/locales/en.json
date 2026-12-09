@@ -10,6 +10,7 @@
     "exitGame": "Exit Game",
     "noSaves": "No saved games found.",
     "loadingSaves": "Loading saves...",
+    "saveProgress": "Day {{days}}",
     "deleteConfirm": "Delete <strong>{{name}}</strong>?",
     "delete": "Delete",
     "cancel": "Cancel",

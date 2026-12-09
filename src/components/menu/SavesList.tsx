@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
-import { Play, Clock, Trash2, X } from "lucide-react";
+import { Play, Clock, Trash2, X, CalendarDays } from "lucide-react";
 import { Spinner } from "../ui";
 
 interface SaveEntry {
@@ -13,6 +13,9 @@ interface SaveEntry {
   checksum: string;
   created_at: string;
   last_played_at: string;
+  /** In-game time progress from the save's database; absent when it could not be read. */
+  game_date?: string | null;
+  days_elapsed?: number | null;
 }
 
 interface SavesListProps {
@@ -138,6 +141,15 @@ export default function SavesList({
                         <span>{formatDate(save.last_played_at, i18n.language)}</span>
                       </div>
                     </div>
+                    {save.game_date ? (
+                      <div className="flex items-center gap-1 w-full text-sm text-fg-muted">
+                        <CalendarDays className="w-3 h-3" aria-hidden="true" />
+                        <span>{formatDate(save.game_date, i18n.language)}</span>
+                        <span aria-hidden="true">·</span>
+                        {/* Day 1 on the opening day: days_elapsed is 0-based, so add one. */}
+                        <span>{t("menu.saveProgress", { days: (save.days_elapsed ?? 0) + 1 })}</span>
+                      </div>
+                    ) : null}
                   </button>
                   <button
                     type="button"
