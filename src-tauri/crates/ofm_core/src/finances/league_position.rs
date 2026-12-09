@@ -33,6 +33,25 @@ pub(super) fn league_position(game: &Game, club_id: &str) -> Option<u32> {
     own_table(game, club_id).and_then(|league| ranking(league).remove(club_id))
 }
 
+/// The tier of the division a club plays in (1 is the top flight), from the one ranking the game
+/// has (`ladder_tiers`: each country's league tables by `priority`, which works in every save, not
+/// only in worlds generated with a calendar identity). `None` when no table lists the club. A
+/// legacy save's one table, which has no ladder, is the top flight.
+pub(super) fn division_tier(
+    game: &Game,
+    ladder_tiers: &HashMap<&str, u32>,
+    club_id: &str,
+) -> Option<u32> {
+    // A legacy save's one table is every club's `own_table`, so membership is checked here as
+    // `league_position` checks it through the ranking: a club the table does not list has no tier.
+    let table =
+        own_table(game, club_id).filter(|league| Game::club_takes_part_in(league, club_id))?;
+    if game.competitions.is_empty() {
+        return Some(1);
+    }
+    ladder_tiers.get(table.id.as_str()).map(|tier| tier + 1)
+}
+
 /// Every club's place in its own league table, each table ranked once. A club in no league table
 /// has no entry.
 pub(super) fn league_positions(game: &Game) -> HashMap<String, u32> {

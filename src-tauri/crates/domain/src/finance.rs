@@ -25,6 +25,9 @@ pub enum CashKind {
     StaffWages,
     Matchday,
     Sponsorship,
+    /// A club's standing commercial income (sponsors, shop, broadcast), posted every week to every
+    /// club by one rule. A sponsor deal the player signs stays `Sponsorship`.
+    CommercialIncome,
     CommercialCampaign,
     PrizeMoney,
     TransferFeeOut,
@@ -119,6 +122,18 @@ mod tests {
         assert_eq!(json, "\"transfer_fee_out\"");
         let back: CashKind = serde_json::from_str(&json).unwrap();
         assert_eq!(back, CashKind::TransferFeeOut);
+    }
+
+    /// Given the standing commercial income kind
+    /// When it is written to a save and read back, and counted
+    /// Then it is the text `commercial_income`, and it counts toward the season's income
+    #[test]
+    fn commercial_income_is_stored_as_text_and_counts_toward_season_totals() {
+        let json = serde_json::to_string(&CashKind::CommercialIncome).unwrap();
+        assert_eq!(json, "\"commercial_income\"");
+        let back: CashKind = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, CashKind::CommercialIncome);
+        assert!(CashKind::CommercialIncome.counts_toward_season_totals());
     }
 
     #[test]
