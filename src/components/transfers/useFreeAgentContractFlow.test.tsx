@@ -394,6 +394,32 @@ describe("useFreeAgentContractFlow", () => {
     });
   });
 
+  /**
+   * Given a manager who chose pounds and types a figure that rounds to no euros
+   * When the offer is submitted
+   * Then nothing is sent: a wage of nothing was never made invalid by the currency change, and
+   *      the flow's own guard refuses it as firmly as the disabled button does.
+   */
+  it("does not submit a wage that converts to nothing", async () => {
+    speak("GBP");
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("2580");
+    });
+
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "0.4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).not.toHaveBeenCalled();
+    });
+  });
+
   it("submits the contract offer with current values", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);

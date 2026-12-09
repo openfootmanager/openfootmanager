@@ -175,7 +175,12 @@ export function useFreeAgentContractFlow({
   };
 
   const submitFreeAgentContract = async (): Promise<void> => {
-    if (!freeAgentTarget || offeredBaseWage === null || !isContractLengthValid) {
+    if (
+      !freeAgentTarget ||
+      !isContractWageValid ||
+      offeredBaseWage === null ||
+      !isContractLengthValid
+    ) {
       return;
     }
 

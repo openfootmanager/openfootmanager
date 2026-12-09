@@ -428,9 +428,12 @@ describe("TransferBidModal", () => {
   });
 
   /**
-   * Given a manager who chose pounds and a £1M bid typed into the field
+   * Given a manager who chose pounds and a £1,000,000 bid typed into the field, with the flow's
+   *       stored fee deliberately different from that figure
    * When the dialog shows the amount
-   * Then the label names the pound and the echo is the figure typed, £1,000,000.
+   * Then the label names the pound and the echo is the figure typed, £1,000,000: echoing the
+   *      stored fee instead (which plain conversion would show as £1,032,000) is the #1489
+   *      symptom this guards.
    */
   it("names the chosen currency and echoes the typed amount", () => {
     const currencies = {
@@ -451,7 +454,7 @@ describe("TransferBidModal", () => {
           bidAmount="1"
           onBidAmountChange={vi.fn()}
           myTeam={createTeam()}
-          bidFee={1162791}
+          bidFee={1200000}
           bidProjection={createProjection()}
           bidFeedback={null}
           activeBidOffer={null}

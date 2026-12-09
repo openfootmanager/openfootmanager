@@ -184,12 +184,13 @@ describe("TransferCounterOfferModal fee check", () => {
   });
 
   /**
-   * Given a manager who chose pounds and types £1,000,000
-   * When the amount is compared with the club's €5,000,000 offer
-   * Then the comparison is in euros, so the dialog allows it: £1,000,000 is about €1,162,791 and
-   *      still below the offer, which is why the hint stays.
+   * Given the modal, which compares the `counterFee` it is given (the flow's stored euros)
+   * When a manager who chose pounds types £1,000,000, and then £4,300,001
+   * Then the first is below the club's €5,000,000 offer (£1,000,000 is about €1,162,791), so
+   *      Submit stays disabled and the hint shows; the second is above it, so Submit opens. The
+   *      conversion itself is pinned in `useTransferCounterFlow.test.tsx`.
    */
-  it("compares a typed amount in euros", () => {
+  it("disables Submit while the given counter fee is not above the offer", () => {
     const currencies = {
       EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
       GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
