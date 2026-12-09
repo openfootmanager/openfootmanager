@@ -1689,6 +1689,7 @@
     },
     "noGoals": "Zatím bez vstřelených gólů.",
     "worldCupChampion": "Mistr světa",
+    "competitionLogoAlt": "Znak soutěže {{competition}}",
     "competitions": {
       "title": "Všechny soutěže",
       "statusNotStarted": "Nezahájeno",
