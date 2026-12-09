@@ -90,6 +90,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     onSnapshot: () => undefined,
     onFormationChange: () => undefined,
     onPlayStyleChange: () => undefined,
+    shapeFailure: null,
     onClose: () => undefined,
     ...overrides,
   };
@@ -307,5 +308,19 @@ describe("SubstitutionsDialog", () => {
 
     expect(onPlayStyleChange).toHaveBeenCalledWith("Attacking");
     expect(screen.getByText("substitutions.appliesNow")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a formation change the engine refused
+   * When the Shape tab is open
+   * Then the refusal is shown there as text, and the Players tab does not carry it.
+   */
+  it("shows a refused formation or play style change on the Shape tab", () => {
+    dialog({ shapeFailure: "be.error.noActiveLiveMatch" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("match.shapeNotChanged");
   });
 });
