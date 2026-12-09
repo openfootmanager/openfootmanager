@@ -158,7 +158,9 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
             })
             .collect()
     };
-    let warnings = as_issues(ofm_core::generator::package_warnings(&pkg));
+    let mut warnings = ofm_core::generator::package_warnings(&pkg);
+    warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
+    let warnings = as_issues(warnings);
     let issues = as_issues(errors);
     Ok((pkg, issues, warnings))
 }

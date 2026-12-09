@@ -625,11 +625,16 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
 
     // Once the merge ran the references were checked, so "not checked here" would be false. When it
     // did not (no base, or one that could not be read), they were not.
-    let warnings = if merged {
+    let mut warnings = if merged {
         stack_checked_warnings(&pkg)
     } else {
         package_warnings(&pkg)
     };
+    // Files nothing in a directory package references still ship in its archive (#1281). A merged
+    // stack's assets live in their own packages' folders, so this is the unmerged directory only.
+    if !merged && path.is_dir() {
+        warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
+    }
     let code = if errors.is_empty() {
         println!(
             "{} Valid — {} teams, {} players, {} competitions, {} countries, {} confederations",
@@ -729,6 +734,17 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
             println!("  {} {}{}", err.file.yellow(), err.code.red(), param_str);
         }
         return 1;
+    }
+
+    // Warnings do not stop the pack, but the author hears them here, where shipping is decided:
+    // chiefly files under `assets/` that nothing references and pack would ship anyway (#1281).
+    let mut warnings = package_warnings(&pkg);
+    warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, dir));
+    if !warnings.is_empty() {
+        println!("{} {} warning(s):", "!".yellow().bold(), warnings.len());
+        for warning in &warnings {
+            println!("  {} {}", warning.file.yellow(), issue_text(warning));
+        }
     }
 
     let out_path = output
