@@ -231,7 +231,10 @@ describe("UpdatePrompt", () => {
   it("closes the offer with Escape without installing", async () => {
     checkForUpdate.mockResolvedValue(IN_APP);
     render(<UpdatePrompt />);
-    await screen.findByRole("dialog", { name: "updatePrompt.title" });
+    const dialog = await screen.findByRole("dialog", { name: "updatePrompt.title" });
+    // The dialog marks itself as the top one and moves focus in effects after it appears; a key
+    // event before they run is not the dialog's yet. Focus is the signal they have run.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     fireEvent.keyDown(window, { key: "Escape" });
 

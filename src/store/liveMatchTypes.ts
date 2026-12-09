@@ -97,6 +97,28 @@ export interface ShootoutOrder {
   kickers: number;
 }
 
+/** What a side has done so far, counted by the engine's one rule (the post-match report reads it too). */
+export interface TeamStats {
+  goals: number;
+  shots: number;
+  shots_on_target: number;
+  shots_off_target: number;
+  shots_blocked: number;
+  passes_completed: number;
+  passes_intercepted: number;
+  tackles: number;
+  interceptions: number;
+  fouls: number;
+  corners: number;
+  free_kicks: number;
+  penalties: number;
+  /** Cards shown, a second yellow included. */
+  yellow_cards: number;
+  /** Sendings-off, a second yellow included. */
+  red_cards: number;
+  possession_ticks: number;
+}
+
 export interface MatchSnapshot {
   phase: string;
   current_minute: number;
@@ -124,6 +146,8 @@ export interface MatchSnapshot {
   penalty_shootout?: PenaltyShootoutSnapshot | null;
   /** Engine marks out of ten by player id; filled once the match is over. */
   player_ratings?: Record<string, number>;
+  home_stats: TeamStats;
+  away_stats: TeamStats;
 }
 
 export interface MinuteResult {
