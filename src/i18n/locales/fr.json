@@ -2275,9 +2275,7 @@
     "yellowCards": "Cartons Jaunes",
     "bench": "Banc",
     "substitutions": "Remplacements",
-    "substitutionsTitle": "Remplacements",
     "subsUsed": "{{used}}/{{max}} utilisés",
-    "allSubsUsed": "Tous les remplacements utilisés",
     "selectPlayerOff": "Sélectionnez un joueur à remplacer",
     "takingOff": "Sortie de : {{name}}",
     "selectReplacement": "Sélectionnez un remplaçant du banc",
@@ -2289,15 +2287,7 @@
     "swapWithSelectedStarter": "Permuter avec le titulaire sélectionné",
     "benchPlayers": "Joueurs du banc",
     "selectBenchToCompare": "Sélectionnez un joueur du banc à comparer",
-    "confirmSubstitution": "Confirmer le remplacement",
-    "queueSubstitution": "Ajouter à la file",
-    "queuedSubstitutions": "Remplacements en attente",
-    "confirmAllSubstitutions": "Tout confirmer ({{count}})",
-    "confirmSubstitutions": "Confirmer {{count}} remplacements",
-    "removeQueuedSubstitution": "Retirer {{off}} → {{on}} de la file",
     "alreadyQueued": "Déjà en attente d'un remplacement",
-    "substitutionsPartlyMade": "{{applied}} remplacement(s) sur {{total}} effectué(s)",
-    "substitutionRefused": "Remplacement refusé : {{off}} par {{on}}. {{reason}}",
     "roleFor": "Rôle de {{player}}",
     "roleChangeRefused": "Impossible de changer le rôle de {{player}}. {{reason}}",
     "noBenchAvailable": "Aucun joueur disponible sur le banc",
@@ -2889,33 +2879,6 @@
     "roleFit": "Compatibilité du rôle",
     "fitExact": "Exact",
     "fitAdjusted": "Ajusté",
-    "subRecommendationReasons": {
-      "low-fitness": "Forme faible",
-      "yellow-risk": "Risque de carton",
-      "fresh-legs": "Jambes fraîches",
-      "upgrade": "Gain de qualité",
-      "role-match": "Compatibilité du rôle",
-      "attacking-boost": "Apport offensif",
-      "defensive-cover": "Couverture défensive"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Gestion Calme",
-        "description": "Pas besoin de forcer le match pour l'instant. Privilégiez les gains d'énergie propres et les changements poste pour poste."
-      },
-      "protect-lead": {
-        "title": "Protéger L’Avantage",
-        "description": "La priorité est le contrôle et la sécurité défensive. Les jambes fraîches et les profils plus sûrs comptent le plus maintenant."
-      },
-      "find-winner": {
-        "title": "Aller Chercher La Victoire",
-        "description": "Le match peut encore basculer en votre faveur. Cherchez des jambes plus vives et des options plus agressives."
-      },
-      "chase-goal": {
-        "title": "Forcer Le But",
-        "description": "Il vous faut davantage de menace. Privilégiez l'énergie offensive, la prise de risque et les joueurs capables de changer le rythme."
-      }
-    },
     "matchReport": "Rapport de match",
     "playerRatings": "Évaluations",
     "tacticsTab": "Tactique",
@@ -4855,5 +4818,37 @@
     "alreadyInstalled": "L'autre version est déjà dans le même dossier que celle-ci. Rien n'a été remplacé.",
     "noNightlyYet": "Aucune version nightly n'est encore disponible à l'installation. La page de téléchargement liste celles qui existent.",
     "noNewerStableYet": "Il n'y a pas encore de version stable plus récente que cette version nightly."
+  },
+  "substitutions": {
+    "pitchLabel": "Joueurs sur le terrain",
+    "knockAt": "A reçu un coup, {{minute}}′",
+    "replacedBy": "Remplaçant : {{name}}",
+    "onThePitch": "Sur le terrain",
+    "pressPlayerHint": "Choisir un joueur ici ou sur le terrain",
+    "chooseWhoComesOff": "Choisir d'abord qui sort",
+    "staged": "En attente",
+    "alreadyOff": "Déjà remplacé",
+    "flagsColumn": "Marques",
+    "changesTitle": "Changements",
+    "stagedCount": "En attente : {{count}}",
+    "leftAfter": "Remplacements restants après ceux-ci : {{count}}",
+    "appliedOf": "{{applied}} sur {{total}} appliqués.",
+    "leaveTitle": "Changements non confirmés : {{count}}",
+    "confirmAndClose": "Confirmer et fermer",
+    "discard": "Abandonner",
+    "keepEditing": "Continuer",
+    "removeChange": "Retirer ce changement",
+    "discardAll": "Tout abandonner",
+    "confirmCount": "Confirmer ({{count}})",
+    "nothingStaged": "Rien en attente pour l'instant",
+    "tabPlayers": "Joueurs",
+    "tabShape": "Forme",
+    "noSubsLeft": "Plus de remplacements",
+    "appliesNow": "S'applique tout de suite",
+    "lineStays": "Le rôle reste",
+    "lineResets": "Le rôle revient à Standard",
+    "lineLabel": "Ligne",
+    "previewTitle": "Aperçu",
+    "roleComingOff": "Il sort, son rôle ne peut donc pas changer"
   }
 }

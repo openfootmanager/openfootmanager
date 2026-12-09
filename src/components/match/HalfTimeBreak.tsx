@@ -1,10 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
 import {
   type MatchSnapshot,
-  type SubstitutionOutcome,
-  type SubstitutionSwap,
   type MatchEvent,
   FORMATIONS,
   PLAY_STYLES,
@@ -14,10 +12,8 @@ import {
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
-import { SubPanel } from "./SubPanel";
-import { applyRoleChange } from "./applyRoleChange";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { sendMatchCommand } from "./matchCommands";
-import { applySubstitutions } from "./applySubstitutions";
 import { Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
 import { invokeForCareer } from "../../services/careerInvoke";
@@ -67,6 +63,14 @@ export default function HalfTimeBreak({
     }[]
   >([]);
 
+  const playerJerseyMap = useMemo(() => {
+    const numbers = new Map<string, number>();
+    for (const player of gameState.players) {
+      if (player.jersey_number != null) numbers.set(player.id, player.jersey_number);
+    }
+    return numbers;
+  }, [gameState.players]);
+
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
   const homeTeam = homeFullTeam ?? makeTeamFallback(snapshot.home_team.name);
@@ -98,9 +102,6 @@ export default function HalfTimeBreak({
     }
   };
 
-  const handleRoleChange = (playerId: string, role: string) =>
-    applyRoleChange(userSide, playerId, role, onUpdateSnapshot);
-
   const handlePlayStyleChange = async (playStyle: string) => {
     try {
       const snap = await sendMatchCommand({
@@ -110,14 +111,6 @@ export default function HalfTimeBreak({
     } catch (err) {
       console.error("Play style change failed:", err);
     }
-  };
-
-  const handleSubstitutions = async (swaps: SubstitutionSwap[]): Promise<SubstitutionOutcome> => {
-    const outcome = await applySubstitutions(userSide, swaps, onUpdateSnapshot);
-    if (outcome.applied) {
-      setShowSubPanel(false);
-    }
-    return outcome;
   };
 
   const handleDeliverTalk = async () => {
@@ -473,15 +466,14 @@ export default function HalfTimeBreak({
         </div>
       </div>
 
-      {/* Substitution Modal — reuses the full SubPanel from MatchLive */}
       {showSubPanel && (
-        <SubPanel
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={onUpdateSnapshot}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
           onClose={() => setShowSubPanel(false)}
         />
       )}

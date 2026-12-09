@@ -2275,9 +2275,7 @@
     "yellowCards": "Gelbe Karten",
     "bench": "Bank",
     "substitutions": "Wechsel",
-    "substitutionsTitle": "Wechsel",
     "subsUsed": "{{used}}/{{max}} genutzt",
-    "allSubsUsed": "Alle Wechsel verbraucht",
     "selectPlayerOff": "Wähle einen Spieler zum Auswechseln",
     "takingOff": "Auswechslung: {{name}}",
     "selectReplacement": "Ersatzspieler von der Bank wählen",
@@ -2289,15 +2287,7 @@
     "swapWithSelectedStarter": "Mit ausgewähltem Stammspieler tauschen",
     "benchPlayers": "Bankspieler",
     "selectBenchToCompare": "Wähle einen Bankspieler zum Vergleichen",
-    "confirmSubstitution": "Wechsel bestätigen",
-    "queueSubstitution": "Zur Warteschlange hinzufügen",
-    "queuedSubstitutions": "Vorgemerkte Wechsel",
-    "confirmAllSubstitutions": "Alle bestätigen ({{count}})",
-    "confirmSubstitutions": "{{count}} Wechsel bestätigen",
-    "removeQueuedSubstitution": "{{off}} → {{on}} aus der Warteschlange entfernen",
     "alreadyQueued": "Bereits für einen Wechsel vorgemerkt",
-    "substitutionsPartlyMade": "{{applied}} von {{total}} Wechseln durchgeführt",
-    "substitutionRefused": "Wechsel abgelehnt: {{off}} für {{on}}. {{reason}}",
     "roleFor": "Rolle von {{player}}",
     "roleChangeRefused": "Die Rolle von {{player}} konnte nicht geändert werden. {{reason}}",
     "noBenchAvailable": "Keine Bankspieler verfügbar",
@@ -2889,33 +2879,6 @@
     "roleFit": "Rollenpassung",
     "fitExact": "Exakt",
     "fitAdjusted": "Angepasst",
-    "subRecommendationReasons": {
-      "low-fitness": "Geringe Fitness",
-      "yellow-risk": "Kartenrisiko",
-      "fresh-legs": "Frische Beine",
-      "upgrade": "Qualitätsplus",
-      "role-match": "Rollenpassung",
-      "attacking-boost": "Offensiver Schub",
-      "defensive-cover": "Defensive Absicherung"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Ruhiges Management",
-        "description": "Es gibt noch keinen Grund, das Spiel zu erzwingen. Bevorzuge saubere Energiegewinne und positionsgetreue Wechsel."
-      },
-      "protect-lead": {
-        "title": "Führung Absichern",
-        "description": "Priorität haben Kontrolle und defensive Stabilität. Frische Beine und verlässlichere Profile zählen jetzt am meisten."
-      },
-      "find-winner": {
-        "title": "Auf Den Sieg Drängen",
-        "description": "Das Spiel kann noch gewonnen werden. Suche nach frischeren Beinen und aggressiveren Optionen."
-      },
-      "chase-goal": {
-        "title": "Tor Erzwingen",
-        "description": "Du brauchst mehr Durchschlagskraft. Bevorzuge offensive Energie, Risiko und Spieler, die das Tempo verändern können."
-      }
-    },
     "matchReport": "Spielbericht",
     "playerRatings": "Spielerbewertungen",
     "tacticsTab": "Taktik",
@@ -4855,5 +4818,37 @@
     "alreadyInstalled": "Die andere Version liegt schon im selben Ordner wie diese. Es wurde nichts ersetzt.",
     "noNightlyYet": "Es gibt noch keine Nightly-Version zum Installieren. Die Download-Seite zeigt die vorhandenen.",
     "noNewerStableYet": "Es gibt noch keine stabile Version, die neuer als diese Nightly-Version ist."
+  },
+  "substitutions": {
+    "pitchLabel": "Spieler auf dem Platz",
+    "knockAt": "Hat einen Schlag abbekommen, {{minute}}′",
+    "replacedBy": "Ersetzt durch {{name}}",
+    "onThePitch": "Auf dem Platz",
+    "pressPlayerHint": "Spieler hier oder auf dem Platz wählen",
+    "chooseWhoComesOff": "Zuerst wählen, wer rausgeht",
+    "staged": "Vorgemerkt",
+    "alreadyOff": "Bereits ausgewechselt",
+    "flagsColumn": "Hinweise",
+    "changesTitle": "Änderungen",
+    "stagedCount": "Vorgemerkt: {{count}}",
+    "leftAfter": "Verbleibende Wechsel danach: {{count}}",
+    "appliedOf": "{{applied}} von {{total}} angewendet.",
+    "leaveTitle": "Nicht bestätigte Änderungen: {{count}}",
+    "confirmAndClose": "Bestätigen und schließen",
+    "discard": "Verwerfen",
+    "keepEditing": "Weiter bearbeiten",
+    "removeChange": "Diese Änderung entfernen",
+    "discardAll": "Alle verwerfen",
+    "confirmCount": "Bestätigen ({{count}})",
+    "nothingStaged": "Noch nichts vorgemerkt",
+    "tabPlayers": "Spieler",
+    "tabShape": "Aufstellung",
+    "noSubsLeft": "Keine Wechsel mehr",
+    "appliesNow": "Gilt sofort",
+    "lineStays": "Die Rolle bleibt",
+    "lineResets": "Die Rolle wird auf Standard zurückgesetzt",
+    "lineLabel": "Reihe",
+    "previewTitle": "Vorschau",
+    "roleComingOff": "Er geht runter, seine Rolle lässt sich nicht ändern"
   }
 }

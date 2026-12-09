@@ -2275,9 +2275,7 @@
     "yellowCards": "黄牌",
     "bench": "替补席",
     "substitutions": "换人",
-    "substitutionsTitle": "换人",
     "subsUsed": "已用{{used}}/{{max}}",
-    "allSubsUsed": "换人名额已用完",
     "selectPlayerOff": "选择要换下的球员",
     "takingOff": "换下：{{name}}",
     "selectReplacement": "从替补席选择替换球员",
@@ -2289,15 +2287,7 @@
     "swapWithSelectedStarter": "与已选首发互换",
     "benchPlayers": "替补球员",
     "selectBenchToCompare": "选择替补球员进行比较",
-    "confirmSubstitution": "确认换人",
-    "queueSubstitution": "加入队列",
-    "queuedSubstitutions": "排队中的换人",
-    "confirmAllSubstitutions": "全部确认（{{count}}）",
-    "confirmSubstitutions": "确认 {{count}} 次换人",
-    "removeQueuedSubstitution": "将 {{off}} → {{on}} 从队列中移除",
     "alreadyQueued": "已排队等待换人",
-    "substitutionsPartlyMade": "已完成 {{applied}}/{{total}} 次换人",
-    "substitutionRefused": "换人被拒绝：{{off}} 换 {{on}}。{{reason}}",
     "roleFor": "{{player}}的角色",
     "roleChangeRefused": "无法更改{{player}}的角色。{{reason}}",
     "noBenchAvailable": "没有可用的替补球员",
@@ -2889,33 +2879,6 @@
     "roleFit": "角色适配",
     "fitExact": "完全适配",
     "fitAdjusted": "调整适配",
-    "subRecommendationReasons": {
-      "low-fitness": "体能偏低",
-      "yellow-risk": "黄牌风险",
-      "fresh-legs": "生力军",
-      "upgrade": "实力提升",
-      "role-match": "角色匹配",
-      "attacking-boost": "增强进攻",
-      "defensive-cover": "防守补位"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "稳健管理",
-        "description": "暂时不需要强行提速。优先考虑平稳恢复体能，以及同位置的直接轮换。"
-      },
-      "protect-lead": {
-        "title": "守住领先",
-        "description": "当前首要目标是控制比赛并确保防守稳定。新鲜体能和更稳妥的球员类型现在最重要。"
-      },
-      "find-winner": {
-        "title": "争取制胜球",
-        "description": "这场比赛仍有机会拿下。寻找体能更充沛、侵略性更强的选择。"
-      },
-      "chase-goal": {
-        "title": "全力追球",
-        "description": "你需要更多威胁。优先考虑进攻能量、承担风险，以及能够改变节奏的球员。"
-      }
-    },
     "matchReport": "比赛报告",
     "playerRatings": "球员评分",
     "tacticsTab": "战术",
@@ -4855,5 +4818,37 @@
     "alreadyInstalled": "另一个版本已经在与这个版本相同的文件夹中，没有替换任何内容。",
     "noNightlyYet": "目前还没有可安装的每夜版。下载页面列出了现有的版本。",
     "noNewerStableYet": "目前还没有比这个每夜版更新的稳定版。"
+  },
+  "substitutions": {
+    "pitchLabel": "场上球员",
+    "knockAt": "{{minute}}′ 受到撞击",
+    "replacedBy": "由 {{name}} 替换",
+    "onThePitch": "场上",
+    "pressPlayerHint": "在此或球场上选择球员",
+    "chooseWhoComesOff": "先选择下场球员",
+    "staged": "待确认",
+    "alreadyOff": "已被换下",
+    "flagsColumn": "标记",
+    "changesTitle": "更改",
+    "stagedCount": "待确认：{{count}}",
+    "leftAfter": "这些之后剩余换人名额：{{count}}",
+    "appliedOf": "已应用 {{applied}}/{{total}}。",
+    "leaveTitle": "未确认的更改：{{count}}",
+    "confirmAndClose": "确认并关闭",
+    "discard": "放弃",
+    "keepEditing": "继续编辑",
+    "removeChange": "移除此更改",
+    "discardAll": "全部放弃",
+    "confirmCount": "确认（{{count}}）",
+    "nothingStaged": "尚无待确认项",
+    "tabPlayers": "球员",
+    "tabShape": "阵型",
+    "noSubsLeft": "没有剩余换人名额",
+    "appliesNow": "立即生效",
+    "lineStays": "角色保持不变",
+    "lineResets": "角色重置为标准",
+    "lineLabel": "线路",
+    "previewTitle": "预览",
+    "roleComingOff": "他将被换下，因此无法更改角色"
   }
 }

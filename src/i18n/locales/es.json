@@ -2275,9 +2275,7 @@
     "yellowCards": "Tarjetas Amarillas",
     "bench": "Banquillo",
     "substitutions": "Sustituciones",
-    "substitutionsTitle": "Sustituciones",
     "subsUsed": "{{used}}/{{max}} usados",
-    "allSubsUsed": "Todas las sustituciones usadas",
     "selectPlayerOff": "Selecciona un jugador para sustituir",
     "takingOff": "Sacando a: {{name}}",
     "selectReplacement": "Selecciona reemplazo del banquillo",
@@ -2289,15 +2287,7 @@
     "swapWithSelectedStarter": "Cambiar con el titular seleccionado",
     "benchPlayers": "Jugadores del banquillo",
     "selectBenchToCompare": "Selecciona un jugador del banquillo para comparar",
-    "confirmSubstitution": "Confirmar sustitución",
-    "queueSubstitution": "Añadir a la cola",
-    "queuedSubstitutions": "Cambios en cola",
-    "confirmAllSubstitutions": "Confirmar todos ({{count}})",
-    "confirmSubstitutions": "Confirmar {{count}} cambios",
-    "removeQueuedSubstitution": "Quitar {{off}} → {{on}} de la cola",
     "alreadyQueued": "Ya está en cola para un cambio",
-    "substitutionsPartlyMade": "{{applied}} de {{total}} cambios realizados",
-    "substitutionRefused": "Cambio rechazado: {{off}} por {{on}}. {{reason}}",
     "roleFor": "Rol de {{player}}",
     "roleChangeRefused": "No se pudo cambiar el rol de {{player}}. {{reason}}",
     "noBenchAvailable": "No hay jugadores en el banquillo",
@@ -2889,33 +2879,6 @@
     "roleFit": "Encaje del rol",
     "fitExact": "Exacto",
     "fitAdjusted": "Ajustado",
-    "subRecommendationReasons": {
-      "low-fitness": "Baja condición",
-      "yellow-risk": "Riesgo de tarjeta",
-      "fresh-legs": "Piernas frescas",
-      "upgrade": "Mejora de calidad",
-      "role-match": "Encaje del rol",
-      "attacking-boost": "Impulso ofensivo",
-      "defensive-cover": "Cobertura defensiva"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Gestión Serena",
-        "description": "Todavía no hace falta forzar el partido. Prioriza ganancias limpias de energía y cambios hombre por hombre."
-      },
-      "protect-lead": {
-        "title": "Proteger La Ventaja",
-        "description": "La prioridad es el control y la seguridad defensiva. Ahora importan más las piernas frescas y los perfiles más seguros."
-      },
-      "find-winner": {
-        "title": "Buscar El Gol Del Triunfo",
-        "description": "El partido todavía se puede ganar. Busca piernas más frescas y opciones más agresivas."
-      },
-      "chase-goal": {
-        "title": "Ir A Por El Gol",
-        "description": "Necesitas más amenaza. Prioriza energía ofensiva, riesgo y jugadores capaces de cambiar el ritmo."
-      }
-    },
     "matchReport": "Informe del partido",
     "playerRatings": "Valoraciones",
     "tacticsTab": "Táctica",
@@ -4855,5 +4818,37 @@
     "alreadyInstalled": "La otra versión ya está en la misma carpeta que esta. No se ha reemplazado nada.",
     "noNightlyYet": "Todavía no hay ninguna versión nightly para instalar. La página de descargas muestra las que hay.",
     "noNewerStableYet": "Todavía no hay una versión estable más reciente que esta versión nightly."
+  },
+  "substitutions": {
+    "pitchLabel": "Jugadores en el campo",
+    "knockAt": "Recibió un golpe, {{minute}}′",
+    "replacedBy": "Entra {{name}}",
+    "onThePitch": "En el campo",
+    "pressPlayerHint": "Seleccionar un jugador aquí o en el campo",
+    "chooseWhoComesOff": "Seleccionar primero quién sale",
+    "staged": "Pendiente",
+    "alreadyOff": "Ya sustituido",
+    "flagsColumn": "Marcas",
+    "changesTitle": "Cambios",
+    "stagedCount": "Pendientes: {{count}}",
+    "leftAfter": "Cambios que quedan después de estos: {{count}}",
+    "appliedOf": "Aplicados {{applied}} de {{total}}.",
+    "leaveTitle": "Cambios sin confirmar: {{count}}",
+    "confirmAndClose": "Confirmar y cerrar",
+    "discard": "Descartar",
+    "keepEditing": "Seguir editando",
+    "removeChange": "Quitar este cambio",
+    "discardAll": "Descartar todo",
+    "confirmCount": "Confirmar ({{count}})",
+    "nothingStaged": "Aún no hay nada pendiente",
+    "tabPlayers": "Jugadores",
+    "tabShape": "Forma",
+    "noSubsLeft": "No quedan cambios",
+    "appliesNow": "Se aplica al instante",
+    "lineStays": "El rol se mantiene",
+    "lineResets": "El rol vuelve a Estándar",
+    "lineLabel": "Línea",
+    "previewTitle": "Vista previa",
+    "roleComingOff": "Sale del campo, así que su rol no puede cambiar"
   }
 }

@@ -2275,9 +2275,7 @@
     "yellowCards": "Cartões Amarelos",
     "bench": "Banco",
     "substitutions": "Substituições",
-    "substitutionsTitle": "Substituições",
     "subsUsed": "{{used}}/{{max}} usadas",
-    "allSubsUsed": "Todas as substituições usadas",
     "selectPlayerOff": "Seleciona um jogador para substituir",
     "takingOff": "A sair: {{name}}",
     "selectReplacement": "Seleciona substituto do banco",
@@ -2289,15 +2287,7 @@
     "swapWithSelectedStarter": "Trocar com o titular selecionado",
     "benchPlayers": "Jogadores do banco",
     "selectBenchToCompare": "Seleciona um jogador do banco para comparar",
-    "confirmSubstitution": "Confirmar substituição",
-    "queueSubstitution": "Adicionar à fila",
-    "queuedSubstitutions": "Substituições em fila",
-    "confirmAllSubstitutions": "Confirmar todas ({{count}})",
-    "confirmSubstitutions": "Confirmar {{count}} substituições",
-    "removeQueuedSubstitution": "Remover {{off}} → {{on}} da fila",
     "alreadyQueued": "Já está na fila para uma substituição",
-    "substitutionsPartlyMade": "{{applied}} de {{total}} substituições feitas",
-    "substitutionRefused": "Substituição recusada: {{off}} por {{on}}. {{reason}}",
     "roleFor": "Função de {{player}}",
     "roleChangeRefused": "Não foi possível mudar a função de {{player}}. {{reason}}",
     "noBenchAvailable": "Sem jogadores no banco",
@@ -2889,33 +2879,6 @@
     "roleFit": "Encaixe da função",
     "fitExact": "Exato",
     "fitAdjusted": "Ajustado",
-    "subRecommendationReasons": {
-      "low-fitness": "Baixa condição",
-      "yellow-risk": "Risco de cartão",
-      "fresh-legs": "Pernas frescas",
-      "upgrade": "Ganho de qualidade",
-      "role-match": "Encaixe da função",
-      "attacking-boost": "Impulso ofensivo",
-      "defensive-cover": "Cobertura defensiva"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Gestão Estável",
-        "description": "Ainda não é preciso forçar o jogo. Prioriza ganhos limpos de energia e trocas posição por posição."
-      },
-      "protect-lead": {
-        "title": "Proteger A Vantagem",
-        "description": "A prioridade é o controlo e a segurança defensiva. Pernas frescas e perfis mais seguros contam mais nesta fase."
-      },
-      "find-winner": {
-        "title": "Procurar A Vitória",
-        "description": "O jogo ainda pode ser ganho. Procura pernas mais vivas e opções mais agressivas."
-      },
-      "chase-goal": {
-        "title": "Perseguir O Golo",
-        "description": "Precisas de mais ameaça. Prioriza energia ofensiva, risco e jogadores capazes de mudar o ritmo."
-      }
-    },
     "matchReport": "Relatório do jogo",
     "playerRatings": "Avaliações",
     "tacticsTab": "Tática",
@@ -4855,5 +4818,37 @@
     "alreadyInstalled": "A outra versão já está na mesma pasta que esta. Nada foi substituído.",
     "noNightlyYet": "Ainda não há nenhuma versão nightly para instalar. A página de downloads mostra as que existem.",
     "noNewerStableYet": "Ainda não há uma versão estável mais recente do que esta versão nightly."
+  },
+  "substitutions": {
+    "pitchLabel": "Jogadores em campo",
+    "knockAt": "Sofreu uma pancada, {{minute}}′",
+    "replacedBy": "Entra {{name}}",
+    "onThePitch": "Em campo",
+    "pressPlayerHint": "Selecionar um jogador aqui ou em campo",
+    "chooseWhoComesOff": "Selecionar primeiro quem sai",
+    "staged": "Pendente",
+    "alreadyOff": "Já substituído",
+    "flagsColumn": "Marcas",
+    "changesTitle": "Alterações",
+    "stagedCount": "Pendentes: {{count}}",
+    "leftAfter": "Substituições que restam depois destas: {{count}}",
+    "appliedOf": "Aplicadas {{applied}} de {{total}}.",
+    "leaveTitle": "Alterações por confirmar: {{count}}",
+    "confirmAndClose": "Confirmar e fechar",
+    "discard": "Descartar",
+    "keepEditing": "Continuar a editar",
+    "removeChange": "Remover esta alteração",
+    "discardAll": "Descartar tudo",
+    "confirmCount": "Confirmar ({{count}})",
+    "nothingStaged": "Ainda nada pendente",
+    "tabPlayers": "Jogadores",
+    "tabShape": "Estrutura",
+    "noSubsLeft": "Não restam substituições",
+    "appliesNow": "Aplica-se de imediato",
+    "lineStays": "O papel mantém-se",
+    "lineResets": "O papel volta a Padrão",
+    "lineLabel": "Linha",
+    "previewTitle": "Pré-visualização",
+    "roleComingOff": "Vai sair, por isso o papel não pode mudar"
   }
 }
