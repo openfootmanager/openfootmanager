@@ -3056,6 +3056,50 @@ mod live_session_tests {
         assert!(finished.is_ok(), "refused: {:?}", finished.err());
     }
 
+    /// Given a live match at minute 30
+    /// When the screen's own command asks to finish with no clubs named
+    /// Then whichever match is in progress is finished, and none is left: a caller that names
+    ///      no match gets the unchecked finish, as the MCP tool does.
+    #[test]
+    fn a_finish_that_names_no_clubs_finishes_the_match_in_progress() {
+        use crate::commands::wrapper_testkit::WrapperApp;
+        let app = WrapperApp::around(state_at_minute_thirty(), 0);
+
+        let finished = super::finish_live_match(app.state(), 0, None, None);
+
+        assert!(finished.is_ok(), "refused: {:?}", finished.err());
+        assert_eq!(
+            live_match::get_match_snapshot(&app.state()).err(),
+            Some("be.error.noActiveLiveMatch".to_string())
+        );
+    }
+
+    /// Given a live match at minute 30, twice over
+    /// When the screen's own command asks to finish naming only a home club, and then only an
+    ///      away club, neither of them a club of the match in progress
+    /// Then each finishes the match in progress: a finish is checked only when both clubs are
+    ///      named, and a half-named one is the unchecked finish, whatever the one name is.
+    #[test]
+    fn a_finish_that_names_only_one_club_is_not_checked() {
+        use crate::commands::wrapper_testkit::WrapperApp;
+        let home_only = WrapperApp::around(state_at_minute_thirty(), 0);
+        let away_only = WrapperApp::around(state_at_minute_thirty(), 0);
+
+        let named_home =
+            super::finish_live_match(home_only.state(), 0, Some("another-home".to_string()), None);
+        let named_away =
+            super::finish_live_match(away_only.state(), 0, None, Some("another-away".to_string()));
+
+        assert!(named_home.is_ok(), "refused: {:?}", named_home.err());
+        assert!(named_away.is_ok(), "refused: {:?}", named_away.err());
+        for app in [&home_only, &away_only] {
+            assert_eq!(
+                live_match::get_match_snapshot(&app.state()).err(),
+                Some("be.error.noActiveLiveMatch".to_string())
+            );
+        }
+    }
+
     /// Given a live match the user manages, and then one the user only watches
     /// When the screen's own command asks which side the user manages
     /// Then it answers what the shared service answers for each: a side, and none.
