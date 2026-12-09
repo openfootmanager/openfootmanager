@@ -22,6 +22,7 @@ pub struct TeamStats {
     pub fouls: u16,
     pub corners: u16,
     pub free_kicks: u16,
+    /// Penalty kicks taken during the match, excluding the shootout.
     pub penalties: u16,
     pub yellow_cards: u8,
     pub red_cards: u8,
@@ -346,9 +347,6 @@ impl MatchReport {
                 EventType::FreeKick => {
                     stats.free_kicks += 1;
                 }
-                EventType::PenaltyAwarded => {
-                    stats.penalties += 1;
-                }
                 // Shootout kicks are intentionally excluded from goals,
                 // GoalDetails, and player stats — the shootout is scored
                 // separately via home_penalties/away_penalties.
@@ -505,6 +503,27 @@ mod tests {
     #[test]
     fn starter_remaining_plays_the_whole_match() {
         assert_eq!(reported_minutes(vec![], "starter"), 90);
+    }
+
+    /// Given a scored and a missed penalty plus a shootout, when the report is built,
+    /// then it counts only the penalties actually taken during the match.
+    #[test]
+    fn penalties_count_match_kicks_only() {
+        let events = vec![
+            event(20, EventType::PenaltyAwarded, Side::Away, "a1"),
+            event(20, EventType::PenaltyGoal, Side::Away, "a1"),
+            event(50, EventType::PenaltyAwarded, Side::Home, "h1"),
+            event(50, EventType::PenaltyMiss, Side::Home, "h1"),
+            MatchEvent::new(120, EventType::PenaltyAwarded, Side::Home, Zone::Midfield),
+            event(121, EventType::ShootoutGoal, Side::Home, "h1"),
+            event(121, EventType::ShootoutMiss, Side::Away, "a1"),
+        ];
+        let report = MatchReport::from_events(events, 50, 50, 120);
+
+        assert_eq!(
+            (report.home_stats.penalties, report.away_stats.penalties),
+            (1, 1)
+        );
     }
 
     // Regression: shootout kicks used to be counted as match goals, inflating
