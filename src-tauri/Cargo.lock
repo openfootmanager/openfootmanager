@@ -3174,7 +3174,6 @@ dependencies = [
  "proc-macro2",
  "rand",
  "rmcp",
- "rusqlite",
  "semver",
  "serde",
  "serde_json",

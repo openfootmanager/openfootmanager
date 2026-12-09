@@ -130,9 +130,6 @@ syn = { version = "2", features = ["full", "visit"] }
 # `release_channel` reads the nightly workflow as YAML, so a commented-out `--config` is not
 # mistaken for one tauri-action receives. Already in the lock through ofm_core and ofm-cli.
 serde_yaml = "0.9"
-# The stable-save copy tests hold a real write lock on a stable save to stand in for another
-# build writing it. Already in the lock through `db`.
-rusqlite = { version = "0.32.1", features = ["bundled"] }
 
 # Dev builds (`tauri dev`) otherwise run the whole simulation unoptimized, which
 # is the dominant cause of the in-app sluggishness. Lightly optimizing our own

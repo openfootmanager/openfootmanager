@@ -13,14 +13,15 @@
 //! the copy is ever opened for this build's schema, once it sits in this build's folder, where it
 //! is validated and indexed exactly as an index rebuild would read it.
 //!
-//! A rollback journal beside a source save is read the way SQLite reads it. One whose first byte
-//! is zero, or that is empty, is what a finished write leaves in PERSIST or TRUNCATE mode: there
-//! is nothing to roll back, and the save is snapshotted. One with a header is hot: a write is
-//! under way or was cut short. The save and that journal are copied together, and SQLite rolls
-//! the write back on the copy, leaving the career as it was before it; the source keeps its
-//! journal for the stable build to recover from. A write-ahead log, whether the header says WAL
-//! or a `-wal` file sits beside a rollback-mode save, is refused: a read-only connection would
-//! create its `-shm`/`-wal` sidecars in the source folder.
+//! A rollback journal beside a source save is read the way SQLite reads it, but the route is
+//! chosen by lock state, not by journal bytes: a live writer's journal is hot once it spills, so
+//! bytes alone cannot tell a crash from a save under way. The snapshot is tried first; a live
+//! writer answers Busy and is waited out or refused as in use. Only a hot journal with no holder
+//! (`SQLITE_READONLY_ROLLBACK`, a genuine cut-short write) falls back to copying the save and its
+//! journal together and rolling the write back on the copy, leaving the career as it was before
+//! it; the source keeps its journal for the stable build to recover from. A write-ahead log,
+//! whether the header says WAL or a `-wal` file sits beside a rollback-mode save, is refused: a
+//! read-only connection would create its `-shm`/`-wal` sidecars in the source folder.
 
 use std::fs;
 use std::io::Read;
@@ -222,45 +223,55 @@ fn copy_one(
     let source = source_saves_dir.join(&save.db_filename);
     // A write-ahead log is refused whether its header says WAL or a `-wal` file is beside a
     // rollback-mode file: opening either read-only can create `-shm` in the source folder.
-    if sidecar(&source, "-wal").exists() || is_wal(&source) {
+    if uses_write_ahead_log(&source) {
         return Err(SOURCE_IN_USE_ERROR.to_string());
     }
     let journal = sidecar(&source, "-journal");
-    // A journal that cannot be read may hold what a cut-short write replaced: refused, and the
-    // next attempt may read it.
-    let Ok(cut_short) = is_hot_journal(&journal) else {
+    // A journal that cannot be read may hold what a cut-short write replaced: refused before
+    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route
+    // the copy; see below.)
+    if journal.exists() && is_hot_journal(&journal).is_err() {
         return Err(COPY_FAILED_ERROR.to_string());
-    };
+    }
 
-    let staging = if cut_short {
-        let before = fingerprint(&source);
-        let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
-            return Err(COPY_FAILED_ERROR.to_string());
-        };
-        // A write cut short (or under way) is in the file only in part; its journal holds what
-        // that part replaced. Both are copied, the save first: SQLite writes a page's original to
-        // the journal before it overwrites the page, so a journal copied after the save holds
-        // every page the copied save had overwritten.
-        if fs::copy(&journal, sidecar(&staging, "-journal")).is_err() {
-            discard_staging(&staging);
-            return Err(COPY_FAILED_ERROR.to_string());
+    // Route by lock state: try the snapshot first, so a live writer (whose spilled journal is
+    // hot) is waited out or refused as in use, never byte-copied mid-write (#1536). Only a hot
+    // journal no process holds — a write truly cut short — falls back to the staged copy below.
+    let staging = match snapshot_into_classified(&source, manager.saves_dir(), &save.db_filename) {
+        Ok(staging) => staging,
+        Err(SnapshotFailure::HotJournal) => {
+            // A journal that cannot be read, or that is not in fact hot, contradicts the
+            // rollback answer: the save cannot be trusted either way.
+            let Ok(true) = is_hot_journal(&journal) else {
+                return Err(COPY_FAILED_ERROR.to_string());
+            };
+            let before = fingerprint(&source);
+            let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
+                return Err(COPY_FAILED_ERROR.to_string());
+            };
+            // A write cut short is in the file only in part; its journal holds what that part
+            // replaced. Both are copied, the save first: SQLite writes a page's original to the
+            // journal before it overwrites the page, so a journal copied after the save holds
+            // every page the copied save had overwritten.
+            if fs::copy(&journal, sidecar(&staging, "-journal")).is_err() {
+                discard_staging(&staging);
+                return Err(COPY_FAILED_ERROR.to_string());
+            }
+            // The stable build may be running. A write that began, ended or went on during the
+            // copy leaves pages from before and after it in the copy, which can still read as a
+            // save and only fail on load. Checked once, after the copy, for the save and its
+            // journal alike.
+            if !copied_cleanly(before, &source) {
+                discard_staging(&staging);
+                return Err(SOURCE_IN_USE_ERROR.to_string());
+            }
+            if roll_back_cut_short_write(&staging).is_err() {
+                discard_staging(&staging);
+                return Err(COPY_FAILED_ERROR.to_string());
+            }
+            staging
         }
-        // The stable build may be running. A write that began, ended or went on during the copy
-        // leaves pages from before and after it in the copy, which can still read as a save and
-        // only fail on load. Checked once, after the copy, for the save and its journal alike.
-        if !copied_cleanly(before, &source) {
-            discard_staging(&staging);
-            return Err(SOURCE_IN_USE_ERROR.to_string());
-        }
-        if roll_back_cut_short_write(&staging).is_err() {
-            discard_staging(&staging);
-            return Err(COPY_FAILED_ERROR.to_string());
-        }
-        staging
-    } else {
-        // A quiet (or live) source is read through SQLite's snapshot machinery, so a writer that
-        // spills and rolls back during the copy cannot leave an uncommitted page in it (#1536).
-        snapshot_into(&source, manager.saves_dir(), &save.db_filename)?
+        Err(failure) => return Err(failure.error_key()),
     };
     match publish_without_replacing(&staging, &destination) {
         Ok(true) => {}
@@ -437,6 +448,12 @@ fn is_wal(path: &Path) -> bool {
     &header[..SQLITE_MAGIC.len()] == SQLITE_MAGIC && (header[18] == 2 || header[19] == 2)
 }
 
+/// Whether `source` uses a write-ahead log: its header says WAL, or a `-wal` file sits beside a
+/// rollback-mode save. Either is refused before the source is opened.
+fn uses_write_ahead_log(source: &Path) -> bool {
+    sidecar(source, "-wal").exists() || is_wal(source)
+}
+
 /// How long the source may stay locked before the copy gives up, in one continuous stretch.
 const LOCK_WAIT: Duration = Duration::from_millis(250);
 /// How much total work one snapshot may do. SQLite restarts a backup whenever the source changes,
@@ -490,18 +507,44 @@ impl BackupBudget {
 /// state through its own locks, so a writer that spills and rolls back during the snapshot cannot
 /// leave one of its uncommitted pages in the copy (#1536). A WAL-mode source is refused before it
 /// is opened, because a read-only connection would create its sidecars in the source folder.
-fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf, String> {
-    if is_wal(source) || sidecar(source, "-wal").exists() {
-        return Err(SOURCE_IN_USE_ERROR.to_string());
+/// Why a snapshot could not be taken, as the copy routes on it: a source another connection is
+/// writing (waited out, then refused), one no process holds but whose hot journal must be rolled
+/// back first (a genuine cut-short write, staged and rolled back on the copy instead), or a
+/// source that is no longer readable.
+#[derive(Debug, PartialEq, Eq)]
+enum SnapshotFailure {
+    InUse,
+    HotJournal,
+    CopyFailed,
+}
+
+impl SnapshotFailure {
+    fn error_key(&self) -> String {
+        match self {
+            SnapshotFailure::InUse => SOURCE_IN_USE_ERROR.to_string(),
+            SnapshotFailure::HotJournal | SnapshotFailure::CopyFailed => {
+                COPY_FAILED_ERROR.to_string()
+            }
+        }
     }
-    fs::create_dir_all(dir).map_err(|_| COPY_FAILED_ERROR.to_string())?;
+}
+
+fn snapshot_into_classified(
+    source: &Path,
+    dir: &Path,
+    db_filename: &str,
+) -> Result<PathBuf, SnapshotFailure> {
+    if uses_write_ahead_log(source) {
+        return Err(SnapshotFailure::InUse);
+    }
+    fs::create_dir_all(dir).map_err(|_| SnapshotFailure::CopyFailed)?;
     let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
     let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|error| snapshot_error(&error))?;
+        .map_err(|error| snapshot_failure(&error))?;
     // A copy runs at first launch: wait only long enough for a writer that is finishing a page,
     // not for a whole save. The loop below paces retries itself.
     from.busy_timeout(Duration::ZERO)
-        .map_err(|error| snapshot_error(&error))?;
+        .map_err(|error| snapshot_failure(&error))?;
 
     let result = (|| -> Result<bool, rusqlite::Error> {
         let mut copy = Connection::open(&staging)?;
@@ -526,11 +569,11 @@ fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf
         Ok(true) => {}
         Ok(false) => {
             remove_leftover(&staging);
-            return Err(SOURCE_IN_USE_ERROR.to_string());
+            return Err(SnapshotFailure::InUse);
         }
         Err(error) => {
             remove_leftover(&staging);
-            return Err(snapshot_error(&error));
+            return Err(snapshot_failure(&error));
         }
     }
     drop(from);
@@ -543,28 +586,31 @@ fn snapshot_into(source: &Path, dir: &Path, db_filename: &str) -> Result<PathBuf
         Ok(()) => Ok(staging),
         Err(_) => {
             remove_leftover(&staging);
-            Err(COPY_FAILED_ERROR.to_string())
+            Err(SnapshotFailure::CopyFailed)
         }
     }
 }
 
 /// Why a snapshot could not be taken: a source another connection is writing, or a source that is
 /// no longer readable as a database. A busy source is not a corrupt one, and the player is told the
-/// stable build is using it rather than that the save is broken.
-fn snapshot_error(error: &rusqlite::Error) -> String {
+/// stable build is using it rather than that the save is broken. A hot journal no process holds
+/// answers `SQLITE_READONLY_ROLLBACK` on a read-only connection: that is the crash case the
+/// staged copy exists for, told apart from a live writer's Busy by its extended code.
+fn snapshot_failure(error: &rusqlite::Error) -> SnapshotFailure {
     use rusqlite::ErrorCode;
-    let in_use = matches!(
-        error,
-        rusqlite::Error::SqliteFailure(failure, _)
-            if matches!(
-                failure.code,
-                ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::ReadOnly
-            )
-    );
-    if in_use {
-        SOURCE_IN_USE_ERROR.to_string()
+    let rusqlite::Error::SqliteFailure(failure, _) = error else {
+        return SnapshotFailure::CopyFailed;
+    };
+    if failure.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK {
+        return SnapshotFailure::HotJournal;
+    }
+    if matches!(
+        failure.code,
+        ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::ReadOnly
+    ) {
+        SnapshotFailure::InUse
     } else {
-        COPY_FAILED_ERROR.to_string()
+        SnapshotFailure::CopyFailed
     }
 }
 
@@ -2117,8 +2163,8 @@ mod tests {
         let files = stable_saves(stable.path(), &["Twice"]);
         let source = stable.path().join(&files[0]);
 
-        let first = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
-        let second = snapshot_into(&source, nightly.path(), &files[0]).unwrap();
+        let first = snapshot_into_classified(&source, nightly.path(), &files[0]).unwrap();
+        let second = snapshot_into_classified(&source, nightly.path(), &files[0]).unwrap();
 
         assert_ne!(first, second);
         assert_eq!(schema_version_of(&first), schema_version_of(&source));
@@ -2140,7 +2186,7 @@ mod tests {
         let path = source.path().join("career.db");
         database_at_version(&path, MIGRATION_COUNT);
 
-        let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
+        let staged = snapshot_into_classified(&path, destination.path(), "career.db").unwrap();
 
         assert_eq!(schema_version_of(&staged), schema_version_of(&path));
         let copy = Connection::open(&staged).unwrap();
@@ -2181,7 +2227,7 @@ mod tests {
                 .expect("the snapshot must meet the writer's lock");
             writer.execute_batch("ROLLBACK").unwrap();
         });
-        let staged = snapshot_into(&path, destination.path(), "career.db").unwrap();
+        let staged = snapshot_into_classified(&path, destination.path(), "career.db").unwrap();
         rollback.join().unwrap();
         test_busy_hook::clear();
 
@@ -2190,6 +2236,65 @@ mod tests {
             .query_row("PRAGMA integrity_check", [], |row| row.get(0))
             .unwrap();
         assert_eq!(check, "ok");
+        let uncommitted: i64 = copy
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'uncommitted_rows'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            uncommitted, 0,
+            "the rolled-back table must not be in the copy"
+        );
+    }
+
+    /// Given a stable save whose writer has spilled uncommitted pages (so its journal is hot)
+    /// When the saves are copied into this build's folder
+    /// Then the copy is taken through the snapshot, not the file copy the hot journal used to
+    ///      route to: it holds no uncommitted rows, and the writer's rollback is waited out
+    ///      rather than raced (#1536)
+    #[test]
+    fn a_live_spilled_writer_rolls_back_without_leaving_rows_in_the_copy() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Live Writer"]);
+        let path = stable.path().join(&files[0]);
+
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch("PRAGMA cache_size = 1; BEGIN IMMEDIATE;")
+            .unwrap();
+        writer
+            .execute_batch("CREATE TABLE uncommitted_rows (x);")
+            .unwrap();
+        {
+            let mut insert = writer
+                .prepare("INSERT INTO uncommitted_rows VALUES (?1)")
+                .unwrap();
+            for value in 0..500 {
+                insert.execute([value]).unwrap();
+            }
+        }
+        // The spill is what makes the journal hot; routing by its bytes would byte-copy this
+        // save mid-write, the mechanism #1536 was opened against.
+        assert!(is_hot_journal(&sidecar(&path, "-journal")).unwrap());
+
+        // The writer rolls back only once the copy has met its lock, so the two certainly overlap.
+        let busy = test_busy_hook::install(&path);
+        let rollback = std::thread::spawn(move || {
+            busy.recv_timeout(Duration::from_secs(10))
+                .expect("the copy must meet the writer's lock");
+            writer.execute_batch("ROLLBACK").unwrap();
+        });
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+        let report = copy_saves_into(&mut manager, stable.path());
+        rollback.join().unwrap();
+        test_busy_hook::clear();
+
+        assert_eq!(names(&report.copied), vec!["Live Writer"]);
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        let copy = Connection::open(nightly.path().join(&files[0])).unwrap();
         let uncommitted: i64 = copy
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'uncommitted_rows'",
@@ -2212,9 +2317,10 @@ mod tests {
         let writer = Connection::open(&path).unwrap();
         writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
 
-        let error = snapshot_into(&path, destination.path(), "career.db").unwrap_err();
+        let error = snapshot_into_classified(&path, destination.path(), "career.db").unwrap_err();
 
-        assert_eq!(error, SOURCE_IN_USE_ERROR);
+        assert_eq!(error, SnapshotFailure::InUse);
+        assert_eq!(error.error_key(), SOURCE_IN_USE_ERROR);
         assert!(
             fs::read_dir(destination.path()).unwrap().next().is_none(),
             "a refused snapshot leaves no staging file behind"

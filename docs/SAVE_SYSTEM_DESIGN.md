@@ -62,13 +62,14 @@ open them:
 - A save with a `-wal` file beside it, or a header that says WAL, is reported as not copied: a
   read-only connection would create its `-shm`/`-wal` sidecars in the stable folder.
 - A save is copied through a read-only SQLite snapshot (the online backup API), so a write that
-  begins and rolls back during the copy is not included. Only continuous contention beyond 250 ms
-  refuses it.
-- A `-journal` file beside a save is read the way SQLite reads it. One that is empty or has a
-  zeroed first byte is what a finished write leaves (TRUNCATE or PERSIST mode), so the save is
-  snapshotted. One with a header is hot: a write is under way or was cut short. The save and the
-  journal are copied together, and SQLite rolls the write back on the copy, so the copy holds the
-  career as it was before that write. The stable folder keeps its journal.
+  begins, spills and rolls back during the copy is not included: the snapshot is tried first and
+  the writer's lock is what it waits on. Only continuous contention beyond 250 ms refuses it as
+  in use; repeated backup restarts under a source that keeps committing have their own 30-second
+  bound.
+- A hot `-journal` left by a write no process holds (a cut-short write) cannot be snapshotted
+  read-only, so the save and its journal are copied together and SQLite rolls the write back on
+  the copy, leaving the career as it was before it. The stable folder keeps its journal. A journal
+  that cannot be read at all refuses the copy.
 - Only regular files with text names are considered: no symlinks, no non-UTF-8 names.
 - Before anything migrates a copy, its tables must match the version it claims (the check
   `load_game` makes). A copy whose tables do not match came from a development build that numbered
