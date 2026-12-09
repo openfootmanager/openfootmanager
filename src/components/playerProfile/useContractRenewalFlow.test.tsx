@@ -1,9 +1,10 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { invokeForCareer } from "../../services/careerInvoke";
 import { previewRenewalProjection } from "../../services/contractService";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import type { DelegatedRenewalCaseData, RenewalResponseData } from "./PlayerProfile.renewal";
 import { useContractRenewalFlow } from "./useContractRenewalFlow";
 
@@ -27,6 +28,21 @@ vi.mock("../../utils/errorMessage", () => ({
 
 const invoke = vi.mocked(invokeForCareer);
 const projectionFor = vi.mocked(previewRenewalProjection);
+
+const CURRENCIES = {
+  EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+  GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+} as const;
+
+function speak(currency: "EUR" | "GBP"): void {
+  useSettingsStore.setState((state) => ({
+    settings: { ...state.settings, currency },
+    currency: CURRENCIES[currency],
+    supportedCurrencies: CURRENCIES,
+  }));
+}
+
+afterEach(() => speak("EUR"));
 
 const TODAY = "2026-08-01T00:00:00Z";
 
@@ -103,6 +119,90 @@ function open(result: { current: ReturnType<typeof useContractRenewalFlow> }) {
 beforeEach(() => {
   vi.clearAllMocks();
   projectionFor.mockResolvedValue(projection());
+});
+
+describe("useContractRenewalFlow: the wage in the chosen currency", () => {
+  /**
+   * Given a manager who chose pounds and a player on €12,004 a week (a figure £10,323 does not
+   *       convert back to: that round trip loses a euro)
+   * When the modal opens and the offer is submitted untouched
+   * Then it reads £10,323, and the offer sent is his stored €12,004 rather than the €12,003 a
+   *      round trip would send.
+   */
+  it("opens at the wage in pounds and sends the stored euros", async () => {
+    speak("GBP");
+    invoke.mockResolvedValue(response());
+    const { result } = setup({ player: aPlayer({ wage: 12_004 }) });
+    open(result);
+
+    expect(result.current.renewalWage).toBe("10323");
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 12_004 }),
+    );
+  });
+
+  /**
+   * Given a manager who chose pounds and a club that counters at €12,004 a week
+   * When the counter fills the field and it is submitted untouched
+   * Then the field reads £10,323 and the offer sent back is the club's own €12,004, not the
+   *      €12,003 a round trip of the display figure would send.
+   */
+  it("keeps a counter-offer suggestion in pounds and sends it back exactly", async () => {
+    speak("GBP");
+    invoke.mockResolvedValueOnce(
+      response({
+        outcome: "counter_offer",
+        suggested_wage: 12_004,
+        session_status: "open",
+        is_terminal: false,
+      }),
+    );
+    const { result } = setup({ player: aPlayer({ wage: 12_000 }) });
+    open(result);
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+    expect(result.current.renewalWage).toBe("10323");
+
+    invoke.mockResolvedValue(response());
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenLastCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 12_004 }),
+    );
+  });
+
+  /**
+   * Given a manager who chose pounds and types £15,000 a week
+   * When the offer is submitted
+   * Then the backend is asked for the euros that buys (€17,442), not fifteen thousand euros.
+   */
+  it("sends the euros a typed pound figure buys", async () => {
+    speak("GBP");
+    invoke.mockResolvedValue(response());
+    const { result } = setup();
+    open(result);
+    act(() => result.current.setRenewalWage("15000"));
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 17_442 }),
+    );
+  });
 });
 
 describe("useContractRenewalFlow: opening", () => {

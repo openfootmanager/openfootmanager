@@ -10,6 +10,7 @@ import {
   type LoanPeriodOptionId,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
+import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 import type { LoanCounterTarget } from "./TransfersTab.types";
 interface Input {
   loanRegistrationDate: string;
@@ -28,6 +29,8 @@ export function useLoanCounterFlow({
   const [loanCounterWageContributionPct, setLoanCounterWageContributionPct] = useState(100);
   const [loanCounterBuyOptionEnabled, setLoanCounterBuyOptionEnabled] = useState(false);
   const [loanCounterBuyOptionFee, setLoanCounterBuyOptionFee] = useState("");
+  const [loanCounterBuyOptionPrefill, setLoanCounterBuyOptionPrefill] =
+    useState<PrefilledMoney | null>(null);
   const [loanCounterLoading, setLoanCounterLoading] = useState(false);
   const [loanCounterError, setLoanCounterError] = useState<string | null>(null);
   const [loanCounterResult, setLoanCounterResult] = useState<
@@ -58,7 +61,14 @@ export function useLoanCounterFlow({
     );
     const buyOptionFee = offer.suggested_buy_option_fee ?? offer.buy_option_fee ?? null;
     setLoanCounterBuyOptionEnabled(Boolean(buyOptionFee));
-    setLoanCounterBuyOptionFee(buyOptionFee ? formatTransferFeeInput(buyOptionFee) : "");
+    if (buyOptionFee) {
+      const prefill = prefillMoney(buyOptionFee, formatTransferFeeInput);
+      setLoanCounterBuyOptionFee(prefill.text);
+      setLoanCounterBuyOptionPrefill(prefill);
+    } else {
+      setLoanCounterBuyOptionFee("");
+      setLoanCounterBuyOptionPrefill(null);
+    }
     setLoanCounterError(null);
     setLoanCounterResult(null);
     setLoanCounterSuggestedTerms(null);
@@ -69,6 +79,7 @@ export function useLoanCounterFlow({
     setLoanCounterWageContributionPct(100);
     setLoanCounterBuyOptionEnabled(false);
     setLoanCounterBuyOptionFee("");
+    setLoanCounterBuyOptionPrefill(null);
     setLoanCounterError(null);
     setLoanCounterResult(null);
     setLoanCounterSuggestedTerms(null);
@@ -82,12 +93,20 @@ export function useLoanCounterFlow({
     setLoanCounterSuggestedTerms(null);
 
     try {
+      // The dialog shows the chosen currency; the backend stores euros.
+      const requestedBuyOptionFee = loanCounterBuyOptionEnabled
+        ? baseAmountForInput(
+            loanCounterBuyOptionFee,
+            loanCounterBuyOptionPrefill,
+            parseTransferFeeInput,
+          )
+        : null;
       const response = await counterLoanOffer(
         loanCounterTarget.player.id,
         loanCounterTarget.offer.id,
         selectedLoanCounterPeriodOption.endDate,
         Math.max(0, Math.min(100, Math.round(loanCounterWageContributionPct))),
-        loanCounterBuyOptionEnabled ? parseTransferFeeInput(loanCounterBuyOptionFee) : null,
+        requestedBuyOptionFee,
       );
       setLoanCounterResult(response.decision);
       if (response.decision === "counter_offer") {
@@ -111,7 +130,9 @@ export function useLoanCounterFlow({
         }
         if (response.suggested_buy_option_fee) {
           setLoanCounterBuyOptionEnabled(true);
-          setLoanCounterBuyOptionFee(formatTransferFeeInput(response.suggested_buy_option_fee));
+          const prefill = prefillMoney(response.suggested_buy_option_fee, formatTransferFeeInput);
+          setLoanCounterBuyOptionFee(prefill.text);
+          setLoanCounterBuyOptionPrefill(prefill);
         }
       }
       if (onGameUpdate) onGameUpdate(response.game);

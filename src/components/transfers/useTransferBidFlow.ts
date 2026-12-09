@@ -16,6 +16,7 @@ import {
   type TransferNegotiationResponseData,
 } from "../../services/transfersService";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
+import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 import {
   buildResumedBidFeedback,
   formatMillionsInput,
@@ -63,6 +64,9 @@ export function useTransferBidFlow({
       ? null
       : (gameState.players.find((player) => player.id === bidTargetId) ?? null);
   const [bidAmount, setBidAmount] = useState("");
+  // What the field was prefilled with, so an untouched amount sends the stored fee exactly rather
+  // than a display round trip that can land a unit away.
+  const [bidPrefill, setBidPrefill] = useState<PrefilledMoney | null>(null);
   const [bidResult, setBidResult] = useState<
     TransferNegotiationResponseData["decision"] | "error" | null
   >(null);
@@ -114,10 +118,16 @@ export function useTransferBidFlow({
     if (!bidTarget || !activeBidOffer || talksResumeOn !== null) return;
     if (resumedFor.current === bidTarget.id) return;
     resumedFor.current = bidTarget.id;
-    setBidAmount(formatMillionsInput(activeBidOffer.suggested_counter_fee ?? activeBidOffer.fee));
+    const prefill = prefillMoney(
+      activeBidOffer.suggested_counter_fee ?? activeBidOffer.fee,
+      formatMillionsInput,
+    );
+    setBidAmount(prefill.text);
+    setBidPrefill(prefill);
     setBidFeedback(buildResumedBidFeedback(activeBidOffer));
   }, [bidTarget, activeBidOffer, talksResumeOn]);
-  const bidFee = parseMillionsInput(bidAmount);
+  // The input holds the chosen currency; the backend stores euros.
+  const bidFee = baseAmountForInput(bidAmount, bidPrefill, parseMillionsInput);
 
   useEffect(() => {
     if (!bidTarget || bidFee === null || bidFee <= 0) {
@@ -152,7 +162,9 @@ export function useTransferBidFlow({
     resumedFor.current = null;
     setOpenings((count) => count + 1);
     setBidTargetId(player.id);
-    setBidAmount(formatMillionsInput(player.market_value));
+    const prefill = prefillMoney(player.market_value, formatMillionsInput);
+    setBidAmount(prefill.text);
+    setBidPrefill(prefill);
     setBidResult(null);
     setBidError(null);
     setBidFeedback(null);
@@ -164,6 +176,7 @@ export function useTransferBidFlow({
     resumedFor.current = null;
     setBidTargetId(null);
     setBidAmount("");
+    setBidPrefill(null);
     setBidResult(null);
     setBidError(null);
     setBidFeedback(null);
@@ -191,10 +204,13 @@ export function useTransferBidFlow({
       onGameUpdate?.(response.game);
 
       // `suggested_fee` is in raw euros, but this input is denominated in
-      // millions (see `bidFee` above and `openBidNegotiation`). Convert
-      // before pre-filling, or the next submit sends 1,000,000× the value.
+      // millions of the chosen currency (see `bidFee` above and
+      // `openBidNegotiation`). Convert before pre-filling, or the next submit
+      // sends 1,000,000× the value.
       if (response.suggested_fee !== null) {
-        setBidAmount(formatMillionsInput(response.suggested_fee));
+        const prefill = prefillMoney(response.suggested_fee, formatMillionsInput);
+        setBidAmount(prefill.text);
+        setBidPrefill(prefill);
       }
     } catch (error: unknown) {
       setBidResult("error");

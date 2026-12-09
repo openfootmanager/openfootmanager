@@ -1,9 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
 import { counterOffer } from "../../services/transfersService";
 import type { TransferOfferData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import { createGameState, createPlayer } from "./TransfersTab.testFixtures";
 import { useTransferCounterFlow } from "./useTransferCounterFlow";
 
@@ -59,6 +60,96 @@ async function submitRefusedWith(refusal: string | Error) {
   });
   return hook.result.current.counterError;
 }
+
+describe("useTransferCounterFlow in the chosen currency", () => {
+  const currencies = {
+    EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+    GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+  } as const;
+
+  const speak = (currency: "EUR" | "GBP") =>
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency },
+      currency: currencies[currency],
+      supportedCurrencies: currencies,
+    }));
+
+  afterEach(() => speak("EUR"));
+
+  const accepted = (game: ReturnType<typeof createGameState>) => ({
+    decision: "accepted" as const,
+    suggested_fee: null,
+    is_terminal: true,
+    feedback: {
+      mood: "positive" as const,
+      headline_key: "transfers.transferFeedbackAcceptedHeadline",
+      tension: 20,
+      patience: 80,
+      round: 1,
+    },
+    game,
+  });
+
+  /**
+   * Given a manager who chose pounds and an offer of €1,004 with no suggested counter
+   * When the dialog opens and the amount is submitted untouched
+   * Then it pre-fills £863, resolves the stored €1,004 (£863 does not convert back to it: that
+   *      round trip loses a euro), and sends that €1,004 rather than €1,003.
+   */
+  it("opens at the offer in pounds and sends the stored euros", async () => {
+    speak("GBP");
+    const offer = { ...OFFER, fee: 1_004 };
+    const player = createPlayer({ id: "player-1", transfer_offers: [offer] });
+    const gameState = createGameState([player]);
+    mockedCounterOffer.mockResolvedValue(accepted(gameState));
+
+    const hook = renderHook(() =>
+      useTransferCounterFlow({ gameState, onGameUpdate: undefined, t: i18n.t }),
+    );
+    act(() => {
+      hook.result.current.openCounterNegotiation(player, offer);
+    });
+
+    expect(hook.result.current.counterAmount).toBe("863");
+    expect(hook.result.current.counterFee).toBe(1_004);
+
+    await act(async () => {
+      await hook.result.current.handleCounterOffer();
+    });
+
+    expect(mockedCounterOffer).toHaveBeenCalledWith(player.id, offer.id, 1_004);
+  });
+
+  /**
+   * Given a manager who chose pounds and types £6,000,000
+   * When the counter is submitted
+   * Then it sends the euros that buys (€6,976,744), not six million euros.
+   */
+  it("sends the euros a typed pound figure buys", async () => {
+    speak("GBP");
+    const player = createPlayer({ id: "player-1", transfer_offers: [OFFER] });
+    const gameState = createGameState([player]);
+    mockedCounterOffer.mockResolvedValue(accepted(gameState));
+
+    const hook = renderHook(() =>
+      useTransferCounterFlow({ gameState, onGameUpdate: undefined, t: i18n.t }),
+    );
+    act(() => {
+      hook.result.current.openCounterNegotiation(player, OFFER);
+    });
+    act(() => {
+      hook.result.current.setCounterAmount("6000000");
+    });
+
+    expect(hook.result.current.counterFee).toBe(6_976_744);
+
+    await act(async () => {
+      await hook.result.current.handleCounterOffer();
+    });
+
+    expect(mockedCounterOffer).toHaveBeenCalledWith(player.id, OFFER.id, 6_976_744);
+  });
+});
 
 describe("useTransferCounterFlow errors", () => {
   /**

@@ -1,6 +1,7 @@
 import type { LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import type { TransferNegotiationFeedbackData } from "../../services/transfersService";
 import { formatExactMoney } from "../../lib/helpers";
+import { formatWholeMoneyInput } from "../../lib/valueFormatting";
 import { resolveBackendError } from "../../utils/backendI18n";
 
 type Translate = (key: string, options?: Record<string, string | number>) => string;
@@ -25,42 +26,44 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MIN_LOAN_DAYS = 30;
 const MAX_LOAN_DAYS = 370;
 
+/** A fee in the player's chosen currency, as a whole number for the input: the caller converts. */
 export function formatTransferFeeInput(fee: number | null | undefined): string {
   if (fee === null || fee === undefined || !Number.isFinite(fee)) {
     return "";
   }
 
-  return String(Math.round(fee));
+  return formatWholeMoneyInput(fee);
 }
-
 /**
- * Euros as the bid input shows them: it counts in millions, and every euro is in the text (794,000
- * is "0.794", 30,000 is "0.03"). Rounding to a tenth of a million opened a 794,000 player's bid at
- * 800,000 and a 30,000 one at "0.0", which no bid can be made from.
+ * The bid input's text for an amount already in the player's chosen currency: it counts in
+ * millions, and every unit is in the text (794,000 is "0.794", 30,000 is "0.03"). Rounding to a
+ * tenth of a million opened a 794,000 player's bid at 800,000 and a 30,000 one at "0.0", which no
+ * bid can be made from. The caller converts the stored euros first (`baseMoneyToDisplay`).
  */
-export function formatMillionsInput(euros: number | null | undefined): string {
-  if (euros === null || euros === undefined || !Number.isFinite(euros)) {
+export function formatMillionsInput(displayAmount: number | null | undefined): string {
+  if (displayAmount === null || displayAmount === undefined || !Number.isFinite(displayAmount)) {
     return "";
   }
 
-  // Six places are the euro; `Number` drops the zeros after them and the float noise.
-  return String(Number((euros / 1_000_000).toFixed(6)));
+  // Six places are the unit; `Number` drops the zeros after them and the float noise.
+  return String(Number((displayAmount / 1_000_000).toFixed(6)));
 }
 
-/** No bid is anywhere near this: a million million euros. Past it a typed amount is no amount. */
-const MOST_EUROS_A_BID_CAN_BE = 1_000_000_000_000;
+/** No bid is anywhere near this: a million million. Past it a typed amount is no amount. */
+const MOST_A_BID_CAN_BE = 1_000_000_000_000;
 
 /**
- * The euros the bid input's text stands for, or null when it is no amount. The euros are checked,
- * not the millions: "1e303" is a finite number of millions and Infinity euros.
+ * The amount in the player's chosen currency that the bid input's text stands for, or null when it
+ * is no amount. The amount is checked, not the millions: "1e303" is a finite number of millions
+ * and Infinity units. The caller converts it to stored euros (`displayMoneyToBase`).
  */
 export function parseMillionsInput(text: string): number | null {
-  const euros = Math.round(Number.parseFloat(text) * 1_000_000);
-  return Number.isFinite(euros) && Math.abs(euros) <= MOST_EUROS_A_BID_CAN_BE ? euros : null;
+  const amount = Math.round(Number.parseFloat(text) * 1_000_000);
+  return Number.isFinite(amount) && Math.abs(amount) <= MOST_A_BID_CAN_BE ? amount : null;
 }
 
-/** What one arrow-key press moves the bid by: a tenth of a million. */
-const BID_ARROW_STEP_EUROS = 100_000;
+/** What one arrow-key press moves the bid by, in the currency the player types: a tenth of a million. */
+const BID_ARROW_STEP = 100_000;
 
 /**
  * One arrow-key press on the bid input: the exact amount typed moves by a tenth of a million, never
@@ -68,8 +71,8 @@ const BID_ARROW_STEP_EUROS = 100_000;
  * 0.03 and 0.794), and a browser then steps by 1 (2 becomes 3, 0.03 becomes 1.03).
  */
 export function stepMillionsInput(text: string, direction: 1 | -1): string {
-  const euros = parseMillionsInput(text) ?? 0;
-  return formatMillionsInput(Math.max(0, euros + direction * BID_ARROW_STEP_EUROS));
+  const amount = parseMillionsInput(text) ?? 0;
+  return formatMillionsInput(Math.max(0, amount + direction * BID_ARROW_STEP));
 }
 
 function parseUtcDate(value: string | null | undefined): Date | null {

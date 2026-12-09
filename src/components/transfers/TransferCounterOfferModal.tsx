@@ -11,6 +11,7 @@ import { naturalPositionOf } from "../../lib/positions";
 import TransferNegotiationHistory from "./TransferNegotiationHistory";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { parseTransferFeeInput } from "./TransfersTab.helpers";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { Dialog } from "../ui";
 
@@ -25,6 +26,8 @@ interface TransferCounterOfferModalProps {
   counterTarget: TransferCounterTarget;
   teams: TeamData[];
   counterAmount: string;
+  /** The stored fee the amount stands for, from the flow that owns the prefill. */
+  counterFee: number | null;
   onCounterAmountChange: (value: string) => void;
   counterFeedback: NegotiationFeedbackPanelData | null;
   activeCounterOffer: TransferOfferData | null;
@@ -42,6 +45,7 @@ export default function TransferCounterOfferModal({
   counterTarget,
   teams,
   counterAmount,
+  counterFee,
   onCounterAmountChange,
   counterFeedback,
   activeCounterOffer,
@@ -55,16 +59,18 @@ export default function TransferCounterOfferModal({
   onClose,
 }: TransferCounterOfferModalProps) {
   const { t } = useTranslation();
+  // The typed figure in the chosen currency, echoed exactly as typed.
   const parsedCounterAmount = parseTransferFeeInput(counterAmount);
   // The backend refuses a counter that is not above the club's current offer, and it stays the
   // authority; the dialog says so before the manager presses Submit (the default amount, with no
   // suggested counter, is the offer). Only for talks that are still going: an accepted counter
-  // leaves the offer at the fee the manager asked for, which is not a mistake.
+  // leaves the offer at the fee the manager asked for, which is not a mistake. `counterFee` is the
+  // stored euros the flow resolved from the field (an untouched prefill keeps its own amount).
   const currentOfferFee = activeCounterOffer?.fee ?? counterTarget.fee;
   const feeNotAboveOffer =
     activeCounterOffer?.status === "Pending" &&
-    parsedCounterAmount !== null &&
-    parsedCounterAmount <= currentOfferFee;
+    counterFee !== null &&
+    counterFee <= currentOfferFee;
 
   return (
     <Dialog
@@ -115,7 +121,7 @@ export default function TransferCounterOfferModal({
           htmlFor="counter-offer-amount"
           className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 block"
         >
-          {t("transfers.counterAmount")}
+          {t("transfers.counterAmount", { symbol: displayCurrencySymbol() })}
         </label>
         <input
           id="counter-offer-amount"
@@ -130,7 +136,7 @@ export default function TransferCounterOfferModal({
         />
         {parsedCounterAmount !== null ? (
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-            {formatExactMoney(parsedCounterAmount)}
+            {formatDisplayMoney(parsedCounterAmount)}
           </p>
         ) : null}
         {feeNotAboveOffer ? (
