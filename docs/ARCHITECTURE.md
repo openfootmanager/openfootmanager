@@ -228,7 +228,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
-| `finish_live_match` | — | `Game` | Apply results and clean up |
+| `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
+| `finish_live_match` | home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 
