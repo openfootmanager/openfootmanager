@@ -121,7 +121,7 @@ fn print_world(season: usize, rows: &[ClubSeason]) {
         .iter()
         .filter(|row| row.group != ClubGroup::User)
         .collect();
-    let mut ratios: Vec<f64> = ai.iter().filter_map(|c| c.wage_to_revenue()).collect();
+    let ratios: Vec<f64> = ai.iter().filter_map(|c| c.wage_to_revenue()).collect();
     let over = |limit: f64| {
         ratios.iter().filter(|ratio| **ratio > limit).count() as f64 * 100.0
             / ratios.len().max(1) as f64
@@ -139,7 +139,7 @@ fn print_world(season: usize, rows: &[ClubSeason]) {
 
 fn print_season(season: usize, rows: &[ClubSeason]) {
     print_world(season, rows);
-    if season <= 2 || season % 4 == 0 {
+    if season <= 2 || season.is_multiple_of(4) {
         print_reputation_deciles(season, rows);
     }
     let label = format!("S{season}");

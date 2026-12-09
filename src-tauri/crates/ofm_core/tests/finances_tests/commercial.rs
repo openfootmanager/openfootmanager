@@ -104,6 +104,23 @@ fn a_club_outside_the_legacy_league_table_does_not_take_its_tier() {
     );
 }
 
+/// Given a club that spends its whole standing income on one wage, with ten weeks of cash left
+///       after the week (17,000 at a net of 1,700 a week)
+/// When the board's weekly charge is worked out
+/// Then it charges nothing: the board reads the club's weekly net with its standing income in it
+#[test]
+fn the_board_reads_the_clubs_net_with_its_standing_income_in_it() {
+    let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
+    game.teams[0].finance = 18_700;
+    game.manager.satisfaction = 60;
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(game.manager.satisfaction, 60);
+    assert_eq!(finance_pressure_messages(&game), 0);
+}
+
 /// Given a club with no reputation at all
 /// When a Monday's finances are processed
 /// Then it is still paid the floor of the rule, not nothing
