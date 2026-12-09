@@ -13,8 +13,7 @@ use domain::manager::Manager;
 use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
-use season_preview::division_phase;
-pub(crate) use season_preview::division_tier;
+use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;

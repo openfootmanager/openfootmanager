@@ -415,9 +415,9 @@ impl FinanceHealth {
     }
 }
 
-/// `team`'s finance health, from its weekly wage bill, the gates it is due next week and its place
-/// in its league table: the snapshot reads them for one club, the weekly charge reads them batched
-/// for every club.
+/// `team`'s finance health, from its weekly wage bill, the gates it is due next week, its standing
+/// commercial income and its place in its league table: the snapshot reads them for one club, the
+/// weekly charge reads them batched for every club.
 fn finance_health(
     team: &Team,
     weekly_wage_spend: i64,
@@ -1199,7 +1199,8 @@ pub fn process_weekly_finances(game: &mut Game) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
 
     let post_date = game.clock.current_date.date_naive();
-    let weekly_by_club = weekly::weekly_posts_by_club(game, post_date);
+    let commercial_by_club = commercial::weekly_commercial_by_club(game);
+    let weekly_by_club = weekly::weekly_posts_by_club(game, post_date, &commercial_by_club);
 
     // One `post_all` per club on purpose: a single overflow must not skip the
     // rest of the league (`post_all` is all-or-nothing). `posted_clubs` below
@@ -1227,7 +1228,7 @@ pub fn process_weekly_finances(game: &mut Game) {
     gate::settle_gate_income(game, post_date);
 
     // The board's charge first, so the user's message reports the charge actually made. Every
-    // club's health reads the same three inputs, so they are worked out once for all of them.
+    // club's health reads the same four inputs (wages, gates, standing income and place in the table), so they are worked out once for all of them.
     let wage_bills = wage_bills_by_club(game);
     let gates = gate::expected_gates_next_week_by_club(game);
     let positions = league_positions(game);
@@ -1236,7 +1237,7 @@ pub fn process_weekly_finances(game: &mut Game) {
         let wages = wage_bills.get(club_id).copied().unwrap_or(0);
         let gate = gates.get(club_id).copied().unwrap_or(0);
         let position = positions.get(club_id).copied();
-        let commercial = commercial::weekly_commercial_income(game, club_id);
+        let commercial = commercial_by_club.get(club_id).copied().unwrap_or(0);
         Some(finance_health(team, wages, gate, commercial, position).overall())
     };
     let users_charge =

@@ -26,9 +26,13 @@ const MERCHANDISE_FLOOR_PER_WEEK: i64 = 8_500;
 const MERCHANDISE_PER_REPUTATION_POINT: i64 = 30;
 
 /// Broadcast money is shared by division, not by how famous a club is: what a division's clubs
-/// are paid each week, from the top flight down. A division with no tier (a hand-made one) and
-/// any tier below the table take the last value.
+/// are paid each week, from the top flight down. A club in no listed division and any tier below
+/// the table take the last value.
 const BROADCAST_PER_WEEK_BY_TIER: [i64; 4] = [21_000, 14_000, 9_500, 5_700];
+
+use std::collections::HashMap;
+
+use crate::game::Game;
 
 /// A club's standing commercial income for one week, in whole euros, by source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,18 +48,32 @@ impl WeeklyCommercial {
     }
 }
 
-/// What `club_id` earns in a week: its reputation and the tier of the division it plays in.
-/// Zero for a club that is not in the game.
-pub(super) fn weekly_commercial_income(game: &crate::game::Game, club_id: &str) -> i64 {
+/// What every club earns in a week, worked out once for all of them: its reputation and the tier
+/// of the division it plays in, ranked once for the world.
+pub(super) fn weekly_commercial_by_club(game: &Game) -> HashMap<String, i64> {
+    let tiers = crate::end_of_season::ladder_tiers(game);
+    game.teams
+        .iter()
+        .map(|team| {
+            let tier = super::league_position::division_tier(game, &tiers, &team.id);
+            (
+                team.id.clone(),
+                weekly_commercial(team.reputation, tier).total(),
+            )
+        })
+        .collect()
+}
+
+/// What `club_id` earns in a week, for one club (the finance snapshot). Zero for a club that is not
+/// in the game.
+pub(super) fn weekly_commercial_income(game: &Game, club_id: &str) -> i64 {
+    let tiers = crate::end_of_season::ladder_tiers(game);
     game.teams
         .iter()
         .find(|team| team.id == club_id)
         .map_or(0, |team| {
-            weekly_commercial(
-                team.reputation,
-                super::league_position::division_tier(game, club_id),
-            )
-            .total()
+            let tier = super::league_position::division_tier(game, &tiers, club_id);
+            weekly_commercial(team.reputation, tier).total()
         })
 }
 

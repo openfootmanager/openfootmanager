@@ -5,7 +5,7 @@
 //! Measurement only: the test is `#[ignore]`d and prints its numbers, so it runs outside the PR
 //! gate, in release mode like the shipped game:
 //!
-//! `OFM_MEASURE_SEASONS=8 cargo test --release -p season-harness --test measure_economy -- --ignored --nocapture`
+//! `OFM_MEASURE_SEASONS=8 cargo test --release --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_economy -- --ignored --nocapture`
 
 use domain::finance::CashKind;
 use ofm_core::end_of_season::EndOfSeasonSummary;
@@ -96,7 +96,7 @@ fn print_reputation_deciles(season: usize, rows: &[ClubSeason]) {
         let group = &ai[from..to];
         let mut ratios: Vec<f64> = group.iter().filter_map(|c| c.wage_to_revenue()).collect();
         eprintln!(
-            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | tier p50 {} | gate {:>9} commercial {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
+            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | priority p50 {} | gate {:>9} commercial {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
             group.len(),
             group.first().map_or(0, |c| c.reputation),
             group.last().map_or(0, |c| c.reputation),

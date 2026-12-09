@@ -54,10 +54,12 @@ fn add_weekly_wage(map: &mut HashMap<String, i64>, team_id: &str, amount: i64) {
 }
 
 /// Every club's posts for the week, in the order the teams are listed: what it pays in wages and
-/// upkeep and what its sponsor pays, the league-position bonus judged on the club's own table.
+/// upkeep, its standing commercial income (`commercial_by_club`, worked out once for the week) and
+/// what its sponsor pays, the league-position bonus judged on the club's own table.
 pub(super) fn weekly_posts_by_club(
     game: &Game,
     post_date: NaiveDate,
+    commercial_by_club: &HashMap<String, i64>,
 ) -> Vec<(String, Vec<PostRequest>)> {
     let (player_wages_by_team, staff_wages_by_team) = weekly_wages_by_team(game);
     let position_by_team = league_positions(game);
@@ -92,7 +94,7 @@ pub(super) fn weekly_posts_by_club(
                 post_date,
             ));
         }
-        let standing_income = super::commercial::weekly_commercial_income(game, &team.id);
+        let standing_income = commercial_by_club.get(&team.id).copied().unwrap_or(0);
         if standing_income > 0 {
             reqs.push(PostRequest::new(
                 &team.id,

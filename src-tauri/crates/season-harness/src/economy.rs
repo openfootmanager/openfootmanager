@@ -51,7 +51,8 @@ pub struct ClubSeason {
     pub closing_cash: i64,
     /// Its reputation when the season ended.
     pub reputation: u32,
-    /// Its division's `priority`: 1 is the top flight.
+    /// Its division's `priority`: a running counter across the world's competitions, which tells
+    /// divisions apart and is NOT the tier (the tier is the rank of the priority within a country).
     pub division_priority: u32,
 }
 

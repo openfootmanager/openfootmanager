@@ -120,11 +120,19 @@ fn make_monday_game() -> Game {
     game
 }
 
-/// What `club_id` is paid on a Monday without anyone signing a deal for it. No league is set up
-/// here, so its division has no tier.
+/// What `club_id` is paid on a Monday without anyone signing a deal for it. A club has no tier
+/// unless the save's one legacy league table lists it, which is the top flight.
 fn standing_income(game: &Game, club_id: &str) -> i64 {
     let team = game.teams.iter().find(|team| team.id == club_id).unwrap();
-    finances::commercial::weekly_commercial(team.reputation, None).total()
+    let in_the_legacy_table = game.competitions.is_empty()
+        && game.league.as_ref().is_some_and(|league| {
+            league
+                .standings
+                .iter()
+                .any(|entry| entry.team_id == club_id)
+        });
+    let tier = in_the_legacy_table.then_some(1);
+    finances::commercial::weekly_commercial(team.reputation, tier).total()
 }
 
 /// Gives `club_id` one more player whose wage is its whole standing income. The scenarios below
@@ -1724,6 +1732,7 @@ fn a_healthy_club_hears_nothing_about_levers() {
 #[test]
 fn the_lever_message_is_sent_once_per_season_per_open_set_even_after_deletion() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
 
     finances::process_weekly_finances(&mut game);
@@ -1743,6 +1752,7 @@ fn the_lever_message_is_sent_once_per_season_per_open_set_even_after_deletion() 
 #[test]
 fn levers_that_close_and_reopen_in_a_season_are_not_announced_again() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
     finances::process_weekly_finances(&mut game);
     assert_eq!(lever_messages(&game).len(), 1);
@@ -1951,8 +1961,9 @@ fn home_match_generates_income() {
     // (stadium capacity 40000, attendance 60-92%, ticket €15-25)
     // Min income: 40000 * 0.60 * 15 = 360,000
     let final_finance = game.teams[0].finance;
+    let standing = standing_income(&game, "team1");
     assert!(
-        final_finance > initial_finance - wages,
+        final_finance > initial_finance - wages + standing,
         "Matchday income should offset some wages. Got {} (started {}, wages {})",
         final_finance,
         initial_finance,

@@ -2,7 +2,6 @@
 //! reputation and its division's tier, and a sponsor deal the player signs is paid on top (#669).
 
 use super::*;
-use domain::competition_calendar::{CalendarMetadata, DivisionIdentity, SeasonCalendar};
 use domain::finance::CashKind;
 use domain::league::League;
 use ofm_core::finances::commercial::weekly_commercial;
@@ -25,20 +24,14 @@ fn two_clubs_of_reputation(reputation: u32) -> Game {
     game
 }
 
-fn division_of_tier(id: &str, tier: u32, club_ids: &[&str]) -> League {
+/// A division of the first country's league ladder with no calendar identity, as every save from
+/// before 1 October 2026 has them: its place on the ladder is its `priority`, ranked within the
+/// country.
+fn plain_division(id: &str, priority: u32, club_ids: &[&str]) -> League {
     let ids: Vec<String> = club_ids.iter().map(|id| id.to_string()).collect();
     let mut league = League::new(id.to_string(), id.to_string(), 2025, &ids);
-    league.calendar = Some(CalendarMetadata {
-        season: SeasonCalendar {
-            division: Some(DivisionIdentity {
-                family_id: "family".to_string(),
-                tier,
-                phase: Default::default(),
-            }),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    league.country_id = Some("ENG".to_string());
+    league.priority = priority;
     league
 }
 
@@ -62,24 +55,48 @@ fn every_club_is_paid_its_standing_income_by_the_same_rule() {
     );
 }
 
-/// Given two clubs of one reputation, one in a first division and one in a third
+/// Given two clubs of one reputation in a country's first and second divisions, neither division
+///       having a calendar identity, their `priority` being 0 and 1
 /// When a Monday's finances are processed
-/// Then each is paid the rule's income for its own tier, and the first division's is the larger
+/// Then each is paid the rule's income for its rung of the ladder, and the first division's is larger
 #[test]
 fn a_clubs_division_tier_sets_its_broadcast_money() {
     let mut game = two_clubs_of_reputation(600);
     game.competitions = vec![
-        division_of_tier("first", 1, &["team1"]),
-        division_of_tier("third", 3, &["team2"]),
+        plain_division("first", 0, &["team1"]),
+        plain_division("second", 1, &["team2"]),
     ];
 
     finances::process_weekly_finances(&mut game);
 
     let first = amounts_of(&game, "team1", CashKind::CommercialIncome);
-    let third = amounts_of(&game, "team2", CashKind::CommercialIncome);
+    let second = amounts_of(&game, "team2", CashKind::CommercialIncome);
     assert_eq!(first, vec![weekly_commercial(600, Some(1)).total()]);
-    assert_eq!(third, vec![weekly_commercial(600, Some(3)).total()]);
-    assert!(first[0] > third[0]);
+    assert_eq!(second, vec![weekly_commercial(600, Some(2)).total()]);
+    assert!(first[0] > second[0]);
+}
+
+/// Given a world whose `priority` is a running counter (17 and 203), not 0 and 1
+/// When a Monday's finances are processed
+/// Then the tier is the rung of the ladder, the first and second division, not the counter
+#[test]
+fn the_tier_is_the_rung_of_the_ladder_not_the_value_of_the_priority() {
+    let mut game = two_clubs_of_reputation(600);
+    game.competitions = vec![
+        plain_division("first", 17, &["team1"]),
+        plain_division("second", 203, &["team2"]),
+    ];
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        amounts_of(&game, "team1", CashKind::CommercialIncome),
+        vec![weekly_commercial(600, Some(1)).total()]
+    );
+    assert_eq!(
+        amounts_of(&game, "team2", CashKind::CommercialIncome),
+        vec![weekly_commercial(600, Some(2)).total()]
+    );
 }
 
 /// Given a save with only the legacy league table, a first division that lists one club
@@ -90,7 +107,7 @@ fn a_clubs_division_tier_sets_its_broadcast_money() {
 fn a_club_outside_the_legacy_league_table_does_not_take_its_tier() {
     let mut game = two_clubs_of_reputation(600);
     game.competitions.clear();
-    game.league = Some(division_of_tier("legacy", 1, &["team1"]));
+    game.league = Some(plain_division("legacy", 5, &["team1"]));
 
     finances::process_weekly_finances(&mut game);
 
