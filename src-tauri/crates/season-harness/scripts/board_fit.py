@@ -51,6 +51,8 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
+from contextlib import redirect_stdout
+from io import StringIO
 
 import numpy as np
 from scipy.optimize import minimize
@@ -504,6 +506,34 @@ def refused(call):
     return False
 
 
+def test_missing_settlement_fails_but_checks_fitted_bands():
+    """Given held-out rows for both mechanisms and only an engine model,
+    when the calibration gate runs,
+    then it reports the missing scoreline model, checks the engine band and fails.
+    """
+    engine_rows = [
+        {"mechanism": "engine", "comp": "eng1", "today_home": "60", "today_away": "60",
+         "score": result}
+        for result in ("1-0", "1-1", "0-1")
+    ]
+    scoreline_row = dict(engine_rows[0], mechanism="scoreline")
+    model = {"b": 0.07, "h": 0.0, "nu": 1.0}
+    constants = dict(model, by_mechanism={"engine": model})
+
+    output = StringIO()
+    with redirect_stdout(output):
+        passed = calibration_gate(constants, [*engine_rows, scoreline_row])
+
+    lines = output.getvalue().splitlines()
+    assert not passed
+    assert "BAND by-mechanism eng1 scoreline: no fitted settlement model, FAIL" in lines
+    assert any(
+        line.startswith("BAND by-mechanism eng1 engine gap ") and line.endswith(": PASS")
+        for line in lines
+    )
+    print("SELFTEST missing settlement fails while fitted engine bands are checked")
+
+
 def selftest():
     rng = np.random.default_rng(7)
     b, h, nu = 0.07, 0.12, 0.6
@@ -557,13 +587,6 @@ def selftest():
     assert not calibration_gate(shipped_off, gapped), "a pooled pass must not stand in for the shipped set"
     print("SELFTEST the calibration gate reads the shipped sets")
 
-    missing_settlement = [dict(row, mechanism="scoreline") for row in gapped]
-    only_engine_fitted = dict(pooled_fit, by_mechanism={"engine": pooled_fit})
-    assert not calibration_gate(only_engine_fitted, [*gapped, *missing_settlement]), (
-        "a held-out match without a fitted settlement must fail the gate"
-    )
-    print("SELFTEST a missing settlement model fails the calibration gate")
-
     missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
     assert refused(lambda: require_seeds(missing_seed, FIT_SEEDS, "fit")), "a missing seed must be refused"
     print("SELFTEST a missing seed is refused")
@@ -575,6 +598,7 @@ def selftest():
     finally:
         os.unlink(log.name)
     print("SELFTEST a log with a failed seed is refused")
+    test_missing_settlement_fails_but_checks_fitted_bands()
     print("SELFTEST PASS")
 
 
