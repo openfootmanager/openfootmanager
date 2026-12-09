@@ -4,7 +4,7 @@ import type { MatchSnapshot, MatchEvent } from "./types";
 import { makeTeamFallback } from "./helpers";
 import { useSettingsStore } from "../../store/settingsStore";
 import MatchScreenLayout from "./MatchScreenLayout";
-import { SubPanel } from "./SubPanel";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { useMatchPace } from "./useMatchPace";
 import type { MatchPace } from "./MatchSpeedControl";
 import { useCommentaryFollowing } from "./useCommentaryFollowing";
@@ -60,14 +60,8 @@ export default function MatchLive({
     backToLive,
     onScroll: onMatchPanelScroll,
   } = useCommentaryFollowing(activePanel, importantEvents.length);
-  const {
-    showSubPanel,
-    setShowSubPanel,
-    handleSubstitutions,
-    handleFormationChange,
-    handleRoleChange,
-    handlePlayStyleChange,
-  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
+  const { showSubPanel, setShowSubPanel, handleFormationChange, handlePlayStyleChange } =
+    useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -155,13 +149,13 @@ export default function MatchLive({
       </div>
 
       {showSubPanel && userSide && !subsClosed && (
-        <SubPanel
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
           onClose={() => setShowSubPanel(false)}
         />
       )}
