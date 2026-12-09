@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import RoundDigestScreen from "./RoundDigestScreen";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot, RoundSummary } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -98,6 +99,8 @@ function makeSnapshot(): MatchSnapshot {
     },
     substitutions: [],
     allows_extra_time: false,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     home_yellows: {},
     away_yellows: {},
     sent_off: [],

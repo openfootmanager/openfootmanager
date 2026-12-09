@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Lineups } from "./MatchPanels";
 import type { MatchSnapshot } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 // Whether the backend's position table has arrived; a test says it has not.
 const positionTableState = vi.hoisted(() => ({ arrived: true }));
@@ -44,6 +45,8 @@ const snapshot = {
   home_bench: [],
   away_bench: [],
   substitutions: [],
+  home_stats: emptyTeamStats(),
+  away_stats: emptyTeamStats(),
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
