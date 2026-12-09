@@ -7,6 +7,8 @@
  * `vi.mock("../components/match/MatchLive", async () => (await import(...)).matchLiveModule())`.
  */
 
+import { emptyTeamStats } from "./teamStats";
+
 /** A stand-in for the `PreMatchSetup` screen. */
 export function preMatchSetupModule() {
   return {
@@ -219,6 +221,8 @@ export function makeSnapshot(
     away_bench: [],
     home_possession_pct: 50,
     away_possession_pct: 50,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     events: [],
     home_subs_made: 0,
     away_subs_made: 0,

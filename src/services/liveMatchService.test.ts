@@ -2,7 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type GameStateData, useGameStore } from "../store/gameStore";
-import { getLiveMatchUserSide, getMatchSnapshot, stepLiveMatch } from "./liveMatchService";
+import {
+  getLiveMatchUserSide,
+  getLivePlayerStatus,
+  getMatchSnapshot,
+  stepLiveMatch,
+} from "./liveMatchService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -40,6 +45,19 @@ describe("liveMatchService", () => {
 
     await expect(getMatchSnapshot()).resolves.toBe(snapshot);
     expect(mockedInvoke).toHaveBeenCalledWith("get_match_snapshot");
+  });
+
+  /**
+   * Given a live match the user plays in
+   * When the screen asks how his players stand
+   * Then the backend's live-status command answers.
+   */
+  it("reads how the user's players stand in the live match", async () => {
+    const status = { players: {} };
+    mockedInvoke.mockResolvedValueOnce(status);
+
+    await expect(getLivePlayerStatus()).resolves.toBe(status);
+    expect(mockedInvoke).toHaveBeenCalledWith("get_live_player_status");
   });
 
   /**

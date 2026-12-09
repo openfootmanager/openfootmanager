@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { LiveClubStatus } from "../store/generated/LiveClubStatus";
 import type { MatchSnapshot, MinuteResult } from "../store/liveMatchTypes";
 import { invokeForCareer } from "./careerInvoke";
 
@@ -15,6 +16,15 @@ export async function stepLiveMatch(minutes: number): Promise<MinuteResult[]> {
 /** The live match as it stands: teams, score, events and, in a shootout, its tally. */
 export async function getMatchSnapshot(): Promise<MatchSnapshot> {
   return invoke<MatchSnapshot>("get_match_snapshot");
+}
+
+/**
+ * How the user's own players stand in the live match, by player id: each one's condition as the
+ * backend's one band rule gives it (band, word, tone) and the club's morale for him. Empty when
+ * the user only watches (`ofm_core::live_player_status`).
+ */
+export async function getLivePlayerStatus(): Promise<LiveClubStatus> {
+  return invoke<LiveClubStatus>("get_live_player_status");
 }
 
 /**
