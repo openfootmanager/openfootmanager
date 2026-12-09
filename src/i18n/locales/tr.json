@@ -10,7 +10,7 @@
     "exitGame": "Oyundan Çık",
     "noSaves": "Kayıtlı oyun bulunamadı.",
     "loadingSaves": "Kayıtlar yükleniyor...",
-    "saveProgress": "Gün {{days}}",
+    "saveProgress": "{{days}}. gün",
     "deleteConfirm": "<strong>{{name}}</strong> silinsin mi?",
     "delete": "Sil",
     "cancel": "İptal",

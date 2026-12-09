@@ -27,8 +27,13 @@ pub struct SaveList {
 /// dash when the save's database could not be read for progress.
 fn in_game_cell(save: &SaveSummary) -> String {
     match (&save.game_date, save.days_elapsed) {
+        // Day 1 on the opening day: days_elapsed is 0-based, so add one.
         (Some(date), Some(days)) => {
-            format!("{} (day {days})", date.get(..10).unwrap_or(date.as_str()))
+            format!(
+                "{} (day {})",
+                date.get(..10).unwrap_or(date.as_str()),
+                days + 1
+            )
         }
         _ => "\u{2014}".to_string(),
     }
@@ -229,3 +234,51 @@ tool_results!(
     SaveDeleted,
     WorldDatabases,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Given a save whose database could be read, so it has an in-game date and day count
+    /// When the save list is rendered as text
+    /// Then the In-Game column shows the calendar date and the day of the career (1-based).
+    #[test]
+    fn the_in_game_column_shows_the_date_and_day_for_a_readable_save() {
+        let list = SaveList {
+            saves: vec![SaveSummary {
+                id: "save-1".to_string(),
+                manager_name: "Jane Doe".to_string(),
+                last_played_at: "2026-08-02T00:00:00Z".to_string(),
+                game_date: Some("2026-08-15T00:00:00+00:00".to_string()),
+                days_elapsed: Some(45),
+            }],
+        };
+
+        let text = list.to_string();
+
+        assert!(text.contains("In-Game"), "{text}");
+        // 45 days elapsed is the 46th day of the career.
+        assert!(text.contains("2026-08-15 (day 46)"), "{text}");
+    }
+
+    /// Given a save whose database could not be read, so it has no in-game progress
+    /// When the save list is rendered as text
+    /// Then the In-Game column shows a dash rather than a blank or a zero.
+    #[test]
+    fn the_in_game_column_shows_a_dash_when_progress_is_absent() {
+        let list = SaveList {
+            saves: vec![SaveSummary {
+                id: "save-1".to_string(),
+                manager_name: "Jane Doe".to_string(),
+                last_played_at: "2026-08-02T00:00:00Z".to_string(),
+                game_date: None,
+                days_elapsed: None,
+            }],
+        };
+
+        let text = list.to_string();
+
+        assert!(text.contains('\u{2014}'), "{text}");
+        assert!(!text.contains("day "), "{text}");
+    }
+}

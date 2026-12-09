@@ -168,8 +168,9 @@ describe("SavesList", () => {
     renderList([save({ game_date: "2026-08-15T00:00:00Z", days_elapsed: 45 })]);
 
     // en renders as en-GB (day-month-year), so the date reads "15 August 2026".
+    // days_elapsed is 0-based, so 45 days elapsed is the 46th day of the career.
     expect(screen.getByText("15 August 2026")).toBeInTheDocument();
-    expect(screen.getByText("Day 45")).toBeInTheDocument();
+    expect(screen.getByText("Day 46")).toBeInTheDocument();
   });
 
   /**
@@ -180,7 +181,9 @@ describe("SavesList", () => {
   it("hides the in-game time row when a save has no game date", () => {
     renderList([save({ game_date: null, days_elapsed: null })]);
 
-    expect(screen.queryByText("Day 45")).not.toBeInTheDocument();
+    // Any day label is absent, so a regression that rendered the row with a
+    // zero fallback ("Day 1") would fail here rather than slip past "Day 45".
+    expect(screen.queryByText(/Day \d/)).not.toBeInTheDocument();
     expect(screen.queryByText(/15 August 2026/)).not.toBeInTheDocument();
   });
 });
