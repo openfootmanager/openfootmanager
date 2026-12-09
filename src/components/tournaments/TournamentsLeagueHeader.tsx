@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 
 import type { CompetitionProgress } from "./TournamentsTab.helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
+import { usePackageAssetSrc } from "../../hooks/usePackageAssetSrc";
 import { Card, Select } from "../ui";
+import AssetImage from "../ui/AssetImage";
 import type { LeagueData, WorldCupChampionData } from "../../store/types";
 
 interface TournamentsLeagueHeaderProps {
@@ -25,6 +27,8 @@ export default function TournamentsLeagueHeader({
   worldCupChampion,
 }: TournamentsLeagueHeaderProps) {
   const { t } = useTranslation();
+  const displayName = competitionDisplayName(league, t);
+  const logoSrc = usePackageAssetSrc(league.logo);
 
   const stats = [
     {
@@ -51,12 +55,17 @@ export default function TournamentsLeagueHeader({
     <Card accent="primary" className="mb-5">
       <div className="bg-gradient-to-r from-navy-700 to-navy-800 p-6 rounded-t-xl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-          <div className="w-14 h-14 rounded-xl bg-accent-500/20 flex items-center justify-center">
-            <Trophy className="w-7 h-7 text-accent-400" />
+          <div className="w-14 h-14 rounded-xl bg-accent-500/20 flex items-center justify-center overflow-hidden">
+            <AssetImage
+              src={logoSrc}
+              alt={t("tournaments.competitionLogoAlt", { competition: displayName })}
+              className="h-10 w-10 object-contain"
+              fallback={<Trophy className="w-7 h-7 text-accent-400" />}
+            />
           </div>
           <div className="flex-1">
             <h2 className="text-2xl font-heading font-bold text-white uppercase tracking-wider">
-              {competitionDisplayName(league, t)}
+              {displayName}
             </h2>
             <p className="text-gray-400 text-sm mt-0.5">
               {t("schedule.season", { number: league.season })} —{" "}

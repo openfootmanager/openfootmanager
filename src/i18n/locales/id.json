@@ -1689,6 +1689,7 @@
     },
     "noGoals": "Belum ada gol yang tercipta.",
     "worldCupChampion": "Juara Piala Dunia",
+    "competitionLogoAlt": "Lencana {{competition}}",
     "competitions": {
       "title": "Semua Kompetisi",
       "statusNotStarted": "Belum Dimulai",

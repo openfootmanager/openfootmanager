@@ -15,7 +15,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 69;
+const EXPECTED_MIGRATION_COUNT: usize = 70;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -40,7 +40,7 @@ const _: () = assert!(
 // One line per migration on purpose: this is a table, and rustfmt's four-line-per-entry form
 // makes it four times longer and much harder to scan for a version number.
 #[rustfmt::skip]
-const MIGRATIONS: &[(&str, &str)] = &[
+pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     // V1: Initial schema — all game entity tables
     ("v001_initial_schema.sql", include_str!("sql/v001_initial_schema.sql")),
     // V2: Training groups per team
@@ -214,6 +214,11 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v069_board_state.sql",
         include_str!("sql/v069_board_state.sql"),
+    ),
+    // V70: An authored competition badge reaches the game instead of being dropped
+    (
+        "v070_competition_logo.sql",
+        include_str!("sql/v070_competition_logo.sql"),
     ),
 ];
 
@@ -1191,6 +1196,7 @@ mod tests {
     ("v067_player_season_stints.sql", 0xf1b727b06deb6941),
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
     ("v069_board_state.sql", 0x8264e88debde2f44),
+    ("v070_competition_logo.sql", 0x0415cf215e125feb),
     ];
 
     /// Given the migrations already shipped

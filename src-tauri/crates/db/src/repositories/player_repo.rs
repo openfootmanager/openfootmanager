@@ -1953,8 +1953,27 @@ mod tests {
         league.fixtures = vec![fixture("2025-06-20")];
         // Legacy competitions without participants still identify their clubs in the table.
         league.participant_ids.clear();
-        super::super::competition_repo::replace_competitions(&conn, &[cup, opening, league])
+        // Written at the v065 schema, as that release's writer did: the repository now also
+        // stores a competition logo, a column this save predates.
+        for competition in [cup, opening, league] {
+            conn.execute(
+                "INSERT INTO competitions (id, name, kind, scope, season, participant_ids_json,
+                 fixtures_json, standings_json, priority)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    competition.id,
+                    competition.name,
+                    format!("{:?}", competition.kind),
+                    format!("{:?}", competition.scope),
+                    competition.season,
+                    serde_json::to_string(&competition.participant_ids).unwrap(),
+                    serde_json::to_string(&competition.fixtures).unwrap(),
+                    serde_json::to_string(&competition.standings).unwrap(),
+                    competition.priority,
+                ],
+            )
             .unwrap();
+        }
         let legacy_league_stats = domain::player::PlayerSeasonStats {
             appearances: 12,
             goals: 9,

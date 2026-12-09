@@ -710,10 +710,12 @@ fn simulate_single_match_with_capture<F>(
                 );
                 return;
             };
-            crate::catchup::resolve_fixture_with_strengths(
+            // No expectation, so no board moves: see above.
+            let _ = crate::catchup::resolve_fixture_with_strengths(
                 league,
                 idx,
                 |team_id| crate::catchup::strength_in(&strengths, team_id),
+                None,
                 &mut fallback_rng,
             );
         }
