@@ -48,10 +48,15 @@ export function useTacticsLibrary({
   const { t } = useTranslation();
   const userTeam = gameState?.teams.find((team) => team.id === gameState.manager.team_id);
   const blueprintModified = useBlueprintModified(activePlayStyle, userTeam);
-  // The setup as of the latest render, for a Save that runs after a pending manual write: the
-  // write's answer re-renders this hook with the formation the manager chose.
-  const latestSetup = useRef({ formation, playStyle: activePlayStyle });
-  latestSetup.current = { formation, playStyle: activePlayStyle };
+  // The apply queue, filled in below: a tactic save waits behind the manual writes queued on it
+  // (#1462). The store is called first and needs the wait before `useApplyTactic` exists, so the
+  // wait reads through this ref, which every render refreshes with the latest one.
+  const runAfterAppliesRef = useRef<ReturnType<typeof useApplyTactic>["runAfterApplies"] | null>(
+    null,
+  );
+  const waitForWrites = async (): Promise<void> => {
+    await runAfterAppliesRef.current?.(async () => true);
+  };
   const {
     customTactics,
     setCustomTactics,
@@ -66,6 +71,7 @@ export function useTacticsLibrary({
     careerToken: gameState?.career_token ?? 0,
     onWriteError,
     onWriteSaved,
+    waitForWrites,
   });
   const {
     translatedPresetLibrary,
@@ -102,6 +108,7 @@ export function useTacticsLibrary({
     setDraftTacticName,
     setPresetAnchorId,
   });
+  runAfterAppliesRef.current = runAfterApplies;
 
   function handleCreateCustomTactic(): void {
     const nextTactic = createCustomTacticEntry();
@@ -166,14 +173,12 @@ export function useTacticsLibrary({
     return reason;
   }
 
-  // Save runs through the same queue as the manual formation and play-style writes: a save that
-  // reached the backend first would record the setup from before the write (#1462). The screen
-  // shows the saved tactic at once; when the save's turn comes it reads the setup those writes
-  // left, so the stored tactic is the one the manager sees.
+  // The backend reads the team's formation and play style when it saves, so a save only has to
+  // arrive after the manual writes still out: `persistTactic` waits for them (#1462). The screen
+  // shows the saved tactic at once, and the save's reply replaces it with the team's own setup.
   async function handleSaveTactic(): Promise<boolean> {
     const nextName = draftTacticName.trim() || t("tactics.customTactic");
     const activeId = isActiveCustomTactic ? (activeTactic?.id ?? null) : null;
-    const setup = latestSetup.current;
     const existing = activeId
       ? (latestCustomTactics.current.find((entry) => entry.id === activeId) ?? null)
       : null;
@@ -182,18 +187,17 @@ export function useTacticsLibrary({
     if (existing) {
       entry = {
         ...existing,
-        description: existing.description,
-        formation: setup.formation,
+        formation,
         name: nextName,
-        playStyle: setup.playStyle,
+        playStyle: activePlayStyle,
       };
       setCustomTactics((current) => current.map((held) => (held.id === entry.id ? entry : held)));
     } else {
       entry = createCustomTacticEntry({
         description: activeTactic?.description,
-        formation: setup.formation,
+        formation,
         name: nextName,
-        playStyle: setup.playStyle,
+        playStyle: activePlayStyle,
         sourcePresetName: activeTactic?.name ?? null,
       });
       setCustomTactics((current) => [entry, ...current]);
@@ -201,11 +205,7 @@ export function useTacticsLibrary({
       setDraftTacticName(entry.name);
     }
 
-    return persistTactic(entry, async () => {
-      await runAfterApplies(async () => true);
-      const latest = latestSetup.current;
-      return { ...entry, formation: latest.formation, playStyle: latest.playStyle };
-    });
+    return persistTactic(entry);
   }
 
   // What Reset goes back to: a preset applies as a whole (formation, style and phase blueprint, the

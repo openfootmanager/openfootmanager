@@ -27,6 +27,12 @@ interface UseCustomTacticStoreArgs {
   onWriteError: (error: unknown) => void;
   /** A custom-tactic save or delete the backend accepted: the screen drops an earlier alert. */
   onWriteSaved: () => void;
+  /**
+   * Waits behind the manual formation and play-style writes still out, in the apply queue. A tactic save
+   * records the team as it stands, so it waits for them: reaching the backend first would store
+   * the setup from before the manager's change (#1462).
+   */
+  waitForWrites?: () => Promise<unknown>;
 }
 
 /**
@@ -41,6 +47,7 @@ export function useCustomTacticStore({
   careerToken,
   onWriteError,
   onWriteSaved,
+  waitForWrites,
 }: UseCustomTacticStoreArgs) {
   // The library is the career's, kept in the save: it follows a change of club and a reload. It
   // starts empty and is filled from the save (and from an old browser library, once) below.
@@ -211,17 +218,19 @@ export function useCustomTacticStore({
   }
 
   // A save is the team's tactic as it stands, whole (#1189): the backend reads it from the team,
-  // and the entry only gives it its id, name and description. `beforeWrite` lets a save wait for
-  // the manual formation and play-style writes and read the setup they leave (#1462); what it
-  // makes is shown from the call, so the picker answers at once.
-  function persistTactic(
-    tactic: TacticsLibraryEntry,
-    beforeWrite?: () => Promise<TacticsLibraryEntry>,
-  ): Promise<boolean> {
+  // and the entry only gives it its id, name and description. So a save only has to arrive after
+  // the manual formation and play-style writes still out: waited for here, for every caller
+  // (Save, Create and Duplicate), rather than opted into per button (#1462). What it makes is
+  // shown from the call, so the picker answers at once.
+  function persistTactic(tactic: TacticsLibraryEntry): Promise<boolean> {
     return changeSave(
       async () => {
-        const stored = beforeWrite ? await beforeWrite() : tactic;
-        return saveCurrentTactic(toCustomTactic(stored), careerToken);
+        const askedIn = useGameStore.getState().careerEpoch;
+        await waitForWrites?.();
+        if (useGameStore.getState().careerEpoch !== askedIn) {
+          throw new Error("the career changed while a tactic save waited");
+        }
+        return saveCurrentTactic(toCustomTactic(tactic), careerToken);
       },
       onWriteError,
       { id: tactic.id, entry: tactic },
