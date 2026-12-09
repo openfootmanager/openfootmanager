@@ -1,5 +1,8 @@
+pub(crate) mod app_beside;
 pub(crate) mod auto_save;
 pub(crate) mod career;
+pub(crate) mod channel_switch;
+pub(crate) mod installer_beside;
 pub mod live_match;
 pub mod live_session;
 pub(crate) mod online;

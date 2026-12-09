@@ -188,6 +188,12 @@ fn apply_save_format_upgrades(game: &mut Game, save_id: &str, save_format_versio
         // a new game is drawn from its seed.
         game.legacy_world_cup_draw = true;
     }
+    if save_format_version < 10 {
+        // Grounds were a draw unrelated to reputation. Every club is resized once, the player's
+        // included, by the rule a new world is built with; after the seed above, which the
+        // resize is derived from. Nothing already posted to the journal is touched.
+        ofm_core::stadium_capacity::resize_every_club(game.seed, &mut game.teams);
+    }
     true
 }
 
@@ -3925,14 +3931,31 @@ mod tests {
         SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
-            old.execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
+            // The version before the board migration, wherever it sits now: a migration added
+            // after it (the competition logo) must not make this fixture claim a layout it does
+            // not have. Every column such a migration adds is dropped, so the file's tables match
+            // the version it is given; a later migration that adds a table needs its own handling.
+            let version_before_the_board = crate::migrations::MIGRATIONS
+                .iter()
+                .position(|(name, _)| *name == "v069_board_state.sql")
+                .expect("the board migration is registered");
+            let before = crate::migrations::expected_layout(version_before_the_board).unwrap();
+            let latest =
+                crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
+            for (table, columns) in &latest {
+                let kept = before.get(table);
+                for column in columns {
+                    if !kept.is_some_and(|names| names.contains(column)) {
+                        old.execute(
+                            &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
+                            [],
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+            old.pragma_update(None, "user_version", version_before_the_board as i64)
                 .unwrap();
-            old.pragma_update(
-                None,
-                "user_version",
-                (crate::migrations::MIGRATION_COUNT - 1) as i64,
-            )
-            .unwrap();
         }
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
@@ -5536,6 +5559,132 @@ mod tests {
         assert!(loaded.players.iter().all(|player| player.id != retiree_id));
         assert_eq!(loaded.retired_players.len(), 1);
         assert_eq!(loaded.retired_players[0].id, retiree_id);
+    }
+
+    /// A game whose three clubs have grounds that follow nothing (none a multiple of a hundred,
+    /// so none can be a size the rule gives), the user's club among them.
+    fn game_with_grounds_unrelated_to_reputation() -> Game {
+        let mut game = sample_game();
+        // Not the default 0, so the expected resize and the loaded one agree only if the seed that
+        // was saved is the seed the upgrade read.
+        game.seed = 0x5EED_0678;
+        for (n, reputation) in [(0, 400), (1, 150), (2, 950)] {
+            if n > 0 {
+                game.teams.push(Team::new(
+                    format!("team-10{n}"),
+                    format!("Club {n}"),
+                    format!("C{n}"),
+                    "GB".to_string(),
+                    "Leeds".to_string(),
+                    "Ground".to_string(),
+                    0,
+                ));
+            }
+            game.teams[n].reputation = reputation;
+            game.teams[n].stadium_capacity = 12_345 + n as u32;
+        }
+        game
+    }
+
+    fn stored_capacity(manager: &SaveManager, save_id: &str, team_id: &str) -> u32 {
+        rusqlite::Connection::open(manager.save_db_path(save_id).unwrap())
+            .unwrap()
+            .query_row(
+                "SELECT stadium_capacity FROM teams WHERE id = ?1",
+                [team_id],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    /// Given a save made before grounds followed reputation (format 9), the user's club among
+    ///       its clubs,
+    /// When it is loaded,
+    /// Then every club's ground is the rule's for its reputation and the save's seed, the
+    ///      user's club included, and the resize is in the file for a reader that opens it next
+    #[test]
+    fn a_save_from_before_the_rule_has_every_ground_resized_on_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let game = game_with_grounds_unrelated_to_reputation();
+        let id = manager.create_save(&game, "Old grounds").unwrap();
+        stamp_format(&manager, &id, 9);
+        let mut expected = game.clone();
+        assert!(ofm_core::stadium_capacity::resize_every_club(
+            expected.seed,
+            &mut expected.teams
+        ));
+
+        let loaded = manager.load_game(&id).unwrap();
+
+        assert_eq!(loaded.teams.len(), 3);
+        for club in &loaded.teams {
+            let wanted = expected.teams.iter().find(|t| t.id == club.id).unwrap();
+            assert_eq!(
+                club.stadium_capacity, wanted.stadium_capacity,
+                "{}",
+                club.id
+            );
+            assert_eq!(
+                stored_capacity(&manager, &id, &club.id),
+                wanted.stadium_capacity,
+                "{} is in the file",
+                club.id
+            );
+        }
+        let users_club = loaded
+            .teams
+            .iter()
+            .find(|club| Some(club.id.as_str()) == loaded.manager.team_id.as_deref())
+            .expect("the user's club");
+        assert_ne!(users_club.stadium_capacity, 12_345, "the user's club too");
+    }
+
+    /// Given a save that has had the rule applied once,
+    /// When a ground is changed and the game is saved, and it is loaded again,
+    /// Then the second load leaves it alone: the resize ran once, at the format upgrade
+    #[test]
+    fn the_resize_runs_once_not_on_every_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let id = manager
+            .create_save(&game_with_grounds_unrelated_to_reputation(), "Old grounds")
+            .unwrap();
+        stamp_format(&manager, &id, 9);
+        let mut once = manager.load_game(&id).unwrap();
+        once.teams
+            .iter_mut()
+            .find(|t| t.id == "team-101")
+            .unwrap()
+            .stadium_capacity = 33_333;
+        manager.save_game(&once, &id).unwrap();
+
+        let twice = manager.load_game(&id).unwrap();
+
+        let club = twice.teams.iter().find(|t| t.id == "team-101").unwrap();
+        assert_eq!(club.stadium_capacity, 33_333);
+    }
+
+    /// Given a save made under the rule (the current format) whose grounds are not the rule's,
+    /// When it is loaded,
+    /// Then they are untouched: only a save from before the rule is resized
+    #[test]
+    fn a_save_made_under_the_rule_keeps_the_grounds_it_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let game = game_with_grounds_unrelated_to_reputation();
+        let id = manager.create_save(&game, "New grounds").unwrap();
+
+        let loaded = manager.load_game(&id).unwrap();
+
+        for club in &loaded.teams {
+            let before = game.teams.iter().find(|t| t.id == club.id).unwrap();
+            assert_eq!(
+                club.stadium_capacity, before.stadium_capacity,
+                "{}",
+                club.id
+            );
+        }
     }
 
     /// Given a career that has been loaded once (so every other backfill has already been written

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download } from "lucide-react";
 
+import { useOpenDownloadPage } from "../../hooks/useOpenDownloadPage";
 import { logError } from "../../lib/logger";
 import { checkForUpdate, dismissUpdate, installUpdate } from "../../services/updateService";
 import type { UpdateOffer } from "../../store/generated/UpdateOffer";
@@ -75,13 +75,9 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
   );
   const installing = step.kind === "installing";
   // The browser would not open the download page: the player is given its address instead.
-  const [pageUnopened, setPageUnopened] = useState(false);
-  const openDownloadPage = () => {
-    openUrl(offer.download_page).catch((error: unknown) => {
-      logError(`[updater] could not open the download page: ${String(error)}`);
-      setPageUnopened(true);
-    });
-  };
+  const { open: openDownloadPage, unopened: pageUnopened } = useOpenDownloadPage(
+    offer.download_page,
+  );
   // Each "Install" or "Try again" is one attempt, and starts one install, even when a development
   // build's strict mode runs effects twice.
   const [attempt, setAttempt] = useState(0);

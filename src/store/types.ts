@@ -767,6 +767,8 @@ export interface LeagueData {
   kind?: string;
   scope?: string;
   season: number;
+  /** The competition's badge, relative to the asset root; absent in legacy saves. */
+  logo?: string | null;
   region_id?: string | null;
   country_id?: string | null;
   required_region_ids?: string[];

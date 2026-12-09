@@ -206,6 +206,29 @@ describe("Settings: online features", () => {
 
 describe("Settings: updates", () => {
   /**
+   * Given a stable build, whose backend says a switch goes to the nightly
+   * When Settings opens
+   * Then the page offers to try the nightly.
+   */
+  it("offers the channel switch", async () => {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
+      command === "channel_switch_plan"
+        ? {
+            target: "nightly",
+            route: "installer",
+            download_page: "https://github.com/openfootmanager/openfootmanager/releases",
+          }
+        : settings?.(command, args),
+    );
+    renderSettings();
+
+    expect(
+      await screen.findByRole("button", { name: "channelSwitch.toNightlyAction" }),
+    ).toBeVisible();
+  });
+
+  /**
    * Given a player who never chose
    * When they turn online features on
    * Then the update check stays off: turning online features on never starts checks (25 Nov ruling).

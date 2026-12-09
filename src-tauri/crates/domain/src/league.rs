@@ -182,6 +182,10 @@ pub struct League {
     /// Durable authoring identity and edition provenance. Absent in legacy saves.
     #[serde(default)]
     pub calendar: Option<crate::competition_calendar::CalendarMetadata>,
+    /// The competition's badge, relative to the asset root: an authored package
+    /// logo, or `None` for a generated competition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
 }
 
 fn default_season_start_month() -> u8 {
@@ -216,6 +220,7 @@ impl Default for League {
             season_start_day: default_season_start_day(),
             name_key: None,
             calendar: None,
+            logo: None,
         }
     }
 }
@@ -644,6 +649,7 @@ impl League {
             season_start_day: default_season_start_day(),
             name_key: None,
             calendar: None,
+            logo: None,
         }
     }
 
@@ -924,5 +930,28 @@ mod postponement_tests {
             "postponement": { "reason": "CupTie" }
         }));
         assert!(loaded.is_err());
+    }
+}
+
+#[cfg(test)]
+mod competition_logo_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Given a competition saved before logos were stored
+    /// When it is loaded and serialised again
+    /// Then it has no logo and the old key set is unchanged: the field stays absent, not null.
+    #[test]
+    fn a_save_without_a_competition_logo_keeps_loading() {
+        let loaded: League = serde_json::from_value(json!({
+            "id": "eng-d1",
+            "name": "First Division",
+            "participant_ids": ["a", "b"],
+        }))
+        .expect("an old save loads");
+
+        assert_eq!(loaded.logo, None);
+        let serialised = serde_json::to_value(&loaded).unwrap();
+        assert!(serialised.get("logo").is_none());
     }
 }
