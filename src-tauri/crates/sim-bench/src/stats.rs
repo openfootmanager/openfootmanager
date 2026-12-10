@@ -457,3 +457,41 @@ fn goal_bucket(minute: u8) -> usize {
         _ => 6,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::{MatchEvent, Side, Zone};
+
+    /// Given a report with an away penalty scored, a home penalty missed, each award beside its
+    ///       outcome, and the shootout-start marker
+    /// When the report is aggregated
+    /// Then penalties taken is two and the conversion rate divides by them: awards (the
+    ///      marker included) never enter the count (#1584)
+    #[test]
+    fn penalties_taken_counts_outcomes_not_awards_or_the_marker() {
+        let event = |minute: u8, kind: EventType, side: Side| {
+            MatchEvent::new(minute, kind, side, Zone::Midfield)
+        };
+        let report = MatchReport::from_events(
+            vec![
+                event(10, EventType::PenaltyAwarded, Side::Away),
+                event(11, EventType::PenaltyGoal, Side::Away),
+                event(20, EventType::PenaltyAwarded, Side::Home),
+                event(21, EventType::PenaltyMiss, Side::Home),
+                event(120, EventType::PenaltyAwarded, Side::Home),
+                event(121, EventType::ShootoutGoal, Side::Home),
+            ],
+            50,
+            50,
+            120,
+        );
+        let mut stats = BenchStats::default();
+
+        stats.add(&report);
+
+        assert_eq!(stats.penalties_taken, 2);
+        assert_eq!(stats.penalty_goals, 1);
+        assert_eq!(stats.penalty_conversion_pct(), 50.0);
+    }
+}

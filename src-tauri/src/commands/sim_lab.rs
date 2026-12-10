@@ -744,4 +744,37 @@ mod tests {
             roles
         );
     }
+
+    /// Given a report with an away penalty scored, a home penalty missed, each award beside its
+    ///       outcome, and the shootout-start marker
+    /// When the report is aggregated
+    /// Then penalties taken is two: awards (the marker included) never enter the count, so the
+    ///      conversion rate divides penalty goals by penalties taken (#1584)
+    #[test]
+    fn penalties_taken_counts_outcomes_not_awards_or_the_marker() {
+        use engine::{MatchEvent, Side, Zone};
+
+        let event = |minute: u8, kind: EventType, side: Side| {
+            MatchEvent::new(minute, kind, side, Zone::Midfield)
+        };
+        let report = MatchReport::from_events(
+            vec![
+                event(10, EventType::PenaltyAwarded, Side::Away),
+                event(11, EventType::PenaltyGoal, Side::Away),
+                event(20, EventType::PenaltyAwarded, Side::Home),
+                event(21, EventType::PenaltyMiss, Side::Home),
+                event(120, EventType::PenaltyAwarded, Side::Home),
+                event(121, EventType::ShootoutGoal, Side::Home),
+            ],
+            50,
+            50,
+            120,
+        );
+        let mut aggregator = Aggregator::default();
+
+        aggregator.add(&report);
+
+        assert_eq!(aggregator.penalties_taken, 2);
+        assert_eq!(aggregator.penalty_goals, 1);
+    }
 }
