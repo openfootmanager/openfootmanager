@@ -335,6 +335,51 @@ mod tests {
         );
     }
 
+    /// Given a project whose club logo is used and whose old logo file nothing points at
+    /// When it is opened and when it is validated
+    /// Then both report the unused asset by code, path and parameter: the editor's warnings come
+    ///      from the same directory scan pack uses (#1281)
+    #[test]
+    fn opening_and_validating_a_project_report_an_unused_asset() {
+        let dir = temp_project(
+            "unused-asset",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"qland","name":"Qland","version":"1.0.0","license":"CC0-1.0"}"#,
+                ),
+                (
+                    "teams/a.json",
+                    r#"{"schema":"team","id":"fc-a","name":"A FC","city":"X","country":"ENG","colors":{"primary":"red","secondary":"white"},"logo":"assets/images/team/fc-a.png"}"#,
+                ),
+                ("assets/images/team/fc-a.png", "club logo"),
+                ("assets/images/fc-a.png", "the replaced logo"),
+            ],
+        );
+
+        let project = read_package_project(dir.to_string_lossy().to_string()).unwrap();
+        let diagnostics = validate_package_project(dir.to_string_lossy().to_string()).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        let opened = project
+            .warnings
+            .iter()
+            .find(|warning| warning.code == "be.warning.package.unusedAsset")
+            .expect("opening reports the unused asset");
+        assert_eq!(opened.file, "assets/images/fc-a.png");
+        assert_eq!(
+            opened.params.get("asset").map(String::as_str),
+            Some("assets/images/fc-a.png")
+        );
+        let validated = diagnostics
+            .warnings
+            .iter()
+            .find(|warning| warning.code == "be.warning.package.unusedAsset")
+            .expect("validating reports it too");
+        assert_eq!(validated.file, opened.file);
+        assert_eq!(validated.params, opened.params);
+    }
+
     #[test]
     fn an_archive_opens_as_a_project_named_after_the_package() {
         // Not after the file: "Open package file" takes any `.ofm` from anywhere

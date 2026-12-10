@@ -4145,7 +4145,8 @@
         "repeatedNamePool": "Il gruppo di nomi di {{country}} è già stato dato in {{first}}; quello di questo file lo sostituisce. Tieni solo uno dei due, oppure assegnali a paesi diversi.",
         "patchClubRefsUnverified": "Questa patch cita club che non definisce. Da sola non può distinguere i club del suo database di base dagli errori, quindi qui non sono stati controllati. Il gioco li controlla quando la patch viene impilata sulla sua base.",
         "namePoolIncomplete": "Il gruppo di nomi di {{country}} ha nomi ma non cognomi, o cognomi ma non nomi, quindi non viene usato: i giocatori di {{country}} ricevono i nomi del gioco. Dagli entrambi.",
-        "unusedAsset": "La risorsa {{asset}} non è usata da nessun club, giocatore, competizione o dal pacchetto stesso, ma pack la includerà comunque. Eliminala, oppure fai in modo che qualcosa la riferisca."
+        "unusedAsset": "La risorsa {{asset}} non è usata da nessun club, giocatore, competizione o dal pacchetto stesso, ma pack la includerà comunque. Eliminala, oppure fai in modo che qualcosa la riferisca.",
+        "assetScanIncomplete": "Non è stato possibile elencare tutti i file in {{asset}}, quindi potrebbe non essere segnalato l'intero contenuto inutilizzato."
       }
     }
   },

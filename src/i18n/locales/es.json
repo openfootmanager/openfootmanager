@@ -4145,7 +4145,8 @@
         "repeatedNamePool": "El grupo de nombres de {{country}} ya se dio en {{first}}; el de este archivo lo sustituye. Deja solo uno, o asígnalos a países distintos.",
         "patchClubRefsUnverified": "Este parche nombra clubes que no define. Solo, no puede distinguir los clubes de su base de datos de los errores, así que no se comprobaron aquí. El juego los comprueba cuando el parche se apila sobre su base.",
         "namePoolIncomplete": "El grupo de nombres de {{country}} tiene nombres pero no apellidos, o apellidos pero no nombres, así que no se usa: los jugadores de {{country}} reciben los nombres del juego. Dale ambos.",
-        "unusedAsset": "El recurso {{asset}} no lo usa ningún club, jugador, competición ni el propio paquete, pero pack lo incluirá de todos modos. Elimínalo o haz que algo apunte a él."
+        "unusedAsset": "El recurso {{asset}} no lo usa ningún club, jugador, competición ni el propio paquete, pero pack lo incluirá de todos modos. Elimínalo o haz que algo apunte a él.",
+        "assetScanIncomplete": "No se pudieron listar todos los archivos de {{asset}}, así que es posible que no se informe de todos los recursos sin usar."
       }
     }
   },

@@ -4145,7 +4145,8 @@
         "repeatedNamePool": "The name pool for {{country}} was already given in {{first}}; this file's pool replaces it. Keep one of them, or give them different countries.",
         "patchClubRefsUnverified": "This patch names clubs it does not define. Alone, it cannot tell the clubs of its base database from mistakes, so they were not checked here. The game checks them when the patch is stacked on its base.",
         "namePoolIncomplete": "The name pool for {{country}} has first names but no surnames, or surnames but no first names, so it is not used: players from {{country}} get the game's own names. Give it both.",
-        "unusedAsset": "Asset {{asset}} is not used by any club, player, competition or the package itself, but pack will ship it anyway. Remove it, or point something at it."
+        "unusedAsset": "Asset {{asset}} is not used by any club, player, competition or the package itself, but pack will ship it anyway. Remove it, or point something at it.",
+        "assetScanIncomplete": "Not every file under {{asset}} could be listed, so unused assets may not all be reported."
       }
     }
   },

@@ -888,6 +888,38 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Given a package with a file under `assets/` that nothing references
+    /// When it is validated and packed
+    /// Then both succeed and the archive still ships the file: unused assets are a warning,
+    ///      never a refusal (#1281)
+    #[test]
+    fn pack_succeeds_and_ships_an_asset_nothing_uses() {
+        let dir = scratch_dir("pack-unused-asset");
+        std::fs::create_dir_all(dir.join("assets/images")).expect("temp dir");
+        std::fs::write(
+            dir.join("teams.json"),
+            r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
+        )
+        .expect("teams written");
+        std::fs::write(dir.join("assets/images/fc-a.png"), b"unused logo").expect("asset written");
+        let out = dir.join("unused.ofm");
+
+        assert_eq!(
+            cmd_validate(&dir, &[]),
+            0,
+            "validate passes with the warning"
+        );
+        assert_eq!(cmd_pack(&dir, Some(&out)), 0, "pack still succeeds");
+        let archive = std::fs::read(&out).expect("archive written");
+        let text = String::from_utf8_lossy(&archive);
+        assert!(
+            text.contains("assets/images/fc-a.png"),
+            "the archive ships the unused asset it warned about"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// A real on-disk package, so these scenarios exercise pack's validation gate.
     fn group_cup_package(name: &str, entrants: usize, format: serde_json::Value) -> PathBuf {
         let dir = scratch_dir(name);
