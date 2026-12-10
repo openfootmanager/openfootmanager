@@ -62,8 +62,11 @@ export function canGenerateRuntimePlayerPortraits(): boolean {
   try {
     // Off in settings, the initials placeholder shows instead and nothing is generated or
     // prewarmed; portraits already cached are kept, so turning it back on restores the same
-    // face (#1545). A settings state predating the field reads as on, as the store defaults it.
-    return isTauri() && useSettingsStore.getState().settings.generated_portraits !== false;
+    // face (#1545). Until the saved settings have loaded the choice is unknown, so nothing is
+    // dispatched on the default either: a save load racing `get_settings` must not spend the
+    // opt-out it is about to read.
+    const { loaded, settings } = useSettingsStore.getState();
+    return isTauri() && loaded && settings.generated_portraits !== false;
   } catch {
     return false;
   }

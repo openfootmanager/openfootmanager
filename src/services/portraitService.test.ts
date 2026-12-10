@@ -61,6 +61,7 @@ describe("portraitService prewarm planning", () => {
     vi.useRealTimers();
     invokeMock.mockReset();
     isTauriMock.mockReturnValue(true);
+    useSettingsStore.setState({ loaded: true });
   });
 
   afterEach(() => {
@@ -155,6 +156,20 @@ describe("portraitService prewarm planning", () => {
     useSettingsStore.setState((state) => ({
       settings: { ...state.settings, generated_portraits: false },
     }));
+
+    expect(canGenerateRuntimePlayerPortraits()).toBe(false);
+    await expect(prewarmPlayerPortraits([player("a-1", "team-a")])).resolves.toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("prewarm_player_portraits", expect.anything());
+  });
+
+  /**
+   * Given the saved settings have not loaded yet (the store still holds its default)
+   * When portrait generation is asked whether it may run
+   * Then it may not: dispatching on the default could spend an opt-out the load is about to
+   *      read, so work waits until the choice is known (#1545)
+   */
+  it("does not generate portraits before the saved settings have loaded", async () => {
+    useSettingsStore.setState({ loaded: false });
 
     expect(canGenerateRuntimePlayerPortraits()).toBe(false);
     await expect(prewarmPlayerPortraits([player("a-1", "team-a")])).resolves.toBeNull();
