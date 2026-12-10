@@ -22,6 +22,8 @@ pub struct TeamStats {
     pub fouls: u16,
     pub corners: u16,
     pub free_kicks: u16,
+    /// Penalties taken (scored or missed), never awarded-but-untaken and never shootout kicks:
+    /// every in-match award is taken, and the shootout-start marker is `PenaltyAwarded` too.
     pub penalties: u16,
     pub yellow_cards: u8,
     pub red_cards: u8,
@@ -57,7 +59,6 @@ impl TeamStats {
                 self.shots += 1;
                 self.penalties += 1;
             }
-            EventType::PenaltyAwarded => self.penalties += 1,
             EventType::ShotOnTarget | EventType::ShotSaved => {
                 self.shots += 1;
                 self.shots_on_target += 1;
@@ -559,9 +560,33 @@ mod tests {
         );
     }
 
+    /// Given a log with an away penalty taken and scored, a home penalty taken and missed, and
+    ///       the shootout-start marker
+    /// When the report is built
+    /// Then each side counts one penalty: the one it took. The award alone counts for nothing,
+    ///      and the marker is a shootout kick's start, not a penalty (#1584)
+    #[test]
+    fn a_side_counts_only_the_penalties_it_took() {
+        let events = vec![
+            event(10, EventType::PenaltyAwarded, Side::Away, "a1"),
+            event(11, EventType::PenaltyGoal, Side::Away, "a1"),
+            event(20, EventType::PenaltyAwarded, Side::Home, "h1"),
+            event(21, EventType::PenaltyMiss, Side::Home, "h1"),
+            event(120, EventType::PenaltyAwarded, Side::Home, "h1"),
+            event(121, EventType::ShootoutGoal, Side::Home, "h1"),
+            event(122, EventType::ShootoutGoal, Side::Away, "a1"),
+        ];
+        let report = MatchReport::from_events(events, 50, 50, 120);
+
+        assert_eq!(
+            (report.home_stats.penalties, report.away_stats.penalties),
+            (1, 1)
+        );
+    }
+
     /// A log that uses every kind of event the team figures count, split over both sides:
-    /// home has 2 goals (one a penalty), 1 saved shot, 1 off target, 1 blocked, 1 penalty miss,
-    /// a penalty awarded, 2 fouls, 1 corner, 1 free kick, a yellow and a second yellow, a
+    /// home has 2 goals (one a penalty), 1 saved shot, 1 off target, 1 blocked, 1 penalty miss
+    /// (2 penalties taken in all), 2 fouls, 1 corner, 1 free kick, a yellow and a second yellow, a
     /// completed pass and a tackle; away has 1 on-target shot, 1 red card, 2 corners, 1 foul, 1
     /// pass intercepted, 1 interception. The shootout kick belongs to neither side's figures.
     fn mixed_log() -> Vec<MatchEvent> {
@@ -606,7 +631,7 @@ mod tests {
         assert_eq!((home.fouls, home.corners, home.free_kicks), (2, 1, 1));
         assert_eq!(
             (home.penalties, home.yellow_cards, home.red_cards),
-            (3, 2, 1)
+            (2, 2, 1)
         );
         assert_eq!((home.passes_completed, home.tackles), (1, 1));
         assert_eq!((away.goals, away.shots, away.shots_on_target), (0, 1, 1));

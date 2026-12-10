@@ -31,8 +31,9 @@ pub struct BenchStats {
     pub shots_off_target: u64,
     pub shots_blocked: u64,
 
-    // Penalties
-    pub penalties_awarded: u64,
+    // Penalties taken (scored or missed): every in-match award is taken, so this is the
+    // conversion denominator; the shootout-start marker is an award nobody takes.
+    pub penalties_taken: u64,
     pub penalty_goals: u64,
 
     // Passing
@@ -128,11 +129,17 @@ impl BenchStats {
         self.shots_on_target += (hs.shots_on_target + aw.shots_on_target) as u64;
         self.shots_off_target += (hs.shots_off_target + aw.shots_off_target) as u64;
         self.shots_blocked += (hs.shots_blocked + aw.shots_blocked) as u64;
-        // Count PenaltyAwarded directly to avoid double-counting with PenaltyGoal/PenaltyMiss
-        self.penalties_awarded += report
+        // Count the taken penalties (the outcomes), not the awards: the shootout-start marker is
+        // an award nobody takes, and the conversion rate below divides by penalties taken.
+        self.penalties_taken += report
             .events
             .iter()
-            .filter(|e| matches!(e.event_type, EventType::PenaltyAwarded))
+            .filter(|e| {
+                matches!(
+                    e.event_type,
+                    EventType::PenaltyGoal | EventType::PenaltyMiss
+                )
+            })
             .count() as u64;
         self.penalty_goals += report
             .goals
@@ -235,13 +242,13 @@ impl BenchStats {
         self.per_game_u64(self.free_kicks)
     }
     pub fn penalties_pg(&self) -> f64 {
-        self.per_game_u64(self.penalties_awarded)
+        self.per_game_u64(self.penalties_taken)
     }
     pub fn penalty_conversion_pct(&self) -> f64 {
-        if self.penalties_awarded == 0 {
+        if self.penalties_taken == 0 {
             return 0.0;
         }
-        self.penalty_goals as f64 / self.penalties_awarded as f64 * 100.0
+        self.penalty_goals as f64 / self.penalties_taken as f64 * 100.0
     }
     pub fn injuries_pg(&self) -> f64 {
         self.per_game_u64(self.injuries)
@@ -448,5 +455,43 @@ fn goal_bucket(minute: u8) -> usize {
         61..=75 => 4,
         76..=90 => 5,
         _ => 6,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::{MatchEvent, Side, Zone};
+
+    /// Given a report with an away penalty scored, a home penalty missed, each award beside its
+    ///       outcome, and the shootout-start marker
+    /// When the report is aggregated
+    /// Then penalties taken is two and the conversion rate divides by them: awards (the
+    ///      marker included) never enter the count (#1584)
+    #[test]
+    fn penalties_taken_counts_outcomes_not_awards_or_the_marker() {
+        let event = |minute: u8, kind: EventType, side: Side| {
+            MatchEvent::new(minute, kind, side, Zone::Midfield)
+        };
+        let report = MatchReport::from_events(
+            vec![
+                event(10, EventType::PenaltyAwarded, Side::Away),
+                event(11, EventType::PenaltyGoal, Side::Away),
+                event(20, EventType::PenaltyAwarded, Side::Home),
+                event(21, EventType::PenaltyMiss, Side::Home),
+                event(120, EventType::PenaltyAwarded, Side::Home),
+                event(121, EventType::ShootoutGoal, Side::Home),
+            ],
+            50,
+            50,
+            120,
+        );
+        let mut stats = BenchStats::default();
+
+        stats.add(&report);
+
+        assert_eq!(stats.penalties_taken, 2);
+        assert_eq!(stats.penalty_goals, 1);
+        assert_eq!(stats.penalty_conversion_pct(), 50.0);
     }
 }

@@ -292,7 +292,7 @@ struct Aggregator {
     goals_by_bucket: [u32; 7],
     total_shots: u64,
     shots_on_target: u64,
-    penalties_awarded: u64,
+    penalties_taken: u64,
     penalty_goals: u64,
     passes_completed: u64,
     yellow_cards: u64,
@@ -338,10 +338,17 @@ impl Aggregator {
         let aw = &r.away_stats;
         self.total_shots += (hs.shots + aw.shots) as u64;
         self.shots_on_target += (hs.shots_on_target + aw.shots_on_target) as u64;
-        self.penalties_awarded += r
+        // Penalties taken (the outcomes): an award is always taken in match play, and the
+        // shootout-start marker is an award nobody takes.
+        self.penalties_taken += r
             .events
             .iter()
-            .filter(|e| matches!(e.event_type, EventType::PenaltyAwarded))
+            .filter(|e| {
+                matches!(
+                    e.event_type,
+                    EventType::PenaltyGoal | EventType::PenaltyMiss
+                )
+            })
             .count() as u64;
         self.penalty_goals += r
             .goals
@@ -386,10 +393,10 @@ impl Aggregator {
             self.total_goals as f64 / self.shots_on_target as f64 * 100.0
         };
         let xg_proxy = (self.shots_on_target as f64 / n) * conversion_base;
-        let pen_conv = if self.penalties_awarded == 0 {
+        let pen_conv = if self.penalties_taken == 0 {
             0.0
         } else {
-            self.penalty_goals as f64 / self.penalties_awarded as f64 * 100.0
+            self.penalty_goals as f64 / self.penalties_taken as f64 * 100.0
         };
 
         // Histogram as fractions
@@ -442,7 +449,7 @@ impl Aggregator {
             yellow_cards_per_game: self.yellow_cards as f64 / n,
             red_cards_per_game: self.red_cards as f64 / n,
             fouls_per_game: self.fouls as f64 / n,
-            penalties_per_game: self.penalties_awarded as f64 / n,
+            penalties_per_game: self.penalties_taken as f64 / n,
             penalty_conversion_pct: pen_conv,
             injuries_per_game: self.injuries as f64 / n,
             corners_per_game: self.corners as f64 / n,
@@ -736,5 +743,38 @@ mod tests {
             "expected variety in Forward roles, got only: {:?}",
             roles
         );
+    }
+
+    /// Given a report with an away penalty scored, a home penalty missed, each award beside its
+    ///       outcome, and the shootout-start marker
+    /// When the report is aggregated
+    /// Then penalties taken is two: awards (the marker included) never enter the count, so the
+    ///      conversion rate divides penalty goals by penalties taken (#1584)
+    #[test]
+    fn penalties_taken_counts_outcomes_not_awards_or_the_marker() {
+        use engine::{MatchEvent, Side, Zone};
+
+        let event = |minute: u8, kind: EventType, side: Side| {
+            MatchEvent::new(minute, kind, side, Zone::Midfield)
+        };
+        let report = MatchReport::from_events(
+            vec![
+                event(10, EventType::PenaltyAwarded, Side::Away),
+                event(11, EventType::PenaltyGoal, Side::Away),
+                event(20, EventType::PenaltyAwarded, Side::Home),
+                event(21, EventType::PenaltyMiss, Side::Home),
+                event(120, EventType::PenaltyAwarded, Side::Home),
+                event(121, EventType::ShootoutGoal, Side::Home),
+            ],
+            50,
+            50,
+            120,
+        );
+        let mut aggregator = Aggregator::default();
+
+        aggregator.add(&report);
+
+        assert_eq!(aggregator.penalties_taken, 2);
+        assert_eq!(aggregator.penalty_goals, 1);
     }
 }
