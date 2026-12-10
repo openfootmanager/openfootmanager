@@ -6,6 +6,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 
 import TransfersTab from "./TransfersTab";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { useSettingsStore } from "../../store/settingsStore";
 
 /**
  * The fields these mocks read out of an invoke payload. Tauri's IPC boundary is untyped by
@@ -275,6 +276,8 @@ describe("TransfersTab", (): void => {
   });
   it("starts runtime portrait loading for the visible transfer market page", async (): Promise<void> => {
     mockedIsTauri.mockReturnValue(true);
+    // Portrait work waits for the saved settings; this screen renders after they loaded.
+    useSettingsStore.setState({ loaded: true });
     const rows = Array.from({ length: 35 }, (_, index) =>
       createPlayer({
         id: `portrait-player-${index + 1}`,
@@ -312,6 +315,7 @@ describe("TransfersTab", (): void => {
         }),
       ).toBe(false);
     });
+    useSettingsStore.setState({ loaded: false });
   });
   it("submits a counter offer for a pending incoming bid and publishes the updated game", async (): Promise<void> => {
     const initialState = createGameState();

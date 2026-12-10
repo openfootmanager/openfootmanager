@@ -25,8 +25,11 @@ describe("PlayerAvatar", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
     mockedIsTauri.mockReturnValue(false);
-    // The saved settings are in: generation then follows the generated-portraits switch.
-    useSettingsStore.setState({ loaded: true });
+    // The saved settings are in and portraits are on: generation then follows the switch.
+    useSettingsStore.setState((state) => ({
+      loaded: true,
+      settings: { ...state.settings, generated_portraits: true },
+    }));
   });
 
   it("renders player initials when no face media path is provided", () => {
@@ -165,9 +168,6 @@ describe("PlayerAvatar", () => {
 
     expect(mockedInvoke).not.toHaveBeenCalledWith("generate_player_portrait", expect.anything());
     expect(screen.getByText("J.")).toBeInTheDocument();
-    useSettingsStore.setState((state) => ({
-      settings: { ...state.settings, generated_portraits: true },
-    }));
   });
 
   /**
