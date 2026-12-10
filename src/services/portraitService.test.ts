@@ -158,10 +158,7 @@ describe("portraitService prewarm planning", () => {
 
     expect(canGenerateRuntimePlayerPortraits()).toBe(false);
     await expect(prewarmPlayerPortraits([player("a-1", "team-a")])).resolves.toBeNull();
-    expect(invokeMock).not.toHaveBeenCalledWith(
-      "prewarm_player_portraits",
-      expect.anything(),
-    );
+    expect(invokeMock).not.toHaveBeenCalledWith("prewarm_player_portraits", expect.anything());
   });
 
   it("invokes the batch prewarm command without requesting image payloads", async () => {
