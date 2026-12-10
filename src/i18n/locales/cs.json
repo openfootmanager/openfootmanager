@@ -4146,7 +4146,7 @@
         "patchClubRefsUnverified": "Tento patch uvádí kluby, které sám nedefinuje. Samotný nedokáže rozlišit kluby své základní databáze od chyb, proto se zde nekontrolovaly. Hra je zkontroluje, když se patch naskládá na svou základnu.",
         "namePoolIncomplete": "Sada jmen pro {{country}} má křestní jména, ale ne příjmení, nebo příjmení, ale ne křestní jména, a proto se nepoužije: hráči z {{country}} dostanou jména ze hry. Uveďte obojí.",
         "unusedAsset": "Prostředek {{asset}} nepoužívá žádný klub, hráč, soutěž ani samotný balíček, ale pack ho přesto zabalí. Odstraňte ho, nebo na něj odkažte.",
-        "assetScanIncomplete": "Nebyl možné vypsat všechny soubory v {{asset}}, takže nemusí být nahlášeny všechny nepoužité prostředky."
+        "assetScanIncomplete": "Nebylo možné vypsat všechny soubory v {{asset}}, takže nemusí být nahlášeny všechny nepoužité prostředky."
       }
     }
   },

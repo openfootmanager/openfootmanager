@@ -61,6 +61,11 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
         } else {
             value
         };
+        // A rooted or backslash reference is dropped when the game loads the package, so it
+        // uses nothing: never normalise one into a valid relative path (#1281).
+        if value.starts_with('/') || value.contains('\\') {
+            return;
+        }
         // The same file named with `.` or empty components (`assets/./images/a.png`, which
         // containment allows) is the file the walk finds as `assets/images/a.png`.
         let normalized = value
@@ -832,6 +837,28 @@ mod tests {
         );
 
         assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// Given a club logo referenced by a rooted path, which the game drops at load
+    /// When the package's assets are checked
+    /// Then the file is warned about as unused: normalising must never turn an invalid
+    ///      reference into a valid one (#1281)
+    #[test]
+    fn a_rooted_reference_does_not_count_as_used() {
+        let warnings = orphan_warnings_for(
+            "rooted-ref",
+            &[
+                (
+                    "teams/a.json",
+                    r##"{"schema":"team","id":"fc-a","name":"A FC","city":"X","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"},"logo":"/assets/images/team/fc-a.png"}"##,
+                ),
+                ("assets/images/team/fc-a.png", "club logo"),
+            ],
+        );
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].code, UNUSED_ASSET);
+        assert_eq!(warnings[0].file, "assets/images/team/fc-a.png");
     }
 
     /// Given an assets folder that cannot be listed

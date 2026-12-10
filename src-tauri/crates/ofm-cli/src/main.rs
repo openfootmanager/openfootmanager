@@ -1238,7 +1238,14 @@ mod tests {
 
     /// A package directory under the OS temp dir, named after the calling test.
     fn scratch_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ofm-cli-{name}"));
+        // Per-process and per-call: two test binaries running this suite at once must not
+        // delete each other's fixtures.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("ofm-cli-{name}-{}-{nanos}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         dir
     }

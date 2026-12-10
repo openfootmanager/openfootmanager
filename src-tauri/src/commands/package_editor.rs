@@ -267,9 +267,16 @@ mod tests {
     use std::collections::HashMap;
 
     fn temp_project(tag: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        // No uuid dependency in this crate; the caller-supplied tag keeps
-        // concurrent tests from sharing a directory.
-        let dir = std::env::temp_dir().join(format!("ofm-editor-open-{tag}"));
+        // No uuid dependency in this crate; the caller-supplied tag plus process id and a
+        // timestamp keep concurrent test processes from sharing a directory.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "ofm-editor-open-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         for (name, body) in files {
             let path = dir.join(name);
