@@ -440,12 +440,15 @@ GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, mat
 def calibration_by_gap(label, sets, matches):
     """Mean (points - xP) of each side, by the side's kick-off gap to its opponent."""
     bands = defaultdict(list)
-    missing_models = set()
+    missing_models = {
+        (row["comp"], row["mechanism"])
+        for row in matches
+        if sets.get(row["mechanism"]) is None
+    }
     for row, home, away in kick_off_rows(matches):
         comp, mechanism = row["comp"], row["mechanism"]
         model = sets.get(mechanism)
         if model is None:
-            missing_models.add((comp, mechanism))
             continue
         hg, ag = score(row)
         home_points, away_points = match_points(hg, ag)
@@ -506,7 +509,7 @@ def refused(call):
     return False
 
 
-def test_missing_settlement_fails_but_checks_fitted_bands():
+def test_missing_settlement_fails_but_checks_fitted_bands(scoreline_home_rating):
     """Given held-out rows for both mechanisms and only an engine model,
     when the calibration gate runs,
     then it reports the missing scoreline model, checks the engine band and fails.
@@ -516,7 +519,7 @@ def test_missing_settlement_fails_but_checks_fitted_bands():
          "score": result}
         for result in ("1-0", "1-1", "0-1")
     ]
-    scoreline_row = dict(engine_rows[0], mechanism="scoreline")
+    scoreline_row = dict(engine_rows[0], mechanism="scoreline", today_home=scoreline_home_rating)
     model = {"b": 0.07, "h": 0.0, "nu": 1.0}
     constants = dict(model, by_mechanism={"engine": model})
 
@@ -531,7 +534,10 @@ def test_missing_settlement_fails_but_checks_fitted_bands():
         line.startswith("BAND by-mechanism eng1 engine gap ") and line.endswith(": PASS")
         for line in lines
     )
-    print("SELFTEST missing settlement fails while fitted engine bands are checked")
+    print(
+        f"SELFTEST missing settlement fails while fitted engine bands are checked "
+        f"(scoreline home rating {scoreline_home_rating})"
+    )
 
 
 def selftest():
@@ -598,7 +604,8 @@ def selftest():
     finally:
         os.unlink(log.name)
     print("SELFTEST a log with a failed seed is refused")
-    test_missing_settlement_fails_but_checks_fitted_bands()
+    test_missing_settlement_fails_but_checks_fitted_bands("60")
+    test_missing_settlement_fails_but_checks_fitted_bands("-")
     print("SELFTEST PASS")
 
 
