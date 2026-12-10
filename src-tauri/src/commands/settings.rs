@@ -55,6 +55,12 @@ pub struct AppSettings {
     /// player is shown what the update brings and chooses.
     #[serde(default)]
     pub auto_update_install: bool,
+    /// Whether a player with no face image gets a generated portrait. On by default — and for
+    /// every settings file written before it existed — so existing games keep today's look
+    /// (#1545). Off shows the initials placeholder and stops portrait generation and prewarm;
+    /// portraits already cached are kept, so turning it back on restores the same face.
+    #[serde(default = "default_true")]
+    pub generated_portraits: bool,
     /// How every list (players, clubs, managers, staff) opens: "table" | "cards". One choice for
     /// the whole game, not one per page (maintainer, 21 Oct).
     #[serde(default = "default_list_view")]
@@ -70,6 +76,9 @@ pub struct AppSettingsResponse {
 
 fn default_language() -> String {
     "en".to_string()
+}
+fn default_true() -> bool {
+    true
 }
 fn default_ui_scale() -> String {
     "normal".to_string()
@@ -131,6 +140,7 @@ impl Default for AppSettings {
             online_features: false,
             auto_update_check: false,
             auto_update_install: false,
+            generated_portraits: true,
             list_view: default_list_view(),
         }
     }
@@ -320,6 +330,25 @@ mod tests {
             update_preferences_from(Some("not json")),
             UpdatePreferences::default()
         );
+    }
+
+    /// Given a settings file written before generated portraits could be turned off
+    /// When it is read
+    /// Then portraits stay on, as they always were: the field defaults to on for files that
+    ///      predate it, and the built-in default is on too (#1545)
+    #[test]
+    fn generated_portraits_default_to_on_for_older_settings_files() {
+        let before_the_setting = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live","auto_save":true,"match_speed":"normal","show_match_commentary":true,"confirm_advance":false}"#;
+
+        let old: AppSettings = serde_json::from_str(before_the_setting).unwrap();
+        let turned_off: AppSettings = serde_json::from_str(
+            r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live","auto_save":true,"match_speed":"normal","show_match_commentary":true,"confirm_advance":false,"generated_portraits":false}"#,
+        )
+        .unwrap();
+
+        assert!(old.generated_portraits);
+        assert!(!turned_off.generated_portraits);
+        assert!(AppSettings::default().generated_portraits);
     }
 
     /// Given a settings file in which the player turned on online features, the automatic check

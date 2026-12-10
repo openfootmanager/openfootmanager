@@ -3,6 +3,7 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { findNextFixture } from "../lib/fixtures";
 import { resolveLocalMediaPath } from "../lib/mediaAssets";
 import type { GamePlayerData, GameStateData } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 export interface PlayerPortraitIdentity {
   id?: string | null;
@@ -59,7 +60,10 @@ const noop = () => undefined;
 
 export function canGenerateRuntimePlayerPortraits(): boolean {
   try {
-    return isTauri();
+    // Off in settings, the initials placeholder shows instead and nothing is generated or
+    // prewarmed; portraits already cached are kept, so turning it back on restores the same
+    // face (#1545). A settings state predating the field reads as on, as the store defaults it.
+    return isTauri() && useSettingsStore.getState().settings.generated_portraits !== false;
   } catch {
     return false;
   }

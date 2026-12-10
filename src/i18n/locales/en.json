@@ -2142,6 +2142,8 @@
     },
     "highContrast": "High Contrast",
     "highContrastDesc": "Boost text contrast in dark mode for improved readability",
+    "generatedPortraits": "Generated Player Portraits",
+    "generatedPortraitsDesc": "Show a generated face for players with no face image. Off shows initials instead; portraits already generated are kept and come back when this is turned on.",
     "fullscreen": "Fullscreen",
     "fullscreenDesc": "Toggle fullscreen mode for an immersive experience",
     "enterFullscreen": "Enter",

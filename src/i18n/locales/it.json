@@ -2161,6 +2161,8 @@
     },
     "highContrast": "Alto contrasto",
     "highContrastDesc": "Aumenta il contrasto del testo in modalità scura per migliorare la leggibilità",
+    "generatedPortraits": "Ritratti generati dei giocatori",
+    "generatedPortraitsDesc": "Mostra un volto generato per i giocatori senza immagine. Disattivato mostra le iniziali; i ritratti già generati sono conservati e tornano riattivando.",
     "fullscreen": "Schermo intero",
     "fullscreenDesc": "Attiva la modalità schermo intero per un'esperienza immersiva",
     "enterFullscreen": "Entra",
