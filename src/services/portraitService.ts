@@ -3,6 +3,7 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { findNextFixture } from "../lib/fixtures";
 import { resolveLocalMediaPath } from "../lib/mediaAssets";
 import type { GamePlayerData, GameStateData } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 export interface PlayerPortraitIdentity {
   id?: string | null;
@@ -63,6 +64,15 @@ export function canGenerateRuntimePlayerPortraits(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether the player wants generated portraits at all. Read at call time, not subscribed:
+ * prewarm entry points run once per screen transition, and a change in the settings screen
+ * takes effect from the next one.
+ */
+function portraitsSettingEnabled(): boolean {
+  return useSettingsStore.getState().settings.generate_player_portraits;
 }
 
 export function runtimePortraitIdentityKey(player: PlayerPortraitIdentity): string {
@@ -159,7 +169,7 @@ export function getBackgroundPortraitPrewarmKey(
 export async function prewarmPlayerPortraits(
   players: PlayerPortraitIdentity[],
 ): Promise<PrewarmPlayerPortraitsResponse | null> {
-  if (!canGenerateRuntimePlayerPortraits() || players.length === 0) {
+  if (!canGenerateRuntimePlayerPortraits() || !portraitsSettingEnabled() || players.length === 0) {
     return null;
   }
 
@@ -200,7 +210,7 @@ export function queueBackgroundPortraitPrewarm(
     limit?: number;
   } = {},
 ): () => void {
-  if (!canGenerateRuntimePlayerPortraits()) {
+  if (!canGenerateRuntimePlayerPortraits() || !portraitsSettingEnabled()) {
     return noop;
   }
 

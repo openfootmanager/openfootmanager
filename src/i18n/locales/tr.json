@@ -2142,6 +2142,8 @@
     },
     "highContrast": "Yüksek Kontrast",
     "highContrastDesc": "Okunabilirlik için kontrastı artır",
+    "playerPortraits": "Oluşturulan oyuncu portreleri",
+    "playerPortraitsDesc": "Yüz görseli olmayan oyuncular için oluşturulmuş bir portre çizer. Kapatırsanız yerine baş harf yer tutucusu gösterilir.",
     "fullscreen": "Tam Ekran",
     "fullscreenDesc": "Uygulamayı tam ekran kullan",
     "enterFullscreen": "Aç",
