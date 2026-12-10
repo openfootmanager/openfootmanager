@@ -292,7 +292,7 @@ struct Aggregator {
     goals_by_bucket: [u32; 7],
     total_shots: u64,
     shots_on_target: u64,
-    penalties_awarded: u64,
+    penalties_taken: u64,
     penalty_goals: u64,
     passes_completed: u64,
     yellow_cards: u64,
@@ -338,10 +338,17 @@ impl Aggregator {
         let aw = &r.away_stats;
         self.total_shots += (hs.shots + aw.shots) as u64;
         self.shots_on_target += (hs.shots_on_target + aw.shots_on_target) as u64;
-        self.penalties_awarded += r
+        // Penalties taken (the outcomes): an award is always taken in match play, and the
+        // shootout-start marker is an award nobody takes.
+        self.penalties_taken += r
             .events
             .iter()
-            .filter(|e| matches!(e.event_type, EventType::PenaltyAwarded))
+            .filter(|e| {
+                matches!(
+                    e.event_type,
+                    EventType::PenaltyGoal | EventType::PenaltyMiss
+                )
+            })
             .count() as u64;
         self.penalty_goals += r
             .goals
@@ -386,10 +393,10 @@ impl Aggregator {
             self.total_goals as f64 / self.shots_on_target as f64 * 100.0
         };
         let xg_proxy = (self.shots_on_target as f64 / n) * conversion_base;
-        let pen_conv = if self.penalties_awarded == 0 {
+        let pen_conv = if self.penalties_taken == 0 {
             0.0
         } else {
-            self.penalty_goals as f64 / self.penalties_awarded as f64 * 100.0
+            self.penalty_goals as f64 / self.penalties_taken as f64 * 100.0
         };
 
         // Histogram as fractions
@@ -442,7 +449,7 @@ impl Aggregator {
             yellow_cards_per_game: self.yellow_cards as f64 / n,
             red_cards_per_game: self.red_cards as f64 / n,
             fouls_per_game: self.fouls as f64 / n,
-            penalties_per_game: self.penalties_awarded as f64 / n,
+            penalties_per_game: self.penalties_taken as f64 / n,
             penalty_conversion_pct: pen_conv,
             injuries_per_game: self.injuries as f64 / n,
             corners_per_game: self.corners as f64 / n,

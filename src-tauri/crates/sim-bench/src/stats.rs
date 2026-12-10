@@ -31,8 +31,9 @@ pub struct BenchStats {
     pub shots_off_target: u64,
     pub shots_blocked: u64,
 
-    // Penalties
-    pub penalties_awarded: u64,
+    // Penalties taken (scored or missed): every in-match award is taken, so this is the
+    // conversion denominator; the shootout-start marker is an award nobody takes.
+    pub penalties_taken: u64,
     pub penalty_goals: u64,
 
     // Passing
@@ -128,11 +129,17 @@ impl BenchStats {
         self.shots_on_target += (hs.shots_on_target + aw.shots_on_target) as u64;
         self.shots_off_target += (hs.shots_off_target + aw.shots_off_target) as u64;
         self.shots_blocked += (hs.shots_blocked + aw.shots_blocked) as u64;
-        // Count PenaltyAwarded directly to avoid double-counting with PenaltyGoal/PenaltyMiss
-        self.penalties_awarded += report
+        // Count the taken penalties (the outcomes), not the awards: the shootout-start marker is
+        // an award nobody takes, and the conversion rate below divides by penalties taken.
+        self.penalties_taken += report
             .events
             .iter()
-            .filter(|e| matches!(e.event_type, EventType::PenaltyAwarded))
+            .filter(|e| {
+                matches!(
+                    e.event_type,
+                    EventType::PenaltyGoal | EventType::PenaltyMiss
+                )
+            })
             .count() as u64;
         self.penalty_goals += report
             .goals
@@ -235,13 +242,13 @@ impl BenchStats {
         self.per_game_u64(self.free_kicks)
     }
     pub fn penalties_pg(&self) -> f64 {
-        self.per_game_u64(self.penalties_awarded)
+        self.per_game_u64(self.penalties_taken)
     }
     pub fn penalty_conversion_pct(&self) -> f64 {
-        if self.penalties_awarded == 0 {
+        if self.penalties_taken == 0 {
             return 0.0;
         }
-        self.penalty_goals as f64 / self.penalties_awarded as f64 * 100.0
+        self.penalty_goals as f64 / self.penalties_taken as f64 * 100.0
     }
     pub fn injuries_pg(&self) -> f64 {
         self.per_game_u64(self.injuries)
