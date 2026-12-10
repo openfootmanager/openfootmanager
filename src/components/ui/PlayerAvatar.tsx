@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePackageAssetSrc } from "../../hooks/usePackageAssetSrc";
+import { useSettingsStore } from "../../store/settingsStore";
 import {
   canGenerateRuntimePlayerPortraits,
   getRuntimeGeneratedPlayerPortrait,
@@ -114,9 +115,16 @@ export function PlayerAvatar({
   className = "h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-sunken flex items-center justify-center text-caption font-heading font-bold text-fg-muted",
   imageClassName = "h-full w-full object-cover",
   fallback,
-  enableRuntimePortrait = true,
+  enableRuntimePortrait,
 }: PlayerAvatarProps) {
   const faceSrc = usePackageAssetSrc(player.media?.face);
+  // No explicit choice: the settings' generated-portraits switch, once the saved settings have
+  // loaded. Subscribing (rather than reading once) mounts the portrait fallback when the load
+  // lands, instead of leaving the initials up for the life of the avatar (#1545).
+  const settingAllowsPortraits = useSettingsStore(
+    (state) => state.loaded && state.settings.generated_portraits !== false,
+  );
+  const portraitsEnabled = enableRuntimePortrait ?? settingAllowsPortraits;
   const defaultFallback = fallback ?? (
     <GeneratedAvatar
       name={player.full_name || player.match_name}
@@ -132,7 +140,7 @@ export function PlayerAvatar({
         alt={player.full_name}
         className={imageClassName}
         fallback={
-          enableRuntimePortrait ? (
+          portraitsEnabled ? (
             <RuntimePortraitFallback
               player={player}
               imageClassName="h-full w-full object-contain object-bottom"

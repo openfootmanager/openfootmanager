@@ -2142,6 +2142,8 @@
     },
     "highContrast": "Hoher Kontrast",
     "highContrastDesc": "Textkontrast im Dunkelmodus verbessern",
+    "generatedPortraits": "Generierte Spielerporträts",
+    "generatedPortraitsDesc": "Zeigt ein generiertes Gesicht für Spieler ohne Gesichtsfoto. Aus zeigt stattdessen Initialen; bereits generierte Porträts bleiben erhalten und kommen beim Wiedereinschalten zurück.",
     "fullscreen": "Vollbild",
     "fullscreenDesc": "Vollbildmodus umschalten",
     "enterFullscreen": "Aktivieren",

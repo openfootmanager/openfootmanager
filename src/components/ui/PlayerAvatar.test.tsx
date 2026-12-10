@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useSettingsStore } from "../../store/settingsStore";
 import { PlayerAvatar } from "./PlayerAvatar";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -24,6 +25,11 @@ describe("PlayerAvatar", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
     mockedIsTauri.mockReturnValue(false);
+    // The saved settings are in and portraits are on: generation then follows the switch.
+    useSettingsStore.setState((state) => ({
+      loaded: true,
+      settings: { ...state.settings, generated_portraits: true },
+    }));
   });
 
   it("renders player initials when no face media path is provided", () => {
@@ -144,5 +150,59 @@ describe("PlayerAvatar", () => {
 
     expect(mockedInvoke).not.toHaveBeenCalledWith("generate_player_portrait", expect.anything());
     expect(screen.getByText("J.")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a player who turned generated portraits off in settings
+   * When an avatar with no face image is shown
+   * Then it stays on initials and generates nothing, even in the Tauri shell (#1545)
+   */
+  it("shows initials and generates nothing when generated portraits are off", async () => {
+    mockedIsTauri.mockReturnValue(true);
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, generated_portraits: false },
+    }));
+
+    render(<PlayerAvatar player={player} />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockedInvoke).not.toHaveBeenCalledWith("generate_player_portrait", expect.anything());
+    expect(screen.getByText("J.")).toBeInTheDocument();
+  });
+
+  /**
+   * Given an avatar shown before the saved settings have loaded
+   * When the settings arrive with generated portraits on
+   * Then the avatar starts generating instead of staying on initials for its whole life
+   */
+  it("starts generating when the saved settings arrive after first render", async () => {
+    mockedIsTauri.mockReturnValue(true);
+    mockedInvoke.mockResolvedValue({
+      generator: "test",
+      cacheKey: "player-1",
+      sourceId: "player-1",
+      cachePath: "/tmp/player-1.png",
+      dataUrl: null,
+      generated: true,
+      renderMs: 10,
+      elapsedMs: 10,
+      width: 128,
+      height: 128,
+    });
+    useSettingsStore.setState({ loaded: false });
+
+    render(<PlayerAvatar player={player} />);
+    expect(screen.getByText("J.")).toBeInTheDocument();
+    expect(mockedInvoke).not.toHaveBeenCalledWith("generate_player_portrait", expect.anything());
+
+    await act(async () => {
+      useSettingsStore.setState({ loaded: true });
+    });
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("generate_player_portrait", {
+        request: expect.objectContaining({ playerId: "player-1" }),
+      });
+    });
   });
 });

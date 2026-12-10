@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 import {
+  canGenerateRuntimePlayerPortraits,
   getRuntimeGeneratedPlayerPortrait,
   getBackgroundPortraitPrewarmKey,
   prewarmPlayerPortraits,
@@ -59,10 +61,14 @@ describe("portraitService prewarm planning", () => {
     vi.useRealTimers();
     invokeMock.mockReset();
     isTauriMock.mockReturnValue(true);
+    useSettingsStore.setState({ loaded: true });
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, generated_portraits: true },
+    }));
   });
 
   it("selects only manager squad players for blocking prewarm", () => {
@@ -138,6 +144,36 @@ describe("portraitService prewarm planning", () => {
     expect(getBackgroundPortraitPrewarmKey(refreshedState)).toBe(
       getBackgroundPortraitPrewarmKey(state),
     );
+  });
+
+  /**
+   * Given a player who turned generated portraits off in settings
+   * When portrait generation is asked whether it may run, and a prewarm is requested
+   * Then it may not, and nothing is sent to the backend: the initials placeholder shows instead,
+   *      and no portrait is generated in the background either (#1545)
+   */
+  it("does not generate or prewarm portraits when the setting is off", async () => {
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, generated_portraits: false },
+    }));
+
+    expect(canGenerateRuntimePlayerPortraits()).toBe(false);
+    await expect(prewarmPlayerPortraits([player("a-1", "team-a")])).resolves.toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("prewarm_player_portraits", expect.anything());
+  });
+
+  /**
+   * Given the saved settings have not loaded yet (the store still holds its default)
+   * When portrait generation is asked whether it may run
+   * Then it may not: dispatching on the default could spend an opt-out the load is about to
+   *      read, so work waits until the choice is known (#1545)
+   */
+  it("does not generate portraits before the saved settings have loaded", async () => {
+    useSettingsStore.setState({ loaded: false });
+
+    expect(canGenerateRuntimePlayerPortraits()).toBe(false);
+    await expect(prewarmPlayerPortraits([player("a-1", "team-a")])).resolves.toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("prewarm_player_portraits", expect.anything());
   });
 
   it("invokes the batch prewarm command without requesting image payloads", async () => {

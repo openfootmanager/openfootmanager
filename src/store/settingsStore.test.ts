@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS = {
   online_features: false,
   auto_update_check: false,
   auto_update_install: false,
+  generated_portraits: true,
 } as const;
 
 const SUPPORTED_CURRENCIES = [

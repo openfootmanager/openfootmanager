@@ -174,6 +174,7 @@ describe("Settings: the choices", () => {
     ["settings.continueToNextEvent", "continue_to_next_event", false],
     ["settings.skipShootoutPicker", "skip_shootout_picker", false],
     ["settings.autoSave", "auto_save", true],
+    ["settings.generatedPortraits", "generated_portraits", true],
   ] as const)("draws %s as a switch named by its row", async (row, field, byDefault) => {
     const saved = !byDefault;
     answerWithSaved({ [field]: saved });

@@ -274,6 +274,19 @@ export default function Settings() {
             )}
           </SettingRow>
 
+          <SettingRow
+            label={t("settings.generatedPortraits")}
+            description={t("settings.generatedPortraitsDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.generated_portraits}
+                onChange={(generated_portraits) => handleUpdate({ generated_portraits })}
+              />
+            )}
+          </SettingRow>
+
           <SettingRow label={t("settings.fullscreen")} description={t("settings.fullscreenDesc")}>
             <button
               type="button"

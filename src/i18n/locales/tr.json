@@ -2142,6 +2142,8 @@
     },
     "highContrast": "Yüksek Kontrast",
     "highContrastDesc": "Okunabilirlik için kontrastı artır",
+    "generatedPortraits": "Oluşturulan oyuncu portreleri",
+    "generatedPortraitsDesc": "Yüz görüntüsü olmayan oyuncular için oluşturulan bir yüz gösterir. Kapalıyken bunun yerine baş harfler görünür; zaten oluşturulmuş portreler saklanır ve tekrar açıldığında geri gelir.",
     "fullscreen": "Tam Ekran",
     "fullscreenDesc": "Uygulamayı tam ekran kullan",
     "enterFullscreen": "Aç",
