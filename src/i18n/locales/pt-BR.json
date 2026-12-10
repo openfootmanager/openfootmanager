@@ -4144,7 +4144,9 @@
         "freeAgentFieldIgnored": "O jogador \"{{id}}\" não tem clube, então é um agente livre sem contrato: \"{{field}}\" é ignorado. Dê um clube a ele para usar o campo, ou remova-o.",
         "repeatedNamePool": "O conjunto de nomes de {{country}} já foi dado em {{first}}; o deste arquivo o substitui. Mantenha só um, ou atribua-os a países diferentes.",
         "patchClubRefsUnverified": "Este patch cita clubes que ele não define. Sozinho, ele não consegue distinguir os clubes da base de dados de erros, então eles não foram verificados aqui. O jogo os verifica quando o patch é empilhado sobre a base.",
-        "namePoolIncomplete": "O conjunto de nomes de {{country}} tem nomes mas não sobrenomes, ou sobrenomes mas não nomes, então não é usado: os jogadores de {{country}} recebem os nomes do jogo. Dê a ele os dois."
+        "namePoolIncomplete": "O conjunto de nomes de {{country}} tem nomes mas não sobrenomes, ou sobrenomes mas não nomes, então não é usado: os jogadores de {{country}} recebem os nomes do jogo. Dê a ele os dois.",
+        "unusedAsset": "O recurso {{asset}} não é usado por nenhum clube, jogador, competição nem pelo próprio pacote, mas o pack o incluirá mesmo assim. Remova-o ou faça algo apontar para ele.",
+        "assetScanIncomplete": "Não foi possível listar todos os arquivos em {{asset}}, então pode ser que nem todos os recursos não utilizados sejam reportados."
       }
     }
   },

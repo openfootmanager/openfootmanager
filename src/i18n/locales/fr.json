@@ -4144,7 +4144,9 @@
         "freeAgentFieldIgnored": "Le joueur « {{id}} » n’a pas de club : il est donc libre, sans contrat, et « {{field}} » est ignoré. Donnez-lui un club pour l’utiliser, ou retirez ce champ.",
         "repeatedNamePool": "Le groupe de noms de {{country}} a déjà été donné dans {{first}} ; celui de ce fichier le remplace. Gardez-en un seul, ou attribuez-les à des pays différents.",
         "patchClubRefsUnverified": "Ce patch cite des clubs qu'il ne définit pas. Seul, il ne peut pas distinguer les clubs de sa base de données d'une erreur ; ils n'ont donc pas été vérifiés ici. Le jeu les vérifie lorsque le patch est empilé sur sa base.",
-        "namePoolIncomplete": "Le groupe de noms de {{country}} a des prénoms mais pas de noms de famille, ou l'inverse, il n'est donc pas utilisé : les joueurs de {{country}} reçoivent les noms du jeu. Donnez-lui les deux."
+        "namePoolIncomplete": "Le groupe de noms de {{country}} a des prénoms mais pas de noms de famille, ou l'inverse, il n'est donc pas utilisé : les joueurs de {{country}} reçoivent les noms du jeu. Donnez-lui les deux.",
+        "unusedAsset": "La ressource {{asset}} n'est utilisée par aucun club, joueur, compétition ni par le paquet lui-même, mais pack l'inclura quand même. Supprimez-la, ou faites en sorte que quelque chose la référence.",
+        "assetScanIncomplete": "Tous les fichiers de {{asset}} n'ont pas pu être listés, il se peut donc que toutes les ressources inutilisées ne soient pas signalées."
       }
     }
   },
