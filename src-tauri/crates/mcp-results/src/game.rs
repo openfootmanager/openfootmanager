@@ -11,6 +11,14 @@ pub struct SaveSummary {
     pub id: String,
     pub manager_name: String,
     pub last_played_at: String,
+    /// The career's in-game date and start date, when the save's index carries them (#1561).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
+    /// Days from `start_date` to `game_date`, when both are known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,13 +33,18 @@ impl fmt::Display for SaveList {
         }
         write!(
             f,
-            "## Saves\n\n| ID | Manager | Last Played |\n|---|---|---|"
+            "## Saves\n\n| ID | Manager | Last Played | In-game progress |\n|---|---|---|---|"
         )?;
         for save in &self.saves {
+            let progress = match (&save.game_date, save.day) {
+                (Some(date), Some(day)) => format!("{date} (day {day})"),
+                (Some(date), None) => date.clone(),
+                _ => "—".to_string(),
+            };
             write!(
                 f,
-                "\n| {} | {} | {} |",
-                save.id, save.manager_name, save.last_played_at
+                "\n| {} | {} | {} | {} |",
+                save.id, save.manager_name, save.last_played_at, progress
             )?;
         }
         Ok(())
@@ -210,3 +223,57 @@ tool_results!(
     SaveDeleted,
     WorldDatabases,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary(game_date: Option<&str>, day: Option<i64>) -> SaveSummary {
+        SaveSummary {
+            id: "save-1".to_string(),
+            manager_name: "Jane Doe".to_string(),
+            last_played_at: "2026-08-02T00:00:00Z".to_string(),
+            game_date: game_date.map(str::to_string),
+            start_date: Some("2026-07-01".to_string()),
+            day,
+        }
+    }
+
+    /// Given a save with an in-game date and a known career day
+    /// When the list is rendered for an agent
+    /// Then its progress cell shows the date and the day (#1561)
+    #[test]
+    fn the_save_list_shows_date_and_day_when_both_are_known() {
+        let list = SaveList {
+            saves: vec![summary(Some("2026-08-15"), Some(45))],
+        };
+
+        assert!(list.to_string().contains("2026-08-15 (day 45)"), "{list}");
+    }
+
+    /// Given a save with an in-game date but no known day
+    /// When the list is rendered
+    /// Then its progress cell shows the date alone
+    #[test]
+    fn the_save_list_shows_the_date_alone_when_the_day_is_unknown() {
+        let list = SaveList {
+            saves: vec![summary(Some("2026-08-15"), None)],
+        };
+
+        let rendered = list.to_string();
+        assert!(rendered.contains("| 2026-08-15 |"), "{rendered}");
+    }
+
+    /// Given a save whose index carries no in-game dates
+    /// When the list is rendered
+    /// Then its progress cell is a dash, and the save still lists
+    #[test]
+    fn the_save_list_shows_a_dash_when_progress_is_unknown() {
+        let mut save = summary(None, None);
+        save.start_date = None;
+        let list = SaveList { saves: vec![save] };
+
+        let rendered = list.to_string();
+        assert!(rendered.contains("| — |"), "{rendered}");
+    }
+}

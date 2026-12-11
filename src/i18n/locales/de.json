@@ -10,6 +10,7 @@
     "exitGame": "Spiel beenden",
     "noSaves": "Keine gespeicherten Spiele gefunden.",
     "loadingSaves": "Lade Spielstände...",
+    "saveProgress": "{{date}} · Tag {{day}}",
     "deleteConfirm": "<strong>{{name}}</strong> löschen?",
     "delete": "Löschen",
     "cancel": "Abbrechen",

@@ -10,6 +10,7 @@
     "exitGame": "Keluar Permainan",
     "noSaves": "Tidak ada permainan tersimpan.",
     "loadingSaves": "Memuat simpanan...",
+    "saveProgress": "{{date}} · Hari {{day}}",
     "deleteConfirm": "Hapus <strong>{{name}}</strong>?",
     "delete": "Hapus",
     "cancel": "Batal",

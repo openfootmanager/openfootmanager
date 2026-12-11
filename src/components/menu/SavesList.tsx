@@ -3,6 +3,7 @@ import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
 import { Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import { saveProgress } from "./SavesList.helpers";
 
 interface SaveEntry {
   id: string;
@@ -13,6 +14,9 @@ interface SaveEntry {
   checksum: string;
   created_at: string;
   last_played_at: string;
+  /** In-game dates from the save's index; absent on older entries and unreadable saves. */
+  game_date?: string | null;
+  start_date?: string | null;
 }
 
 interface SavesListProps {
@@ -37,6 +41,9 @@ export default function SavesList({
   onClose,
 }: SavesListProps) {
   const { t, i18n } = useTranslation();
+  const progressBySaveId = new Map(
+    saves.map((save) => [save.id, saveProgress(save, i18n.language, t)]),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,6 +145,11 @@ export default function SavesList({
                         <span>{formatDate(save.last_played_at, i18n.language)}</span>
                       </div>
                     </div>
+                    {progressBySaveId.get(save.id) ? (
+                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                        {progressBySaveId.get(save.id)}
+                      </div>
+                    ) : null}
                   </button>
                   <button
                     type="button"

@@ -18,7 +18,9 @@ use ofm_core::player_rating::{
 use crate::game_database::GameDatabase;
 use crate::game_persistence::{GamePersistenceReader, GamePersistenceWriter};
 use crate::repositories::{league_repo, meta_repo};
-use crate::save_index::{SaveEntry, compute_checksum, save_entry_metadata_from_game};
+use crate::save_index::{
+    SaveEntry, compute_checksum, save_entry_metadata_from_game, save_entry_progress_from_game,
+};
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
 
@@ -517,15 +519,20 @@ impl SaveManager {
             };
 
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
+            let (game_date, start_date) = save_entry_progress_from_game(&game);
             let can_backfill_team = !team_name.is_empty();
             let can_backfill_manager = save.manager_name.is_empty() && !manager_name.is_empty();
-            if !can_backfill_team && !can_backfill_manager {
+            if !can_backfill_team && !can_backfill_manager && save.game_date.is_some() {
                 continue;
             }
 
             save.team_name = team_name;
             if save.manager_name.is_empty() {
                 save.manager_name = manager_name;
+            }
+            if save.game_date.is_none() {
+                save.game_date.clone_from(&game_date);
+                save.start_date.clone_from(&start_date);
             }
 
             if let Err(error) = self.save_index.update_save(save.clone()) {
@@ -559,6 +566,7 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let now = Utc::now().to_rfc3339();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
+        let (game_date, start_date) = save_entry_progress_from_game(game);
 
         let entry = SaveEntry {
             id: save_id.clone(),
@@ -569,6 +577,8 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            game_date,
+            start_date,
         };
 
         if let Err(error) = self.save_index.record_new_save(entry) {
@@ -618,6 +628,7 @@ impl SaveManager {
 
         let now = Utc::now().to_rfc3339();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
+        let (game_date, start_date) = save_entry_progress_from_game(game);
 
         let index_timer = Instant::now();
         let entry = SaveEntry {
@@ -629,6 +640,8 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            game_date,
+            start_date,
         };
         if let Err(error) = self.save_index.record_new_save(entry) {
             let _ = fs::remove_file(&db_path);
@@ -673,6 +686,7 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let now = Utc::now().to_rfc3339();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
+        let (game_date, start_date) = save_entry_progress_from_game(game);
 
         self.save_index.update_save(SaveEntry {
             id: save_id.to_string(),
@@ -683,6 +697,8 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at.clone(),
             last_played_at: now,
+            game_date,
+            start_date,
         })?;
         Ok(())
     }
@@ -713,6 +729,8 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            game_date: entry.game_date.clone(),
+            start_date: entry.start_date.clone(),
         })?;
 
         Ok(())
@@ -763,6 +781,7 @@ impl SaveManager {
 
         let now = Utc::now().to_rfc3339();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
+        let (game_date, start_date) = save_entry_progress_from_game(game);
 
         let index_timer = Instant::now();
         self.save_index.update_save(SaveEntry {
@@ -774,6 +793,8 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            game_date,
+            start_date,
         })?;
         let index_ms = index_timer.elapsed().as_millis();
 
@@ -844,6 +865,7 @@ impl SaveManager {
             let checksum = compute_checksum(&db_path)?;
             let now = Utc::now().to_rfc3339();
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
+            let (game_date, start_date) = save_entry_progress_from_game(&game);
 
             self.save_index.update_save(SaveEntry {
                 id: save_id.to_string(),
@@ -854,6 +876,8 @@ impl SaveManager {
                 checksum,
                 created_at: entry.created_at.clone(),
                 last_played_at: now,
+                game_date,
+                start_date,
             })?;
         }
 
@@ -1820,6 +1844,28 @@ mod tests {
 
         assert_eq!(saves.len(), 1);
         assert_eq!(saves[0].team_name, "London FC");
+    }
+
+    /// Given a career at 15 August 2026, started 1 July 2026
+    /// When it is created as a save and the saves are listed
+    /// Then the listed entry carries both in-game dates, so the list can show how far along it
+    ///      is without opening the save (#1561)
+    #[test]
+    fn a_created_save_lists_its_in_game_dates() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        {
+            let mut sm = SaveManager::init(&saves_dir).unwrap();
+            sm.create_save(&sample_game(), "Progress").unwrap();
+        }
+        // A fresh manager reads the persisted index: the dates must have been written to it,
+        // not just held in the writer's memory.
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let saves = sm.load_saves().unwrap();
+
+        assert_eq!(saves.len(), 1);
+        assert_eq!(saves[0].game_date.as_deref(), Some("2026-08-15"));
+        assert_eq!(saves[0].start_date.as_deref(), Some("2026-07-01"));
     }
 
     #[test]
