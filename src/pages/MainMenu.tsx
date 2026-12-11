@@ -55,6 +55,9 @@ interface SaveEntry {
   checksum: string;
   created_at: string;
   last_played_at: string;
+  /** In-game dates from the save's index; absent on older entries and unreadable saves. */
+  game_date?: string | null;
+  start_date?: string | null;
 }
 
 /**

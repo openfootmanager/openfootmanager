@@ -13,6 +13,9 @@ interface SaveEntry {
   checksum: string;
   created_at: string;
   last_played_at: string;
+  /** In-game dates from the save's index; absent on older entries and unreadable saves. */
+  game_date?: string | null;
+  start_date?: string | null;
 }
 
 interface SavesListProps {
@@ -26,6 +29,29 @@ interface SavesListProps {
   onClose: () => void;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How far along a career is in-game, from its index dates: "15 August 2026 · Day 45". Null when
+ * either date is missing or unparseable, so the row simply shows no progress line (#1561).
+ */
+function saveProgress(
+  save: SaveEntry,
+  language: string,
+  format: (key: string, options: { date: string; day: number }) => string,
+): string | null {
+  if (!save.game_date || !save.start_date) return null;
+  const gameMs = Date.parse(save.game_date);
+  const startMs = Date.parse(save.start_date);
+  if (Number.isNaN(gameMs) || Number.isNaN(startMs)) return null;
+  const day = Math.round((gameMs - startMs) / DAY_MS);
+  if (day < 0) return null;
+  return format("menu.saveProgress", {
+    date: formatDate(save.game_date, language),
+    day,
+  });
+}
+
 export default function SavesList({
   saves,
   isLoading,
@@ -37,6 +63,9 @@ export default function SavesList({
   onClose,
 }: SavesListProps) {
   const { t, i18n } = useTranslation();
+  const progressBySaveId = new Map(
+    saves.map((save) => [save.id, saveProgress(save, i18n.language, t)]),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,6 +167,11 @@ export default function SavesList({
                         <span>{formatDate(save.last_played_at, i18n.language)}</span>
                       </div>
                     </div>
+                    {progressBySaveId.get(save.id) ? (
+                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                        {progressBySaveId.get(save.id)}
+                      </div>
+                    ) : null}
                   </button>
                   <button
                     type="button"

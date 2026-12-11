@@ -13,7 +13,14 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
-function save(overrides: Partial<{ id: string; name: string }> = {}) {
+function save(
+  overrides: Partial<{
+    id: string;
+    name: string;
+    game_date?: string | null;
+    start_date?: string | null;
+  }> = {},
+) {
   return {
     id: "save-1",
     name: "Old Save",
@@ -23,6 +30,8 @@ function save(overrides: Partial<{ id: string; name: string }> = {}) {
     checksum: "abc",
     created_at: "2026-08-01T00:00:00Z",
     last_played_at: "2026-08-02T00:00:00Z",
+    game_date: null,
+    start_date: null,
     ...overrides,
   };
 }
@@ -70,6 +79,31 @@ describe("SavesList", () => {
     renderList([save({ name: "My 1997 run" })]);
 
     expect(screen.getByText("My 1997 run")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a save carrying its in-game dates (started 1 July 2026, now at 15 August 2026)
+   * When the list renders
+   * Then the row shows the in-game date and the days since the career started (#1561)
+   */
+  it("shows in-game date and career day when the save carries them", () => {
+    renderList([save({ game_date: "2026-08-15", start_date: "2026-07-01" })]);
+
+    expect(screen.getByText(/Day 45/)).toBeInTheDocument();
+    expect(screen.getByText(/15 August 2026|August 15, 2026/)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a save with no in-game dates (an older index entry, or one whose database cannot
+   *       be read)
+   * When the list renders
+   * Then it still lists, simply without a progress line (#1561)
+   */
+  it("lists a save without in-game dates and shows no progress line", () => {
+    renderList([save()]);
+
+    expect(screen.getByText("Old Save")).toBeInTheDocument();
+    expect(screen.queryByText(/Day \d+/)).not.toBeInTheDocument();
   });
 
   // `menu.deleteConfirm` carries its own <strong> markup, so it is rendered

@@ -22,10 +22,28 @@ pub fn game_list_saves(ctx: Arc<McpContext>) -> Result<SaveList, String> {
     Ok(SaveList {
         saves: saves
             .into_iter()
-            .map(|save| SaveSummary {
-                id: save.id,
-                manager_name: save.manager_name,
-                last_played_at: save.last_played_at,
+            .map(|save| {
+                let day = match (&save.game_date, &save.start_date) {
+                    (Some(game_date), Some(start_date)) => {
+                        let game = chrono::NaiveDate::parse_from_str(game_date, "%Y-%m-%d").ok();
+                        let start = chrono::NaiveDate::parse_from_str(start_date, "%Y-%m-%d").ok();
+                        match (game, start) {
+                            (Some(game), Some(start)) => {
+                                Some((game - start).num_days()).filter(|day| *day >= 0)
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                SaveSummary {
+                    id: save.id,
+                    manager_name: save.manager_name,
+                    last_played_at: save.last_played_at,
+                    game_date: save.game_date,
+                    start_date: save.start_date,
+                    day,
+                }
             })
             .collect(),
     })

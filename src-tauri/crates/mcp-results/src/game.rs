@@ -11,6 +11,14 @@ pub struct SaveSummary {
     pub id: String,
     pub manager_name: String,
     pub last_played_at: String,
+    /// The career's in-game date and start date, when the save's index carries them (#1561).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
+    /// Days from `start_date` to `game_date`, when both are known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,13 +33,18 @@ impl fmt::Display for SaveList {
         }
         write!(
             f,
-            "## Saves\n\n| ID | Manager | Last Played |\n|---|---|---|"
+            "## Saves\n\n| ID | Manager | Last Played | In-game progress |\n|---|---|---|---|"
         )?;
         for save in &self.saves {
+            let progress = match (&save.game_date, save.day) {
+                (Some(date), Some(day)) => format!("{date} (day {day})"),
+                (Some(date), None) => date.clone(),
+                _ => "—".to_string(),
+            };
             write!(
                 f,
-                "\n| {} | {} | {} |",
-                save.id, save.manager_name, save.last_played_at
+                "\n| {} | {} | {} | {} |",
+                save.id, save.manager_name, save.last_played_at, progress
             )?;
         }
         Ok(())

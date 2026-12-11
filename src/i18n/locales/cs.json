@@ -10,6 +10,7 @@
     "exitGame": "Ukončit hru",
     "noSaves": "Nebyly nalezeny žádné uložené hry.",
     "loadingSaves": "Načítání uložených her...",
+    "saveProgress": "{{date}} · Den {{day}}",
     "deleteConfirm": "Smazat <strong>{{name}}</strong>?",
     "delete": "Smazat",
     "cancel": "Zrušit",

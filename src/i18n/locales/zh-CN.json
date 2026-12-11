@@ -10,6 +10,7 @@
     "exitGame": "退出游戏",
     "noSaves": "未找到存档。",
     "loadingSaves": "正在加载存档...",
+    "saveProgress": "{{date}} · 第 {{day}} 天",
     "deleteConfirm": "删除 <strong>{{name}}</strong>？",
     "delete": "删除",
     "cancel": "取消",

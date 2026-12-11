@@ -21,6 +21,14 @@ pub struct SaveEntry {
     pub checksum: String,
     pub created_at: String,
     pub last_played_at: String,
+    /// The career's in-game date (`game_meta.game_date`), when the save was indexed. Absent on
+    /// entries written before it existed, and on entries whose database could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_date: Option<String>,
+    /// The career's start date (`game_meta.start_date`), beside `game_date` so the list can
+    /// show how far along the career is (#1561).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
 }
 
 /// The save index file that tracks all save sessions.
@@ -64,6 +72,8 @@ impl SaveIndex {
             existing.team_name = entry.team_name.clone();
             existing.checksum = entry.checksum.clone();
             existing.last_played_at = entry.last_played_at.clone();
+            existing.game_date.clone_from(&entry.game_date);
+            existing.start_date.clone_from(&entry.start_date);
             true
         } else {
             false
@@ -234,6 +244,22 @@ pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
     (manager_name, team_name)
 }
 
+/// A save's in-game progress as the index carries it: the clock's current and start dates,
+/// date-only. Listing reads these, never the save itself (#1561).
+pub(crate) fn save_entry_progress_from_game(game: &Game) -> (Option<String>, Option<String>) {
+    (
+        Some(game.clock.current_date.format("%Y-%m-%d").to_string()),
+        Some(game.clock.start_date.format("%Y-%m-%d").to_string()),
+    )
+}
+
+/// A stored in-game date as the index carries it: present only when the meta row has one, so a
+/// save whose database cannot be read lists without a progress line (#1561).
+fn nonempty(value: String) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 /// Validate a single `.db` file: check schema and extract metadata.
 pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
     let db = GameDatabase::open(path)?;
@@ -267,6 +293,8 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
         checksum,
         created_at: meta.created_at,
         last_played_at: meta.last_played_at,
+        game_date: nonempty(meta.game_date),
+        start_date: nonempty(meta.start_date),
     })
 }
 
@@ -309,6 +337,8 @@ mod tests {
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-02".to_string(),
+            game_date: None,
+            start_date: None,
         };
         index.add(entry);
 
@@ -329,6 +359,8 @@ mod tests {
             checksum: "old".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            game_date: None,
+            start_date: None,
         });
 
         let updated = index.update(&SaveEntry {
@@ -340,6 +372,8 @@ mod tests {
             checksum: "new".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-05".to_string(),
+            game_date: None,
+            start_date: None,
         });
 
         assert!(updated);
@@ -359,6 +393,8 @@ mod tests {
             checksum: "x".to_string(),
             created_at: "x".to_string(),
             last_played_at: "x".to_string(),
+            game_date: None,
+            start_date: None,
         });
         assert!(!result);
     }
@@ -375,6 +411,8 @@ mod tests {
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            game_date: None,
+            start_date: None,
         });
         assert!(index.remove("save-001"));
         assert!(index.saves.is_empty());
@@ -415,6 +453,8 @@ mod tests {
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-02".to_string(),
+            game_date: None,
+            start_date: None,
         });
 
         write_index(&index_path, &index).unwrap();
@@ -637,6 +677,8 @@ mod tests {
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            game_date: None,
+            start_date: None,
         });
         write_index(&index_path, &index).unwrap();
 
