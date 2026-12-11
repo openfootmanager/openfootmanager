@@ -134,6 +134,10 @@ describe("TacticsTab slot positions", () => {
         screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" }),
       ).toHaveTextContent("common.posAbbr.DefensiveMidfielder"),
     );
-    expect(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" })).toHaveFocus();
+    // The restored select is focused from a mount effect, which can land after the text does:
+    // wait for the focus itself rather than asserting it in the same tick (#1558).
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" })).toHaveFocus(),
+    );
   });
 });
