@@ -253,11 +253,15 @@ pub(crate) fn save_entry_progress_from_game(game: &Game) -> (Option<String>, Opt
     )
 }
 
-/// A stored in-game date as the index carries it: present only when the meta row has one, so a
-/// save whose database cannot be read lists without a progress line (#1561).
+/// A stored in-game date as the index carries it, date-only: `game_meta` holds the clock's
+/// timestamps (`2026-08-15T00:00:00+00:00`) while the save paths write `%Y-%m-%d`, so the saved
+/// paths agree after a rebuild. An unreadable value stays absent.
 fn nonempty(value: String) -> Option<String> {
     let trimmed = value.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_string())
+    let date = trimmed.get(..10)?;
+    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .ok()
+        .map(|day| day.format("%Y-%m-%d").to_string())
 }
 
 /// Validate a single `.db` file: check schema and extract metadata.
@@ -317,6 +321,24 @@ pub fn load_or_rebuild_index(
 mod tests {
     use super::*;
     use crate::repositories::meta_repo::{GameMeta, upsert_meta};
+
+    /// Given the dates `game_meta` holds: full timestamps from the clock, and blanks
+    /// When they are normalised for the index
+    /// Then timestamps become their date, date-only values pass through, and blanks and
+    ///      unreadable values stay absent (#1561)
+    #[test]
+    fn stored_progress_dates_normalise_to_date_only() {
+        assert_eq!(
+            nonempty("2026-08-15T00:00:00+00:00".to_string()).as_deref(),
+            Some("2026-08-15")
+        );
+        assert_eq!(
+            nonempty("2026-08-15".to_string()).as_deref(),
+            Some("2026-08-15")
+        );
+        assert_eq!(nonempty(String::new()), None);
+        assert_eq!(nonempty("not a date".to_string()), None);
+    }
 
     #[test]
     fn test_save_index_new() {

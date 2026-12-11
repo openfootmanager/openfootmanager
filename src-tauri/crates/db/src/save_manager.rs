@@ -1854,9 +1854,13 @@ mod tests {
     fn a_created_save_lists_its_in_game_dates() {
         let dir = tempfile::tempdir().unwrap();
         let saves_dir = dir.path().join("saves");
+        {
+            let mut sm = SaveManager::init(&saves_dir).unwrap();
+            sm.create_save(&sample_game(), "Progress").unwrap();
+        }
+        // A fresh manager reads the persisted index: the dates must have been written to it,
+        // not just held in the writer's memory.
         let mut sm = SaveManager::init(&saves_dir).unwrap();
-
-        sm.create_save(&sample_game(), "Progress").unwrap();
         let saves = sm.load_saves().unwrap();
 
         assert_eq!(saves.len(), 1);

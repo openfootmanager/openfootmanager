@@ -3,6 +3,7 @@ import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
 import { Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import { saveProgress } from "./SavesList.helpers";
 
 interface SaveEntry {
   id: string;
@@ -27,29 +28,6 @@ interface SavesListProps {
   onDelete: (saveId: string) => void;
   onConfirmDelete: (saveId: string | null) => void;
   onClose: () => void;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * How far along a career is in-game, from its index dates: "15 August 2026 · Day 45". Null when
- * either date is missing or unparseable, so the row simply shows no progress line (#1561).
- */
-function saveProgress(
-  save: SaveEntry,
-  language: string,
-  format: (key: string, options: { date: string; day: number }) => string,
-): string | null {
-  if (!save.game_date || !save.start_date) return null;
-  const gameMs = Date.parse(save.game_date);
-  const startMs = Date.parse(save.start_date);
-  if (Number.isNaN(gameMs) || Number.isNaN(startMs)) return null;
-  const day = Math.round((gameMs - startMs) / DAY_MS);
-  if (day < 0) return null;
-  return format("menu.saveProgress", {
-    date: formatDate(save.game_date, language),
-    day,
-  });
 }
 
 export default function SavesList({

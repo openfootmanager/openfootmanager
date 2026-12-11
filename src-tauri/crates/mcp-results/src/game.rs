@@ -223,3 +223,57 @@ tool_results!(
     SaveDeleted,
     WorldDatabases,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary(game_date: Option<&str>, day: Option<i64>) -> SaveSummary {
+        SaveSummary {
+            id: "save-1".to_string(),
+            manager_name: "Jane Doe".to_string(),
+            last_played_at: "2026-08-02T00:00:00Z".to_string(),
+            game_date: game_date.map(str::to_string),
+            start_date: Some("2026-07-01".to_string()),
+            day,
+        }
+    }
+
+    /// Given a save with an in-game date and a known career day
+    /// When the list is rendered for an agent
+    /// Then its progress cell shows the date and the day (#1561)
+    #[test]
+    fn the_save_list_shows_date_and_day_when_both_are_known() {
+        let list = SaveList {
+            saves: vec![summary(Some("2026-08-15"), Some(45))],
+        };
+
+        assert!(list.to_string().contains("2026-08-15 (day 45)"), "{list}");
+    }
+
+    /// Given a save with an in-game date but no known day
+    /// When the list is rendered
+    /// Then its progress cell shows the date alone
+    #[test]
+    fn the_save_list_shows_the_date_alone_when_the_day_is_unknown() {
+        let list = SaveList {
+            saves: vec![summary(Some("2026-08-15"), None)],
+        };
+
+        let rendered = list.to_string();
+        assert!(rendered.contains("| 2026-08-15 |"), "{rendered}");
+    }
+
+    /// Given a save whose index carries no in-game dates
+    /// When the list is rendered
+    /// Then its progress cell is a dash, and the save still lists
+    #[test]
+    fn the_save_list_shows_a_dash_when_progress_is_unknown() {
+        let mut save = summary(None, None);
+        save.start_date = None;
+        let list = SaveList { saves: vec![save] };
+
+        let rendered = list.to_string();
+        assert!(rendered.contains("| — |"), "{rendered}");
+    }
+}
