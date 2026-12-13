@@ -135,9 +135,14 @@ describe("TacticsTab slot positions", () => {
       ).toHaveTextContent("common.posAbbr.DefensiveMidfielder"),
     );
     // The restored select is focused from a mount effect, which can land after the text does:
-    // wait for the focus itself rather than asserting it in the same tick (#1558).
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" })).toHaveFocus(),
+    // wait for the focus itself rather than asserting it in the same tick, with the same 5s
+    // patience the product's own restore window allows (#1558).
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("combobox", { name: "tactics.slotPositionLabel: M2" }),
+        ).toHaveFocus(),
+      { timeout: 5_000 },
     );
   });
 });
