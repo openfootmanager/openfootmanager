@@ -28,12 +28,13 @@ The rows come from `tests/measure_board_fit.rs`. Three commands:
         side's kick-off gap to its opponent, per division and mechanism. A mean over every match
         cannot see a wrong slope, since favourites and underdogs cancel; a band can.
 
-      Pooled or a separate dormant set (the design's rule, made mechanical here before any
-      held-out row was read): the pooled constants stand if every band of every division and
-      mechanism is within +-0.05 under them. Otherwise the per-mechanism constants (engine, and
-      scoreline for dormant matches) are checked the same way, and the DECISION line says which
-      set passes. The command exits 1 unless G-R, the match model and one calibration set pass,
-      and a gate with no rows to check fails.
+      Pooled or per-settlement: the per-mechanism constants (engine, and scoreline for dormant
+      matches) are the sets the game ships, so they are the ones that gate — every band of every
+      division and mechanism within +-0.05. The pooled constants are a diagnostic only, printed
+      alongside: their pass never stands in for a shipped set that misses a band. Only a
+      constants file with no per-mechanism sets gates on the pooled ones. The command exits 1
+      unless G-R, the match model and the gating calibration set pass, and a gate with no rows
+      to check fails.
 
   board_fit.py scopes ROWS...
       How a club-edition's league matches were settled: the share of club-editions whose matches
@@ -395,6 +396,14 @@ def holdout(constants_path, paths):
     match_ok = bool(gaps)
     if not gaps:
         print("MATCH: no league match with both kick-off ratings to check, FAIL")
+    # A fitted division with no rated held-out match is in no MATCH group: fail it here, as G-R
+    # and BAND do, or it drops out of the match check unseen.
+    for division in unchecked_divisions(constants, {comp for comp, _mechanism in gaps}):
+        print(
+            f"MATCH {division}: fitted, but no held-out league match with both kick-off "
+            "ratings, FAIL"
+        )
+        match_ok = False
     for (comp, mechanism), by_input in sorted(gaps.items()):
         for name, values in sorted(by_input.items()):
             mean = float(np.mean(values))
@@ -421,15 +430,23 @@ def calibration_gate(constants, matches):
     set is a diagnostic only: its pass must not stand in for a shipped set that misses a band."""
     pooled = {"engine": constants, "scoreline": constants}
     pooled_ok = calibration_by_gap("pooled", pooled, matches)
+    # A fitted division with no rated held-out match is in no band: fail it here, as G-R does,
+    # or it drops out of the calibration unseen.
+    rated = {row["comp"] for row, _, _ in kick_off_rows(matches)}
+    missing = sorted(set(constants.get("gr", {})) - rated)
+    for division in missing:
+        print(f"BAND {division}: fitted, but no held-out rated match to check it on, FAIL")
     if "by_mechanism" not in constants:
-        print(f"DECISION pooled (no per-settlement sets): {'PASS' if pooled_ok else 'FAIL'}")
-        return pooled_ok
+        gated = pooled_ok and not missing
+        print(f"DECISION pooled (no per-settlement sets): {'PASS' if gated else 'FAIL'}")
+        return gated
     split_ok = calibration_by_gap("by-mechanism", constants["by_mechanism"], matches)
+    gated = split_ok and not missing
     print(
-        f"DECISION by-mechanism, the sets the game ships: {'PASS' if split_ok else 'FAIL'} "
+        f"DECISION by-mechanism, the sets the game ships: {'PASS' if gated else 'FAIL'} "
         f"(pooled, diagnostic: {'PASS' if pooled_ok else 'FAIL'})"
     )
-    return split_ok
+    return gated
 
 
 GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, math.inf)]
@@ -438,17 +455,25 @@ GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, mat
 def calibration_by_gap(label, sets, matches):
     """Mean (points - xP) of each side, by the side's kick-off gap to its opponent."""
     bands = defaultdict(list)
+    missing_mechanisms = set()
     for row, home, away in kick_off_rows(matches):
-        model = sets[row["mechanism"]]
+        model = sets.get(row["mechanism"])
+        if model is None:
+            # A settlement in the rows with no fitted set: the band fails (below) instead of
+            # crashing the holdout on a KeyError.
+            missing_mechanisms.add(row["mechanism"])
+            continue
         hg, ag = score(row)
         home_points, away_points = match_points(hg, ag)
         home_xp, away_xp = expected_points(model["b"], model["h"], model["nu"], home, away)
         for gap, gain in ((home - away, home_points - home_xp), (away - home, away_points - away_xp)):
             band = next(i for i, (low, high) in enumerate(GAP_BANDS) if low <= gap < high)
             bands[(row["comp"], row["mechanism"], band)].append(gain)
-    ok = bool(bands)
+    ok = bool(bands) and not missing_mechanisms
     if not bands:
         print(f"BAND {label}: no league match with both kick-off ratings to check, FAIL")
+    for mechanism in sorted(missing_mechanisms):
+        print(f"BAND {label} {mechanism}: no fitted constants for this settlement, FAIL")
     for (comp, mechanism, band), values in sorted(bands.items()):
         mean = float(np.mean(values))
         band_ok = abs(mean) <= MATCH_TOLERANCE
@@ -549,6 +574,23 @@ def selftest():
     shipped_off = dict(pooled_fit, by_mechanism={"engine": {"b": 0.5, "h": 0.0, "nu": 1.0}})
     assert not calibration_gate(shipped_off, gapped), "a pooled pass must not stand in for the shipped set"
     print("SELFTEST the calibration gate reads the shipped sets")
+
+    # A settlement in the rows with no fitted set must fail the band, not crash the holdout.
+    assert not calibration_by_gap(
+        "missing-settlement", {"scoreline": pooled_fit}, gapped
+    ), "a settlement with no fitted set must fail, not crash"
+    print("SELFTEST a missing settlement fails the calibration band")
+
+    # A fitted division with no held-out rated matches must fail the BAND gate, as it does G-R.
+    fitted_extra = dict(
+        pooled_fit,
+        by_mechanism={"engine": pooled_fit},
+        gr={"eng1": {}, "por1": {}},
+    )
+    assert not calibration_gate(fitted_extra, gapped), (
+        "a fitted division with no rated held-out matches must fail the gate"
+    )
+    print("SELFTEST a fitted division missing from the rated rows fails the calibration gate")
 
     missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
     assert refused(lambda: require_seeds(missing_seed, FIT_SEEDS, "fit")), "a missing seed must be refused"
