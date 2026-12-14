@@ -127,6 +127,8 @@ Validate a package directory or a `.ofm` archive. Reports all errors with file l
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
 
+**Warnings** are listed after the result and never change the exit code. One of them covers files under a directory package's `assets/` folder that nothing in the package references — a logo a re-pick replaced, or a deleted entity's picture — since pack ships everything in that folder: `be.warning.package.unusedAsset`, with the path as its `asset` parameter. This scan runs only for a single directory package (not for a `.ofm`, and not for a `--base` stack, whose assets live in their own folders); if part of `assets/` cannot be listed, `be.warning.package.assetScanIncomplete` says the scan is partial instead. Package data files (`.json`/`.yaml`) under `assets/` are consumed by the loader and are never reported.
+
 ```bash
 ofm-cli validate my-league
 ofm-cli validate my-league.ofm
@@ -181,6 +183,7 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that
+- Warnings (including files under `assets/` that nothing references, `be.warning.package.unusedAsset`) are printed before packing but never block it, and pack never removes files: an unused asset ships in the archive it was warned about, so delete it yourself if you do not want it shipped
 - The default output name reads the `id` field from `package.json`
 - The archive includes all files in the directory (data + assets). Non-data files (`.md`, `.txt`, images) are preserved but not parsed by the loader
 

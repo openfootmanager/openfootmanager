@@ -54,6 +54,13 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
         let Some(value) = path.as_deref().map(str::trim) else {
             return;
         };
+        // A rooted or backslash reference is dropped when the game loads the package, so it
+        // uses nothing: never normalise one into a valid relative path (#1281). Checked on the
+        // original, before the package prefix comes off: `pkg//assets/...` is a relative
+        // reference whose separator repeats, not a rooted one.
+        if value.starts_with('/') || value.contains('\\') {
+            return;
+        }
         let value = if !package_id.is_empty() {
             value
                 .strip_prefix(&format!("{package_id}/"))
@@ -61,11 +68,6 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
         } else {
             value
         };
-        // A rooted or backslash reference is dropped when the game loads the package, so it
-        // uses nothing: never normalise one into a valid relative path (#1281).
-        if value.starts_with('/') || value.contains('\\') {
-            return;
-        }
         // The same file named with `.` or empty components (`assets/./images/a.png`, which
         // containment allows) is the file the walk finds as `assets/images/a.png`.
         let normalized = value
@@ -91,11 +93,12 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
     }
 
     let mut files: Vec<String> = Vec::new();
-    let complete = collect_asset_files(&assets_dir, dir, &mut files);
+    let mut visited = std::collections::HashSet::new();
+    let complete = collect_asset_files(&assets_dir, dir, &mut files, &mut visited);
     files.sort();
     let mut warnings: Vec<PackageError> = files
         .into_iter()
-        .filter(|file| !referenced.contains(file))
+        .filter(|file| !is_package_data_file(file) && !referenced.contains(file))
         .map(|file| PackageError::new(UNUSED_ASSET, &file).with("asset", file))
         .collect();
     if !complete {
@@ -109,15 +112,31 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
     warnings
 }
 
+/// Whether `file` (a package-relative path) is package data the loader consumes rather than an
+/// asset: definitions and translations are discovered recursively whatever folder they sit in,
+/// so a team file under `assets/` is used even though no picture reference names it (#1281).
+fn is_package_data_file(file: &str) -> bool {
+    let lower = file.to_ascii_lowercase();
+    lower.ends_with(".json") || lower.ends_with(".yaml") || lower.ends_with(".yml")
+}
+
 /// Every regular file under `current`, as its path relative to the package root with forward
-/// slashes. Symbolic-link directories are not followed: a package cannot point outside itself.
-/// Returns false when any part of the tree could not be listed, so a partial scan is never
-/// mistaken for a complete one.
+/// slashes. Symbolic links are followed the way pack's export follows them (a linked file ships
+/// under its link's path), with already-visited directories skipped so a link cycle cannot loop
+/// the scan. Returns false when any part of the tree could not be listed, so a partial scan is
+/// never mistaken for a complete one.
 fn collect_asset_files(
     current: &std::path::Path,
     root: &std::path::Path,
     files: &mut Vec<String>,
+    visited: &mut std::collections::HashSet<std::path::PathBuf>,
 ) -> bool {
+    let canonical = current
+        .canonicalize()
+        .unwrap_or_else(|_| current.to_path_buf());
+    if !visited.insert(canonical) {
+        return true;
+    }
     let Ok(entries) = std::fs::read_dir(current) else {
         return false;
     };
@@ -128,17 +147,12 @@ fn collect_asset_files(
             continue;
         };
         let path = entry.path();
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() => {
-                complete &= collect_asset_files(&path, root, files);
-            }
-            Ok(kind) if kind.is_file() => {
-                if let Ok(relative) = path.strip_prefix(root) {
-                    files.push(relative.to_string_lossy().replace('\\', "/"));
-                }
-            }
-            Ok(_) => {}
-            Err(_) => complete = false,
+        if path.is_dir() {
+            complete &= collect_asset_files(&path, root, files, visited);
+        } else if path.is_file()
+            && let Ok(relative) = path.strip_prefix(root)
+        {
+            files.push(relative.to_string_lossy().replace('\\', "/"));
         }
     }
     complete
@@ -870,9 +884,94 @@ mod tests {
             std::env::temp_dir().join(format!("ofm-warn-missing-{}", uuid::Uuid::new_v4()));
         let mut files = Vec::new();
 
-        let complete = collect_asset_files(&missing, &missing, &mut files);
+        let complete = collect_asset_files(
+            &missing,
+            &missing,
+            &mut files,
+            &mut std::collections::HashSet::new(),
+        );
 
         assert!(!complete);
         assert!(files.is_empty(), "{files:?}");
+    }
+
+    /// Given package definitions kept under `assets/` (the loader discovers them recursively,
+    /// wherever they sit)
+    /// When the package's assets are checked
+    /// Then the data files are not warned about as unused pictures, however they are named
+    ///      (#1281)
+    #[test]
+    fn package_data_under_assets_is_not_warned_about() {
+        let warnings = orphan_warnings_for(
+            "data-under-assets",
+            &[
+                ("assets/teams.json", r#"{"schema":"team","items":[]}"#),
+                ("assets/notes.yaml", "note: data"),
+                ("assets/images/orphan.png", "unused"),
+            ],
+        );
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].file, "assets/images/orphan.png");
+    }
+
+    /// Given a club logo referenced qualified with a repeated separator
+    ///       (`pkg//assets/images/...`, the owning package's id prefixed by the runtime)
+    /// When the package's assets are checked
+    /// Then the file is used, not warned about: only a reference rooted in the original
+    ///      value is invalid (#1281)
+    #[test]
+    fn a_qualified_reference_with_a_repeated_separator_still_counts_as_used() {
+        let warnings = orphan_warnings_for(
+            "qualified-separator",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"pkg","name":"Pkg","version":"1.0.0","license":"CC0-1.0"}"#,
+                ),
+                (
+                    "teams/a.json",
+                    r##"{"schema":"team","id":"fc-a","name":"A FC","city":"X","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"},"logo":"pkg//assets/images/team/fc-a.png"}"##,
+                ),
+                ("assets/images/team/fc-a.png", "club logo"),
+            ],
+        );
+
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// Given unused files reached only through symbolic links (a linked file and a linked
+    ///       folder), as pack's export follows them
+    /// When the package's assets are checked
+    /// Then both are warned about by their link paths, and the scan reports itself complete
+    ///      (#1281)
+    #[cfg(unix)]
+    #[test]
+    fn linked_assets_are_scanned_like_pack_ships_them() {
+        let dir = package_dir("linked-assets");
+        write(&dir, "assets/images/real.png", "real but unused");
+        std::fs::create_dir_all(dir.join("art")).unwrap();
+        std::fs::write(dir.join("art/linked.png"), b"linked").unwrap();
+        std::os::unix::fs::symlink(
+            dir.join("art/linked.png"),
+            dir.join("assets/images/linked.png"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(dir.join("art"), dir.join("assets/linked-dir")).unwrap();
+        let (package, _errors) = load_world_package(&dir);
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::remove_dir_all(&dir).ok();
+
+        let warned: Vec<&str> = warnings.iter().map(|w| w.file.as_str()).collect();
+        assert!(warned.contains(&"assets/images/linked.png"), "{warnings:?}");
+        assert!(
+            warned.contains(&"assets/linked-dir/linked.png"),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings.iter().all(|w| w.code == UNUSED_ASSET),
+            "a followed link is a complete scan: {warnings:?}"
+        );
     }
 }
