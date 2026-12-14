@@ -7,8 +7,8 @@ import type { SaveCopyReport } from "../store/generated/SaveCopyReport";
  * The stable build's saves a fresh nightly can copy, or `null` when there is no offer to make:
  * not the nightly, already answered, the nightly has saves, or nothing it could open (#583).
  */
-export function stableSaveCopyOffer(): Promise<SaveCopyPlan | null> {
-  return invoke<SaveCopyPlan | null>("stable_save_copy_offer");
+export function channelSaveCopyOffer(): Promise<SaveCopyPlan | null> {
+  return invoke<SaveCopyPlan | null>("channel_save_copy_offer");
 }
 
 /**
@@ -16,19 +16,19 @@ export function stableSaveCopyOffer(): Promise<SaveCopyPlan | null> {
  * one save over, closes the offer for good; a copy that brought nothing over leaves it open, so
  * the next launch offers again.
  */
-export function answerStableSaveCopyOffer(copy: boolean): Promise<SaveCopyReport> {
-  return invoke<SaveCopyReport>("answer_stable_save_copy_offer", { copy });
+export function answerChannelSaveCopyOffer(copy: boolean): Promise<SaveCopyReport> {
+  return invoke<SaveCopyReport>("answer_channel_save_copy_offer", { copy });
 }
 
 /**
  * What Settings can offer to copy from the stable build, whatever the first-launch answer was, or
  * `null` on any build but the nightly, which shows no entry (#1482).
  */
-export function stableSaveCopyPlan(): Promise<SaveCopyPlan | null> {
-  return invoke<SaveCopyPlan | null>("stable_save_copy_plan");
+export function channelSaveCopyPlan(): Promise<SaveCopyPlan | null> {
+  return invoke<SaveCopyPlan | null>("channel_save_copy_plan");
 }
 
 /** Copy the stable saves this build can open, from Settings. Answers nothing (#1482). */
-export function copyStableSaves(): Promise<SaveCopyReport> {
-  return invoke<SaveCopyReport>("copy_stable_saves");
+export function copyOtherChannelSaves(): Promise<SaveCopyReport> {
+  return invoke<SaveCopyReport>("copy_other_channel_saves");
 }

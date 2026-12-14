@@ -15,7 +15,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 
-import { StableSaveCopyDialog } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyDialog } from "./ChannelSaveCopyPrompt";
 
 function save(name: string) {
   return {
@@ -36,7 +36,7 @@ function openFromSettings(offer: SaveCopyPlan = PLAN) {
   const onClose = vi.fn();
   const onCopied = vi.fn();
   render(
-    <StableSaveCopyDialog
+    <ChannelSaveCopyDialog
       offer={offer}
       mode="settings"
       copy={copy}
@@ -48,7 +48,7 @@ function openFromSettings(offer: SaveCopyPlan = PLAN) {
   return { copy, decline, onClose, onCopied };
 }
 
-describe("StableSaveCopyDialog from Settings", () => {
+describe("ChannelSaveCopyDialog from Settings", () => {
   /**
    * Given the copy opened from Settings,
    * when it shows the careers,
@@ -136,7 +136,7 @@ describe("StableSaveCopyDialog from Settings", () => {
     const copy = vi
       .fn()
       .mockResolvedValue({ ...NOTHING_DONE, already_present: [save("Treble Season")] });
-    render(<StableSaveCopyDialog offer={PLAN} mode="settings" copy={copy} onClose={vi.fn()} />);
+    render(<ChannelSaveCopyDialog offer={PLAN} mode="settings" copy={copy} onClose={vi.fn()} />);
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
@@ -168,7 +168,7 @@ describe("StableSaveCopyDialog from Settings", () => {
     });
     const onCopied = vi.fn();
     render(
-      <StableSaveCopyDialog
+      <ChannelSaveCopyDialog
         offer={PLAN}
         mode="settings"
         copy={copy}
@@ -205,7 +205,7 @@ describe("StableSaveCopyDialog from Settings", () => {
     const onClose = vi.fn();
     const onCopied = vi.fn();
     render(
-      <StableSaveCopyDialog
+      <ChannelSaveCopyDialog
         offer={PLAN}
         mode="settings"
         copy={copy}

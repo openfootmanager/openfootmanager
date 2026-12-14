@@ -365,8 +365,8 @@ describe("Settings: copying careers from the stable build", () => {
   function answerAsNightly() {
     const settings = invokeMock.getMockImplementation();
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "stable_save_copy_plan") return PLAN;
-      if (command === "copy_stable_saves") {
+      if (command === "channel_save_copy_plan") return PLAN;
+      if (command === "copy_other_channel_saves") {
         return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
       }
       return settings?.(command, args);
@@ -388,7 +388,7 @@ describe("Settings: copying careers from the stable build", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
 
     expect(await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" })).toBeVisible();
-    expect(invokeMock).toHaveBeenCalledWith("copy_stable_saves");
+    expect(invokeMock).toHaveBeenCalledWith("copy_other_channel_saves");
   });
 
   /**
@@ -399,7 +399,7 @@ describe("Settings: copying careers from the stable build", () => {
   it("has no copy entry on the stable build", async () => {
     renderSettings();
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("stable_save_copy_plan"));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("channel_save_copy_plan"));
     expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
   });
 });

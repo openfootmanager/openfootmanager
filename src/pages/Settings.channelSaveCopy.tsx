@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { StableSaveCopyDialog } from "../components/menu/StableSaveCopyPrompt";
+import { ChannelSaveCopyDialog } from "../components/menu/ChannelSaveCopyPrompt";
 import { Button } from "../components/ui";
 import { logError } from "../lib/logger";
-import { copyStableSaves, stableSaveCopyPlan } from "../services/stableSaveCopyService";
+import { copyOtherChannelSaves, channelSaveCopyPlan } from "../services/channelSaveCopyService";
 import type { SaveCopyPlan } from "../store/generated/SaveCopyPlan";
 import { SettingRow } from "./Settings.components";
 
@@ -13,13 +13,13 @@ import { SettingRow } from "./Settings.components";
  * offer's copy, available again whatever the player answered then. The backend says whether this
  * build is the nightly, by giving a plan; on any other build there is no entry.
  */
-export function StableSaveCopySetting() {
+export function ChannelSaveCopySetting() {
   const { t } = useTranslation();
   const [plan, setPlan] = useState<SaveCopyPlan | null>(null);
   const [reviewing, setReviewing] = useState(false);
 
   const readPlan = useCallback(() => {
-    void stableSaveCopyPlan()
+    void channelSaveCopyPlan()
       .then((next) => setPlan(next ?? null))
       .catch((error: unknown) => {
         logError(`[saves] could not read what Settings can copy: ${String(error)}`);
@@ -46,7 +46,7 @@ export function StableSaveCopySetting() {
         </Button>
       </SettingRow>
       {reviewing && (
-        <StableSaveCopyDialog offer={plan} mode="settings" copy={copyStableSaves} onClose={close} />
+        <ChannelSaveCopyDialog offer={plan} mode="settings" copy={copyOtherChannelSaves} onClose={close} />
       )}
     </>
   );

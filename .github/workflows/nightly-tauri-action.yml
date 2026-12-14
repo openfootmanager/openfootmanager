@@ -298,7 +298,7 @@ jobs:
           # A save opened in a nightly gains migrations that the stable build then refuses; with
           # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
           # while its own save list is empty and the player has not answered: a decline, or a
-          # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
+          # copy that brought a save over, ends the offer (commands/channel_save_copy.rs). The
           # overlay is a JSON merge patch over tauri.conf.json and changes the names and the
           # updater's feed only: same icons, same windows, same public key.
           # The path is relative to the repository root, where tauri-action runs `tauri build`.

@@ -9,7 +9,7 @@ import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
 import { Section, SettingRow } from "./Settings.components";
 import { ChannelSwitchSetting } from "./Settings.channelSwitch";
-import { StableSaveCopySetting } from "./Settings.stableSaveCopy";
+import { ChannelSaveCopySetting } from "./Settings.channelSaveCopy";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { SubmittedReports } from "../components/diagnostics/SubmittedReports";
 import {
@@ -404,7 +404,7 @@ export default function Settings() {
             </p>
           )}
 
-          <StableSaveCopySetting />
+          <ChannelSaveCopySetting />
 
           <div className="border-t border-gray-200 dark:border-navy-600 pt-4 mt-2">
             <SettingRow

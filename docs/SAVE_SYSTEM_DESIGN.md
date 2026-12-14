@@ -47,7 +47,7 @@ packages. The separation exists because a save opened in a nightly gains that bu
 and an older stable build then refuses it (`IncompatibleVersion`).
 
 So that a nightly does not start empty-handed, its main menu offers to copy the stable build's
-saves (`stable_save_copy_offer` / `answer_stable_save_copy_offer`, logic in
+saves (`channel_save_copy_offer` / `answer_channel_save_copy_offer`, logic in
 `db::save_copy`). The offer is made only when the nightly has no saves of its own and the stable
 folder holds at least one it can open. The rule is that saves move only toward a build that can
 open them:
@@ -96,8 +96,8 @@ over leaves the offer open for the next launch, unless every save was refused as
 version: that could never end differently, so it counts as answered.
 
 Settings offers the same copy again on the nightly, whatever the player answered at first launch
-(#1482): "Copy careers from the stable version" lists the stable saves (`stable_save_copy_plan`)
-and copies them (`copy_stable_saves`) under the same import lock and the same rules. It never
+(#1482): "Copy careers from the stable version" lists the stable saves (`channel_save_copy_plan`)
+and copies them (`copy_other_channel_saves`) under the same import lock and the same rules. It never
 overwrites a save already in the nightly (it is reported as already there), and it records no
 answer, so a declined first-launch offer stays declined. The entry is absent on the stable build.
 

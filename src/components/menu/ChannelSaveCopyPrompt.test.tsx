@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 
-const stableSaveCopyOffer = vi.fn();
-const answerStableSaveCopyOffer = vi.fn();
+const channelSaveCopyOffer = vi.fn();
+const answerChannelSaveCopyOffer = vi.fn();
 const logError = vi.fn();
 
-vi.mock("../../services/stableSaveCopyService", () => ({
-  stableSaveCopyOffer: () => stableSaveCopyOffer(),
-  answerStableSaveCopyOffer: (copy: boolean) => answerStableSaveCopyOffer(copy),
+vi.mock("../../services/channelSaveCopyService", () => ({
+  channelSaveCopyOffer: () => channelSaveCopyOffer(),
+  answerChannelSaveCopyOffer: (copy: boolean) => answerChannelSaveCopyOffer(copy),
 }));
 vi.mock("../../lib/logger", () => ({
   logError: (message: string) => logError(message),
@@ -25,7 +25,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 
-import { StableSaveCopyPrompt } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyPrompt } from "./ChannelSaveCopyPrompt";
 
 function save(name: string, overrides: Partial<SaveCopyPlan["copyable"][number]> = {}) {
   return {
@@ -47,14 +47,14 @@ const OFFER: SaveCopyPlan = {
 const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
 
 async function openOffer() {
-  render(<StableSaveCopyPrompt />);
+  render(<ChannelSaveCopyPrompt />);
   return screen.findByRole("dialog", { name: "stableSaveCopy.title" });
 }
 
-describe("StableSaveCopyPrompt", () => {
+describe("ChannelSaveCopyPrompt", () => {
   beforeEach(() => {
-    stableSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
-    answerStableSaveCopyOffer.mockReset().mockResolvedValue(NOTHING_DONE);
+    channelSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
+    answerChannelSaveCopyOffer.mockReset().mockResolvedValue(NOTHING_DONE);
     logError.mockReset();
   });
 
@@ -83,10 +83,10 @@ describe("StableSaveCopyPrompt", () => {
    * then no dialog appears.
    */
   it("shows nothing when there is no offer", async () => {
-    stableSaveCopyOffer.mockResolvedValue(null);
-    render(<StableSaveCopyPrompt />);
+    channelSaveCopyOffer.mockResolvedValue(null);
+    render(<ChannelSaveCopyPrompt />);
 
-    await waitFor(() => expect(stableSaveCopyOffer).toHaveBeenCalled());
+    await waitFor(() => expect(channelSaveCopyOffer).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -98,7 +98,7 @@ describe("StableSaveCopyPrompt", () => {
    * then those two are listed apart, as left where they are, the file with why it is left.
    */
   it("lists saves it will leave behind apart from the ones it will copy", async () => {
-    stableSaveCopyOffer.mockResolvedValue({
+    channelSaveCopyOffer.mockResolvedValue({
       ...OFFER,
       newer: [save("From The Future")],
       unreadable: [
@@ -129,7 +129,7 @@ describe("StableSaveCopyPrompt", () => {
    * with the reason for each failure in words.
    */
   it("copies on request and reports each save's outcome", async () => {
-    answerStableSaveCopyOffer.mockResolvedValue({
+    answerChannelSaveCopyOffer.mockResolvedValue({
       ...NOTHING_DONE,
       copied: [save("Treble Season")],
       failed: [{ save: save("Relegation Fight"), error: "be.error.saveCopy.sourceInUse" }],
@@ -140,7 +140,7 @@ describe("StableSaveCopyPrompt", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
     });
 
-    expect(answerStableSaveCopyOffer).toHaveBeenCalledWith(true);
+    expect(answerChannelSaveCopyOffer).toHaveBeenCalledWith(true);
     const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
     const copied = within(done).getByRole("list", { name: "stableSaveCopy.copiedHeading" });
     expect(copied).toHaveTextContent("Treble Season");
@@ -160,7 +160,7 @@ describe("StableSaveCopyPrompt", () => {
    * where it is.
    */
   it("lists careers already copied with the copied ones, and newer ones apart", async () => {
-    answerStableSaveCopyOffer.mockResolvedValue({
+    answerChannelSaveCopyOffer.mockResolvedValue({
       ...NOTHING_DONE,
       copied: [save("Treble Season")],
       already_present: [save("Relegation Fight")],
@@ -187,12 +187,12 @@ describe("StableSaveCopyPrompt", () => {
    * then it is told once, so it can list them.
    */
   it("announces careers that were copied", async () => {
-    answerStableSaveCopyOffer.mockResolvedValue({
+    answerChannelSaveCopyOffer.mockResolvedValue({
       ...NOTHING_DONE,
       copied: [save("Treble Season")],
     });
     const onCopied = vi.fn();
-    render(<StableSaveCopyPrompt onCopied={onCopied} />);
+    render(<ChannelSaveCopyPrompt onCopied={onCopied} />);
     const dialog = await screen.findByRole("dialog", { name: "stableSaveCopy.title" });
 
     await act(async () => {
@@ -208,12 +208,12 @@ describe("StableSaveCopyPrompt", () => {
    * then it is not told: there is nothing new to list.
    */
   it("announces nothing when no career came over", async () => {
-    answerStableSaveCopyOffer.mockResolvedValue({
+    answerChannelSaveCopyOffer.mockResolvedValue({
       ...NOTHING_DONE,
       failed: [{ save: save("Treble Season"), error: "be.error.saveCopy.copyFailed" }],
     });
     const onCopied = vi.fn();
-    render(<StableSaveCopyPrompt onCopied={onCopied} />);
+    render(<ChannelSaveCopyPrompt onCopied={onCopied} />);
     const dialog = await screen.findByRole("dialog", { name: "stableSaveCopy.title" });
 
     await act(async () => {
@@ -231,7 +231,7 @@ describe("StableSaveCopyPrompt", () => {
    */
   it("cannot be answered twice while copying", async () => {
     let finish: (report: SaveCopyReport) => void = () => {};
-    answerStableSaveCopyOffer.mockReturnValue(
+    answerChannelSaveCopyOffer.mockReturnValue(
       new Promise<SaveCopyReport>((resolve) => {
         finish = resolve;
       }),
@@ -246,7 +246,7 @@ describe("StableSaveCopyPrompt", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copying" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" }));
     await act(async () => finish(NOTHING_DONE));
-    expect(answerStableSaveCopyOffer).toHaveBeenCalledTimes(1);
+    expect(answerChannelSaveCopyOffer).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -262,7 +262,7 @@ describe("StableSaveCopyPrompt", () => {
     });
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(answerStableSaveCopyOffer).toHaveBeenCalledWith(false);
+    expect(answerChannelSaveCopyOffer).toHaveBeenCalledWith(false);
   });
 
   /**
@@ -272,7 +272,7 @@ describe("StableSaveCopyPrompt", () => {
    * the refusal was not recorded, so it is not silently lost.
    */
   it("keeps the offer open and explains when a decline cannot be recorded", async () => {
-    answerStableSaveCopyOffer.mockRejectedValue("be.error.saveCopy.busy");
+    answerChannelSaveCopyOffer.mockRejectedValue("be.error.saveCopy.busy");
     const dialog = await openOffer();
 
     await act(async () => {
@@ -293,14 +293,14 @@ describe("StableSaveCopyPrompt", () => {
    * then neither button can be pressed again.
    */
   it("cannot be answered twice while a decline is recorded", async () => {
-    answerStableSaveCopyOffer.mockReturnValue(new Promise<SaveCopyReport>(() => {}));
+    answerChannelSaveCopyOffer.mockReturnValue(new Promise<SaveCopyReport>(() => {}));
     const dialog = await openOffer();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" }));
 
     expect(within(dialog).getByRole("button", { name: "stableSaveCopy.decline" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" })).toBeDisabled();
-    expect(answerStableSaveCopyOffer).toHaveBeenCalledTimes(1);
+    expect(answerChannelSaveCopyOffer).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -309,7 +309,7 @@ describe("StableSaveCopyPrompt", () => {
    * then the dialog says so in words and can be closed.
    */
   it("explains a copy that could not run", async () => {
-    answerStableSaveCopyOffer.mockRejectedValue("be.error.saveManagerUnavailable");
+    answerChannelSaveCopyOffer.mockRejectedValue("be.error.saveManagerUnavailable");
     const dialog = await openOffer();
 
     await act(async () => {
@@ -334,7 +334,7 @@ describe("StableSaveCopyPrompt", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(screen.getByRole("dialog", { name: "stableSaveCopy.title" })).toBeVisible();
-    expect(answerStableSaveCopyOffer).not.toHaveBeenCalled();
+    expect(answerChannelSaveCopyOffer).not.toHaveBeenCalled();
   });
 
   /**
@@ -343,7 +343,7 @@ describe("StableSaveCopyPrompt", () => {
    * then it closes, as any dialog with nothing left to decide does.
    */
   it("closes the finished copy on Escape", async () => {
-    answerStableSaveCopyOffer.mockResolvedValue({
+    answerChannelSaveCopyOffer.mockResolvedValue({
       ...NOTHING_DONE,
       copied: [save("Treble Season")],
     });
@@ -365,7 +365,7 @@ describe("StableSaveCopyPrompt", () => {
    * then a status line says it is copying, so a screen reader hears more than the question again.
    */
   it("says that it is copying", async () => {
-    answerStableSaveCopyOffer.mockReturnValue(new Promise<SaveCopyReport>(() => {}));
+    answerChannelSaveCopyOffer.mockReturnValue(new Promise<SaveCopyReport>(() => {}));
     const dialog = await openOffer();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
@@ -379,7 +379,7 @@ describe("StableSaveCopyPrompt", () => {
    * then focus is on its heading and the reason is the dialog's description, read with it.
    */
   it("reads out why the copy could not run", async () => {
-    answerStableSaveCopyOffer.mockRejectedValue("be.error.saveManagerUnavailable");
+    answerChannelSaveCopyOffer.mockRejectedValue("be.error.saveManagerUnavailable");
     const dialog = await openOffer();
     await act(async () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
@@ -412,8 +412,8 @@ describe("StableSaveCopyPrompt", () => {
    * then nothing appears and the failure goes to the log.
    */
   it("stays out of the way when the backend cannot answer", async () => {
-    stableSaveCopyOffer.mockRejectedValue(new Error("no backend"));
-    render(<StableSaveCopyPrompt />);
+    channelSaveCopyOffer.mockRejectedValue(new Error("no backend"));
+    render(<ChannelSaveCopyPrompt />);
 
     await waitFor(() => expect(logError).toHaveBeenCalled());
     expect(screen.queryByRole("dialog")).toBeNull();

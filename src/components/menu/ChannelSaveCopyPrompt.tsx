@@ -4,9 +4,9 @@ import { FolderInput } from "lucide-react";
 
 import { logError } from "../../lib/logger";
 import {
-  answerStableSaveCopyOffer,
-  stableSaveCopyOffer,
-} from "../../services/stableSaveCopyService";
+  answerChannelSaveCopyOffer,
+  channelSaveCopyOffer,
+} from "../../services/channelSaveCopyService";
 import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate";
 import type { SaveCopyFailure } from "../../store/generated/SaveCopyFailure";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
@@ -23,7 +23,7 @@ import { Button, Dialog } from "../ui";
  * `onSettled`: told when there is nothing left to ask (no offer, or it was answered), so the next
  * question on the main menu can follow.
  */
-export function StableSaveCopyPrompt({
+export function ChannelSaveCopyPrompt({
   onCopied,
   onSettled,
 }: {
@@ -34,7 +34,7 @@ export function StableSaveCopyPrompt({
 
   useEffect(() => {
     let cancelled = false;
-    void stableSaveCopyOffer()
+    void channelSaveCopyOffer()
       .then((pending) => {
         if (cancelled) return;
         if (pending) setOffer(pending);
@@ -57,11 +57,11 @@ export function StableSaveCopyPrompt({
 
   if (offer === null) return null;
   return (
-    <StableSaveCopyDialog
+    <ChannelSaveCopyDialog
       offer={offer}
       mode="offer"
-      copy={() => answerStableSaveCopyOffer(true)}
-      decline={() => answerStableSaveCopyOffer(false)}
+      copy={() => answerChannelSaveCopyOffer(true)}
+      decline={() => answerChannelSaveCopyOffer(false)}
       onClose={close}
       onCopied={onCopied}
     />
@@ -76,7 +76,7 @@ type Step =
   | { kind: "done"; report: SaveCopyReport }
   | { kind: "failed"; message: string };
 
-interface StableSaveCopyDialogProps {
+interface ChannelSaveCopyDialogProps {
   offer: SaveCopyPlan;
   /**
    * `offer`: the first-launch question, where declining is an answer the backend records.
@@ -92,14 +92,14 @@ interface StableSaveCopyDialogProps {
 }
 
 /** The copy of the stable build's saves, from the first-launch offer or from Settings. */
-export function StableSaveCopyDialog({
+export function ChannelSaveCopyDialog({
   offer,
   mode,
   copy: runCopy,
   decline: recordDecline,
   onClose,
   onCopied,
-}: StableSaveCopyDialogProps) {
+}: ChannelSaveCopyDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
