@@ -181,6 +181,10 @@ after checking the other build's copy. As built:
   there and migrated without being saved fails it too, and is not listed until it is saved. The
   other folder is read as in the copy: the index as JSON, the file as bytes, no SQLite
   connection.
+- The file here must be whole too: a regular file whose bytes have the checksum this build's
+  index records. Saving writes the file before the index, so a game that stopped between the two
+  leaves a file holding play that its index entry, with the older time the record compares,
+  does not show. Such a career is neither listed nor deleted until it is saved again.
 - "Saved since" is **strictly later**, on purpose. Both builds can be open at once and neither may
   write or lock the other's folder. With "at least as recent", a copy neither had played since
   would be listed in both, both could delete it, and it would be gone from both. With a strict
