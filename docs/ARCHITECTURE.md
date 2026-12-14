@@ -228,7 +228,9 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
-| `finish_live_match` | — | `Game` | Apply results and clean up |
+| `get_role_after_substitution` | `player_off_id`, `player_on_id` | `PlayerRole` | The role a substitute on the user's bench would have on coming on for one of the user's starters, as the engine's substitution would leave him (the vacated slot decides it); asks, changes nothing. Refusals are the substitution's own `be.error.liveMatch.*` keys |
+| `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
+| `finish_live_match` | home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 
@@ -296,10 +298,10 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_submitted_reports` | — | `Vec<SubmittedReport>` | Reference codes from `reports.json`, newest first |
 | `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
-| `stable_save_copy_offer` | — | `Option<SaveCopyPlan>` | Nightly only, once: the stable build's saves this build can open, plus those left behind (newer or unreadable). `None` on stable, once answered, or when the nightly already has saves (#583) |
-| `stable_save_copy_plan` | — | `Option<SaveCopyPlan>` | Settings, nightly only: the stable saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable |
-| `copy_stable_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
-| `answer_stable_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into the nightly's own folder (or decline) and record the answer; never writes to the stable folder |
+| `channel_save_copy_offer` | — | `Option<ChannelSaveCopyOffer>` | Once: the other build's saves this build can open, plus those left behind (newer or unreadable), and which build they are in. `None` once answered, when there is nothing to offer, or on a nightly that already has saves (#583) |
+| `channel_save_copy_plan` | — | `Option<ChannelSaveCopyOffer>` | Settings: the other build's saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable until a nightly has run here |
+| `copy_other_channel_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
+| `answer_channel_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into this build's own folder (or decline) and record the answer; never writes to the other build's folder |
 | `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
 | `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |
 | `dismiss_update` | — | — | The player answered the update offer without installing ("Later", or closing it): it is not offered again this launch |
@@ -651,6 +653,12 @@ permission for the webview, so the frontend cannot start a check; checks run fro
   identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
   then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
   MSI bundler refuses a pre-release version. Stable releases keep both.
+- **After a stable release, bump develop.** A nightly ranks below the stable release of its own
+  base, so a base that is not above the newest stable release would make every later nightly
+  rank below older code, and offer its players a "switch to stable" that moves them back to it.
+  `prepare-nightly` therefore refuses to build until the version in `tauri.conf.json`, the one
+  it checks, is above the newest published stable release (#1570). Bump it on develop as soon as
+  a release is out, with `src-tauri/Cargo.toml` and `package.json` moved to the same version.
 - **Signatures.** `requireSignedVersion` is on: an update must be signed by the committed public
   key *for the version it announces*, so an older signed installer cannot be replayed as a newer
   one. The release workflows decide signing with `.github/scripts/updater-release.mjs prepare`,

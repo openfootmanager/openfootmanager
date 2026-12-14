@@ -121,6 +121,16 @@ scale `@split` is 576px and fits the 655px workspace, so two panels show; at ext
 720px and they stack. Choose breakpoints by computing them at a 20px root, not by the name of
 the class.
 
+A container query measures the content box of the element that carries `@container`. A `Dialog`
+panel has a 1px border, so a panel capped at `max-w-6xl` (72rem) can never reach `@6xl`: put the
+`@container` on an element inside the panel, and choose a breakpoint the dialog can reach. The
+substitutions dialog's Players tab does this: from `@5xl` (64rem of content) it has three columns
+(pitch, XI, bench); below it the pitch is left out (maintainer, 14 Dec 2026) and the XI and the
+bench are two columns, with the swap's preview as a strip under both. The breakpoint is a width of
+the container, in rem, so the window it needs follows the interface scale: the overlay's margin,
+the panel's border and the tab's padding take about 1.5rem either side, so the pitch appears from a
+window of about 1085px at the normal 16px root and about 1350px at extra large (20px).
+
 ## 3. Components
 
 Use the primitive; never rebuild one. All are exported from `src/components/ui/index.ts` and

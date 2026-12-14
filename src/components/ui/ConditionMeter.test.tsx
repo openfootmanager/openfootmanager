@@ -54,4 +54,23 @@ describe("ConditionMeter", () => {
     expect(bar.firstElementChild).toHaveClass("bg-fg-subtle");
     expect(screen.getByText("30")).toBeInTheDocument();
   });
+
+  /**
+   * Given a table that hides the bar where it is short of room
+   * When the meter is drawn with that class for its bar, and without one
+   * Then the class lands on the bar's wrapper in the first, and the default fixed width in the second.
+   */
+  it("gives the bar's wrapper the class it is passed, and a fixed width by default", () => {
+    const status = { band: "Tiring", label_key: "be.condition.tiring", tone: "fair" } as const;
+    const { rerender } = render(
+      <ConditionMeter value={64} status={status} barClassName="w-11 @max-[27rem]:hidden" />,
+    );
+    const wrapper = screen.getByRole("progressbar", { name: "Condition" }).parentElement;
+    expect(wrapper).toHaveClass("w-11", "@max-[27rem]:hidden");
+
+    rerender(<ConditionMeter value={64} status={status} />);
+    const byDefault = screen.getByRole("progressbar", { name: "Condition" }).parentElement;
+    expect(byDefault).toHaveClass("w-11");
+    expect(byDefault).not.toHaveClass("@max-[27rem]:hidden");
+  });
 });

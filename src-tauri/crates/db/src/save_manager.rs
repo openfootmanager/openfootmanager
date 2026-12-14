@@ -3861,12 +3861,14 @@ mod tests {
                     ended_on: Some("2026-03-09".into()),
                     finance_used: 2,
                     finance_last_applied: Some("2026-01-05".into()),
+                    league_matches_judged: Some(23),
                 },
                 Stint {
                     id: 6,
                     manager_id: "mgr-user".into(),
                     club_id: "team-001".into(),
                     started_on: "2026-07-01".into(),
+                    league_matches_judged: Some(4),
                     ..Stint::default()
                 },
             ],

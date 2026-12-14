@@ -8,7 +8,7 @@ import { ArrowUpDown, AlertTriangle, Wand2 } from "lucide-react";
 import ContextMenu from "../ContextMenu";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 import { condColor } from "../../lib/playerConditionDisplay";
-import { sortByPositionGroup } from "./SubPanel.helpers";
+import { sortByPositionGroup } from "./sortByPositionGroup";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { parseColor } from "../../lib/colorContrast";
 

@@ -13,6 +13,7 @@
 //! reported, not papered over.
 
 use crate::game::Game;
+use chrono::{Datelike, NaiveDate};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
@@ -88,6 +89,76 @@ pub(crate) fn senior_counts(game: &Game, team_id: &str) -> [usize; 4] {
         }
     }
     seniors
+}
+
+/// The coming 30 June: the day contracts end, and the last day of the season a decision is taken
+/// in. This year's until it has passed (30 June itself is still this year's), then next year's.
+fn coming_season_end(today: NaiveDate) -> NaiveDate {
+    let this_year = NaiveDate::from_ymd_opt(today.year(), 6, 30);
+    let year = match this_year {
+        Some(end) if today <= end => today.year(),
+        _ => today.year() + 1,
+    };
+    // A year no calendar has leaves every contract past it: nobody is counted as leaving.
+    NaiveDate::from_ymd_opt(year, 6, 30).unwrap_or(NaiveDate::MIN)
+}
+
+/// Whether `player` is still at his club once `season_end` has passed: a loan ends with its
+/// date, a contract with its end, both read as dates (saves keep them unpadded as well as padded,
+/// which compare differently as text). A contract with no end on record, or one that cannot be
+/// read, is an unknown, never an expiry (the ledger's rule), so he stays.
+fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
+    let end = match &player.active_loan {
+        Some(loan) => Some(loan.end_date.as_str()),
+        None => player.contract_end(),
+    };
+    end.and_then(crate::contracts::parse_contract_date)
+        .is_none_or(|end| end > season_end)
+}
+
+/// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
+/// squad next season as it stands, which is what a decision about a contract is about. Counting
+/// the squad registered today lets a club that is refused each of four expiring keepers see the
+/// other three still on its books, and lose all four on the same day.
+///
+/// `left_out` is a player the caller counts itself, whoever he is and wherever he stands: the one a
+/// decision is about.
+pub(crate) fn senior_counts_staying(
+    game: &Game,
+    team_id: &str,
+    left_out: Option<&str>,
+) -> [usize; 4] {
+    let season_end = coming_season_end(game.clock.current_date.date_naive());
+    let mut seniors = [0; 4];
+    for player in &game.players {
+        if Some(player.id.as_str()) == left_out {
+            continue;
+        }
+        if (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
+            || returns_before(player, team_id, season_end)
+        {
+            seniors[group_index(&player.position)] += 1;
+        }
+    }
+    seniors
+}
+
+/// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or
+/// before `season_end` and whose own contract runs past it: he is back with the club by then, though
+/// he is registered to his borrower today.
+fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+    let Some(loan) = &player.active_loan else {
+        return false;
+    };
+    loan.parent_team_id == team_id
+        && player.team_id.as_deref() != Some(team_id)
+        && player.squad_role == SquadRole::Senior
+        && crate::contracts::parse_contract_date(&loan.end_date)
+            .is_some_and(|ends| ends <= season_end)
+        && player
+            .contract_end()
+            .and_then(crate::contracts::parse_contract_date)
+            .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
@@ -195,7 +266,8 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
     shortage_without_one(senior_counts(game, team_id), &player.position)
 }
 
-/// Whether `team_id` would be below the floor without this player: he is one
+/// Whether `team_id` would be below the floor without this player, counting the seniors who
+/// will still be there after the coming 30 June ([`senior_counts_staying`]): he is one
 /// of its seniors now and might leave (a renewal), or he is not at the club yet
 /// and it is short where he would play (a signing). An academy player of the
 /// club holds up no floor, so the answer for him is no.
@@ -203,7 +275,16 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
 /// This is also the one case in which the board's wage policy yields — see
 /// [`crate::contract_wage_policy::wage_policy_verdict`].
 pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &Player) -> bool {
-    club_needs_him_given(senior_counts(game, team_id), team_id, player)
+    if player.team_id.as_deref() == Some(team_id) && player.squad_role != SquadRole::Senior {
+        // An academy player of the club holds up no floor.
+        return false;
+    }
+    // Everyone but him who will be there, and him once: whether he is on the club's books today,
+    // about to leave it, back from a loan or not yet there, the question is whether the club could
+    // do without one more senior in his group.
+    let mut seniors = senior_counts_staying(game, team_id, Some(&player.id));
+    seniors[group_index(&player.position)] += 1;
+    !can_spare_one(seniors, &player.position)
 }
 
 /// [`club_needs_him_for_the_floor`] for a caller that already has the club's senior
@@ -1021,6 +1102,229 @@ mod tests {
         game.players
             .push(free_agent("agent", Position::Goalkeeper, 70));
         assert_eq!(departure_would_leave_short(&game, "agent"), None);
+    }
+
+    // --- Who will still be there ------------------------------------------------
+
+    /// Ends this season's contracts: the game of `club_with` is on 1 August 2026, so the coming
+    /// 30 June is the one of 2027.
+    const ENDS_THIS_SEASON: &str = "2027-06-30";
+    const ENDS_LATER: &str = "2029-06-30";
+
+    fn set_contract_end(game: &mut Game, id: &str, end: Option<&str>) {
+        let player = game.players.iter_mut().find(|p| p.id == id).unwrap();
+        player.stage_contract_end(end.map(str::to_string));
+    }
+
+    /// Given a club of four keepers, two of whose contracts end this 30 June, one that ends later
+    ///       and one with no end on record
+    /// When the seniors who will still be there are counted
+    /// Then the two leaving are not, the one on record and the one with no end are
+    #[test]
+    fn a_player_whose_contract_ends_this_season_is_not_one_who_will_be_there() {
+        let mut game = club_with([4, 5, 5, 3]);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+        set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_THIS_SEASON));
+        set_contract_end(&mut game, "Goalkeeper2", Some(ENDS_LATER));
+        set_contract_end(&mut game, "Goalkeeper3", None);
+
+        assert_eq!(senior_counts(&game, "club")[0], 4);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 2);
+    }
+
+    /// Given a keeper on loan at the club until the end of the season
+    /// When the seniors who will still be there are counted
+    /// Then he is not one of them: he goes back with the loan
+    #[test]
+    fn a_keeper_on_loan_until_the_end_of_the_season_is_not_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "Goalkeeper0")
+            .unwrap();
+        keeper.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "elsewhere".to_string(),
+            loan_team_id: "club".to_string(),
+            start_date: "2026-07-01".to_string(),
+            end_date: ENDS_THIS_SEASON.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
+    }
+
+    /// Given a decision taken in March, so the coming 30 June is the one of the same year
+    /// When a contract ending on that 30 June is counted
+    /// Then it is leaving, as it is when the decision is taken in August; and one ending a year
+    ///      later stays
+    #[test]
+    fn the_coming_30_june_is_this_years_until_it_has_passed() {
+        let mut game = club_with([2, 5, 5, 3]);
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 3, 1, 12, 0, 0).unwrap();
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
+    }
+
+    /// Given dates a save keeps unpadded ("2027-6-30"), which sort after the padded one as text
+    /// When the seniors who will still be there are counted
+    /// Then the unpadded date of this 30 June is leaving and the unpadded date of the next 1 July
+    ///      stays, as their padded forms would
+    #[test]
+    fn a_contract_end_a_save_keeps_unpadded_is_read_as_a_date_not_as_text() {
+        let mut game = club_with([4, 5, 5, 3]);
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-6-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2027-7-1"));
+        set_contract_end(&mut game, "Goalkeeper2", Some("2029-6-30"));
+        set_contract_end(&mut game, "Goalkeeper3", Some("not a date"));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 3);
+    }
+
+    fn out_on_loan(game: &mut Game, id: &str, loan_ends: &str) {
+        let keeper = game.players.iter_mut().find(|p| p.id == id).unwrap();
+        keeper.team_id = Some("borrower".to_string());
+        keeper.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "club".to_string(),
+            loan_team_id: "borrower".to_string(),
+            start_date: "2026-07-01".to_string(),
+            end_date: loan_ends.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+    }
+
+    /// Given a keeper of the club out on loan until the end of this season, his own contract running
+    ///       on for years
+    /// When the seniors who will still be there are counted
+    /// Then he is one of them: he is back with the club when the loan ends
+    #[test]
+    fn a_keeper_out_on_loan_who_comes_back_this_season_is_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 2);
+    }
+
+    /// Given the same keeper out on loan for another year
+    /// When the seniors who will still be there are counted
+    /// Then he is not one of them: he is still out when the season ends
+    #[test]
+    fn a_keeper_out_on_loan_for_another_year_is_not_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", "2028-06-30");
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
+    }
+
+    /// Given the same keeper back from loan this season but with his own contract ending with it
+    /// When the seniors who will still be there are counted
+    /// Then he is not one of them: he is gone
+    #[test]
+    fn a_loaned_out_keeper_whose_own_contract_ends_this_season_is_not_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
+    }
+
+    /// Given one keeper out on loan who comes back this season on a long contract, and one keeper
+    ///       who stays, the floor being two
+    /// When the club is asked whether it needs the loanee, whose renewal is asked about
+    /// Then it does: he is counted once, as the second of two, and not again as a newcomer
+    #[test]
+    fn a_returning_loanee_whose_renewal_is_asked_about_is_counted_once() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+        set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_LATER));
+        let loanee = game
+            .players
+            .iter()
+            .find(|p| p.id == "Goalkeeper0")
+            .unwrap()
+            .clone();
+
+        assert!(club_needs_him_for_the_floor(&game, "club", &loanee));
+    }
+
+    /// On 30 June, contracts of the day: this season is still this year's, so one ending that day
+    /// leaves and one ending the next day stays.
+    #[test]
+    fn on_30_june_the_season_that_ends_that_day_is_the_one_asked_about() {
+        let mut game = club_with([2, 5, 5, 3]);
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 6, 30, 12, 0, 0).unwrap();
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2027-07-01"));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
+    }
+
+    /// On 1 July, the next day: the coming 30 June is a year away, so a contract ending on the
+    /// 30 June that has just passed or on the coming one leaves, and one ending the day after stays.
+    #[test]
+    fn on_1_july_the_season_asked_about_is_the_next_one() {
+        let mut game = club_with([3, 5, 5, 3]);
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap();
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
+        set_contract_end(&mut game, "Goalkeeper2", Some("2028-07-01"));
+
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
+    }
+
+    /// Given four keepers whose contracts all end this season
+    /// When the club is asked whether it needs each, as each is renewed in turn
+    /// Then the first and the second are needed, and the third is not: two are the floor
+    #[test]
+    fn a_club_needs_as_many_expiring_keepers_as_the_floor_asks_for_and_no_more() {
+        let mut game = club_with([4, 5, 5, 3]);
+        for id in ["Goalkeeper0", "Goalkeeper1", "Goalkeeper2", "Goalkeeper3"] {
+            set_contract_end(&mut game, id, Some(ENDS_THIS_SEASON));
+        }
+        let needs = |game: &Game, id: &str| {
+            let keeper = game.players.iter().find(|p| p.id == id).unwrap();
+            club_needs_him_for_the_floor(game, "club", keeper)
+        };
+
+        assert!(needs(&game, "Goalkeeper0"), "none stays: he is needed");
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+        assert!(
+            needs(&game, "Goalkeeper1"),
+            "one stays: the second is needed"
+        );
+        set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_LATER));
+        assert!(
+            !needs(&game, "Goalkeeper2"),
+            "two stay: the floor is met, the third is not needed"
+        );
+    }
+
+    /// Given a club one keeper short of the floor's two, with an academy keeper registered to it
+    /// When the club is asked whether it needs the academy keeper
+    /// Then it does not: an academy player holds up no floor, however short his group is
+    #[test]
+    fn an_academy_player_is_never_needed_for_the_floor_however_short_his_group_is() {
+        let mut game = club_with([1, 5, 5, 3]);
+        game.players
+            .push(academy_player("academy_keeper", Position::Goalkeeper));
+        let youngster = game.players.last().unwrap().clone();
+
+        assert!(!club_needs_him_for_the_floor(&game, "club", &youngster));
     }
 
     // --- The wage waiver's question --------------------------------------------
