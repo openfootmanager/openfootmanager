@@ -122,6 +122,10 @@ copy it as a second career, never overwrite. A career that is listed here under 
 but was last played in the other build at a later time, arrives beside the one here as a career
 of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied_as_new`):
 
+- "Last played" means the time each build's save index gives, on both sides. A copy is listed
+  here with the time the other build's index gave it, not the save's own `game_meta` time, which
+  saving stamps a moment earlier. Otherwise a copy that neither build has played since would
+  compare as played later there.
 - Its id is derived from the career's file there, the channel and when it was last played there
   (SHA-256 into a version 8 UUID). Copying the same play twice lands on the same file, which is
   then already here; any later play lands on another. Nothing records the copy: no ledger, no
