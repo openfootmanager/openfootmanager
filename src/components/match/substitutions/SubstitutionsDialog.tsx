@@ -172,7 +172,7 @@ export function SubstitutionsDialog({
           idPrefix={ids}
           tabId="players"
           hidden={tab !== "players"}
-          className="min-h-0 flex-1"
+          className="flex min-h-0 flex-1"
         >
           <PlayersTab
             view={view}
@@ -205,7 +205,7 @@ export function SubstitutionsDialog({
             }
           />
         </TabPanel>
-        <TabPanel idPrefix={ids} tabId="shape" hidden={tab !== "shape"} className="min-h-0 flex-1">
+        <TabPanel idPrefix={ids} tabId="shape" hidden={tab !== "shape"} className="flex min-h-0 flex-1">
           <ShapeTab
             snapshot={snapshot}
             side={side}
