@@ -3865,6 +3865,8 @@ mod tests {
                     ended_on: Some("2026-03-09".into()),
                     finance_used: 2,
                     finance_last_applied: Some("2026-01-05".into()),
+                    // Non-default, so the round trip proves the field is stored.
+                    opened_after_the_days_matches: true,
                 },
                 Stint {
                     id: 6,

@@ -279,7 +279,8 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
         ));
         let manager_id = manager.id.clone();
         game.managers.push(manager);
-        crate::board_state::open_stint(game, &manager_id, &team_id, &today);
+        // The day's tail runs after its matches: the new manager answers from tomorrow's.
+        crate::board_state::open_stint_after_the_days_matches(game, &manager_id, &team_id, &today);
         game.vacant_team_days.remove(&team_id);
     }
 

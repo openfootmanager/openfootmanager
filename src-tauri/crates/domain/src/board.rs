@@ -64,6 +64,11 @@ pub struct Stint {
     /// `YYYY-MM-DD` of the last weekly finance charge, so one day is never charged twice.
     #[serde(default)]
     pub finance_last_applied: Option<String>,
+    /// Opened in the day's tail, after that day's matches were played (an AI appointment): the
+    /// stint answers for its club's fixtures from the next day. A user takes a job before the
+    /// day's matches, and a save from before this field reads false, as it always did.
+    #[serde(default)]
+    pub opened_after_the_days_matches: bool,
 }
 
 /// What a board asks of its club's league season: a finishing place or a points total, either of
@@ -121,7 +126,7 @@ pub enum MandateKind {
 }
 
 /// One reason a board asks for more, or less, than the forecast.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum AmbitionFactor {
     /// Finished above, or below, where its squad ranks, over the last three league seasons.
     RecentFinishes,
@@ -131,14 +136,18 @@ pub enum AmbitionFactor {
     Resources,
     /// The coaching staff's rating.
     Staff,
-    /// The club's stature. Only ever asks for more.
+    /// The club's stature. Only ever asks for more. The default: an entry saved without its
+    /// factor is read as stature, and with no points it asks for nothing.
+    #[default]
     Reputation,
 }
 
 /// What one ambition factor adds to, or takes from, a request.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AmbitionContribution {
+    #[serde(default)]
     pub factor: AmbitionFactor,
+    #[serde(default)]
     pub points: f64,
 }
 
@@ -204,6 +213,21 @@ pub struct ClubEditionForecast {
 mod tests {
     use super::*;
 
+    /// Given an ambition entry saved without its fields, and one with its factor only
+    /// When each is read back
+    /// Then a missing factor reads as stature and missing points as nothing, so the board state
+    ///      around it still loads
+    #[test]
+    fn an_ambition_entry_missing_its_fields_reads_as_stature_worth_nothing() {
+        let entry: AmbitionContribution = serde_json::from_str("{}").unwrap();
+        assert_eq!(entry.factor, AmbitionFactor::Reputation);
+        assert_eq!(entry.points, 0.0);
+
+        let entry: AmbitionContribution = serde_json::from_str(r#"{"factor":"Staff"}"#).unwrap();
+        assert_eq!(entry.factor, AmbitionFactor::Staff);
+        assert_eq!(entry.points, 0.0);
+    }
+
     /// Given an empty JSON object, as a save from before the board stores it
     /// When it is read as a board state
     /// Then it is the default, and the first stint will take id 1
@@ -233,6 +257,8 @@ mod tests {
                 ended_on: Some("2027-03-02".into()),
                 finance_used: 2,
                 finance_last_applied: Some("2026-12-01".into()),
+                // Non-default, so the round trip proves the field is stored.
+                opened_after_the_days_matches: true,
             }],
             forecasts: vec![ClubEditionForecast {
                 club_id: "c1".into(),
