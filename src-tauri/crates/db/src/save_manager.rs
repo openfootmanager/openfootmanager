@@ -439,6 +439,14 @@ impl SaveManager {
         self.save_index.ensure_loaded()
     }
 
+    /// The saves this build's index lists on disk now, with nothing written: with no index, the
+    /// files are listed as a rebuild would list them, and no missing names are filled in. For
+    /// reading outside the import lock, where writing this window's copy of the index could drop
+    /// what another window wrote since, or a rebuild could be written over it (#583).
+    pub fn saves_on_disk(&self) -> Result<Vec<SaveEntry>, String> {
+        Ok(self.save_index.read_on_disk()?.saves)
+    }
+
     /// List all save entries.
     pub fn list_saves(&self) -> &[SaveEntry] {
         self.save_index.list_saves()
@@ -466,7 +474,8 @@ impl SaveManager {
     /// written it since this one loaded it. Called before files are added to the folder from
     /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
     /// rebuild that ran after the files landed would list them beside the entries they duplicate.
-    /// Called before planning a copy, which then lists the saves without writing (#583).
+    /// With no index on disk it rebuilds one and writes it, so call it only where this build's
+    /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }

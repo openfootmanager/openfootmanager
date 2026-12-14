@@ -52,6 +52,15 @@ impl SaveIndexManager {
         self.ensure_loaded()
     }
 
+    /// The index as it is on disk now, or, when there is none, as a rebuild from the files would
+    /// make it, without writing it or changing what is in memory.
+    pub fn read_on_disk(&self) -> Result<SaveIndex, String> {
+        match load_index(&self.index_path)? {
+            Some(index) => Ok(index),
+            None => rebuild_index(&self.saves_dir).map(|(index, _)| index),
+        }
+    }
+
     pub fn list_saves(&self) -> &[SaveEntry] {
         &self.index.saves
     }

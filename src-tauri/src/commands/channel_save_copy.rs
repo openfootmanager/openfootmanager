@@ -231,11 +231,12 @@ fn copy_offered_saves(
 }
 
 /// The careers this build's index lists, read afresh from disk, with nothing written. Not
-/// `load_saves`: that fills in missing names and writes the whole index back from this window's
-/// memory, which can put back a list from before another window's copy (#583).
-fn careers_here(own_saves: &mut SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
-    own_saves.reread_index()?;
-    Ok(own_saves.list_saves().to_vec())
+/// `load_saves` or `reread_index`: the first fills in missing names and writes the whole index
+/// back from this window's memory, and the second writes a rebuilt index when there is none.
+/// Either, outside the import lock, can put back a list from before another window's copy
+/// (#583). Writes to the index happen only under that lock, in the copy itself.
+fn careers_here(own_saves: &SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
+    own_saves.saves_on_disk()
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
