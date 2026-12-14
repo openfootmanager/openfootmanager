@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../i18n";
 import { saveDisplayName } from "./backendI18n";
@@ -12,6 +12,15 @@ const FROM_NIGHTLY =
 const DEFAULT_NAME_FROM_STABLE =
   "be.save.copiedFromStable?name=be.save.defaultName%3Fmanager%3DJane%2520Doe&played=2099-03-01T12%3A00%3A00%2B00%3A00";
 
+// The time of day is shown in the player's time zone: pinned, so the expected text holds
+// wherever the suite runs.
+beforeAll(() => {
+  vi.stubEnv("TZ", "UTC");
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeEach(async () => {
   await i18nReady;
   await i18n.changeLanguage("en");
@@ -21,10 +30,22 @@ describe("saveDisplayName: second careers", () => {
   /**
    * Given a career that arrived from the nightly build as a second career,
    * when its name is shown,
-   * then it reads as its own name, the build it came from and the day it was last played there.
+   * then it reads as its own name, the build it came from and when it was last played there.
    */
-  it("names a second career with the build and day it came from", () => {
-    expect(saveDisplayName(FROM_NIGHTLY)).toBe("Treble (nightly, 1 March 2099)");
+  it("names a second career with the build and the moment it came from", () => {
+    expect(saveDisplayName(FROM_NIGHTLY)).toBe("Treble (nightly, 1 March 2099 at 12:00)");
+  });
+
+  /**
+   * Given a career copied from the nightly build, played on there the same day and copied again,
+   * when the two second careers' names are shown,
+   * then they read differently: the time of day tells them apart.
+   */
+  it("tells apart two second careers from one day", () => {
+    const evening = FROM_NIGHTLY.replace("T12%3A00", "T18%3A00");
+
+    expect(saveDisplayName(evening)).toBe("Treble (nightly, 1 March 2099 at 18:00)");
+    expect(saveDisplayName(evening)).not.toBe(saveDisplayName(FROM_NIGHTLY));
   });
 
   /**
@@ -34,7 +55,7 @@ describe("saveDisplayName: second careers", () => {
    */
   it("resolves a default name inside a second career's name", () => {
     expect(saveDisplayName(DEFAULT_NAME_FROM_STABLE)).toBe(
-      "Jane Doe's Career (stable, 1 March 2099)",
+      "Jane Doe's Career (stable, 1 March 2099 at 12:00)",
     );
   });
 
@@ -47,7 +68,7 @@ describe("saveDisplayName: second careers", () => {
     await i18n.changeLanguage("fr");
 
     expect(saveDisplayName(DEFAULT_NAME_FROM_STABLE)).toBe(
-      "Carrière de Jane Doe (version stable, 1 mars 2099)",
+      "Carrière de Jane Doe (version stable, 1 mars 2099 à 12:00)",
     );
   });
 });
