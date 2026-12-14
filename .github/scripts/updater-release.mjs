@@ -23,7 +23,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { api, ghCli, isNotFound, output, required } from "./gh.mjs";
+import { api, ghCli, isNotFound, listReleases, output, required } from "./gh.mjs";
 
 /** The fixed release a nightly build reads its updates from (the nightly overlay's endpoint). */
 export const FEED_TAG = "nightly-feed";
@@ -106,10 +106,7 @@ export function baseVersionProblem(baseVersion, latestStable) {
  * Drafts, pre-releases (the nightlies and their feed) and tags that are not a version are left out.
  */
 export function latestStableVersion(gh, repo) {
-  const releases = JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
-  ).flat();
-  const versions = releases
+  const versions = listReleases(gh, repo)
     .filter((release) => !release.draft && !release.prerelease)
     .map((release) => ({
       version: release.tag_name.replace(/^v/, ""),
@@ -552,9 +549,7 @@ function prepare(channel) {
 
 /** Every release, drafts included, carrying `tag`. A tag name can belong to more than one. */
 function releasesTagged(gh, repo, tag) {
-  return JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]))
-    .flat()
-    .filter((release) => release.tag_name === tag);
+  return listReleases(gh, repo).filter((release) => release.tag_name === tag);
 }
 
 /**
