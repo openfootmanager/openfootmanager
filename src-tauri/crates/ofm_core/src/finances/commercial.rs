@@ -52,10 +52,11 @@ impl WeeklyCommercial {
 /// of the division it plays in, ranked once for the world.
 pub(super) fn weekly_commercial_by_club(game: &Game) -> HashMap<String, i64> {
     let tiers = crate::end_of_season::ladder_tiers(game);
+    let only_table = super::league_position::only_ladder_table(game);
     game.teams
         .iter()
         .map(|team| {
-            let tier = super::league_position::division_tier(game, &tiers, &team.id);
+            let tier = super::league_position::division_tier(game, &tiers, only_table, &team.id);
             (
                 team.id.clone(),
                 weekly_commercial(team.reputation, tier).total(),
@@ -68,11 +69,12 @@ pub(super) fn weekly_commercial_by_club(game: &Game) -> HashMap<String, i64> {
 /// in the game.
 pub(super) fn weekly_commercial_income(game: &Game, club_id: &str) -> i64 {
     let tiers = crate::end_of_season::ladder_tiers(game);
+    let only_table = super::league_position::only_ladder_table(game);
     game.teams
         .iter()
         .find(|team| team.id == club_id)
         .map_or(0, |team| {
-            let tier = super::league_position::division_tier(game, &tiers, club_id);
+            let tier = super::league_position::division_tier(game, &tiers, only_table, club_id);
             weekly_commercial(team.reputation, tier).total()
         })
 }

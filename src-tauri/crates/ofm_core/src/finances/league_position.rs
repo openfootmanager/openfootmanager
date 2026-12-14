@@ -40,6 +40,7 @@ pub(super) fn league_position(game: &Game, club_id: &str) -> Option<u32> {
 pub(super) fn division_tier(
     game: &Game,
     ladder_tiers: &HashMap<&str, u32>,
+    only_ladder_table: Option<&str>,
     club_id: &str,
 ) -> Option<u32> {
     // A legacy save's one table is every club's `own_table`, so membership is checked here as
@@ -49,7 +50,23 @@ pub(super) fn division_tier(
     if game.competitions.is_empty() {
         return Some(1);
     }
-    ladder_tiers.get(table.id.as_str()).map(|tier| tier + 1)
+    if let Some(tier) = ladder_tiers.get(table.id.as_str()) {
+        return Some(tier + 1);
+    }
+    // A legacy save's one league table loads with no country, so it is on no country's ladder; as
+    // the only table the game has, it is the top flight. Several tables with no country are
+    // authored divisions that have no ladder to say which is which, and take the lowest rate.
+    (only_ladder_table == Some(table.id.as_str())).then_some(1)
+}
+
+/// The id of the game's one league table, when it has exactly one.
+pub(super) fn only_ladder_table(game: &Game) -> Option<&str> {
+    let mut tables = game
+        .competitions
+        .iter()
+        .filter(|competition| crate::world::ladder::is_ladder_table(competition));
+    let first = tables.next()?;
+    tables.next().is_none().then_some(first.id.as_str())
 }
 
 /// Every club's place in its own league table, each table ranked once. A club in no league table

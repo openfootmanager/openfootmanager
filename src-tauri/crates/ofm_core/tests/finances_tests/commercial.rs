@@ -121,6 +121,52 @@ fn a_club_outside_the_legacy_league_table_does_not_take_its_tier() {
     );
 }
 
+/// Given a legacy save as it loads: its one league table promoted into `competitions` with no
+///       country, which puts it on no country's ladder
+/// When a Monday's finances are processed
+/// Then the clubs it lists are paid as the top flight and a club it does not list is not
+#[test]
+fn the_one_country_less_table_of_a_loaded_legacy_save_is_the_top_flight() {
+    let mut game = two_clubs_of_reputation(600);
+    let mut table = plain_division("league", 0, &["team1"]);
+    table.country_id = None;
+    game.competitions = vec![table];
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        amounts_of(&game, "team1", CashKind::CommercialIncome),
+        vec![weekly_commercial(600, Some(1)).total()]
+    );
+    assert_eq!(
+        amounts_of(&game, "team2", CashKind::CommercialIncome),
+        vec![weekly_commercial(600, None).total()]
+    );
+}
+
+/// Given two authored divisions with no country, which have no ladder to say which is higher
+/// When a Monday's finances are processed
+/// Then both are paid the lowest rate, as a club in no division is
+#[test]
+fn several_country_less_tables_are_paid_the_lowest_rate() {
+    let mut game = two_clubs_of_reputation(600);
+    let mut first = plain_division("authored-a", 0, &["team1"]);
+    first.country_id = None;
+    let mut second = plain_division("authored-b", 1, &["team2"]);
+    second.country_id = None;
+    game.competitions = vec![first, second];
+
+    finances::process_weekly_finances(&mut game);
+
+    for club in ["team1", "team2"] {
+        assert_eq!(
+            amounts_of(&game, club, CashKind::CommercialIncome),
+            vec![weekly_commercial(600, None).total()],
+            "{club}"
+        );
+    }
+}
+
 /// Given a club that spends its whole standing income on one wage, with ten weeks of cash left
 ///       after the week (17,000 at a net of 1,700 a week)
 /// When the board's weekly charge is worked out

@@ -112,10 +112,48 @@ fn users_league(game: &Game) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// Every club in a domestic league, with the journal's posts from `from` on summed by kind.
-pub fn season_rows(game: &Game, from: usize) -> Vec<ClubSeason> {
+/// Where each club played and in which group, as `(club id, group, division priority)`, in the
+/// order the divisions list them. Taken before a rollover, which moves clubs between divisions: a
+/// promoted club's season is the old division's, and so is its row.
+pub struct Membership(Vec<(String, ClubGroup, u32)>);
+
+/// Every club in a domestic league, as it is now.
+pub fn membership(game: &Game) -> Membership {
     let user = game.manager.team_id.as_deref();
     let in_users_league = users_league(game);
+    let mut members = Vec::new();
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for division in game
+        .competitions
+        .iter()
+        .filter(|c| c.kind == CompetitionType::League && c.scope == CompetitionScope::Domestic)
+    {
+        for team_id in &division.participant_ids {
+            if !game.teams.iter().any(|team| &team.id == team_id) || !seen.insert(team_id.as_str())
+            {
+                continue;
+            }
+            let group = if user == Some(team_id.as_str()) {
+                ClubGroup::User
+            } else if in_users_league.contains(&team_id.as_str()) {
+                ClubGroup::AiInUsersLeague
+            } else {
+                ClubGroup::AiElsewhere
+            };
+            members.push((team_id.clone(), group, division.priority));
+        }
+    }
+    Membership(members)
+}
+
+/// Every club in a domestic league, with the journal's posts from `from` on summed by kind.
+pub fn season_rows(game: &Game, from: usize) -> Vec<ClubSeason> {
+    season_rows_in(game, from, &membership(game))
+}
+
+/// [`season_rows`] for the clubs and divisions of `membership`, which is read from the game before a
+/// rollover, with the posts, cash and reputation read from the game after it.
+pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<ClubSeason> {
     let mut by_club: HashMap<&str, HashMap<CashKind, i64>> = HashMap::new();
     for post in game.cash_journal.iter().skip(from) {
         if post.kind != CashKind::OpeningBalance {
@@ -127,35 +165,18 @@ pub fn season_rows(game: &Game, from: usize) -> Vec<ClubSeason> {
         }
     }
     let mut rows = Vec::new();
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for division in game
-        .competitions
-        .iter()
-        .filter(|c| c.kind == CompetitionType::League && c.scope == CompetitionScope::Domestic)
-    {
-        for team_id in &division.participant_ids {
-            let Some(team) = game.teams.iter().find(|team| &team.id == team_id) else {
-                continue;
-            };
-            if !seen.insert(team.id.as_str()) {
-                continue;
-            }
-            let group = if user == Some(team.id.as_str()) {
-                ClubGroup::User
-            } else if in_users_league.contains(&team.id.as_str()) {
-                ClubGroup::AiInUsersLeague
-            } else {
-                ClubGroup::AiElsewhere
-            };
-            rows.push(ClubSeason {
-                club_id: team.id.clone(),
-                group,
-                by_kind: by_club.remove(team.id.as_str()).unwrap_or_default(),
-                closing_cash: team.finance,
-                reputation: team.reputation,
-                division_priority: division.priority,
-            });
-        }
+    for (team_id, group, division_priority) in &membership.0 {
+        let Some(team) = game.teams.iter().find(|team| &team.id == team_id) else {
+            continue;
+        };
+        rows.push(ClubSeason {
+            club_id: team.id.clone(),
+            group: *group,
+            by_kind: by_club.remove(team.id.as_str()).unwrap_or_default(),
+            closing_cash: team.finance,
+            reputation: team.reputation,
+            division_priority: *division_priority,
+        });
     }
     rows
 }
@@ -166,11 +187,19 @@ pub struct EconomyLog {
     pub after_each_season: Vec<Vec<ClubSeason>>,
     /// How many posts of the journal earlier seasons have already used.
     seen: usize,
+    /// Who played where, taken before the rollover.
+    membership: Option<Membership>,
 }
 
 impl SeasonObserver for EconomyLog {
+    fn on_before_rollover(&mut self, game: &Game, _season: u32) {
+        self.membership = Some(membership(game));
+    }
+
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
-        self.after_each_season.push(season_rows(game, self.seen));
+        let played_in = self.membership.take().unwrap_or_else(|| membership(game));
+        self.after_each_season
+            .push(season_rows_in(game, self.seen, &played_in));
         self.seen = game.cash_journal.len();
     }
 }
@@ -322,6 +351,33 @@ mod tests {
         assert_eq!(
             (mate.operating_income(), mate.wage_to_revenue()),
             (8_000, Some(0.5))
+        );
+    }
+
+    /// Given a club promoted from the second division to the player's by the rollover
+    /// When the log is told of the season before the rollover and after it
+    /// Then its row is the second division's: its group and division are the ones it played in
+    #[test]
+    fn a_promoted_clubs_season_is_the_division_it_played_in() {
+        let mut game = game();
+        game.competitions[1].priority = 1;
+        post(&mut game, "far", 5_000, CashKind::Matchday, day()).unwrap();
+        let mut log = EconomyLog::default();
+
+        log.on_before_rollover(&game, 1);
+        game.competitions[1]
+            .participant_ids
+            .retain(|id| id != "far");
+        game.competitions[0].participant_ids.push("far".to_string());
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
+
+        let far = log.after_each_season[0]
+            .iter()
+            .find(|row| row.club_id == "far")
+            .unwrap();
+        assert_eq!(
+            (far.group, far.division_priority, far.of(CashKind::Matchday)),
+            (ClubGroup::AiElsewhere, 1, 5_000)
         );
     }
 
