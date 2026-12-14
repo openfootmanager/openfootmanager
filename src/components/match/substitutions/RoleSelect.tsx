@@ -11,12 +11,15 @@ export function RoleSelect({
   player,
   role,
   disabled,
+  disabledReason,
   onRole,
 }: {
   id?: string;
   player: EnginePlayerData;
   role: string;
   disabled: boolean;
+  /** Said as a tooltip when the select is disabled, if there is something to say. */
+  disabledReason?: string;
   onRole: (role: PlayerRole) => void;
 }) {
   const { t } = useTranslation();
@@ -27,7 +30,7 @@ export function RoleSelect({
       selectSize="xs"
       value={role}
       disabled={disabled}
-      title={disabled ? t("substitutions.roleComingOff") : undefined}
+      title={disabled ? disabledReason : undefined}
       onChange={(event) => {
         const chosen = options.find((option) => option === event.target.value);
         if (chosen) onRole(chosen);
