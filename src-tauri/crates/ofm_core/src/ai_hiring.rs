@@ -798,6 +798,14 @@ mod tests {
                     && manager.team_id.as_deref() == Some("team2"))
         );
         assert!(!game.vacant_team_days.contains_key("team2"));
+        // Hired in the day's tail, after its matches: the stint answers from the next day.
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == replacement_manager_id && stint.ended_on.is_none())
+            .expect("the replacement's stint");
+        assert!(stint.opened_after_the_days_matches);
     }
 
     #[test]
