@@ -273,4 +273,66 @@ mod tests {
 
         assert_eq!(budget_of(&game, "ai"), 1);
     }
+
+    /// An AI club "ai" of ten players rated 80 at 26 (wages of 19,200 each, 192,000, which the
+    /// generator's rule sizes at 93% usage) on a budget of `previous`, in a game a year old.
+    fn ai_club_a_year_in(previous: i64) -> Game {
+        let players = (0..10)
+            .map(|n| player(&format!("p{n}"), "ai", 80))
+            .collect();
+        let mut game = game_of(players, vec![]);
+        game.clock.start_date = Utc.with_ymd_and_hms(2025, 8, 1, 12, 0, 0).unwrap();
+        game.teams[1].wage_budget = previous;
+        game
+    }
+
+    fn squads_budget() -> i64 {
+        crate::generator::normalized_wage_budget(192_000, 500)
+    }
+
+    /// Given an AI club on a budget of 200,000 whose squad is worth a budget above it and whose
+    ///       income (the standing income alone) supports only 43,470
+    /// When the budgets are set at a season's end
+    /// Then its budget is 180,000: a tenth below what it had, not what the squad would give it
+    #[test]
+    fn an_ai_clubs_budget_above_what_its_income_supports_falls_a_tenth_a_season() {
+        let mut game = ai_club_a_year_in(200_000);
+        assert!(squads_budget() > 180_000, "the squad alone would give more");
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 180_000);
+    }
+
+    /// Given the same club whose gate over the year supports far more than its squad is worth
+    /// When the budgets are set
+    /// Then it is the squad's: income never gives a club more than its squad is worth
+    #[test]
+    fn an_ai_club_that_earns_more_than_its_squad_is_worth_has_the_squads_budget() {
+        let mut game = ai_club_a_year_in(200_000);
+        crate::finances::post(
+            &mut game,
+            "ai",
+            52_000_000,
+            domain::finance::CashKind::Matchday,
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+        )
+        .unwrap();
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), squads_budget());
+    }
+
+    /// Given the player's club on a budget of 77,777, in the same game
+    /// When the AI budgets are set
+    /// Then it is untouched: the player's budget is trimmed by its own rule, with the board's word
+    #[test]
+    fn the_ai_restamp_leaves_the_players_budget_to_its_own_rule() {
+        let mut game = ai_club_a_year_in(200_000);
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "user"), 77_777);
+    }
 }

@@ -1,0 +1,389 @@
+//! A club's wage budget follows what the club earns (#669, part c).
+//!
+//! The budget an AI club carried was set from what its squad is worth (`ai_wage_budget`), and the
+//! player's was the player's to set, so neither answered to income: wages rose about 6% a year
+//! against income that did not, and the clubs of low reputation ran their cash down without limit.
+//!
+//! At each season's rollover a club's budget is now
+//! `min(ceiling, max(trailing income x WAGE_SHARE, previous budget x 90%))`: the ceiling is what the
+//! squad is worth for an AI club and the budget it has for the player's (so income only ever trims
+//! the player's budget, never raises it), and the glide keeps a club that is far above its income
+//! from falling by more than a tenth of its budget a season. Nothing here prices a renewal or a
+//! signing: the board's 110% cap on a budget that follows income does that work.
+
+use std::collections::HashMap;
+
+use crate::game::Game;
+
+/// The share of a club's weekly income its wage budget is set to.
+pub(crate) const WAGE_SHARE_PERCENT: i64 = 70;
+
+/// What a budget keeps of itself each season while it is above what income supports.
+pub(crate) const GLIDE_KEEPS_PERCENT: i64 = 90;
+
+/// The trailing window, in whole weeks, and the fewest weeks of history a club's income is read
+/// from: a world that has not played half a season has no income to follow.
+pub(crate) const WINDOW_WEEKS: i64 = 52;
+pub(crate) const SHORTEST_HISTORY_WEEKS: i64 = 26;
+
+/// The budget `weekly_income` supports.
+pub(crate) fn income_budget(weekly_income: i64) -> i64 {
+    weekly_income.saturating_mul(WAGE_SHARE_PERCENT) / 100
+}
+
+/// A club's budget for the coming season: never above `ceiling`, never below what its income
+/// supports nor below `GLIDE_KEEPS_PERCENT` of `previous`. With no income to read (`None`) it is
+/// the ceiling.
+pub(crate) fn trimmed_budget(ceiling: i64, previous: i64, weekly_income: Option<i64>) -> i64 {
+    let Some(weekly_income) = weekly_income else {
+        return ceiling;
+    };
+    let glide_floor = previous.saturating_mul(GLIDE_KEEPS_PERCENT) / 100;
+    ceiling.min(glide_floor.max(income_budget(weekly_income)))
+}
+
+/// Each club's weekly income over the trailing window: the gate, prize money, sponsor deals,
+/// marketing campaigns (net) and other income its journal holds for the weeks, plus its standing
+/// commercial income at the rule's value now for each of them (a save upgraded mid-season has no
+/// such posts for its early weeks). Empty when the game is less than half a season old.
+pub(crate) fn weekly_income_by_club(_game: &Game) -> HashMap<String, i64> {
+    HashMap::new()
+}
+
+/// The player's club has its wage budget trimmed to what its income supports, down only and by
+/// the glide, and the board says so.
+pub(crate) fn trim_users_wage_budget(_game: &mut Game) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::GameClock;
+    use crate::finances::commercial::weekly_commercial;
+    use crate::finances::post;
+    use crate::world::test_fixtures::{manager_for, nation_team};
+    use chrono::{NaiveDate, TimeZone, Utc};
+    use domain::finance::CashKind;
+
+    // --- The rule -------------------------------------------------------------------------
+
+    /// Given a club whose income supports far more than its squad is worth
+    /// When its budget is set
+    /// Then it is the ceiling: income never gives a club more than its squad (or, for the
+    ///      player, the budget he has)
+    #[test]
+    fn income_never_raises_a_budget_past_its_ceiling() {
+        assert_eq!(trimmed_budget(100_000, 100_000, Some(400_000)), 100_000);
+    }
+
+    /// Given a club whose income supports 35,000 against a budget of 100,000
+    /// When its budget is set season after season
+    /// Then it falls by a tenth each time: 90,000, then 81,000
+    #[test]
+    fn a_budget_above_what_income_supports_falls_a_tenth_a_season() {
+        assert_eq!(trimmed_budget(100_000, 100_000, Some(50_000)), 90_000);
+        assert_eq!(trimmed_budget(100_000, 90_000, Some(50_000)), 81_000);
+    }
+
+    /// Given a budget a tenth above what income supports, and one a fifth below
+    /// When it is set
+    /// Then the first falls to what income supports (35,000, not the glide's 27,000 below it) and
+    ///      the second to the glide's floor of the income's
+    #[test]
+    fn a_budget_comes_down_to_what_income_supports_and_no_lower() {
+        assert_eq!(trimmed_budget(100_000, 36_000, Some(50_000)), 35_000);
+        assert_eq!(trimmed_budget(100_000, 30_000, Some(50_000)), 35_000);
+    }
+
+    /// Given a squad ceiling below the glide
+    /// When the budget is set
+    /// Then the ceiling wins: a club whose squad is worth less is not held up by its old budget
+    #[test]
+    fn a_ceiling_below_the_glide_wins() {
+        assert_eq!(trimmed_budget(60_000, 100_000, Some(50_000)), 60_000);
+    }
+
+    /// Given no income to read
+    /// When the budget is set
+    /// Then it is the ceiling
+    #[test]
+    fn with_no_income_to_read_the_budget_is_the_ceiling() {
+        assert_eq!(trimmed_budget(77_000, 100_000, None), 77_000);
+    }
+
+    // --- The trailing income ---------------------------------------------------------------
+
+    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    }
+
+    /// Two clubs of reputation 600, "user" (the player's) and "ai", with a journal of a year: the
+    /// game started on 1 July 2025 and it is 30 June 2026, 52 weeks on.
+    fn a_year_in() -> Game {
+        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 7, 1, 12, 0, 0).unwrap());
+        let mut game = Game::new(
+            clock,
+            manager_for("user"),
+            vec![
+                nation_team("user", "England", 600),
+                nation_team("ai", "England", 600),
+            ],
+            vec![],
+            vec![],
+            vec![],
+        );
+        game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 30, 12, 0, 0).unwrap();
+        game
+    }
+
+    fn standing_per_week() -> i64 {
+        weekly_commercial(600, None).total()
+    }
+
+    /// Given a club's gate, prize money, sponsor deal and a marketing campaign over the year, and
+    ///       a transfer fee, a wage and a bail-out
+    /// When its weekly income is read
+    /// Then it is those four over 52 weeks plus its standing income at the rule's value; the
+    ///      transfer, the wage and the bail-out are not income
+    #[test]
+    fn a_clubs_weekly_income_is_what_it_earned_and_not_what_it_sold_or_was_lent() {
+        let mut game = a_year_in();
+        post(
+            &mut game,
+            "ai",
+            520_000,
+            CashKind::Matchday,
+            day(2026, 3, 1),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            104_000,
+            CashKind::PrizeMoney,
+            day(2026, 6, 1),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            52_000,
+            CashKind::Sponsorship,
+            day(2026, 1, 5),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            52_000,
+            CashKind::CommercialCampaign,
+            day(2026, 2, 2),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            -26_000,
+            CashKind::CommercialCampaign,
+            day(2026, 2, 2),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            9_999_999,
+            CashKind::TransferFeeIn,
+            day(2026, 2, 3),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            5_000_000,
+            CashKind::BoardSupport,
+            day(2026, 2, 4),
+        )
+        .unwrap();
+        post(
+            &mut game,
+            "ai",
+            -400_000,
+            CashKind::PlayerWages,
+            day(2026, 2, 5),
+        )
+        .unwrap();
+
+        let income = weekly_income_by_club(&game);
+
+        // (520,000 + 104,000 + 52,000 + 26,000) / 52 = 13,500
+        assert_eq!(income["ai"], 13_500 + standing_per_week());
+    }
+
+    /// Given a gate posted on the last day before the window and one on its first day
+    /// When the weekly income is read
+    /// Then only the second counts: the window is the 364 days up to the rollover
+    #[test]
+    fn the_window_is_the_year_up_to_the_rollover() {
+        let mut game = a_year_in();
+        post(
+            &mut game,
+            "ai",
+            5_200_000,
+            CashKind::Matchday,
+            day(2025, 6, 30),
+        )
+        .unwrap();
+        post(&mut game, "ai", 5_200, CashKind::Matchday, day(2025, 7, 1)).unwrap();
+
+        let income = weekly_income_by_club(&game);
+
+        assert_eq!(income["ai"], 100 + standing_per_week());
+    }
+
+    /// Given a club's standing income posted for some weeks of the journal
+    /// When the weekly income is read
+    /// Then those posts are not counted: the rule's value stands for every week, so a save
+    ///      upgraded mid-season is not read short
+    #[test]
+    fn the_standing_income_is_the_rules_value_not_the_posts() {
+        let mut game = a_year_in();
+        post(
+            &mut game,
+            "ai",
+            77_777,
+            CashKind::CommercialIncome,
+            day(2026, 6, 1),
+        )
+        .unwrap();
+
+        let income = weekly_income_by_club(&game);
+
+        assert_eq!(income["ai"], standing_per_week());
+    }
+
+    /// Given a game that has been played for 25 weeks, and one for 26
+    /// When the weekly income is read
+    /// Then the first has none to read and the second has
+    #[test]
+    fn a_game_under_half_a_season_old_has_no_income_to_follow() {
+        let mut young = a_year_in();
+        young.clock.start_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+        young.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 25, 12, 0, 0).unwrap();
+        let mut older = a_year_in();
+        older.clock.start_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+        older.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 2, 12, 0, 0).unwrap();
+
+        assert!(weekly_income_by_club(&young).is_empty());
+        assert_eq!(weekly_income_by_club(&older)["ai"], standing_per_week());
+    }
+
+    // --- The player's club -----------------------------------------------------------------
+
+    fn users_budget(game: &Game) -> i64 {
+        game.teams
+            .iter()
+            .find(|t| t.id == "user")
+            .unwrap()
+            .wage_budget
+    }
+
+    fn trim_messages(game: &Game) -> Vec<&domain::message::InboxMessage> {
+        game.messages
+            .iter()
+            .filter(|m| m.id.starts_with("wage_budget_trim_"))
+            .collect()
+    }
+
+    /// Given the player's club on a budget of 200,000 a week whose income supports 55,580
+    /// When the rollover trims it
+    /// Then it falls a tenth, to 180,000, and the board says what it was, what it is and what
+    ///      income supports
+    #[test]
+    fn the_players_budget_above_what_income_supports_falls_a_tenth_and_the_board_says_so() {
+        let mut game = a_year_in();
+        game.teams[0].wage_budget = 200_000;
+        post(
+            &mut game,
+            "user",
+            520_000,
+            CashKind::Matchday,
+            day(2026, 3, 1),
+        )
+        .unwrap();
+
+        trim_users_wage_budget(&mut game);
+
+        assert_eq!(users_budget(&game), 180_000);
+        let messages = trim_messages(&game);
+        assert_eq!(messages.len(), 1);
+        let message = messages[0];
+        assert_eq!(
+            message.subject_key.as_deref(),
+            Some("be.msg.wageBudgetTrimmed.subject")
+        );
+        assert_eq!(
+            message.body_key.as_deref(),
+            Some("be.msg.wageBudgetTrimmed.body")
+        );
+        assert_eq!(
+            message.category,
+            domain::message::MessageCategory::BoardDirective
+        );
+        let supports = income_budget(10_000 + standing_per_week());
+        assert_eq!(message.i18n_params["previousWageBudget"], "200000");
+        assert_eq!(message.i18n_params["wageBudget"], "180000");
+        assert_eq!(message.i18n_params["incomeSupports"], supports.to_string());
+    }
+
+    /// Given the player's club whose income supports more than its budget
+    /// When the rollover trims it
+    /// Then nothing changes and no message is sent: income never raises the player's budget
+    #[test]
+    fn the_players_budget_is_never_raised_and_a_club_that_can_afford_it_is_not_told() {
+        let mut game = a_year_in();
+        game.teams[0].wage_budget = 10_000;
+        post(
+            &mut game,
+            "user",
+            52_000_000,
+            CashKind::Matchday,
+            day(2026, 3, 1),
+        )
+        .unwrap();
+
+        trim_users_wage_budget(&mut game);
+
+        assert_eq!(users_budget(&game), 10_000);
+        assert!(trim_messages(&game).is_empty());
+    }
+
+    /// Given a manager with no club
+    /// When the rollover trims the player's budget
+    /// Then no club's budget changes
+    #[test]
+    fn with_no_club_there_is_no_budget_to_trim() {
+        let mut game = a_year_in();
+        game.manager.team_id = None;
+        game.teams[0].wage_budget = 200_000;
+        game.teams[1].wage_budget = 200_000;
+
+        trim_users_wage_budget(&mut game);
+
+        assert_eq!(game.teams[0].wage_budget, 200_000);
+        assert_eq!(game.teams[1].wage_budget, 200_000);
+    }
+
+    /// Given a game under half a season old
+    /// When the rollover trims the player's budget
+    /// Then it is untouched and nothing is said
+    #[test]
+    fn a_young_game_does_not_trim_the_players_budget() {
+        let mut game = a_year_in();
+        game.clock.start_date = Utc.with_ymd_and_hms(2026, 5, 1, 12, 0, 0).unwrap();
+        game.teams[0].wage_budget = 200_000;
+
+        trim_users_wage_budget(&mut game);
+
+        assert_eq!(users_budget(&game), 200_000);
+        assert!(trim_messages(&game).is_empty());
+    }
+}
