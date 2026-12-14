@@ -445,16 +445,40 @@ fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
     );
 }
 
-/// Given a fresh world built on 1 July 2032, when Brazil's 2032 edition was already caught up
+/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league is caught up to
+///       half way: its 2032 edition is still being played
 /// When the player looks at a Brazilian club, then opens a career there (the clock set back to
 ///      15 December 2031 and the edition rebuilt unplayed)
 /// Then the club showed what its board asks before the career opened, and the board then asks the
 ///      same place of the new manager
 #[test]
 fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() {
-    let mut game = brazilian_world_with_rated_clubs();
+    let mut game = world_awaiting_a_manager();
+    // Two Brazilian clubs play their whole edition in January; twenty play into the autumn.
+    for index in 3..=20 {
+        game.teams
+            .push(nation_team(&format!("br-{index}"), "BR", 300));
+    }
+    for club in ["br-a", "br-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    ensure_multi_competition_foundations(&mut game);
     crate::board_expectations::issue_missing_forecasts(&mut game);
     crate::board_expectations::issue_opening_mandates(&mut game);
+    let league = game
+        .competitions
+        .iter()
+        .find(|league| league.id == "br-d1")
+        .expect("Brazil's top flight");
+    assert!(
+        crate::end_of_season::season_has_started(league)
+            && !crate::end_of_season::is_league_complete(league),
+        "the edition is under way on the world's opening day"
+    );
     // Staged, so a failure names the step that lost the mandate.
     assert!(
         game.board
