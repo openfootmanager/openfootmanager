@@ -61,6 +61,12 @@ pub struct Stint {
     /// `YYYY-MM-DD` of the last weekly finance charge, so one day is never charged twice.
     #[serde(default)]
     pub finance_last_applied: Option<String>,
+    /// League matches the stint has been judged on, which the board's dismissal grace counts
+    /// (#1513). `None` for a spell already under way when the board began counting (a save from
+    /// before the count, or a spell that began before the career's world was built): such a stint
+    /// is past its grace.
+    #[serde(default)]
+    pub league_matches_judged: Option<u32>,
 }
 
 /// How a league's matches are settled in a career, which decides the per-match model a forecast
@@ -154,6 +160,7 @@ mod tests {
                 ended_on: Some("2027-03-02".into()),
                 finance_used: 2,
                 finance_last_applied: Some("2026-12-01".into()),
+                league_matches_judged: Some(14),
             }],
             forecasts: vec![ClubEditionForecast {
                 club_id: "c1".into(),
