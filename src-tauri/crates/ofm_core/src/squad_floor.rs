@@ -1207,20 +1207,48 @@ mod tests {
         assert_eq!(senior_counts_staying(&game, "club")[0], 2);
     }
 
-    /// Given the same keeper out on loan for another year, or with his own contract ending this season
+    /// Given the same keeper out on loan for another year
     /// When the seniors who will still be there are counted
-    /// Then he is not one of them: he is still out, or he is gone
+    /// Then he is not one of them: he is still out when the season ends
     #[test]
-    fn a_keeper_out_on_loan_for_longer_or_leaving_with_his_contract_is_not_one_who_will_be_there() {
-        let mut still_out = club_with([2, 5, 5, 3]);
-        out_on_loan(&mut still_out, "Goalkeeper0", "2028-06-30");
-        set_contract_end(&mut still_out, "Goalkeeper0", Some(ENDS_LATER));
-        let mut gone = club_with([2, 5, 5, 3]);
-        out_on_loan(&mut gone, "Goalkeeper0", ENDS_THIS_SEASON);
-        set_contract_end(&mut gone, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+    fn a_keeper_out_on_loan_for_another_year_is_not_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", "2028-06-30");
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
 
-        assert_eq!(senior_counts_staying(&still_out, "club")[0], 1);
-        assert_eq!(senior_counts_staying(&gone, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+    }
+
+    /// Given the same keeper back from loan this season but with his own contract ending with it
+    /// When the seniors who will still be there are counted
+    /// Then he is not one of them: he is gone
+    #[test]
+    fn a_loaned_out_keeper_whose_own_contract_ends_this_season_is_not_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+    }
+
+    /// Given one keeper out on loan who comes back this season on a long contract, and one keeper
+    ///       who stays, the floor being two
+    /// When the club is asked whether it needs the loanee, whose renewal is asked about
+    /// Then it does: he is counted once, as the second of two, and not again as a newcomer
+    #[test]
+    fn a_returning_loanee_whose_renewal_is_asked_about_is_counted_once() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+        set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_LATER));
+        let loanee = game
+            .players
+            .iter()
+            .find(|p| p.id == "Goalkeeper0")
+            .unwrap()
+            .clone();
+
+        assert!(club_needs_him_for_the_floor(&game, "club", &loanee));
     }
 
     /// On 30 June, contracts of the day: this season is still this year's, so one ending that day

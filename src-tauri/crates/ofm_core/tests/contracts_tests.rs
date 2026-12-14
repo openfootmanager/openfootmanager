@@ -1459,6 +1459,12 @@ fn a_renewal_over_the_cap_is_refused_when_the_keepers_who_stay_meet_the_floor() 
         err.starts_with("be.error.contracts.boardWagePolicy"),
         "{err}"
     );
+    let keeper = game.players.iter().find(|p| p.id == "gk-0").unwrap();
+    assert_eq!(
+        (keeper.wage(), keeper.contract_end()),
+        (48_000, Some("2026-10-15")),
+        "a refused renewal leaves the contract as it was"
+    );
 }
 
 /// Given the user's club past its cap whose two keepers' contracts both end this season
@@ -1524,6 +1530,20 @@ fn a_free_agent_keeper_is_refused_over_the_cap_when_the_keepers_who_stay_meet_th
     assert!(
         err.starts_with("be.error.contracts.boardWagePolicy"),
         "{err}"
+    );
+    let keeper = game
+        .players
+        .iter()
+        .find(|p| p.id == "free-agent-1")
+        .unwrap();
+    assert_eq!(
+        (
+            keeper.team_id.as_deref(),
+            keeper.wage(),
+            keeper.contract_end()
+        ),
+        (None, 0, None),
+        "a refused signing leaves him a free agent with no contract"
     );
 }
 
