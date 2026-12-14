@@ -2543,20 +2543,25 @@ pub(crate) mod tests {
         assert_eq!(listed(here.path()).len(), 1);
     }
 
-    /// Given a copied career played on here more recently than in the stable build,
+    /// Given a copied career played on in both builds since the copy, most recently here,
     /// when the copy runs again,
-    /// then the career here is the newer one: nothing comes over.
+    /// then the play there arrives as a second career and the career here is left exactly as it
+    /// was: the copy's record shows the stable build was played on since, and which side was
+    /// played last does not make the play there part of the career here (#583, 14 Dec ruling).
     #[test]
-    fn a_career_played_on_here_more_recently_stays_as_it_is() {
+    fn a_career_played_on_in_both_builds_arrives_as_a_second_career_beside_the_newer_one_here() {
         let (stable, here, file) = copied_then_played_on(LATER);
         play_on(here.path(), &file, LATER_STILL);
+        let before = fs::read(here.path().join(&file)).unwrap();
         let mut manager = SaveManager::init(here.path()).unwrap();
 
         let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
-        assert_eq!(names(&report.already_present), vec!["Treble"]);
-        assert!(report.copied_as_new.is_empty());
-        assert_eq!(listed(here.path()).len(), 1);
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert!(report.already_present.is_empty());
+        assert_eq!(listed(here.path()).len(), 2);
+        assert_eq!(fs::read(here.path().join(&file)).unwrap(), before);
+        assert_eq!(entry_for(here.path(), &file).last_played_at, LATER_STILL);
     }
 
     /// Given a career copied from an older stable build, then played on there,
