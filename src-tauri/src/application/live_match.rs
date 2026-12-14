@@ -520,6 +520,26 @@ pub fn live_player_status(state: &StateManager) -> Result<LiveClubStatus, String
         .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())
 }
 
+/// The role a substitute on the user's bench would have on coming on for one of the user's
+/// starters, as the session's substitution would leave him (the engine's answer, then the
+/// session's refit of his intended role): asked without making the change.
+/// Errors are the substitution's own refusal keys; `be.error.noActiveLiveMatch` when there is no
+/// match or the user is not playing in it.
+pub fn live_role_after_substitution(
+    state: &StateManager,
+    player_off_id: &str,
+    player_on_id: &str,
+) -> Result<engine::PlayerRole, String> {
+    state
+        .with_live_match(|session| {
+            let side = session
+                .user_side
+                .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
+            session.role_after_substitution(side, player_off_id, player_on_id)
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
+}
+
 pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot, String> {
     log::debug!("[cmd] get_match_snapshot");
     let snapshot = state

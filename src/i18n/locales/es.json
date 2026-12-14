@@ -3175,12 +3175,12 @@
         "writeFailed": "No se pudo actualizar el índice de partidas guardadas."
       },
       "saveCopy": {
-        "sourceInUse": "La versión estable estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
-        "copyFailed": "No se pudo copiar esta carrera a la carpeta de la versión nightly.",
+        "sourceInUse": "La otra versión del juego estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
+        "copyFailed": "No se pudo copiar esta carrera a la carpeta de partidas de esta versión.",
         "unreadable": "Este archivo no es una partida que el juego pueda leer.",
         "developmentBuild": "La estructura de esta partida no coincide con ninguna versión que esta conozca, así que puede venir de una versión de desarrollo o estar dañada. No se puede copiar con seguridad, así que se ha quedado donde está.",
         "legacyFormat": "Esta partida usa un formato antiguo de prelanzamiento que esta versión no puede leer, así que no se puede copiar. Se ha quedado donde está.",
-        "busy": "Otra ventana de la versión nightly ya está copiando estas carreras. Deja que termine allí.",
+        "busy": "Otra ventana de esta versión ya está copiando estas carreras. Deja que termine allí.",
         "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
       "saveManagerUnavailable": "Los datos guardados no están disponibles temporalmente.",
@@ -4821,6 +4821,16 @@
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
     "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
   },
+  "nightlySaveCopy": {
+    "title": "¿Traer tus carreras desde la versión nightly?",
+    "body": "La versión nightly guarda sus partidas aparte de las de esta versión. Tiene carreras que esta versión puede abrir, y se pueden copiar aquí para que sigas con ellas. Las partidas de la versión nightly se quedan exactamente donde están.",
+    "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Hasta entonces, esta oferta puede volver mientras la versión nightly tenga carreras que esta versión pueda usar.",
+    "settingLabel": "Copiar carreras desde la versión nightly",
+    "settingDesc": "Copia carreras de la versión nightly a esta versión. En la versión nightly no cambia nada, y las carreras que ya están aquí no se vuelven a copiar.",
+    "settingsTitle": "Copiar carreras desde la versión nightly",
+    "settingsBody": "Estas carreras de la versión nightly se pueden copiar a esta versión. Las partidas de la versión nightly se quedan exactamente donde están.",
+    "nothingToCopy": "La versión nightly no tiene carreras que esta versión pueda usar."
+  },
   "clubRating": {
     "label": "OVR del club"
   },
@@ -4850,6 +4860,7 @@
     "toStableAction": "Obtener la versión estable",
     "toStableTitle": "¿Obtener la versión estable?",
     "toStableWarning": "Una carrera guardada en esta versión nightly puede ser demasiado nueva para que la versión estable la abra. Esta versión nightly y sus carreras se quedan como están.",
+    "savesFollow": "Tus carreras de aquí se quedan aquí. La otra versión puede copiar las que pueda abrir desde su Configuración, y puede que te lo ofrezca al iniciarse.",
     "install": "Descargar e instalar",
     "switching": "Descargando. Puede tardar unos minutos.",
     "installerStarted": "El instalador está abierto. Síguelo para terminar. Esta versión sigue abierta y sus carreras se quedan aquí.",
@@ -4857,5 +4868,37 @@
     "alreadyInstalled": "La otra versión ya está en la misma carpeta que esta. No se ha reemplazado nada.",
     "noNightlyYet": "Todavía no hay ninguna versión nightly para instalar. La página de descargas muestra las que hay.",
     "noNewerStableYet": "Todavía no hay una versión estable más reciente que esta versión nightly."
+  },
+  "substitutions": {
+    "pitchLabel": "Jugadores en el campo",
+    "knockAt": "Recibió un golpe, {{minute}}′",
+    "replacedBy": "Entra {{name}}",
+    "onThePitch": "En el campo",
+    "pressPlayerHint": "Seleccionar un jugador aquí o en el campo",
+    "chooseWhoComesOff": "Seleccionar primero quién sale",
+    "staged": "Pendiente",
+    "alreadyOff": "Ya sustituido",
+    "changesTitle": "Cambios",
+    "stagedCount": "Pendientes: {{count}}",
+    "leftAfter": "Cambios que quedan después de estos: {{count}}",
+    "appliedOf": "Aplicados {{applied}} de {{total}}.",
+    "leaveTitle": "Cambios sin confirmar: {{count}}",
+    "confirmAndClose": "Confirmar y cerrar",
+    "discard": "Descartar",
+    "keepEditing": "Seguir editando",
+    "removeChange": "Quitar cambio: {{change}}",
+    "discardAll": "Descartar todo",
+    "confirmCount": "Confirmar ({{count}})",
+    "nothingStaged": "Aún no hay nada pendiente",
+    "tabPlayers": "Jugadores",
+    "tabShape": "Forma",
+    "noSubsLeft": "No quedan cambios",
+    "appliesNow": "Se aplica al instante",
+    "previewTitle": "Vista previa",
+    "roleComingOff": "Sale del campo, así que su rol no puede cambiar",
+    "roleOnComingOn": "Rol al entrar: {{role}}",
+    "otherLine": "Otra línea",
+    "moraleColumn": "Moral",
+    "moraleValue": "Moral {{value}}"
   }
 }

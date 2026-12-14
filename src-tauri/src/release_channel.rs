@@ -10,6 +10,9 @@
 //! version number and bug reports and crash records carry (`build_info::BuildIdentity`). It decides
 //! nothing.
 
+use serde::Serialize;
+use ts_rs::TS;
+
 /// The stable build's identifier, as `tauri.conf.json` declares it. Its data folder is
 /// `<OS data dir>/<this>`, which is where a nightly looks for saves it can offer to copy.
 pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
@@ -24,8 +27,11 @@ pub(crate) const STABLE_PRODUCT_NAME: &str = "Openfoot Manager";
 /// The nightly's product name, as `tauri.nightly.conf.json` declares it.
 pub(crate) const NIGHTLY_PRODUCT_NAME: &str = "Openfoot Manager Nightly";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReleaseChannel {
+/// A release channel: the stable releases, or the nightly builds of `develop`. The frontend reads
+/// it as `"stable"` or `"nightly"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseChannel {
     Stable,
     Nightly,
 }
@@ -38,6 +44,14 @@ impl ReleaseChannel {
             Self::Nightly
         } else {
             Self::Stable
+        }
+    }
+
+    /// The identifier this channel's build runs with, which names its data folder.
+    pub(crate) fn identifier(self) -> &'static str {
+        match self {
+            Self::Stable => STABLE_IDENTIFIER,
+            Self::Nightly => NIGHTLY_IDENTIFIER,
         }
     }
 
@@ -314,5 +328,15 @@ jobs:
             ReleaseChannel::from_identifier("org.example.my-fork"),
             ReleaseChannel::Stable
         );
+    }
+
+    /// Given each channel
+    /// When the save copy asks which data folder it uses
+    /// Then the stable build's is the stable identifier and the nightly's the nightly one: the
+    ///      folder each build reads the other's saves from.
+    #[test]
+    fn each_channel_knows_its_identifier() {
+        assert_eq!(ReleaseChannel::Stable.identifier(), STABLE_IDENTIFIER);
+        assert_eq!(ReleaseChannel::Nightly.identifier(), NIGHTLY_IDENTIFIER);
     }
 }

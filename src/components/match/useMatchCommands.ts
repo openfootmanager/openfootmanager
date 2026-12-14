@@ -1,13 +1,6 @@
 import { useState } from "react";
 
-import type {
-  MatchSnapshot,
-  RoleChangeOutcome,
-  SubstitutionOutcome,
-  SubstitutionSwap,
-} from "./types";
-import { applyRoleChange } from "./applyRoleChange";
-import { applySubstitutions } from "./applySubstitutions";
+import type { MatchSnapshot } from "./types";
 import { sendMatchCommand } from "./matchCommands";
 
 interface UseMatchCommandsArgs {
@@ -17,8 +10,9 @@ interface UseMatchCommandsArgs {
 }
 
 /**
- * The in-match commands a manager can send from the live screen, and the substitution panel's
- * visibility. Kept out of `MatchLive` so the screen carries only the match's lifecycle.
+ * The in-match commands a manager can send from the live screen at once (formation and play style),
+ * and the visibility of the substitutions dialog. Swaps and roles are staged and sent by the
+ * dialog itself. Kept out of `MatchLive` so the screen carries only the match's lifecycle.
  */
 export function useMatchCommands({
   userSide,
@@ -26,18 +20,6 @@ export function useMatchCommands({
   onSnapshotUpdate,
 }: UseMatchCommandsArgs) {
   const [showSubPanel, setShowSubPanel] = useState(false);
-
-  // Apply the queued substitutions; the screen closes only when every one went through.
-  const handleSubstitutions = async (swaps: SubstitutionSwap[]): Promise<SubstitutionOutcome> => {
-    if (!userSide || isSpectator) {
-      return { applied: true };
-    }
-    const outcome = await applySubstitutions(userSide, swaps, onSnapshotUpdate);
-    if (outcome.applied) {
-      setShowSubPanel(false);
-    }
-    return outcome;
-  };
 
   const handleFormationChange = async (formation: string) => {
     if (!userSide || isSpectator) return;
@@ -47,11 +29,6 @@ export function useMatchCommands({
     } catch (err) {
       console.error("Formation change failed:", err);
     }
-  };
-
-  const handleRoleChange = async (playerId: string, role: string): Promise<RoleChangeOutcome> => {
-    if (!userSide || isSpectator) return { applied: true };
-    return applyRoleChange(userSide, playerId, role, onSnapshotUpdate);
   };
 
   const handlePlayStyleChange = async (playStyle: string) => {
@@ -69,9 +46,7 @@ export function useMatchCommands({
   return {
     showSubPanel,
     setShowSubPanel,
-    handleSubstitutions,
     handleFormationChange,
-    handleRoleChange,
     handlePlayStyleChange,
   };
 }

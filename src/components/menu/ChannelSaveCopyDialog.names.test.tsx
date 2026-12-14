@@ -7,7 +7,7 @@ import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 
 vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
 
-import { StableSaveCopyDialog } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyDialog } from "./ChannelSaveCopyPrompt";
 
 // The real i18n instance, not a mocked `t`: what is under test is the name the player reads for a
 // career the game stored as a translation key (#1528), which only i18next itself resolves.
@@ -29,8 +29,9 @@ const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [
 
 function openWith(offer: SaveCopyPlan, report: SaveCopyReport = NOTHING_DONE) {
   render(
-    <StableSaveCopyDialog
+    <ChannelSaveCopyDialog
       offer={offer}
+      from="stable"
       mode="settings"
       copy={vi.fn().mockResolvedValue(report)}
       decline={vi.fn().mockResolvedValue(undefined)}
@@ -46,7 +47,7 @@ beforeEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-describe("StableSaveCopyDialog: career names", () => {
+describe("ChannelSaveCopyDialog: career names", () => {
   /**
    * Given stable careers whose names the game stored as a translation key, one it can copy and
    * one it cannot read
