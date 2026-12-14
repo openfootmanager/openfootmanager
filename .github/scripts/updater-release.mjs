@@ -491,6 +491,11 @@ function prepare(channel) {
  * after `gh release edit` published it but lost the response, with nothing left to do. A published
  * release without its feed is refused; it needs a person.
  */
+/** The one draft every stable leg uploads to (#1551). Stub: makes none. */
+export function createStableDraft(_gh, _options) {
+  return null;
+}
+
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
   const releases = JSON.parse(

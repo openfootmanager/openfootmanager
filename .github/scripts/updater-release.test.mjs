@@ -11,6 +11,7 @@ import {
   publishFeed,
   releaseOverlay,
   signingPlan,
+  createStableDraft,
   stableDraftId,
   updaterFeed,
 } from "./updater-release.mjs";
@@ -651,6 +652,56 @@ function stableDraft(keynum) {
   ]);
   return { ...releaseWith({ id: 70, tag: "v0.4.0", draft: true, assets }), prerelease: false };
 }
+
+describe("the one draft every stable leg uploads to", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+
+  /** Given no release for this version, when create-stable-draft runs before the matrix, then it makes one draft, not a pre-release, named and described for this version at the commit built, and every leg gets its id. */
+  it("makes the one draft before any leg starts", () => {
+    const { gh, calls } = fakeGh([
+      releaseWith({ id: 40, tag: "v0.2.0", draft: false, assets: [] }),
+    ]);
+
+    const id = createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA });
+
+    const posts = calls.filter((call) => call.includes("--method POST"));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain("tag_name=v0.3.0");
+    expect(posts[0]).toContain(`target_commitish=${SHA}`);
+    expect(posts[0]).toContain("name=Openfoot Manager v0.3.0");
+    expect(posts[0]).toContain("blob/v0.3.0/docs/BETA_TESTING_GUIDE.md");
+    expect(posts[0]).toContain("draft=true");
+    expect(posts[0]).toContain("prerelease=false");
+    expect(stableDraftId(gh, REPO, "0.3.0")).toBe(id);
+  });
+
+  /** Given this version's draft from an earlier attempt (all jobs re-run), when create-stable-draft runs, then every leg uploads to that draft and no second one is made. */
+  it("reuses this version's draft from an earlier attempt", () => {
+    const { gh, calls } = fakeGh([releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] })]);
+
+    expect(createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toBe(42);
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+
+  /** Given this version already published, or two drafts for it (the race this replaces), when create-stable-draft runs, then it refuses and makes nothing, rather than guess which one the legs should fill. */
+  it("refuses a published version and a version with two drafts", () => {
+    const published = fakeGh([releaseWith({ id: 40, tag: "v0.3.0", draft: false, assets: [] })]);
+    const two = fakeGh([
+      releaseWith({ id: 41, tag: "v0.3.0", draft: true, assets: [] }),
+      releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+    ]);
+
+    expect(() =>
+      createStableDraft(published.gh, { repo: REPO, version: "0.3.0", sha: SHA }),
+    ).toThrow(/v0\.3\.0 is already published/);
+    expect(() => createStableDraft(two.gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /2 drafts for v0\.3\.0/,
+    );
+    for (const { calls } of [published, two]) {
+      expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+    }
+  });
+});
 
 describe("finding the stable release's draft", () => {
   /** Given this version's draft beside a published release and another version's draft, when finalize-stable looks for it, then it finds only that draft. */
