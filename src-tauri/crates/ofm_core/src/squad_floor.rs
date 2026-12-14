@@ -1157,6 +1157,52 @@ mod tests {
         assert_eq!(senior_counts_staying(&game, "club")[0], 3);
     }
 
+    fn out_on_loan(game: &mut Game, id: &str, loan_ends: &str) {
+        let keeper = game.players.iter_mut().find(|p| p.id == id).unwrap();
+        keeper.team_id = Some("borrower".to_string());
+        keeper.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "club".to_string(),
+            loan_team_id: "borrower".to_string(),
+            start_date: "2026-07-01".to_string(),
+            end_date: loan_ends.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+    }
+
+    /// Given a keeper of the club out on loan until the end of this season, his own contract running
+    ///       on for years
+    /// When the seniors who will still be there are counted
+    /// Then he is one of them: he is back with the club when the loan ends
+    #[test]
+    fn a_keeper_out_on_loan_who_comes_back_this_season_is_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 2);
+    }
+
+    /// Given the same keeper out on loan for another year, or with his own contract ending this season
+    /// When the seniors who will still be there are counted
+    /// Then he is not one of them: he is still out, or he is gone
+    #[test]
+    fn a_keeper_out_on_loan_for_longer_or_leaving_with_his_contract_is_not_one_who_will_be_there() {
+        let mut still_out = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut still_out, "Goalkeeper0", "2028-06-30");
+        set_contract_end(&mut still_out, "Goalkeeper0", Some(ENDS_LATER));
+        let mut gone = club_with([2, 5, 5, 3]);
+        out_on_loan(&mut gone, "Goalkeeper0", ENDS_THIS_SEASON);
+        set_contract_end(&mut gone, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+
+        assert_eq!(senior_counts_staying(&still_out, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&gone, "club")[0], 1);
+    }
+
     /// On 30 June, contracts of the day: this season is still this year's, so one ending that day
     /// leaves and one ending the next day stays.
     #[test]

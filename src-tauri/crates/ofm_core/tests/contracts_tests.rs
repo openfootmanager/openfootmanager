@@ -1421,9 +1421,15 @@ fn a_renewal_over_the_cap_is_allowed_when_the_keepers_who_stay_are_fewer_than_th
             weekly_wage: 120_000,
             contract_years: 3,
         },
-    );
+    )
+    .expect("the board allows the renewal");
 
-    assert!(outcome.is_ok(), "the board refused: {outcome:?}");
+    assert!(matches!(outcome.decision, RenewalDecision::Accepted));
+    let keeper = game.players.iter().find(|p| p.id == "gk-0").unwrap();
+    assert_eq!(
+        (keeper.wage(), keeper.contract_end()),
+        (120_000, Some("2029-06-30"))
+    );
 }
 
 /// Given the same club with two more keepers on long contracts
@@ -1475,9 +1481,16 @@ fn a_free_agent_keeper_is_allowed_over_the_cap_when_the_keepers_who_stay_are_few
             weekly_wage: 4_000,
             contract_years: 3,
         },
-    );
+    )
+    .expect("the board allows the signing");
 
-    assert!(outcome.is_ok(), "the board refused: {outcome:?}");
+    assert!(matches!(outcome.decision, RenewalDecision::Accepted));
+    let keeper = game
+        .players
+        .iter()
+        .find(|p| p.id == "free-agent-1")
+        .unwrap();
+    assert_eq!(keeper.team_id.as_deref(), Some("team-1"));
 }
 
 /// Given the same club with two keepers on long contracts
