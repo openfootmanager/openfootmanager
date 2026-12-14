@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayerRole } from "../../../store/types";
@@ -117,8 +117,11 @@ describe("useRolesAfterComingOn", () => {
     await waitFor(() => expect(service.calls).toHaveLength(3));
     await waitFor(() => expect(result.current("a", "x")).toBe("Standard"));
 
-    lateReply("AnchorMan");
-    await Promise.resolve();
+    // Let the late reply be handled completely (its state update included) before looking.
+    await act(async () => {
+      lateReply("AnchorMan");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
     expect(result.current("a", "x")).toBe("Standard");
   });

@@ -137,8 +137,7 @@ describe("SubsPitch", () => {
       ["F1", "Forward"],
     ] as const;
     const players = lines.map(
-      ([id, position]) =>
-        ({ id, name: `Name ${id}`, position, condition: 80 }) as EnginePlayerData,
+      ([id, position]) => ({ id, name: `Name ${id}`, position, condition: 80 }) as EnginePlayerData,
     );
 
     pitch({ formation: "4-2-3-1", players, sentOff: ["H1"] });
