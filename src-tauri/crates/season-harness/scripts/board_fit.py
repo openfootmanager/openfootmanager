@@ -52,6 +52,8 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
+from contextlib import redirect_stdout
+from io import StringIO
 
 import numpy as np
 from scipy.optimize import minimize
@@ -455,25 +457,27 @@ GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, mat
 def calibration_by_gap(label, sets, matches):
     """Mean (points - xP) of each side, by the side's kick-off gap to its opponent."""
     bands = defaultdict(list)
-    missing_mechanisms = set()
+    missing_models = {
+        (row["comp"], row["mechanism"])
+        for row in matches
+        if sets.get(row["mechanism"]) is None
+    }
     for row, home, away in kick_off_rows(matches):
-        model = sets.get(row["mechanism"])
+        comp, mechanism = row["comp"], row["mechanism"]
+        model = sets.get(mechanism)
         if model is None:
-            # A settlement in the rows with no fitted set: the band fails (below) instead of
-            # crashing the holdout on a KeyError.
-            missing_mechanisms.add(row["mechanism"])
             continue
         hg, ag = score(row)
         home_points, away_points = match_points(hg, ag)
         home_xp, away_xp = expected_points(model["b"], model["h"], model["nu"], home, away)
         for gap, gain in ((home - away, home_points - home_xp), (away - home, away_points - away_xp)):
             band = next(i for i, (low, high) in enumerate(GAP_BANDS) if low <= gap < high)
-            bands[(row["comp"], row["mechanism"], band)].append(gain)
-    ok = bool(bands) and not missing_mechanisms
-    if not bands:
+            bands[(comp, mechanism, band)].append(gain)
+    ok = bool(bands) and not missing_models
+    if not bands and not missing_models:
         print(f"BAND {label}: no league match with both kick-off ratings to check, FAIL")
-    for mechanism in sorted(missing_mechanisms):
-        print(f"BAND {label} {mechanism}: no fitted constants for this settlement, FAIL")
+    for comp, mechanism in sorted(missing_models):
+        print(f"BAND {label} {comp} {mechanism}: no fitted settlement model, FAIL")
     for (comp, mechanism, band), values in sorted(bands.items()):
         mean = float(np.mean(values))
         band_ok = abs(mean) <= MATCH_TOLERANCE
@@ -520,6 +524,49 @@ def refused(call):
     except SystemExit:
         return True
     return False
+
+
+def scenario(name, run, failures):
+    """One independently reported selftest case: a failure is recorded and reported, and the
+    remaining cases still run, instead of the first assertion stopping the whole selftest."""
+    try:
+        run()
+    except AssertionError as exc:
+        failures.append(name)
+        print(f"SELFTEST {name}: FAIL ({exc})")
+    else:
+        print(f"SELFTEST {name}: PASS")
+
+
+def test_missing_settlement_fails_but_checks_fitted_bands(scoreline_home_rating):
+    """Given held-out rows for both mechanisms and only an engine model,
+    when the calibration gate runs,
+    then it reports the missing scoreline model, checks the engine band and fails.
+    """
+    engine_rows = [
+        {"mechanism": "engine", "comp": "eng1", "today_home": "60", "today_away": "60",
+         "score": result}
+        for result in ("1-0", "1-1", "0-1")
+    ]
+    scoreline_row = dict(engine_rows[0], mechanism="scoreline", today_home=scoreline_home_rating)
+    model = {"b": 0.07, "h": 0.0, "nu": 1.0}
+    constants = dict(model, by_mechanism={"engine": model})
+
+    output = StringIO()
+    with redirect_stdout(output):
+        passed = calibration_gate(constants, [*engine_rows, scoreline_row])
+
+    lines = output.getvalue().splitlines()
+    assert not passed
+    assert "BAND by-mechanism eng1 scoreline: no fitted settlement model, FAIL" in lines
+    assert any(
+        line.startswith("BAND by-mechanism eng1 engine gap ") and line.endswith(": PASS")
+        for line in lines
+    )
+    print(
+        f"SELFTEST missing settlement fails while fitted engine bands are checked "
+        f"(scoreline home rating {scoreline_home_rating})"
+    )
 
 
 def selftest():
@@ -575,22 +622,63 @@ def selftest():
     assert not calibration_gate(shipped_off, gapped), "a pooled pass must not stand in for the shipped set"
     print("SELFTEST the calibration gate reads the shipped sets")
 
-    # A settlement in the rows with no fitted set must fail the band, not crash the holdout.
-    assert not calibration_by_gap(
-        "missing-settlement", {"scoreline": pooled_fit}, gapped
-    ), "a settlement with no fitted set must fail, not crash"
-    print("SELFTEST a missing settlement fails the calibration band")
+    # A fitted division with no held-out rated matches must fail MATCH and BAND, as it does G-R:
+    # checked at the gate and through a real holdout, whose MATCH line is the assertion (the
+    # Boolean alone could be carried by BAND failing first).
+    def fitted_division_without_rated_matches_fails():
+        fitted_extra = dict(
+            pooled_fit,
+            by_mechanism={"engine": pooled_fit},
+            gr={"eng1": {}, "por1": {}},
+        )
+        assert not calibration_gate(fitted_extra, gapped), (
+            "a fitted division with no rated held-out matches must fail the BAND gate"
+        )
 
-    # A fitted division with no held-out rated matches must fail the BAND gate, as it does G-R.
-    fitted_extra = dict(
-        pooled_fit,
-        by_mechanism={"engine": pooled_fit},
-        gr={"eng1": {}, "por1": {}},
+        model = {"b": 0.07, "h": 0.0, "nu": 1.0}
+        constants = dict(
+            model,
+            by_mechanism={"engine": model},
+            gr={
+                "eng1": {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]},
+                "por1": {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]},
+            },
+        )
+        rows = []
+        for seed in HOLDOUT_SEEDS:
+            for club in ("a", "b"):
+                rows.append(
+                    f"BOARD_FIT_EDITION seed={seed} season=2 edition=2027 scope=test "
+                    f"comp=eng1 club={club} ovr=60 reputation_at_issue=50 actual=30 "
+                    "actual_games=20 partial=false"
+                )
+            rows.append(
+                f"BOARD_FIT_MATCH seed={seed} season=2 edition=2027 scope=test comp=eng1 "
+                "mechanism=engine home=a away=b today_home=65 today_away=60 score=1-0 "
+                "date=2026-09-01"
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            constants_path = os.path.join(tmp, "constants.json")
+            rows_path = os.path.join(tmp, "rows.txt")
+            with open(constants_path, "w") as handle:
+                json.dump(constants, handle)
+            with open(rows_path, "w") as handle:
+                handle.write("\n".join(rows))
+            output = StringIO()
+            with redirect_stdout(output):
+                passed = holdout(constants_path, [rows_path])
+        assert not passed
+        assert (
+            "MATCH por1: fitted, but no held-out league match with both kick-off ratings, FAIL"
+            in output.getvalue()
+        ), "MATCH must name the fitted division it has no rated matches for"
+
+    failures = []
+    scenario(
+        "a fitted division missing from the rated rows fails MATCH and BAND",
+        fitted_division_without_rated_matches_fails,
+        failures,
     )
-    assert not calibration_gate(fitted_extra, gapped), (
-        "a fitted division with no rated held-out matches must fail the gate"
-    )
-    print("SELFTEST a fitted division missing from the rated rows fails the calibration gate")
 
     missing_seed = [{"seed": seed} for seed in FIT_SEEDS if seed != 32]
     assert refused(lambda: require_seeds(missing_seed, FIT_SEEDS, "fit")), "a missing seed must be refused"
@@ -603,6 +691,9 @@ def selftest():
     finally:
         os.unlink(log.name)
     print("SELFTEST a log with a failed seed is refused")
+    test_missing_settlement_fails_but_checks_fitted_bands("60")
+    test_missing_settlement_fails_but_checks_fitted_bands("-")
+    assert not failures, f"selftest scenarios failed: {failures}"
     print("SELFTEST PASS")
 
 
