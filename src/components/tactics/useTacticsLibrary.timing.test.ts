@@ -484,7 +484,10 @@ describe("useCustomTacticStore timing (#1438)", () => {
       }
       if (command === "legacy_tactics_import_pending") return false;
       if (command === "save_current_tactic") {
-        kept.push((args as { tactic: unknown }).tactic);
+        const tactic = (args as { tactic: { id: string } }).tactic;
+        const saved = kept.findIndex((entry) => (entry as { id: string }).id === tactic.id);
+        if (saved >= 0) kept[saved] = tactic;
+        else kept.push(tactic);
         return [...kept];
       }
       if (command === "delete_custom_tactic") {
