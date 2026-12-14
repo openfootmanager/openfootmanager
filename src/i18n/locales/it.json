@@ -3116,12 +3116,12 @@
         "writeFailed": "Impossibile aggiornare l'indice dei salvataggi."
       },
       "saveCopy": {
-        "sourceInUse": "La versione stabile stava salvando questa carriera proprio in quel momento, quindi la carriera è stata lasciata dov'è.",
-        "copyFailed": "Non è stato possibile copiare questa carriera nella cartella della versione nightly.",
+        "sourceInUse": "L'altra versione del gioco stava salvando questa carriera proprio in quel momento, quindi la carriera è stata lasciata dov'è.",
+        "copyFailed": "Non è stato possibile copiare questa carriera nella cartella dei salvataggi di questa versione.",
         "unreadable": "Questo file non è un salvataggio che il gioco possa leggere.",
         "developmentBuild": "La struttura di questo salvataggio non corrisponde a nessuna versione che questa conosca, quindi potrebbe provenire da una versione di sviluppo o essere danneggiato. Non può essere copiato in sicurezza ed è stato lasciato dov'è.",
         "legacyFormat": "Questo salvataggio usa un vecchio formato pre-release che questa versione non sa leggere, quindi non può essere copiato. È stato lasciato dov'è.",
-        "busy": "Un'altra finestra della versione nightly sta già copiando queste carriere. Lascia che finisca lì.",
+        "busy": "Un'altra finestra di questa versione sta già copiando queste carriere. Lascia che finisca lì.",
         "answerNotRecorded": "Non è stato possibile salvare la tua risposta. Riprova."
       },
       "saveManagerUnavailable": "I dati di salvataggio non sono temporaneamente disponibili.",
@@ -4762,6 +4762,16 @@
     "settingsBody": "Queste carriere della versione stabile possono essere copiate in questa versione nightly. I salvataggi della versione stabile restano esattamente dove sono.",
     "nothingToCopy": "La versione stabile non ha carriere che questa versione possa usare."
   },
+  "nightlySaveCopy": {
+    "title": "Portare qui le tue carriere dalla versione nightly?",
+    "body": "La versione nightly tiene i salvataggi separati da quelli di questa versione. Ha carriere che questa versione può aprire, e possono essere copiate qui così potrai continuarle. I salvataggi della versione nightly restano esattamente dove sono.",
+    "onceOnly": "Se rifiuti, o non appena una carriera è stata copiata, non te lo chiederemo più. Fino ad allora, questa proposta può ripresentarsi finché la versione nightly ha carriere che questa versione può usare.",
+    "settingLabel": "Copia carriere dalla versione nightly",
+    "settingDesc": "Copia carriere dalla versione nightly in questa versione. Nella versione nightly non cambia nulla, e le carriere già presenti qui non vengono copiate di nuovo.",
+    "settingsTitle": "Copia carriere dalla versione nightly",
+    "settingsBody": "Queste carriere della versione nightly possono essere copiate in questa versione. I salvataggi della versione nightly restano esattamente dove sono.",
+    "nothingToCopy": "La versione nightly non ha carriere che questa versione possa usare."
+  },
   "clubRating": {
     "label": "OVR del club"
   },
@@ -4791,6 +4801,7 @@
     "toStableAction": "Ottieni la versione stabile",
     "toStableTitle": "Ottenere la versione stabile?",
     "toStableWarning": "Una carriera salvata in questa versione nightly potrebbe essere troppo recente perché la versione stabile la apra. Questa versione nightly e le sue carriere restano come sono.",
+    "savesFollow": "Le tue carriere qui restano qui. L'altra versione può copiare quelle che riesce ad aprire, dalle sue Impostazioni, e potrebbe proportelo all'avvio.",
     "install": "Scarica e installa",
     "switching": "Download in corso. Può richiedere qualche minuto.",
     "installerStarted": "Il programma di installazione è aperto. Seguilo per finire. Questa versione resta aperta, e le sue carriere restano qui.",
