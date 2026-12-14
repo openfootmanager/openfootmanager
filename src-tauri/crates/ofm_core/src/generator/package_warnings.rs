@@ -40,8 +40,18 @@ pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
 /// several entities point at is used, however old its name looks.
 pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) -> Vec<PackageError> {
     let assets_dir = dir.join("assets");
-    if !assets_dir.is_dir() {
-        return Vec::new();
+    match std::fs::metadata(&assets_dir) {
+        Ok(metadata) if metadata.is_dir() => {}
+        // An absent or non-folder `assets` has nothing to scan and is not an error.
+        Ok(_) => return Vec::new(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(_) => {
+            // The folder may exist but cannot be inspected: say the scan is incomplete rather
+            // than presenting an empty list as the whole of it.
+            return vec![
+                PackageError::new(ASSET_SCAN_INCOMPLETE, "assets").with("asset", "assets"),
+            ];
+        }
     }
 
     let package_id = package
@@ -121,22 +131,36 @@ fn is_package_data_file(file: &str) -> bool {
 }
 
 /// Every regular file under `current`, as its path relative to the package root with forward
-/// slashes. Symbolic links are followed the way pack's export follows them (a linked file ships
-/// under its link's path), with already-visited directories skipped so a link cycle cannot loop
-/// the scan. Returns false when any part of the tree could not be listed, so a partial scan is
-/// never mistaken for a complete one.
+/// slashes. Symbolic links are followed the way pack's export follows them (a linked file or
+/// folder ships under its link's path), while a directory already on the active recursion path is
+/// skipped so a link cycle cannot loop the scan. Two sibling links to one folder are both scanned,
+/// because pack ships both paths. Returns false when any part of the tree could not be listed or
+/// inspected, so a partial scan is never mistaken for a complete one.
 fn collect_asset_files(
     current: &std::path::Path,
     root: &std::path::Path,
     files: &mut Vec<String>,
-    visited: &mut std::collections::HashSet<std::path::PathBuf>,
+    active: &mut std::collections::HashSet<std::path::PathBuf>,
 ) -> bool {
     let canonical = current
         .canonicalize()
         .unwrap_or_else(|_| current.to_path_buf());
-    if !visited.insert(canonical) {
+    if !active.insert(canonical.clone()) {
         return true;
     }
+    let complete = collect_asset_entries(current, root, files, active);
+    active.remove(&canonical);
+    complete
+}
+
+/// One directory's entries for [`collect_asset_files`], split out so the active-path marker is
+/// removed on every return path.
+fn collect_asset_entries(
+    current: &std::path::Path,
+    root: &std::path::Path,
+    files: &mut Vec<String>,
+    active: &mut std::collections::HashSet<std::path::PathBuf>,
+) -> bool {
     let Ok(entries) = std::fs::read_dir(current) else {
         return false;
     };
@@ -147,9 +171,15 @@ fn collect_asset_files(
             continue;
         };
         let path = entry.path();
-        if path.is_dir() {
-            complete &= collect_asset_files(&path, root, files, visited);
-        } else if path.is_file()
+        // Fallible metadata, following links like pack's export: an entry that cannot be
+        // inspected might be an unused asset, so the scan is incomplete rather than clean.
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            complete = false;
+            continue;
+        };
+        if metadata.is_dir() {
+            complete &= collect_asset_files(&path, root, files, active);
+        } else if metadata.is_file()
             && let Ok(relative) = path.strip_prefix(root)
         {
             files.push(relative.to_string_lossy().replace('\\', "/"));
@@ -972,6 +1002,54 @@ mod tests {
         assert!(
             warnings.iter().all(|w| w.code == UNUSED_ASSET),
             "a followed link is a complete scan: {warnings:?}"
+        );
+    }
+
+    /// Given a folder under `assets/` and a sibling link to it, both shipped by pack
+    /// When the package's assets are checked
+    /// Then files nothing references are warned about under both packed paths, not skipped as
+    ///      though the second link were a cycle (#1281)
+    #[cfg(unix)]
+    #[test]
+    fn sibling_links_to_one_folder_warn_for_each_packed_path() {
+        let dir = package_dir("alias-assets");
+        write(&dir, "assets/real/inner.png", "unused");
+        std::os::unix::fs::symlink(dir.join("assets/real"), dir.join("assets/alias")).unwrap();
+        let (package, _errors) = load_world_package(&dir);
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::remove_dir_all(&dir).ok();
+
+        let warned: Vec<&str> = warnings.iter().map(|w| w.file.as_str()).collect();
+        assert!(warned.contains(&"assets/real/inner.png"), "{warnings:?}");
+        assert!(warned.contains(&"assets/alias/inner.png"), "{warnings:?}");
+        assert!(
+            warnings.iter().all(|w| w.code == UNUSED_ASSET),
+            "{warnings:?}"
+        );
+    }
+
+    /// Given a folder under `assets/` whose entries cannot be inspected
+    /// When the package's assets are checked
+    /// Then the scan says it was incomplete instead of reporting a clean folder (#1281)
+    #[cfg(unix)]
+    #[test]
+    fn an_uninspectable_asset_entry_reports_an_incomplete_scan() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = package_dir("uninspectable-assets");
+        write(&dir, "assets/locked/inner.png", "unused");
+        let locked = dir.join("assets/locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o400)).unwrap();
+        let (package, _errors) = load_world_package(&dir);
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert!(
+            warnings.iter().any(|w| w.code == ASSET_SCAN_INCOMPLETE),
+            "{warnings:?}"
         );
     }
 }
