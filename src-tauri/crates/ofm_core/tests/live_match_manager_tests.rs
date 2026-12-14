@@ -1238,6 +1238,44 @@ fn a_role_saved_on_the_bench_is_played_after_a_swap_into_a_slot_that_admits_it()
     );
 }
 
+/// Given the keeper sent off and a reserve keeper saved as a Sweeper Keeper,
+/// When his substitution for the left-back is asked about without being made, and then made,
+/// Then the answer is Sweeper Keeper, as the substitution gives: he goes in goal, so the slot he
+/// stands in is the keeper's, not the left-back's that would refuse the role.
+#[test]
+fn a_reserve_keeper_for_a_left_back_is_asked_about_as_the_keeper_he_becomes() {
+    let mut game = make_game_with_fixture();
+    let mut session = waiting_session(&game);
+    let (left_back, reserve_keeper) =
+        home_starter_and_bench_player(&session, 1, engine::Position::Goalkeeper);
+    game.teams[0].player_roles.insert(
+        reserve_keeper.clone(),
+        domain::team::PlayerRole::SweeperKeeper,
+    );
+    session
+        .follow_saved_role_before_kick_off(&game, &reserve_keeper)
+        .unwrap();
+    session.step();
+    let keeper = session.match_state.team(engine::Side::Home).players[0]
+        .id
+        .clone();
+    session.match_state.test_send_off(&keeper);
+
+    let asked = session
+        .role_after_substitution(engine::Side::Home, &left_back, &reserve_keeper)
+        .expect("the reserve keeper may replace the left-back");
+
+    assert_eq!(asked, engine::PlayerRole::SweeperKeeper);
+    session
+        .apply_command(engine::MatchCommand::Substitute {
+            side: engine::Side::Home,
+            player_off_id: left_back,
+            player_on_id: reserve_keeper.clone(),
+        })
+        .unwrap();
+    assert_eq!(home_role_of(&session, &reserve_keeper), asked);
+}
+
 /// Given a benched forward who already carried a saved Poacher role when the match was built,
 /// When the manager swaps him in for the left-back,
 /// Then he plays the left-back slot on the Standard role: a Poacher is not a full-back's role.

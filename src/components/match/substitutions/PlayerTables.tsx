@@ -364,15 +364,21 @@ export function BenchTable({
   // The one ordering of every match-day list, so the replacement for a position is found where the
   // eye expects it (#371).
   const ordered = sortByPositionGroup(players, positionTable);
-  // The pointer and the focus each own a preview: leaving one must not drop what the other still
-  // holds (a focused row the pointer has passed over keeps its preview).
-  const previewOwners = useRef<{ pointer: string | null; focus: string | null }>({
-    pointer: null,
-    focus: null,
-  });
-  const previewFrom = (owner: "pointer" | "focus", playerId: string | null) => {
-    previewOwners.current[owner] = playerId;
-    onPreview?.(previewOwners.current.pointer ?? previewOwners.current.focus);
+  // The pointer and the focus each own a preview, and the one that moved last is shown: with the
+  // pointer resting on one row, the arrows move the focus to another, and Enter stages that one.
+  // Leaving one input shows what the other still holds (a focused row the pointer has passed over
+  // keeps its preview).
+  const previewInputs = useRef<{
+    pointer: string | null;
+    focus: string | null;
+    latest: "pointer" | "focus";
+  }>({ pointer: null, focus: null, latest: "pointer" });
+  const previewFrom = (input: "pointer" | "focus", playerId: string | null) => {
+    const inputs = previewInputs.current;
+    inputs[input] = playerId;
+    if (playerId !== null) inputs.latest = input;
+    const other = input === "pointer" ? "focus" : "pointer";
+    onPreview?.(inputs[inputs.latest] ?? inputs[other]);
   };
   const roving = useRovingRows(
     ordered.map((player) => !canChoose || substitutedOffIds.has(player.id)),

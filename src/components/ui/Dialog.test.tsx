@@ -273,6 +273,36 @@ describe("Dialog", () => {
   });
 
   /**
+   * Given a control Tab skips that holds the focus (a click gave it), first and last in the dialog
+   * When Shift+Tab is pressed on the first and Tab on the last
+   * Then each wraps to the other end instead of leaving for the page behind.
+   */
+  it("wraps from a skipped control at either end of the dialog", () => {
+    render(
+      <Dialog labelledBy="t" onClose={vi.fn()}>
+        <h2 id="t">Title</h2>
+        <button type="button" tabIndex={-1}>
+          Skipped first
+        </button>
+        <button type="button">Stop one</button>
+        <button type="button">Stop two</button>
+        <button type="button" tabIndex={-1}>
+          Skipped last
+        </button>
+      </Dialog>,
+    );
+    const skippedFirst = screen.getByRole("button", { name: "Skipped first" });
+    skippedFirst.focus();
+    expect(fireEvent.keyDown(skippedFirst, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(screen.getByRole("button", { name: "Stop two" })).toHaveFocus();
+
+    const skippedLast = screen.getByRole("button", { name: "Skipped last" });
+    skippedLast.focus();
+    expect(fireEvent.keyDown(skippedLast, { key: "Tab" })).toBe(false);
+    expect(screen.getByRole("button", { name: "Stop one" })).toHaveFocus();
+  });
+
+  /**
    * Given a dialog that does not dismiss on backdrop click
    * When the backdrop is clicked
    * Then it stays open.

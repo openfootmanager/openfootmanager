@@ -166,6 +166,10 @@ describe("SegmentedControl", () => {
     );
 
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    // Nothing in it is a Tab stop, so a focus trap does not count it as the last one.
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).toHaveAttribute("tabindex", "-1");
+    }
     expect(screen.getByRole("radio", { name: "Normal" })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: "Fast" }));
     expect(onChange).not.toHaveBeenCalled();
