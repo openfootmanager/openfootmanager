@@ -518,5 +518,5 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
         .iter()
         .find(|objective| objective.objective_type == crate::game::ObjectiveType::LeaguePosition)
         .map(|objective| objective.target);
-    assert_eq!(place, Some(preview.target_position));
+    assert_eq!(place, preview.target_position);
 }

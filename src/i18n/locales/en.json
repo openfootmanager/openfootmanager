@@ -348,6 +348,7 @@
       "emptyHint": "Pick a club from the list to see its squad, budgets and what the board expects.",
       "boardExpects": "Board expects",
       "boardExpectsDetail": "Top {{position}}, or {{points}} league points",
+      "boardExpectsPointsDetail": "{{points}} league points",
       "transferBudget": "Transfer budget",
       "wageBudget": "Wage budget",
       "balance": "Balance",
@@ -366,7 +367,8 @@
       "continental": "Push for continental football",
       "topHalf": "Top half",
       "midTable": "Mid-table",
-      "survival": "Avoid relegation"
+      "survival": "Avoid relegation",
+      "points": "Points target"
     },
     "failedToSelectTeam": "Failed to select team: {{error}}",
     "homeRegion": "Home Region",

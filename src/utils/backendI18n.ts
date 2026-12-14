@@ -118,7 +118,12 @@ export function resolveBackendError(error: unknown): string {
   return resolve(parsed.key, parsed.fallback, resolveParamValues(parsed.params, "exact"));
 }
 
+const BOARD_OBJECTIVE_KEY_PREFIX = "boardObjectives.objective.";
+
 function boardObjectiveFallback(objective: BoardObjective): string {
+  if (objective.description === `${BOARD_OBJECTIVE_KEY_PREFIX}WinsMilestone`) {
+    return `Milestone: ${objective.target} league wins`;
+  }
   switch (objective.objective_type) {
     case "LeaguePosition":
       return `Finish in the top ${objective.target}`;
@@ -858,7 +863,11 @@ export function resolveNewsArticle(article: NewsArticle): NewsArticle {
  * Resolve a board objective description from its structured type and target.
  */
 export function resolveBoardObjective(objective: BoardObjective): BoardObjective {
-  const descriptionKey = `boardObjectives.objective.${objective.objective_type}`;
+  // The backend names the wording when one type reads two ways (a mandate's wins are a
+  // milestone, an older save's a demand); otherwise the type picks it.
+  const descriptionKey = objective.description.startsWith(BOARD_OBJECTIVE_KEY_PREFIX)
+    ? objective.description
+    : `${BOARD_OBJECTIVE_KEY_PREFIX}${objective.objective_type}`;
   const params = { target: String(objective.target) };
 
   return {

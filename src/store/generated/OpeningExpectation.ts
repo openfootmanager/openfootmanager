@@ -3,6 +3,7 @@
 /**
  * What the board will ask of a club's season once its manager is hired: the place and the
  * points that meet its mandate, and a description of the place. The team-selection screen and
- * the board both read it from the club's stored mandate (#1510).
+ * the board both read it from the club's stored mandate (#1510). A mandate with no place (a lone
+ * rated club among clubs that cannot field a side) asks for its points alone.
  */
-export type OpeningExpectation = { target_position: number, points_floor: number, label_key: string, };
+export type OpeningExpectation = { target_position: number | null, points_floor: number, label_key: string, };

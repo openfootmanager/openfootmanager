@@ -348,6 +348,7 @@
       "emptyHint": "从列表中选择一家俱乐部，查看其阵容、预算和董事会的期望。",
       "boardExpects": "董事会期望",
       "boardExpectsDetail": "前 {{position}} 名,或联赛积分 {{points}} 分",
+      "boardExpectsPointsDetail": "联赛积分 {{points}} 分",
       "transferBudget": "转会预算",
       "wageBudget": "薪资预算",
       "balance": "余额",
@@ -366,7 +367,8 @@
       "continental": "争取洲际赛事资格",
       "topHalf": "积分榜上半区",
       "midTable": "积分榜中游",
-      "survival": "保级"
+      "survival": "保级",
+      "points": "积分目标"
     },
     "failedToSelectTeam": "选择球队失败：{{error}}",
     "homeRegion": "所属地区",

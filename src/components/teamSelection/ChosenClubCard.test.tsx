@@ -203,6 +203,34 @@ describe("ChosenClubCard", () => {
   });
 
   /**
+   * Given a club the board asks for 44 league points and no place (a lone rated club)
+   * When the card is drawn
+   * Then it says the points alone, under the words for a points target, and names no place.
+   */
+  it("says the points alone when the board asks for no place", () => {
+    render(
+      <ChosenClubCard
+        team={TEAM}
+        average={74}
+        facts={{
+          ...FACTS,
+          opening_expectation: {
+            target_position: null,
+            points_floor: 44,
+            label_key: "teamSelect.expectations.points",
+          },
+        }}
+        competitions={[]}
+        ageOf={(id) => AGES[id] ?? null}
+      />,
+    );
+
+    const expects = screen.getByText("teamSelect.card.boardExpects").nextSibling;
+    expect(expects).toHaveTextContent("teamSelect.card.boardExpectsPointsDetail:44");
+    expect(expects).not.toHaveTextContent("boardExpectsDetail:");
+  });
+
+  /**
    * Given a club the board has set no mandate for (one that cannot field a side)
    * When the card is drawn
    * Then the board's expectation reads as unknown, and no place or points are invented.

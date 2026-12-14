@@ -518,6 +518,35 @@ mod tests {
         assert_the_preview_matches_the_board(15, "midTable");
     }
 
+    /// Given north's board asking for 44 points and no place, as it asks a lone rated club among
+    ///       clubs that cannot field a side
+    /// When north is previewed, then hired and set its objectives
+    /// Then the preview shows the 44 points the board then sets, with no place and the words for
+    ///      a points target, rather than nothing
+    #[test]
+    fn a_points_only_mandate_previews_its_points() {
+        use domain::league::League;
+        let mut game = world();
+        let league = League::new("league".into(), "League".into(), 2026, &twenty_club_ids());
+        game.competitions = vec![league];
+        mandate_north(&mut game, "league", 1, 44);
+        game.board.mandates[0].position_target = None;
+
+        let preview = norths_opening_expectation(&game);
+        crate::job_offers::hire_manager(&mut game, "north", "2026-07-01").unwrap();
+        crate::board_objectives::generate_objectives(&mut game);
+
+        assert_eq!(preview.target_position, None);
+        assert_eq!(preview.points_floor, 44);
+        assert_eq!(preview.label_key, "teamSelect.expectations.points");
+        let points = game
+            .board_objectives
+            .iter()
+            .find(|objective| objective.objective_type == crate::game::ObjectiveType::LeaguePoints)
+            .map(|objective| objective.target);
+        assert_eq!(points, Some(44));
+    }
+
     /// Given a club the board has set no mandate for
     /// When selection is queried
     /// Then its preview is empty: the screen shows no expectation rather than an invented one
@@ -594,11 +623,11 @@ mod tests {
     #[test]
     fn a_title_target_keeps_its_label_when_it_also_earns_a_continental_place() {
         let qualifying = norths_opening_expectation(&world_with_continental_berth(5));
-        assert_eq!(qualifying.target_position, 5);
+        assert_eq!(qualifying.target_position, Some(5));
         assert_eq!(qualifying.label_key, "teamSelect.expectations.continental");
 
         let title = norths_opening_expectation(&world_with_continental_berth(1));
-        assert_eq!(title.target_position, 1);
+        assert_eq!(title.target_position, Some(1));
         assert_eq!(title.label_key, "teamSelect.expectations.title");
     }
 
@@ -614,7 +643,7 @@ mod tests {
 
         game.competitions[0].berths[0].rule = domain::league::BerthRule::CupWinner;
         let expectation = norths_opening_expectation(&game);
-        assert_eq!(expectation.target_position, 5);
+        assert_eq!(expectation.target_position, Some(5));
         assert_eq!(expectation.label_key, "teamSelect.expectations.topHalf");
     }
 
@@ -631,7 +660,7 @@ mod tests {
         game.competitions[0].berths[0].rule =
             domain::league::BerthRule::PlayoffWinner { from: 1, to: 5 };
         let expectation = norths_opening_expectation(&game);
-        assert_eq!(expectation.target_position, 5);
+        assert_eq!(expectation.target_position, Some(5));
         assert_eq!(expectation.label_key, "teamSelect.expectations.topHalf");
     }
 
@@ -677,7 +706,7 @@ mod tests {
 
         assert_eq!(
             target(crate::game::ObjectiveType::LeaguePosition),
-            Some(preview.target_position)
+            preview.target_position
         );
         assert_eq!(
             target(crate::game::ObjectiveType::LeaguePoints),

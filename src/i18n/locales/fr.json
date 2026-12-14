@@ -348,6 +348,7 @@
       "emptyHint": "Choisissez un club dans la liste pour voir son effectif, ses budgets et ce qu'attend la direction.",
       "boardExpects": "La direction attend",
       "boardExpectsDetail": "Top {{position}} ou {{points}} points en championnat",
+      "boardExpectsPointsDetail": "{{points}} points en championnat",
       "transferBudget": "Budget transferts",
       "wageBudget": "Budget salaires",
       "balance": "Solde",
@@ -366,7 +367,8 @@
       "continental": "Viser les compétitions continentales",
       "topHalf": "Première moitié du classement",
       "midTable": "Milieu de tableau",
-      "survival": "Éviter la relégation"
+      "survival": "Éviter la relégation",
+      "points": "Objectif de points"
     },
     "failedToSelectTeam": "Impossible de sélectionner l'équipe : {{error}}",
     "homeRegion": "Région d'origine",

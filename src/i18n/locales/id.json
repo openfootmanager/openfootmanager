@@ -348,6 +348,7 @@
       "emptyHint": "Pilih klub dari daftar untuk melihat skuad, anggaran, dan target manajemen.",
       "boardExpects": "Target manajemen",
       "boardExpectsDetail": "{{position}} teratas, atau {{points}} poin liga",
+      "boardExpectsPointsDetail": "{{points}} poin liga",
       "transferBudget": "Anggaran transfer",
       "wageBudget": "Anggaran gaji",
       "balance": "Saldo",
@@ -366,7 +367,8 @@
       "continental": "Mengejar kompetisi antarklub benua",
       "topHalf": "Separuh atas klasemen",
       "midTable": "Papan tengah",
-      "survival": "Hindari degradasi"
+      "survival": "Hindari degradasi",
+      "points": "Target poin"
     },
     "failedToSelectTeam": "Gagal memilih tim: {{error}}",
     "homeRegion": "Wilayah Asal",

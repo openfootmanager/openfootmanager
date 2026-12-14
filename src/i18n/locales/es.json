@@ -348,6 +348,7 @@
       "emptyHint": "Elige un club de la lista para ver su plantilla, sus presupuestos y lo que espera la directiva.",
       "boardExpects": "La directiva espera",
       "boardExpectsDetail": "Top {{position}} o {{points}} puntos de liga",
+      "boardExpectsPointsDetail": "{{points}} puntos de liga",
       "transferBudget": "Presupuesto de fichajes",
       "wageBudget": "Presupuesto salarial",
       "balance": "Saldo",
@@ -366,7 +367,8 @@
       "continental": "Luchar por los torneos continentales",
       "topHalf": "Mitad superior",
       "midTable": "Mitad de tabla",
-      "survival": "Evitar el descenso"
+      "survival": "Evitar el descenso",
+      "points": "Objetivo de puntos"
     },
     "failedToSelectTeam": "No se pudo seleccionar el equipo: {{error}}",
     "homeRegion": "Región de origen",

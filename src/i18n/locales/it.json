@@ -367,6 +367,7 @@
       "emptyHint": "Scegli un club dalla lista per vederne la rosa, i budget e ciò che si aspetta la dirigenza.",
       "boardExpects": "La dirigenza si aspetta",
       "boardExpectsDetail": "Top {{position}} o {{points}} punti in campionato",
+      "boardExpectsPointsDetail": "{{points}} punti in campionato",
       "transferBudget": "Budget trasferimenti",
       "wageBudget": "Budget stipendi",
       "balance": "Saldo",
@@ -385,7 +386,8 @@
       "continental": "Puntare alle coppe continentali",
       "topHalf": "Prima metà della classifica",
       "midTable": "Metà classifica",
-      "survival": "Evitare la retrocessione"
+      "survival": "Evitare la retrocessione",
+      "points": "Obiettivo punti"
     },
     "failedToSelectTeam": "Selezione della squadra non riuscita: {{error}}",
     "homeRegion": "Regione di origine",

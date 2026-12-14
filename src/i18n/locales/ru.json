@@ -348,6 +348,7 @@
       "emptyHint": "Выберите клуб в списке, чтобы увидеть его состав, бюджеты и ожидания совета директоров.",
       "boardExpects": "Совет директоров ожидает",
       "boardExpectsDetail": "Топ-{{position}} или {{points}} очков в лиге",
+      "boardExpectsPointsDetail": "{{points}} очков в лиге",
       "transferBudget": "Трансферный бюджет",
       "wageBudget": "Бюджет зарплат",
       "balance": "Баланс",
@@ -366,7 +367,8 @@
       "continental": "Борьба за континентальные турниры",
       "topHalf": "Верхняя половина таблицы",
       "midTable": "Середина таблицы",
-      "survival": "Избежать вылета"
+      "survival": "Избежать вылета",
+      "points": "Цель по очкам"
     },
     "failedToSelectTeam": "Не удалось выбрать команду: {{error}}.",
     "homeRegion": "Домашний регион",

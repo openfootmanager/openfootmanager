@@ -118,10 +118,14 @@ export default function ChosenClubCard({
                   <>
                     {resolveBackendText(facts.opening_expectation.label_key, NOT_YET)}
                     <span className="block text-caption font-normal text-fg-muted">
-                      {t("teamSelect.card.boardExpectsDetail", {
-                        position: facts.opening_expectation.target_position,
-                        points: facts.opening_expectation.points_floor,
-                      })}
+                      {facts.opening_expectation.target_position === null
+                        ? t("teamSelect.card.boardExpectsPointsDetail", {
+                            points: facts.opening_expectation.points_floor,
+                          })
+                        : t("teamSelect.card.boardExpectsDetail", {
+                            position: facts.opening_expectation.target_position,
+                            points: facts.opening_expectation.points_floor,
+                          })}
                     </span>
                   </>
                 ) : (

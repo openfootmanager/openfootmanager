@@ -122,10 +122,18 @@ fn took_over_mid_edition(league: &League, stint: &Stint) -> bool {
     })
 }
 
-/// The club's mandate for its edition being played now, and that edition, if the board set one.
+/// The club's mandate for its edition, and that edition, if the board set one.
+///
+/// With a stint, the edition is the first, by its club's first league match, that holds a match
+/// the stint answers for: a manager in charge through a split season's first phase stays bound to
+/// it, and one appointed during or before the second phase is bound to the second. The binding
+/// does not move as the phases finish, so objectives set from it are measured on it to the end.
+/// With no stint (the team-selection preview), or a stint that answers for no match (appointed
+/// after the last), it is the edition still being played, or the first.
 pub(crate) fn club_edition_mandate<'a>(
     game: &'a Game,
     club_id: &str,
+    stint: Option<&Stint>,
 ) -> Option<(&'a SeasonMandate, &'a League)> {
     let editions: Vec<(&SeasonMandate, &League)> = game
         .board
@@ -137,37 +145,62 @@ pub(crate) fn club_edition_mandate<'a>(
                 .map(|league| (mandate, league))
         })
         .collect();
+    let answered = stint.and_then(|stint| {
+        editions
+            .iter()
+            .filter(|(_, league)| {
+                club_fixture_dates(league, club_id).any(|date| answers_for(stint, date))
+            })
+            // Owned, so the key does not borrow from the closure's argument.
+            .min_by_key(|(_, league)| club_fixture_dates(league, club_id).min().map(str::to_owned))
+            .copied()
+    });
     // A split season's two phases are both in play until the rollover: the one still being
     // played is the one that binds, and the finished one only when nothing else is left.
-    editions
-        .iter()
-        .find(|(_, league)| !is_league_complete(league))
-        .or_else(|| editions.first())
-        .copied()
+    answered.or_else(|| {
+        editions
+            .iter()
+            .find(|(_, league)| !is_league_complete(league))
+            .or_else(|| editions.first())
+            .copied()
+    })
 }
 
-/// The mandate that binds the manager of `stint` at `club_id` now: the club's mandate for the
-/// edition when the stint was in charge from its first match (or there is no stint), else the
-/// stint's own contract for the matches left. `None` when the board set the club no mandate, or a
-/// manager who took over mid-edition has no contract (appointed after the last match, or in an
-/// edition from before the board set mandates).
+/// The dates of `club_id`'s league matches in `league`.
+fn club_fixture_dates<'l>(league: &'l League, club_id: &'l str) -> impl Iterator<Item = &'l str> {
+    league
+        .fixtures
+        .iter()
+        .filter(move |fixture| {
+            fixture.counts_for_league_standings()
+                && (fixture.home_team_id == club_id || fixture.away_team_id == club_id)
+        })
+        .map(|fixture| fixture.date.as_str())
+}
+
+/// The mandate that binds the manager of `stint` at `club_id`, and the edition it is measured on:
+/// the club's mandate for the edition when the stint was in charge from its first match (or there
+/// is no stint), else the stint's own contract for the matches left. `None` when the board set the
+/// club no mandate, or a manager who took over mid-edition has no contract (appointed after the
+/// last match, or in an edition from before the board set mandates).
 pub(crate) fn mandate_in_force<'a>(
     game: &'a Game,
     club_id: &str,
     stint: Option<&Stint>,
-) -> Option<&'a SeasonMandate> {
-    let (edition, league) = club_edition_mandate(game, club_id)?;
-    match stint {
+) -> Option<(&'a SeasonMandate, &'a League)> {
+    let (edition, league) = club_edition_mandate(game, club_id, stint)?;
+    let mandate = match stint {
         Some(stint) if took_over_mid_edition(league, stint) => {
             game.board.mandates.iter().find(|mandate| {
                 mandate.kind == MandateKind::Remaining
                     && mandate.stint_id == Some(stint.id)
                     && mandate.competition_id == edition.competition_id
                     && mandate.season == edition.season
-            })
+            })?
         }
-        _ => Some(edition),
-    }
+        _ => edition,
+    };
+    Some((mandate, league))
 }
 
 /// How many clubs go down from `league` into the division below it, as the season rollover moves
@@ -288,7 +321,7 @@ fn edition_mandates(
         };
         places
             .into_iter()
-            .map(|place| Some(place.min(last_safe_place)))
+            .map(|place| capped_target(place, last_safe_place))
             .collect()
     };
     forecasts
@@ -330,7 +363,7 @@ fn milestone_wins(expected_wins: f64) -> u32 {
 /// stint answers for the whole edition, already has its contract, or the edition has no mandate
 /// for the club or no match left.
 fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonMandate> {
-    let (edition, league) = club_edition_mandate(game, &stint.club_id)?;
+    let (edition, league) = club_edition_mandate(game, &stint.club_id, Some(stint))?;
     if !took_over_mid_edition(league, stint) {
         return None;
     }
@@ -482,6 +515,19 @@ fn clear_favourite(
     };
     let favourite = clear_leader(finishes)?;
     (clear_leader(finishes_before_ambition) == Some(favourite)).then_some(favourite)
+}
+
+/// `place` held clear of the drop zone, whose first place is below `last_safe_place`. The clear
+/// favourite's title demand stands. When only first place stays up, every other club is asked for
+/// its points alone: the cap would otherwise ask it for the title it was not set.
+fn capped_target(place: u32, last_safe_place: u32) -> Option<u32> {
+    if place == 1 {
+        Some(1)
+    } else if last_safe_place < 2 {
+        None
+    } else {
+        Some(place.min(last_safe_place))
+    }
 }
 
 /// The lowest place of a `field`-club table that keeps a club up when its bottom
@@ -698,6 +744,48 @@ mod tests {
         );
     }
 
+    /// Given the six-club edition, and a manager taking over "b" after its third match
+    /// When the board issues its mandates
+    /// Then every milestone counts wins: the favourite's edition asks for more than the weakest
+    ///      club's, and b's contract for some, but no more than b's edition
+    #[test]
+    fn the_wins_milestone_counts_the_expected_wins() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let after_third_match = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.home_team_id == "b" || fixture.away_team_id == "b")
+            .map(|fixture| fixture.date[..10].to_string())
+            .nth(3)
+            .unwrap();
+        manager_from(&mut game, "b", &after_third_match);
+
+        issue_missing_mandates(&mut game);
+
+        let editions = mandates_of(&game, MandateKind::FullEdition);
+        let wins_of = |club_id: &str| {
+            editions
+                .iter()
+                .find(|mandate| mandate.club_id == club_id)
+                .map(|mandate| mandate.expected_wins)
+                .unwrap()
+        };
+        assert!(
+            wins_of("a") > wins_of("f"),
+            "a {} f {}",
+            wins_of("a"),
+            wins_of("f")
+        );
+        let contract = mandates_of(&game, MandateKind::Remaining)[0].expected_wins;
+        assert!(contract > 0);
+        assert!(
+            contract <= wins_of("b"),
+            "contract {contract} edition {}",
+            wins_of("b")
+        );
+    }
+
     /// Given a league of six whose only club able to field a side is "a"
     /// When the board issues the edition's mandates
     /// Then "a" is asked for points only: there is no one to rank it against
@@ -738,7 +826,7 @@ mod tests {
         finished.competition_id = "first-phase".into();
         game.board.mandates.insert(0, finished);
 
-        let (mandate, _) = club_edition_mandate(&game, "b").expect("b's mandate");
+        let (mandate, _) = club_edition_mandate(&game, "b", None).expect("b's mandate");
 
         assert_eq!(mandate.competition_id, game.competitions[0].id);
     }
@@ -842,12 +930,24 @@ mod tests {
 
     /// Twenty requests three points apart, from 85 down to 28, strongest first: a league with no
     /// favourite.
+    /// Given a table where only first place stays up, as in a two-club division over another
+    /// When a club ranked to be asked for 2nd, and the clear favourite, are held clear of the drop
+    /// Then the first is asked for its points alone, not the title, and the favourite for the title
+    #[test]
+    fn a_table_only_its_winner_survives_asks_the_others_for_points_not_the_title() {
+        assert_eq!(capped_target(2, 1), None);
+        assert_eq!(capped_target(1, 1), Some(1));
+    }
+
     /// Given a twenty-club league that relegates four, one that relegates none, and a one-club
     ///       table
-    /// When the lowest place the board may ask for is read
-    /// Then it is 16th, the last place clear of the drop; 20th; and 1st
+    /// When the lowest place the board may ask for is read, and targets are held clear of it
+    /// Then it is 16th, the last place clear of the drop; 20th; and 1st; and a 19th becomes 16th
+    ///      while a 3rd stays 3rd
     #[test]
     fn the_board_never_asks_for_a_place_in_the_drop_zone() {
+        assert_eq!(capped_target(19, 16), Some(16));
+        assert_eq!(capped_target(3, 16), Some(3));
         assert_eq!(last_safe_place(20, 4), 16);
         assert_eq!(last_safe_place(20, 0), 20);
         assert_eq!(last_safe_place(1, 1), 1);
