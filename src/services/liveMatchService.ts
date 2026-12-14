@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { LiveClubStatus } from "../store/generated/LiveClubStatus";
+import type { PlayerRole } from "../store/types";
 import type { MatchSnapshot, MinuteResult } from "../store/liveMatchTypes";
 import { invokeForCareer } from "./careerInvoke";
 
@@ -33,4 +34,15 @@ export async function getLivePlayerStatus(): Promise<LiveClubStatus> {
  */
 export async function getLiveMatchUserSide(): Promise<"Home" | "Away" | null> {
   return invoke<"Home" | "Away" | null>("get_live_match_user_side");
+}
+
+/**
+ * The role a substitute on the user's bench would have on coming on for one of the user's starters,
+ * as the engine's substitution would leave him: the vacated slot decides it. Asks; changes nothing.
+ */
+export async function getRoleAfterSubstitution(
+  playerOffId: string,
+  playerOnId: string,
+): Promise<PlayerRole> {
+  return invoke<PlayerRole>("get_role_after_substitution", { playerOffId, playerOnId });
 }

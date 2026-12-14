@@ -84,12 +84,10 @@ impl LiveMatchState {
         // cost a substitution and put nobody in goal. This is the same code
         // path the player's own substitutions take, so it fixes the same
         // change made by hand from the touchline.
-        if !goes_in_goal {
-            player_on.position = player_off.position;
-        }
-        if !self.slot_admits_role(side, off_idx, player_on.position, player_on.role) {
-            player_on.role = PlayerRole::Standard;
-        }
+        let (position, role) =
+            self.arrival(side, off_idx, player_off.position, &player_on, goes_in_goal);
+        player_on.position = position;
+        player_on.role = role;
 
         // Initialize condition for incoming player
         self.player_conditions
@@ -130,6 +128,80 @@ impl LiveMatchState {
             player_off_id: player_off_id.to_string(),
             player_on_id: player_on_id.to_string(),
         });
+    }
+
+    /// The role `player_on_id`, on `side`'s bench, would have on coming on for `player_off_id`: the
+    /// one the substitution itself would leave him with, asked without making it. The vacated
+    /// slot decides it (`slot_admits_role`): a role it does not admit becomes Standard.
+    pub fn role_after_coming_on(
+        &self,
+        side: Side,
+        player_off_id: &str,
+        player_on_id: &str,
+    ) -> Result<PlayerRole, String> {
+        self.arrival_if_swapped(side, player_off_id, player_on_id)
+            .map(|(_, role)| role)
+    }
+
+    /// The position `player_on_id` would play on coming on for `player_off_id`, asked without
+    /// making the substitution: the vacated slot's, or goalkeeper when he goes in goal. The
+    /// question behind which slot he stands in, and so which roles that slot admits.
+    pub fn position_after_coming_on(
+        &self,
+        side: Side,
+        player_off_id: &str,
+        player_on_id: &str,
+    ) -> Result<Position, String> {
+        self.arrival_if_swapped(side, player_off_id, player_on_id)
+            .map(|(position, _)| position)
+    }
+
+    fn arrival_if_swapped(
+        &self,
+        side: Side,
+        player_off_id: &str,
+        player_on_id: &str,
+    ) -> Result<(Position, PlayerRole), String> {
+        let off_idx = self
+            .team(side)
+            .players
+            .iter()
+            .position(|p| p.id == player_off_id)
+            .ok_or("be.error.liveMatch.playerNotOnPitch")?;
+        let player_on = self
+            .bench(side)
+            .iter()
+            .find(|p| p.id == player_on_id)
+            .ok_or("be.error.liveMatch.playerNotOnBench")?;
+        let goes_in_goal =
+            self.keeper_on_the_pitch(side).is_none() && player_on.position == Position::Goalkeeper;
+        let off_position = self.team(side).players[off_idx].position;
+        Ok(self.arrival(side, off_idx, off_position, player_on, goes_in_goal))
+    }
+
+    /// The position and role a substitute has on taking over the slot at `off_idx`, whose player
+    /// played `off_position`: the slot's position (his own in goal), and his role unless the slot
+    /// does not admit it. The one rule of what a substitution leaves a substitute with, shared by
+    /// the substitution and the question that asks it first.
+    fn arrival(
+        &self,
+        side: Side,
+        off_idx: usize,
+        off_position: Position,
+        player_on: &PlayerData,
+        goes_in_goal: bool,
+    ) -> (Position, PlayerRole) {
+        let position = if goes_in_goal {
+            player_on.position
+        } else {
+            off_position
+        };
+        let role = if self.slot_admits_role(side, off_idx, position, player_on.role) {
+            player_on.role
+        } else {
+            PlayerRole::Standard
+        };
+        (position, role)
     }
 
     pub(super) fn slot_admits_role(
@@ -1019,5 +1091,121 @@ mod booked_player_tests {
 
         assert_eq!(snapshot.home_bench[0].condition, 100);
         assert_eq!(snapshot.away_bench[0].condition, 100);
+    }
+}
+
+#[cfg(test)]
+mod role_after_coming_on_tests {
+    use super::line_familiarity_tests::{player, side};
+    use crate::live_match::LiveMatchState;
+    use crate::types::{MatchConfig, PlayerRole, Position, Side};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Two sides of two on the pitch (`h_gk`, `h_d`, `a_gk`, `a_d`) and one defender substitute
+    /// each, the home substitute on the role `Stopper`.
+    fn state() -> LiveMatchState {
+        let mut state = LiveMatchState::new(
+            side("h"),
+            side("a"),
+            MatchConfig::default(),
+            vec![player("h_sub", Position::Defender)],
+            vec![player("a_sub", Position::Defender)],
+            false,
+        );
+        state.step_minute(&mut StdRng::seed_from_u64(1));
+        state.home_bench[0].role = PlayerRole::Stopper;
+        state
+    }
+
+    /// Given a substitute on the role Stopper and a vacated defender's slot that admits it,
+    /// When the role after he comes on is asked,
+    /// Then he keeps Stopper.
+    #[test]
+    fn a_substitute_keeps_a_role_the_vacated_slot_admits() {
+        let state = state();
+
+        let role = state.role_after_coming_on(Side::Home, "h_d", "h_sub");
+
+        assert_eq!(role, Ok(PlayerRole::Stopper));
+    }
+
+    /// Given the same substitute and a vacated slot whose admitted roles are Standard only (the
+    /// same line, but the slot is not a stopper's),
+    /// When the role after he comes on is asked,
+    /// Then it is Standard: the slot decides, not the line.
+    #[test]
+    fn a_substitute_loses_a_role_the_vacated_slot_does_not_admit() {
+        let mut state = state();
+        state.set_slot_roles(
+            Side::Home,
+            vec![vec![PlayerRole::Standard], vec![PlayerRole::Standard]],
+        );
+
+        let role = state.role_after_coming_on(Side::Home, "h_d", "h_sub");
+
+        assert_eq!(role, Ok(PlayerRole::Standard));
+    }
+
+    /// Given the same slots,
+    /// When the substitution is then really made,
+    /// Then the role the question gave is the one the substitute has on the pitch.
+    #[test]
+    fn the_role_asked_for_is_the_role_the_substitution_gives() {
+        let mut state = state();
+        state.set_slot_roles(
+            Side::Home,
+            vec![vec![PlayerRole::Standard], vec![PlayerRole::Standard]],
+        );
+        let asked = state
+            .role_after_coming_on(Side::Home, "h_d", "h_sub")
+            .unwrap();
+
+        state
+            .apply_command(crate::live_match::MatchCommand::Substitute {
+                side: Side::Home,
+                player_off_id: "h_d".to_string(),
+                player_on_id: "h_sub".to_string(),
+            })
+            .expect("the substitution is legal");
+
+        let on_the_pitch = state
+            .team(Side::Home)
+            .players
+            .iter()
+            .find(|p| p.id == "h_sub");
+        assert_eq!(on_the_pitch.map(|p| p.role), Some(asked));
+    }
+
+    /// Given a question about a swap,
+    /// When it is asked,
+    /// Then nothing is made: the substitute is still on the bench and no substitution is counted.
+    #[test]
+    fn asking_makes_no_substitution() {
+        let state = state();
+
+        state
+            .role_after_coming_on(Side::Home, "h_d", "h_sub")
+            .expect("the swap is legal, so the question is answered");
+
+        assert_eq!(state.bench(Side::Home).len(), 1);
+        assert_eq!(state.home_subs_made, 0);
+    }
+
+    /// Given a starter who is not on the pitch, or a substitute who is not on the bench,
+    /// When the role is asked,
+    /// Then the answer is the translation key the substitution itself refuses with.
+    #[test]
+    fn a_swap_that_could_not_be_made_has_no_role() {
+        let state = state();
+
+        assert_eq!(
+            state.role_after_coming_on(Side::Home, "nobody", "h_sub"),
+            Err("be.error.liveMatch.playerNotOnPitch".to_string())
+        );
+        assert_eq!(
+            state.role_after_coming_on(Side::Home, "h_d", "nobody"),
+            Err("be.error.liveMatch.playerNotOnBench".to_string())
+        );
     }
 }
