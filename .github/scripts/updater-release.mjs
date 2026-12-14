@@ -487,12 +487,6 @@ function prepare(channel) {
   console.log(`Wrote ${OVERLAY_PATH}: ${JSON.stringify(overlay)}`);
 }
 
-/**
- * The one draft for this stable version; tauri-action (with a tag) is what made it. Null when
- * there is none because the release is already published with its feed: a re-run of finalize
- * after `gh release edit` published it but lost the response, with nothing left to do. A published
- * release without its feed is refused; it needs a person.
- */
 /** Every release, drafts included, carrying `tag`. A tag name can belong to more than one. */
 function releasesTagged(gh, repo, tag) {
   return JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]))
@@ -556,6 +550,12 @@ export function assertStableDraft(gh, repo, id, sha) {
   }
 }
 
+/**
+ * The one draft for this stable version; create-stable-draft (createStableDraft) is what made it.
+ * Null when there is none because the release is already published with its feed: a re-run of
+ * finalize after `gh release edit` published it but lost the response, with nothing left to do.
+ * A published release without its feed is refused; it needs a person.
+ */
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
   const tagged = releasesTagged(gh, repo, tag);

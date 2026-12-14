@@ -16,6 +16,7 @@ import {
   stableDraftId,
   updaterFeed,
 } from "./updater-release.mjs";
+import { runReleaseScript } from "./releaseScriptFixture.mjs";
 
 const REPO = "openfootmanager/openfootmanager";
 const PLACEHOLDER =
@@ -729,6 +730,44 @@ describe("the one draft every stable leg uploads to", () => {
       /2 drafts for v0\.3\.0/,
     );
     expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+});
+
+describe("the create-stable-draft command the workflow runs", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const createAt = (releases) =>
+    runReleaseScript("updater-release.mjs", ["create-stable-draft"], {
+      releases,
+      version: "0.3.0",
+      env: { GITHUB_SHA: SHA },
+    });
+
+  /** Given no release for v0.3.0, when create-stable-draft runs, then it makes the draft and hands its id to the legs as release_id. */
+  it("hands the legs the id of the draft it made", () => {
+    const run = createAt([]);
+
+    expect(run.status).toBe(0);
+    const [draft] = run.releases;
+    expect(draft).toMatchObject({ tag_name: "v0.3.0", draft: true, target_commitish: SHA });
+    expect(run.outputs).toEqual({ release_id: String(draft.id) });
+  });
+
+  /** Given v0.3.0's draft left by an earlier run, when create-stable-draft runs again, then it hands the legs that draft's id and makes no second one. */
+  it("hands the legs the id of the draft it reused", () => {
+    const earlier = {
+      id: 42,
+      tag_name: "v0.3.0",
+      draft: true,
+      prerelease: false,
+      target_commitish: SHA,
+      assets: [],
+    };
+
+    const run = createAt([earlier]);
+
+    expect(run.status).toBe(0);
+    expect(run.releases).toHaveLength(1);
+    expect(run.outputs).toEqual({ release_id: "42" });
   });
 });
 
