@@ -6,6 +6,7 @@
 //   node .github/scripts/updater-release.mjs prepare <channel>        (HAS_SIGNING_KEY, APP_VERSION for a nightly)
 //   node .github/scripts/updater-release.mjs create-stable-draft      (GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN)
 //   node .github/scripts/updater-release.mjs feed nightly <release id>  (APP_VERSION, RELEASE_BODY)
+//   node .github/scripts/updater-release.mjs assert-stable-draft <release id>  (GITHUB_SHA)
 //   node .github/scripts/updater-release.mjs feed stable               (RELEASE_BODY)
 //   node .github/scripts/updater-release.mjs promote-nightly-feed <release id>  (GITHUB_SHA)
 //
@@ -538,8 +539,22 @@ export function createStableDraft(gh, { repo, version, sha }) {
   }).id;
 }
 
-/** Refuse unless release `id` is still a draft for this run's commit (#1551). Stub: refuses nothing. */
-export function assertStableDraft(_gh, _repo, _id, _sha) {}
+/**
+ * Refuse unless release `id` is still a draft for this run's commit (#1551). A later run reuses
+ * the draft and points it at its own commit (createStableDraft); a retried leg or finalize of the
+ * earlier run would otherwise put the earlier build on a release tagged at the later commit.
+ */
+export function assertStableDraft(gh, repo, id, sha) {
+  const release = api(gh, "GET", `repos/${repo}/releases/${id}`);
+  if (!release.draft) {
+    throw new Error(`${release.tag_name} is already published; refusing to change it`);
+  }
+  if (release.target_commitish !== sha) {
+    throw new Error(
+      `${release.tag_name}'s draft is for ${release.target_commitish}, not this run's ${sha}: a later run took it over. Re-run that run instead.`,
+    );
+  }
+}
 
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
@@ -572,6 +587,8 @@ function feed(repo, [channel, id]) {
   const draftId = stableDraftId(ghCli, repo, version);
   if (draftId === null)
     return `v${version} is already published with its ${FEED_FILE}; leaving it.`;
+  // Checked here too: finalize publishes the draft after this step, at its target commit.
+  assertStableDraft(ghCli, repo, draftId, required("GITHUB_SHA"));
   return publishFeed(ghCli, {
     repo,
     channel,
@@ -599,6 +616,13 @@ function main([command, ...args]) {
       });
       return output("release_id", String(id));
     }
+    case "assert-stable-draft":
+      return assertStableDraft(
+        ghCli,
+        required("GITHUB_REPOSITORY"),
+        args[0],
+        required("GITHUB_SHA"),
+      );
     case "feed":
       return console.log(feed(required("GITHUB_REPOSITORY"), args));
     case "promote-nightly-feed":

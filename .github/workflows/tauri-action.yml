@@ -168,6 +168,13 @@ jobs:
           HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: node .github/scripts/updater-release.mjs prepare stable
 
+      # #1551: a later run takes the draft over and points it at its own commit, so a retried leg
+      # of an earlier run checks the draft is still for this commit before it uploads.
+      - name: Refuse a draft a later run took over
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs assert-stable-draft "${{ needs.create-stable-draft.outputs.release_id }}"
+
       # Individual matrix-job retries reuse successful dependencies, so the early check alone
       # cannot protect their uploads after a previous run published the release.
       - name: Refuse a published stable version before upload
