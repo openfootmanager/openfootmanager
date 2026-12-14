@@ -21,7 +21,7 @@ pub(crate) use forecast::{
     rescore_forecasts_on_changed_settlement,
 };
 pub(crate) use mandate::{
-    club_edition_mandate, issue_missing_mandates, issue_opening_mandates, mandate_in_force,
-    mandate_met,
+    club_edition_mandate, division_size, issue_missing_mandates, issue_opening_mandates,
+    mandate_in_force, mandate_met, relegation_places,
 };
 pub(crate) use outcomes::{expected_points as match_expected_points, settlement_of};

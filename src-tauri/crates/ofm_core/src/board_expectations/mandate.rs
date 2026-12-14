@@ -155,6 +155,35 @@ pub(crate) fn mandate_in_force<'a>(
     }
 }
 
+/// How many clubs go down from `league` into the division below it, as the season rollover moves
+/// them; 0 for the bottom division and for a league outside any ladder. Either phase of a split
+/// season sits on its division's rung.
+pub(crate) fn relegation_places(game: &Game, league: &League) -> u32 {
+    let Some(tier) = crate::end_of_season::ladder_tiers(game)
+        .get(league.id.as_str())
+        .copied()
+    else {
+        return 0;
+    };
+    let rungs = crate::end_of_season::ladder_rungs(game);
+    rungs
+        .iter()
+        .find(|(below_tier, below)| {
+            *below_tier == tier + 1 && below.country_id == league.country_id
+        })
+        .map_or(0, |(_, below)| {
+            crate::promotion::relegation_count(division_size(league), division_size(below)) as u32
+        })
+}
+
+pub(crate) fn division_size(league: &League) -> usize {
+    if league.participant_ids.is_empty() {
+        league.standings.len()
+    } else {
+        league.participant_ids.len()
+    }
+}
+
 /// The forecasts of `league`'s current edition not yet closed.
 fn open_forecasts_of<'a>(game: &'a Game, league: &League) -> Vec<&'a ClubEditionForecast> {
     game.board
@@ -223,7 +252,8 @@ fn edition_mandates(
     if games == 0 {
         return Vec::new();
     }
-    let field = league.participant_ids.len().max(league.standings.len());
+    let field = division_size(league);
+    let last_safe_place = last_safe_place(field as u32, relegation_places(game, league));
     let targets: Vec<Option<u32>> = if forecasts.len() < 2 && field > 1 {
         // A lone rated club among clubs that cannot field a side has no one to be ranked against:
         // the board asks it for points only.
@@ -232,7 +262,10 @@ fn edition_mandates(
         let Some(places) = position_targets(&requests, &before_ambition, games) else {
             return Vec::new();
         };
-        places.into_iter().map(Some).collect()
+        places
+            .into_iter()
+            .map(|place| Some(place.min(last_safe_place)))
+            .collect()
     };
     forecasts
         .iter()
@@ -405,6 +438,13 @@ pub(super) fn position_targets(
     )
 }
 
+/// The lowest place of a `field`-club table that keeps a club up when its bottom
+/// `relegation_places` go down: the board never asks for a place in the drop zone, and a club
+/// expected to go down is asked to stay up, or for its points.
+pub(super) fn last_safe_place(field: u32, relegation_places: u32) -> u32 {
+    field.saturating_sub(relegation_places).max(1)
+}
+
 /// The league points that meet the mandate whatever the table says: the request, less the board's
 /// tolerance, kept within what `games` matches can give.
 pub(super) fn points_floor(request: f64, games: u32) -> u32 {
@@ -573,6 +613,45 @@ mod tests {
         assert!(mandates_of(&game, MandateKind::Remaining).is_empty());
     }
 
+    /// Given the six clubs' league as England's top flight, over a second division of six that
+    ///       one club a season goes down to
+    /// When the board issues the edition's mandates
+    /// Then no club is asked for a place in the drop zone: the weakest, expected last, is asked
+    ///      to finish 5th, the last place that stays up
+    #[test]
+    fn the_weakest_club_is_asked_to_stay_up_not_to_finish_in_the_drop_zone() {
+        let mut game = game_with_league(&six_clubs());
+        game.competitions[0].country_id = Some("ENG".into());
+        game.competitions[0].priority = 0;
+        let lower_ids: Vec<String> = (1..=6).map(|index| format!("lower-{index}")).collect();
+        let mut lower = crate::schedule::generate_league(
+            "Second Division",
+            EDITION,
+            &lower_ids,
+            Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap(),
+        );
+        lower.id = "second-division".into();
+        lower.country_id = Some("ENG".into());
+        lower.priority = 1;
+        game.competitions.push(lower);
+        assert_eq!(relegation_places(&game, &game.competitions[0]), 1);
+
+        issue_missing_mandates(&mut game);
+
+        let target_of = |club: &str| {
+            mandates_of(&game, MandateKind::FullEdition)
+                .into_iter()
+                .find(|mandate| mandate.club_id == club)
+                .and_then(|mandate| mandate.position_target)
+        };
+        assert_eq!(target_of("f"), Some(5));
+        assert!(
+            mandates_of(&game, MandateKind::FullEdition)
+                .iter()
+                .all(|mandate| mandate.position_target.is_some_and(|target| target <= 5))
+        );
+    }
+
     /// Given a league of six whose only club able to field a side is "a"
     /// When the board issues the edition's mandates
     /// Then "a" is asked for points only: there is no one to rank it against
@@ -666,6 +745,17 @@ mod tests {
 
     /// Twenty requests three points apart, from 85 down to 28, strongest first: a league with no
     /// favourite.
+    /// Given a twenty-club league that relegates four, one that relegates none, and a one-club
+    ///       table
+    /// When the lowest place the board may ask for is read
+    /// Then it is 16th, the last place clear of the drop; 20th; and 1st
+    #[test]
+    fn the_board_never_asks_for_a_place_in_the_drop_zone() {
+        assert_eq!(last_safe_place(20, 4), 16);
+        assert_eq!(last_safe_place(20, 0), 20);
+        assert_eq!(last_safe_place(1, 1), 1);
+    }
+
     fn an_even_league() -> Vec<f64> {
         (0..20).map(|rank| 85.0 - 3.0 * f64::from(rank)).collect()
     }

@@ -61,31 +61,6 @@ fn target_earns_continental_place(game: &Game, league: &League, target: u32) -> 
     })
 }
 
-/// How many clubs go down from `league` into the division below it, as the season rollover moves
-/// them; 0 for the bottom division and for a league outside any ladder.
-fn relegation_places(game: &Game, league: &League) -> u32 {
-    let rungs = end_of_season::ladder_rungs(game);
-    let Some((tier, _)) = rungs.iter().find(|(_, rung)| rung.id == league.id) else {
-        return 0;
-    };
-    rungs
-        .iter()
-        .find(|(below_tier, below)| {
-            *below_tier == tier + 1 && below.country_id == league.country_id
-        })
-        .map_or(0, |(_, below)| {
-            crate::promotion::relegation_count(division_size(league), division_size(below)) as u32
-        })
-}
-
-fn division_size(league: &League) -> usize {
-    if league.participant_ids.is_empty() {
-        league.standings.len()
-    } else {
-        league.participant_ids.len()
-    }
-}
-
 /// What the board will ask of `team` when it hires a manager, or `None` for a club it has set no
 /// mandate for: one that cannot field a side, or whose league has none yet.
 pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExpectation> {
@@ -97,8 +72,8 @@ pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExp
     } else {
         expectation_label(
             target,
-            division_size(league) as u32,
-            relegation_places(game, league),
+            crate::board_expectations::division_size(league) as u32,
+            crate::board_expectations::relegation_places(game, league),
         )
     };
     Some(OpeningExpectation {
