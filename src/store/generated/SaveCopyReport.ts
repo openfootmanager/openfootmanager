@@ -7,6 +7,11 @@ import type { SaveCopyFailure } from "./SaveCopyFailure";
  */
 export type SaveCopyReport = { copied: Array<SaveCopyCandidate>, 
 /**
+ * Played on in the source since an earlier copy: copied beside the career here as a second
+ * career, with an id and a name of its own (#583).
+ */
+copied_as_new: Array<SaveCopyCandidate>, 
+/**
  * Already in this build's folder from an earlier copy, so not copied again.
  */
 already_present: Array<SaveCopyCandidate>, 
