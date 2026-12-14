@@ -2,7 +2,7 @@ use crate::end_of_season;
 use crate::finances;
 use crate::game::{BoardObjective, Game, ObjectiveType};
 use chrono::Datelike;
-use domain::board::{MandateKind, SeasonMandate};
+use domain::board::SeasonMandate;
 use domain::league::{BerthRule, CompetitionType, FixtureStatus, League};
 use domain::message::*;
 use domain::team::Team;
@@ -86,45 +86,11 @@ fn division_size(league: &League) -> usize {
     }
 }
 
-/// The edition `mandate` is for, while it is still being played.
-fn league_of<'a>(game: &'a Game, mandate: &SeasonMandate) -> Option<&'a League> {
-    game.competitions
-        .iter()
-        .find(|league| league.id == mandate.competition_id && league.season == mandate.season)
-}
-
-/// The mandate of `club_id`'s current league edition for the whole edition, if the board set one.
-fn edition_mandate<'a>(game: &'a Game, club_id: &str) -> Option<&'a SeasonMandate> {
-    game.board.mandates.iter().find(|mandate| {
-        mandate.kind == MandateKind::FullEdition
-            && mandate.club_id == club_id
-            && league_of(game, mandate).is_some()
-    })
-}
-
-/// The mandate that binds the manager of `stint_id` at `club_id`: the contract for the matches
-/// left when the stint took over mid-edition, else the club's mandate for the whole edition.
-fn mandate_in_force<'a>(
-    game: &'a Game,
-    club_id: &str,
-    stint_id: Option<u64>,
-) -> Option<&'a SeasonMandate> {
-    let contract = stint_id.and_then(|stint_id| {
-        game.board.mandates.iter().find(|mandate| {
-            mandate.kind == MandateKind::Remaining
-                && mandate.stint_id == Some(stint_id)
-                && league_of(game, mandate).is_some()
-        })
-    });
-    contract.or_else(|| edition_mandate(game, club_id))
-}
-
 /// What the board will ask of `team` when it hires a manager, or `None` for a club it has set no
 /// mandate for: one that cannot field a side, or whose league has none yet.
 pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExpectation> {
-    let mandate = edition_mandate(game, &team.id)?;
+    let (mandate, league) = crate::board_expectations::club_edition_mandate(game, &team.id)?;
     let target = mandate.position_target?;
-    let league = league_of(game, mandate)?;
     let label_key = if target != 1 && target_earns_continental_place(game, league, target) {
         // Winning the title stays the stronger description, even when it also earns a berth.
         "teamSelect.expectations.continental"
@@ -263,8 +229,14 @@ pub fn generate_objectives(game: &mut Game) {
     };
     // An appointment made today has its contract issued here, before the board reads it.
     crate::board_expectations::issue_missing_mandates(game);
-    let stint_id = crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id);
-    let Some(mandate) = mandate_in_force(game, &user_team_id, stint_id).cloned() else {
+    let stint = game.board.stints.iter().find(|stint| {
+        stint.ended_on.is_none()
+            && stint.manager_id == game.manager.id
+            && stint.club_id == user_team_id
+    });
+    let Some(mandate) =
+        crate::board_expectations::mandate_in_force(game, &user_team_id, stint).cloned()
+    else {
         return;
     };
     let totals = season_totals(game, &user_team_id);
@@ -381,11 +353,13 @@ pub fn evaluate_objectives(game: &Game) -> i8 {
 #[cfg(test)]
 mod tests {
     use super::{
-        evaluate_objectives, generate_objectives, reassign_objectives, update_objective_progress,
+        evaluate_objectives, expectation_label, generate_objectives, reassign_objectives,
+        update_objective_progress,
     };
     use crate::clock::GameClock;
     use crate::game::{BoardObjective, Game, ObjectiveType};
     use chrono::{TimeZone, Utc};
+    use domain::board::{MandateKind, SeasonMandate};
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
         StandingEntry,
@@ -502,32 +476,68 @@ mod tests {
             .unwrap()
     }
 
+    /// The board's mandate for team1's current league edition: `place` or `points`, with `wins`
+    /// as the milestone, over six matches.
+    fn mandate_for(game: &mut Game, club_id: &str, place: Option<u32>, points: u32, wins: u32) {
+        let league = game
+            .competitions
+            .first()
+            .or(game.league.as_ref())
+            .expect("make_game builds a league");
+        let mandate = SeasonMandate {
+            club_id: club_id.to_string(),
+            competition_id: league.id.clone(),
+            season: league.season,
+            kind: MandateKind::FullEdition,
+            position_target: place,
+            points_floor: points,
+            games: 6,
+            expected_wins: wins,
+            ..SeasonMandate::default()
+        };
+        game.board.mandates.push(mandate);
+    }
+
+    /// The contract of the user's stint at team1, from `started_on`, for `games` matches left.
+    fn contract_from(game: &mut Game, started_on: &str, games: u32, points: u32, wins: u32) {
+        mandate_for(game, "team1", Some(1), 12, 3);
+        let stint_id = crate::board_state::open_stint(game, "mgr1", "team1", started_on);
+        let edition = game.board.mandates[0].clone();
+        game.board.mandates.push(SeasonMandate {
+            kind: MandateKind::Remaining,
+            stint_id: Some(stint_id),
+            position_target: None,
+            points_floor: points,
+            games,
+            expected_wins: wins,
+            ..edition
+        });
+    }
+
+    /// Given a club the board asks for the title or 20 points, with three wins as its milestone
+    /// When the board sets its objectives
+    /// Then they are the place, the points, the wins and the wage budget, and the board's letter
+    ///      names each
     #[test]
     fn generate_objectives_creates_targets_and_board_message() {
         let mut game = make_game(800, 3, 4);
+        mandate_for(&mut game, "team1", Some(1), 20, 3);
 
         generate_objectives(&mut game);
 
-        assert_eq!(game.board_objectives.len(), 4);
-        assert_eq!(objective_by_id(&game, "obj_position").target, 1);
+        let targets: Vec<(&str, u32)> = game
+            .board_objectives
+            .iter()
+            .map(|objective| (objective.description.as_str(), objective.target))
+            .collect();
         assert_eq!(
-            objective_by_id(&game, "obj_position").description,
-            "boardObjectives.objective.LeaguePosition"
-        );
-        assert_eq!(objective_by_id(&game, "obj_wins").target, 3);
-        assert_eq!(
-            objective_by_id(&game, "obj_wins").description,
-            "boardObjectives.objective.Wins"
-        );
-        assert_eq!(objective_by_id(&game, "obj_goals").target, 20);
-        assert_eq!(
-            objective_by_id(&game, "obj_goals").description,
-            "boardObjectives.objective.GoalsScored"
-        );
-        assert_eq!(objective_by_id(&game, "obj_finance").target, 100);
-        assert_eq!(
-            objective_by_id(&game, "obj_finance").description,
-            "boardObjectives.objective.FinancialStability"
+            targets,
+            vec![
+                ("boardObjectives.objective.LeaguePosition", 1),
+                ("boardObjectives.objective.LeaguePoints", 20),
+                ("boardObjectives.objective.Wins", 3),
+                ("boardObjectives.objective.FinancialStability", 100),
+            ]
         );
 
         let message = game
@@ -551,39 +561,31 @@ mod tests {
             Some("be.sender.boardOfDirectors")
         );
         assert_eq!(message.sender_role_key.as_deref(), Some("be.role.chairman"));
-        assert_eq!(message.i18n_params.get("season"), Some(&"3".to_string()));
-        assert_eq!(
-            message.i18n_params.get("expectedPos"),
-            Some(&"1".to_string())
-        );
-        assert_eq!(message.i18n_params.get("winTarget"), Some(&"3".to_string()));
-        assert_eq!(
-            message.i18n_params.get("goalsTarget"),
-            Some(&"20".to_string())
-        );
-        assert_eq!(
-            message.i18n_params.get("financeTarget"),
-            Some(&"100".to_string())
-        );
+        let param = |name: &str| message.i18n_params.get(name).map(String::as_str);
+        assert_eq!(param("season"), Some("3"));
+        assert_eq!(param("expectedPos"), Some("1"));
+        assert_eq!(param("pointsTarget"), Some("20"));
+        assert_eq!(param("winTarget"), Some("3"));
+        assert_eq!(param("financeTarget"), Some("100"));
     }
 
+    /// Given a club the board has set no mandate for (one that could not field a side)
+    /// When the board sets its objectives
+    /// Then it sets none, and sends no letter: there is nothing to judge the season against
     #[test]
-    fn generate_objectives_stays_feasible_for_a_single_team_world() {
-        // League participant counts <= 1 fall back to the raw team count, which
-        // can also be 1 in a degenerate world; targets must stay achievable
-        // instead of demanding wins/goals from zero matchdays.
-        let mut game = make_game(500, 1, 1);
+    fn a_club_the_board_set_no_mandate_for_gets_no_objectives() {
+        let mut game = make_game(800, 1, 4);
 
         generate_objectives(&mut game);
 
-        assert_eq!(objective_by_id(&game, "obj_position").target, 1);
-        assert_eq!(objective_by_id(&game, "obj_wins").target, 0);
-        assert_eq!(objective_by_id(&game, "obj_goals").target, 0);
+        assert!(game.board_objectives.is_empty());
+        assert!(game.messages.is_empty());
     }
 
     #[test]
     fn generate_objectives_does_not_duplicate_existing_board_message() {
         let mut game = make_game(60, 2, 4);
+        mandate_for(&mut game, "team1", Some(3), 9, 2);
         crate::inbox::emit(
             &mut game,
             InboxMessage::new(
@@ -609,192 +611,149 @@ mod tests {
         );
     }
 
-    /// Given a four-club league halfway through its season
-    /// When the board sets objectives for a manager taking over
-    /// Then the win and goal targets are pro-rated to the matches left, and the position stands
+    /// Given a club on 9 points and 3 wins when a manager takes over, with a contract of 7 points
+    ///       and 2 wins from its 3 matches left
+    /// When the board sets the manager's objectives
+    /// Then they are the club's totals plus the contract's, 16 points and 5 wins, with no place
+    ///      to answer for, and the letter is the newcomer's
     #[test]
-    fn generate_objectives_pro_rates_targets_to_the_matches_left() {
+    fn a_manager_taking_over_is_set_the_contracts_points_on_top_of_the_clubs() {
         let mut game = make_game(800, 4, 4);
         let mut league = game.league.take().expect("make_game builds a league");
+        league.standings[0] = StandingEntry {
+            team_id: "team1".to_string(),
+            played: 3,
+            won: 3,
+            drawn: 0,
+            lost: 0,
+            goals_for: 6,
+            goals_against: 0,
+            points: 9,
+        };
         league.fixtures = vec![
-            played("f1", 1, "2025-08-01", "team1", "team2", 0, 0),
-            played("f2", 2, "2025-08-08", "team3", "team1", 0, 0),
-            played("f3", 3, "2025-08-15", "team1", "team4", 0, 0),
+            played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
+            played("f2", 2, "2025-08-08", "team3", "team1", 0, 2),
+            played("f3", 3, "2025-08-15", "team1", "team4", 2, 0),
             scheduled("f4", 4, "2025-08-22", "team2", "team1"),
             scheduled("f5", 5, "2025-08-29", "team1", "team3"),
             scheduled("f6", 6, "2025-09-05", "team4", "team1"),
         ];
         game.league = Some(league);
+        contract_from(&mut game, "2025-08-20", 3, 7, 2);
 
         generate_objectives(&mut game);
 
-        // A full six-match season sets 3 wins and 20 goals; half of it is 2 and 10.
-        assert_eq!(objective_by_id(&game, "obj_position").target, 1);
-        assert_eq!(objective_by_id(&game, "obj_wins").target, 2);
-        assert_eq!(objective_by_id(&game, "obj_goals").target, 10);
+        assert!(
+            game.board_objectives
+                .iter()
+                .all(|objective| objective.objective_type != ObjectiveType::LeaguePosition)
+        );
+        assert_eq!(objective_by_id(&game, "obj_points").target, 16);
+        assert_eq!(objective_by_id(&game, "obj_wins").target, 5);
+        let message = game
+            .messages
+            .iter()
+            .find(|message| message.id == "board_objectives_team1_4")
+            .unwrap();
+        assert_eq!(
+            message.body_key.as_deref(),
+            Some("be.msg.boardObjectives.remainingBody")
+        );
+        let param = |name: &str| message.i18n_params.get(name).map(String::as_str);
+        assert_eq!(param("games"), Some("3"));
+        assert_eq!(param("pointsSoFar"), Some("9"));
+        assert_eq!(param("pointsTarget"), Some("16"));
+        assert_eq!(param("expectedPos"), None);
     }
 
-    /// Given a club that already has three wins and twelve goals when a manager takes over
-    /// When the board sets run-in objectives and the club then loses every remaining match
-    /// Then the pre-appointment results do not meet the pro-rated targets
+    /// Given a manager who took over a club on 9 points with a contract of 7 more, and who then
+    ///       loses every match left
+    /// When the season's objectives are measured
+    /// Then the points objective is missed: the club's points from before the takeover do not
+    ///      meet the contract
     #[test]
-    fn pro_rated_targets_exclude_results_from_before_the_appointment() {
-        let mut game = make_game(800, 4, 4);
+    fn the_clubs_points_from_before_the_takeover_do_not_meet_the_contract() {
+        let mut game = make_game(800, 4, 2);
         let mut league = game.league.take().expect("make_game builds a league");
-        league.standings = vec![
-            StandingEntry {
-                team_id: "team1".to_string(),
-                played: 3,
-                won: 3,
-                drawn: 0,
-                lost: 0,
-                goals_for: 12,
-                goals_against: 0,
-                points: 9,
-            },
-            StandingEntry::new("team2".to_string()),
-            StandingEntry::new("team3".to_string()),
-            StandingEntry::new("team4".to_string()),
+        league.standings[0] = StandingEntry {
+            team_id: "team1".to_string(),
+            played: 1,
+            won: 1,
+            drawn: 0,
+            lost: 0,
+            goals_for: 2,
+            goals_against: 0,
+            points: 9,
+        };
+        league.fixtures = vec![
+            played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
+            scheduled("f2", 2, "2025-08-22", "team2", "team1"),
         ];
-        let mut fixtures = Vec::new();
-        let mut matchday = 0;
-        for home in ["team1", "team2", "team3", "team4"] {
-            for away in ["team1", "team2", "team3", "team4"] {
-                if home == away {
-                    continue;
-                }
-                matchday += 1;
-                let id = format!("f{}", matchday);
-                // The opening three matches are the club's pre-appointment results.
-                let fixture = if matchday <= 3 {
-                    let goals = [4u8, 3, 5][matchday as usize - 1];
-                    played(
-                        &id,
-                        matchday,
-                        "2025-08-01",
-                        home,
-                        away,
-                        u8::from(home == "team1") * goals,
-                        u8::from(away == "team1") * goals,
-                    )
-                } else {
-                    scheduled(&id, matchday, "2025-08-01", home, away)
-                };
-                fixtures.push(fixture);
-            }
-        }
-        league.fixtures = fixtures;
         game.league = Some(league);
-
+        contract_from(&mut game, "2025-08-20", 1, 7, 1);
         generate_objectives(&mut game);
 
-        // The run-in is two wins and ten goals, added to the three wins and twelve goals
-        // the club already had when the manager arrived.
-        assert_eq!(objective_by_id(&game, "obj_wins").target, 5);
-        assert_eq!(objective_by_id(&game, "obj_goals").target, 22);
-
         let mut league = game.league.take().expect("the league");
-        for fixture in league
-            .fixtures
-            .iter_mut()
-            .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
-        {
-            let home_won = fixture.home_team_id == "team1";
-            fixture.status = FixtureStatus::Completed;
-            fixture.result = Some(MatchResult {
-                home_goals: u8::from(!home_won),
-                away_goals: u8::from(home_won),
-                home_scorers: vec![],
-                away_scorers: vec![],
-                report: None,
-                home_penalties: None,
-                away_penalties: None,
-                expected_points: None,
-            });
-        }
+        league.fixtures[1].status = FixtureStatus::Completed;
+        league.fixtures[1].result = Some(MatchResult {
+            home_goals: 1,
+            away_goals: 0,
+            home_scorers: vec![],
+            away_scorers: vec![],
+            report: None,
+            home_penalties: None,
+            away_penalties: None,
+            expected_points: None,
+        });
         game.league = Some(league);
 
         update_objective_progress(&mut game);
 
-        // The position is met, proving progress ran on a complete season; the run-in targets
-        // are not, because the banked results do not count toward them.
-        assert!(objective_by_id(&game, "obj_position").met);
+        // The season is over, so a miss is a miss and not a season still being played.
+        assert!(crate::end_of_season::is_league_complete(
+            game.user_league().unwrap()
+        ));
+        assert!(!objective_by_id(&game, "obj_points").met);
         assert!(!objective_by_id(&game, "obj_wins").met);
-        assert!(!objective_by_id(&game, "obj_goals").met);
     }
 
-    /// Given a league season with pre-season friendlies mixed into its fixture list
-    /// When the board sets run-in objectives
-    /// Then only competitive matches count toward the run-in
-    #[test]
-    fn friendlies_do_not_count_toward_the_run_in() {
-        let mut game = make_game(800, 1, 2);
-        let mut league = game.league.take().expect("make_game builds a league");
-        let mut friendly_one = played("p1", 0, "2025-07-10", "team1", "team2", 2, 1);
-        friendly_one.competition = FixtureCompetition::Friendly;
-        let mut friendly_two = played("p2", 0, "2025-07-17", "team2", "team1", 0, 2);
-        friendly_two.competition = FixtureCompetition::Friendly;
-        league.fixtures = vec![
-            friendly_one,
-            friendly_two,
-            played("f1", 1, "2025-08-01", "team1", "team2", 0, 0),
-            scheduled("f2", 2, "2025-08-08", "team2", "team1"),
-        ];
-        game.league = Some(league);
-
-        generate_objectives(&mut game);
-
-        // Half of a two-match league season: one win and ten goals, with no friendly goals.
-        assert_eq!(objective_by_id(&game, "obj_wins").target, 1);
-        assert_eq!(objective_by_id(&game, "obj_goals").target, 10);
-    }
-
-    /// Given a club whose league has already finished
+    /// Given a club whose league has already finished, with a mandate for its edition
     /// When a manager is appointed after the last match
-    /// Then the run-in's win and goal objectives are already met, not left to fail a rollover
+    /// Then the board sets no objectives: the season was not the newcomer's, and the rollover has
+    ///      nothing to judge them on (#1511)
     #[test]
-    fn reassigning_after_the_last_match_marks_the_run_in_objectives_met() {
+    fn a_manager_appointed_after_the_last_match_is_set_no_objectives() {
         let mut game = make_game(60, 1, 2);
         let mut league = game.league.take().expect("make_game builds a league");
-        league.standings = vec![
-            StandingEntry {
-                team_id: "team1".to_string(),
-                played: 2,
-                won: 2,
-                drawn: 0,
-                lost: 0,
-                goals_for: 3,
-                goals_against: 0,
-                points: 6,
-            },
-            StandingEntry::new("team2".to_string()),
-        ];
         league.fixtures = vec![
             played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
             played("f2", 2, "2025-08-08", "team2", "team1", 0, 1),
         ];
         game.league = Some(league);
+        mandate_for(&mut game, "team1", Some(1), 4, 1);
+        crate::board_state::open_stint(&mut game, "mgr1", "team1", "2025-08-20");
 
         reassign_objectives(&mut game);
 
-        assert!(objective_by_id(&game, "obj_wins").met);
-        assert!(objective_by_id(&game, "obj_goals").met);
+        assert!(game.board_objectives.is_empty());
     }
 
-    /// Given a manager whose old club expected the title
-    /// When he takes over a mid-table club mid-season
-    /// Then his objectives are the new club's, and the new board sends its own briefing
+    /// Given a manager whose club's board asks for the title
+    /// When the manager takes over another club before its season starts
+    /// Then the objectives are the new club's mandate, and the new board sends its own letter
     #[test]
     fn switching_clubs_regenerates_the_new_clubs_objectives() {
         let mut game = make_game(800, 5, 4);
+        mandate_for(&mut game, "team1", Some(1), 14, 4);
+        mandate_for(&mut game, "team2", Some(2), 11, 3);
         generate_objectives(&mut game);
         assert_eq!(objective_by_id(&game, "obj_position").target, 1);
 
         crate::job_offers::switch_manager_team(&mut game, "team2", "2025-12-01")
             .expect("a vacant club");
 
-        assert_eq!(game.board_objectives.len(), 4);
         assert_eq!(objective_by_id(&game, "obj_position").target, 2);
+        assert_eq!(objective_by_id(&game, "obj_points").target, 11);
         assert!(
             game.messages
                 .iter()
@@ -805,6 +764,7 @@ mod tests {
     #[test]
     fn generate_objectives_does_not_resend_the_briefing_the_player_deleted() {
         let mut game = make_game(60, 2, 4);
+        mandate_for(&mut game, "team1", Some(3), 9, 2);
         generate_objectives(&mut game);
         assert_eq!(game.messages.len(), 1);
 
@@ -1449,67 +1409,6 @@ mod tests {
         assert_eq!(evaluate_objectives(&game), -15);
     }
 
-    /// The objectives' wins and goals targets for a club of reputation 800 in a 20-club world
-    /// whose league holds `league_size` of those clubs.
-    fn wins_and_goals_in_a_league_of(league_size: usize) -> (u32, u32) {
-        wins_and_goals_in_a_league_of_legs(league_size, None)
-    }
-
-    /// The win and goal targets of a club of reputation 800 in a league of `league_size` clubs,
-    /// whose calendar stored `legs` when given.
-    fn wins_and_goals_in_a_league_of_legs(league_size: usize, legs: Option<u8>) -> (u32, u32) {
-        let mut game = make_game(800, 1, 20);
-        let league_ids: Vec<String> = (1..=league_size).map(|idx| format!("team{idx}")).collect();
-        let mut league = League::new(
-            "league1".to_string(),
-            "Test League".to_string(),
-            1,
-            &league_ids,
-        );
-        league.calendar = legs.map(|legs| domain::competition_calendar::CalendarMetadata {
-            league_legs: Some(legs),
-            ..Default::default()
-        });
-        game.league = Some(league);
-
-        generate_objectives(&mut game);
-
-        (
-            objective_by_id(&game, "obj_wins").target,
-            objective_by_id(&game, "obj_goals").target,
-        )
-    }
-
-    /// Given a club of reputation 800 in a four-club league, in a world of twenty clubs
-    /// When the board sets its objectives
-    /// Then the targets come from the league's six matchdays (3 wins), not the world's 38
-    #[test]
-    fn generate_objectives_scales_targets_to_the_user_league_not_the_whole_world() {
-        assert_eq!(wins_and_goals_in_a_league_of(4).0, 3);
-    }
-
-    /// Given a club of reputation 800 in a twenty-club league authored as a single round robin
-    /// When the board sets its objectives
-    /// Then the targets come from its 19 matches (11 wins, 28 goals), not a double round
-    ///      robin's 38 (22 wins: more than the season has games) (#1177)
-    #[test]
-    fn a_single_round_robins_targets_fit_its_matches() {
-        assert_eq!(wins_and_goals_in_a_league_of_legs(20, Some(1)), (11, 28));
-        assert_eq!(wins_and_goals_in_a_league_of_legs(20, Some(2)), (22, 57));
-    }
-
-    /// Given a club of reputation 800 whose league lists only itself, in a world of twenty clubs
-    /// When the board sets its objectives
-    /// Then a one-club league cannot set a season, so the targets fall back to the world's twenty
-    ///      clubs, the same as a twenty-club league: 22 wins and 57 goals from 38 matchdays
-    #[test]
-    fn a_one_club_league_falls_back_to_the_world_team_count() {
-        let twenty_clubs = wins_and_goals_in_a_league_of(20);
-
-        assert_eq!(twenty_clubs, (22, 57));
-        assert_eq!(wins_and_goals_in_a_league_of(1), twenty_clubs);
-    }
-
     fn a_cup_in_the_mirror(game: &mut Game) {
         let mut cup = League::new(
             "cup1".to_string(),
@@ -1531,6 +1430,7 @@ mod tests {
         let league = game.league.take().expect("make_game builds a league");
         game.competitions = vec![league];
         a_cup_in_the_mirror(&mut game);
+        mandate_for(&mut game, "team1", Some(1), 30, 8);
 
         generate_objectives(&mut game);
 
@@ -1642,5 +1542,32 @@ mod tests {
         assert!(objective_by_id(&game, "obj_wins").met);
         assert!(objective_by_id(&game, "obj_goals").met);
         assert!(objective_by_id(&game, "obj_finance").met);
+    }
+
+    /// Given a twenty-club league that relegates four
+    /// When each target is described
+    /// Then the title is 1st, the top half up to 9th, mid-table from 10th to 14th, and a fight
+    ///      against the drop only from 15th, two places above it
+    #[test]
+    fn a_target_reads_as_a_fight_against_the_drop_only_within_two_places_of_it() {
+        let word = |target: u32| expectation_label(target, 20, 4).rsplit('.').next().unwrap();
+
+        assert_eq!(word(1), "title");
+        assert_eq!(word(9), "topHalf");
+        assert_eq!(word(10), "midTable");
+        assert_eq!(word(14), "midTable");
+        assert_eq!(word(15), "survival");
+        assert_eq!(word(19), "survival");
+    }
+
+    /// Given a twenty-club league nobody is relegated from
+    /// When its lowest targets are described
+    /// Then they are mid-table all the way down
+    #[test]
+    fn a_league_nobody_leaves_is_mid_table_all_the_way_down() {
+        let word = |target: u32| expectation_label(target, 20, 0).rsplit('.').next().unwrap();
+
+        assert_eq!(word(15), "midTable");
+        assert_eq!(word(20), "midTable");
     }
 }

@@ -65,6 +65,65 @@ pub(crate) fn issue_missing_mandates(game: &mut Game) {
     game.board.mandates.extend(contracts);
 }
 
+/// The edition of `competition_id` in `season`, while it is still being played: one of the game's
+/// competitions, or the league mirror of a game from before them.
+fn edition_in_play<'a>(game: &'a Game, competition_id: &str, season: u32) -> Option<&'a League> {
+    let is_it = |league: &&League| league.id == competition_id && league.season == season;
+    if game.competitions.is_empty() {
+        game.league.as_ref().filter(is_it)
+    } else {
+        game.competitions.iter().find(is_it)
+    }
+}
+
+/// Whether `club_id` played a league match of `league` before a stint that started on
+/// `started_on`: a manager who took over then answers for the matches left, not the edition.
+fn took_over_mid_edition(league: &League, club_id: &str, started_on: &str) -> bool {
+    league.fixtures.iter().any(|fixture| {
+        fixture.counts_for_league_standings()
+            && (fixture.home_team_id == club_id || fixture.away_team_id == club_id)
+            && fixture.date.as_str() < started_on
+    })
+}
+
+/// The club's mandate for its edition being played now, and that edition, if the board set one.
+pub(crate) fn club_edition_mandate<'a>(
+    game: &'a Game,
+    club_id: &str,
+) -> Option<(&'a SeasonMandate, &'a League)> {
+    game.board.mandates.iter().find_map(|mandate| {
+        if mandate.kind != MandateKind::FullEdition || mandate.club_id != club_id {
+            return None;
+        }
+        edition_in_play(game, &mandate.competition_id, mandate.season)
+            .map(|league| (mandate, league))
+    })
+}
+
+/// The mandate that binds the manager of `stint` at `club_id` now: the club's mandate for the
+/// edition when the stint was in charge from its first match (or there is no stint), else the
+/// stint's own contract for the matches left. `None` when the board set the club no mandate, or a
+/// manager who took over mid-edition has no contract (appointed after the last match, or in an
+/// edition from before the board set mandates).
+pub(crate) fn mandate_in_force<'a>(
+    game: &'a Game,
+    club_id: &str,
+    stint: Option<&Stint>,
+) -> Option<&'a SeasonMandate> {
+    let (edition, league) = club_edition_mandate(game, club_id)?;
+    match stint {
+        Some(stint) if took_over_mid_edition(league, club_id, &stint.started_on) => {
+            game.board.mandates.iter().find(|mandate| {
+                mandate.kind == MandateKind::Remaining
+                    && mandate.stint_id == Some(stint.id)
+                    && mandate.competition_id == edition.competition_id
+                    && mandate.season == edition.season
+            })
+        }
+        _ => Some(edition),
+    }
+}
+
 /// The forecasts of `league`'s current edition not yet closed.
 fn open_forecasts_of<'a>(game: &'a Game, league: &League) -> Vec<&'a ClubEditionForecast> {
     game.board
@@ -172,16 +231,10 @@ fn milestone_wins(expected_wins: f64) -> u32 {
 /// stint answers for the whole edition, already has its contract, or the edition has no mandate
 /// for the club or no match left.
 fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonMandate> {
-    let edition = game.board.mandates.iter().find(|mandate| {
-        mandate.kind == MandateKind::FullEdition
-            && mandate.club_id == stint.club_id
-            && game.board.forecasts.iter().any(|forecast| {
-                forecast.club_id == mandate.club_id
-                    && forecast.competition_id == mandate.competition_id
-                    && forecast.season == mandate.season
-                    && forecast.actual_points.is_none()
-            })
-    })?;
+    let (edition, league) = club_edition_mandate(game, &stint.club_id)?;
+    if !took_over_mid_edition(league, &stint.club_id, &stint.started_on) {
+        return None;
+    }
     let already_issued = game.board.mandates.iter().any(|mandate| {
         mandate.stint_id == Some(stint.id)
             && mandate.competition_id == edition.competition_id
@@ -190,10 +243,6 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
     if already_issued {
         return None;
     }
-    let league = game
-        .competitions
-        .iter()
-        .find(|league| league.id == edition.competition_id && league.season == edition.season)?;
     let forecasts = open_forecasts_of(game, league);
     let forecast = forecasts
         .iter()
@@ -202,14 +251,6 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
     let plays_in = |fixture: &domain::league::Fixture| {
         fixture.home_team_id == club_id || fixture.away_team_id == club_id
     };
-    let before_the_stint = league.fixtures.iter().any(|fixture| {
-        fixture.counts_for_league_standings()
-            && plays_in(fixture)
-            && fixture.date.as_str() < stint.started_on.as_str()
-    });
-    if !before_the_stint {
-        return None;
-    }
     let rated: Vec<(&str, f64)> = forecasts
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
@@ -345,6 +386,158 @@ pub(super) fn mandate_met(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+    use chrono::{TimeZone, Utc};
+    use domain::league::FixtureStatus;
+
+    const EDITION: u32 = 2026;
+
+    /// A game with one league of the given clubs, each rated by a squad of that rating, its double
+    /// round robin scheduled from 12 September 2026 and unplayed, and its forecasts issued.
+    fn game_with_league(clubs: &[(&str, u8)]) -> Game {
+        let teams = std::iter::once("user")
+            .chain(clubs.iter().map(|(id, _)| *id))
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            EDITION,
+            &ids,
+            start,
+        ));
+        crate::board_expectations::issue_missing_forecasts(&mut game);
+        game
+    }
+
+    fn six_clubs() -> Vec<(&'static str, u8)> {
+        vec![
+            ("a", 82),
+            ("b", 70),
+            ("c", 68),
+            ("d", 66),
+            ("e", 64),
+            ("f", 55),
+        ]
+    }
+
+    fn mandates_of(game: &Game, kind: MandateKind) -> Vec<&SeasonMandate> {
+        game.board
+            .mandates
+            .iter()
+            .filter(|mandate| mandate.kind == kind)
+            .collect()
+    }
+
+    /// A manager in charge of `club_id` from `started_on`, on an open stint.
+    fn manager_from(game: &mut Game, club_id: &str, started_on: &str) -> u64 {
+        crate::board_state::open_stint(game, &format!("mgr-{club_id}"), club_id, started_on)
+    }
+
+    /// Given a league of six rated clubs whose edition has not started
+    /// When the board issues its mandates
+    /// Then every club gets one for the whole edition, with a place and a points floor within the
+    ///      season, and at most one is asked for the title
+    #[test]
+    fn every_rated_club_of_an_edition_not_yet_started_gets_its_mandate() {
+        let mut game = game_with_league(&six_clubs());
+
+        issue_missing_mandates(&mut game);
+
+        let mandates = mandates_of(&game, MandateKind::FullEdition);
+        assert_eq!(mandates.len(), 6);
+        assert!(mandates.iter().all(|mandate| {
+            mandate
+                .position_target
+                .is_some_and(|target| (1..=6).contains(&target))
+                && mandate.games == 10
+                && mandate.points_floor <= 30
+                && f64::from(mandate.points_floor) <= mandate.requested_points
+        }));
+        let titles = mandates
+            .iter()
+            .filter(|mandate| mandate.position_target == Some(1))
+            .count();
+        assert!(titles <= 1, "{titles} title demands");
+    }
+
+    /// Given an edition whose mandates are issued
+    /// When the board issues its mandates again, on a later day
+    /// Then nothing is issued twice
+    #[test]
+    fn mandates_are_issued_once() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let first = game.board.mandates.clone();
+
+        issue_missing_mandates(&mut game);
+
+        assert_eq!(game.board.mandates, first);
+    }
+
+    /// Given an edition already under way with no mandates, as in a save from before the board
+    ///       set them
+    /// When the board issues its mandates
+    /// Then it issues none for that edition: the season keeps the objectives it was given
+    #[test]
+    fn an_edition_under_way_without_mandates_gets_none() {
+        let mut game = game_with_league(&six_clubs());
+        game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
+
+        issue_missing_mandates(&mut game);
+
+        assert!(game.board.mandates.is_empty());
+    }
+
+    /// Given an edition with its mandates, and a manager appointed at club "b" after its third
+    ///       league match
+    /// When the board issues its mandates
+    /// Then the manager gets a contract for the matches left: points only, no place, the stint
+    ///      named, and fewer games than the edition
+    #[test]
+    fn a_manager_taking_over_mid_edition_gets_points_for_the_matches_left() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let third_match = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.home_team_id == "b" || fixture.away_team_id == "b")
+            .map(|fixture| fixture.date.clone())
+            .nth(3)
+            .unwrap();
+        let stint_id = manager_from(&mut game, "b", &third_match[..10]);
+
+        issue_missing_mandates(&mut game);
+
+        let contracts = mandates_of(&game, MandateKind::Remaining);
+        assert_eq!(contracts.len(), 1);
+        let contract = contracts[0];
+        assert_eq!(contract.stint_id, Some(stint_id));
+        assert_eq!(contract.position_target, None);
+        assert_eq!(contract.games, 7);
+        assert!(f64::from(contract.points_floor) <= contract.requested_points);
+    }
+
+    /// Given an edition with its mandates, and a manager appointed at club "b" before its first
+    ///       league match
+    /// When the board issues its mandates
+    /// Then the manager gets no contract of their own: the club's mandate for the edition binds
+    #[test]
+    fn a_manager_in_charge_from_the_first_match_answers_for_the_whole_edition() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        manager_from(&mut game, "b", "2026-09-01");
+
+        issue_missing_mandates(&mut game);
+
+        assert!(mandates_of(&game, MandateKind::Remaining).is_empty());
+    }
 
     const SEASON: u32 = 38;
 
