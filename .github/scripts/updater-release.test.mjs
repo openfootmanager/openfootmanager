@@ -481,7 +481,7 @@ describe("whether the nightly feed may move to a version", () => {
  * `failUpload(name)` makes an upload of that name fail: "error" leaves nothing behind, "starter"
  * leaves an unfinished asset under the name, as a 502 mid-upload can.
  */
-function fakeGh(releases, { failUpload = () => false } = {}) {
+function fakeGh(releases, { failUpload = () => false, tags = {}, unreadableTags = [] } = {}) {
   const calls = [];
   let nextId = 9000;
   const notFound = () =>
@@ -593,7 +593,24 @@ function fakeGh(releases, { failUpload = () => false } = {}) {
     if (method !== "GET") throw new Error(`unexpected gh ${args.join(" ")}`);
     return JSON.stringify(args.includes("--slurp") ? [releases] : releases);
   };
+  // A tag as the git API has it: a name pointing at a commit, or (annotated) at a tag object that
+  // points at the commit. `tags` maps a name to its commit, or to { annotated, commit }.
+  const tagRef = (_call, [, name]) => {
+    if (unreadableTags.includes(name)) throw new Error("gh: Bad Gateway (HTTP 502)");
+    const tag = tags[name];
+    if (!tag) throw notFound();
+    const object =
+      typeof tag === "string" ? { sha: tag, type: "commit" } : { sha: tag.annotated, type: "tag" };
+    return JSON.stringify({ ref: `refs/tags/${name}`, object });
+  };
+  const tagObject = (_call, [, sha]) => {
+    const tag = Object.values(tags).find((candidate) => candidate.annotated === sha);
+    if (!tag) throw notFound();
+    return JSON.stringify({ sha, object: { sha: tag.commit, type: "commit" } });
+  };
   const routes = [
+    [/\/git\/ref\/tags\/(.+)$/, tagRef],
+    [/\/git\/tags\/([0-9a-f]+)$/, tagObject],
     [/\/releases\?per_page=100$/, list],
     [/releases\/assets\/(\d+)$/, asset],
     [/releases\/tags\/(.+)$/, byTag],
@@ -730,6 +747,103 @@ describe("the one draft every stable leg uploads to", () => {
       /2 drafts for v0\.3\.0/,
     );
     expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+});
+
+describe("the tag a stable draft will be published under", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const OLDER = "0000000000000000000000000000000000000001";
+  const writes = (calls) => calls.filter((call) => /--method (POST|PATCH|DELETE)/.test(call));
+
+  /** Given v0.3.0 already a git tag at an older commit and a draft for it, when a run at a newer commit reaches create-stable-draft, then it refuses and changes nothing: GitHub publishes under the tag as it stands, so the release would be the older commit whatever the draft says. */
+  it("refuses a draft whose tag already exists at another commit", () => {
+    const earlier = {
+      ...releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+      target_commitish: OLDER,
+    };
+    const { gh, calls } = fakeGh([earlier], { tags: { "v0.3.0": OLDER } });
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /tag v0\.3\.0 already exists at 0000000000000000000000000000000000000001/,
+    );
+    expect(writes(calls)).toEqual([]);
+  });
+
+  /** Given v0.3.0 already a git tag at an older commit and no release for it, when create-stable-draft runs, then it makes no draft. */
+  it("makes no draft when the tag already exists at another commit", () => {
+    const { gh, calls } = fakeGh([], { tags: { "v0.3.0": OLDER } });
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /tag v0\.3\.0 already exists/,
+    );
+    expect(writes(calls)).toEqual([]);
+  });
+
+  /** Given v0.3.0 an annotated tag whose commit is the one this run builds, when create-stable-draft runs, then it follows the tag object to that commit and makes the draft. */
+  it("makes the draft when an annotated tag already points at this commit", () => {
+    const { gh, calls } = fakeGh([], {
+      tags: { "v0.3.0": { annotated: "abcdef0000000000000000000000000000000001", commit: SHA } },
+    });
+
+    createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA });
+
+    expect(writes(calls)).toHaveLength(1);
+  });
+
+  /** Given the tag lookup failing with a server error, when create-stable-draft runs, then it refuses and changes nothing: an unreadable tag is not a missing one. */
+  it("refuses when the tag cannot be checked", () => {
+    const { gh, calls } = fakeGh([], { unreadableTags: ["v0.3.0"] });
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /HTTP 502/,
+    );
+    expect(writes(calls)).toEqual([]);
+  });
+});
+
+describe("the guard each stale retry runs into", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const LATER = "fedcba0987654321fedcba0987654321fedcba09";
+  const draftFor = (target) => ({
+    id: 42,
+    tag_name: "v0.3.0",
+    draft: true,
+    prerelease: false,
+    target_commitish: target,
+    assets: [],
+  });
+  const run = (args, target) =>
+    runReleaseScript("updater-release.mjs", args, {
+      releases: [draftFor(target)],
+      version: "0.3.0",
+      env: { GITHUB_SHA: SHA },
+    });
+  const writes = (calls) =>
+    calls.filter((call) =>
+      ["POST", "PATCH", "DELETE"].includes(call[call.indexOf("--method") + 1]),
+    );
+
+  /** Given a later run that took the draft over, when an earlier run's leg is retried, then assert-stable-draft fails before the upload step and writes nothing. */
+  it("stops a leg's retry at assert-stable-draft", () => {
+    const retry = run(["assert-stable-draft", "42"], LATER);
+
+    expect(retry.status).not.toBe(0);
+    expect(retry.stderr).toMatch(/a later run took it over/);
+    expect(writes(retry.calls)).toEqual([]);
+  });
+
+  /** Given a later run that took the draft over, when an earlier run's finalize is retried, then feed stable fails before it uploads the feed or publishes, and writes nothing. */
+  it("stops a finalize retry at feed stable", () => {
+    const retry = run(["feed", "stable"], LATER);
+
+    expect(retry.status).not.toBe(0);
+    expect(retry.stderr).toMatch(/a later run took it over/);
+    expect(writes(retry.calls)).toEqual([]);
+  });
+
+  /** Given the draft still this run's, when a leg runs assert-stable-draft, then it passes. */
+  it("lets a leg of the run that owns the draft through", () => {
+    expect(run(["assert-stable-draft", "42"], SHA).status).toBe(0);
   });
 });
 
