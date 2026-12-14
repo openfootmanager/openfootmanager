@@ -378,4 +378,28 @@ test("stable finalization publishes the app version without a prerelease flag", 
   assert.match(finalize, /require\('\.\/src-tauri\/tauri\.conf\.json'\)\.version/);
   assert.match(finalize, /gh release edit "v\$release_version" --draft=false --prerelease=false/);
 });
+
+// Given drafts an earlier nightly left (#1602), when the next nightly makes its draft, then it
+// sweeps them first, with a token that may delete them.
+test("the next nightly sweeps drafts earlier runs left before making its own", () => {
+  const job = nightly.split("\n  create-nightly-draft:")[1]?.split("\n  publish-tauri-nightly:")[0];
+  assert.ok(job, "the draft job must exist");
+  const sweep = job.indexOf("run: node .github/scripts/nightly-releases.mjs sweep-drafts");
+  const create = job.indexOf("run: node .github/scripts/nightly-releases.mjs create-draft");
+  assert.ok(sweep > 0, "the draft job must sweep");
+  assert.ok(sweep < create, "the sweep must come before the draft is made");
+  const step = job.slice(job.lastIndexOf("- name:", sweep), sweep);
+  assert.match(step, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+});
+
+// Given a run whose draft job or legs failed or were skipped, when the run ends, then the discard
+// job still runs, and logs every result its delete step decides on (#1602).
+test("the discard job runs whatever became of the jobs before it", () => {
+  const job = nightly.split("\n  discard-unfinished-nightly:")[1]?.split("\n  nightly-retention:")[0];
+  assert.ok(job, "the discard job must exist");
+  assert.match(job.split("\n    steps:")[0], /\n    if: \$\{\{ always\(\) \}\}/);
+  assert.match(job, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  assert.match(job, /run: node \.github\/scripts\/nightly-releases\.mjs discard /);
+});
+
 NODE
