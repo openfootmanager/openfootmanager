@@ -7,13 +7,13 @@ import { logError } from "../lib/logger";
 import { channelSwitchPlan, switchChannel } from "../services/channelSwitchService";
 import type { ChannelSwitchPlan } from "../store/generated/ChannelSwitchPlan";
 import type { SwitchOutcome } from "../store/generated/SwitchOutcome";
-import type { SwitchTarget } from "../store/generated/SwitchTarget";
+import type { ReleaseChannel } from "../store/generated/ReleaseChannel";
 import { resolveBackendError } from "../utils/backendI18n";
 import { SettingRow } from "./Settings.components";
 
 /** The words for each direction, as literal keys so the locale checks can see every one. */
 const WORDING: Record<
-  SwitchTarget,
+  ReleaseChannel,
   {
     label: string;
     description: string;

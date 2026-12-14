@@ -16,13 +16,12 @@ mod release_workflows;
 mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
-pub use application::channel_switch::{
-    ChannelSwitchPlan, SwitchOutcome, SwitchRoute, SwitchTarget,
-};
+pub use application::channel_switch::{ChannelSwitchPlan, SwitchOutcome, SwitchRoute};
 pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
+pub use release_channel::ReleaseChannel;
 
 #[cfg(feature = "mcp")]
 mod mcp_server;

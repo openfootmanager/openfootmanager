@@ -10,6 +10,9 @@
 //! version number and bug reports and crash records carry (`build_info::BuildIdentity`). It decides
 //! nothing.
 
+use serde::Serialize;
+use ts_rs::TS;
+
 /// The stable build's identifier, as `tauri.conf.json` declares it. Its data folder is
 /// `<OS data dir>/<this>`, which is where a nightly looks for saves it can offer to copy.
 pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
@@ -24,8 +27,11 @@ pub(crate) const STABLE_PRODUCT_NAME: &str = "Openfoot Manager";
 /// The nightly's product name, as `tauri.nightly.conf.json` declares it.
 pub(crate) const NIGHTLY_PRODUCT_NAME: &str = "Openfoot Manager Nightly";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReleaseChannel {
+/// A release channel: the stable releases, or the nightly builds of `develop`. The frontend reads
+/// it as `"stable"` or `"nightly"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseChannel {
     Stable,
     Nightly,
 }
