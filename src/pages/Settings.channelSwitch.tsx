@@ -150,7 +150,12 @@ function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () 
         {t(wording.title)}
       </h2>
       <div id={bodyId} className="mt-3 space-y-3 text-body text-fg">
-        {step.kind === "confirm" && <p>{t(wording.warning)}</p>}
+        {step.kind === "confirm" && (
+          <>
+            <p>{t(wording.warning)}</p>
+            <p>{t("channelSwitch.savesFollow")}</p>
+          </>
+        )}
         {step.kind === "failed" && <p role="alert">{step.message}</p>}
         {/* Present from the start and filled in later: a live region that appears already
             holding its text is often not read. */}

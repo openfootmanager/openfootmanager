@@ -1,14 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { SaveCopyPlan } from "../store/generated/SaveCopyPlan";
+import type { ChannelSaveCopyOffer } from "../store/generated/ChannelSaveCopyOffer";
 import type { SaveCopyReport } from "../store/generated/SaveCopyReport";
 
 /**
- * The stable build's saves a fresh nightly can copy, or `null` when there is no offer to make:
- * not the nightly, already answered, the nightly has saves, or nothing it could open (#583).
+ * The other build's saves this build can copy, and which build that is, or `null` when there is
+ * no offer to make: already answered, nothing this build could open, or, on the nightly, saves of
+ * its own already (#583).
  */
-export function channelSaveCopyOffer(): Promise<SaveCopyPlan | null> {
-  return invoke<SaveCopyPlan | null>("channel_save_copy_offer");
+export function channelSaveCopyOffer(): Promise<ChannelSaveCopyOffer | null> {
+  return invoke<ChannelSaveCopyOffer | null>("channel_save_copy_offer");
 }
 
 /**
@@ -21,14 +22,14 @@ export function answerChannelSaveCopyOffer(copy: boolean): Promise<SaveCopyRepor
 }
 
 /**
- * What Settings can offer to copy from the stable build, whatever the first-launch answer was, or
- * `null` on any build but the nightly, which shows no entry (#1482).
+ * What Settings can offer to copy from the other build, whatever the first-launch answer was, or
+ * `null` when there is no entry: the stable build before any nightly has run here (#1482).
  */
-export function channelSaveCopyPlan(): Promise<SaveCopyPlan | null> {
-  return invoke<SaveCopyPlan | null>("channel_save_copy_plan");
+export function channelSaveCopyPlan(): Promise<ChannelSaveCopyOffer | null> {
+  return invoke<ChannelSaveCopyOffer | null>("channel_save_copy_plan");
 }
 
-/** Copy the stable saves this build can open, from Settings. Answers nothing (#1482). */
+/** Copy the other build's saves this build can open, from Settings. Answers nothing (#1482). */
 export function copyOtherChannelSaves(): Promise<SaveCopyReport> {
   return invoke<SaveCopyReport>("copy_other_channel_saves");
 }

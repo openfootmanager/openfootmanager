@@ -4819,6 +4819,16 @@
     "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
     "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
   },
+  "nightlySaveCopy": {
+    "title": "Kariyerlerini nightly sürümünden getirmek ister misin?",
+    "body": "Nightly sürümü kayıtlarını bu sürümünkilerden ayrı tutar. Bu sürümün açabileceği kariyerleri var ve onlarla devam edebilmen için buraya kopyalanabilirler. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, nightly sürümünde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
+    "settingLabel": "Nightly sürümünden kariyer kopyala",
+    "settingDesc": "Nightly sürümündeki kariyerleri bu sürüme kopyala. Nightly sürümünde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingsTitle": "Nightly sürümünden kariyer kopyala",
+    "settingsBody": "Nightly sürümündeki bu kariyerler bu sürüme kopyalanabilir. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
+    "nothingToCopy": "Nightly sürümünde bu sürümün alabileceği bir kariyer yok."
+  },
   "clubRating": {
     "label": "Kulüp OVR"
   },
@@ -4848,6 +4858,7 @@
     "toStableAction": "Kararlı sürümü al",
     "toStableTitle": "Kararlı sürüm alınsın mı?",
     "toStableWarning": "Bu nightly sürümünde kaydedilen bir kariyer, kararlı sürümün açamayacağı kadar yeni olabilir. Bu nightly sürümü ve kariyerleri olduğu gibi kalır.",
+    "savesFollow": "Buradaki kariyerlerin burada kalır. Diğer sürüm açabildiklerini kendi Ayarlar bölümünden kopyalayabilir ve açılırken bunu teklif edebilir.",
     "install": "İndir ve kur",
     "switching": "İndiriliyor. Bu birkaç dakika sürebilir.",
     "installerStarted": "Kurulum programı açık. Bitirmek için adımlarını izle. Bu sürüm çalışmaya devam eder ve kariyerleri burada kalır.",

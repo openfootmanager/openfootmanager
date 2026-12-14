@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ChannelSaveCopyDialog } from "../components/menu/ChannelSaveCopyPrompt";
+import { ChannelSaveCopyDialog, saveCopyWording } from "../components/menu/ChannelSaveCopyPrompt";
 import { Button } from "../components/ui";
 import { logError } from "../lib/logger";
 import { copyOtherChannelSaves, channelSaveCopyPlan } from "../services/channelSaveCopyService";
-import type { SaveCopyPlan } from "../store/generated/SaveCopyPlan";
+import type { ChannelSaveCopyOffer } from "../store/generated/ChannelSaveCopyOffer";
 import { SettingRow } from "./Settings.components";
 
 /**
- * The nightly's Settings entry to copy careers from the stable build (#1482): the first-launch
- * offer's copy, available again whatever the player answered then. The backend says whether this
- * build is the nightly, by giving a plan; on any other build there is no entry.
+ * The Settings entry to copy careers from the other build (#1482, #583): the first-launch offer's
+ * copy, available again whatever the player answered then. The backend says whether there is
+ * another build to copy from, and which, by giving a plan; without one there is no entry.
  */
 export function ChannelSaveCopySetting() {
   const { t } = useTranslation();
-  const [plan, setPlan] = useState<SaveCopyPlan | null>(null);
+  const [plan, setPlan] = useState<ChannelSaveCopyOffer | null>(null);
   const [reviewing, setReviewing] = useState(false);
 
   const readPlan = useCallback(() => {
@@ -35,18 +35,22 @@ export function ChannelSaveCopySetting() {
   }, [readPlan]);
 
   if (plan === null) return null;
+  const wording = saveCopyWording(plan.from);
   return (
     <>
-      <SettingRow
-        label={t("stableSaveCopy.settingLabel")}
-        description={t("stableSaveCopy.settingDesc")}
-      >
+      <SettingRow label={t(wording.settingLabel)} description={t(wording.settingDesc)}>
         <Button variant="outline" onClick={() => setReviewing(true)}>
           {t("stableSaveCopy.settingAction")}
         </Button>
       </SettingRow>
       {reviewing && (
-        <ChannelSaveCopyDialog offer={plan} mode="settings" copy={copyOtherChannelSaves} onClose={close} />
+        <ChannelSaveCopyDialog
+          offer={plan.plan}
+          from={plan.from}
+          mode="settings"
+          copy={copyOtherChannelSaves}
+          onClose={close}
+        />
       )}
     </>
   );

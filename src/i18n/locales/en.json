@@ -4819,6 +4819,16 @@
     "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
     "nothingToCopy": "The stable version has no careers this build can take."
   },
+  "nightlySaveCopy": {
+    "title": "Bring your careers over from the nightly build?",
+    "body": "The nightly build keeps its saves apart from this version's. It has careers this version can open, and they can be copied here so you can carry on with them. The nightly build's own saves stay exactly where they are.",
+    "onceOnly": "If you decline, or once a career has been copied, you won't be asked again. Until then, this offer may come back while the nightly build has careers this version can take.",
+    "settingLabel": "Copy careers from the nightly build",
+    "settingDesc": "Copy careers from the nightly build into this version. Nothing in the nightly build changes, and careers already here are not copied again.",
+    "settingsTitle": "Copy careers from the nightly build",
+    "settingsBody": "These careers from the nightly build can be copied into this version. The nightly build's own saves stay exactly where they are.",
+    "nothingToCopy": "The nightly build has no careers this version can take."
+  },
   "clubRating": {
     "label": "Club OVR"
   },
@@ -4848,6 +4858,7 @@
     "toStableAction": "Get the stable version",
     "toStableTitle": "Get the stable version?",
     "toStableWarning": "A career saved in this nightly build may be too new for the stable version to open. This nightly build and its careers stay as they are.",
+    "savesFollow": "Your careers here stay here. The other version can copy the ones it can open, from its Settings, and may offer to when it starts.",
     "install": "Download and install",
     "switching": "Downloading. This can take a few minutes.",
     "installerStarted": "The installer is open. Follow it to finish. This version keeps running, and its careers stay here.",

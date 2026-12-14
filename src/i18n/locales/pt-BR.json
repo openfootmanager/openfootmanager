@@ -4819,6 +4819,16 @@
     "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os saves da versão estável continuam exatamente onde estão.",
     "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
   },
+  "nightlySaveCopy": {
+    "title": "Trazer suas carreiras da versão nightly?",
+    "body": "A versão nightly guarda os saves separados dos desta versão. Ela tem carreiras que esta versão consegue abrir, e elas podem ser copiadas para cá para você continuar com elas. Os saves da versão nightly continuam exatamente onde estão.",
+    "onceOnly": "Se você recusar, ou assim que uma carreira for copiada, esta pergunta não aparece de novo. Até lá, esta oferta pode voltar enquanto a versão nightly tiver carreiras que esta versão consiga usar.",
+    "settingLabel": "Copiar carreiras da versão nightly",
+    "settingDesc": "Copie carreiras da versão nightly para esta versão. Nada muda na versão nightly, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingsTitle": "Copiar carreiras da versão nightly",
+    "settingsBody": "Estas carreiras da versão nightly podem ser copiadas para esta versão. Os saves da versão nightly continuam exatamente onde estão.",
+    "nothingToCopy": "A versão nightly não tem carreiras que esta versão consiga usar."
+  },
   "clubRating": {
     "label": "OVR do clube"
   },
@@ -4848,6 +4858,7 @@
     "toStableAction": "Obter a versão estável",
     "toStableTitle": "Obter a versão estável?",
     "toStableWarning": "Uma carreira salva nesta versão nightly pode ser recente demais para a versão estável abrir. Esta versão nightly e suas carreiras continuam como estão.",
+    "savesFollow": "Suas carreiras daqui continuam aqui. A outra versão pode copiar as que consegue abrir, nas Configurações dela, e pode oferecer isso quando abrir.",
     "install": "Baixar e instalar",
     "switching": "Baixando. Isso pode levar alguns minutos.",
     "installerStarted": "O instalador está aberto. Siga-o até o fim. Esta versão continua aberta, e suas carreiras ficam aqui.",

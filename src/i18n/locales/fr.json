@@ -4819,6 +4819,16 @@
     "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
     "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
   },
+  "nightlySaveCopy": {
+    "title": "Récupérer vos carrières de la version nightly ?",
+    "body": "La version nightly garde ses sauvegardes à part de celles de cette version. Elle a des carrières que cette version peut ouvrir, et elles peuvent être copiées ici pour que vous les poursuiviez. Les sauvegardes de la version nightly restent exactement où elles sont.",
+    "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. D'ici là, cette proposition peut revenir tant que la version nightly a des carrières que cette version peut reprendre.",
+    "settingLabel": "Copier des carrières depuis la version nightly",
+    "settingDesc": "Copiez des carrières de la version nightly dans cette version. Rien ne change dans la version nightly, et les carrières déjà présentes ne sont pas recopiées.",
+    "settingsTitle": "Copier des carrières depuis la version nightly",
+    "settingsBody": "Ces carrières de la version nightly peuvent être copiées dans cette version. Les sauvegardes de la version nightly restent exactement où elles sont.",
+    "nothingToCopy": "La version nightly n'a aucune carrière que cette version peut reprendre."
+  },
   "clubRating": {
     "label": "OVR du club"
   },
@@ -4848,6 +4858,7 @@
     "toStableAction": "Obtenir la version stable",
     "toStableTitle": "Obtenir la version stable ?",
     "toStableWarning": "Une carrière sauvegardée dans cette version nightly peut être trop récente pour que la version stable l'ouvre. Cette version nightly et ses carrières restent telles quelles.",
+    "savesFollow": "Vos carrières d'ici restent ici. L'autre version peut copier celles qu'elle sait ouvrir, depuis ses Paramètres, et vous le proposera peut-être au démarrage.",
     "install": "Télécharger et installer",
     "switching": "Téléchargement en cours. Cela peut prendre quelques minutes.",
     "installerStarted": "Le programme d'installation est ouvert. Suivez-le pour terminer. Cette version reste ouverte, et ses carrières restent ici.",
