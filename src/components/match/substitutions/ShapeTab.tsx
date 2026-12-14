@@ -7,25 +7,19 @@ import type { PlayerRole } from "../../../store/types";
 import { translatePositionAbbreviation } from "../../squad/SquadTab.helpers";
 import { SegmentedControl, Select } from "../../ui";
 import { ShapeFailure } from "../ShapeFailure";
-import { FORMATIONS, type EnginePlayerData, type MatchSnapshot } from "../types";
+import { FORMATIONS, PLAY_STYLES, type EnginePlayerData, type MatchSnapshot } from "../types";
 import { RoleSelect } from "./RoleSelect";
 import { type StagedPlan, stagedRoleOf } from "./stagedChanges";
-
-const PLAY_STYLES = [
-  "Balanced",
-  "Attacking",
-  "Defensive",
-  "Possession",
-  "Counter",
-  "HighPress",
-] as const;
 
 export interface ShapeTabProps {
   snapshot: MatchSnapshot;
   side: "Home" | "Away";
   players: EnginePlayerData[];
   plan: StagedPlan;
-  /** A confirmation is in flight: no role can be staged until the engine has answered. */
+  /**
+   * A confirmation is in flight: no role can be staged and the shape cannot change until the
+   * engine has answered, since a formation that moved a starter would refuse a role staged for him.
+   */
   locked: boolean;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
@@ -53,6 +47,7 @@ export function ShapeTab({
         <Select
           selectSize="sm"
           value={team.formation}
+          disabled={locked}
           onChange={(event) => onFormationChange(event.target.value)}
           aria-label={t("tactics.formation")}
         >
@@ -69,6 +64,7 @@ export function ShapeTab({
           labelledBy={labelId}
           emphasis="strong"
           value={team.play_style}
+          disabled={locked}
           onChange={onPlayStyleChange}
           options={PLAY_STYLES.map((style) => ({
             value: style,

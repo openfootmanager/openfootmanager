@@ -30,7 +30,17 @@ export function useStagedConfirm({ side, onSnapshot, onClose, onSettled }: Args)
   const [leaving, setLeaving] = useState(false);
 
   async function confirm() {
-    if (busy || plan.length === 0) return;
+    if (busy) return;
+    if (plan.length === 0) {
+      // "Confirm and close" on a prompt whose last change was taken back: there is nothing to
+      // send, and leaving was what was asked. The Ctrl+Enter shortcut with nothing staged is a
+      // no-op, since the manager did not ask to leave.
+      if (leaving) {
+        setLeaving(false);
+        onClose();
+      }
+      return;
+    }
     setBusy(true);
     const result = await confirmChanges(side, plan, onSnapshot);
     setBusy(false);

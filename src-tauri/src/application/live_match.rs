@@ -488,7 +488,8 @@ pub fn live_player_status(state: &StateManager) -> Result<LiveClubStatus, String
 }
 
 /// The role a substitute on the user's bench would have on coming on for one of the user's
-/// starters, as the engine's substitution would leave him: asked without making the change.
+/// starters, as the session's substitution would leave him (the engine's answer, then the
+/// session's refit of his intended role): asked without making the change.
 /// Errors are the substitution's own refusal keys; `be.error.noActiveLiveMatch` when there is no
 /// match or the user is not playing in it.
 pub fn live_role_after_substitution(
@@ -501,9 +502,7 @@ pub fn live_role_after_substitution(
             let side = session
                 .user_side
                 .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
-            session
-                .match_state
-                .role_after_coming_on(side, player_off_id, player_on_id)
+            session.role_after_substitution(side, player_off_id, player_on_id)
         })
         .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }

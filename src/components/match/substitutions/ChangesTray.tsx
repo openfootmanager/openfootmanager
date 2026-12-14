@@ -55,9 +55,18 @@ export function ChangesTray({
   const leaveTitle = t("substitutions.leaveTitle", { count: lines.length });
   // The prompt takes focus when it opens: the close button that asked for it is outside it, and the
   // footer it replaces may have held focus.
+  // When it goes away (Keep editing), the focus it held goes to the first control the tray shows
+  // again, not to the page body, so the next Tab continues from inside the dialog.
   const prompt = useRef<HTMLDivElement>(null);
+  const tray = useRef<HTMLElement>(null);
+  const wasLeaving = useRef(false);
   useEffect(() => {
-    if (leaving) prompt.current?.querySelector<HTMLButtonElement>("[data-keep-editing]")?.focus();
+    if (leaving) {
+      prompt.current?.querySelector<HTMLButtonElement>("[data-keep-editing]")?.focus();
+    } else if (wasLeaving.current) {
+      tray.current?.querySelector<HTMLButtonElement>("header button:not([disabled])")?.focus();
+    }
+    wasLeaving.current = leaving;
   }, [leaving]);
 
   // Delete (or Backspace) on a line's own button takes that line back, as its X does.
@@ -69,7 +78,10 @@ export function ChangesTray({
   };
 
   return (
-    <section className="flex shrink-0 flex-col gap-2 rounded-xl border border-line bg-panel p-3">
+    <section
+      ref={tray}
+      className="flex shrink-0 flex-col gap-2 rounded-xl border border-line bg-panel p-3"
+    >
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="font-heading text-lead font-semibold uppercase tracking-label">
           {t("substitutions.changesTitle")}

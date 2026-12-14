@@ -758,6 +758,23 @@ impl LiveMatchSession {
         }
     }
 
+    /// The role `on` would hold if he replaced `off` now, as `apply_substitution` would leave
+    /// him, asked without making the change: the engine's answer, then the session's own
+    /// refit (`refit_swapped_in_role`), which restores the role he was meant to play when the
+    /// slot admits it. Errors are the substitution's own refusal keys.
+    pub fn role_after_substitution(
+        &self,
+        side: Side,
+        off: &str,
+        on: &str,
+    ) -> Result<engine::PlayerRole, String> {
+        let engine_role = self.match_state.role_after_coming_on(side, off, on)?;
+        Ok(match self.slot_of(side, off) {
+            Some(slot) => self.intended_role_at(on, &slot),
+            None => engine_role,
+        })
+    }
+
     fn apply_substitution(&mut self, cmd: MatchCommand) -> Result<(), String> {
         let MatchCommand::Substitute {
             side, player_on_id, ..
