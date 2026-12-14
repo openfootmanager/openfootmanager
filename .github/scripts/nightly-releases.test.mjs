@@ -434,6 +434,16 @@ describe("whether finalize sends the nightly's metadata", () => {
   });
 });
 
+describe("whether finalize sends the metadata when the list lags", () => {
+  /** Given the release list still showing this nightly as a draft a moment after finalize published it (the list lags the publish), and an older published nightly, when finalize reaches the metadata step, then it sends: only a nightly with a publication time can be shown to be older. */
+  it("sends when the list has not caught up with the publish", () => {
+    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
+    const lagging = release({ tag: "nightly-20261130-bbbbbbb", day: 30, draft: true });
+
+    expect(metadataDispatch([older, lagging], lagging.id).dispatch).toBe(true);
+  });
+});
+
 describe("which tag a nightly may carry", () => {
   const sha = "0fcbbeed9609c65db2117c25c3ba84b189179d20";
 
