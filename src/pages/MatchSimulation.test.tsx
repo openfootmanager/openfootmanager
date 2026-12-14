@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { resetMatchCommands } from "../components/match/matchCommands";
 import MatchSimulation from "./MatchSimulation";
+import { emptyTeamStats } from "../test-utils/teamStats";
 
 const navigateMock = vi.fn();
 const setGameStateMock = vi.fn();
@@ -232,6 +233,8 @@ function makeSnapshot(overrides: Partial<Record<string, unknown>> = {}): Record<
     },
     substitutions: [],
     allows_extra_time: false,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     home_yellows: {},
     away_yellows: {},
     sent_off: [],

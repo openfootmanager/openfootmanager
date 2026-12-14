@@ -11,6 +11,7 @@ import i18n, { i18nReady } from "../../i18n";
 import { getTeamTalkOptions, isPersistableSpeed } from "./types";
 import type { MatchSnapshot, EnginePlayerData, EngineTeamData } from "./types";
 import type { GameStateData } from "../../store/gameStore";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 // ---------------------------------------------------------------------------
 // Minimal fixtures
@@ -90,6 +91,8 @@ const makeSnapshot = (overrides: Partial<MatchSnapshot> = {}): MatchSnapshot => 
   },
   substitutions: [],
   allows_extra_time: false,
+  home_stats: emptyTeamStats(),
+  away_stats: emptyTeamStats(),
   home_yellows: {},
   away_yellows: {},
   sent_off: [],

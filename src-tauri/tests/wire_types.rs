@@ -52,6 +52,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<db::save_copy::SaveCopyReport>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
+    // `get_live_player_status` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::live_player_status::LiveClubStatus>();
     // `channel_switch_plan` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).

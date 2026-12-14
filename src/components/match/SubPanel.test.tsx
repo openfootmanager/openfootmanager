@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SubPanel } from "./SubPanel";
 import type { EnginePlayerData, EngineTeamData, MatchSnapshot } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");
@@ -150,6 +151,8 @@ function createSnapshot(): MatchSnapshot {
     },
     substitutions: [],
     allows_extra_time: false,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     home_yellows: {},
     away_yellows: {},
     sent_off: [],

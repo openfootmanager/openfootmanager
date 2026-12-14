@@ -105,10 +105,7 @@ export function EventFeed({
 
 export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
   const { t } = useTranslation();
-  const homeEvents = snapshot.events.filter((e) => e.side === "Home");
-  const awayEvents = snapshot.events.filter((e) => e.side === "Away");
-  const ct = (events: MatchEvent[], type: string) =>
-    events.filter((e) => e.event_type === type).length;
+  const { home_stats: home, away_stats: away } = snapshot;
 
   const stats = [
     {
@@ -117,41 +114,11 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
       away: `${snapshot.away_possession_pct.toFixed(0)}%`,
       homePct: snapshot.home_possession_pct,
     },
-    {
-      label: t("match.shots"),
-      home:
-        ct(homeEvents, "Goal") +
-        ct(homeEvents, "PenaltyGoal") +
-        ct(homeEvents, "ShotSaved") +
-        ct(homeEvents, "ShotOffTarget") +
-        ct(homeEvents, "ShotBlocked"),
-      away:
-        ct(awayEvents, "Goal") +
-        ct(awayEvents, "PenaltyGoal") +
-        ct(awayEvents, "ShotSaved") +
-        ct(awayEvents, "ShotOffTarget") +
-        ct(awayEvents, "ShotBlocked"),
-    },
-    {
-      label: t("match.shotsOnTarget"),
-      home: ct(homeEvents, "Goal") + ct(homeEvents, "PenaltyGoal") + ct(homeEvents, "ShotSaved"),
-      away: ct(awayEvents, "Goal") + ct(awayEvents, "PenaltyGoal") + ct(awayEvents, "ShotSaved"),
-    },
-    {
-      label: t("match.fouls"),
-      home: ct(homeEvents, "Foul"),
-      away: ct(awayEvents, "Foul"),
-    },
-    {
-      label: t("match.corners"),
-      home: ct(homeEvents, "Corner"),
-      away: ct(awayEvents, "Corner"),
-    },
-    {
-      label: t("match.yellowCards"),
-      home: Object.keys(snapshot.home_yellows).length,
-      away: Object.keys(snapshot.away_yellows).length,
-    },
+    { label: t("match.shots"), home: home.shots, away: away.shots },
+    { label: t("match.shotsOnTarget"), home: home.shots_on_target, away: away.shots_on_target },
+    { label: t("match.fouls"), home: home.fouls, away: away.fouls },
+    { label: t("match.corners"), home: home.corners, away: away.corners },
+    { label: t("match.yellowCards"), home: home.yellow_cards, away: away.yellow_cards },
   ];
 
   return (

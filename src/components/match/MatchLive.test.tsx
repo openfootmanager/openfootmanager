@@ -5,6 +5,7 @@ import { ThemeProvider } from "../../context/ThemeContext";
 import type { GameStateData } from "../../store/gameStore";
 import MatchLive from "./MatchLive";
 import type { EngineTeamData, MatchEvent, MatchSnapshot, MinuteResult } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("../../hooks/usePositionGroups", async () => {
@@ -67,6 +68,8 @@ const SNAPSHOT = {
   },
   substitutions: [],
   allows_extra_time: false,
+  home_stats: emptyTeamStats(),
+  away_stats: emptyTeamStats(),
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
