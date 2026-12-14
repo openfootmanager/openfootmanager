@@ -72,14 +72,27 @@ export function useDialogKeyboard(
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
       const outside = !dialog.contains(active);
-      // The panel itself and a heading take focus on open but are not Tab stops, so from either
-      // one Shift+Tab has no "first" to be on and the browser would leave for the page behind.
-      const onNonStop = !Array.from(reachable).includes(active as HTMLElement);
+      // A control Tab skips can still hold the focus (a click gave it), and so can the panel and a
+      // heading, which take focus on open. From any of them past an end of the Tab order the
+      // browser would leave for the page behind, so the ends are judged by where the focus stands
+      // in the document, not only by being on the first or last stop. The panel and a heading
+      // come before the first stop; an ancestor of the last stop is not after it.
+      const placement = outside ? 0 : (active as Element).compareDocumentPosition(last);
+      const afterLast =
+        !outside &&
+        active !== last &&
+        (placement & Node.DOCUMENT_POSITION_PRECEDING) !== 0 &&
+        (placement & Node.DOCUMENT_POSITION_CONTAINS) === 0;
+      const beforeFirst =
+        !outside &&
+        active !== first &&
+        ((active as Element).compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0;
 
-      if (!event.shiftKey && (active === last || outside)) {
+      if (!event.shiftKey && (active === last || outside || afterLast)) {
         event.preventDefault();
         first.focus();
-      } else if (event.shiftKey && (active === first || outside || onNonStop)) {
+      } else if (event.shiftKey && (active === first || outside || beforeFirst)) {
         event.preventDefault();
         last.focus();
       }

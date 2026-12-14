@@ -139,6 +139,29 @@ impl LiveMatchState {
         player_off_id: &str,
         player_on_id: &str,
     ) -> Result<PlayerRole, String> {
+        self.arrival_if_swapped(side, player_off_id, player_on_id)
+            .map(|(_, role)| role)
+    }
+
+    /// The position `player_on_id` would play on coming on for `player_off_id`, asked without
+    /// making the substitution: the vacated slot's, or goalkeeper when he goes in goal. The
+    /// question behind which slot he stands in, and so which roles that slot admits.
+    pub fn position_after_coming_on(
+        &self,
+        side: Side,
+        player_off_id: &str,
+        player_on_id: &str,
+    ) -> Result<Position, String> {
+        self.arrival_if_swapped(side, player_off_id, player_on_id)
+            .map(|(position, _)| position)
+    }
+
+    fn arrival_if_swapped(
+        &self,
+        side: Side,
+        player_off_id: &str,
+        player_on_id: &str,
+    ) -> Result<(Position, PlayerRole), String> {
         let off_idx = self
             .team(side)
             .players
@@ -153,9 +176,7 @@ impl LiveMatchState {
         let goes_in_goal =
             self.keeper_on_the_pitch(side).is_none() && player_on.position == Position::Goalkeeper;
         let off_position = self.team(side).players[off_idx].position;
-        Ok(self
-            .arrival(side, off_idx, off_position, player_on, goes_in_goal)
-            .1)
+        Ok(self.arrival(side, off_idx, off_position, player_on, goes_in_goal))
     }
 
     /// The position and role a substitute has on taking over the slot at `off_idx`, whose player
