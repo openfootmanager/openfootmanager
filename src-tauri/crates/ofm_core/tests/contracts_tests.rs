@@ -163,6 +163,33 @@ fn give_squad_depth(game: &mut Game) {
     }
 }
 
+/// A club past its wage cap (budget 50,000) whose `keepers` keepers all earn 48,000 on contracts
+/// that end this season (on no other keeper), with a sound squad of every other position on no wage
+/// and long contracts, and the user as its manager.
+fn club_whose_keepers_all_expire(keepers: usize) -> Game {
+    let mut game = make_game();
+    game.teams[0].wage_budget = 50_000;
+    game.players.clear();
+    for index in 0..keepers {
+        let mut keeper = make_player_with(&format!("gk-{index}"), 48_000, "2026-10-15");
+        keeper.position = Position::Goalkeeper;
+        keeper.natural_position = Position::Goalkeeper;
+        game.players.push(keeper);
+    }
+    for ((group, _), count) in ofm_core::squad_floor::MIN_PLAYERS_PER_GROUP
+        .into_iter()
+        .zip([0, 5, 5, 3])
+    {
+        for index in 0..count {
+            let mut player = make_player_with(&format!("depth-{group:?}-{index}"), 0, "2030-06-30");
+            player.position = group.clone();
+            player.natural_position = group.clone();
+            game.players.push(player);
+        }
+    }
+    game
+}
+
 fn make_squad_game() -> Game {
     let mut game = make_game();
     game.players = vec![
@@ -1378,6 +1405,113 @@ fn renewal_at_the_wage_a_club_past_its_cap_already_pays_is_allowed() {
     .expect("the board allows the renewal");
 
     assert!(matches!(outcome.decision, RenewalDecision::Accepted));
+}
+
+/// Given the user's club past its cap whose four keepers' contracts all end this season
+/// When the manager renews one on a raise
+/// Then the board allows it: with the other three leaving, the club would be short of keepers
+#[test]
+fn a_renewal_over_the_cap_is_allowed_when_the_keepers_who_stay_are_fewer_than_the_floor() {
+    let mut game = club_whose_keepers_all_expire(4);
+
+    let outcome = propose_renewal(
+        &mut game,
+        "gk-0",
+        RenewalOffer {
+            weekly_wage: 120_000,
+            contract_years: 3,
+        },
+    );
+
+    assert!(outcome.is_ok(), "the board refused: {outcome:?}");
+}
+
+/// Given the same club with two more keepers on long contracts
+/// When the manager renews one of the expiring keepers on the same raise
+/// Then the board holds its policy: the keepers who stay already meet the floor
+#[test]
+fn a_renewal_over_the_cap_is_refused_when_the_keepers_who_stay_meet_the_floor() {
+    let mut game = club_whose_keepers_all_expire(4);
+    for index in 0..2 {
+        let mut stays = make_player_with(&format!("staying-gk-{index}"), 0, "2030-06-30");
+        stays.position = Position::Goalkeeper;
+        stays.natural_position = Position::Goalkeeper;
+        game.players.push(stays);
+    }
+
+    let err = propose_renewal(
+        &mut game,
+        "gk-0",
+        RenewalOffer {
+            weekly_wage: 120_000,
+            contract_years: 3,
+        },
+    )
+    .expect_err("the board holds its policy");
+
+    assert!(
+        err.starts_with("be.error.contracts.boardWagePolicy"),
+        "{err}"
+    );
+}
+
+/// Given the user's club past its cap whose two keepers' contracts both end this season
+/// When the manager signs a free-agent keeper
+/// Then the board allows it: without him the club has no keeper next season
+#[test]
+fn a_free_agent_keeper_is_allowed_over_the_cap_when_the_keepers_who_stay_are_fewer_than_the_floor()
+{
+    let mut game = club_whose_keepers_all_expire(2);
+    let mut keeper = make_free_agent();
+    keeper.position = Position::Goalkeeper;
+    keeper.natural_position = Position::Goalkeeper;
+    game.players.push(keeper);
+    game.season_context.transfer_window.status = TransferWindowStatus::Open;
+
+    let outcome = offer_free_agent_contract(
+        &mut game,
+        "free-agent-1",
+        RenewalOffer {
+            weekly_wage: 4_000,
+            contract_years: 3,
+        },
+    );
+
+    assert!(outcome.is_ok(), "the board refused: {outcome:?}");
+}
+
+/// Given the same club with two keepers on long contracts
+/// When the manager signs a free-agent keeper on the same terms
+/// Then the board holds its policy: the keepers who stay already meet the floor
+#[test]
+fn a_free_agent_keeper_is_refused_over_the_cap_when_the_keepers_who_stay_meet_the_floor() {
+    let mut game = club_whose_keepers_all_expire(2);
+    for index in 0..2 {
+        let mut stays = make_player_with(&format!("staying-gk-{index}"), 0, "2030-06-30");
+        stays.position = Position::Goalkeeper;
+        stays.natural_position = Position::Goalkeeper;
+        game.players.push(stays);
+    }
+    let mut keeper = make_free_agent();
+    keeper.position = Position::Goalkeeper;
+    keeper.natural_position = Position::Goalkeeper;
+    game.players.push(keeper);
+    game.season_context.transfer_window.status = TransferWindowStatus::Open;
+
+    let err = offer_free_agent_contract(
+        &mut game,
+        "free-agent-1",
+        RenewalOffer {
+            weekly_wage: 4_000,
+            contract_years: 3,
+        },
+    )
+    .expect_err("the board holds its policy");
+
+    assert!(
+        err.starts_with("be.error.contracts.boardWagePolicy"),
+        "{err}"
+    );
 }
 
 #[test]

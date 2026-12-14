@@ -90,6 +90,11 @@ pub(crate) fn senior_counts(game: &Game, team_id: &str) -> [usize; 4] {
     seniors
 }
 
+/// Scaffold: the seniors who will still be there after the coming 30 June (not yet written).
+pub(crate) fn senior_counts_staying(game: &Game, team_id: &str) -> [usize; 4] {
+    senior_counts(game, team_id)
+}
+
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
 pub(crate) fn senior_counts_of_two(
     game: &Game,
@@ -1021,6 +1026,102 @@ mod tests {
         game.players
             .push(free_agent("agent", Position::Goalkeeper, 70));
         assert_eq!(departure_would_leave_short(&game, "agent"), None);
+    }
+
+    // --- Who will still be there ------------------------------------------------
+
+    /// Ends this season's contracts: the game of `club_with` is on 1 August 2026, so the coming
+    /// 30 June is the one of 2027.
+    const ENDS_THIS_SEASON: &str = "2027-06-30";
+    const ENDS_LATER: &str = "2029-06-30";
+
+    fn set_contract_end(game: &mut Game, id: &str, end: Option<&str>) {
+        let player = game.players.iter_mut().find(|p| p.id == id).unwrap();
+        player.stage_contract_end(end.map(str::to_string));
+    }
+
+    /// Given a club of four keepers, two of whose contracts end this 30 June, one that ends later
+    ///       and one with no end on record
+    /// When the seniors who will still be there are counted
+    /// Then the two leaving are not, the one on record and the one with no end are
+    #[test]
+    fn a_player_whose_contract_ends_this_season_is_not_one_who_will_be_there() {
+        let mut game = club_with([4, 5, 5, 3]);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+        set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_THIS_SEASON));
+        set_contract_end(&mut game, "Goalkeeper2", Some(ENDS_LATER));
+        set_contract_end(&mut game, "Goalkeeper3", None);
+
+        assert_eq!(senior_counts(&game, "club")[0], 4);
+        assert_eq!(senior_counts_staying(&game, "club")[0], 2);
+    }
+
+    /// Given a keeper on loan at the club until the end of the season
+    /// When the seniors who will still be there are counted
+    /// Then he is not one of them: he goes back with the loan
+    #[test]
+    fn a_keeper_on_loan_until_the_end_of_the_season_is_not_one_who_will_be_there() {
+        let mut game = club_with([2, 5, 5, 3]);
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "Goalkeeper0")
+            .unwrap();
+        keeper.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "elsewhere".to_string(),
+            loan_team_id: "club".to_string(),
+            start_date: "2026-07-01".to_string(),
+            end_date: ENDS_THIS_SEASON.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+    }
+
+    /// Given a decision taken in March, so the coming 30 June is the one of the same year
+    /// When a contract ending on that 30 June is counted
+    /// Then it is leaving, as it is when the decision is taken in August; and one ending a year
+    ///      later stays
+    #[test]
+    fn the_coming_30_june_is_this_years_until_it_has_passed() {
+        let mut game = club_with([2, 5, 5, 3]);
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 3, 1, 12, 0, 0).unwrap();
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+    }
+
+    /// Given four keepers whose contracts all end this season
+    /// When the club is asked whether it needs each, as each is renewed in turn
+    /// Then the first and the second are needed, and the third is not: two are the floor
+    #[test]
+    fn a_club_needs_as_many_expiring_keepers_as_the_floor_asks_for_and_no_more() {
+        let mut game = club_with([4, 5, 5, 3]);
+        for id in ["Goalkeeper0", "Goalkeeper1", "Goalkeeper2", "Goalkeeper3"] {
+            set_contract_end(&mut game, id, Some(ENDS_THIS_SEASON));
+        }
+        let needs = |game: &Game, id: &str| {
+            let keeper = game.players.iter().find(|p| p.id == id).unwrap();
+            club_needs_him_for_the_floor(game, "club", keeper)
+        };
+
+        assert!(needs(&game, "Goalkeeper0"), "none stays: he is needed");
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
+        assert!(
+            needs(&game, "Goalkeeper1"),
+            "one stays: the second is needed"
+        );
+        set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_LATER));
+        assert!(
+            !needs(&game, "Goalkeeper2"),
+            "two stay: the floor is met, the third is not needed"
+        );
     }
 
     // --- The wage waiver's question --------------------------------------------
