@@ -28,7 +28,11 @@ function pendingConfirmation() {
   return (outcome: ConfirmOutcome) => settle(outcome);
 }
 
-beforeEach(() => mockedConfirm.mockReset());
+beforeEach(() => {
+  // A block body: a `mockReset()` the arrow returned would be run as this hook's cleanup, and by
+  // then it is the pending confirmation the last test left, which never settles.
+  mockedConfirm.mockReset();
+});
 
 describe("useStagedConfirm while a confirmation is in flight", () => {
   /**
