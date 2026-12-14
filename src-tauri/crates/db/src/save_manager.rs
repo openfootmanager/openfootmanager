@@ -462,11 +462,13 @@ impl SaveManager {
         &self.saves_dir
     }
 
-    /// Read the index from disk now, before files are added to the folder from elsewhere. Read
-    /// afresh because another nightly window may have imported since this one loaded it, and
-    /// writing back a stale copy would drop that import; read before the files land because a
-    /// rebuild that ran after would list them beside the entries they duplicate.
-    pub(crate) fn reread_index_before_adopting(&mut self) -> Result<(), String> {
+    /// Read the index from disk now. Another window of this build (or an MCP agent) may have
+    /// written it since this one loaded it. Called before files are added to the folder from
+    /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
+    /// rebuild that ran after the files landed would list them beside the entries they duplicate.
+    /// Called before deleting a career for being behind the other build, because the career may
+    /// have been saved here since (#583).
+    pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }
 

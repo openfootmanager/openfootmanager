@@ -68,6 +68,10 @@ pub(crate) fn delete_career_played_on_there_internal(
     if state.get_save_id().as_deref() == Some(save_id) {
         return Ok(DeleteHereOutcome::StillOpen);
     }
+    // Afresh: another window of this build may have saved the career since this one read its
+    // list. A save made after this read is not held back by the import lock, which ordinary
+    // saving does not take; the window that remains is the delete itself.
+    own_saves.reread_index()?;
     let here = own_saves.load_saves()?;
     let still_behind = here
         .iter()

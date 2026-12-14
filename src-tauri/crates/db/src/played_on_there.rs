@@ -7,10 +7,25 @@
 //! build's folder is only ever read: its index as JSON and its saves' headers as bytes, with no
 //! SQLite connection opened on a file there.
 //!
-//! "Played on there" means played there STRICTLY later than here. Both builds can be open at
-//! once and neither may write or lock the other's folder, so a copy that neither has played since
-//! (the same time on both sides) is listed in neither: were it listed in both, both could delete
-//! and the career would be gone from both. With a strict order, at most one side lists a career.
+//! A career is listed only when what the copy between the builds recorded shows the save there
+//! holds everything the career here does, and more (the maintainer's ruling, 14 Dec 2026):
+//! - the save there is a copy of the career here, which has not been played here since it was
+//!   copied, and has been played there since; or
+//! - the career here is a copy of the save there, not played here since it was copied, and the
+//!   save there has been played since.
+//!
+//! A career played on in both builds since the copy is listed in neither: the play on each side
+//! is missing from the other. A copy that records nothing of where it came from (made before
+//! copies were recorded, or listed by an index rebuild) is never listed.
+//!
+//! "Played since" is STRICTLY later. Both builds can be open at once and neither may write or
+//! lock the other's folder, so a copy that neither has played since is listed in neither: were it
+//! listed in both, both could delete and the career would be gone from both. With a strict order,
+//! at most one side lists a career.
+//!
+//! The save there must also be whole: a regular file, not a link, whose bytes are the ones the
+//! other build's index records. A copy cut short on disk keeps its header, and must not stand in
+//! for the career here.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +33,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::save_copy::{header_of, is_hot_journal, played_later, sidecar};
-use crate::save_index::{SaveEntry, load_index};
+use crate::save_index::{SaveEntry, compute_checksum, load_index};
 
 /// A career here whose copy in the other build has been played since.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -31,9 +46,9 @@ pub struct PlayedOnThere {
     pub last_played_there: String,
 }
 
-/// The careers in `here` (this build's index) whose copy in `other_saves_dir` was played on there
-/// since: listed there under the same id, in a save file with tables that is not mid-write, and
-/// last played there strictly later than here.
+/// The careers in `here` (this build's index) whose save in `other_saves_dir` holds everything
+/// here and more: listed there under the same id, shown by the copy's record to hold the career
+/// here and to have been played since, in a whole save file that is not mid-write.
 pub fn played_on_there(here: &[SaveEntry], other_saves_dir: &Path) -> Vec<PlayedOnThere> {
     // No index there, or one that cannot be read: nothing can be shown to be played on there.
     let Some(there) = load_index(&other_saves_dir.join("save_index.json"))
@@ -46,17 +61,39 @@ pub fn played_on_there(here: &[SaveEntry], other_saves_dir: &Path) -> Vec<Played
         .filter_map(|own| {
             let copy = there.find(&own.id)?;
             let file = file_in(other_saves_dir, &copy.db_filename)?;
-            (played_later(&copy.last_played_at, &own.last_played_at) && is_settled_save(&file))
-                .then(|| PlayedOnThere {
-                    save_id: own.id.clone(),
-                    name: own.name.clone(),
-                    manager_name: own.manager_name.clone(),
-                    team_name: own.team_name.clone(),
-                    last_played_here: own.last_played_at.clone(),
-                    last_played_there: copy.last_played_at.clone(),
-                })
+            (holds_everything_here(own, copy)
+                && is_settled_save(&file)
+                && is_whole_save(&file, &copy.checksum))
+            .then(|| PlayedOnThere {
+                save_id: own.id.clone(),
+                name: own.name.clone(),
+                manager_name: own.manager_name.clone(),
+                team_name: own.team_name.clone(),
+                last_played_here: own.last_played_at.clone(),
+                last_played_there: copy.last_played_at.clone(),
+            })
         })
         .collect()
+}
+
+/// Whether the save `there` holds everything the career `own` here does, and has been played
+/// since, by what the copy between them recorded. An empty record never matches: `played_later`
+/// is never true of a time that does not parse.
+fn holds_everything_here(own: &SaveEntry, there: &SaveEntry) -> bool {
+    // A copy there of the career here, which has not moved here since.
+    let copied_from_here = there.copied_from_played_at == own.last_played_at
+        && played_later(&there.last_played_at, &there.copied_from_played_at);
+    // A copy here of the career there, not played here since it was copied.
+    let copied_from_there = own.copied_from_played_at == own.last_played_at
+        && played_later(&there.last_played_at, &own.copied_from_played_at);
+    copied_from_here || copied_from_there
+}
+
+/// A regular file, not a link (the journal beside a link says nothing of the file it points
+/// to), whose bytes are the ones the other build's index records.
+fn is_whole_save(path: &Path, checksum: &str) -> bool {
+    let is_file = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file());
+    is_file && !checksum.is_empty() && compute_checksum(path).is_ok_and(|read| read == checksum)
 }
 
 /// `db_filename` in `dir`, or `None` when the name reaches outside it (a path, `..`): the other

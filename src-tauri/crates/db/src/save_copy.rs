@@ -280,7 +280,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
         failed: std::mem::take(&mut plan.unreadable),
         ..SaveCopyReport::default()
     };
-    if let Err(error) = manager.reread_index_before_adopting() {
+    if let Err(error) = manager.reread_index() {
         report
             .failed
             .extend(plan.copyable.into_iter().map(|save| SaveCopyFailure {
