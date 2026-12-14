@@ -38,11 +38,11 @@ function PlayerFacts({
     knock === undefined ? "" : t("substitutions.knockAt", { minute: knock }),
   ].filter((fact) => fact !== "");
   return (
-    <div className="flex min-w-0 flex-col">
-      <span className="truncate font-semibold">
+    <div className="flex min-w-0 max-w-full items-baseline gap-2">
+      <span className="shrink-0 font-semibold">
         {number == null ? player.name : `#${number} ${player.name}`}
       </span>
-      <span className="text-caption text-fg-muted">{facts.join(" · ")}</span>
+      <span className="truncate text-caption text-fg-muted">{facts.join(" · ")}</span>
     </div>
   );
 }
@@ -59,6 +59,8 @@ export interface SwapPreviewProps {
   /** The role staged for the starter, if any, else the one he has. */
   role: string;
   comingOff: boolean;
+  /** A confirmation is in flight: the plan cannot change until the engine has answered. */
+  locked: boolean;
   onRole: (role: PlayerRole) => void;
 }
 
@@ -70,6 +72,7 @@ export function SwapPreview({
   otherLine,
   role,
   comingOff,
+  locked,
   onRole,
 }: SwapPreviewProps) {
   const { t } = useTranslation();
@@ -83,7 +86,7 @@ export function SwapPreview({
   return (
     <section
       aria-label={t("substitutions.previewTitle")}
-      className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3 text-body"
+      className="col-span-full flex shrink-0 flex-wrap items-baseline gap-x-4 gap-y-1 rounded-xl border border-line bg-panel px-3 py-2 text-body"
     >
       <PlayerFacts player={selected} sources={sources} />
       {incoming ? (
@@ -99,7 +102,7 @@ export function SwapPreview({
           ) : null}
         </>
       ) : null}
-      <label htmlFor={roleId} className="flex items-center gap-2">
+      <label htmlFor={roleId} className="ml-auto flex items-center gap-2">
         <span className="text-caption text-fg-muted">
           {t("match.roleFor", { player: selected.name })}
         </span>
@@ -107,7 +110,8 @@ export function SwapPreview({
           id={roleId}
           player={selected}
           role={role}
-          disabled={comingOff}
+          disabled={comingOff || locked}
+          disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}
           onRole={onRole}
         />
       </label>

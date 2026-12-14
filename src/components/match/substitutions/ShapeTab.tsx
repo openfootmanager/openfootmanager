@@ -24,6 +24,8 @@ export interface ShapeTabProps {
   side: "Home" | "Away";
   players: EnginePlayerData[];
   plan: StagedPlan;
+  /** A confirmation is in flight: no role can be staged until the engine has answered. */
+  locked: boolean;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
   onRole: (player: EnginePlayerData, role: PlayerRole) => void;
@@ -34,6 +36,7 @@ export function ShapeTab({
   side,
   players,
   plan,
+  locked,
   onFormationChange,
   onPlayStyleChange,
   onRole,
@@ -42,7 +45,7 @@ export function ShapeTab({
   const labelId = useId();
   const team = side === "Home" ? snapshot.home_team : snapshot.away_team;
   return (
-    <div className="flex size-full min-h-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel p-3">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel p-3">
       <div className="flex flex-wrap items-center gap-3">
         <Select
           selectSize="sm"
@@ -86,7 +89,8 @@ export function ShapeTab({
               <RoleSelect
                 player={player}
                 role={role}
-                disabled={comingOff}
+                disabled={comingOff || locked}
+                disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}
                 onRole={(next) => onRole(player, next)}
               />
             </li>

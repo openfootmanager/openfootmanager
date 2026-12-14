@@ -215,7 +215,7 @@ export function XiTable({
         columns={ROW_COLUMNS}
         labels={[
           "#",
-          t("common.position"),
+          "",
           t("common.player"),
           t("substitutions.moraleColumn"),
           t("common.condition"),
@@ -278,7 +278,7 @@ export function XiTable({
                 <span className="truncate">{player.name}</span>
                 <Flags booked={booked} knockMinute={knockMinute} />
                 {replacement ? (
-                  <Badge variant="primary" size="sm">
+                  <Badge variant="primary" size="sm" className="shrink-0 whitespace-nowrap">
                     {replacement.number == null
                       ? `→ ${replacement.name}`
                       : `→ #${replacement.number}`}
@@ -358,7 +358,7 @@ export function BenchTable({
         columns={ROW_COLUMNS}
         labels={[
           "#",
-          t("common.position"),
+          "",
           t("common.player"),
           t("substitutions.moraleColumn"),
           t("common.condition"),
@@ -414,7 +414,9 @@ export function BenchTable({
               <span aria-hidden="true" className="flex min-w-0 items-center gap-2 font-semibold">
                 <span className="truncate">{player.name}</span>
                 {isStaged ? (
-                  <Badge variant="primary" size="sm">
+                  // Where the row is narrow the name matters more: the row's highlight and its
+                  // accessible name already say it is staged.
+                  <Badge variant="primary" size="sm" className="hidden shrink-0 @5xl:inline-flex">
                     {t("substitutions.staged")}
                   </Badge>
                 ) : null}
