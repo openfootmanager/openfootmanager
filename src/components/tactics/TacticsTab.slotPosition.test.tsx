@@ -144,5 +144,7 @@ describe("TacticsTab slot positions", () => {
         ).toHaveFocus(),
       { timeout: 5_000 },
     );
-  });
+  }, // The case timeout must outlast the 5s focus wait above, which itself starts only after
+  // rendering and the earlier waits have spent their share of the budget.
+  20_000);
 });
