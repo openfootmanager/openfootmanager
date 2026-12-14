@@ -839,30 +839,28 @@ mod tests {
         assert_eq!(param("winTarget"), Some("6"));
     }
 
-    /// Given a split season whose first phase team1 finished on 12 points, listed first, and a
-    ///       second phase in which team1 won its first match before its manager took over with a
-    ///       contract of 2 more points from the two matches left
-    /// When the board sets the objectives, and the second phase ends with team1 losing both
+    /// Given a two-club split season whose first phase team1 finished on 6 points, listed first,
+    ///       and a second phase in which team1 won its first match before its manager took over
+    ///       with a contract of 2 more points from the one match left
+    /// When the board sets the objectives, and the second phase ends with team1 losing that match
     /// Then the points objective is 5, the second phase's 3 plus the contract's 2, and it is
     ///      missed: the first phase's points neither set the contract nor meet it
     #[test]
     fn a_contract_is_measured_on_the_phase_that_issued_it() {
-        let mut game = make_game(800, 4, 3);
+        let mut game = make_game(800, 4, 2);
         let mut second_phase = game.league.take().expect("make_game builds a league");
         let mut first_phase = second_phase.clone();
         first_phase.id = "first-phase".to_string();
         first_phase.standings[0] = StandingEntry {
             team_id: "team1".to_string(),
-            played: 4,
-            won: 4,
-            points: 12,
+            played: 2,
+            won: 2,
+            points: 6,
             ..StandingEntry::new("team1".to_string())
         };
         first_phase.fixtures = vec![
             played("a1", 1, "2025-02-01", "team1", "team2", 1, 0),
-            played("a2", 2, "2025-02-08", "team3", "team1", 0, 1),
-            played("a3", 3, "2025-02-15", "team2", "team1", 0, 1),
-            played("a4", 4, "2025-02-22", "team1", "team3", 1, 0),
+            played("a2", 2, "2025-02-08", "team2", "team1", 0, 1),
         ];
         second_phase.standings[0] = StandingEntry {
             team_id: "team1".to_string(),
@@ -873,8 +871,7 @@ mod tests {
         };
         second_phase.fixtures = vec![
             played("b1", 1, "2025-08-01", "team1", "team2", 2, 0),
-            scheduled("b2", 2, "2025-08-22", "team3", "team1"),
-            scheduled("b3", 3, "2025-08-29", "team1", "team2"),
+            scheduled("b2", 2, "2025-08-22", "team2", "team1"),
         ];
         let edition = |competition: &League| SeasonMandate {
             club_id: "team1".to_string(),
@@ -895,7 +892,7 @@ mod tests {
             stint_id: Some(stint_id),
             position_target: None,
             points_floor: 2,
-            games: 2,
+            games: 1,
             expected_wins: 1,
             ..edition(&second_phase)
         });
@@ -903,10 +900,9 @@ mod tests {
         generate_objectives(&mut game);
         assert_eq!(objective_by_id(&game, "obj_points").target, 5);
         let second_phase = &mut game.competitions[1];
-        second_phase.fixtures[1] = played("b2", 2, "2025-08-22", "team3", "team1", 1, 0);
-        second_phase.fixtures[2] = played("b3", 3, "2025-08-29", "team1", "team2", 0, 1);
-        second_phase.standings[0].played = 3;
-        second_phase.standings[0].lost = 2;
+        second_phase.fixtures[1] = played("b2", 2, "2025-08-22", "team2", "team1", 1, 0);
+        second_phase.standings[0].played = 2;
+        second_phase.standings[0].lost = 1;
         update_objective_progress(&mut game);
 
         assert!(crate::end_of_season::is_league_complete(

@@ -16,7 +16,8 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, unknown>) => {
       if (params?.amount !== undefined) return `${key}:${params.amount}`;
-      if (params?.points !== undefined) return `${key}:${params.position}:${params.points}`;
+      if (params?.position !== undefined) return `${key}:${params.position}:${params.points}`;
+      if (params?.points !== undefined) return `${key}:${params.points}`;
       return key;
     },
     i18n: { language: "en" },
