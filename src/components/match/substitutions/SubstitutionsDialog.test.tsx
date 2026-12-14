@@ -434,6 +434,28 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given a swap sent for confirmation and not yet answered
+   * When another starter is chosen and the bench and the role selects are looked at
+   * Then the bench cannot be pressed and no role can be chosen, so nothing staged now is lost
+   *      when the answer replaces the plan.
+   */
+  it("cannot stage a change while a confirmation is in flight", () => {
+    mockedSend.mockReturnValue(new Promise(() => undefined));
+    dialog();
+    stageStopperForStevens();
+    fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
+
+    fireEvent.click(within(xi()).getByRole("button", { name: /Nkosi/ }));
+
+    for (const row of within(bench()).getAllByRole("button")) expect(row).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: /match\.roleFor.*Nkosi/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    for (const select of screen.getAllByRole("combobox", { name: /match\.roleFor/ })) {
+      expect(select).toBeDisabled();
+    }
+  });
+
+  /**
    * Given a swap staged and its line in the tray
    * When Delete is pressed on the line's remove button
    * Then the line is taken back.
