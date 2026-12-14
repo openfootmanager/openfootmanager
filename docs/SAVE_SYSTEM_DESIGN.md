@@ -187,10 +187,17 @@ after checking the other build's copy. As built:
   other folder is read as files only: the index as JSON, the save as bytes. Unlike the copy,
   which snapshots the source through a read-only SQLite connection, the offer opens no
   connection there.
-- The file here must be whole too: a regular file whose bytes have the checksum this build's
-  index records. Saving writes the file before the index, so a game that stopped between the two
-  leaves a file holding play that its index entry, with the older time the record compares,
-  does not show. Such a career is neither listed nor deleted until it is saved again.
+- The file here must be whole and settled too: a regular file whose bytes have the checksum
+  this build's index records, with no write-ahead log or hot journal beside it. Saving writes
+  the file before the index, so a game that stopped between the two leaves a file holding play
+  that its index entry, with the older time the record compares, does not show; a log or journal
+  can hold play the file itself does not show yet. Such a career is neither listed nor deleted.
+- Reading never writes. The list, the copy's offer and plan, and the delete's re-check read this
+  build's index from disk with nothing written (`SaveManager::saves_on_disk`): no names filled
+  in, and with no index, the files listed as a rebuild would list them, in memory. Outside the
+  import lock, a write from one window's copy of the index could drop a career another window
+  copied in. The index is written only under that lock: by the copy, and by the delete, which
+  re-reads it first.
 - "Saved since" is **strictly later**, on purpose. Both builds can be open at once and neither may
   write or lock the other's folder. With "at least as recent", a copy neither had played since
   would be listed in both, both could delete it, and it would be gone from both. With a strict

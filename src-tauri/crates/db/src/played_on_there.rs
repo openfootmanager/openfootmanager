@@ -49,9 +49,10 @@ pub struct PlayedOnThere {
 /// The careers in `here` (this build's index of `here_saves_dir`) whose save in
 /// `other_saves_dir` holds everything here and more: listed there under the same id, shown by the
 /// copy's record to hold the career here and to have been played since, in a whole save file
-/// that is not mid-write. The file here must be whole too: saving writes the file before the
-/// index, so a game that stopped between the two leaves a file with play its index entry does
-/// not show, and the record compares that entry.
+/// that is not mid-write. The file here must be whole and settled too: saving writes the file
+/// before the index, so a game that stopped between the two leaves a file with play its index
+/// entry does not show, and the record compares that entry; and a write-ahead log or hot journal
+/// beside it can hold play the file itself does not show yet. Either fails closed.
 pub fn played_on_there(
     here: &[SaveEntry],
     here_saves_dir: &Path,
@@ -72,6 +73,7 @@ pub fn played_on_there(
             (holds_everything_here(own, copy)
                 && is_settled_save(&file)
                 && is_whole_save(&file, &copy.checksum)
+                && is_settled_save(&own_file)
                 && is_whole_save(&own_file, &own.checksum))
             .then(|| PlayedOnThere {
                 save_id: own.id.clone(),

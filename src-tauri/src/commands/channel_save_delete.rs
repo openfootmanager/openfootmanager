@@ -48,7 +48,9 @@ pub(crate) fn careers_played_on_there_internal(
     if !there.is_dir() {
         return Ok(None);
     }
-    let here = own_saves.load_saves()?;
+    // Read, never written: outside the import lock, a write from this window's copy of the
+    // index (a name backfill, a rebuild) could drop what another window wrote since.
+    let here = own_saves.saves_on_disk()?;
     Ok(Some(CareersPlayedOnThere {
         there: folders.channel().other(),
         careers: played_on_there(&here, own_saves.saves_dir(), &there),
@@ -71,8 +73,7 @@ pub(crate) fn delete_career_played_on_there_internal(
     // Afresh: another window of this build may have saved the career since this one read its
     // list. A save made after this read is not held back by the import lock, which ordinary
     // saving does not take; the window that remains is the delete itself.
-    own_saves.reread_index()?;
-    let here = own_saves.load_saves()?;
+    let here = own_saves.saves_on_disk()?;
     let still_behind = here
         .iter()
         .find(|entry| entry.id == save_id)
@@ -87,6 +88,9 @@ pub(crate) fn delete_career_played_on_there_internal(
     if !still_behind {
         return Ok(DeleteHereOutcome::NotPlayedOnThere);
     }
+    // The delete writes the index, from this window's copy: that copy is brought up to date
+    // first, under the import lock.
+    own_saves.reread_index()?;
     Ok(if delete_save_internal(state, own_saves, save_id)? {
         DeleteHereOutcome::Deleted
     } else {
