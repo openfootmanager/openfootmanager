@@ -52,7 +52,12 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../services/managersService", () => ({
   getManagerStanding: vi.fn(() =>
-    Promise.resolve({ board: "very_pleased", fans: "behind", warning: "none", demands: { met: 0, total: 0 } }),
+    Promise.resolve({
+      board: "very_pleased",
+      fans: "behind",
+      warning: "none",
+      demands: { met: 0, total: 0 },
+    }),
   ),
 }));
 

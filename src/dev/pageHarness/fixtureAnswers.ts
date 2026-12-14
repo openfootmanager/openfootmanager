@@ -147,6 +147,8 @@ export function fixtureHandlers(
     get_squad: ({ teamId }) => forUserClub(teamId, () => fixture.squad),
     // The user's club only, as in the Rust command.
     get_squad_fitness: () => fixture.squadFitness,
+    // The user's manager, as in the Rust command: Home's count of the board's demands.
+    get_manager_standing: () => fixture.managerStanding,
     get_available_jobs: () => fixture.availableJobs,
     get_rating_tiers: () => fixture.ratingTiers,
     get_position_groups: () => fixture.positionGroups,
