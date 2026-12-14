@@ -2879,7 +2879,8 @@
     "resume": "Продолжить",
     "pausedResumesAt": "Пауза · продолжится: {{speed}}",
     "playingAt": "Идёт: {{speed}}",
-    "spaceKey": "Пробел"
+    "spaceKey": "Пробел",
+    "shapeNotChanged": "Не изменено: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Сезон завершён",

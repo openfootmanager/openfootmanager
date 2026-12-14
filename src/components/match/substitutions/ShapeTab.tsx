@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { PlayerRole } from "../../../store/types";
 import { translatePositionAbbreviation } from "../../squad/SquadTab.helpers";
 import { SegmentedControl, Select } from "../../ui";
+import { ShapeFailure } from "../ShapeFailure";
 import { FORMATIONS, PLAY_STYLES, type EnginePlayerData, type MatchSnapshot } from "../types";
 import { RoleSelect } from "./RoleSelect";
 import { type StagedPlan, stagedRoleOf } from "./stagedChanges";
@@ -22,6 +23,7 @@ export interface ShapeTabProps {
   locked: boolean;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
+  shapeFailure: string | null;
   onRole: (player: EnginePlayerData, role: PlayerRole) => void;
 }
 
@@ -33,6 +35,7 @@ export function ShapeTab({
   locked,
   onFormationChange,
   onPlayStyleChange,
+  shapeFailure,
   onRole,
 }: ShapeTabProps) {
   const { t } = useTranslation();
@@ -70,6 +73,7 @@ export function ShapeTab({
         />
         <span className="text-caption text-fg-subtle">{t("substitutions.appliesNow")}</span>
       </div>
+      <ShapeFailure failure={shapeFailure} />
       <ul className="grid gap-2 @5xl:grid-cols-2">
         {players.map((player) => {
           const comingOff = plan.some((c) => c.kind === "swap" && c.offId === player.id);

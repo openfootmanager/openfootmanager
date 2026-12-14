@@ -2879,7 +2879,8 @@
     "resume": "Devam et",
     "pausedResumesAt": "Duraklatıldı · {{speed}} hızında sürecek",
     "playingAt": "{{speed}} hızında oynanıyor",
-    "spaceKey": "Boşluk"
+    "spaceKey": "Boşluk",
+    "shapeNotChanged": "Değiştirilmedi: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Sezon Tamamlandı",
