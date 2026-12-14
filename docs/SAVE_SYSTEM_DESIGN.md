@@ -165,19 +165,34 @@ here that the player has carried on with in the other build since it copied them
 (`delete_career_played_on_there`). The maintainer's ruling is that the owner deletes, and only
 after checking the other build's copy. As built:
 
-- A career is listed when the other build's index lists the same save id, its file is in that
-  build's saves folder, has tables and has no hot journal or write-ahead log beside it, and it
-  was last played there **strictly later** than here (`db::played_on_there`). The other folder is
-  read as in the copy: the index as JSON, the header as bytes, no SQLite connection.
-- Strictly later narrows "a verified copy" to "played on there", on purpose. Both builds can be
-  open at once and neither may write or lock the other's folder. With "at least as recent", a copy
-  neither had played since would be listed in both, both could delete it, and it would be gone
-  from both. With a strict order at most one build lists a career. A copy nobody has played yet is
-  not offered; it is offered once the player has opened it in the other build, which moves its
-  last-played time.
-- A delete checks that one career again under the save manager lock and the import lock, never
-  deletes the career open in this window, and goes through `delete_save_internal`, so this
-  build's own folder is the only one written.
+- **Lineage decides, not play times alone.** The maintainer ruled on 14 Dec 2026 that a career is
+  offered only when the copy's record (`copied_from_played_at`, above) shows that the save there
+  holds everything here. That happens in one of two ways. The save there is a copy of the career
+  here, which has not moved here since it was copied, and was saved there since. Or the career
+  here is a copy of the save there, not saved here since it was copied, and the save there was
+  saved since (`db::played_on_there`).
+- A career played on in both builds since the copy is listed in neither: each side holds play
+  the other lacks, and deleting either would lose it. A copy with no record (one made before
+  copies were recorded, or an index rebuilt from the files) is never listed.
+- The save there must be whole and settled. The other build's index lists the same save id. Its
+  file is a regular file in that build's saves folder, not a link, and its bytes have the
+  checksum that index records. It has tables and no hot journal or write-ahead log beside it. A
+  copy cut short on disk keeps its header and index entry, and fails the checksum. A save opened
+  there and migrated without being saved fails it too, and is not listed until it is saved. The
+  other folder is read as in the copy: the index as JSON, the file as bytes, no SQLite
+  connection.
+- "Saved since" is **strictly later**, on purpose. Both builds can be open at once and neither may
+  write or lock the other's folder. With "at least as recent", a copy neither had played since
+  would be listed in both, both could delete it, and it would be gone from both. With a strict
+  order at most one build lists a career. A copy nobody has played yet is not offered; it is
+  offered once the player has saved it in the other build, which moves its last-played time.
+  Opening a career alone usually moves nothing: `load_game` stamps the index only when the save
+  needed an upgrade.
+- A delete re-reads this build's index, then checks that one career again under the save manager
+  lock and the import lock. Another window of this build may have saved the career since the
+  list was read. Ordinary saving does not take the import lock, so a save that lands during the
+  delete itself is not held back. The delete never removes the career open in this window, and
+  goes through `delete_save_internal`, so this build's own folder is the only one written.
 - A second career (E2-1b) has an id of its own, which the other build does not have, so it is
   never listed against the career it came from.
 
