@@ -534,7 +534,12 @@ function fakeGh(releases, { failUpload = () => false } = {}) {
     release.assets.push(uploaded);
     return JSON.stringify({ ...uploaded, state: "uploaded" });
   };
-  const byId = (_call, [, id]) => JSON.stringify(find(id));
+  // A PATCH changes the fields it sends, as the API does; anything else reads the release.
+  const byId = ({ args, method }, [, id]) => {
+    const release = find(id);
+    if (method === "PATCH") Object.assign(release, fields(args));
+    return JSON.stringify(release);
+  };
   // Fields as `gh api` sends them: `-f` a string, `-F` typed (true/false become booleans, digits a
   // number). The API rejects a field of the wrong type with a 422.
   const fields = (args) => {
@@ -675,12 +680,29 @@ describe("the one draft every stable leg uploads to", () => {
     expect(stableDraftId(gh, REPO, "0.3.0")).toBe(id);
   });
 
-  /** Given this version's draft from an earlier attempt (all jobs re-run), when create-stable-draft runs, then every leg uploads to that draft and no second one is made. */
+  /** Given this version's draft from an earlier attempt at the same commit (all jobs re-run), when create-stable-draft runs, then every leg uploads to that draft and no second one is made. */
   it("reuses this version's draft from an earlier attempt", () => {
-    const { gh, calls } = fakeGh([releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] })]);
+    const earlier = {
+      ...releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+      target_commitish: SHA,
+    };
+    const { gh, calls } = fakeGh([earlier]);
 
     expect(createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toBe(42);
     expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+
+  /** Given this version's draft made for an older commit (release moved on, or a draft made by hand), when create-stable-draft runs, then the draft is pointed at the commit this run builds, so publishing tags v<version> there and not at the older commit. */
+  it("points a reused draft at the commit this run builds", () => {
+    const OLDER = "0000000000000000000000000000000000000001";
+    const earlier = {
+      ...releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+      target_commitish: OLDER,
+    };
+    const { gh } = fakeGh([earlier]);
+
+    expect(createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toBe(42);
+    expect(earlier.target_commitish).toBe(SHA);
   });
 
   /** Given this version already published, or two drafts for it (the race this replaces), when create-stable-draft runs, then it refuses and makes nothing, rather than guess which one the legs should fill. */
