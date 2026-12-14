@@ -61,7 +61,10 @@ export function useStagedConfirm({ side, onSnapshot, onClose, onSettled }: Args)
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // The plan a confirmation is sending is the plan the answer will be matched against: a change
+  // made while it is in flight would be shown, then lost when the answer replaces the plan.
   const edit = (next: StagedPlan) => {
+    if (busy) return;
     setPlan(next);
     setOutcome(null);
   };
@@ -84,7 +87,9 @@ export function useStagedConfirm({ side, onSnapshot, onClose, onSettled }: Args)
       if (hasUnconfirmed(plan)) setLeaving(true);
       else onClose();
     },
-    keepEditing: () => setLeaving(false),
+    keepEditing: () => {
+      if (!busy) setLeaving(false);
+    },
     /** Leave and drop what is staged. Not while a confirmation is in flight: it would not stop. */
     discardAndClose: () => {
       if (!busy) onClose();
