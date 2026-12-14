@@ -206,6 +206,11 @@ export function discardDraft(gh, repo, id) {
   return `Removed the unfinished nightly draft ${release.tag_name} (${id}).`;
 }
 
+/** Delete nightly drafts that earlier runs left (#1602). Stub: deletes nothing. */
+export function sweepStaleDrafts(_gh, _repo, _options = {}) {
+  return [];
+}
+
 // ---- What is kept --------------------------------------------------------------------------------
 
 const deletion = (release, reason, detail = "") => ({
