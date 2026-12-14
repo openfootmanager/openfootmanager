@@ -1177,6 +1177,26 @@ pub(crate) mod tests {
         assert!(db_files_in(here.path()).is_empty());
     }
 
+    /// Given a stable career planned for copying, whose index the stable build then stamped
+    /// later without changing the file,
+    /// when it is copied under that plan,
+    /// then it is refused as in use: recorded under the planned time, the copy would look
+    /// played on there since on the next copy, and arrive again as a second career.
+    #[test]
+    fn a_save_whose_index_moved_after_planning_is_refused() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        let planned = plan_save_copy(stable.path()).copyable.remove(0);
+        stamp_index(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let outcome = copy_one(&mut manager, stable.path(), &planned, &file, None);
+
+        assert_eq!(outcome.err().as_deref(), Some(SOURCE_IN_USE_ERROR));
+        assert!(db_files_in(here.path()).is_empty());
+    }
+
     /// Given a copy a stopped run left here unindexed, after which the stable build played the
     /// career on,
     /// when the saves are copied again and that file is indexed,
