@@ -80,10 +80,14 @@ fn tag_career_entry(game: &mut Game, manager_id: &str, club_id: &str, stint_id: 
 }
 
 /// When a stint opened for a manager already in post starts.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum StintStart {
-    /// On the day his open career entry at the club started (today when he has none).
+    /// On the day the manager's open career entry at the club started (today when there is none).
     CareerEntry,
+    /// As [`StintStart::CareerEntry`], for a save written before the board existed: every manager
+    /// in post was already in charge, so the stint is past its dismissal grace even when no career
+    /// entry says since when.
+    Adoption,
     /// Today.
     Today,
 }
@@ -92,6 +96,11 @@ enum StintStart {
 /// career entry (today when he has none). Returns whether it opened any.
 pub(crate) fn open_missing_stints(game: &mut Game) -> bool {
     open_stints_for_managers_in_post(game, StintStart::CareerEntry)
+}
+
+/// [`open_missing_stints`] for a save written before the board existed.
+fn open_adopted_stints(game: &mut Game) -> bool {
+    open_stints_for_managers_in_post(game, StintStart::Adoption)
 }
 
 fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool {
@@ -111,7 +120,7 @@ fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool 
                 return None;
             }
             let started_on = match start {
-                StintStart::CareerEntry => manager
+                StintStart::CareerEntry | StintStart::Adoption => manager
                     .current_stint(&team.id)
                     .map_or_else(|| today.clone(), |entry| entry.start_date.clone()),
                 StintStart::Today => today.clone(),
@@ -122,7 +131,7 @@ fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool 
     let opened = !missing.is_empty();
     for (manager_id, club_id, started_on) in missing {
         let id = open_stint(game, &manager_id, &club_id, &started_on);
-        if started_on < today {
+        if start == StintStart::Adoption || started_on < today {
             mark_under_way(game, id);
         }
     }
@@ -162,7 +171,7 @@ pub(crate) fn count_judged_league_match(game: &mut Game, stint_id: u64) {
 pub fn adopt(game: &mut Game) -> bool {
     let mut changed = false;
     if game.board.adoption_version < ADOPTION_STEP_STINTS {
-        open_missing_stints(game);
+        open_adopted_stints(game);
         game.board.adoption_version = ADOPTION_STEP_STINTS;
         changed = true;
     }
@@ -492,6 +501,31 @@ mod tests {
         assert_eq!(stint_of(&game, &ai_id, "alpha").league_matches_judged, None);
     }
 
+    /// Given an AI manager in charge of a club with no career entry there, as a save from before
+    ///       the board existed may hold, and a final warning at satisfaction 5
+    /// When the game is adopted, and the board then judges the manager
+    /// Then the stint is past its dismissal grace though no entry says since when, and the
+    ///      manager is sacked as on any day before this change
+    #[test]
+    fn an_incumbent_adopted_with_no_career_entry_is_past_the_grace() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let ai_id = ai_manager_at(&mut game, "alpha", "2026-07-01");
+        let manager = game.managers.iter_mut().find(|m| m.id == ai_id).unwrap();
+        manager.career_history.clear();
+        manager.satisfaction = 5;
+        manager.warning_stage = 2;
+        game.board = BoardState::default();
+
+        adopt(&mut game);
+        crate::firing::check_manager_firing(&mut game);
+
+        assert_eq!(stint_of(&game, &ai_id, "alpha").league_matches_judged, None);
+        assert_ne!(
+            game.manager_of_club("alpha").map(|m| m.id.as_str()),
+            Some(ai_id.as_str())
+        );
+    }
+
     /// Given a seeded AI manager whose stint opened today, counting from nought, and whose spell
     ///       the world's history then backdates to 1 July 2025
     /// When the open stints are brought into line with the spells
@@ -513,10 +547,10 @@ mod tests {
     }
 
     /// Given a manager's open stint seven league matches in
-    /// When the season rolls over and the old stints are pruned
+    /// When the old stints are pruned, as the season rolls over
     /// Then the count is kept: the grace counts a stint's matches, not a season's
     #[test]
-    fn the_judged_count_survives_the_rollover() {
+    fn the_judged_count_survives_the_pruning_of_old_stints() {
         let mut game = game_with_clubs(&["alpha"]);
         let ai_id = ai_manager_at(&mut game, "alpha", "2026-09-01");
         let stint_id = stint_of(&game, &ai_id, "alpha").id;
