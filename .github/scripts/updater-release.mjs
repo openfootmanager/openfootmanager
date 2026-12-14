@@ -503,7 +503,8 @@ function releasesTagged(gh, repo, tag) {
  * The one draft every stable leg uploads to, made before the matrix starts (#1551); returns its
  * id. Each leg making its own (tauri-action does, given a tagName) let two legs that started
  * together leave two drafts for one version, which finalize-stable refuses. A re-run reuses this
- * version's draft. A published version, or two drafts, is a person's to sort out.
+ * version's draft, pointed at this run's commit. A published version, or two drafts, is a
+ * person's to sort out.
  */
 export function createStableDraft(gh, { repo, version, sha }) {
   const tag = `v${version}`;
@@ -516,7 +517,15 @@ export function createStableDraft(gh, { repo, version, sha }) {
       `${tagged.length} drafts for ${tag}; delete all but the one to publish, then re-run`,
     );
   }
-  if (tagged.length === 1) return tagged[0].id;
+  const [earlier] = tagged;
+  if (earlier) {
+    // A draft has no tag yet: publishing creates it at target_commitish, which must be this
+    // run's commit, not the one an earlier attempt (or a person) made the draft for.
+    if (earlier.target_commitish !== sha) {
+      api(gh, "PATCH", `repos/${repo}/releases/${earlier.id}`, { target_commitish: sha });
+    }
+    return earlier.id;
+  }
   return api(gh, "POST", `repos/${repo}/releases`, {
     tag_name: tag,
     target_commitish: sha,
