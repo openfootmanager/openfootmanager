@@ -4,7 +4,7 @@
 // accessible name that says everything the row shows (who, where, how fit, how rated, any card or
 // knock), the grid only lines the cells up. Each table is one tab stop and the arrows move between
 // its rows. Every figure's band and tone is the backend's; nothing here compares a number.
-import { Activity } from "lucide-react";
+import { Activity, LogOut } from "lucide-react";
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -416,14 +416,19 @@ export function BenchTable({
                 {isStaged ? (
                   // Where the row is narrow the name matters more: the row's highlight and its
                   // accessible name already say it is staged.
-                  <Badge variant="primary" size="sm" className="hidden shrink-0 @5xl:inline-flex">
+                  <Badge
+                    variant="primary"
+                    size="sm"
+                    className="shrink-0 whitespace-nowrap @max-5xl:hidden"
+                  >
                     {t("substitutions.staged")}
                   </Badge>
                 ) : null}
                 {isOff ? (
-                  <Badge variant="neutral" size="sm">
-                    {t("substitutions.alreadyOff")}
-                  </Badge>
+                  // An icon, not a chip: the name needs the room, and the row's name says it.
+                  <span title={t("substitutions.alreadyOff")} className="shrink-0">
+                    <LogOut aria-hidden="true" className="size-4 text-fg-subtle" />
+                  </span>
                 ) : null}
               </span>
               <span aria-hidden="true">
