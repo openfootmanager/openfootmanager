@@ -289,8 +289,16 @@ fn users_mandate<'a>(game: &'a Game, team_id: &str) -> Option<(&'a SeasonMandate
 }
 
 /// The league the user's objectives are measured on: the edition of the mandate they were set
-/// from, or, for objectives set before the mandates, the user's league.
+/// from, or, for objectives set before the mandates (no points row), the user's league, where
+/// they were set. A later edition's mandate never re-binds an older save's objectives.
 fn objectives_league<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
+    let set_from_a_mandate = game
+        .board_objectives
+        .iter()
+        .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints);
+    if !set_from_a_mandate {
+        return game.user_league();
+    }
     users_mandate(game, team_id)
         .map(|(_, league)| league)
         .or_else(|| game.user_league())
@@ -909,6 +917,58 @@ mod tests {
             &game.competitions[1]
         ));
         assert!(!objective_by_id(&game, "obj_points").met);
+    }
+
+    /// Given an old two-club split-season save: team1 won the Apertura, listed first, whose
+    ///       objectives were set before the mandates (1st place and 2 wins), and the Clausura, not
+    ///       yet started, holding the board's mandate for team1
+    /// When objective progress is updated
+    /// Then the old objectives are measured on the Apertura that set them, and are met: the
+    ///      Clausura's mandate does not re-bind them
+    #[test]
+    fn an_old_saves_objectives_stay_with_the_phase_that_set_them() {
+        let mut game = make_game(800, 4, 2);
+        let mut opening_phase = game.league.take().expect("make_game builds a league");
+        let mut closing_phase = opening_phase.clone();
+        closing_phase.id = "closing-phase".to_string();
+        opening_phase.standings[0] = StandingEntry {
+            team_id: "team1".to_string(),
+            played: 2,
+            won: 2,
+            points: 6,
+            ..StandingEntry::new("team1".to_string())
+        };
+        opening_phase.standings[1].played = 2;
+        opening_phase.standings[1].lost = 2;
+        opening_phase.fixtures = vec![
+            played("a1", 1, "2025-02-01", "team1", "team2", 1, 0),
+            played("a2", 2, "2025-02-08", "team2", "team1", 0, 1),
+        ];
+        closing_phase.fixtures = vec![
+            scheduled("b1", 1, "2025-08-01", "team1", "team2"),
+            scheduled("b2", 2, "2025-08-08", "team2", "team1"),
+        ];
+        game.board.mandates.push(SeasonMandate {
+            club_id: "team1".to_string(),
+            competition_id: closing_phase.id.clone(),
+            season: closing_phase.season,
+            kind: MandateKind::FullEdition,
+            position_target: Some(2),
+            points_floor: 3,
+            games: 2,
+            ..SeasonMandate::default()
+        });
+        game.competitions = vec![opening_phase, closing_phase];
+        crate::board_state::open_stint(&mut game, "mgr1", "team1", "2025-01-01");
+        game.board_objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 1, false),
+            make_objective("obj_wins", ObjectiveType::Wins, 2, false),
+        ];
+
+        update_objective_progress(&mut game);
+
+        assert!(objective_by_id(&game, "obj_position").met);
+        assert!(objective_by_id(&game, "obj_wins").met);
     }
 
     /// Given a club whose league has already finished, with a mandate for its edition
