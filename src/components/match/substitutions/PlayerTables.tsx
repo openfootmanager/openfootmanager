@@ -23,11 +23,15 @@ import { sortByPositionGroup } from "../SubPanel.helpers";
 import type { EnginePlayerData } from "../types";
 
 // One set of columns for both tables: number, line, name (with its card and knock marks), morale,
-// condition, overall. The condition bar is dropped where the container is wide but short of room
-// for the name: the word and the number stay (the container is the dialog's players tab).
+// condition, overall. Each table is its own container and its columns follow its own width, in
+// rem so they follow the interface scale: the name keeps the room the figures leave, and the
+// figures give way in order (the condition bar, then the morale) before the name does. A viewport
+// width cannot say this, since the same window is 60rem at one scale and 48rem at another.
 const ROW_COLUMNS =
-  "grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_8rem_2.25rem] @5xl:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_5.5rem_2.25rem]";
-const METER_BAR = "w-11 @5xl:hidden";
+  "grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_5.5rem_2.25rem] @[24rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_5.5rem_2.25rem] @[27rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_8rem_2.25rem]";
+const METER_BAR = "w-11 @max-[27rem]:hidden";
+const MORALE_CELL = "hidden @[24rem]:block";
+const STAGED_CHIP = "shrink-0 whitespace-nowrap @max-[25rem]:hidden";
 
 const ROW_CLASS =
   "grid h-row w-full items-center gap-2 border-b border-line px-3 text-left text-body text-fg transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:bg-selected-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-selected";
@@ -72,14 +76,25 @@ function useRovingRows(disabled: readonly boolean[], preferredIndex: number) {
   };
 }
 
+const HEADER_LABELS = [
+  { id: "number" },
+  { id: "line" },
+  { id: "player" },
+  { id: "morale", className: MORALE_CELL },
+  { id: "condition" },
+  { id: "overall" },
+] as const;
+
 function Header({ columns, labels }: { columns: string; labels: string[] }) {
   return (
     <div
       aria-hidden="true"
       className={`grid h-row items-center gap-2 border-b border-line bg-sunken px-3 text-caption text-fg-subtle ${columns}`}
     >
-      {labels.map((label, index) => (
-        <span key={`${label}-${index}`}>{label}</span>
+      {HEADER_LABELS.map((column, index) => (
+        <span key={column.id} className={"className" in column ? column.className : undefined}>
+          {labels[index]}
+        </span>
       ))}
     </div>
   );
@@ -157,7 +172,7 @@ function TableCard({
   children: ReactNode;
 }) {
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-panel">
+    <section className="@container flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-panel">
       <header className="flex h-panel-header shrink-0 items-center justify-between gap-2 border-b border-line px-3">
         <h3 className="font-heading text-lead font-semibold uppercase tracking-label">{title}</h3>
         {hint ? <span className="truncate text-caption text-fg-subtle">{hint}</span> : null}
@@ -230,7 +245,12 @@ export function XiTable({
         {players.map((player, index) => {
           const status = conditionOf(player.id);
           const number = numberOf(player.id);
-          const slot = slotPositions[index] ?? player.position;
+          // A reserve goalkeeper who came on for an outfielder keeps the engine's Goalkeeper
+          // position in that outfielder's slot: the slot's label would name him a striker.
+          const slot =
+            player.position === "Goalkeeper"
+              ? player.position
+              : (slotPositions[index] ?? player.position);
           const abbreviation = translatePositionAbbreviation(t, slot);
           const replacement = comingOn[player.id];
           const booked = (yellows[player.id] ?? 0) > 0;
@@ -290,7 +310,7 @@ export function XiTable({
                   </Badge>
                 ) : null}
               </span>
-              <span aria-hidden="true">
+              <span aria-hidden="true" className={MORALE_CELL}>
                 <MoraleCell value={moraleOf(player.id)} />
               </span>
               <span aria-hidden="true">
@@ -344,6 +364,16 @@ export function BenchTable({
   // The one ordering of every match-day list, so the replacement for a position is found where the
   // eye expects it (#371).
   const ordered = sortByPositionGroup(players, positionTable);
+  // The pointer and the focus each own a preview: leaving one must not drop what the other still
+  // holds (a focused row the pointer has passed over keeps its preview).
+  const previewOwners = useRef<{ pointer: string | null; focus: string | null }>({
+    pointer: null,
+    focus: null,
+  });
+  const previewFrom = (owner: "pointer" | "focus", playerId: string | null) => {
+    previewOwners.current[owner] = playerId;
+    onPreview?.(previewOwners.current.pointer ?? previewOwners.current.focus);
+  };
   const roving = useRovingRows(
     ordered.map((player) => !canChoose || substitutedOffIds.has(player.id)),
     0,
@@ -381,10 +411,10 @@ export function BenchTable({
               aria-pressed={isStaged}
               tabIndex={roving.tabIndex(index)}
               onClick={() => onChoose(player.id)}
-              onMouseEnter={() => onPreview?.(player.id)}
-              onMouseLeave={() => onPreview?.(null)}
-              onFocus={() => onPreview?.(player.id)}
-              onBlur={() => onPreview?.(null)}
+              onMouseEnter={() => previewFrom("pointer", player.id)}
+              onMouseLeave={() => previewFrom("pointer", null)}
+              onFocus={() => previewFrom("focus", player.id)}
+              onBlur={() => previewFrom("focus", null)}
               onKeyDown={roving.onKeyDown(index)}
               aria-label={rowName({
                 number,
@@ -416,11 +446,7 @@ export function BenchTable({
                 {isStaged ? (
                   // Where the row is narrow the name matters more: the row's highlight and its
                   // accessible name already say it is staged.
-                  <Badge
-                    variant="primary"
-                    size="sm"
-                    className="shrink-0 whitespace-nowrap @max-5xl:hidden"
-                  >
+                  <Badge variant="primary" size="sm" className={STAGED_CHIP}>
                     {t("substitutions.staged")}
                   </Badge>
                 ) : null}
@@ -431,7 +457,7 @@ export function BenchTable({
                   </span>
                 ) : null}
               </span>
-              <span aria-hidden="true">
+              <span aria-hidden="true" className={MORALE_CELL}>
                 <MoraleCell value={moraleOf(player.id)} />
               </span>
               <span aria-hidden="true">

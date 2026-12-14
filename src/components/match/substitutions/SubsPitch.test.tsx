@@ -34,7 +34,10 @@ const LINES = [
 ] as const;
 
 const eleven = (): EnginePlayerData[] =>
-  LINES.map(([id, position]) => ({ id, name: `Name ${id}`, position }) as EnginePlayerData);
+  LINES.map(
+    ([id, position], index) =>
+      ({ id, name: `Name ${id}`, position, condition: 60 + index }) as EnginePlayerData,
+  );
 
 const TONES: Record<string, ConditionStatus> = {
   fresh: { band: "Fresh", label_key: "be.condition.fresh", tone: "good" },
@@ -98,6 +101,53 @@ describe("SubsPitch", () => {
     expect(screen.getByRole("button", { name: /Name D1/ }).firstElementChild).toHaveClass(
       "border-tone-good-solid",
     );
+  });
+
+  /**
+   * Given players with different conditions
+   * When the pitch is drawn
+   * Then each token's name carries his own condition number, after the band's word.
+   */
+  it("names each token with his condition", () => {
+    pitch();
+
+    expect(screen.getByRole("button", { name: /Name M1.*, 65$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Name D1.*, 61$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /NaN/ })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a 4-2-3-1 in which one of the two holding midfielders was sent off
+   * When the pitch is drawn
+   * Then the others keep their own slots: the attacking midfielders stay in the attacking row
+   *      and the holding slot he left is empty, not refilled by an attacker.
+   */
+  it("leaves a sent-off player's slot empty instead of regrouping the midfield", () => {
+    const lines = [
+      ["GK", "Goalkeeper"],
+      ["D1", "Defender"],
+      ["D2", "Defender"],
+      ["D3", "Defender"],
+      ["D4", "Defender"],
+      ["H1", "Midfielder"],
+      ["H2", "Midfielder"],
+      ["A1", "Midfielder"],
+      ["A2", "Midfielder"],
+      ["A3", "Midfielder"],
+      ["F1", "Forward"],
+    ] as const;
+    const players = lines.map(
+      ([id, position]) =>
+        ({ id, name: `Name ${id}`, position, condition: 80 }) as EnginePlayerData,
+    );
+
+    pitch({ formation: "4-2-3-1", players, sentOff: ["H1"] });
+
+    const topOf = (id: string) =>
+      (screen.getByRole("button", { name: new RegExp(`Name ${id}`) }) as HTMLElement).style.top;
+    expect(topOf("A1")).toBe(topOf("A2"));
+    expect(topOf("A2")).toBe(topOf("A3"));
+    expect(topOf("H2")).not.toBe(topOf("A1"));
   });
 
   /**
