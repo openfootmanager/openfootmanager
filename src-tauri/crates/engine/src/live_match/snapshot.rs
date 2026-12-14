@@ -255,8 +255,6 @@ mod team_stats_tests {
 
         assert_eq!(snapshot.home_stats, report.home_stats);
         assert_eq!(snapshot.away_stats, report.away_stats);
-        // Still one taken penalty counted twice (awarded, then scored): #1584. This pins that the
-        // live figure and the report's agree about it, and is the line to change with the fix.
-        assert_eq!(snapshot.away_stats.penalties, 2);
+        assert_eq!(snapshot.away_stats.penalties, 1);
     }
 }

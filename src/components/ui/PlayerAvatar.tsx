@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePackageAssetSrc } from "../../hooks/usePackageAssetSrc";
+import { useSettingsStore } from "../../store/settingsStore";
 import {
   canGenerateRuntimePlayerPortraits,
   getRuntimeGeneratedPlayerPortrait,
@@ -116,6 +117,8 @@ export function PlayerAvatar({
   fallback,
   enableRuntimePortrait = true,
 }: PlayerAvatarProps) {
+  const portraitsEnabled = useSettingsStore((state) => state.settings.generate_player_portraits);
+  const runtimePortraitsOn = enableRuntimePortrait && portraitsEnabled;
   const faceSrc = usePackageAssetSrc(player.media?.face);
   const defaultFallback = fallback ?? (
     <GeneratedAvatar
@@ -132,7 +135,7 @@ export function PlayerAvatar({
         alt={player.full_name}
         className={imageClassName}
         fallback={
-          enableRuntimePortrait ? (
+          runtimePortraitsOn ? (
             <RuntimePortraitFallback
               player={player}
               imageClassName="h-full w-full object-contain object-bottom"
