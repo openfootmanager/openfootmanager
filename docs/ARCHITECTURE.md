@@ -672,8 +672,8 @@ permission for the webview, so the frontend cannot start a check; checks run fro
   nightly cannot go below. deb and rpm installs have no entry of their own.
 
 **The signing keypair (maintainer).** Done on 14 Dec 2026: `plugins.updater.pubkey` in
-`tauri.conf.json` holds the public key, and the private key is in the `release` environment. If it
-ever has to be made again (a new maintainer, a leaked key), the steps were:
+`tauri.conf.json` holds the public key, and the private key is in the `release` environment. The
+first-time provisioning steps, kept for the record (they are **not** a key rotation, see below):
 
 1. `npm run tauri -- signer generate -w ~/.tauri/openfootmanager.key` and keep the private key and
    its password somewhere safe. A lost key means installed builds can never update again.
@@ -686,3 +686,12 @@ ever has to be made again (a new maintainer, a leaked key), the steps were:
 
 Setting the secret without the public key, or the other way round, fails the build: half a
 keypair is always a mistake.
+
+**Rotating the key is a different job.** Every installed build trusts only the public key it was
+built with, so it refuses an update signed by a new key (`updater.rs`, the signature check). Nor
+can a transition build be signed with the old key under the current pipeline: `updater-release.mjs`
+refuses a signature whose key id differs from the committed key. Following the steps above after a
+leak would leave every existing install unable to update. Its players would have to reinstall the
+first build signed with the new key, by hand, from the download page. A rotation therefore needs
+its own plan, such as a transition release signed with the old key that ships the new public key,
+which in turn needs the pipeline changed to allow it.
