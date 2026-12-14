@@ -75,7 +75,7 @@ function publishedNightlies(count) {
  * A fake `gh` backed by a list of releases: it answers the calls the module makes and records
  * every one. Deleting a release removes it, so a second lookup sees 404 as GitHub would.
  */
-function fakeGh(releases, { tags = [], vanished = [] } = {}) {
+function fakeGh(releases, { tags = [], vanished = [], unreadableTags = [] } = {}) {
   const state = {
     releases: releases.map((entry) => ({ ...entry })),
     tags: new Set(tags),
@@ -132,6 +132,8 @@ function fakeGh(releases, { tags = [], vanished = [] } = {}) {
     // A tag lookup, as tagCommit makes it: the tag's commit, or 404 when there is no such tag.
     const tagLookup = path.match(/\/git\/ref\/tags\/(.+)$/);
     if (tagLookup && method === "GET") {
+      // The API failing (a 502, a rate limit), not answering "no such tag".
+      if (unreadableTags.includes(tagLookup[1])) throw new Error("gh: Bad Gateway (HTTP 502)");
       if (!state.tags.has(tagLookup[1])) throw notFound();
       return JSON.stringify({ object: { type: "commit", sha: "c0ffee0" } });
     }
@@ -406,6 +408,17 @@ describe("sweeping the drafts earlier runs left", () => {
     sweepStaleDrafts(gh, REPO, { now: NOW });
 
     expect(deletes(state.calls)).toEqual([]);
+  });
+
+  /** Given an old nightly draft whose tag lookup fails (the API errs, rather than answering that there is no such tag), when the sweep runs, then the draft is left and the sweep says it could not check: a failed lookup is not proof there is no tag. */
+  it("leaves a draft whose tag it could not check", () => {
+    const left = release({ tag: "nightly-20261101-49118f8", draft: true, assets: WINDOWS });
+    const { gh, state } = fakeGh([left], { unreadableTags: [left.tag_name] });
+
+    const lines = sweepStaleDrafts(gh, REPO, { now: NOW });
+
+    expect(deletes(state.calls)).toEqual([]);
+    expect(lines.join("\n")).toMatch(/could not check/i);
   });
 });
 
