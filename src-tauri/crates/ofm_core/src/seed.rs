@@ -148,9 +148,9 @@ pub(crate) fn standard_normal_at(quantile: f64) -> f64 {
     }
 }
 
-/// The standard normal's cumulative distribution at `z`, for tests that hold a generated bell to a
-/// normal's shape (Abramowitz and Stegun 7.1.26, |error| < 1.5e-7).
-#[cfg(test)]
+/// The standard normal's cumulative distribution at `z` (Abramowitz and Stegun 7.1.26,
+/// |error| < 1.5e-7): the board's expected finishes, and tests that hold a generated bell to a
+/// normal's shape.
 pub(crate) fn normal_cdf(z: f64) -> f64 {
     let x = z.abs() / std::f64::consts::SQRT_2;
     let t = 1.0 / (1.0 + 0.327_591_1 * x);

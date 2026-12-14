@@ -9,6 +9,7 @@
 //! (`board_judgement`).
 
 mod forecast;
+mod mandate;
 mod outcomes;
 
 pub(crate) use forecast::{
