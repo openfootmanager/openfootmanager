@@ -1,0 +1,170 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PlayedOnThere } from "../store/generated/PlayedOnThere";
+import { CareersPlayedOnThereSetting } from "./Settings.channelSaveDelete";
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock, isTauri: () => false }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values ? `${key} ${JSON.stringify(values)}` : key,
+    i18n: { language: "en" },
+  }),
+  initReactI18next: { type: "3rdParty", init: () => {} },
+}));
+
+const TREBLE: PlayedOnThere = {
+  save_id: "save-treble",
+  name: "Treble",
+  manager_name: "Ada Lovelace",
+  team_name: "London FC",
+  last_played_here: "2099-01-10T18:00:00+00:00",
+  last_played_there: "2099-03-01T18:00:00+00:00",
+};
+
+/** The backend: `careers` are further along in `there`, and a delete ends in `outcome`. */
+function backend({
+  there = "nightly",
+  careers = [TREBLE],
+  outcome = "deleted",
+}: {
+  there?: "nightly" | "stable";
+  careers?: PlayedOnThere[];
+  outcome?: string;
+} = {}) {
+  let listed = careers;
+  invokeMock.mockImplementation(async (command: string) => {
+    if (command === "careers_played_on_there") return { there, careers: listed };
+    if (command === "delete_career_played_on_there") {
+      if (outcome === "deleted") listed = [];
+      return outcome;
+    }
+    return undefined;
+  });
+}
+
+beforeEach(() => {
+  invokeMock.mockReset();
+});
+
+describe("Settings: careers further along in the other build", () => {
+  /**
+   * Given the stable build, with a career the player has played on in the nightly since it was
+   * copied
+   * When Settings opens
+   * Then the section names the nightly and lists the career, with when it was last played on
+   * each side.
+   */
+  it("lists a career played on in the nightly, naming the nightly", async () => {
+    backend();
+    render(<CareersPlayedOnThereSetting />);
+
+    expect(await screen.findByText("channelSaveDelete.labelNightly")).toBeVisible();
+    expect(screen.getByText("channelSaveDelete.descNightly")).toBeVisible();
+    const row = screen.getByRole("listitem");
+    expect(row).toHaveTextContent("Treble");
+    expect(row).toHaveTextContent("channelSaveDelete.playedOn");
+    expect(row).toHaveTextContent("2099");
+  });
+
+  /**
+   * Given the nightly, with a career the player has played on in the stable build since
+   * When Settings opens
+   * Then the section names the stable build.
+   */
+  it("names the stable build on the nightly", async () => {
+    backend({ there: "stable" });
+    render(<CareersPlayedOnThereSetting />);
+
+    expect(await screen.findByText("channelSaveDelete.labelStable")).toBeVisible();
+    expect(screen.queryByText("channelSaveDelete.labelNightly")).toBeNull();
+  });
+
+  /**
+   * Given no career further along in the other build, or no other build on this machine
+   * When Settings opens
+   * Then there is no section.
+   */
+  it("has no section when no career is further along there", async () => {
+    backend({ careers: [] });
+    const { container, unmount } = render(<CareersPlayedOnThereSetting />);
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("careers_played_on_there"));
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+
+    invokeMock.mockResolvedValue(null);
+    const second = render(<CareersPlayedOnThereSetting />);
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(3));
+    expect(second.container).toBeEmptyDOMElement();
+  });
+
+  /**
+   * Given a career further along in the nightly
+   * When the player asks to delete it here, and confirms
+   * Then the backend deletes it by id, the player is told, and the list is read again.
+   */
+  it("deletes a career here once the player confirms", async () => {
+    backend();
+    render(<CareersPlayedOnThereSetting />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+    const confirm = screen.getByRole("dialog");
+    expect(confirm).toHaveTextContent("channelSaveDelete.confirm");
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "channelSaveDelete.confirmDelete" }),
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent("channelSaveDelete.deleted");
+    expect(invokeMock).toHaveBeenCalledWith("delete_career_played_on_there", {
+      saveId: "save-treble",
+    });
+    await waitFor(() =>
+      expect(
+        invokeMock.mock.calls.filter(([command]) => command === "careers_played_on_there"),
+      ).toHaveLength(2),
+    );
+  });
+
+  /**
+   * Given a career further along in the nightly
+   * When the player asks to delete it here, then cancels
+   * Then nothing is deleted.
+   */
+  it("deletes nothing when the player cancels", async () => {
+    backend();
+    render(<CareersPlayedOnThereSetting />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "common.cancel" }),
+    );
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith("delete_career_played_on_there", expect.anything());
+  });
+
+  /**
+   * Given a career that, checked again at delete time, is open in this window or no longer
+   * behind the other build
+   * When the player confirms the delete
+   * Then the player is told why it stays.
+   */
+  it.each([
+    ["still_open", "channelSaveDelete.stillOpen"],
+    ["not_played_on_there", "channelSaveDelete.notPlayedOnThere"],
+  ])("says why a career stays when the backend answers %s", async (outcome, message) => {
+    backend({ outcome });
+    render(<CareersPlayedOnThereSetting />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "channelSaveDelete.confirmDelete",
+      }),
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(message);
+  });
+});
