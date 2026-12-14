@@ -226,11 +226,24 @@ function staleDrafts(releases, now) {
  * once. Returns what it did, a line each.
  */
 export function sweepStaleDrafts(gh, repo, { now = new Date() } = {}) {
-  return staleDrafts(listReleases(gh, repo), now).map((draft) =>
-    tagCommit(gh, repo, draft.tag_name)
-      ? `${draft.tag_name} has a git tag; leaving its draft (${draft.id}) for a person.`
-      : discardDraft(gh, repo, draft.id),
-  );
+  return staleDrafts(listReleases(gh, repo), now).map((draft) => {
+    const tagged = hasTag(gh, repo, draft.tag_name);
+    if (tagged === null)
+      return `Could not check whether ${draft.tag_name} has a git tag; leaving its draft (${draft.id}).`;
+    if (tagged)
+      return `${draft.tag_name} has a git tag; leaving its draft (${draft.id}) for a person.`;
+    return discardDraft(gh, repo, draft.id);
+  });
+}
+
+/** Whether the tag exists: only a 404 means it does not; any other failure is null, unknown. */
+function hasTag(gh, repo, tag) {
+  try {
+    api(gh, "GET", `repos/${repo}/git/ref/tags/${tag}`);
+    return true;
+  } catch (error) {
+    return isNotFound(error) ? false : null;
+  }
 }
 
 // ---- What is kept --------------------------------------------------------------------------------
