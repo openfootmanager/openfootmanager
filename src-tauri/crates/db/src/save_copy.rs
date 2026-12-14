@@ -255,8 +255,9 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     let source_saves_dir = source.saves_dir;
     let mut plan = plan_save_copy(source_saves_dir);
     let mut report = SaveCopyReport {
-        newer: plan.newer,
-        failed: plan.unreadable,
+        // Taken, not moved: the plan is still needed whole to set aside the played-on careers.
+        newer: std::mem::take(&mut plan.newer),
+        failed: std::mem::take(&mut plan.unreadable),
         ..SaveCopyReport::default()
     };
     if let Err(error) = manager.reread_index_before_adopting() {

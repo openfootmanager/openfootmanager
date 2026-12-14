@@ -187,7 +187,7 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     }
     let (report, answer) = if copy {
         (
-            copy_saves_into(own_saves, folders.source(&folders.other_saves())),
+            copy_offered_saves(own_saves, folders.source(&folders.other_saves()))?,
             Answer::Copied,
         )
     } else {
@@ -225,6 +225,25 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
             return Err(ANSWER_NOT_RECORDED_ERROR.to_string());
         }
     }
+    Ok(report)
+}
+
+/// Copy the other build's saves, reporting only what the offer named. A career already here before
+/// the copy was left out of the offer; reported back as already present, it would count as
+/// arriving and close an offer that brought none of its careers over (#1611).
+fn copy_offered_saves(
+    own_saves: &mut SaveManager,
+    source: CopySource<'_>,
+) -> Result<SaveCopyReport, String> {
+    let here_before: Vec<String> = own_saves
+        .load_saves()?
+        .into_iter()
+        .map(|save| save.db_filename)
+        .collect();
+    let mut report = copy_saves_into(own_saves, source);
+    report
+        .already_present
+        .retain(|save| !here_before.contains(&save.db_filename));
     Ok(report)
 }
 
@@ -882,6 +901,48 @@ mod tests {
         let offer = channel_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
 
         assert!(offer.is_none());
+    }
+
+    /// Given the stable build holding a career, and the nightly holding that career's copy plus a
+    /// new career it is still writing,
+    /// when the player accepts the offer of the new career and it cannot be copied,
+    /// then the career already here is not reported as brought over, the answer is not recorded,
+    /// and once the nightly finishes writing the new career is offered again.
+    #[test]
+    fn a_stable_copy_that_brought_over_none_it_offered_is_offered_again() {
+        let machine = machine(ReleaseChannel::Stable);
+        save_career(&machine.stable_saves_dir(), "Shared Career");
+        let mut nightly = SaveManager::init(&machine.nightly_saves_dir()).unwrap();
+        let stable_saves = machine.stable_saves_dir();
+        copy_saves_into(
+            &mut nightly,
+            CopySource {
+                saves_dir: &stable_saves,
+                channel: "stable",
+                name_second_career: crate::commands::game::second_career_name,
+            },
+        );
+        let new = save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let wal = machine.nightly_saves_dir().join(format!("{new}.db-wal"));
+        std::fs::write(&wal, b"").unwrap();
+        let mut own = own_saves(&machine.folders);
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own)
+            .unwrap()
+            .expect("an offer of the new career");
+        assert_eq!(names(&offer.plan.copyable), vec!["Nightly Career"]);
+
+        let report =
+            answer_channel_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert!(report.already_present.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(recorded_answer(&machine.folders), None);
+        std::fs::remove_file(&wal).unwrap();
+        let mut restarted = own_saves(&machine.folders);
+        let again = channel_save_copy_offer_internal(&machine.folders, &mut restarted)
+            .unwrap()
+            .expect("the new career offered again");
+        assert_eq!(names(&again.plan.copyable), vec!["Nightly Career"]);
     }
 
     /// Given the stable build's offer of a nightly career,
