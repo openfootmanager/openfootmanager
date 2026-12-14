@@ -819,6 +819,40 @@ mod tests {
         assert!(offer.is_none());
     }
 
+    /// Given the stable build holding a career, and the nightly holding that career's copy plus a
+    /// new career it is still writing,
+    /// when the player accepts the offer of the new career and it cannot be copied,
+    /// then the career already here is not reported as brought over, the answer is not recorded,
+    /// and once the nightly finishes writing the new career is offered again.
+    #[test]
+    fn a_stable_copy_that_brought_over_none_it_offered_is_offered_again() {
+        let machine = machine(ReleaseChannel::Stable);
+        save_career(&machine.stable_saves_dir(), "Shared Career");
+        let mut nightly = SaveManager::init(&machine.nightly_saves_dir()).unwrap();
+        copy_saves_into(&mut nightly, &machine.stable_saves_dir());
+        let new = save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let wal = machine.nightly_saves_dir().join(format!("{new}.db-wal"));
+        std::fs::write(&wal, b"").unwrap();
+        let mut own = own_saves(&machine.folders);
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own)
+            .unwrap()
+            .expect("an offer of the new career");
+        assert_eq!(names(&offer.plan.copyable), vec!["Nightly Career"]);
+
+        let report =
+            answer_channel_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert!(report.already_present.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(recorded_answer(&machine.folders), None);
+        std::fs::remove_file(&wal).unwrap();
+        let mut restarted = own_saves(&machine.folders);
+        let again = channel_save_copy_offer_internal(&machine.folders, &mut restarted)
+            .unwrap()
+            .expect("the new career offered again");
+        assert_eq!(names(&again.plan.copyable), vec!["Nightly Career"]);
+    }
+
     /// Given the stable build's offer of a nightly career,
     /// when the player accepts,
     /// then the career is copied into the stable folder and listed there, the nightly's file is
