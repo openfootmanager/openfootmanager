@@ -64,7 +64,8 @@ describe("MatchStats", () => {
   });
 
   /** A stat's whole row: its figures, its label and its bar. */
-  const rowOf = (label: string) => screen.getByText(label).parentElement?.parentElement as HTMLElement;
+  const rowOf = (label: string) =>
+    screen.getByText(label).parentElement?.parentElement as HTMLElement;
 
   /**
    * Given a stat neither side has any of (no corners yet)
