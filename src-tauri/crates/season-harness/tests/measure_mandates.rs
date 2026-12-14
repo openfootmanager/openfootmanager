@@ -296,8 +296,14 @@ fn seed_range(range: &str) -> Result<std::ops::RangeInclusive<u64>, String> {
     let (first, last) = range
         .split_once('-')
         .ok_or_else(|| "expected first-last".to_string())?;
-    let first: u64 = first.trim().parse().map_err(|_| format!("{first:?} is not a seed"))?;
-    let last: u64 = last.trim().parse().map_err(|_| format!("{last:?} is not a seed"))?;
+    let first: u64 = first
+        .trim()
+        .parse()
+        .map_err(|_| format!("{first:?} is not a seed"))?;
+    let last: u64 = last
+        .trim()
+        .parse()
+        .map_err(|_| format!("{last:?} is not a seed"))?;
     if first > last {
         return Err(format!("{first} comes after {last}: no seed would run"));
     }
