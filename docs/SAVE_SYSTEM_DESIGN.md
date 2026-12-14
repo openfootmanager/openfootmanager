@@ -139,6 +139,28 @@ of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied_as_new`):
 - A last-played time that does not parse is never later. Without it there is no telling the
   career was played on, and a duplicate career is worse than none.
 
+**Deleting the copy that is behind (#583, slice E2-2).** Settings in each build lists the careers
+here that the player has carried on with in the other build since it copied them
+(`careers_played_on_there`), and deletes one here at the player's word
+(`delete_career_played_on_there`). The maintainer's ruling is that the owner deletes, and only
+after checking the other build's copy. As built:
+
+- A career is listed when the other build's index lists the same save id, its file is in that
+  build's saves folder, has tables and has no hot journal or write-ahead log beside it, and it
+  was last played there **strictly later** than here (`db::played_on_there`). The other folder is
+  read as in the copy: the index as JSON, the header as bytes, no SQLite connection.
+- Strictly later narrows "a verified copy" to "played on there", on purpose. Both builds can be
+  open at once and neither may write or lock the other's folder. With "at least as recent", a copy
+  neither had played since would be listed in both, both could delete it, and it would be gone
+  from both. With a strict order at most one build lists a career. A copy nobody has played yet is
+  not offered; it is offered once the player has opened it in the other build, which moves its
+  last-played time.
+- A delete checks that one career again under the save manager lock and the import lock, never
+  deletes the career open in this window, and goes through `delete_save_internal`, so this
+  build's own folder is the only one written.
+- A second career (E2-1b) has an id of its own, which the other build does not have, so it is
+  never listed against the career it came from.
+
 Neither build ever writes the other's folder. The backend says which build an offer comes from
 (`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
 
