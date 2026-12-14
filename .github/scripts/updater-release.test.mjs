@@ -16,6 +16,7 @@ import {
   stableDraftId,
   updaterFeed,
 } from "./updater-release.mjs";
+import { runReleaseScript } from "./releaseScriptFixture.mjs";
 
 const REPO = "openfootmanager/openfootmanager";
 const PLACEHOLDER =
@@ -197,6 +198,35 @@ describe("the newest stable release", () => {
     ]);
 
     expect(latestStableVersion(gh, REPO)).toBeNull();
+  });
+});
+
+describe("the nightly-version command the workflow runs", () => {
+  const stable = (id, tag) => ({ id, tag_name: tag, draft: false, prerelease: false, assets: [] });
+  const nightlyVersionAt = (version, releases) =>
+    runReleaseScript("updater-release.mjs", ["nightly-version"], {
+      releases,
+      version,
+      env: { GITHUB_RUN_NUMBER: "57" },
+    });
+
+  /** Given develop at 0.4.0 and v0.4.0 published, when prepare-nightly runs nightly-version, then it exits non-zero with the bump diagnostic and gives the workflow no app_version. */
+  it("refuses a base the newest stable release has reached", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0"), stable(2, "v0.4.0")]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(
+      /develop's version 0\.4\.0 is not above the newest stable release, 0\.4\.0/,
+    );
+    expect(run.outputs).toEqual({});
+  });
+
+  /** Given develop at 0.4.0 and v0.3.0 the newest stable release, when nightly-version runs, then the workflow gets app_version 0.4.0-nightly.<run>. */
+  it("gives a base above the newest stable release its nightly version", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0")]);
+
+    expect(run.status).toBe(0);
+    expect(run.outputs).toEqual({ app_version: "0.4.0-nightly.57" });
   });
 });
 
