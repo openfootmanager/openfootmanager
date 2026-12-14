@@ -29,15 +29,19 @@ function backend({
   there = "nightly",
   careers = [TREBLE],
   outcome = "deleted",
+  refusal,
 }: {
   there?: "nightly" | "stable";
   careers?: PlayedOnThere[];
   outcome?: string;
+  /** The error the delete command rejects with, instead of answering. */
+  refusal?: string;
 } = {}) {
   let listed = careers;
   invokeMock.mockImplementation(async (command: string) => {
     if (command === "careers_played_on_there") return { there, careers: listed };
     if (command === "delete_career_played_on_there") {
+      if (refusal !== undefined) throw refusal;
       if (outcome === "deleted") listed = [];
       return outcome;
     }
@@ -166,5 +170,33 @@ describe("Settings: careers further along in the other build", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(message);
+  });
+
+  /**
+   * Given a career further along in the nightly, and a delete the backend refuses (another
+   * window of this build copying careers)
+   * When the player confirms the delete
+   * Then the player is told why in words, not a key, and the career is still listed.
+   */
+  it("reports a refused delete and keeps the career listed", async () => {
+    backend({ refusal: "be.error.saveCopy.busy" });
+    render(<CareersPlayedOnThereSetting />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "channelSaveDelete.confirmDelete",
+      }),
+    );
+
+    const status = await screen.findByRole("status");
+    expect(status).not.toBeEmptyDOMElement();
+    expect(status).not.toHaveTextContent("be.error");
+    await waitFor(() =>
+      expect(
+        invokeMock.mock.calls.filter(([command]) => command === "careers_played_on_there"),
+      ).toHaveLength(2),
+    );
+    expect(screen.getByRole("button", { name: /channelSaveDelete.deleteLabel/ })).toBeVisible();
   });
 });

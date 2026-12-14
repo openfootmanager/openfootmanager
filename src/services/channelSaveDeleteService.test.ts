@@ -40,4 +40,26 @@ describe("channelSaveDeleteService", () => {
       saveId: "save-treble",
     });
   });
+
+  /**
+   * Given the backend refusing the list (its saves folder unreadable),
+   * when Settings asks for it,
+   * then the refusal reaches the caller unchanged, for it to report.
+   */
+  it("passes on a refused list", async () => {
+    mockedInvoke.mockRejectedValueOnce("be.error.saveIndex.loadFailed");
+
+    await expect(careersPlayedOnThere()).rejects.toBe("be.error.saveIndex.loadFailed");
+  });
+
+  /**
+   * Given the backend refusing a delete (another window copying careers),
+   * when the delete is sent,
+   * then the refusal reaches the caller unchanged, for it to report.
+   */
+  it("passes on a refused delete", async () => {
+    mockedInvoke.mockRejectedValueOnce("be.error.saveCopy.busy");
+
+    await expect(deleteCareerPlayedOnThere("save-treble")).rejects.toBe("be.error.saveCopy.busy");
+  });
 });
