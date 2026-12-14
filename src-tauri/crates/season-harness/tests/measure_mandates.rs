@@ -16,12 +16,13 @@
 //! (never more, by the rule), the mean of target minus OVR rank, and the share of mandates met, by
 //! season of the run and by OVR-rank fifth of the league.
 //!
-//! `MANDATE_SEEDS`: an inclusive range, `21-24` by default.
+//! `MANDATE_SEEDS`: an inclusive range, `21-24` by default; `21-21` is one seed, and a reversed
+//! range is refused rather than run as no seeds at all.
 //!
 //! Measurement only: the test is `#[ignore]`d and prints its rows, so it runs outside the PR gate,
-//! in release mode:
+//! in release mode, from the repository root:
 //!
-//! `cargo test --release -p season-harness --test measure_mandates -- --ignored --nocapture`
+//! `cargo test --release --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_mandates -- --ignored --nocapture`
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -286,8 +287,31 @@ impl SeasonObserver for MandateRows<'_> {
 
 fn seeds() -> std::ops::RangeInclusive<u64> {
     let range = std::env::var("MANDATE_SEEDS").unwrap_or_else(|_| "21-24".into());
-    let (first, last) = range.split_once('-').expect("MANDATE_SEEDS is first-last");
-    first.parse().expect("a seed")..=last.parse().expect("a seed")
+    seed_range(&range).unwrap_or_else(|refused| panic!("MANDATE_SEEDS={range}: {refused}"))
+}
+
+/// The seeds of `first-last`, both included. A reversed range would run nothing and still print
+/// an empty summary that reads as a clean run, so it is refused.
+fn seed_range(range: &str) -> Result<std::ops::RangeInclusive<u64>, String> {
+    let (first, last) = range
+        .split_once('-')
+        .ok_or_else(|| "expected first-last".to_string())?;
+    let first: u64 = first.trim().parse().map_err(|_| format!("{first:?} is not a seed"))?;
+    let last: u64 = last.trim().parse().map_err(|_| format!("{last:?} is not a seed"))?;
+    if first > last {
+        return Err(format!("{first} comes after {last}: no seed would run"));
+    }
+    Ok(first..=last)
+}
+
+/// Given a seed range written forwards, as one seed, and backwards
+/// When it is read
+/// Then the first two are the seeds they name, and the reversed one is refused, not run as none
+#[test]
+fn a_reversed_seed_range_is_refused() {
+    assert_eq!(seed_range("21-24"), Ok(21..=24));
+    assert_eq!(seed_range("21-21"), Ok(21..=21));
+    assert!(seed_range("24-21").is_err());
 }
 
 /// Given the gate world on each seed
