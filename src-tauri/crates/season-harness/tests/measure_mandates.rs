@@ -153,18 +153,29 @@ impl MandateRows<'_> {
                 .filter(|mandate| mandate.position_target == Some(1))
                 .count();
             *self.summary.editions_by_titles.entry(titles).or_default() += 1;
+            // The title margin is set in expected places; a six-point lead is about one.
+            let mut requests: Vec<f64> = mandates
+                .iter()
+                .map(|mandate| mandate.requested_points)
+                .collect();
+            requests.sort_by(|left, right| right.total_cmp(left));
+            let lead = match requests.as_slice() {
+                [first, second, ..] => first - second,
+                _ => 0.0,
+            };
             let targets: Vec<String> = by_rank
                 .iter()
                 .map(|(_, target)| target.map_or("-".into(), |place| place.to_string()))
                 .collect();
             println!(
-                "MANDATE_EDITION seed {} run_season {} league {} season {} clubs {} titles {} targets_by_rank {}",
+                "MANDATE_EDITION seed {} run_season {} league {} season {} clubs {} titles {} lead_points {:.1} targets_by_rank {}",
                 self.seed,
                 self.run_season,
                 league.id,
                 league.season,
                 mandates.len(),
                 titles,
+                lead,
                 targets.join(",")
             );
         }

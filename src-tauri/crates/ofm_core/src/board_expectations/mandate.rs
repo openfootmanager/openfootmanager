@@ -23,9 +23,14 @@ const FULL_SEASON_GAMES: f64 = 38.0;
 /// How far under its request a club's points floor sits, in season spreads: the board accepts a
 /// season that falls a little short of its hopes. A starting value, tuned by the final calibration.
 const FLOOR_TOLERANCE_SPREADS: f64 = 0.35;
-/// A club is asked for the title only if it is expected to finish better than this, with and
-/// without the board's ambition: a clear favourite, not merely the strongest of several.
-const TITLE_FAVOURITE_FINISH: f64 = 1.5;
+/// A club is asked for the title only if it is ranked first, with and without the board's
+/// ambition, and the second club's expected finish is at least this many places behind: a clear
+/// favourite, not merely the strongest of several. One place is about a six-point lead over a
+/// season of 3-point steps. A starting value, tuned by the final calibration.
+const TITLE_MARGIN_PLACES: f64 = 1.0;
+/// How many places below its rank the board's target sits: it accepts a club finishing one place
+/// under where it ranks.
+const PLACE_TOLERANCE: u32 = 1;
 
 /// The share of the wins its schedule is expected to bring that the board names as its milestone.
 const WINS_MILESTONE_SHARE: f64 = 0.9;
@@ -217,6 +222,15 @@ fn edition_mandates(
     forecasts: &[&ClubEditionForecast],
     today: &str,
 ) -> Vec<SeasonMandate> {
+    // Strongest Club OVR first, then by club id: the order `ranking` breaks a full tie by.
+    let mut forecasts = forecasts.to_vec();
+    forecasts.sort_by(|left, right| {
+        right
+            .club_ovr
+            .total_cmp(&left.club_ovr)
+            .then_with(|| left.club_id.cmp(&right.club_id))
+    });
+    let forecasts = forecasts.as_slice();
     let rated: Vec<(&str, f64)> = forecasts
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
@@ -397,9 +411,10 @@ fn expected_finishes(requests: &[f64], games: u32) -> Vec<f64> {
 /// edition with no league matches.
 ///
 /// `requests` are the points the board asks of each club; `before_ambition` the same clubs'
-/// requests without the board's ambition. The title goes to at most one club: the one expected to
-/// finish highest, and only if it is a clear favourite on both. Every other club is asked for the
-/// place after its expected one, and never for the title.
+/// requests without the board's ambition. The clubs are ranked by expected finish (see
+/// [`ranking`]) and each is asked for its rank plus [`PLACE_TOLERANCE`]: the ranking keeps the
+/// order every input gives (Club OVR, form, ambition) without the expected finishes' pull toward
+/// mid-table. The title goes to at most one club, the clear favourite (see [`clear_favourite`]).
 pub(super) fn position_targets(
     requests: &[f64],
     before_ambition: &[f64],
@@ -414,29 +429,49 @@ pub(super) fn position_targets(
     }
     let finishes = expected_finishes(requests, games);
     let finishes_before_ambition = expected_finishes(before_ambition, games);
-    let favourite = finishes
-        .iter()
-        .enumerate()
-        .min_by(|(_, left), (_, right)| left.total_cmp(right))
-        .map(|(club, _)| club);
-    Some(
-        finishes
-            .iter()
-            .enumerate()
-            .map(|(club, finish)| {
-                let clear_favourite = Some(club) == favourite
-                    && *finish < TITLE_FAVOURITE_FINISH
-                    && finishes_before_ambition
-                        .get(club)
-                        .is_some_and(|before| *before < TITLE_FAVOURITE_FINISH);
-                if clear_favourite {
-                    1
-                } else {
-                    (finish.round() as u32 + 1).clamp(2, clubs)
-                }
-            })
-            .collect(),
-    )
+    let order = ranking(&finishes, before_ambition);
+    let favourite = clear_favourite(&finishes, &finishes_before_ambition, before_ambition);
+    let mut targets = vec![0; requests.len()];
+    for (place, &club) in order.iter().enumerate() {
+        let rank = place as u32 + 1;
+        targets[club] = if Some(club) == favourite {
+            1
+        } else {
+            (rank + PLACE_TOLERANCE).clamp(2, clubs)
+        };
+    }
+    Some(targets)
+}
+
+/// The clubs, best first: by expected finish; level clubs by their request before ambition, the
+/// higher first; and clubs level on both by their order, which the caller makes the strongest
+/// Club OVR first, then the club id.
+fn ranking(finishes: &[f64], before_ambition: &[f64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..finishes.len()).collect();
+    order.sort_by(|&left, &right| {
+        finishes[left]
+            .total_cmp(&finishes[right])
+            .then_with(|| before_ambition[right].total_cmp(&before_ambition[left]))
+            .then_with(|| left.cmp(&right))
+    });
+    order
+}
+
+/// The club asked for the title, if any: ranked first with and without the board's ambition, and
+/// at least [`TITLE_MARGIN_PLACES`] ahead of the second on both. Ambition alone never makes a
+/// favourite.
+fn clear_favourite(
+    finishes: &[f64],
+    finishes_before_ambition: &[f64],
+    before_ambition: &[f64],
+) -> Option<usize> {
+    let clear_leader = |finishes: &[f64]| {
+        let order = ranking(finishes, before_ambition);
+        let (first, second) = (*order.first()?, *order.get(1)?);
+        (finishes[second] - finishes[first] >= TITLE_MARGIN_PLACES).then_some(first)
+    };
+    let favourite = clear_leader(finishes)?;
+    (clear_leader(finishes_before_ambition) == Some(favourite)).then_some(favourite)
 }
 
 /// The lowest place of a `field`-club table that keeps a club up when its bottom
@@ -826,6 +861,61 @@ mod tests {
         assert_ne!(targets[0], 1, "{targets:?}");
     }
 
+    /// Given twenty clubs a level three points apart, whose expected finishes bunch toward
+    ///       mid-table (the leader is expected about 3rd)
+    /// When the board sets its targets
+    /// Then each club is asked for the place after its rank: 2nd for the leader, 10th for the
+    ///      ninth, last for the last
+    #[test]
+    fn targets_follow_the_clubs_ranked_by_expected_finish() {
+        let targets = position_targets(&an_even_league(), &an_even_league(), SEASON).unwrap();
+
+        let by_rank: Vec<u32> = (0..20).map(|rank| (rank + 2).min(20)).collect();
+        assert_eq!(targets, by_rank);
+    }
+
+    /// Given a leader eight points clear of the second, expected about 2.3rd and more than a
+    ///       place ahead of it
+    /// When the board sets its targets
+    /// Then the leader is asked for the title
+    #[test]
+    fn a_leader_a_clear_place_ahead_is_asked_for_the_title() {
+        let mut requests = an_even_league();
+        requests[0] = 90.0;
+
+        let targets = position_targets(&requests, &requests, SEASON).unwrap();
+
+        assert_eq!(targets[0], 1);
+    }
+
+    /// Given a leader five points clear of the second, under a place ahead of it
+    /// When the board sets its targets
+    /// Then the leader is asked for 2nd, not the title
+    #[test]
+    fn a_leader_less_than_a_place_ahead_is_not_asked_for_the_title() {
+        let mut requests = an_even_league();
+        requests[0] = 87.0;
+
+        let targets = position_targets(&requests, &requests, SEASON).unwrap();
+
+        assert_eq!(targets[0], 2);
+    }
+
+    /// Given three clubs the board asks the same points of, the second of which it rated higher
+    ///       before its ambition
+    /// When the board sets its targets
+    /// Then the second is ranked first; and three clubs level on both are ranked in their order
+    #[test]
+    fn level_clubs_are_ranked_by_their_request_before_ambition_then_by_their_order() {
+        let level = [70.0, 70.0, 70.0];
+
+        let targets = position_targets(&level, &[68.0, 70.0, 60.0], SEASON).unwrap();
+        assert_eq!(targets, vec![3, 2, 3]);
+
+        let targets = position_targets(&level, &level, SEASON).unwrap();
+        assert_eq!(targets, vec![2, 3, 3]);
+    }
+
     /// Given a club that is the clear favourite only once the board's ambition is added
     /// When the board sets its targets
     /// Then it is not asked for the title: ambition alone never makes a title demand
@@ -850,7 +940,7 @@ mod tests {
         let targets = position_targets(&an_even_league(), &an_even_league(), SEASON).unwrap();
 
         assert_eq!(targets[8], 10);
-        assert_eq!(targets[19], 19);
+        assert_eq!(targets[19], 20);
     }
 
     /// Given a league of one club, and a league with no matches
