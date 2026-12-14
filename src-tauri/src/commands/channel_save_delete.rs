@@ -383,6 +383,215 @@ mod tests {
             .exists());
     }
 
+    /// Blank every entry's manager and club names in `saves_dir`'s index, as an index written
+    /// before they were recorded has them: `load_saves` fills them in and writes the index.
+    fn index_without_names(saves_dir: &Path) {
+        let index_path = saves_dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        for entry in index["saves"].as_array_mut().unwrap() {
+            entry["manager_name"] = "".into();
+            entry["team_name"] = "".into();
+        }
+        std::fs::write(&index_path, index.to_string()).unwrap();
+    }
+
+    /// The ids `saves_dir`'s index lists on disk, sorted.
+    fn indexed_ids(saves_dir: &Path) -> Vec<String> {
+        let mut ids: Vec<String> = SaveManager::init(saves_dir)
+            .unwrap()
+            .list_saves()
+            .iter()
+            .map(|entry| entry.id.clone())
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// Given a window of the stable build that read its index while a career there had no names
+    /// recorded, and another window of the stable build that then copied a nightly career in,
+    /// when the first window's Settings lists its careers played on in the other build,
+    /// then the copied career stays in the index: the list is read afresh and writes nothing.
+    #[test]
+    fn listing_keeps_a_career_another_window_copied_in() {
+        let machine = Machine::new();
+        let stable_dir = machine.saves_dir(ReleaseChannel::Stable);
+        let legacy = machine
+            .saves(ReleaseChannel::Stable)
+            .create_save(&career(), "Legacy")
+            .unwrap();
+        index_without_names(&stable_dir);
+        let copied = machine
+            .saves(ReleaseChannel::Nightly)
+            .create_save(&career(), "Treble")
+            .unwrap();
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut this_window = machine.saves(ReleaseChannel::Stable);
+        let mut other_window = machine.saves(ReleaseChannel::Stable);
+        let report = copy_other_channel_saves_internal(&stable, &mut other_window).unwrap();
+        assert_eq!(report.copied.len(), 1);
+
+        careers_played_on_there_internal(&stable, &mut this_window).unwrap();
+
+        let mut expected = vec![legacy, copied];
+        expected.sort();
+        assert_eq!(indexed_ids(&stable_dir), expected);
+    }
+
+    /// Given a stable career played on in the nightly, whose index here is missing,
+    /// when the stable build's Settings lists its careers played on in the other build,
+    /// then no index is written: a rebuild written outside the import lock could land over one
+    /// another window's copy just wrote.
+    #[test]
+    fn listing_writes_no_index_when_there_is_none() {
+        let machine = Machine::new();
+        played_on_in_the_nightly(&machine);
+        let stable_dir = machine.saves_dir(ReleaseChannel::Stable);
+        std::fs::remove_file(stable_dir.join("save_index.json")).unwrap();
+
+        careers_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &mut machine.saves(ReleaseChannel::Stable),
+        )
+        .unwrap()
+        .expect("a list");
+
+        assert!(!stable_dir.join("save_index.json").exists());
+    }
+
+    /// Given a stable career played on in the nightly, a window of the stable build that read its
+    /// index before another window copied a second nightly career in,
+    /// when the first window deletes the career that is behind,
+    /// then it is deleted and the copied career stays in the index: the delete writes the index
+    /// from what is on disk.
+    #[test]
+    fn a_delete_keeps_a_career_another_window_copied_in() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable_dir = machine.saves_dir(ReleaseChannel::Stable);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut this_window = machine.saves(ReleaseChannel::Stable);
+        let second = machine
+            .saves(ReleaseChannel::Nightly)
+            .create_save(&career(), "Double")
+            .unwrap();
+        let report =
+            copy_other_channel_saves_internal(&stable, &mut machine.saves(ReleaseChannel::Stable))
+                .unwrap();
+        assert!(
+            report.copied.iter().any(|save| save.name == "Double"),
+            "{report:?}"
+        );
+
+        let outcome = delete_career_played_on_there_internal(
+            &stable,
+            &StateManager::new(),
+            &mut this_window,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::Deleted);
+        let indexed = indexed_ids(&stable_dir);
+        assert!(indexed.contains(&second), "{indexed:?}");
+        assert!(!indexed.contains(&id), "{indexed:?}");
+    }
+
+    /// A stable career played on in the nightly, with `bytes` written beside its file here as
+    /// `suffix` (`-wal` or `-journal`): a write under way, or one cut short, holding play the
+    /// file and its index entry do not show yet.
+    fn played_on_with_a_sidecar_here(machine: &Machine, suffix: &str, bytes: &[u8]) -> String {
+        let id = played_on_in_the_nightly(machine);
+        let file = machine
+            .saves_dir(ReleaseChannel::Stable)
+            .join(format!("{id}.db{suffix}"));
+        std::fs::write(file, bytes).unwrap();
+        id
+    }
+
+    fn stable_list(machine: &Machine) -> CareersPlayedOnThere {
+        careers_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &mut machine.saves(ReleaseChannel::Stable),
+        )
+        .unwrap()
+        .expect("a list")
+    }
+
+    fn delete_in_stable(machine: &Machine, id: &str) -> DeleteHereOutcome {
+        delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut machine.saves(ReleaseChannel::Stable),
+            id,
+        )
+        .unwrap()
+    }
+
+    /// The first bytes of a rollback journal that SQLite has not yet cleared: a hot journal.
+    const HOT_JOURNAL: &[u8] = &[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
+
+    /// Given a stable career played on in the nightly, with a write-ahead log beside its file
+    /// here,
+    /// when the stable build's Settings lists its careers played on in the other build,
+    /// then it is not listed: the log may hold play the file here does not show yet.
+    #[test]
+    fn a_career_with_a_write_ahead_log_here_is_not_listed() {
+        let machine = Machine::new();
+        played_on_with_a_sidecar_here(&machine, "-wal", b"committed play");
+
+        assert!(stable_list(&machine).careers.is_empty());
+    }
+
+    /// Given a stable career played on in the nightly, with a write-ahead log beside its file
+    /// here,
+    /// when the player deletes it,
+    /// then it stays.
+    #[test]
+    fn a_career_with_a_write_ahead_log_here_is_not_deleted() {
+        let machine = Machine::new();
+        let id = played_on_with_a_sidecar_here(&machine, "-wal", b"committed play");
+
+        assert_eq!(
+            delete_in_stable(&machine, &id),
+            DeleteHereOutcome::NotPlayedOnThere
+        );
+        assert!(machine
+            .saves_dir(ReleaseChannel::Stable)
+            .join(format!("{id}.db"))
+            .exists());
+    }
+
+    /// Given a stable career played on in the nightly, with a hot journal beside its file here
+    /// (a write cut short),
+    /// when the stable build's Settings lists its careers played on in the other build,
+    /// then it is not listed: the file here is mid-write.
+    #[test]
+    fn a_career_with_a_hot_journal_here_is_not_listed() {
+        let machine = Machine::new();
+        played_on_with_a_sidecar_here(&machine, "-journal", HOT_JOURNAL);
+
+        assert!(stable_list(&machine).careers.is_empty());
+    }
+
+    /// Given a stable career played on in the nightly, with a hot journal beside its file here,
+    /// when the player deletes it,
+    /// then it stays.
+    #[test]
+    fn a_career_with_a_hot_journal_here_is_not_deleted() {
+        let machine = Machine::new();
+        let id = played_on_with_a_sidecar_here(&machine, "-journal", HOT_JOURNAL);
+
+        assert_eq!(
+            delete_in_stable(&machine, &id),
+            DeleteHereOutcome::NotPlayedOnThere
+        );
+        assert!(machine
+            .saves_dir(ReleaseChannel::Stable)
+            .join(format!("{id}.db"))
+            .exists());
+    }
+
     /// The game wrote `save_id`'s file in `saves_dir`, played until `at`, and stopped before its
     /// index entry followed: the file is ahead of what the index says.
     fn write_without_index(saves_dir: &Path, save_id: &str, at: &str) {
