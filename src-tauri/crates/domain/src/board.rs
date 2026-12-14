@@ -69,6 +69,12 @@ pub struct Stint {
     /// day's matches, and a save from before this field reads false, as it always did.
     #[serde(default)]
     pub opened_after_the_days_matches: bool,
+    /// League matches the stint has been judged on, which the board's dismissal grace counts
+    /// (#1513). `None` for a spell already under way when the board began counting (a save from
+    /// before the count, or a spell that began before the career's world was built): such a stint
+    /// is past its grace.
+    #[serde(default)]
+    pub league_matches_judged: Option<u32>,
 }
 
 /// What a board asks of its club's league season: a finishing place or a points total, either of
@@ -259,6 +265,7 @@ mod tests {
                 finance_last_applied: Some("2026-12-01".into()),
                 // Non-default, so the round trip proves the field is stored.
                 opened_after_the_days_matches: true,
+                league_matches_judged: Some(14),
             }],
             forecasts: vec![ClubEditionForecast {
                 club_id: "c1".into(),

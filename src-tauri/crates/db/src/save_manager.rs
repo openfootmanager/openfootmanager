@@ -3867,12 +3867,14 @@ mod tests {
                     finance_last_applied: Some("2026-01-05".into()),
                     // Non-default, so the round trip proves the field is stored.
                     opened_after_the_days_matches: true,
+                    league_matches_judged: Some(23),
                 },
                 Stint {
                     id: 6,
                     manager_id: "mgr-user".into(),
                     club_id: "team-001".into(),
                     started_on: "2026-07-01".into(),
+                    league_matches_judged: Some(4),
                     ..Stint::default()
                 },
             ],

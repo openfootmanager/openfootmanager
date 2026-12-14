@@ -8,6 +8,10 @@ use std::collections::HashMap;
 pub(crate) const WARN_THRESHOLD: u8 = 25;
 const FINAL_WARN_THRESHOLD: u8 = 18;
 const FIRE_THRESHOLD: u8 = 10;
+/// League matches a manager's stint is judged on before the board may dismiss them (#1513): one
+/// rule for the user and every AI manager. The warnings still go out during the grace. The
+/// maintainer's starting value (9 Dec 2026); the final calibration re-tunes it.
+const DISMISSAL_GRACE_LEAGUE_MATCHES: u32 = 10;
 /// The satisfaction from which the board is satisfied with its manager: the Manager tab's
 /// "satisfied" band starts here (`manager_standing`), and here the board forgives him and its
 /// warning lapses (maintainer, 4 Nov 2026). One constant, so the tab can never call a board
@@ -62,7 +66,37 @@ pub fn check_manager_firing(game: &mut Game) -> bool {
 /// the warning stands and no new letter is sent. It used to stay until the manager was hired or
 /// sacked, so a manager who recovered and later slid again was sacked at 10 with no fresh warning,
 /// while the Manager tab told him the board was satisfied.
-fn firing_decision(satisfaction: u8, stage: u8) -> FiringDecision {
+///
+/// In a stint's dismissal grace (`in_grace`) the board does not sack: where the ladder would, it
+/// sends its final warning if it has not yet, and otherwise waits for the grace to end.
+fn firing_decision(satisfaction: u8, stage: u8, in_grace: bool) -> FiringDecision {
+    match ladder_decision(satisfaction, stage) {
+        FiringDecision::Fire if in_grace => {
+            if stage < STAGE_FINAL {
+                FiringDecision::FinalWarning
+            } else {
+                FiringDecision::NoAction
+            }
+        }
+        decision => decision,
+    }
+}
+
+/// Whether the open stint of `manager_id` at `club_id` is in its dismissal grace: judged on fewer
+/// than [`DISMISSAL_GRACE_LEAGUE_MATCHES`] league matches. A spell already under way when the
+/// board began counting, or one with no stint on record, is past it.
+fn in_dismissal_grace(game: &Game, manager_id: &str, club_id: &str) -> bool {
+    game.board
+        .stints
+        .iter()
+        .find(|stint| {
+            stint.ended_on.is_none() && stint.manager_id == manager_id && stint.club_id == club_id
+        })
+        .and_then(|stint| stint.league_matches_judged)
+        .is_some_and(|judged| judged < DISMISSAL_GRACE_LEAGUE_MATCHES)
+}
+
+fn ladder_decision(satisfaction: u8, stage: u8) -> FiringDecision {
     if satisfaction > WARN_THRESHOLD {
         return if satisfaction >= SATISFIED_FROM && stage > 0 {
             FiringDecision::LiftWarning
@@ -90,14 +124,15 @@ fn firing_decision(satisfaction: u8, stage: u8) -> FiringDecision {
 }
 
 fn check_user_manager_firing(game: &mut Game) -> bool {
-    if game.manager.team_id.is_none() {
+    let Some(club_id) = game.manager.team_id.clone() else {
         return false;
-    }
+    };
 
     let satisfaction = game.manager.satisfaction;
     let stage = game.manager.warning_stage;
+    let in_grace = in_dismissal_grace(game, &game.manager.id, &club_id);
 
-    match firing_decision(satisfaction, stage) {
+    match firing_decision(satisfaction, stage, in_grace) {
         FiringDecision::Fire => {
             execute_firing(game);
             return true;
@@ -136,10 +171,14 @@ fn check_ai_manager_firings(game: &mut Game) {
             continue;
         };
 
-        let satisfaction = game.managers[index].satisfaction;
-        let stage = game.managers[index].warning_stage;
+        let manager = &game.managers[index];
+        let (satisfaction, stage) = (manager.satisfaction, manager.warning_stage);
+        let in_grace = manager
+            .team_id
+            .as_deref()
+            .is_some_and(|club_id| in_dismissal_grace(game, &manager.id, club_id));
 
-        match firing_decision(satisfaction, stage) {
+        match firing_decision(satisfaction, stage, in_grace) {
             FiringDecision::Warning => {
                 game.managers[index].warning_stage = STAGE_WARNING;
             }
@@ -392,6 +431,113 @@ mod tests {
         Game::new(clock, manager, vec![team], vec![], vec![], vec![])
     }
 
+    /// Puts `manager_id` on a stint at `club_id` begun today, judged on `judged` league matches.
+    fn on_a_stint_judged_for(game: &mut Game, manager_id: &str, club_id: &str, judged: u32) {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let stint_id = crate::board_state::open_stint(game, manager_id, club_id, &today);
+        let stint = game
+            .board
+            .stints
+            .iter_mut()
+            .find(|stint| stint.id == stint_id)
+            .unwrap();
+        stint.league_matches_judged = Some(judged);
+    }
+
+    /// An AI manager in charge of `club_id` at `satisfaction`, on a final warning.
+    fn ai_manager_on_a_final_warning(id: &str, club_id: &str, satisfaction: u8) -> Manager {
+        let mut manager = Manager::new(
+            id.to_string(),
+            "Marco".to_string(),
+            "Rossi".to_string(),
+            "1978-03-12".to_string(),
+            "Italy".to_string(),
+        );
+        manager.hire(club_id.to_string());
+        manager.satisfaction = satisfaction;
+        manager.warning_stage = STAGE_FINAL;
+        manager
+    }
+
+    /// Given the user nine league matches into a stint at team1, the board at 5 and a warning
+    ///       already given
+    /// When the board checks the user
+    /// Then the user is not sacked, since no manager is dismissed in a stint's first ten league
+    ///      matches, and the board's final warning still goes out
+    #[test]
+    fn the_user_is_not_sacked_in_a_stints_first_ten_league_matches() {
+        let mut game = make_game(5);
+        game.manager.warning_stage = STAGE_WARNING;
+        on_a_stint_judged_for(&mut game, "mgr1", "team1", 9);
+
+        let fired = check_manager_firing(&mut game);
+
+        assert!(!fired);
+        assert_eq!(game.manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(game.manager.warning_stage, STAGE_FINAL);
+        assert!(
+            game.messages
+                .iter()
+                .any(|message| message.id.starts_with(FINAL_WARNING_ID_PREFIX))
+        );
+    }
+
+    /// Given the user ten league matches into a stint, the board at 5 and on a final warning
+    /// When the board checks the user
+    /// Then the grace is over and the board sacks the user
+    #[test]
+    fn the_user_is_sacked_once_ten_league_matches_are_judged() {
+        let mut game = make_game(5);
+        game.manager.warning_stage = STAGE_FINAL;
+        on_a_stint_judged_for(&mut game, "mgr1", "team1", 10);
+
+        assert!(check_manager_firing(&mut game));
+        assert!(game.manager.team_id.is_none());
+    }
+
+    /// Given two AI managers at 5 on a final warning, one nine league matches into a stint and
+    ///       one ten
+    /// When the boards check them
+    /// Then the first keeps the job and the second is sacked: the user's grace, by the same rule
+    #[test]
+    fn an_ai_manager_has_the_same_grace_as_the_user() {
+        let mut game = make_game(60);
+        game.managers = vec![
+            game.manager.clone(),
+            ai_manager_on_a_final_warning("mgr2", "team2", 5),
+            ai_manager_on_a_final_warning("mgr3", "team3", 5),
+        ];
+        on_a_stint_judged_for(&mut game, "mgr2", "team2", 9);
+        on_a_stint_judged_for(&mut game, "mgr3", "team3", 10);
+
+        check_manager_firing(&mut game);
+
+        let club_of = |id: &str| {
+            game.managers
+                .iter()
+                .find(|manager| manager.id == id)
+                .and_then(|manager| manager.team_id.clone())
+        };
+        assert_eq!(club_of("mgr2").as_deref(), Some("team2"));
+        assert_eq!(club_of("mgr3"), None);
+    }
+
+    /// Given the user on a final warning at 5, on a spell already under way when the board began
+    ///       counting league matches (a save from before the count)
+    /// When the board checks the user
+    /// Then the user is past the grace and is sacked, as before the grace existed
+    #[test]
+    fn a_spell_under_way_before_the_count_is_past_its_grace() {
+        let mut game = make_game(5);
+        game.manager.warning_stage = STAGE_FINAL;
+        on_a_stint_judged_for(&mut game, "mgr1", "team1", 0);
+        for stint in &mut game.board.stints {
+            stint.league_matches_judged = None;
+        }
+
+        assert!(check_manager_firing(&mut game));
+    }
+
     /// Given a save from before career history existed: the manager has a club, an empty history
     /// and no matches on record, because `matches_managed` only grows at season end
     /// When the board sacks the manager in that first season
@@ -533,6 +679,8 @@ mod tests {
         let mut game = make_game(5);
         game.manager.warning_stage = STAGE_FINAL;
         let stint_id = crate::board_state::open_stint(&mut game, "mgr1", "team1", "2026-07-01");
+        // Fifteen weeks into the spell, the dismissal grace is long over.
+        on_a_stint_judged_for(&mut game, "mgr1", "team1", DISMISSAL_GRACE_LEAGUE_MATCHES);
 
         check_manager_firing(&mut game);
 
