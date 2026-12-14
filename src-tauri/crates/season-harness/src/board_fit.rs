@@ -126,6 +126,8 @@ pub fn has_match_and_edition_rows(rows: &[String]) -> bool {
 }
 
 impl BoardFitRows {
+    /// Creates the observer for `game`, reading the sides of the fixtures of the day that opens.
+    /// Construct it before the first day is advanced: earlier days' kick-off ratings are never seen.
     pub fn new(game: &Game, seed: u64, scope: &'static str) -> Self {
         let mut rows = Self {
             seed,
@@ -136,6 +138,8 @@ impl BoardFitRows {
         rows
     }
 
+    /// The rows collected so far. This does not finish a run or check completeness; call
+    /// [`has_match_and_edition_rows`] when deciding whether a seed's output is usable.
     pub fn into_rows(self) -> Vec<String> {
         self.rows
     }
@@ -474,14 +478,20 @@ mod tests {
             scheduled("fx-engine", "eng-1", &today, "away", "home"),
         ];
         game.competitions = vec![season];
+        let home_today = club_ovr(&game, "home", Availability::Today).expect("home rated");
+        let away_today = club_ovr(&game, "away", Availability::Today).expect("away rated");
+        let home_full = club_ovr(&game, "home", Availability::FullStrength).expect("home rated");
+        let away_full = club_ovr(&game, "away", Availability::FullStrength).expect("away rated");
         let mut rows = BoardFitRows::new(&game, 7, "everything");
+        // Both squads drop below eleven after kick-off, so a row recomputed at rollover would
+        // read "-" instead of the opening-day ratings.
+        game.players
+            .retain(|player| player.id != "home-0" && player.id != "away-0");
         complete(&mut game.competitions[0].fixtures[0], 2, 1, false);
         complete(&mut game.competitions[0].fixtures[1], 0, 0, true);
 
         rows.record_matches(&game, 1);
 
-        let home_today = club_ovr(&game, "home", Availability::Today).expect("home rated");
-        let home_full = club_ovr(&game, "home", Availability::FullStrength).expect("home rated");
         let match_rows: Vec<&String> = rows
             .rows
             .iter()
@@ -500,7 +510,15 @@ mod tests {
             "{scoreline}"
         );
         assert!(
+            scoreline.contains(&format!("today_away={away_today:.4}")),
+            "{scoreline}"
+        );
+        assert!(
             scoreline.contains(&format!("full_home={home_full:.4}")),
+            "{scoreline}"
+        );
+        assert!(
+            scoreline.contains(&format!("full_away={away_full:.4}")),
             "{scoreline}"
         );
         assert!(scoreline.contains("stint_home=9"), "{scoreline}");
@@ -550,8 +568,8 @@ mod tests {
             ovr_points: 50.25,
             residual_points: -1.5,
             partial: false,
-            actual_points: Some(4),
-            actual_games: Some(2),
+            actual_points: None,
+            actual_games: None,
             settlement: Some(Settlement::Scoreline),
         }];
         let mut rows = BoardFitRows::new(&game, 11, "followed");
@@ -559,6 +577,16 @@ mod tests {
         game.teams[0].reputation = 640;
 
         rows.record_tables(&game);
+        rows.record_closed_editions(&game, 1);
+        assert!(
+            rows.rows
+                .iter()
+                .all(|row| !row.starts_with("BOARD_FIT_EDITION ")),
+            "an open forecast has no closed edition row: {:?}",
+            rows.rows
+        );
+        game.board.forecasts[0].actual_points = Some(4);
+        game.board.forecasts[0].actual_games = Some(2);
         rows.record_closed_editions(&game, 1);
         rows.record_closed_editions(&game, 1);
 
