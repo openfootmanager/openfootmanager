@@ -415,6 +415,56 @@ describe("useCustomTacticStore timing (#1438)", () => {
   });
 
   /**
+   * Given a manual formation write still out when Create is pressed
+   * When the write lands
+   * Then the new tactic's save reaches the backend only after it, and the made tactic shows the
+   *      formation the team then has (4-3-3), not the setup from before the edit (#1462)
+   */
+  it("creates its tactic behind a manual write still out", async () => {
+    const backend = faithfulSaveMock([]);
+    const { result } = mount();
+    await waitFor(() => expect(result.current.libraryLoaded).toBe(true));
+    const manual = heldManualWrite(result, backend.lands);
+
+    act(() => result.current.handleCreateCustomTactic());
+    const madeId = result.current.activeTactic.id;
+    await act(async () => {});
+    expect(callsTo("save_current_tactic")).toHaveLength(0);
+
+    await act(async () => manual.resolve(true));
+
+    await waitFor(() => expect(callsTo("save_current_tactic")).toHaveLength(1));
+    expect(backend.order).toEqual(["manual", "save"]);
+    await waitFor(() => expect(shownFormationOf(result, madeId)).toBe("4-3-3"));
+  });
+
+  /**
+   * Given a manual write still out and Save pressed behind it
+   * When the career changes before the write lands
+   * Then the waiting save never reaches the backend: the queue's career guard skips it, and
+   *      Save reports failure rather than storing into the career that left (#1462)
+   */
+  it("sends no save when the career changes while it waits", async () => {
+    const backend = faithfulSaveMock([]);
+    const { result } = mount();
+    await waitFor(() => expect(result.current.libraryLoaded).toBe(true));
+    const manual = heldManualWrite(result, backend.lands);
+
+    let saving: Promise<boolean> | undefined;
+    act(() => {
+      saving = result.current.handleSaveTactic();
+    });
+    await act(async () => {});
+    expect(callsTo("save_current_tactic")).toHaveLength(0);
+
+    act(() => useGameStore.getState().setGameActive(true));
+    await act(async () => manual.resolve(true));
+
+    await expect(saving).resolves.toBe(false);
+    expect(callsTo("save_current_tactic")).toHaveLength(0);
+  });
+
+  /**
    * Given a tactic made and saved, and a delete of it that the save refuses
    * When the refusal arrives (the save's list still holds the tactic)
    * Then the tactic is back in the picker: a delete that the save refused must not stay applied, and

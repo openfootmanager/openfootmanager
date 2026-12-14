@@ -48,15 +48,14 @@ export function useTacticsLibrary({
   const { t } = useTranslation();
   const userTeam = gameState?.teams.find((team) => team.id === gameState.manager.team_id);
   const blueprintModified = useBlueprintModified(activePlayStyle, userTeam);
-  // The apply queue, filled in below: a tactic save waits behind the manual writes queued on it
-  // (#1462). The store is called first and needs the wait before `useApplyTactic` exists, so the
-  // wait reads through this ref, which every render refreshes with the latest one.
+  // The apply queue, filled in below: a tactic save runs in it, behind the manual writes queued
+  // on it (#1462). The store is called first and needs the queue before `useApplyTactic` exists,
+  // so the enqueue reads through this ref, which every render refreshes with the latest one.
   const runAfterAppliesRef = useRef<ReturnType<typeof useApplyTactic>["runAfterApplies"] | null>(
     null,
   );
-  const waitForWrites = async (): Promise<void> => {
-    await runAfterAppliesRef.current?.(async () => true);
-  };
+  const enqueueWrite = async <T>(task: () => Promise<T>): Promise<T | undefined> =>
+    runAfterAppliesRef.current ? runAfterAppliesRef.current(task) : task();
   const {
     customTactics,
     setCustomTactics,
@@ -71,7 +70,7 @@ export function useTacticsLibrary({
     careerToken: gameState?.career_token ?? 0,
     onWriteError,
     onWriteSaved,
-    waitForWrites,
+    enqueueWrite,
   });
   const {
     translatedPresetLibrary,

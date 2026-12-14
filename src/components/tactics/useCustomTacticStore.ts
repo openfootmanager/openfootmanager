@@ -28,11 +28,11 @@ interface UseCustomTacticStoreArgs {
   /** A custom-tactic save or delete the backend accepted: the screen drops an earlier alert. */
   onWriteSaved: () => void;
   /**
-   * Waits behind the manual formation and play-style writes still out, in the apply queue. A tactic save
-   * records the team as it stands, so it waits for them: reaching the backend first would store
-   * the setup from before the manager's change (#1462).
+   * Runs a task in the apply queue, behind the manual formation and play-style writes still out.
+   * A tactic save records the team as it stands, so the save itself runs there: sent only after
+   * a barrier, a later manual edit could overtake it and be captured instead (#1462).
    */
-  waitForWrites?: () => Promise<unknown>;
+  enqueueWrite?: <T>(task: () => Promise<T>) => Promise<T | undefined>;
 }
 
 /**
@@ -47,7 +47,7 @@ export function useCustomTacticStore({
   careerToken,
   onWriteError,
   onWriteSaved,
-  waitForWrites,
+  enqueueWrite,
 }: UseCustomTacticStoreArgs) {
   // The library is the career's, kept in the save: it follows a change of club and a reload. It
   // starts empty and is filled from the save (and from an old browser library, once) below.
@@ -218,19 +218,21 @@ export function useCustomTacticStore({
   }
 
   // A save is the team's tactic as it stands, whole (#1189): the backend reads it from the team,
-  // and the entry only gives it its id, name and description. So a save only has to arrive after
-  // the manual formation and play-style writes still out: waited for here, for every caller
-  // (Save, Create and Duplicate), rather than opted into per button (#1462). What it makes is
-  // shown from the call, so the picker answers at once.
+  // and the entry only gives it its id, name and description. So the save call itself runs in the
+  // apply queue, behind the manual formation and play-style writes still out, for every caller
+  // (Save, Create and Duplicate): a barrier that merely waits would release the queue before the
+  // save is sent, letting a later manual edit overtake it (#1462). What it makes is shown from
+  // the call, so the picker answers at once.
   function persistTactic(tactic: TacticsLibraryEntry): Promise<boolean> {
     return changeSave(
       async () => {
-        const askedIn = useGameStore.getState().careerEpoch;
-        await waitForWrites?.();
-        if (useGameStore.getState().careerEpoch !== askedIn) {
+        const send = () => saveCurrentTactic(toCustomTactic(tactic), careerToken);
+        const saved = enqueueWrite ? await enqueueWrite(send) : await send();
+        if (saved === undefined) {
+          // The queue's career guard skipped the task: the career changed while the save waited.
           throw new Error("the career changed while a tactic save waited");
         }
-        return saveCurrentTactic(toCustomTactic(tactic), careerToken);
+        return saved;
       },
       onWriteError,
       { id: tactic.id, entry: tactic },
