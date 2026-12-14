@@ -77,6 +77,12 @@ pub struct SaveCopyCandidate {
     pub manager_name: String,
     pub team_name: String,
     pub last_played_at: String,
+    /// What the source's index records of where this save was copied from, if it is itself a
+    /// copy (see [`SaveEntry::copied_from_played_at`]). Read by the planner only; the screens
+    /// never see it.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub copied_from_played_at: String,
 }
 
 /// What a copy would do, read without writing anything.
@@ -566,6 +572,7 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
             manager_name: entry.manager_name.clone(),
             team_name: entry.team_name.clone(),
             last_played_at: entry.last_played_at.clone(),
+            copied_from_played_at: String::new(),
         },
         None => SaveCopyCandidate {
             name: path
@@ -576,6 +583,7 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
             manager_name: String::new(),
             team_name: String::new(),
             last_played_at: String::new(),
+            copied_from_played_at: String::new(),
         },
     }
 }
@@ -923,6 +931,208 @@ mod tests {
             .load_saves()
             .unwrap();
         assert_eq!(listed[0].last_played_at, LATER);
+    }
+
+    /// The play time a save's own game_meta gives: what an index rebuild reads, and what saving
+    /// stamps a moment before the index.
+    fn game_meta_played_at(dir: &Path, db_filename: &str) -> String {
+        Connection::open(dir.join(db_filename))
+            .unwrap()
+            .query_row("SELECT last_played_at FROM game_meta", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    /// `dir`'s index entry for `db_filename`.
+    fn entry_for(dir: &Path, db_filename: &str) -> SaveEntry {
+        SaveManager::init(dir)
+            .unwrap()
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.db_filename == db_filename)
+            .unwrap()
+    }
+
+    /// The `.db` files in `dir`, listed or not.
+    fn db_files_in(dir: &Path) -> Vec<String> {
+        save_files_in(dir)
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Given a stable career whose index entry is stamped later than its own game_meta, as saving
+    /// stamps them,
+    /// when it is copied,
+    /// then the entry here records the stable index's time as the one it was copied from.
+    #[test]
+    fn a_copy_records_the_play_time_it_was_copied_from() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stamp_index(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(entry_for(here.path(), &file).copied_from_played_at, LATER);
+    }
+
+    /// Given a stable career copied here by a build that recorded nothing of the copy, so the
+    /// entry here has the save's own game_meta time, a moment before the stable index's,
+    /// when the saves are copied again, neither build having played it since,
+    /// then nothing arrives: a copy whose source is not known never becomes a second career.
+    #[test]
+    fn a_copy_made_before_copies_were_recorded_is_not_copied_again() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stamp_index(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let own_time = game_meta_played_at(here.path(), &file);
+        forget_where_copied_from(here.path(), &file, &own_time);
+        let mut upgraded = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut upgraded, from_stable(stable.path()));
+
+        assert!(report.copied_as_new.is_empty(), "{report:?}");
+        assert_eq!(names(&report.already_present), vec!["Treble"]);
+        assert_eq!(listed(here.path()).len(), 1);
+    }
+
+    /// Rewrite `dir`'s entry for `db_filename` as a build before #583's copy record wrote it:
+    /// played at `own_time`, nothing recorded of the copy.
+    fn forget_where_copied_from(dir: &Path, db_filename: &str, own_time: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        let entry = index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["db_filename"] == db_filename)
+            .unwrap();
+        entry["last_played_at"] = own_time.into();
+        entry
+            .as_object_mut()
+            .unwrap()
+            .remove("copied_from_played_at");
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// Given a stable career copied here, after which the index here was lost and rebuilt from
+    /// the files, which gives the copy its game_meta time and no record of the copy,
+    /// when the saves are copied again, neither build having played it since,
+    /// then nothing arrives.
+    #[test]
+    fn copying_again_after_the_index_here_is_rebuilt_adds_nothing() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stamp_index(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        fs::remove_file(here.path().join("save_index.json")).unwrap();
+        assert_eq!(listed(here.path()).len(), 1, "the index was not rebuilt");
+        let mut rebuilt = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut rebuilt, from_stable(stable.path()));
+
+        assert!(report.copied_as_new.is_empty(), "{report:?}");
+        assert_eq!(listed(here.path()).len(), 1);
+    }
+
+    /// Given a stable career planned for copying, which the stable build then saved again: the
+    /// save written, its index not yet stamped,
+    /// when it is copied under that plan,
+    /// then it is refused as in use and nothing lands here: the planned time does not describe
+    /// what the file holds now.
+    #[test]
+    fn a_save_written_there_after_planning_is_refused_before_its_index_moves() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        let planned = plan_save_copy(stable.path()).copyable.remove(0);
+        Connection::open(stable.path().join(&file))
+            .unwrap()
+            .execute("UPDATE game_meta SET last_played_at = ?1", [LATER])
+            .unwrap();
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let outcome = copy_one(&mut manager, stable.path(), &planned, &file, None);
+
+        assert_eq!(outcome.err().as_deref(), Some(SOURCE_IN_USE_ERROR));
+        assert!(db_files_in(here.path()).is_empty());
+    }
+
+    /// Given a stable career planned for copying, which the stable build then saved again, its
+    /// index stamped too,
+    /// when it is copied under that plan,
+    /// then it is refused as in use and nothing lands here.
+    #[test]
+    fn a_save_made_there_after_planning_is_refused() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        let planned = plan_save_copy(stable.path()).copyable.remove(0);
+        play_on(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let outcome = copy_one(&mut manager, stable.path(), &planned, &file, None);
+
+        assert_eq!(outcome.err().as_deref(), Some(SOURCE_IN_USE_ERROR));
+        assert!(db_files_in(here.path()).is_empty());
+    }
+
+    /// Given a copy a stopped run left here unindexed, after which the stable build played the
+    /// career on,
+    /// when the saves are copied again and that file is indexed,
+    /// then it keeps its own play time and records no source: nothing ties that file to the
+    /// stable build's later play.
+    #[test]
+    fn an_unindexed_copy_adopted_after_the_source_moved_on_takes_none_of_its_time() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Interrupted"]).remove(0);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        assert!(manager.load_saves().unwrap().is_empty());
+        fs::copy(stable.path().join(&file), here.path().join(&file)).unwrap();
+        play_on(stable.path(), &file, LATER);
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied), vec!["Interrupted"], "{report:?}");
+        let entry = entry_for(here.path(), &file);
+        assert_ne!(entry.last_played_at, LATER);
+        assert!(entry.copied_from_played_at.is_empty(), "{entry:?}");
+    }
+
+    /// Given a career that began here, copied into the stable build and played on there,
+    /// when it is copied back,
+    /// then it arrives as a second career: the stable index's record of where its copy came
+    /// from shows the play since.
+    #[test]
+    fn a_career_copied_there_and_played_on_there_comes_back_as_a_second_career() {
+        let here = tempfile::tempdir().unwrap();
+        let stable = tempfile::tempdir().unwrap();
+        let file = stable_saves(here.path(), &["Treble"]).remove(0);
+        let mut stable_manager = SaveManager::init(stable.path()).unwrap();
+        let there = copy_saves_into(
+            &mut stable_manager,
+            CopySource {
+                saves_dir: here.path(),
+                channel: "nightly",
+                name_second_career: second_career_name,
+            },
+        );
+        assert_eq!(names(&there.copied), vec!["Treble"]);
+        play_on(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
     }
 
     fn copied_then_played_on(at: &str) -> (tempfile::TempDir, tempfile::TempDir, String) {

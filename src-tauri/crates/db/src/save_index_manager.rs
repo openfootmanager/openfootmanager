@@ -103,6 +103,7 @@ mod tests {
             checksum: "checksum".to_string(),
             created_at: "2026-01-01T00:00:00Z".to_string(),
             last_played_at: "2026-01-02T00:00:00Z".to_string(),
+            copied_from_played_at: String::new(),
         }
     }
 

@@ -580,6 +580,7 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         };
 
         if let Err(error) = self.save_index.record_new_save(entry) {
@@ -640,6 +641,7 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         };
         if let Err(error) = self.save_index.record_new_save(entry) {
             let _ = fs::remove_file(&db_path);
@@ -694,6 +696,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
         Ok(())
     }
@@ -724,6 +727,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
 
         Ok(())
@@ -785,6 +789,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
         let index_ms = index_timer.elapsed().as_millis();
 
@@ -865,6 +870,7 @@ impl SaveManager {
                 checksum,
                 created_at: entry.created_at.clone(),
                 last_played_at: now,
+                copied_from_played_at: String::new(),
             })?;
         }
 
