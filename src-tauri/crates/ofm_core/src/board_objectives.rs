@@ -130,18 +130,21 @@ fn build_objectives_message(
         (banked.wins + mandate.expected_wins).to_string(),
     );
     params.insert("financeTarget".to_string(), WAGE_BUDGET_PERCENT.to_string());
-    let body = match mandate.position_target {
-        Some(target) => {
-            params.insert("expectedPos".to_string(), target.to_string());
-            // `body` stays the letter of the objectives set before the mandates, which saves
-            // still hold with its own parameters.
-            "be.msg.boardObjectives.mandateBody"
-        }
-        None => {
+    // `body` stays the letter of the objectives set before the mandates, which saves still hold
+    // with its own parameters.
+    let body = match (mandate.kind, mandate.position_target) {
+        (MandateKind::Remaining, _) => {
             params.insert("games".to_string(), mandate.games.to_string());
             params.insert("pointsSoFar".to_string(), totals.points.to_string());
             "be.msg.boardObjectives.remainingBody"
         }
+        (MandateKind::FullEdition, Some(target)) => {
+            params.insert("expectedPos".to_string(), target.to_string());
+            "be.msg.boardObjectives.mandateBody"
+        }
+        // A whole season asked in points alone, where no place could be fairly set: the run-in
+        // letter would tell a manager there from the start that they inherited a table.
+        (MandateKind::FullEdition, None) => "be.msg.boardObjectives.pointsBody",
     };
 
     InboxMessage::new(
@@ -656,6 +659,33 @@ mod tests {
         assert_eq!(param("pointsTarget"), Some("20"));
         assert_eq!(param("winTarget"), Some("3"));
         assert_eq!(param("financeTarget"), Some("100"));
+    }
+
+    /// Given a club the board asks for 30 points over the whole season and no place, as where no
+    ///       place below the drop zone can be fairly set
+    /// When the board sets its objectives
+    /// Then its letter is the season's points letter, not the run-in letter that says the manager
+    ///      inherited a table (#1514)
+    #[test]
+    fn a_season_asked_in_points_alone_gets_the_season_letter() {
+        let mut game = make_game(800, 3, 4);
+        mandate_for(&mut game, "team1", None, 30, 8);
+
+        generate_objectives(&mut game);
+
+        let message = game
+            .messages
+            .iter()
+            .find(|message| message.id == "board_objectives_team1_3")
+            .unwrap();
+        assert_eq!(
+            message.body_key.as_deref(),
+            Some("be.msg.boardObjectives.pointsBody")
+        );
+        let param = |name: &str| message.i18n_params.get(name).map(String::as_str);
+        assert_eq!(param("pointsTarget"), Some("30"));
+        assert_eq!(param("winTarget"), Some("8"));
+        assert_eq!(param("pointsSoFar"), None);
     }
 
     /// Given a club the board has set no mandate for (one that could not field a side)
