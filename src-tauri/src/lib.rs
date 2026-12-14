@@ -19,6 +19,7 @@ mod workflow_yaml;
 pub use application::channel_switch::{ChannelSwitchPlan, SwitchOutcome, SwitchRoute};
 pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::channel_save_copy::ChannelSaveCopyOffer;
+pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
@@ -422,6 +423,8 @@ pub fn run() {
             commands::channel_save_copy::answer_channel_save_copy_offer,
             commands::channel_save_copy::channel_save_copy_plan,
             commands::channel_save_copy::copy_other_channel_saves,
+            commands::channel_save_delete::careers_played_on_there,
+            commands::channel_save_delete::delete_career_played_on_there,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::updates::dismiss_update,

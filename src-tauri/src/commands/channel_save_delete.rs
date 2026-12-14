@@ -1,0 +1,382 @@
+//! The owner's delete offer (#583, slice E2-2): Settings lists the careers here that the other
+//! build has played on since it copied them, and deletes one here at the player's word.
+//!
+//! Which careers qualify is `db::played_on_there`, read-only on the other build's folder. A
+//! delete checks again, for that one career, under this build's save manager lock and import
+//! lock, and goes through `delete_save_internal`, so this build's own folder is the only one
+//! written. The career open in this window is never deleted.
+
+use std::sync::Arc;
+
+use db::played_on_there::PlayedOnThere;
+use db::save_manager::SaveManager;
+use ofm_core::state::StateManager;
+use serde::Serialize;
+use tauri::State;
+use ts_rs::TS;
+
+use super::channel_save_copy::DataFolders;
+use super::game::map_save_manager_lock_error;
+use crate::release_channel::ReleaseChannel;
+use crate::SaveManagerState;
+
+/// The careers here that the other build has played on since, and which build that is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct CareersPlayedOnThere {
+    pub there: ReleaseChannel,
+    pub careers: Vec<PlayedOnThere>,
+}
+
+/// What a delete did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeleteHereOutcome {
+    Deleted,
+    /// The career is open in this window, so it stays.
+    StillOpen,
+    /// No longer played on there more recently than here (played on here since the list was
+    /// read, or the copy there is gone or mid-write), so it stays.
+    NotPlayedOnThere,
+}
+
+/// Settings' list, or `None` when the other build has no saves folder on this machine.
+pub(crate) fn careers_played_on_there_internal(
+    _folders: &DataFolders,
+    _own_saves: &mut SaveManager,
+) -> Result<Option<CareersPlayedOnThere>, String> {
+    Ok(None)
+}
+
+/// Delete `save_id` here if, checked again now, the other build has played it on since.
+pub(crate) fn delete_career_played_on_there_internal(
+    _folders: &DataFolders,
+    _state: &StateManager,
+    _own_saves: &mut SaveManager,
+    _save_id: &str,
+) -> Result<DeleteHereOutcome, String> {
+    Ok(DeleteHereOutcome::NotPlayedOnThere)
+}
+
+#[tauri::command]
+pub async fn careers_played_on_there(
+    app: tauri::AppHandle,
+    sm_state: State<'_, Arc<SaveManagerState>>,
+) -> Result<Option<CareersPlayedOnThere>, String> {
+    let folders = DataFolders::of(&app)?;
+    let mut own_saves = map_save_manager_lock_error(sm_state.0.lock())?;
+    careers_played_on_there_internal(&folders, &mut own_saves)
+}
+
+#[tauri::command]
+pub async fn delete_career_played_on_there(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<StateManager>>,
+    sm_state: State<'_, Arc<SaveManagerState>>,
+    save_id: String,
+) -> Result<DeleteHereOutcome, String> {
+    log::info!("[cmd] delete_career_played_on_there: save_id={save_id}");
+    let folders = DataFolders::of(&app)?;
+    let mut own_saves = map_save_manager_lock_error(sm_state.0.lock())?;
+    delete_career_played_on_there_internal(&folders, &state, &mut own_saves, &save_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::channel_save_copy::copy_other_channel_saves_internal;
+    use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
+    use chrono::{TimeZone, Utc};
+    use ofm_core::clock::GameClock;
+    use ofm_core::game::Game;
+    use std::path::{Path, PathBuf};
+
+    const LATER: &str = "2099-03-01T18:00:00+00:00";
+
+    /// Both builds' data folders under one temporary root, as Tauri lays them out.
+    struct Machine {
+        root: tempfile::TempDir,
+    }
+
+    impl Machine {
+        fn new() -> Self {
+            Self {
+                root: tempfile::tempdir().unwrap(),
+            }
+        }
+
+        fn folders(&self, channel: ReleaseChannel) -> DataFolders {
+            DataFolders::under(self.root.path(), channel)
+        }
+
+        fn saves_dir(&self, channel: ReleaseChannel) -> PathBuf {
+            let identifier = match channel {
+                ReleaseChannel::Stable => STABLE_IDENTIFIER,
+                ReleaseChannel::Nightly => NIGHTLY_IDENTIFIER,
+            };
+            self.root.path().join(identifier).join("saves")
+        }
+
+        fn saves(&self, channel: ReleaseChannel) -> SaveManager {
+            SaveManager::init(&self.saves_dir(channel)).unwrap()
+        }
+    }
+
+    fn career() -> Game {
+        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let manager = domain::manager::Manager::new(
+            "mgr-user".to_string(),
+            "Ada".to_string(),
+            "Lovelace".to_string(),
+            "1990-01-15".to_string(),
+            "GB".to_string(),
+        );
+        Game::new(
+            GameClock::new(start),
+            manager,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        )
+    }
+
+    /// The player carries on with `save_id` in the build that owns `saves_dir`, until `at`.
+    fn play_on(saves_dir: &Path, save_id: &str, at: &str) {
+        let save = db::game_database::GameDatabase::open(&saves_dir.join(format!("{save_id}.db")))
+            .unwrap();
+        save.conn()
+            .execute("UPDATE game_meta SET last_played_at = ?1", [at])
+            .unwrap();
+        drop(save);
+        let index_path = saves_dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        for entry in index["saves"].as_array_mut().unwrap() {
+            if entry["id"] == save_id {
+                entry["last_played_at"] = at.into();
+            }
+        }
+        std::fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// A stable career "Treble" that the nightly copied, and the player then played on there.
+    fn played_on_in_the_nightly(machine: &Machine) -> String {
+        let id = machine
+            .saves(ReleaseChannel::Stable)
+            .create_save(&career(), "Treble")
+            .unwrap();
+        let nightly = machine.folders(ReleaseChannel::Nightly);
+        let report = copy_other_channel_saves_internal(
+            &nightly,
+            &mut machine.saves(ReleaseChannel::Nightly),
+        )
+        .unwrap();
+        assert_eq!(report.copied.len(), 1, "the nightly copied the career");
+        play_on(&machine.saves_dir(ReleaseChannel::Nightly), &id, LATER);
+        id
+    }
+
+    fn listed_ids(manager: &mut SaveManager) -> Vec<String> {
+        manager
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect()
+    }
+
+    /// Given a stable career the nightly copied and the player played on there,
+    /// when the stable build's Settings asks for its careers played on in the other build,
+    /// then that career is listed, and the list names the nightly.
+    #[test]
+    fn settings_lists_a_career_played_on_in_the_nightly() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+
+        let list =
+            careers_played_on_there_internal(&stable, &mut machine.saves(ReleaseChannel::Stable))
+                .unwrap()
+                .expect("the nightly has a saves folder");
+
+        assert_eq!(list.there, ReleaseChannel::Nightly);
+        let ids: Vec<&str> = list.careers.iter().map(|c| c.save_id.as_str()).collect();
+        assert_eq!(ids, vec![id.as_str()]);
+    }
+
+    /// Given a stable build on a machine where the nightly never ran,
+    /// when Settings asks for its careers played on in the other build,
+    /// then there is no list, and Settings shows no section.
+    #[test]
+    fn no_list_when_the_other_build_has_no_saves() {
+        let machine = Machine::new();
+        machine
+            .saves(ReleaseChannel::Stable)
+            .create_save(&career(), "Treble")
+            .unwrap();
+        let stable = machine.folders(ReleaseChannel::Stable);
+
+        let list =
+            careers_played_on_there_internal(&stable, &mut machine.saves(ReleaseChannel::Stable))
+                .unwrap();
+
+        assert_eq!(list, None);
+    }
+
+    /// Given a stable career the nightly copied, which neither build has played since,
+    /// when each build's Settings asks for its careers played on in the other,
+    /// then neither lists it, so the two builds can never both delete it.
+    #[test]
+    fn neither_build_lists_a_copy_neither_has_played_since() {
+        let machine = Machine::new();
+        machine
+            .saves(ReleaseChannel::Stable)
+            .create_save(&career(), "Treble")
+            .unwrap();
+        let nightly = machine.folders(ReleaseChannel::Nightly);
+        copy_other_channel_saves_internal(&nightly, &mut machine.saves(ReleaseChannel::Nightly))
+            .unwrap();
+
+        for channel in [ReleaseChannel::Stable, ReleaseChannel::Nightly] {
+            let list = careers_played_on_there_internal(
+                &machine.folders(channel),
+                &mut machine.saves(channel),
+            )
+            .unwrap()
+            .expect("both builds have a saves folder");
+            assert!(
+                list.careers.is_empty(),
+                "{channel:?} lists the unplayed copy"
+            );
+        }
+    }
+
+    /// Given a stable career played on in the nightly,
+    /// when the player deletes it from the stable build's Settings,
+    /// then it is gone here, and the nightly's copy is untouched.
+    #[test]
+    fn deleting_removes_the_career_here_only() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let nightly_copy = machine
+            .saves_dir(ReleaseChannel::Nightly)
+            .join(format!("{id}.db"));
+        let copy_before = std::fs::read(&nightly_copy).unwrap();
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut stable_saves,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::Deleted);
+        assert!(listed_ids(&mut stable_saves).is_empty());
+        assert_eq!(std::fs::read(&nightly_copy).unwrap(), copy_before);
+        assert_eq!(
+            listed_ids(&mut machine.saves(ReleaseChannel::Nightly)),
+            vec![id]
+        );
+    }
+
+    /// Given a stable career listed as played on in the nightly, which the player then played on
+    /// here (later still) before pressing delete,
+    /// when the delete checks again,
+    /// then the career stays here: it is no longer behind.
+    #[test]
+    fn a_career_played_on_here_since_the_list_was_read_stays() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        play_on(
+            &machine.saves_dir(ReleaseChannel::Stable),
+            &id,
+            "2099-04-12T21:30:00+00:00",
+        );
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut stable_saves,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
+        assert_eq!(listed_ids(&mut stable_saves), vec![id]);
+    }
+
+    /// Given a stable career played on in the nightly, whose copy there was then removed,
+    /// when the player deletes it here,
+    /// then it stays: there is no copy to fall back on.
+    #[test]
+    fn a_career_whose_copy_there_is_gone_stays() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        std::fs::remove_file(
+            machine
+                .saves_dir(ReleaseChannel::Nightly)
+                .join(format!("{id}.db")),
+        )
+        .unwrap();
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut stable_saves,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
+        assert_eq!(listed_ids(&mut stable_saves), vec![id]);
+    }
+
+    /// Given a stable career played on in the nightly that is open in this window,
+    /// when the player deletes it,
+    /// then it stays.
+    #[test]
+    fn the_open_career_is_never_deleted() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let state = StateManager::new();
+        state.set_save_id(id.clone());
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &state,
+            &mut stable_saves,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::StillOpen);
+        assert_eq!(listed_ids(&mut stable_saves), vec![id]);
+    }
+
+    /// Given another window of the stable build holding the import lock (a copy under way),
+    /// when the player deletes a career played on in the nightly,
+    /// then the delete is refused as busy, and the career stays.
+    #[test]
+    fn a_delete_waits_for_a_copy_under_way() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let _other_window = crate::commands::channel_save_copy::lock_import(&stable).unwrap();
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+
+        let result = delete_career_played_on_there_internal(
+            &stable,
+            &StateManager::new(),
+            &mut stable_saves,
+            &id,
+        );
+
+        assert_eq!(result, Err("be.error.saveCopy.busy".to_string()));
+        assert_eq!(listed_ids(&mut stable_saves), vec![id]);
+    }
+}

@@ -1,0 +1,308 @@
+//! Careers here that the other build has played on since it copied them (#583, slice E2-2).
+//!
+//! The build a career was copied from keeps its own copy. Once the player has carried on with
+//! the career in the other build, the copy here is behind, and Settings offers to delete it. This
+//! module only decides which careers those are; deleting goes through this build's own
+//! [`SaveManager::delete_save`](crate::save_manager::SaveManager::delete_save), and the other
+//! build's folder is only ever read: its index as JSON and its saves' headers as bytes, with no
+//! SQLite connection opened on a file there.
+//!
+//! "Played on there" means played there STRICTLY later than here. Both builds can be open at
+//! once and neither may write or lock the other's folder, so a copy that neither has played since
+//! (the same time on both sides) is listed in neither: were it listed in both, both could delete
+//! and the career would be gone from both. With a strict order, at most one side lists a career.
+
+use std::path::Path;
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::save_index::SaveEntry;
+
+/// A career here whose copy in the other build has been played since.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct PlayedOnThere {
+    pub save_id: String,
+    pub name: String,
+    pub manager_name: String,
+    pub team_name: String,
+    pub last_played_here: String,
+    pub last_played_there: String,
+}
+
+/// The careers in `here` (this build's index) whose copy in `other_saves_dir` was played on there
+/// since: listed there under the same id, in a save file with tables that is not mid-write, and
+/// last played there strictly later than here.
+pub fn played_on_there(_here: &[SaveEntry], _other_saves_dir: &Path) -> Vec<PlayedOnThere> {
+    Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::save_copy::tests::{career, play_on};
+    use crate::save_copy::{CopySource, copy_saves_into};
+    use crate::save_manager::SaveManager;
+    use std::fs;
+    use std::path::PathBuf;
+
+    const LATER: &str = "2099-03-01T18:00:00+00:00";
+
+    /// A second career keeps its name here: these tests never look at it.
+    fn same_name(name: &str, _channel: &str, _played: &str) -> String {
+        name.to_string()
+    }
+
+    /// Two builds' saves folders: `owner` made the career "Treble", and `other` copied it.
+    struct Builds {
+        owner: tempfile::TempDir,
+        other: tempfile::TempDir,
+        file: String,
+    }
+
+    impl Builds {
+        fn owner_index(&self) -> Vec<SaveEntry> {
+            SaveManager::init(self.owner.path())
+                .unwrap()
+                .load_saves()
+                .unwrap()
+        }
+
+        fn other_index(&self) -> Vec<SaveEntry> {
+            SaveManager::init(self.other.path())
+                .unwrap()
+                .load_saves()
+                .unwrap()
+        }
+
+        fn copy_there(&self) -> PathBuf {
+            self.other.path().join(&self.file)
+        }
+    }
+
+    fn copied_to_the_other_build() -> Builds {
+        let owner = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let id = SaveManager::init(owner.path())
+            .unwrap()
+            .create_save(&career(), "Treble")
+            .unwrap();
+        let mut there = SaveManager::init(other.path()).unwrap();
+        let report = copy_saves_into(
+            &mut there,
+            CopySource {
+                saves_dir: owner.path(),
+                channel: "stable",
+                name_second_career: same_name,
+            },
+        );
+        assert_eq!(report.copied.len(), 1, "the other build copied the career");
+        Builds {
+            owner,
+            other,
+            file: format!("{id}.db"),
+        }
+    }
+
+    fn names(listed: &[PlayedOnThere]) -> Vec<&str> {
+        listed.iter().map(|career| career.name.as_str()).collect()
+    }
+
+    /// Given a career the other build copied and the player then played on there,
+    /// when this build lists its careers played on there,
+    /// then that career is listed, with when it was last played on each side.
+    #[test]
+    fn a_career_played_on_there_since_is_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let here = builds.owner_index();
+
+        let listed = played_on_there(&here, builds.other.path());
+
+        assert_eq!(names(&listed), vec!["Treble"]);
+        assert_eq!(listed[0].save_id, here[0].id);
+        assert_eq!(listed[0].last_played_here, here[0].last_played_at);
+        assert_eq!(listed[0].last_played_there, LATER);
+    }
+
+    /// Given a copy neither build has played since (the same last-played time on both sides),
+    /// when each build lists its careers played on in the other,
+    /// then neither lists it: were it listed in both, both could delete it, and it would be
+    /// gone from both.
+    #[test]
+    fn a_copy_played_in_neither_build_since_is_listed_in_neither() {
+        let builds = copied_to_the_other_build();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(played_on_there(&builds.other_index(), builds.owner.path()).is_empty());
+    }
+
+    /// Given a career the player carried on with here after the other build copied it,
+    /// when each build lists its careers played on in the other,
+    /// then this build does not list it, and the other build does: only the one behind lists it.
+    #[test]
+    fn only_the_build_that_is_behind_lists_a_career() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.owner.path(), &builds.file, LATER);
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert_eq!(
+            names(&played_on_there(&builds.other_index(), builds.owner.path())),
+            vec!["Treble"]
+        );
+    }
+
+    /// Given a career here that the other build never copied,
+    /// when this build lists its careers played on there,
+    /// then it is not listed.
+    #[test]
+    fn a_career_the_other_build_does_not_have_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        SaveManager::init(builds.owner.path())
+            .unwrap()
+            .create_save(&career(), "Only Here")
+            .unwrap();
+
+        let listed = played_on_there(&builds.owner_index(), builds.other.path());
+
+        assert_eq!(names(&listed), vec!["Treble"]);
+    }
+
+    /// Given a copy the other build's index lists as played on, but whose file is gone,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: there is no copy to fall back on.
+    #[test]
+    fn a_copy_whose_file_is_gone_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        fs::remove_file(builds.copy_there()).unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy played on there that is not an SQLite save any more,
+    /// when this build lists its careers played on there,
+    /// then it is not listed.
+    #[test]
+    fn a_copy_that_is_not_a_save_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        fs::write(builds.copy_there(), b"not a database").unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy played on there with a write under way beside it (a hot rollback journal),
+    /// when this build lists its careers played on there,
+    /// then it is not listed: the copy may be rolled back to before that play.
+    #[test]
+    fn a_copy_with_a_write_under_way_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let mut journal = builds.copy_there().into_os_string();
+        journal.push("-journal");
+        fs::write(&journal, [0xd9, 0xd5, 0x05, 0xf9]).unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy played on there with a write-ahead log beside it (a write not yet
+    /// checkpointed into the file),
+    /// when this build lists its careers played on there,
+    /// then it is not listed.
+    #[test]
+    fn a_copy_with_a_write_ahead_log_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let mut wal = builds.copy_there().into_os_string();
+        wal.push("-wal");
+        fs::write(&wal, b"pending").unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy whose last-played time there cannot be read as a time,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: with no telling whether it was played on, it is never later.
+    #[test]
+    fn a_copy_with_an_unreadable_play_time_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, "last Tuesday");
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a career played on there and copied back here as a second career (#583, E2-1b),
+    /// when this build lists its careers played on there,
+    /// then only the original is listed: the second career has an id of its own, which the
+    /// other build does not have.
+    #[test]
+    fn a_second_career_never_matches_the_career_there() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let mut here = SaveManager::init(builds.owner.path()).unwrap();
+        let back = copy_saves_into(
+            &mut here,
+            CopySource {
+                saves_dir: builds.other.path(),
+                channel: "nightly",
+                name_second_career: |_, _, _| "Treble (nightly)".to_string(),
+            },
+        );
+        assert_eq!(
+            back.copied_as_new.len(),
+            1,
+            "the play there came back as a second career"
+        );
+
+        let listed = played_on_there(&builds.owner_index(), builds.other.path());
+
+        assert_eq!(names(&listed), vec!["Treble"]);
+    }
+
+    /// Given the other build's index naming a file outside its saves folder,
+    /// when this build lists its careers played on there,
+    /// then nothing outside that folder is read, and the career is not listed.
+    #[test]
+    fn a_copy_named_outside_the_other_folder_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let index_path = builds.other.path().join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        let outside = builds.owner.path().join(&builds.file);
+        index["saves"][0]["db_filename"] = outside.to_string_lossy().into_owned().into();
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+        fs::remove_file(builds.copy_there()).unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a career played on there,
+    /// when this build lists its careers played on there,
+    /// then nothing in the other build's folder is created, removed or changed.
+    #[test]
+    fn listing_never_writes_the_other_folder() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let snapshot = |dir: &Path| {
+            let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .map(|path| {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    (name, fs::read(&path).unwrap_or_default())
+                })
+                .collect();
+            files.sort();
+            files
+        };
+        let before = snapshot(builds.other.path());
+
+        let listed = played_on_there(&builds.owner_index(), builds.other.path());
+
+        assert_eq!(names(&listed), vec!["Treble"]);
+        assert_eq!(snapshot(builds.other.path()), before);
+    }
+}

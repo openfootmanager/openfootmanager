@@ -618,7 +618,7 @@ fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::migrations::all_migrations;
     use chrono::{TimeZone, Utc};
@@ -628,7 +628,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::SystemTime;
 
-    fn career() -> Game {
+    pub(crate) fn career() -> Game {
         let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -858,7 +858,7 @@ mod tests {
 
     /// The player carries on with `db_filename` in the build that owns `dir`: its last-played
     /// time moves on, in the save and in that build's index, as a save there would move it.
-    fn play_on(dir: &Path, db_filename: &str, at: &str) {
+    pub(crate) fn play_on(dir: &Path, db_filename: &str, at: &str) {
         let conn = Connection::open(dir.join(db_filename)).unwrap();
         let changed = conn
             .execute("UPDATE game_meta SET last_played_at = ?1", [at])
