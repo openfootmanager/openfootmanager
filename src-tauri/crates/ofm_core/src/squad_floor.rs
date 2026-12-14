@@ -124,11 +124,31 @@ pub(crate) fn senior_counts_staying(game: &Game, team_id: &str) -> [usize; 4] {
     let season_end = coming_season_end(game.clock.current_date.date_naive());
     let mut seniors = [0; 4];
     for player in &game.players {
-        if holds_up_the_floor(player, team_id) && stays_past(player, season_end) {
+        if (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
+            || returns_before(player, team_id, season_end)
+        {
             seniors[group_index(&player.position)] += 1;
         }
     }
     seniors
+}
+
+/// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or
+/// before `season_end` and whose own contract runs past it: he is back with the club by then, though
+/// he is registered to his borrower today.
+fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+    let Some(loan) = &player.active_loan else {
+        return false;
+    };
+    loan.parent_team_id == team_id
+        && player.team_id.as_deref() != Some(team_id)
+        && player.squad_role == SquadRole::Senior
+        && crate::contracts::parse_contract_date(&loan.end_date)
+            .is_some_and(|ends| ends <= season_end)
+        && player
+            .contract_end()
+            .and_then(crate::contracts::parse_contract_date)
+            .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
