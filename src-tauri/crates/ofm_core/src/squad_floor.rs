@@ -1138,6 +1138,46 @@ mod tests {
         assert_eq!(senior_counts_staying(&game, "club")[0], 1);
     }
 
+    /// Given dates a save keeps unpadded ("2027-6-30"), which sort after the padded one as text
+    /// When the seniors who will still be there are counted
+    /// Then the unpadded date of this 30 June is leaving and the unpadded date of the next 1 July
+    ///      stays, as their padded forms would
+    #[test]
+    fn a_contract_end_a_save_keeps_unpadded_is_read_as_a_date_not_as_text() {
+        let mut game = club_with([4, 5, 5, 3]);
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-6-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2027-7-1"));
+        set_contract_end(&mut game, "Goalkeeper2", Some("2029-6-30"));
+        set_contract_end(&mut game, "Goalkeeper3", Some("not a date"));
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 3);
+    }
+
+    /// On 30 June, contracts of the day: this season is still this year's, so one ending that day
+    /// leaves and one ending the next day stays.
+    #[test]
+    fn on_30_june_the_season_that_ends_that_day_is_the_one_asked_about() {
+        let mut game = club_with([2, 5, 5, 3]);
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 6, 30, 12, 0, 0).unwrap();
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2027-07-01"));
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+    }
+
+    /// On 1 July, the next day: the coming 30 June is a year away, so a contract ending on the
+    /// 30 June that has just passed or on the coming one leaves, and one ending the day after stays.
+    #[test]
+    fn on_1_july_the_season_asked_about_is_the_next_one() {
+        let mut game = club_with([3, 5, 5, 3]);
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap();
+        set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
+        set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
+        set_contract_end(&mut game, "Goalkeeper2", Some("2028-07-01"));
+
+        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+    }
+
     /// Given four keepers whose contracts all end this season
     /// When the club is asked whether it needs each, as each is renewed in turn
     /// Then the first and the second are needed, and the third is not: two are the floor
