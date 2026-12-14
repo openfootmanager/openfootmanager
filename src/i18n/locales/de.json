@@ -4817,7 +4817,7 @@
     "failedTitle": "Die Karrieren konnten nicht kopiert werden",
     "done": "Fertig",
     "settingLabel": "Karrieren aus der stabilen Version kopieren",
-    "settingDesc": "Kopiere Karrieren aus der stabilen Version in diese Nightly-Version. In der stabilen Version ändert sich nichts, und Karrieren, die schon hier sind, werden nicht noch einmal kopiert.",
+    "settingDesc": "Kopiere Karrieren aus der stabilen Version in diese Nightly-Version. In der stabilen Version ändert sich nichts. Eine Karriere, die schon hier ist, wird nur dann erneut kopiert, wenn sie seitdem in der stabilen Version gespielt wurde, und kommt dann als neue Karriere neben die hiesige.",
     "settingAction": "Ansehen",
     "settingsTitle": "Karrieren aus der stabilen Version kopieren",
     "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
@@ -4829,7 +4829,7 @@
     "body": "Die Nightly-Version speichert getrennt von dieser Version. Sie hat Karrieren, die diese Version öffnen kann, und sie können hierher kopiert werden, damit du sie weiterspielen kannst. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
     "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht mehr gefragt. Bis dahin kann dieses Angebot wiederkommen, solange die Nightly-Version Karrieren hat, die diese Version übernehmen kann.",
     "settingLabel": "Karrieren aus der Nightly-Version kopieren",
-    "settingDesc": "Kopiere Karrieren aus der Nightly-Version in diese Version. In der Nightly-Version ändert sich nichts, und Karrieren, die schon hier sind, werden nicht noch einmal kopiert.",
+    "settingDesc": "Kopiere Karrieren aus der Nightly-Version in diese Version. In der Nightly-Version ändert sich nichts. Eine Karriere, die schon hier ist, wird nur dann erneut kopiert, wenn sie seitdem in der Nightly-Version gespielt wurde, und kommt dann als neue Karriere neben die hiesige.",
     "settingsTitle": "Karrieren aus der Nightly-Version kopieren",
     "settingsBody": "Diese Karrieren aus der Nightly-Version können in diese Version kopiert werden. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
     "nothingToCopy": "Die Nightly-Version hat keine Karrieren, die diese Version übernehmen kann."

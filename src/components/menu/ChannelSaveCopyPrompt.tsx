@@ -13,7 +13,7 @@ import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate"
 import type { SaveCopyFailure } from "../../store/generated/SaveCopyFailure";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
-import { formatDate } from "../../lib/dateFormatting";
+import { formatDateTime } from "../../lib/dateFormatting";
 import { resolveBackendError, saveDisplayName } from "../../utils/backendI18n";
 import { Button, Dialog } from "../ui";
 
@@ -310,7 +310,7 @@ function OfferDetails({
         )}
       </div>
       <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
-      {/* Each a newer copy of a career already here: the date tells two of them apart. */}
+      {/* Each a newer copy of a career already here: the moment tells two of them apart. */}
       <SaveList
         heading={t("stableSaveCopy.playedSinceHeading")}
         saves={offer.played_since}
@@ -411,7 +411,7 @@ function SaveName({
       {showLastPlayed && save.last_played_at !== "" && (
         <p className="text-caption text-fg-muted">
           {t("stableSaveCopy.lastPlayed", {
-            date: formatDate(save.last_played_at, i18n.language),
+            date: formatDateTime(save.last_played_at, i18n.language),
           })}
         </p>
       )}

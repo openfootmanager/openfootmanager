@@ -4817,7 +4817,7 @@
     "failedTitle": "The careers could not be copied",
     "done": "Done",
     "settingLabel": "Copy careers from the stable version",
-    "settingDesc": "Copy careers from the stable version into this nightly build. Nothing in the stable version changes, and careers already here are not copied again.",
+    "settingDesc": "Copy careers from the stable version into this nightly build. Nothing in the stable version changes. A career already here is copied again only if it was played in the stable version since, and then it arrives as a new career beside the one here.",
     "settingAction": "Review",
     "settingsTitle": "Copy careers from the stable version",
     "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
@@ -4829,7 +4829,7 @@
     "body": "The nightly build keeps its saves apart from this version's. It has careers this version can open, and they can be copied here so you can carry on with them. The nightly build's own saves stay exactly where they are.",
     "onceOnly": "If you decline, or once a career has been copied, you won't be asked again. Until then, this offer may come back while the nightly build has careers this version can take.",
     "settingLabel": "Copy careers from the nightly build",
-    "settingDesc": "Copy careers from the nightly build into this version. Nothing in the nightly build changes, and careers already here are not copied again.",
+    "settingDesc": "Copy careers from the nightly build into this version. Nothing in the nightly build changes. A career already here is copied again only if it was played in the nightly build since, and then it arrives as a new career beside the one here.",
     "settingsTitle": "Copy careers from the nightly build",
     "settingsBody": "These careers from the nightly build can be copied into this version. The nightly build's own saves stay exactly where they are.",
     "nothingToCopy": "The nightly build has no careers this version can take."
