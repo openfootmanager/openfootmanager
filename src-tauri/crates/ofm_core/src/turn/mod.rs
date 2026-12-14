@@ -423,6 +423,38 @@ mod tests {
         assert_eq!(full_edition_mandate_clubs(&game), vec!["a", "b"]);
     }
 
+    /// Given the user in charge of "a" since July, in a two-club league whose opening day was
+    ///       played and whose last match is today
+    /// When the last day is played
+    /// Then the board reviews the completed edition against the mandate it set: the user's stint
+    ///      records one review of it (#1514)
+    #[test]
+    fn the_day_an_edition_completes_the_board_reviews_it() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+        game.manager.hire("a".to_string());
+        let user_id = game.manager.id.clone();
+        crate::board_state::open_stint(&mut game, &user_id, "a", "2026-07-01");
+        super::process_day(&mut game);
+        let last_day = game.competitions[0]
+            .fixtures
+            .iter()
+            .map(|fixture| fixture.date[..10].to_string())
+            .max()
+            .expect("a scheduled edition");
+        let last = chrono::NaiveDate::parse_from_str(&last_day, "%Y-%m-%d").unwrap();
+        game.clock = GameClock::new(last.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        assert!(game.board.stints[0].reviews.is_empty());
+
+        super::process_day(&mut game);
+
+        assert!(crate::end_of_season::is_league_complete(
+            &game.competitions[0]
+        ));
+        let reviews = &game.board.stints[0].reviews;
+        assert_eq!(reviews.len(), 1, "{reviews:?}");
+        assert_eq!(reviews[0].competition_id, game.competitions[0].id);
+    }
+
     /// Given the same old save, its opening day begun by a route that plays the user's match first
     ///       (live, spectator, delegated)
     /// When the day is begun
