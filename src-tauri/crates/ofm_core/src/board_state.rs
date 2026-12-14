@@ -82,25 +82,21 @@ fn tag_career_entry(game: &mut Game, manager_id: &str, club_id: &str, stint_id: 
 /// When a stint opened for a manager already in post starts.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StintStart {
-    /// On the day the manager's open career entry at the club started (today when there is none).
-    CareerEntry,
-    /// As [`StintStart::CareerEntry`], for a save written before the board existed: every manager
-    /// in post was already in charge, so the stint is past its dismissal grace even when no career
-    /// entry says since when.
-    Adoption,
+    /// On the day the manager's open career entry at the club started (today when there is none),
+    /// for a manager the board first sees already in post: in a world built with its managers in
+    /// post (a snapshot, a package), or in a save written before the board existed. He was in
+    /// charge before the board counted anything, so the stint is past its dismissal grace even
+    /// when no career entry says since when; the grace is for an appointment.
+    InPost,
     /// Today.
     Today,
 }
 
 /// Opens a stint for every club whose manager has none open, dated from that manager's open
-/// career entry (today when he has none). Returns whether it opened any.
+/// career entry (today when he has none) and past the dismissal grace: the board first sees him
+/// already in post. Returns whether it opened any.
 pub(crate) fn open_missing_stints(game: &mut Game) -> bool {
-    open_stints_for_managers_in_post(game, StintStart::CareerEntry)
-}
-
-/// [`open_missing_stints`] for a save written before the board existed.
-fn open_adopted_stints(game: &mut Game) -> bool {
-    open_stints_for_managers_in_post(game, StintStart::Adoption)
+    open_stints_for_managers_in_post(game, StintStart::InPost)
 }
 
 fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool {
@@ -120,7 +116,7 @@ fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool 
                 return None;
             }
             let started_on = match start {
-                StintStart::CareerEntry | StintStart::Adoption => manager
+                StintStart::InPost => manager
                     .current_stint(&team.id)
                     .map_or_else(|| today.clone(), |entry| entry.start_date.clone()),
                 StintStart::Today => today.clone(),
@@ -131,7 +127,7 @@ fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool 
     let opened = !missing.is_empty();
     for (manager_id, club_id, started_on) in missing {
         let id = open_stint(game, &manager_id, &club_id, &started_on);
-        if start == StintStart::Adoption || started_on < today {
+        if start == StintStart::InPost {
             mark_under_way(game, id);
         }
     }
@@ -171,7 +167,7 @@ pub(crate) fn count_judged_league_match(game: &mut Game, stint_id: u64) {
 pub fn adopt(game: &mut Game) -> bool {
     let mut changed = false;
     if game.board.adoption_version < ADOPTION_STEP_STINTS {
-        open_adopted_stints(game);
+        open_missing_stints(game);
         game.board.adoption_version = ADOPTION_STEP_STINTS;
         changed = true;
     }
