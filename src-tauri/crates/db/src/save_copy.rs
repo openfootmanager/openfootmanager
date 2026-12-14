@@ -2110,6 +2110,41 @@ mod tests {
         assert!(reread.load_game(&second.id).is_ok());
     }
 
+    /// Given a career played on there, whose second career a stopped run published here but never
+    /// indexed,
+    /// when the saves are copied again,
+    /// then that second career is indexed and listed, not reported as already here: the career it
+    /// came from is listed, but under another file.
+    #[test]
+    fn an_unindexed_second_career_left_by_a_stopped_run_is_adopted() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let first = copy_saves_into(&mut manager, from_stable(stable.path()));
+        assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
+        unlist_all_but(here.path(), &file);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+        assert_eq!(restarted.load_saves().unwrap().len(), 1);
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert!(report.already_present.is_empty(), "{report:?}");
+        assert_eq!(listed(here.path()).len(), 2);
+    }
+
+    /// Drop every entry but `db_filename`'s from `dir`'s index, leaving their files: what a run
+    /// that stopped between publishing a copy and indexing it leaves.
+    fn unlist_all_but(dir: &Path, db_filename: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["db_filename"] == db_filename);
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
     /// Given a career copied from the stable build, then played on there,
     /// when the copy brings it over as a second career,
     /// then the career already here is left exactly as it was: same bytes, same name.
