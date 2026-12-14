@@ -29,6 +29,14 @@ export async function getLivePlayerStatus(): Promise<LiveClubStatus> {
 }
 
 /**
+ * The side the user manages in the live match the backend holds, or `null` when they only watch it
+ * (a spectator match, or one between two other clubs). The snapshot does not say.
+ */
+export async function getLiveMatchUserSide(): Promise<"Home" | "Away" | null> {
+  return invoke<"Home" | "Away" | null>("get_live_match_user_side");
+}
+
+/**
  * The role a substitute on the user's bench would have on coming on for one of the user's starters,
  * as the engine's substitution would leave him: the vacated slot decides it. Asks; changes nothing.
  */
