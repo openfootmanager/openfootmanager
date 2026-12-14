@@ -6,7 +6,9 @@
 //!   edition, the verdict and what it moved the board by.
 //! * `SACKING`, one per manager the board sacked: the club's OVR decile, and where the stint stood
 //!   against its mandate the day before: `met` when the last edition it answered for was complete
-//!   and its mandate met, `on_course` when the edition in play had its place or its points pace.
+//!   and its mandate met, `on_pace` when the edition in play had its place or the floor's points
+//!   pace, and `on_course` when the off-course guard held it on course (its stored xP less the
+//!   mandate's tolerance pro rata). A sacking on course is one the next day's results turned.
 //!   Stand-ins are left out: they are never judged as candidates.
 //!
 //! and at the end, `REVIEW_SUMMARY` lines per decile: reviews by verdict and their mean change,
@@ -38,8 +40,10 @@ struct Standing {
     decile: Option<u32>,
     /// The last complete edition it answered for: whether its mandate was met.
     met: Option<bool>,
-    /// The edition in play: whether it had its place or its points pace.
-    on_course: Option<bool>,
+    /// The edition in play: whether it had its place or the floor's points pace.
+    on_pace: Option<bool>,
+    /// Whether the off-course guard held it on course (its xP less the tolerance pro rata).
+    on_course: bool,
 }
 
 #[derive(Default)]
@@ -48,6 +52,7 @@ struct DecileTally {
     change: i64,
     sackings: u32,
     sacked_after_meeting: u32,
+    sacked_on_pace: u32,
     sacked_on_course: u32,
 }
 
@@ -125,7 +130,7 @@ fn mandate_of<'g>(game: &'g Game, league: &League, stint: &Stint) -> Option<&'g 
         .or_else(|| mandates().find(|mandate| mandate.kind == MandateKind::FullEdition))
 }
 
-fn place_in(league: &League, club_id: &str) -> Option<(u32, &StandingEntry)> {
+fn place_in<'a>(league: &'a League, club_id: &str) -> Option<(u32, &'a StandingEntry)> {
     let table = league.sorted_standings();
     let index = table.iter().position(|entry| entry.team_id == club_id)?;
     league
@@ -166,9 +171,11 @@ fn standing_of(game: &Game, stint: &Stint) -> Standing {
             standing.met = Some(at_the_place || points >= mandate.points_floor);
         } else {
             let on_pace = answered_points * mandate.games >= mandate.points_floor * answered_games;
-            standing.on_course = Some(at_the_place || on_pace);
+            standing.on_pace = Some(at_the_place || on_pace);
         }
     }
+    standing.on_course =
+        ofm_core::firing::on_course_for_the_mandate(game, &stint.manager_id, &stint.club_id);
     standing
 }
 
@@ -217,7 +224,7 @@ impl Observer {
             }
             let standing = self.standings.get(&stint.id).copied().unwrap_or_default();
             println!(
-                "SACKING seed {} run_season {} club {} on {} decile {} met {} on_course {}",
+                "SACKING seed {} run_season {} club {} on {} decile {} met {} on_pace {} on_course {}",
                 self.seed,
                 self.run_season,
                 stint.club_id,
@@ -227,8 +234,9 @@ impl Observer {
                     .map_or("-".into(), |decile| decile.to_string()),
                 standing.met.map_or("-".into(), |met| met.to_string()),
                 standing
-                    .on_course
-                    .map_or("-".into(), |on_course| on_course.to_string()),
+                    .on_pace
+                    .map_or("-".into(), |on_pace| on_pace.to_string()),
+                standing.on_course,
             );
             let tally = self
                 .by_decile
@@ -236,7 +244,8 @@ impl Observer {
                 .or_default();
             tally.sackings += 1;
             tally.sacked_after_meeting += u32::from(standing.met == Some(true));
-            tally.sacked_on_course += u32::from(standing.on_course == Some(true));
+            tally.sacked_on_pace += u32::from(standing.on_pace == Some(true));
+            tally.sacked_on_course += u32::from(standing.on_course);
         }
     }
 
@@ -313,6 +322,7 @@ fn measure_season_review() {
             total.change += tally.change;
             total.sackings += tally.sackings;
             total.sacked_after_meeting += tally.sacked_after_meeting;
+            total.sacked_on_pace += tally.sacked_on_pace;
             total.sacked_on_course += tally.sacked_on_course;
         }
     }
@@ -320,7 +330,7 @@ fn measure_season_review() {
         let reviews: u32 = tally.reviews.values().sum();
         let count = |verdict: &str| tally.reviews.get(verdict).copied().unwrap_or(0);
         println!(
-            "REVIEW_SUMMARY decile {} reviews {} met {} near_miss {} missed {} mean_change {:.2} sackings {} sacked_after_meeting {} sacked_on_course {}",
+            "REVIEW_SUMMARY decile {} reviews {} met {} near_miss {} missed {} mean_change {:.2} sackings {} sacked_after_meeting {} sacked_on_pace {} sacked_on_course {}",
             if *decile == 0 {
                 "-".to_string()
             } else {
@@ -333,6 +343,7 @@ fn measure_season_review() {
             tally.change as f64 / f64::from(reviews.max(1)),
             tally.sackings,
             tally.sacked_after_meeting,
+            tally.sacked_on_pace,
             tally.sacked_on_course,
         );
     }

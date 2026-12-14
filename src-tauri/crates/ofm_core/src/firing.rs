@@ -87,7 +87,14 @@ fn firing_decision(satisfaction: u8, stage: u8, protected: bool) -> FiringDecisi
 /// grace, or on course for the mandate of the edition being played (the off-course guard, D-2).
 fn protected_from_dismissal(game: &Game, manager_id: &str, club_id: &str) -> bool {
     in_dismissal_grace(game, manager_id, club_id)
-        || crate::board_judgement::stint_on_course(game, manager_id, club_id)
+        || on_course_for_the_mandate(game, manager_id, club_id)
+}
+
+/// Whether the manager of `club_id` is on course for the mandate of the edition being played, by
+/// the off-course guard's rule: the board does not sack a manager while this holds. The season
+/// harness counts sackings against it.
+pub fn on_course_for_the_mandate(game: &Game, manager_id: &str, club_id: &str) -> bool {
+    crate::board_judgement::stint_on_course(game, manager_id, club_id)
 }
 
 /// Whether the open stint of `manager_id` at `club_id` is in its dismissal grace: judged on fewer
