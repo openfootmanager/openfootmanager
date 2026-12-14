@@ -247,11 +247,12 @@ fn copy_offered_saves(
 }
 
 /// The careers this build's index lists, read afresh from disk, with nothing written. Not
-/// `load_saves`: that fills in missing names and writes the whole index back from this window's
-/// memory, which can put back a list from before another window's copy (#583).
-fn careers_here(own_saves: &mut SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
-    own_saves.reread_index()?;
-    Ok(own_saves.list_saves().to_vec())
+/// `load_saves` or `reread_index`: the first fills in missing names and writes the whole index
+/// back from this window's memory, and the second writes a rebuilt index when there is none.
+/// Either, outside the import lock, can put back a list from before another window's copy
+/// (#583). Writes to the index happen only under that lock, in the copy itself.
+fn careers_here(own_saves: &SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
+    own_saves.saves_on_disk()
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
@@ -459,6 +460,49 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// Given the stable build with a career whose index is missing, and a nightly career it lacks,
+    /// when the main menu asks for the offer,
+    /// then the nightly's career is offered and no index is written: an index rebuilt here,
+    /// outside the import lock, could be written over one another window's copy just wrote.
+    #[test]
+    fn the_offer_writes_no_index_when_there_is_none() {
+        let machine = machine(ReleaseChannel::Stable);
+        let own_dir = machine.stable_saves_dir();
+        save_career(&own_dir, "Stable Career");
+        std::fs::remove_file(own_dir.join("save_index.json")).unwrap();
+        save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let mut own = own_saves(&machine.folders);
+
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(
+            names(&offer.expect("an offer").plan.copyable),
+            vec!["Nightly Career"]
+        );
+        assert!(!own_dir.join("save_index.json").exists());
+    }
+
+    /// Given a nightly with a career whose index is missing, and a stable career,
+    /// when Settings plans a copy,
+    /// then the plan is read and no index is written, for the same reason as the offer.
+    #[test]
+    fn planning_writes_no_index_when_there_is_none() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let own_dir = machine.nightly_saves_dir();
+        save_career(&own_dir, "Nightly Career");
+        std::fs::remove_file(own_dir.join("save_index.json")).unwrap();
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        let mut own = own_saves(&machine.folders);
+
+        let offer = channel_save_copy_plan_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(
+            names(&offer.expect("an entry").plan.copyable),
+            vec!["Stable Career"]
+        );
+        assert!(!own_dir.join("save_index.json").exists());
     }
 
     /// Given a window of the nightly that read its index while a career there had no names
