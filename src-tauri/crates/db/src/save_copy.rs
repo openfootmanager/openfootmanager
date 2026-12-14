@@ -186,14 +186,74 @@ fn sort_into(
 }
 
 /// Move each copyable save that `here` already lists, but that was played on in the source since,
-/// to `played_since` (#583).
-pub fn set_aside_played_since(_plan: &mut SaveCopyPlan, _here: &[SaveEntry], _channel: &str) {}
+/// to `played_since` (#583). One whose second career for that play is already here stays
+/// copyable, where it is reported as already here.
+pub fn set_aside_played_since(plan: &mut SaveCopyPlan, here: &[SaveEntry], channel: &str) {
+    let (played_since, copyable): (Vec<_>, Vec<_>) = std::mem::take(&mut plan.copyable)
+        .into_iter()
+        .partition(|save| becomes_second_career(save, here, channel));
+    plan.copyable = copyable;
+    plan.played_since.extend(played_since);
+}
+
+fn becomes_second_career(save: &SaveCopyCandidate, here: &[SaveEntry], channel: &str) -> bool {
+    let listed = |file: &str| here.iter().find(|own| own.db_filename == file);
+    let Some(own) = listed(&save.db_filename) else {
+        return false;
+    };
+    played_later(&save.last_played_at, &own.last_played_at)
+        && listed(&second_career_file(save, channel)).is_none()
+}
+
+/// Whether `there` is a later time than `here`. A time that does not parse is never later:
+/// with no telling whether a career was played on, a duplicate is worse than none.
+fn played_later(there: &str, here: &str) -> bool {
+    let parse = |at: &str| chrono::DateTime::parse_from_rfc3339(at).ok();
+    matches!((parse(there), parse(here)), (Some(there), Some(here)) if there > here)
+}
+
+/// A second career's file name, which is its id plus `.db`. Derived from the career's file
+/// there, the channel and when it was last played there: copying the same play twice lands on
+/// the same file, which is then already here, while any play since lands on another. No ledger
+/// or column records it, so nothing migrates.
+fn second_career_file(save: &SaveCopyCandidate, channel: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(
+        format!("{}\n{channel}\n{}", save.db_filename, save.last_played_at).as_bytes(),
+    );
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    format!("{}.db", uuid::Builder::from_custom_bytes(bytes).into_uuid())
+}
+
+/// What a second career takes in place of the career's own id and name.
+struct NewIdentity<'a> {
+    save_id: &'a str,
+    source: CopySource<'a>,
+    played: &'a str,
+}
+
+/// Give the staged copy its new id and name: one narrow update of `game_meta`, made before
+/// anything migrates it, so it works on a copy in an older layout. `Ok(false)` when the copy
+/// has no single `game_meta` row to update.
+fn take_new_identity(staging: &Path, identity: &NewIdentity<'_>) -> rusqlite::Result<bool> {
+    let conn = rusqlite::Connection::open(staging)?;
+    let own_name: String =
+        conn.query_row("SELECT save_name FROM game_meta", [], |row| row.get(0))?;
+    let name =
+        (identity.source.name_second_career)(&own_name, identity.source.channel, identity.played);
+    let changed = conn.execute(
+        "UPDATE game_meta SET save_id = ?1, save_name = ?2",
+        rusqlite::params![identity.save_id, name],
+    )?;
+    Ok(changed == 1)
+}
 
 /// Copy every save this build can open from `source` into `manager`'s folder, and index each
 /// copy. Never writes to the source folder.
 pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> SaveCopyReport {
     let source_saves_dir = source.saves_dir;
-    let plan = plan_save_copy(source_saves_dir);
+    let mut plan = plan_save_copy(source_saves_dir);
     let mut report = SaveCopyReport {
         newer: plan.newer,
         failed: plan.unreadable,
@@ -208,9 +268,24 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
             }));
         return report;
     }
+    let here = manager.listed_saves().to_vec();
+    set_aside_played_since(&mut plan, &here, source.channel);
     for save in plan.copyable {
-        match copy_one(manager, source_saves_dir, &save) {
+        match copy_one(manager, source_saves_dir, &save, &save.db_filename, None) {
             Ok(CopyOutcome::Copied) => report.copied.push(save),
+            Ok(CopyOutcome::AlreadyPresent) => report.already_present.push(save),
+            Err(error) => report.failed.push(SaveCopyFailure { save, error }),
+        }
+    }
+    for save in plan.played_since {
+        let file = second_career_file(&save, source.channel);
+        let identity = NewIdentity {
+            save_id: file.trim_end_matches(".db"),
+            source,
+            played: &save.last_played_at,
+        };
+        match copy_one(manager, source_saves_dir, &save, &file, Some(&identity)) {
+            Ok(CopyOutcome::Copied) => report.copied_as_new.push(save),
             Ok(CopyOutcome::AlreadyPresent) => report.already_present.push(save),
             Err(error) => report.failed.push(SaveCopyFailure { save, error }),
         }
@@ -223,15 +298,19 @@ enum CopyOutcome {
     AlreadyPresent,
 }
 
+/// Copy `save` to `destination_name` in this build's folder. With `identity`, the copy becomes
+/// a second career: it takes that id and name before it is published.
 fn copy_one(
     manager: &mut SaveManager,
     source_saves_dir: &Path,
     save: &SaveCopyCandidate,
+    destination_name: &str,
+    identity: Option<&NewIdentity<'_>>,
 ) -> Result<CopyOutcome, String> {
-    // A stable save's file name is its save id, so the same name here is the same save. It only
+    // A save's file name is its save id, so the same name here is the same save. It only
     // counts as already there once the index lists it: a run that stopped between publishing and
     // indexing leaves the file unlisted, and that file is indexed now rather than replaced.
-    let destination = manager.saves_dir().join(&save.db_filename);
+    let destination = manager.saves_dir().join(destination_name);
     if destination.exists() {
         if manager.lists_save_file(&save.db_filename) {
             return Ok(CopyOutcome::AlreadyPresent);
@@ -266,6 +345,12 @@ fn copy_one(
         return Err(SOURCE_IN_USE_ERROR.to_string());
     }
     if cut_short && roll_back_cut_short_write(&staging).is_err() {
+        discard_staging(&staging);
+        return Err(COPY_FAILED_ERROR.to_string());
+    }
+    if let Some(identity) = identity
+        && !matches!(take_new_identity(&staging, identity), Ok(true))
+    {
         discard_staging(&staging);
         return Err(COPY_FAILED_ERROR.to_string());
     }

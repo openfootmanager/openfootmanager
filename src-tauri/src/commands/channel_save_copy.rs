@@ -9,7 +9,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use db::save_copy::{copy_saves_into, plan_save_copy, CopySource, SaveCopyPlan, SaveCopyReport};
+use db::save_copy::{
+    copy_saves_into, plan_save_copy, set_aside_played_since, CopySource, SaveCopyPlan,
+    SaveCopyReport,
+};
 use db::save_manager::SaveManager;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -134,11 +137,21 @@ pub(crate) fn channel_save_copy_offer_internal(
     if folders.channel == ReleaseChannel::Nightly && !here.is_empty() {
         return Ok(None);
     }
-    let mut plan = plan_save_copy(&folders.other_saves());
+    let mut plan = plan_against(folders, &here);
     // A save's file name is its id, so a career copied once is listed here under the same name.
     plan.copyable
         .retain(|save| !here.iter().any(|own| own.db_filename == save.db_filename));
-    Ok((!plan.copyable.is_empty()).then(|| folders.offer(plan)))
+    let something_to_offer = !plan.copyable.is_empty() || !plan.played_since.is_empty();
+    Ok(something_to_offer.then(|| folders.offer(plan)))
+}
+
+/// The other build's saves, read against the careers here: one played on there since it was
+/// copied is set aside, to arrive as a second career (#583).
+fn plan_against(folders: &DataFolders, here: &[db::save_index::SaveEntry]) -> SaveCopyPlan {
+    let other_saves = folders.other_saves();
+    let mut plan = plan_save_copy(&other_saves);
+    set_aside_played_since(&mut plan, here, folders.source(&other_saves).channel);
+    plan
 }
 
 /// Record the player's answer, copying first if they said yes. Once answered, later calls do
@@ -167,7 +180,9 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     // Nothing reached this build (a full disk, every save mid-write in a running stable build,
     // or the stable saves gone since the offer): leave the offer open so the next launch can
     // try again.
-    let nothing_arrived = report.copied.is_empty() && report.already_present.is_empty();
+    let nothing_arrived = report.copied.is_empty()
+        && report.copied_as_new.is_empty()
+        && report.already_present.is_empty();
     // Unless every save was refused for a reason no later attempt can change (made by a newer
     // version, a development build or in a legacy format; #1528): asking again on every launch
     // could never end differently, so that counts as answered.
@@ -204,14 +219,17 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
 /// nightly has a saves folder, so a player who never ran a nightly is not offered a copy from it.
 pub(crate) fn channel_save_copy_plan_internal(
     folders: &DataFolders,
-    _own_saves: &mut SaveManager,
+    own_saves: &mut SaveManager,
 ) -> Result<Option<ChannelSaveCopyOffer>, String> {
-    let other_saves = folders.other_saves();
     let shown = match folders.channel {
         ReleaseChannel::Nightly => true,
-        ReleaseChannel::Stable => other_saves.is_dir(),
+        ReleaseChannel::Stable => folders.other_saves().is_dir(),
     };
-    Ok(shown.then(|| folders.offer(plan_save_copy(&other_saves))))
+    if !shown {
+        return Ok(None);
+    }
+    let here = own_saves.load_saves()?;
+    Ok(Some(folders.offer(plan_against(folders, &here))))
 }
 
 /// Copy the other build's saves this build can open, from Settings (#1482): the same copy as

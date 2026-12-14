@@ -71,8 +71,55 @@ pub(crate) fn default_save_name(manager_name: &str) -> String {
 /// translation key naming the build it came from, the name it had there and when it was last
 /// played there, so two second careers of one career are told apart. A name that is already a
 /// second career's key keeps only its own name: the suffix never stacks.
-pub(crate) fn second_career_name(own_name: &str, _channel: &str, _played: &str) -> String {
-    own_name.to_string()
+pub(crate) fn second_career_name(own_name: &str, channel: &str, played: &str) -> String {
+    let key = if channel == "nightly" {
+        COPIED_FROM_NIGHTLY_KEY
+    } else {
+        COPIED_FROM_STABLE_KEY
+    };
+    format!(
+        "{key}?name={}&played={}",
+        encode_error_param(&name_before_any_copy(own_name)),
+        encode_error_param(played)
+    )
+}
+
+const COPIED_FROM_NIGHTLY_KEY: &str = "be.save.copiedFromNightly";
+const COPIED_FROM_STABLE_KEY: &str = "be.save.copiedFromStable";
+
+/// The name a career had before it was ever copied as a second career: the `name` inside a
+/// second career's key, decoded, or the name itself.
+fn name_before_any_copy(name: &str) -> std::borrow::Cow<'_, str> {
+    let query = [COPIED_FROM_NIGHTLY_KEY, COPIED_FROM_STABLE_KEY]
+        .iter()
+        .find_map(|key| name.strip_prefix(key)?.strip_prefix('?'));
+    let inner = query.and_then(|query| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("name="))
+            .and_then(decode_param)
+    });
+    match inner {
+        Some(inner) => std::borrow::Cow::Owned(inner),
+        None => std::borrow::Cow::Borrowed(name),
+    }
+}
+
+/// The inverse of [`encode_error_param`]. `None` for an escape that is not one.
+fn decode_param(value: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(value.len());
+    let mut rest = value.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        if byte == b'%' {
+            let hex = std::str::from_utf8(tail.get(..2)?).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+            rest = tail.get(2..)?;
+        } else {
+            bytes.push(byte);
+            rest = tail;
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 #[cfg(test)]
