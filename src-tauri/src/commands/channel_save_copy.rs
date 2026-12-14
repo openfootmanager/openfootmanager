@@ -133,7 +133,7 @@ pub(crate) fn channel_save_copy_offer_internal(
     if !offer_still_open(folders) {
         return Ok(None);
     }
-    let here = own_saves.load_saves()?;
+    let here = careers_here(own_saves)?;
     if folders.channel == ReleaseChannel::Nightly && !here.is_empty() {
         return Ok(None);
     }
@@ -219,8 +219,7 @@ fn copy_offered_saves(
     own_saves: &mut SaveManager,
     source: CopySource<'_>,
 ) -> Result<SaveCopyReport, String> {
-    let here_before: Vec<String> = own_saves
-        .load_saves()?
+    let here_before: Vec<String> = careers_here(own_saves)?
         .into_iter()
         .map(|save| save.db_filename)
         .collect();
@@ -229,6 +228,14 @@ fn copy_offered_saves(
         .already_present
         .retain(|save| !here_before.contains(&save.db_filename));
     Ok(report)
+}
+
+/// The careers this build's index lists, read afresh from disk, with nothing written. Not
+/// `load_saves`: that fills in missing names and writes the whole index back from this window's
+/// memory, which can put back a list from before another window's copy (#583).
+fn careers_here(own_saves: &mut SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
+    own_saves.reread_index()?;
+    Ok(own_saves.list_saves().to_vec())
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
@@ -247,7 +254,7 @@ pub(crate) fn channel_save_copy_plan_internal(
     if !shown {
         return Ok(None);
     }
-    let here = own_saves.load_saves()?;
+    let here = careers_here(own_saves)?;
     Ok(Some(folders.offer(plan_against(folders, &here))))
 }
 
