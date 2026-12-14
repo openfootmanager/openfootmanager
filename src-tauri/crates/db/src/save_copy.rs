@@ -316,7 +316,7 @@ fn copy_one(
         if manager.lists_save_file(&save.db_filename) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
-        return adopt_published(manager, &destination, Published::Earlier);
+        return adopt_published(manager, &destination, save, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
@@ -360,7 +360,7 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
-    adopt_published(manager, &destination, Published::Now)
+    adopt_published(manager, &destination, save, Published::Now)
 }
 
 /// Who put the file at the destination: this attempt, or an earlier one that stopped before
@@ -377,6 +377,7 @@ enum Published {
 fn adopt_published(
     manager: &mut SaveManager,
     destination: &Path,
+    save: &SaveCopyCandidate,
     published: Published,
 ) -> Result<CopyOutcome, String> {
     // Before anything migrates it: a save whose tables contradict its version would be migrated
@@ -386,7 +387,7 @@ fn adopt_published(
             SaveLoadError::IncompatibleLayout { .. } => DEVELOPMENT_BUILD_ERROR.to_string(),
             other => other.i18n_key(),
         })
-        .and_then(|()| manager.adopt_save_file(destination));
+        .and_then(|()| manager.adopt_save_file(destination, &save.last_played_at));
     // Already listed under another file (keep that one, so it is not listed twice), or refused.
     if !matches!(outcome, Ok(true)) && published == Published::Now {
         remove_leftover(destination);
@@ -871,6 +872,12 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(changed, 1);
         drop(conn);
+        stamp_index(dir, db_filename, at);
+    }
+
+    /// Set the play time `dir`'s index gives `db_filename`, and nothing else: saving stamps the
+    /// index a moment after the save's own game_meta, so the two never quite agree.
+    fn stamp_index(dir: &Path, db_filename: &str, at: &str) {
         let index_path = dir.join("save_index.json");
         let mut index: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
@@ -898,6 +905,30 @@ pub(crate) mod tests {
     }
 
     /// A stable career copied here once, then played on in the stable build until `at`.
+    /// Given a stable career whose index entry is stamped later than its own game_meta, as saving
+    /// stamps them,
+    /// when it is copied,
+    /// then the copy is listed here with the play time the stable index gives, not the save's
+    /// own: the two builds compare index times, and a copy neither has played since must compare
+    /// equal (#583).
+    #[test]
+    fn a_copy_is_listed_with_the_play_time_the_other_index_gives() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stamp_index(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied), vec!["Treble"]);
+        let listed = SaveManager::init(here.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(listed[0].last_played_at, LATER);
+    }
+
     fn copied_then_played_on(at: &str) -> (tempfile::TempDir, tempfile::TempDir, String) {
         let stable = tempfile::tempdir().unwrap();
         let here = tempfile::tempdir().unwrap();
@@ -1538,7 +1569,13 @@ pub(crate) mod tests {
         fs::remove_file(stable.path().join(&files[0])).unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let outcome = copy_one(&mut manager, stable.path(), &planned);
+        let outcome = copy_one(
+            &mut manager,
+            stable.path(),
+            &planned,
+            &planned.db_filename,
+            None,
+        );
 
         assert_eq!(outcome.err().as_deref(), Some(COPY_FAILED_ERROR));
         let left: Vec<String> = fs::read_dir(nightly.path())
