@@ -121,9 +121,18 @@ fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
 /// the squad registered today lets a club that is refused each of four expiring keepers see the
 /// other three still on its books, and lose all four on the same day.
 pub(crate) fn senior_counts_staying(game: &Game, team_id: &str) -> [usize; 4] {
+    staying_counts_without(game, team_id, None)
+}
+
+/// [`senior_counts_staying`] with one player left out, whoever he is and wherever he stands: the
+/// player a decision is about, who the caller counts once himself.
+fn staying_counts_without(game: &Game, team_id: &str, left_out: Option<&str>) -> [usize; 4] {
     let season_end = coming_season_end(game.clock.current_date.date_naive());
     let mut seniors = [0; 4];
     for player in &game.players {
+        if Some(player.id.as_str()) == left_out {
+            continue;
+        }
         if (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
             || returns_before(player, team_id, season_end)
         {
@@ -265,15 +274,16 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
 /// This is also the one case in which the board's wage policy yields — see
 /// [`crate::contract_wage_policy::wage_policy_verdict`].
 pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &Player) -> bool {
-    let mut seniors = senior_counts_staying(game, team_id);
-    // A senior of the club whose contract is about to end is not among those who stay, and he is
-    // the one whose renewal is asked about: he counts as one of the club's seniors, as every
-    // renewal's question is whether the club could do without him.
-    let season_end = coming_season_end(game.clock.current_date.date_naive());
-    if holds_up_the_floor(player, team_id) && !stays_past(player, season_end) {
-        seniors[group_index(&player.position)] += 1;
+    if player.team_id.as_deref() == Some(team_id) && player.squad_role != SquadRole::Senior {
+        // An academy player of the club holds up no floor.
+        return false;
     }
-    club_needs_him_given(seniors, team_id, player)
+    // Everyone but him who will be there, and him once: whether he is on the club's books today,
+    // about to leave it, back from a loan or not yet there, the question is whether the club could
+    // do without one more senior in his group.
+    let mut seniors = staying_counts_without(game, team_id, Some(&player.id));
+    seniors[group_index(&player.position)] += 1;
+    !can_spare_one(seniors, &player.position)
 }
 
 /// [`club_needs_him_for_the_floor`] for a caller that already has the club's senior
