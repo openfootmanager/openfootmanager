@@ -2277,35 +2277,11 @@
     "yellowCards": "Cartões Amarelos",
     "bench": "Banco",
     "substitutions": "Substituições",
-    "substitutionsTitle": "Substituições",
     "subsUsed": "{{used}}/{{max}} usadas",
-    "allSubsUsed": "Todas as substituições usadas",
-    "selectPlayerOff": "Seleciona um jogador para substituir",
-    "takingOff": "A sair: {{name}}",
-    "selectReplacement": "Seleciona substituto do banco",
-    "selectToTakeOff": "Selecionar para sair",
-    "clearReplacementSelection": "Limpar substituto",
-    "selectReplacementMenu": "Selecionar substituto",
-    "selectPlayerToTakeOffFirst": "Seleciona primeiro o jogador que vai sair",
     "selectForSwap": "Selecionar para troca",
     "swapWithSelectedStarter": "Trocar com o titular selecionado",
-    "benchPlayers": "Jogadores do banco",
-    "selectBenchToCompare": "Seleciona um jogador do banco para comparar",
-    "confirmSubstitution": "Confirmar substituição",
-    "queueSubstitution": "Adicionar à fila",
-    "queuedSubstitutions": "Substituições em fila",
-    "confirmAllSubstitutions": "Confirmar todas ({{count}})",
-    "confirmSubstitutions": "Confirmar {{count}} substituições",
-    "removeQueuedSubstitution": "Remover {{off}} → {{on}} da fila",
-    "alreadyQueued": "Já está na fila para uma substituição",
-    "substitutionsPartlyMade": "{{applied}} de {{total}} substituições feitas",
-    "substitutionRefused": "Substituição recusada: {{off}} por {{on}}. {{reason}}",
     "roleFor": "Função de {{player}}",
-    "roleChangeRefused": "Não foi possível mudar a função de {{player}}. {{reason}}",
-    "noBenchAvailable": "Sem jogadores no banco",
-    "history": "Histórico",
     "player": "Jogador",
-    "fitness": "Condição Física",
     "halfTime": "Intervalo",
     "ht": "INT",
     "extraTimeHalfTime": "Intervalo do Prolongamento",
@@ -2884,40 +2860,6 @@
         }
       }
     },
-    "recommendedPlan": "Plano recomendado",
-    "recommendedChanges": "Alterações recomendadas",
-    "noRecommendedChanges": "Ainda não há nenhuma mudança clara que se destaque.",
-    "quickTacticalTweaks": "Ajustes táticos rápidos",
-    "roleFit": "Encaixe da função",
-    "fitExact": "Exato",
-    "fitAdjusted": "Ajustado",
-    "subRecommendationReasons": {
-      "low-fitness": "Baixa condição",
-      "yellow-risk": "Risco de cartão",
-      "fresh-legs": "Pernas frescas",
-      "upgrade": "Ganho de qualidade",
-      "role-match": "Encaixe da função",
-      "attacking-boost": "Impulso ofensivo",
-      "defensive-cover": "Cobertura defensiva"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Gestão Estável",
-        "description": "Ainda não é preciso forçar o jogo. Prioriza ganhos limpos de energia e trocas posição por posição."
-      },
-      "protect-lead": {
-        "title": "Proteger A Vantagem",
-        "description": "A prioridade é o controlo e a segurança defensiva. Pernas frescas e perfis mais seguros contam mais nesta fase."
-      },
-      "find-winner": {
-        "title": "Procurar A Vitória",
-        "description": "O jogo ainda pode ser ganho. Procura pernas mais vivas e opções mais agressivas."
-      },
-      "chase-goal": {
-        "title": "Perseguir O Golo",
-        "description": "Precisas de mais ameaça. Prioriza energia ofensiva, risco e jogadores capazes de mudar o ritmo."
-      }
-    },
     "matchReport": "Relatório do jogo",
     "playerRatings": "Avaliações",
     "tacticsTab": "Tática",
@@ -2927,7 +2869,6 @@
     "freekickGoals": "Livres",
     "penaltyGoals": "Grandes penalidades",
     "changeRole": "Mudar papel",
-    "playerRoles": "Papéis dos jogadores",
     "yourResult": "O teu resultado",
     "continue": "Continuar",
     "notableUpset": "Grande surpresa",
@@ -2938,7 +2879,10 @@
     "resume": "Retomar",
     "pausedResumesAt": "Em pausa · retoma a {{speed}}",
     "playingAt": "A jogar a {{speed}}",
-    "spaceKey": "Espaço"
+    "spaceKey": "Espaço",
+    "shapeNotChanged": "Não foi alterado: {{reason}}",
+    "firstHalfSummary": "Primeira parte",
+    "matchSoFar": "O jogo até agora"
   },
   "endOfSeason": {
     "seasonComplete": "Época Completa",
@@ -3175,12 +3119,12 @@
         "writeFailed": "Não foi possível atualizar o índice de gravações."
       },
       "saveCopy": {
-        "sourceInUse": "A versão estável estava a meio de guardar esta carreira, por isso a carreira ficou onde está.",
-        "copyFailed": "Não foi possível copiar esta carreira para a pasta da versão nightly.",
+        "sourceInUse": "A outra versão do jogo estava a meio de guardar esta carreira, por isso a carreira ficou onde está.",
+        "copyFailed": "Não foi possível copiar esta carreira para a pasta de jogos guardados desta versão.",
         "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler.",
         "developmentBuild": "A estrutura deste jogo guardado não corresponde a nenhuma versão que esta conheça, por isso pode vir de uma versão de desenvolvimento ou estar danificado. Não pode ser copiado em segurança, por isso ficou onde está.",
         "legacyFormat": "Este jogo guardado usa um formato antigo de pré-lançamento que esta versão não consegue ler, por isso não pode ser copiado. Ficou onde está.",
-        "busy": "Outra janela da versão nightly já está a copiar estas carreiras. Deixa-a terminar.",
+        "busy": "Outra janela desta versão já está a copiar estas carreiras. Deixa-a terminar.",
         "answerNotRecorded": "Não foi possível guardar a tua resposta. Tenta novamente."
       },
       "saveManagerUnavailable": "Os dados de gravação estão temporariamente indisponíveis.",
@@ -4821,6 +4765,16 @@
     "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os jogos guardados da versão estável ficam exatamente onde estão.",
     "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
   },
+  "nightlySaveCopy": {
+    "title": "Trazer as tuas carreiras da versão nightly?",
+    "body": "A versão nightly guarda os jogos guardados à parte dos desta versão. Tem carreiras que esta versão consegue abrir, e podem ser copiadas para aqui para as continuares. Os jogos guardados da versão nightly ficam exatamente onde estão.",
+    "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Até lá, esta proposta pode voltar enquanto a versão nightly tiver carreiras que esta versão consiga usar.",
+    "settingLabel": "Copiar carreiras da versão nightly",
+    "settingDesc": "Copia carreiras da versão nightly para esta versão. Nada muda na versão nightly, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingsTitle": "Copiar carreiras da versão nightly",
+    "settingsBody": "Estas carreiras da versão nightly podem ser copiadas para esta versão. Os jogos guardados da versão nightly ficam exatamente onde estão.",
+    "nothingToCopy": "A versão nightly não tem carreiras que esta versão consiga usar."
+  },
   "clubRating": {
     "label": "OVR do clube"
   },
@@ -4850,6 +4804,7 @@
     "toStableAction": "Obter a versão estável",
     "toStableTitle": "Obter a versão estável?",
     "toStableWarning": "Uma carreira guardada nesta versão nightly pode ser demasiado recente para a versão estável a abrir. Esta versão nightly e as suas carreiras ficam como estão.",
+    "savesFollow": "As tuas carreiras daqui ficam aqui. A outra versão pode copiar as que consegue abrir, nas Definições dela, e pode propor fazê-lo quando arrancar.",
     "install": "Transferir e instalar",
     "switching": "A transferir. Pode demorar alguns minutos.",
     "installerStarted": "O instalador está aberto. Segue-o para terminar. Esta versão continua aberta, e as suas carreiras ficam aqui.",

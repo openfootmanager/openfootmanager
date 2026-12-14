@@ -168,6 +168,23 @@ mod tests {
         assert_eq!(loaded[0].kind, CashKind::Matchday);
     }
 
+    /// Given a standing commercial income post
+    /// When it is written to the journal table and read by a fresh reader
+    /// Then it comes back with its kind and amount
+    #[test]
+    fn a_commercial_income_post_survives_the_journal_table() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut post = sample_post("post-commercial", 77_000);
+        post.kind = CashKind::CommercialIncome;
+        insert_cash_posts(db.conn(), std::iter::once(&post)).unwrap();
+
+        let loaded = load_cash_journal(db.conn()).unwrap();
+
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].kind, CashKind::CommercialIncome);
+        assert_eq!(loaded[0].amount, 77_000);
+    }
+
     #[test]
     fn load_preserves_insert_order_for_same_date() {
         let db = GameDatabase::open_in_memory().unwrap();

@@ -1,5 +1,6 @@
 mod board_pressure;
 pub mod cash_flow;
+pub mod commercial;
 mod envelopes;
 pub mod gate;
 pub mod journal;
@@ -414,13 +415,14 @@ impl FinanceHealth {
     }
 }
 
-/// `team`'s finance health, from its weekly wage bill, the gates it is due next week and its place
-/// in its league table: the snapshot reads them for one club, the weekly charge reads them batched
-/// for every club.
+/// `team`'s finance health, from its weekly wage bill, the gates it is due next week, its standing
+/// commercial income and its place in its league table: the snapshot reads them for one club, the
+/// weekly charge reads them batched for every club.
 fn finance_health(
     team: &Team,
     weekly_wage_spend: i64,
     weekly_matchday_income: i64,
+    weekly_commercial_income: i64,
     current_position: Option<u32>,
 ) -> FinanceHealth {
     let annual_wage_bill = weekly_wage_spend;
@@ -432,7 +434,8 @@ fn finance_health(
                 + evaluate_sponsorship_bonus(current_position, &team.form, sponsorship)
         })
         .unwrap_or(0);
-    let weekly_recurring_income = weekly_sponsor_income + weekly_matchday_income;
+    let weekly_recurring_income =
+        weekly_sponsor_income + weekly_matchday_income + weekly_commercial_income;
     let projected_weekly_net = weekly_recurring_income - weekly_wage_spend;
     let cash_runway_weeks = calc_cash_runway_weeks(team.finance, projected_weekly_net);
     let wage_budget_usage_percent = ((annual_wage_bill * 100) / std::cmp::max(1, team.wage_budget))
@@ -474,6 +477,7 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         team,
         calc_wages(game, team_id),
         gate::expected_gate_next_week(game, team_id, team.stadium_capacity),
+        commercial::weekly_commercial_income(game, team_id),
         league_position(game, team_id),
     );
     let annual_wage_bill = weekly_wage_spend;
@@ -1195,7 +1199,8 @@ pub fn process_weekly_finances(game: &mut Game) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
 
     let post_date = game.clock.current_date.date_naive();
-    let weekly_by_club = weekly::weekly_posts_by_club(game, post_date);
+    let commercial_by_club = commercial::weekly_commercial_by_club(game);
+    let weekly_by_club = weekly::weekly_posts_by_club(game, post_date, &commercial_by_club);
 
     // One `post_all` per club on purpose: a single overflow must not skip the
     // rest of the league (`post_all` is all-or-nothing). `posted_clubs` below
@@ -1223,7 +1228,7 @@ pub fn process_weekly_finances(game: &mut Game) {
     gate::settle_gate_income(game, post_date);
 
     // The board's charge first, so the user's message reports the charge actually made. Every
-    // club's health reads the same three inputs, so they are worked out once for all of them.
+    // club's health reads the same four inputs (wages, gates, standing income and place in the table), so they are worked out once for all of them.
     let wage_bills = wage_bills_by_club(game);
     let gates = gate::expected_gates_next_week_by_club(game);
     let positions = league_positions(game);
@@ -1232,7 +1237,8 @@ pub fn process_weekly_finances(game: &mut Game) {
         let wages = wage_bills.get(club_id).copied().unwrap_or(0);
         let gate = gates.get(club_id).copied().unwrap_or(0);
         let position = positions.get(club_id).copied();
-        Some(finance_health(team, wages, gate, position).overall())
+        let commercial = commercial_by_club.get(club_id).copied().unwrap_or(0);
+        Some(finance_health(team, wages, gate, commercial, position).overall())
     };
     let users_charge =
         board_pressure::charge_weekly_finances(game, &posted_clubs, post_date, overall_status);

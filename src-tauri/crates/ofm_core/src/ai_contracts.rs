@@ -648,6 +648,97 @@ mod tests {
         wage_policy_verdict(game, team, player, renewal_ask(player, team, today()))
     }
 
+    /// A club past its wage policy whose `keepers` keepers' contracts all end this season, and
+    /// whose every other senior is on a long contract and on no wage: each keeper's renewal on the
+    /// terms he expects is over the board's policy.
+    fn club_whose_keepers_all_expire(keepers: usize) -> Game {
+        let mut game = world();
+        game.players.retain(|p| {
+            !(p.team_id.as_deref() == Some("ai") && p.position == Position::Goalkeeper)
+        });
+        for other in game.players.iter_mut() {
+            if other.team_id.as_deref() == Some("ai") {
+                other.stage_wage(0);
+            }
+        }
+        for i in 0..keepers {
+            let mut keeper = player(
+                &format!("expiring_gk{i}"),
+                "ai",
+                Position::Goalkeeper,
+                80,
+                27,
+                90,
+            );
+            keeper.market_value = 40_000_000;
+            game.players.push(keeper);
+        }
+        let bill = crate::finances::calc_wages(&game, "ai");
+        game.teams[1].wage_budget = bill;
+        game
+    }
+
+    fn renewed_keepers(game: &Game, before: &[(String, String)]) -> usize {
+        before
+            .iter()
+            .filter(|(id, end)| contract_end(game, id) > *end)
+            .count()
+    }
+
+    /// Given an AI club past its wage policy whose four keepers' contracts all end this season
+    /// When its review day comes
+    /// Then it renews two of them over the policy, the floor's two, and lets the others go: it
+    ///      does not let all four walk on the same day and leave the emergency top-up to fill the
+    ///      gap (seed 19, Real Barcelona, #1587's diagnosis)
+    #[test]
+    fn a_club_whose_keepers_all_expire_together_renews_the_floors_two_over_its_wage_policy() {
+        let mut game = club_whose_keepers_all_expire(4);
+        let before: Vec<(String, String)> = (0..4)
+            .map(|i| {
+                let id = format!("expiring_gk{i}");
+                let end = contract_end(&game, &id);
+                (id, end)
+            })
+            .collect();
+
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        assert_eq!(renewed_keepers(&game, &before), 2);
+    }
+
+    /// Given the same club with two other keepers on long contracts
+    /// When its review day comes
+    /// Then none of the four expiring keepers is renewed over the policy: the floor is met
+    #[test]
+    fn a_club_whose_floor_is_met_by_keepers_who_stay_keeps_to_its_wage_policy() {
+        let mut game = club_whose_keepers_all_expire(4);
+        for i in 0..2 {
+            let mut stays = player(
+                &format!("staying_gk{i}"),
+                "ai",
+                Position::Goalkeeper,
+                60,
+                27,
+                1_000,
+            );
+            stays.stage_wage(0);
+            game.players.push(stays);
+        }
+        let bill = crate::finances::calc_wages(&game, "ai");
+        game.teams[1].wage_budget = bill;
+        let before: Vec<(String, String)> = (0..4)
+            .map(|i| {
+                let id = format!("expiring_gk{i}");
+                let end = contract_end(&game, &id);
+                (id, end)
+            })
+            .collect();
+
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        assert_eq!(renewed_keepers(&game, &before), 0);
+    }
+
     /// One other forward: without him the club is below the floor, so the board
     /// lets the wage policy go — the same rule the player's own renewals use.
     #[test]

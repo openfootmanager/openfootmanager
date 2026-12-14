@@ -2277,69 +2277,11 @@
     "yellowCards": "Yellow Cards",
     "bench": "Bench",
     "substitutions": "Substitutions",
-    "substitutionsTitle": "Substitutions",
     "subsUsed": "{{used}}/{{max}} used",
-    "allSubsUsed": "All substitutions used",
-    "selectPlayerOff": "Select a player to substitute off",
-    "takingOff": "Taking off: {{name}}",
-    "selectReplacement": "Select replacement from bench",
-    "selectToTakeOff": "Select to take off",
-    "clearReplacementSelection": "Clear replacement",
-    "selectReplacementMenu": "Select replacement",
-    "selectPlayerToTakeOffFirst": "Select player to take off first",
     "selectForSwap": "Select for swap",
     "swapWithSelectedStarter": "Swap with selected starter",
-    "benchPlayers": "Bench players",
-    "recommendedPlan": "Recommended plan",
-    "recommendedChanges": "Recommended changes",
-    "noRecommendedChanges": "No clear change stands out yet.",
-    "quickTacticalTweaks": "Quick tactical tweaks",
-    "selectBenchToCompare": "Select a bench player to compare",
-    "confirmSubstitution": "Confirm substitution",
-    "queueSubstitution": "Add to queue",
-    "queuedSubstitutions": "Queued substitutions",
-    "confirmAllSubstitutions": "Confirm all ({{count}})",
-    "confirmSubstitutions": "Confirm {{count}} substitutions",
-    "removeQueuedSubstitution": "Remove {{off}} → {{on}} from the queue",
-    "alreadyQueued": "Already queued for a substitution",
-    "substitutionsPartlyMade": "{{applied}} of {{total}} substitutions made",
-    "substitutionRefused": "Substitution refused: {{off}} for {{on}}. {{reason}}",
     "roleFor": "Role for {{player}}",
-    "roleChangeRefused": "Could not change {{player}}'s role. {{reason}}",
-    "noBenchAvailable": "No bench players available",
-    "history": "History",
     "player": "Player",
-    "fitness": "Fitness",
-    "roleFit": "Role fit",
-    "fitExact": "Exact",
-    "fitAdjusted": "Adjusted",
-    "subRecommendationReasons": {
-      "low-fitness": "Low fitness",
-      "yellow-risk": "Card risk",
-      "fresh-legs": "Fresh legs",
-      "upgrade": "Quality boost",
-      "role-match": "Role match",
-      "attacking-boost": "Attacking push",
-      "defensive-cover": "Defensive cover"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Steady Management",
-        "description": "No need to force the game yet. Favor clean energy gains and like-for-like changes."
-      },
-      "protect-lead": {
-        "title": "Protect The Lead",
-        "description": "The priority is control and defensive security. Fresh legs and safer profiles matter most now."
-      },
-      "find-winner": {
-        "title": "Push For A Winner",
-        "description": "The match is still there to be taken. Look for sharper legs and more aggressive options."
-      },
-      "chase-goal": {
-        "title": "Chase The Goal",
-        "description": "You need extra threat. Favor attacking energy, risk, and players who can change the tempo."
-      }
-    },
     "halfTime": "Half Time",
     "ht": "HT",
     "extraTimeHalfTime": "Extra Time Half Time",
@@ -2927,7 +2869,6 @@
     "freekickGoals": "Free Kicks",
     "penaltyGoals": "Penalties",
     "changeRole": "Change Role",
-    "playerRoles": "Player Roles",
     "yourResult": "Your Result",
     "continue": "Continue",
     "notableUpset": "Notable Upset",
@@ -2938,7 +2879,10 @@
     "resume": "Resume",
     "pausedResumesAt": "Paused · resumes at {{speed}}",
     "playingAt": "Playing at {{speed}}",
-    "spaceKey": "Space"
+    "spaceKey": "Space",
+    "shapeNotChanged": "Not changed: {{reason}}",
+    "firstHalfSummary": "First half",
+    "matchSoFar": "Match so far"
   },
   "endOfSeason": {
     "seasonComplete": "Season Complete",
@@ -3218,12 +3162,12 @@
         "writeFailed": "Failed to update the save index."
       },
       "saveCopy": {
-        "sourceInUse": "The stable version was saving this career at the time, so the career was left where it is.",
-        "copyFailed": "This career could not be copied into the nightly build's folder.",
+        "sourceInUse": "The other version of the game was saving this career at the time, so the career was left where it is.",
+        "copyFailed": "This career could not be copied into this version's saves folder.",
         "unreadable": "This file is not a save the game can read.",
         "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
         "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
-        "busy": "Another window of the nightly build is already copying these careers. Let it finish there.",
+        "busy": "Another window of this version is already copying these careers. Let it finish there.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },
       "finance": {
@@ -4821,6 +4765,16 @@
     "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
     "nothingToCopy": "The stable version has no careers this build can take."
   },
+  "nightlySaveCopy": {
+    "title": "Bring your careers over from the nightly build?",
+    "body": "The nightly build keeps its saves apart from this version's. It has careers this version can open, and they can be copied here so you can carry on with them. The nightly build's own saves stay exactly where they are.",
+    "onceOnly": "If you decline, or once a career has been copied, you won't be asked again. Until then, this offer may come back while the nightly build has careers this version can take.",
+    "settingLabel": "Copy careers from the nightly build",
+    "settingDesc": "Copy careers from the nightly build into this version. Nothing in the nightly build changes, and careers already here are not copied again.",
+    "settingsTitle": "Copy careers from the nightly build",
+    "settingsBody": "These careers from the nightly build can be copied into this version. The nightly build's own saves stay exactly where they are.",
+    "nothingToCopy": "The nightly build has no careers this version can take."
+  },
   "clubRating": {
     "label": "Club OVR"
   },
@@ -4850,6 +4804,7 @@
     "toStableAction": "Get the stable version",
     "toStableTitle": "Get the stable version?",
     "toStableWarning": "A career saved in this nightly build may be too new for the stable version to open. This nightly build and its careers stay as they are.",
+    "savesFollow": "Your careers here stay here. The other version can copy the ones it can open, from its Settings, and may offer to when it starts.",
     "install": "Download and install",
     "switching": "Downloading. This can take a few minutes.",
     "installerStarted": "The installer is open. Follow it to finish. This version keeps running, and its careers stay here.",

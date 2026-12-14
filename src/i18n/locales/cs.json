@@ -2277,69 +2277,11 @@
     "yellowCards": "Žluté karty",
     "bench": "Lavička",
     "substitutions": "Střídání",
-    "substitutionsTitle": "Střídání",
     "subsUsed": "Využito střídání: {{used}}/{{max}}",
-    "allSubsUsed": "Všechna střídání byla využita",
-    "selectPlayerOff": "Vyberte hráče, kterého chcete vystřídat",
-    "takingOff": "Střídá dolů: {{name}}",
-    "selectReplacement": "Vyberte náhradníka z lavičky",
-    "selectToTakeOff": "Vybrat ke střídání",
-    "clearReplacementSelection": "Zrušit výběr náhradníka",
-    "selectReplacementMenu": "Vybrat náhradníka",
-    "selectPlayerToTakeOffFirst": "Nejprve vyberte hráče, který půjde dolů",
     "selectForSwap": "Vybrat pro výměnu",
     "swapWithSelectedStarter": "Prohodit s vybraným hráčem ze základu",
-    "benchPlayers": "Hráči na lavičce",
-    "recommendedPlan": "Doporučený plán",
-    "recommendedChanges": "Doporučené změny",
-    "noRecommendedChanges": "Zatím se nenabízí žádná jednoznačná změna.",
-    "quickTacticalTweaks": "Rychlé taktické úpravy",
-    "selectBenchToCompare": "Vyberte hráče z lavičky pro porovnání",
-    "confirmSubstitution": "Potvrdit střídání",
-    "queueSubstitution": "Přidat do fronty",
-    "queuedSubstitutions": "Střídání ve frontě",
-    "confirmAllSubstitutions": "Potvrdit vše ({{count}})",
-    "confirmSubstitutions": "Potvrdit střídání: {{count}}",
-    "removeQueuedSubstitution": "Odebrat {{off}} → {{on}} z fronty",
-    "alreadyQueued": "Už čeká ve frontě na střídání",
-    "substitutionsPartlyMade": "Provedeno střídání: {{applied}} z {{total}}",
-    "substitutionRefused": "Střídání zamítnuto: {{off}} za {{on}}. {{reason}}",
     "roleFor": "Role hráče {{player}}",
-    "roleChangeRefused": "Roli hráče {{player}} se nepodařilo změnit. {{reason}}",
-    "noBenchAvailable": "Na lavičce nejsou k dispozici žádní hráči",
-    "history": "Historie",
     "player": "Hráč",
-    "fitness": "Kondice",
-    "roleFit": "Vhodnost role",
-    "fitExact": "Přesná",
-    "fitAdjusted": "Přizpůsobená",
-    "subRecommendationReasons": {
-      "low-fitness": "Nízká kondice",
-      "yellow-risk": "Riziko karty",
-      "fresh-legs": "Čerstvé síly",
-      "upgrade": "Zvýšení kvality",
-      "role-match": "Typologická shoda",
-      "attacking-boost": "Posílení útoku",
-      "defensive-cover": "Zabezpečení obrany"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Rozvážné vedení týmu",
-        "description": "Zatím není důvod hru lámat přes koleno. Upřednostněte pošetření sil a střídání kus za kus."
-      },
-      "protect-lead": {
-        "title": "Udržení náskoku",
-        "description": "Prioritou je kontrola zápasu a defenzivní jistota. Čerstvé síly a defenzivnější typy hráčů jsou teď nejdůležitější."
-      },
-      "find-winner": {
-        "title": "Snaha o vítězný gól",
-        "description": "Zápas je stále otevřený a dá se vyhrát. Hledejte čerstvější nohy a ofenzivnější varianty."
-      },
-      "chase-goal": {
-        "title": "Vše pro vstřelení gólu",
-        "description": "Potřebujete zvýšit nebezpečí v útoku. Vsaďte na ofenzivní energii, riziko a hráče, kteří dokážou změnit tempo hry."
-      }
-    },
     "halfTime": "Poločas",
     "ht": "Plč.",
     "extraTimeHalfTime": "Poločas prodloužení",
@@ -2927,7 +2869,6 @@
     "freekickGoals": "Přímé kopy",
     "penaltyGoals": "Penalty",
     "changeRole": "Změnit roli",
-    "playerRoles": "Role hráčů",
     "yourResult": "Váš výsledek",
     "continue": "Pokračovat",
     "notableUpset": "Velké překvapení",
@@ -2938,7 +2879,10 @@
     "resume": "Pokračovat",
     "pausedResumesAt": "Pozastaveno · pokračuje: {{speed}}",
     "playingAt": "Běží: {{speed}}",
-    "spaceKey": "Mezerník"
+    "spaceKey": "Mezerník",
+    "shapeNotChanged": "Nezměněno: {{reason}}",
+    "firstHalfSummary": "První poločas",
+    "matchSoFar": "Zápas dosud"
   },
   "endOfSeason": {
     "seasonComplete": "Sezóna dokončena",
@@ -3218,12 +3162,12 @@
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
       },
       "saveCopy": {
-        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
-        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
+        "sourceInUse": "Jiná verze hry tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
+        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky s uloženými hrami této verze.",
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
         "developmentBuild": "Rozvržení této uložené hry neodpovídá žádné verzi, kterou tato verze zná, takže může pocházet z vývojové verze nebo být poškozená. Nelze ji bezpečně zkopírovat, proto zůstala na místě.",
         "legacyFormat": "Tato uložená hra používá starý předběžný formát, který tato verze neumí přečíst, takže ji nelze zkopírovat. Zůstala na místě.",
-        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
+        "busy": "Tyto kariéry už kopíruje jiné okno této verze. Nechte ho kopírování dokončit.",
         "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
       "finance": {
@@ -4821,6 +4765,16 @@
     "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
   },
+  "nightlySaveCopy": {
+    "title": "Převést kariéry z nočního sestavení?",
+    "body": "Noční sestavení ukládá pozice odděleně od této verze. Má kariéry, které tato verze dokáže otevřít, a lze je sem zkopírovat, takže v nich můžete pokračovat. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má noční sestavení kariéry, které tato verze dokáže převzít.",
+    "settingLabel": "Zkopírovat kariéry z nočního sestavení",
+    "settingDesc": "Zkopírujte kariéry z nočního sestavení do této verze. V nočním sestavení se nic nezmění a kariéry, které už tu jsou, se znovu nekopírují.",
+    "settingsTitle": "Zkopírovat kariéry z nočního sestavení",
+    "settingsBody": "Tyto kariéry z nočního sestavení lze zkopírovat do této verze. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
+    "nothingToCopy": "Noční sestavení nemá žádné kariéry, které tato verze dokáže převzít."
+  },
   "clubRating": {
     "label": "Hodnocení klubu"
   },
@@ -4850,6 +4804,7 @@
     "toStableAction": "Získat stabilní verzi",
     "toStableTitle": "Získat stabilní verzi?",
     "toStableWarning": "Kariéra uložená v tomto nočním sestavení může být pro stabilní verzi příliš nová, aby ji otevřela. Toto noční sestavení a jeho kariéry zůstanou, jak jsou.",
+    "savesFollow": "Vaše kariéry tady zůstanou tady. Druhá verze může zkopírovat ty, které dokáže otevřít, ve svém Nastavení, a možná to nabídne při spuštění.",
     "install": "Stáhnout a nainstalovat",
     "switching": "Stahuje se. Může to trvat několik minut.",
     "installerStarted": "Instalační program je otevřený. Dokončete instalaci podle něj. Tato verze dál běží a její kariéry zůstávají tady.",

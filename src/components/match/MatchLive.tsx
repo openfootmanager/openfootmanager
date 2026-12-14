@@ -61,8 +61,13 @@ export default function MatchLive({
     backToLive,
     onScroll: onMatchPanelScroll,
   } = useCommentaryFollowing(activePanel, importantEvents.length);
-  const { showSubPanel, setShowSubPanel, handleFormationChange, handlePlayStyleChange } =
-    useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
+  const {
+    showSubPanel,
+    setShowSubPanel,
+    handleFormationChange,
+    handlePlayStyleChange,
+    shapeFailure,
+  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -140,6 +145,7 @@ export default function MatchLive({
           onToggleSubPanel={() => setShowSubPanel(!showSubPanel)}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
+          shapeFailure={shapeFailure}
         />
       </div>
 
@@ -151,6 +157,7 @@ export default function MatchLive({
           onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
+          shapeFailure={shapeFailure}
           onClose={() => setShowSubPanel(false)}
         />
       )}

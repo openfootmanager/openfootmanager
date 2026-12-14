@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { MatchSnapshot } from "./types";
-import { sendMatchCommand } from "./matchCommands";
+import { useShapeChanges } from "./useShapeChanges";
 
 interface UseMatchCommandsArgs {
   userSide: "Home" | "Away" | null;
@@ -20,33 +20,13 @@ export function useMatchCommands({
   onSnapshotUpdate,
 }: UseMatchCommandsArgs) {
   const [showSubPanel, setShowSubPanel] = useState(false);
-
-  const handleFormationChange = async (formation: string) => {
-    if (!userSide || isSpectator) return;
-    try {
-      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
-      onSnapshotUpdate(snap);
-    } catch (err) {
-      console.error("Formation change failed:", err);
-    }
-  };
-
-  const handlePlayStyleChange = async (playStyle: string) => {
-    if (!userSide || isSpectator) return;
-    try {
-      const snap = await sendMatchCommand({
-        ChangePlayStyle: { side: userSide, play_style: playStyle },
-      });
-      onSnapshotUpdate(snap);
-    } catch (err) {
-      console.error("Play style change failed:", err);
-    }
-  };
+  const shape = useShapeChanges(isSpectator ? null : userSide, onSnapshotUpdate);
 
   return {
     showSubPanel,
     setShowSubPanel,
-    handleFormationChange,
-    handlePlayStyleChange,
+    handleFormationChange: shape.changeFormation,
+    handlePlayStyleChange: shape.changePlayStyle,
+    shapeFailure: shape.failure,
   };
 }
