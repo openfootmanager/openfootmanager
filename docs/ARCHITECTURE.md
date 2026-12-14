@@ -228,7 +228,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
-| `finish_live_match` | — | `Game` | Apply results and clean up |
+| `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
+| `finish_live_match` | home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 
@@ -671,8 +672,9 @@ permission for the webview, so the frontend cannot start a check; checks run fro
   finishes the rename. Either way the highest version, staged or live, is the floor an older
   nightly cannot go below. deb and rpm installs have no entry of their own.
 
-**Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
-a placeholder, and the stable workflow refuses to build until it is replaced:
+**The signing keypair (maintainer).** Done on 14 Dec 2026: `plugins.updater.pubkey` in
+`tauri.conf.json` holds the public key, and the private key is in the `release` environment. The
+first-time provisioning steps, kept for the record (they are **not** a key rotation, see below):
 
 1. `npm run tauri -- signer generate -w ~/.tauri/openfootmanager.key` and keep the private key and
    its password somewhere safe. A lost key means installed builds can never update again.
@@ -685,3 +687,12 @@ a placeholder, and the stable workflow refuses to build until it is replaced:
 
 Setting the secret without the public key, or the other way round, fails the build: half a
 keypair is always a mistake.
+
+**Rotating the key is a different job.** Every installed build trusts only the public key it was
+built with, so it refuses an update signed by a new key (`updater.rs`, the signature check). Nor
+can a transition build be signed with the old key under the current pipeline: `updater-release.mjs`
+refuses a signature whose key id differs from the committed key. Following the steps above after a
+leak would leave every existing install unable to update. Its players would have to reinstall the
+first build signed with the new key, by hand, from the download page. A rotation therefore needs
+its own plan, such as a transition release signed with the old key that ships the new public key,
+which in turn needs the pipeline changed to allow it.

@@ -11,6 +11,7 @@ import {
 } from "../../services/transfersService";
 import { useTransferBidFlow } from "./useTransferBidFlow";
 import { createSeasonContext } from "../../test-utils/factories";
+import { useSettingsStore } from "../../store/settingsStore";
 
 vi.mock("../../services/transfersService", () => ({
   getBidNegotiationStatus: vi.fn(),
@@ -763,6 +764,112 @@ describe("useTransferBidFlow", (): void => {
       });
     },
   );
+
+  /**
+   * Given a manager who chose pounds and a player the club values at €1,290,004 (a figure
+   *       £1,109,403 does not convert back to: that round trip loses a euro)
+   * When the bid panel opens and the amount is submitted untouched
+   * Then the input reads the value in pounds (1.109403), not euros, and the bid sent is the stored
+   *      €1,290,004 rather than the €1,290,003 a round trip would send.
+   */
+  it("opens at the market value in the chosen currency and sends the stored euros", async (): Promise<void> => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      const target = createPlayer({ market_value: 1_290_004 });
+      const gameState = createGameState([target]);
+      mockedMakeTransferBid.mockResolvedValue({
+        decision: "accepted",
+        suggested_fee: null,
+        is_terminal: true,
+        feedback: {
+          mood: "firm",
+          headline_key: "transfers.transferFeedbackAcceptedHeadline",
+          detail_key: "transfers.transferFeedbackAcceptedDetail",
+          tension: 40,
+          patience: 60,
+          round: 1,
+          params: {},
+        },
+        game: gameState,
+      });
+
+      render(<HookHarness gameState={gameState} target={target} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+      expect(screen.getByLabelText("Bid amount")).toHaveValue("1.109403");
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      await waitFor((): void => {
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, 1_290_004);
+      });
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
+
+  /**
+   * Given a manager who chose pounds and types £1,000,000 into the bid input
+   * When the bid is submitted
+   * Then the backend is asked for the euros that buys (€1,162,791), not a million euros.
+   */
+  it("sends the euros a typed pound figure buys", async (): Promise<void> => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      const target = createPlayer();
+      const gameState = createGameState([target]);
+      mockedMakeTransferBid.mockResolvedValue({
+        decision: "accepted",
+        suggested_fee: null,
+        is_terminal: true,
+        feedback: {
+          mood: "firm",
+          headline_key: "transfers.transferFeedbackAcceptedHeadline",
+          detail_key: "transfers.transferFeedbackAcceptedDetail",
+          tension: 40,
+          patience: 60,
+          round: 1,
+          params: {},
+        },
+        game: gameState,
+      });
+
+      render(<HookHarness gameState={gameState} target={target} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+      fireEvent.change(screen.getByLabelText("Bid amount"), { target: { value: "1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+      await waitFor((): void => {
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, 1_162_791);
+      });
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
 
   /**
    * Given a bid amount typed as 1e303 (a number of millions that is finite, and of euros that is not)
