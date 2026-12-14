@@ -178,7 +178,5 @@ it("refreshes diagnostics during Build without blocking the export", async () =>
   );
   expect(order.indexOf("validate_package_project")).toBeLessThan(order.indexOf("build_ofm"));
   // The refreshed warning is surfaced, not just fetched: the sidebar gains its warnings badge.
-  await waitFor(() =>
-    expect(screen.getByText("worldEditor.warningsBadge")).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.getByText("worldEditor.warningsBadge")).toBeInTheDocument());
 });
