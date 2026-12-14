@@ -73,7 +73,11 @@ const CLUB_FACTS = {
   competitions: [],
   key_players: [],
   reputation_key: "teamSelect.repAverage",
-  opening_expectation: { target_position: 10, points_floor: 47, label_key: "teamSelect.expectations.midTable" },
+  opening_expectation: {
+    target_position: 10,
+    points_floor: 47,
+    label_key: "teamSelect.expectations.midTable",
+  },
 };
 
 function league(overrides: Partial<LeagueData> = {}): LeagueData {

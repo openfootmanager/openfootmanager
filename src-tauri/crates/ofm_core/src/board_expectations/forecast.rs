@@ -382,7 +382,6 @@ pub(crate) fn close_completed_editions(game: &mut Game) {
 mod tests {
     use super::*;
     use crate::board_expectations::outcomes::expected_points;
-    use crate::board_expectations::outcomes::expected_points;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use chrono::{TimeZone, Utc};
     use domain::league::FixtureStatus;

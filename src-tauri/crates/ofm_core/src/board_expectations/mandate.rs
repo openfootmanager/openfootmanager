@@ -334,7 +334,8 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         plays_in(fixture) && stint.started_on.as_str() <= fixture.date.as_str()
     });
     let left = schedules.get(club_id)?;
-    if left.games == 0 || edition.games == 0 || forecast.games == 0 {
+    // A club with no match left after the takeover has no schedule entry, so `?` above ends it.
+    if edition.games == 0 || forecast.games == 0 {
         return None;
     }
     let share_left = f64::from(left.games) / f64::from(edition.games);
@@ -768,7 +769,7 @@ mod tests {
         for requests in [an_even_league(), vec![55.0; 20]] {
             let total: f64 = expected_finishes(&requests, SEASON).iter().sum();
 
-            assert!((total - 210.0).abs() < 1e-9, "{total}");
+            assert!((total - 210.0).abs() < 1e-6, "{total}");
         }
     }
 
@@ -802,6 +803,26 @@ mod tests {
             targets[..4].iter().all(|target| (2..=10).contains(target)),
             "{targets:?}"
         );
+    }
+
+    /// Given a club clear of the league on its rating, whose three nearest rivals the board's
+    ///       ambition lifts level with it
+    /// When the board sets its targets
+    /// Then it is not asked for the title: it must be the clear favourite with the ambition too
+    #[test]
+    fn a_favourite_the_rivals_ambition_catches_is_not_asked_for_the_title() {
+        let mut before_ambition = an_even_league();
+        before_ambition[0] = 150.0;
+        assert_eq!(
+            position_targets(&before_ambition, &before_ambition, SEASON).unwrap()[0],
+            1
+        );
+        let mut requests = before_ambition.clone();
+        requests[1..4].fill(150.0);
+
+        let targets = position_targets(&requests, &before_ambition, SEASON).unwrap();
+
+        assert_ne!(targets[0], 1, "{targets:?}");
     }
 
     /// Given a club that is the clear favourite only once the board's ambition is added

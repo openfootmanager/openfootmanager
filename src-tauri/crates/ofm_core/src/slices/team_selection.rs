@@ -635,7 +635,8 @@ mod tests {
         assert_eq!(expectation.label_key, "teamSelect.expectations.topHalf");
     }
 
-    /// Given a generated two-country world whose English clubs can each field eleven
+    /// Given a generated two-country world whose English clubs can each field eleven, opened by
+    ///       the board as a world build opens it
     /// When a career starts at north through its real bootstrap
     /// Then the board has set north a mandate before the first match, and the opening preview and
     ///      the first board objectives name the same place and points
@@ -656,6 +657,8 @@ mod tests {
             game.teams.push(club);
         }
         crate::world::ensure_multi_competition_foundations(&mut game);
+        crate::board_expectations::issue_missing_forecasts(&mut game);
+        crate::board_expectations::issue_opening_mandates(&mut game);
         let preview = norths_opening_expectation(&game);
         crate::career::begin_career(
             &mut game,
