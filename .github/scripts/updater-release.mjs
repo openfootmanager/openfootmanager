@@ -501,6 +501,26 @@ function releasesTagged(gh, repo, tag) {
  * version's draft, pointed at this run's commit. A published version, or two drafts, is a
  * person's to sort out.
  */
+/**
+ * The commit tag `tag` points at, following an annotated tag to its commit, or null when there is
+ * no such tag. Only a 404 means no tag: any other failure throws, since a tag that could not be
+ * read may still exist. (nightly-releases.mjs's tagCommit answers null to every failure, which
+ * suits its build-or-not choice but would wave a stable release through here.)
+ */
+function tagCommit(gh, repo, tag) {
+  let object;
+  try {
+    object = api(gh, "GET", `repos/${repo}/git/ref/tags/${tag}`).object;
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+  while (object.type === "tag") {
+    object = api(gh, "GET", `repos/${repo}/git/tags/${object.sha}`).object;
+  }
+  return object.sha;
+}
+
 export function createStableDraft(gh, { repo, version, sha }) {
   const tag = `v${version}`;
   const tagged = releasesTagged(gh, repo, tag);
@@ -510,6 +530,15 @@ export function createStableDraft(gh, { repo, version, sha }) {
   if (tagged.length > 1) {
     throw new Error(
       `${tagged.length} drafts for ${tag}; delete all but the one to publish, then re-run`,
+    );
+  }
+  // Publishing uses an existing tag as it stands, so a tag at another commit would put that
+  // commit's release under this run's installers. Refused, and the tag never moved here: which
+  // commit v<version> names is a person's decision.
+  const tagAt = tagCommit(gh, repo, tag);
+  if (tagAt !== null && tagAt !== sha) {
+    throw new Error(
+      `the tag ${tag} already exists at ${tagAt}, not this run's ${sha}: publishing would release that commit. Delete the tag, or run the release from that commit.`,
     );
   }
   const [earlier] = tagged;

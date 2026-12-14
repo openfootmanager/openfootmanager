@@ -708,7 +708,7 @@ describe("the one draft every stable leg uploads to", () => {
     const { gh, calls } = fakeGh([earlier]);
 
     expect(createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toBe(42);
-    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+    expect(calls.filter((call) => /--method (POST|PATCH|DELETE)/.test(call))).toEqual([]);
   });
 
   /** Given this version's draft made for an older commit (release moved on, or a draft made by hand), when create-stable-draft runs, then the draft is pointed at the commit this run builds, so publishing tags v<version> there and not at the older commit. */
