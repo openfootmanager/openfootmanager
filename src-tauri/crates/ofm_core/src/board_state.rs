@@ -88,8 +88,10 @@ enum StintStart {
     /// charge before the board counted anything, so the stint is past its dismissal grace even
     /// when no career entry says since when; the grace is for an appointment.
     InPost,
-    /// Today.
-    Today,
+    /// Today, the first day of a new career begun from a save. The managers it keeps in post are
+    /// incumbents, past the grace like [`StintStart::InPost`]; the user's own stint is the new
+    /// career's appointment, and counts from nought.
+    NewCareer,
 }
 
 /// Opens a stint for every club whose manager has none open, dated from that manager's open
@@ -119,7 +121,7 @@ fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool 
                 StintStart::InPost => manager
                     .current_stint(&team.id)
                     .map_or_else(|| today.clone(), |entry| entry.start_date.clone()),
-                StintStart::Today => today.clone(),
+                StintStart::NewCareer => today.clone(),
             };
             Some((manager_id.to_string(), team.id.clone(), started_on))
         })
@@ -127,7 +129,11 @@ fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool 
     let opened = !missing.is_empty();
     for (manager_id, club_id, started_on) in missing {
         let id = open_stint(game, &manager_id, &club_id, &started_on);
-        if start == StintStart::InPost {
+        let incumbent = match start {
+            StintStart::InPost => true,
+            StintStart::NewCareer => manager_id != game.manager.id,
+        };
+        if incumbent {
             mark_under_way(game, id);
         }
     }
@@ -199,7 +205,7 @@ pub fn restart(game: &mut Game) {
             .ensure_open_career_entry(&club_id, &club_name, &today);
         game.sync_user_manager_record();
     }
-    open_stints_for_managers_in_post(game, StintStart::Today);
+    open_stints_for_managers_in_post(game, StintStart::NewCareer);
 }
 
 /// Clears the stint every career entry names, in every record of every manager (the user, the
@@ -575,6 +581,51 @@ mod tests {
 
         assert_eq!(stint_of(&game, &ai_id, "alpha").started_on, "2026-09-01");
         assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
+    }
+
+    /// Given a save whose AI manager stays in post at his club, on a final warning at
+    ///       satisfaction 5
+    /// When the board starts a new career from it, and then judges the manager
+    /// Then his stint is past the dismissal grace, and he is sacked as he would have been: a new
+    ///      career is not his appointment
+    #[test]
+    fn a_new_careers_incumbents_are_past_the_grace() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let ai_id = ai_manager_at(&mut game, "alpha", "2026-07-01");
+        let manager = game.managers.iter_mut().find(|m| m.id == ai_id).unwrap();
+        manager.satisfaction = 5;
+        manager.warning_stage = 2;
+
+        restart(&mut game);
+        crate::firing::check_manager_firing(&mut game);
+
+        assert_eq!(stint_of(&game, &ai_id, "alpha").league_matches_judged, None);
+        assert_ne!(
+            game.manager_of_club("alpha").map(|m| m.id.as_str()),
+            Some(ai_id.as_str())
+        );
+    }
+
+    /// Given an employed user whose career history a new career from a save has cleared
+    /// When the board starts that career
+    /// Then the user's stint counts from nought: the new career is the user's appointment
+    #[test]
+    fn a_new_careers_user_has_the_grace_of_an_appointment() {
+        let mut game = game_with_clubs(&["alpha"]);
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "user")
+            .unwrap()
+            .manager_id = Some("mgr".into());
+        game.manager.career_history.clear();
+        game.sync_user_manager_record();
+
+        restart(&mut game);
+
+        assert_eq!(
+            stint_of(&game, "mgr", "user").league_matches_judged,
+            Some(0)
+        );
     }
 
     /// Given a save whose AI manager has a closed spell at another club naming stint 1, the id
