@@ -289,6 +289,26 @@ describe("XiTable", () => {
 
 describe("BenchTable", () => {
   /**
+   * Given the pointer resting on one bench row
+   * When the keyboard moves the focus to another row
+   * Then the preview is the focused row's, the one Enter would stage, and it falls back to the
+   *      pointer's row when the focus leaves.
+   */
+  it("shows the row the keyboard moved to, not the one the pointer rests on", () => {
+    const onPreview = vi.fn();
+    benchTable({ onPreview });
+    const pointed = screen.getByRole("button", { name: /Maes/ });
+    const focused = screen.getByRole("button", { name: /Stevens/ });
+
+    fireEvent.mouseEnter(pointed);
+    fireEvent.focus(focused);
+    expect(onPreview).toHaveBeenLastCalledWith("b3");
+
+    fireEvent.blur(focused);
+    expect(onPreview).toHaveBeenLastCalledWith("b2");
+  });
+
+  /**
    * Given a bench row that holds the focus and then has the pointer pass over it and leave
    * When the pointer leaves
    * Then the preview is still the focused row's, and it clears only when the focus goes too.
