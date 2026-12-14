@@ -2880,7 +2880,9 @@
     "pausedResumesAt": "En pause · reprend en {{speed}}",
     "playingAt": "En cours en {{speed}}",
     "spaceKey": "Espace",
-    "shapeNotChanged": "Non modifié : {{reason}}"
+    "shapeNotChanged": "Non modifié : {{reason}}",
+    "firstHalfSummary": "Première mi-temps",
+    "matchSoFar": "Le match jusqu'ici"
   },
   "endOfSeason": {
     "seasonComplete": "Saison Terminée",

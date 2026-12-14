@@ -2880,7 +2880,9 @@
     "pausedResumesAt": "Dijeda · lanjut dengan {{speed}}",
     "playingAt": "Berjalan dengan {{speed}}",
     "spaceKey": "Spasi",
-    "shapeNotChanged": "Tidak diubah: {{reason}}"
+    "shapeNotChanged": "Tidak diubah: {{reason}}",
+    "firstHalfSummary": "Babak pertama",
+    "matchSoFar": "Pertandingan sejauh ini"
   },
   "endOfSeason": {
     "seasonComplete": "Musim Selesai",

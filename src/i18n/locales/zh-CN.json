@@ -2880,7 +2880,9 @@
     "pausedResumesAt": "已暂停 · 将以{{speed}}继续",
     "playingAt": "正在以{{speed}}进行",
     "spaceKey": "空格",
-    "shapeNotChanged": "未更改：{{reason}}"
+    "shapeNotChanged": "未更改：{{reason}}",
+    "firstHalfSummary": "上半场",
+    "matchSoFar": "比赛至今"
   },
   "endOfSeason": {
     "seasonComplete": "赛季结束",

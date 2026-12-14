@@ -2880,7 +2880,9 @@
     "pausedResumesAt": "Paused · resumes at {{speed}}",
     "playingAt": "Playing at {{speed}}",
     "spaceKey": "Space",
-    "shapeNotChanged": "Not changed: {{reason}}"
+    "shapeNotChanged": "Not changed: {{reason}}",
+    "firstHalfSummary": "First half",
+    "matchSoFar": "Match so far"
   },
   "endOfSeason": {
     "seasonComplete": "Season Complete",
