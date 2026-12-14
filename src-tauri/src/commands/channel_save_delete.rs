@@ -182,6 +182,11 @@ mod tests {
         for entry in index["saves"].as_array_mut().unwrap() {
             if entry["id"] == save_id {
                 entry["last_played_at"] = at.into();
+                // As saving does once it has written the file.
+                entry["checksum"] =
+                    db::save_index::compute_checksum(&saves_dir.join(format!("{save_id}.db")))
+                        .unwrap()
+                        .into();
             }
         }
         std::fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
@@ -334,6 +339,39 @@ mod tests {
 
         assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
         assert_eq!(listed_ids(&mut stable_saves), vec![id]);
+    }
+
+    /// Given a stable career listed as played on in the nightly, and this window's list of its
+    /// own careers read before another window of the stable build (an MCP agent, say) played the
+    /// career on here later still,
+    /// when the delete checks again,
+    /// then the career stays: the check reads this build's index afresh, not the list this
+    /// window read before.
+    #[test]
+    fn a_career_another_window_played_on_here_since_stays() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+        assert_eq!(listed_ids(&mut stable_saves), vec![id.clone()]);
+        play_on(
+            &machine.saves_dir(ReleaseChannel::Stable),
+            &id,
+            "2099-04-12T21:30:00+00:00",
+        );
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut stable_saves,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
+        assert!(machine
+            .saves_dir(ReleaseChannel::Stable)
+            .join(format!("{id}.db"))
+            .exists());
     }
 
     /// Given a stable career played on in the nightly, whose copy there was then removed,

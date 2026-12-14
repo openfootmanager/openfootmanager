@@ -82,7 +82,7 @@ mod tests {
     use crate::save_copy::{CopySource, copy_saves_into};
     use crate::save_manager::SaveManager;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     const LATER: &str = "2099-03-01T18:00:00+00:00";
 
@@ -140,6 +140,101 @@ mod tests {
             other,
             file: format!("{id}.db"),
         }
+    }
+
+    const LATER_STILL: &str = "2099-04-12T21:30:00+00:00";
+
+    /// Rewrite `dir`'s entry for `db_filename` as a build before #583's copy record wrote it:
+    /// nothing recorded of where the copy came from.
+    fn forget_where_copied_from(dir: &Path, db_filename: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        let entry = index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["db_filename"] == db_filename)
+            .unwrap();
+        entry
+            .as_object_mut()
+            .unwrap()
+            .remove("copied_from_played_at");
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// Given a career the other build copied, after which the player played on here, and then
+    /// later still on the copy there,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: the copy there never had the play here, which deleting the career
+    /// here would lose.
+    #[test]
+    fn a_career_played_on_in_both_builds_since_the_copy_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.owner.path(), &builds.file, LATER);
+        play_on(builds.other.path(), &builds.file, LATER_STILL);
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy the player played on in the build that made it, after which the career it
+    /// came from was played on later still,
+    /// when the build with the copy lists its careers played on in the other,
+    /// then it is not listed: the career there never had the play on the copy.
+    #[test]
+    fn a_copy_played_on_in_both_builds_since_it_was_made_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        play_on(builds.owner.path(), &builds.file, LATER_STILL);
+
+        assert!(played_on_there(&builds.other_index(), builds.owner.path()).is_empty());
+    }
+
+    /// Given a copy there made by a build that recorded nothing of where it came from, and
+    /// played on there since,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: nothing shows the copy holds everything here.
+    #[test]
+    fn a_copy_that_records_no_source_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        forget_where_copied_from(builds.other.path(), &builds.file);
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy there played on since, whose file was then cut short on disk: its header and
+    /// the other build's index entry are as they were,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: the copy would not load, and the career here is the one left.
+    #[test]
+    fn a_copy_cut_short_on_disk_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(builds.copy_there())
+            .unwrap()
+            .set_len(100)
+            .unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+    }
+
+    /// Given a copy there played on since, whose file there is a link to the save kept elsewhere,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: a journal beside the link says nothing of the file it points to.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_is_a_link_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let elsewhere = tempfile::tempdir().unwrap();
+        let kept = elsewhere.path().join(&builds.file);
+        fs::rename(builds.copy_there(), &kept).unwrap();
+        std::os::unix::fs::symlink(&kept, builds.copy_there()).unwrap();
+
+        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
     }
 
     fn names(listed: &[PlayedOnThere]) -> Vec<&str> {

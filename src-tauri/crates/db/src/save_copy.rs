@@ -951,6 +951,24 @@ pub(crate) mod tests {
         assert_eq!(changed, 1);
         drop(conn);
         stamp_index(dir, db_filename, at);
+        refresh_checksum(dir, db_filename);
+    }
+
+    /// Record the file's checksum in `dir`'s index, as saving does once it has written the file.
+    fn refresh_checksum(dir: &Path, db_filename: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        let entry = index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["db_filename"] == db_filename)
+            .unwrap();
+        entry["checksum"] = crate::save_index::compute_checksum(&dir.join(db_filename))
+            .unwrap()
+            .into();
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
     }
 
     /// Set the play time `dir`'s index gives `db_filename`, and nothing else: saving stamps the
