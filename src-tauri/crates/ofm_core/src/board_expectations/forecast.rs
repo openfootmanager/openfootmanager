@@ -11,7 +11,7 @@ use crate::world::ladder::is_ladder_table;
 use domain::board::{BoardState, ClubEditionForecast};
 use domain::league::{Fixture, League};
 
-use super::outcomes::{MODEL_VERSION, Settlement, expected_points, match_odds, settlement_of};
+use super::outcomes::{MODEL_VERSION, Settlement, match_odds, settlement_of};
 
 /// How much of what a club did beyond its rating last season is carried into this one, as a share
 /// of last season's per-game gap: the slope of this season's gap on last season's, fitted on the
@@ -291,8 +291,8 @@ pub(super) fn club_schedules<'a>(
         .filter(|fixture| fixture.counts_for_league_standings() && counted(fixture))
     {
         let (home_ovr, away_ovr) = (ovr_of(&fixture.home_team_id), ovr_of(&fixture.away_team_id));
-        let (home_points, away_points) = expected_points(home_ovr, away_ovr, settlement);
         let odds = match_odds(home_ovr, away_ovr, settlement);
+        let (home_points, away_points) = odds.expected_points();
         for (club_id, points, win) in [
             (fixture.home_team_id.as_str(), home_points, odds.home_win),
             (fixture.away_team_id.as_str(), away_points, odds.away_win),
@@ -381,6 +381,7 @@ pub(crate) fn close_completed_editions(game: &mut Game) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board_expectations::outcomes::expected_points;
     use crate::board_expectations::outcomes::expected_points;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use chrono::{TimeZone, Utc};

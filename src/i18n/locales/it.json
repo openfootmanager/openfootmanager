@@ -1406,7 +1406,8 @@
     "objective": {
       "LeaguePosition": "Chiudi tra le prime {{target}}",
       "LeaguePoints": "Raggiungi almeno {{target}} punti in campionato",
-      "Wins": "Traguardo: {{target}} vittorie in campionato",
+      "Wins": "Vinci almeno {{target}} partite",
+      "WinsMilestone": "Traguardo: {{target}} vittorie in campionato",
       "GoalsScored": "Segna almeno {{target}} gol",
       "FinancialStability": "Mantieni la spesa salariale al {{target}}% del budget o inferiore"
     }
@@ -3405,7 +3406,8 @@
       },
       "boardObjectives": {
         "subject": "Stagione {{season}} — Obiettivi della dirigenza",
-        "body": "La dirigenza ha fissato le sue aspettative per questa stagione:\n\n1. Chiudi tra le prime {{expectedPos}} oppure raggiungi almeno {{pointsTarget}} punti in campionato. Una delle due soddisfa le aspettative della dirigenza.\n2. Mantieni la spesa per gli stipendi entro il {{financeTarget}}% del budget.\n\nLa dirigenza vorrebbe anche vedere circa {{winTarget}} vittorie in campionato. È un traguardo, non una richiesta.\n\nRaggiungere questi obiettivi aumenterà la fiducia della dirigenza nella tua gestione. Non rispettare le aspettative può portare a tagli al budget o ad altre conseguenze.",
+        "body": "La dirigenza ha fissato i seguenti obiettivi per questa stagione:\n\n1. Chiudere tra le prime {{expectedPos}}\n2. Vincere almeno {{winTarget}} partite\n3. Segnare almeno {{goalsTarget}} gol\n4. Mantenere la spesa salariale entro il {{financeTarget}}% del budget\n\nRaggiungere questi traguardi aumenterà la fiducia della dirigenza nel tuo operato. Il mancato rispetto delle aspettative potrebbe comportare budget ridotti o ulteriori conseguenze.",
+        "mandateBody": "La dirigenza ha fissato le sue aspettative per questa stagione:\n\n1. Chiudi tra le prime {{expectedPos}} oppure raggiungi almeno {{pointsTarget}} punti in campionato. Una delle due soddisfa le aspettative della dirigenza.\n2. Mantieni la spesa per gli stipendi entro il {{financeTarget}}% del budget.\n\nLa dirigenza vorrebbe anche vedere circa {{winTarget}} vittorie in campionato. È un traguardo, non una richiesta.\n\nRaggiungere questi obiettivi aumenterà la fiducia della dirigenza nella tua gestione. Non rispettare le aspettative può portare a tagli al budget o ad altre conseguenze.",
         "remainingBody": "Arrivi con {{games}} partite di campionato ancora da giocare in questa stagione. La dirigenza non ti riterrà responsabile della classifica che erediti. Ti chiede di portare il club ad almeno {{pointsTarget}} punti in campionato, partendo dai {{pointsSoFar}} che ha ora.\n\nMantieni anche la spesa per gli stipendi entro il {{financeTarget}}% del budget. Circa {{winTarget}} vittorie in campionato entro fine stagione farebbero piacere alla dirigenza, come traguardo e non come richiesta."
       },
       "trainingInjury": {

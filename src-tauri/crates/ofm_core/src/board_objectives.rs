@@ -109,9 +109,14 @@ pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExp
 }
 
 /// Keyed on the club as well as the season: a manager who moves mid-season gets the new board's
-/// briefing instead of matching the old club's already-emitted id (#1511).
-fn board_message_id(team_id: &str, season: u32) -> String {
-    format!("board_objectives_{}_{}", team_id, season)
+/// briefing instead of matching the old club's already-emitted id (#1511). A contract for the
+/// matches left is keyed on its stint too: a manager who leaves and comes back in the same season
+/// gets the new contract's letter.
+fn board_message_id(team_id: &str, season: u32, mandate: &SeasonMandate) -> String {
+    match mandate.stint_id {
+        Some(stint_id) => format!("board_objectives_{team_id}_{season}_stint{stint_id}"),
+        None => format!("board_objectives_{team_id}_{season}"),
+    }
 }
 
 /// The board's letter setting out its mandate, and the targets measured on the season's totals.
@@ -136,7 +141,9 @@ fn build_objectives_message(
     let body = match mandate.position_target {
         Some(target) => {
             params.insert("expectedPos".to_string(), target.to_string());
-            "be.msg.boardObjectives.body"
+            // `body` stays the letter of the objectives set before the mandates, which saves
+            // still hold with its own parameters.
+            "be.msg.boardObjectives.mandateBody"
         }
         None => {
             params.insert("games".to_string(), mandate.games.to_string());
@@ -146,7 +153,7 @@ fn build_objectives_message(
     };
 
     InboxMessage::new(
-        board_message_id(team_id, season),
+        board_message_id(team_id, season, mandate),
         "be.msg.boardObjectives.subject".to_string(),
         body.to_string(),
         "be.sender.boardOfDirectors".to_string(),
@@ -243,7 +250,11 @@ pub fn generate_objectives(game: &mut Game) {
 
     let objective = |id: &str, objective_type: ObjectiveType, target: u32| BoardObjective {
         id: id.to_string(),
-        description: format!("boardObjectives.objective.{objective_type:?}"),
+        description: match objective_type {
+            // A mandate's wins are a milestone; `Wins` stays the demand of older saves.
+            ObjectiveType::Wins => "boardObjectives.objective.WinsMilestone".to_string(),
+            _ => format!("boardObjectives.objective.{objective_type:?}"),
+        },
         target,
         objective_type,
         met: false,
@@ -278,7 +289,7 @@ pub fn generate_objectives(game: &mut Game) {
         .user_league()
         .map(|league| league.season)
         .unwrap_or_else(|| game.clock.current_date.year().max(0) as u32);
-    let msg_id = board_message_id(&user_team_id, season);
+    let msg_id = board_message_id(&user_team_id, season, &mandate);
     // The ledger, not the mailbox: a message the player deleted was still sent.
     if !game.emitted_events.contains(&msg_id) {
         let msg = build_objectives_message(&mandate, totals, &user_team_id, season, today);
@@ -362,10 +373,42 @@ pub fn evaluate_objectives(game: &Game) -> i8 {
     if game.board_objectives.is_empty() {
         return 0;
     }
-    let met_count = game.board_objectives.iter().filter(|o| o.met).count();
-    let total = game.board_objectives.len();
+    let demands = demands_met(&game.board_objectives);
+    let met_count = demands.iter().filter(|met| **met).count();
 
-    satisfaction_delta(met_count, total)
+    satisfaction_delta(met_count, demands.len())
+}
+
+/// What the board judges a season on: one entry per demand, and whether it was met. A mandate's
+/// place and points are one demand, met by either, and its wins are a milestone it names but does
+/// not demand. Objectives set before the mandates (no points row) are each a demand, as set.
+fn demands_met(objectives: &[BoardObjective]) -> Vec<bool> {
+    let is_mandate_row = |objective: &&BoardObjective| {
+        matches!(
+            objective.objective_type,
+            ObjectiveType::LeaguePosition | ObjectiveType::LeaguePoints
+        )
+    };
+    let from_a_mandate = objectives
+        .iter()
+        .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints);
+    if !from_a_mandate {
+        return objectives.iter().map(|objective| objective.met).collect();
+    }
+    let mandate_met = objectives
+        .iter()
+        .filter(is_mandate_row)
+        .any(|objective| objective.met);
+    std::iter::once(mandate_met)
+        .chain(
+            objectives
+                .iter()
+                .filter(|objective| {
+                    !is_mandate_row(objective) && objective.objective_type != ObjectiveType::Wins
+                })
+                .map(|objective| objective.met),
+        )
+        .collect()
 }
 
 #[cfg(test)]
@@ -553,7 +596,7 @@ mod tests {
             vec![
                 ("boardObjectives.objective.LeaguePosition", 1),
                 ("boardObjectives.objective.LeaguePoints", 20),
-                ("boardObjectives.objective.Wins", 3),
+                ("boardObjectives.objective.WinsMilestone", 3),
                 ("boardObjectives.objective.FinancialStability", 100),
             ]
         );
@@ -572,7 +615,7 @@ mod tests {
         );
         assert_eq!(
             message.body_key.as_deref(),
-            Some("be.msg.boardObjectives.body")
+            Some("be.msg.boardObjectives.mandateBody")
         );
         assert_eq!(
             message.sender_key.as_deref(),
@@ -658,6 +701,9 @@ mod tests {
         ];
         game.league = Some(league);
         contract_from(&mut game, "2025-08-20", 3, 7, 2);
+        let stint_id = game.board.mandates[1]
+            .stint_id
+            .expect("the contract's stint");
 
         generate_objectives(&mut game);
 
@@ -671,7 +717,7 @@ mod tests {
         let message = game
             .messages
             .iter()
-            .find(|message| message.id == "board_objectives_team1_4")
+            .find(|message| message.id == format!("board_objectives_team1_4_stint{stint_id}"))
             .unwrap();
         assert_eq!(
             message.body_key.as_deref(),
@@ -684,55 +730,75 @@ mod tests {
         assert_eq!(param("expectedPos"), None);
     }
 
-    /// Given a manager who took over a club on 9 points with a contract of 7 more, and who then
-    ///       loses every match left
-    /// When the season's objectives are measured
-    /// Then the points objective is missed: the club's points from before the takeover do not
-    ///      meet the contract
-    #[test]
-    fn the_clubs_points_from_before_the_takeover_do_not_meet_the_contract() {
+    /// A two-club season in which team1 won its first match (3 points) before its manager took
+    /// over with a contract of 2 more from the one match left, then finished on `final_points`.
+    fn run_in_finished_on(final_points: u32) -> Game {
         let mut game = make_game(800, 4, 2);
         let mut league = game.league.take().expect("make_game builds a league");
-        league.standings[0] = StandingEntry {
+        let won_once = StandingEntry {
             team_id: "team1".to_string(),
             played: 1,
             won: 1,
-            drawn: 0,
-            lost: 0,
             goals_for: 2,
-            goals_against: 0,
-            points: 9,
+            points: 3,
+            ..StandingEntry::new("team1".to_string())
         };
+        league.standings[0] = won_once.clone();
         league.fixtures = vec![
             played("f1", 1, "2025-08-01", "team1", "team2", 2, 0),
             scheduled("f2", 2, "2025-08-22", "team2", "team1"),
         ];
         game.league = Some(league);
-        contract_from(&mut game, "2025-08-20", 1, 7, 1);
+        contract_from(&mut game, "2025-08-20", 1, 2, 1);
         generate_objectives(&mut game);
 
         let mut league = game.league.take().expect("the league");
-        league.fixtures[1].status = FixtureStatus::Completed;
-        league.fixtures[1].result = Some(MatchResult {
-            home_goals: 1,
-            away_goals: 0,
-            home_scorers: vec![],
-            away_scorers: vec![],
-            report: None,
-            home_penalties: None,
-            away_penalties: None,
-            expected_points: None,
-        });
+        let won_again = final_points > won_once.points;
+        league.fixtures[1] = played(
+            "f2",
+            2,
+            "2025-08-22",
+            "team2",
+            "team1",
+            u8::from(!won_again),
+            u8::from(won_again),
+        );
+        league.standings[0] = StandingEntry {
+            played: 2,
+            won: 1 + u32::from(won_again),
+            points: final_points,
+            ..won_once
+        };
         game.league = Some(league);
-
         update_objective_progress(&mut game);
-
         // The season is over, so a miss is a miss and not a season still being played.
         assert!(crate::end_of_season::is_league_complete(
             game.user_league().unwrap()
         ));
+        game
+    }
+
+    /// Given a manager who took over a club on 3 points with a contract of 2 more from its last
+    ///       match
+    /// When the club loses that match
+    /// Then the points objective (5) is missed: the club's points from before the takeover do not
+    ///      meet the contract
+    #[test]
+    fn the_clubs_points_from_before_the_takeover_do_not_meet_the_contract() {
+        let game = run_in_finished_on(3);
+
+        assert_eq!(objective_by_id(&game, "obj_points").target, 5);
         assert!(!objective_by_id(&game, "obj_points").met);
-        assert!(!objective_by_id(&game, "obj_wins").met);
+    }
+
+    /// Given the same manager and contract
+    /// When the club wins its last match
+    /// Then the points objective is met
+    #[test]
+    fn a_manager_who_collects_the_contracts_points_meets_it() {
+        let game = run_in_finished_on(6);
+
+        assert!(objective_by_id(&game, "obj_points").met);
     }
 
     /// Given a club whose league has already finished, with a mandate for its edition
@@ -1560,6 +1626,41 @@ mod tests {
         assert!(objective_by_id(&game, "obj_wins").met);
         assert!(objective_by_id(&game, "obj_goals").met);
         assert!(objective_by_id(&game, "obj_finance").met);
+    }
+
+    /// Given a season judged on a mandate whose place and points were both met, its wins milestone
+    ///       missed and its wage budget kept
+    /// When the board evaluates it
+    /// Then every demand was met: the milestone is not one
+    #[test]
+    fn the_wins_milestone_is_not_a_demand() {
+        let mut game = make_game(60, 1, 2);
+        game.board_objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 3, true),
+            make_objective("obj_points", ObjectiveType::LeaguePoints, 40, true),
+            make_objective("obj_wins", ObjectiveType::Wins, 12, false),
+            make_objective("obj_finance", ObjectiveType::FinancialStability, 100, true),
+        ];
+
+        assert_eq!(evaluate_objectives(&game), 15);
+    }
+
+    /// Given a season judged on a mandate that was met, with its wins milestone met too, and its
+    ///       wage budget overspent
+    /// When the board evaluates it
+    /// Then half its demands were met (the mandate, once, and not the budget), not three rows of
+    ///      four
+    #[test]
+    fn the_place_and_the_points_count_as_one_demand() {
+        let mut game = make_game(60, 1, 2);
+        game.board_objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 3, true),
+            make_objective("obj_points", ObjectiveType::LeaguePoints, 40, true),
+            make_objective("obj_wins", ObjectiveType::Wins, 12, true),
+            make_objective("obj_finance", ObjectiveType::FinancialStability, 100, false),
+        ];
+
+        assert_eq!(evaluate_objectives(&game), -5);
     }
 
     /// A finished two-club season in which team1 came second on `points`, team2 first on 9, with

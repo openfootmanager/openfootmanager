@@ -5,7 +5,7 @@
 //! asks of each, so the targets are coherent with each other: a league never tells several clubs
 //! that each must win it.
 
-use crate::end_of_season::season_has_started;
+use crate::end_of_season::{is_league_complete, season_has_started};
 use crate::game::Game;
 use crate::seed::normal_cdf;
 use domain::board::{AmbitionContribution, ClubEditionForecast, MandateKind, SeasonMandate, Stint};
@@ -112,13 +112,23 @@ pub(crate) fn club_edition_mandate<'a>(
     game: &'a Game,
     club_id: &str,
 ) -> Option<(&'a SeasonMandate, &'a League)> {
-    game.board.mandates.iter().find_map(|mandate| {
-        if mandate.kind != MandateKind::FullEdition || mandate.club_id != club_id {
-            return None;
-        }
-        edition_in_play(game, &mandate.competition_id, mandate.season)
-            .map(|league| (mandate, league))
-    })
+    let editions: Vec<(&SeasonMandate, &League)> = game
+        .board
+        .mandates
+        .iter()
+        .filter(|mandate| mandate.kind == MandateKind::FullEdition && mandate.club_id == club_id)
+        .filter_map(|mandate| {
+            edition_in_play(game, &mandate.competition_id, mandate.season)
+                .map(|league| (mandate, league))
+        })
+        .collect();
+    // A split season's two phases are both in play until the rollover: the one still being
+    // played is the one that binds, and the finished one only when nothing else is left.
+    editions
+        .iter()
+        .find(|(_, league)| !is_league_complete(league))
+        .or_else(|| editions.first())
+        .copied()
 }
 
 /// The mandate that binds the manager of `stint` at `club_id` now: the club's mandate for the
@@ -210,8 +220,19 @@ fn edition_mandates(
         .map(|forecast| forecast.games)
         .max()
         .unwrap_or(0);
-    let Some(targets) = position_targets(&requests, &before_ambition, games) else {
+    if games == 0 {
         return Vec::new();
+    }
+    let field = league.participant_ids.len().max(league.standings.len());
+    let targets: Vec<Option<u32>> = if forecasts.len() < 2 && field > 1 {
+        // A lone rated club among clubs that cannot field a side has no one to be ranked against:
+        // the board asks it for points only.
+        vec![None; forecasts.len()]
+    } else {
+        let Some(places) = position_targets(&requests, &before_ambition, games) else {
+            return Vec::new();
+        };
+        places.into_iter().map(Some).collect()
     };
     forecasts
         .iter()
@@ -224,7 +245,7 @@ fn edition_mandates(
             stint_id: None,
             issued_on: today.to_string(),
             model_version: MODEL_VERSION,
-            position_target: Some(targets[club]),
+            position_target: targets[club],
             points_floor: points_floor(requests[club], forecast.games),
             games: forecast.games,
             requested_points: requests[club],
@@ -550,6 +571,51 @@ mod tests {
         issue_missing_mandates(&mut game);
 
         assert!(mandates_of(&game, MandateKind::Remaining).is_empty());
+    }
+
+    /// Given a league of six whose only club able to field a side is "a"
+    /// When the board issues the edition's mandates
+    /// Then "a" is asked for points only: there is no one to rank it against
+    #[test]
+    fn a_lone_rated_club_is_asked_for_points_not_a_place() {
+        let mut game = game_with_league(&six_clubs());
+        game.board
+            .forecasts
+            .retain(|forecast| forecast.club_id == "a");
+
+        issue_missing_mandates(&mut game);
+
+        let mandates = mandates_of(&game, MandateKind::FullEdition);
+        assert_eq!(mandates.len(), 1);
+        assert_eq!(mandates[0].position_target, None);
+        assert!(mandates[0].points_floor > 0);
+    }
+
+    /// Given club "b" with mandates for both phases of a split season, the first phase finished
+    ///       and listed first
+    /// When the board looks up the mandate for b's edition
+    /// Then it is the phase still being played
+    #[test]
+    fn the_phase_still_being_played_binds_a_split_season() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let mut first_phase = game.competitions[0].clone();
+        first_phase.id = "first-phase".into();
+        for fixture in &mut first_phase.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        game.competitions.push(first_phase);
+        let mut finished = mandates_of(&game, MandateKind::FullEdition)
+            .into_iter()
+            .find(|mandate| mandate.club_id == "b")
+            .cloned()
+            .unwrap();
+        finished.competition_id = "first-phase".into();
+        game.board.mandates.insert(0, finished);
+
+        let (mandate, _) = club_edition_mandate(&game, "b").expect("b's mandate");
+
+        assert_eq!(mandate.competition_id, game.competitions[0].id);
     }
 
     /// Given an edition with its mandates, and a manager appointed at club "b" after its third

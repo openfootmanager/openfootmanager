@@ -441,60 +441,81 @@ mod tests {
             .collect()
     }
 
-    /// Given north's board asking for each of four places in a twenty-club league nobody is
-    ///       relegated from, with an unrelated league in the mirror and a smaller split table
-    ///       listing north too
-    /// When north is previewed, then hired and set its objectives
-    /// Then the preview names the place and the points the board then sets, and the words for
-    ///      the place: the title, the top half, then mid-table down to 15th
-    #[test]
-    fn opening_expectations_match_the_board_after_hiring() {
+    /// Hires a manager at north, whose board asks for `place` in a twenty-club league nobody is
+    /// relegated from, with an unrelated league in the mirror and a smaller split table listing
+    /// north too, and checks the preview named the place, its words and the points the board
+    /// then sets.
+    fn assert_the_preview_matches_the_board(place: u32, word: &str) {
         use domain::league::League;
-        for (place, word) in [
-            (1, "title"),
-            (5, "topHalf"),
-            (10, "midTable"),
-            (15, "midTable"),
-        ] {
-            let mut game = world();
-            let ids = twenty_club_ids();
-            let league = League::new("north-league".into(), "League".into(), 2026, &ids);
-            let other = League::new(
-                "other-league".into(),
-                "Other".into(),
-                2026,
-                &["south".into(), "rival".into()],
-            );
-            let later_split =
-                League::new("later-split".into(), "Later split".into(), 2026, &ids[..4]);
-            game.league = Some(other.clone());
-            game.competitions = vec![other, league, later_split];
-            mandate_north(&mut game, "north-league", place, 40 + place);
+        let mut game = world();
+        let ids = twenty_club_ids();
+        let league = League::new("north-league".into(), "League".into(), 2026, &ids);
+        let other = League::new(
+            "other-league".into(),
+            "Other".into(),
+            2026,
+            &["south".into(), "rival".into()],
+        );
+        let later_split = League::new("later-split".into(), "Later split".into(), 2026, &ids[..4]);
+        game.league = Some(other.clone());
+        game.competitions = vec![other, league, later_split];
+        mandate_north(&mut game, "north-league", place, 40 + place);
 
-            let wire = serde_json::to_value(query_team_selection(&game)).unwrap();
-            let preview = &wire["clubs"][0]["opening_expectation"];
-            crate::job_offers::hire_manager(&mut game, "north", "2026-07-01").unwrap();
-            crate::board_objectives::generate_objectives(&mut game);
-            let target = |objective_type: crate::game::ObjectiveType| {
-                game.board_objectives
-                    .iter()
-                    .find(|objective| objective.objective_type == objective_type)
-                    .unwrap()
-                    .target
-            };
+        let wire = serde_json::to_value(query_team_selection(&game)).unwrap();
+        let preview = &wire["clubs"][0]["opening_expectation"];
+        crate::job_offers::hire_manager(&mut game, "north", "2026-07-01").unwrap();
+        crate::board_objectives::generate_objectives(&mut game);
+        let target = |objective_type: crate::game::ObjectiveType| {
+            game.board_objectives
+                .iter()
+                .find(|objective| objective.objective_type == objective_type)
+                .unwrap()
+                .target
+        };
 
-            let position = target(crate::game::ObjectiveType::LeaguePosition);
-            assert_eq!(position, place);
-            assert_eq!(preview["target_position"], position, "place {place}");
-            assert_eq!(
-                preview["points_floor"],
-                target(crate::game::ObjectiveType::LeaguePoints)
-            );
-            assert_eq!(
-                preview["label_key"],
-                format!("teamSelect.expectations.{word}")
-            );
-        }
+        let position = target(crate::game::ObjectiveType::LeaguePosition);
+        assert_eq!(position, place);
+        assert_eq!(preview["target_position"], position, "place {place}");
+        assert_eq!(
+            preview["points_floor"],
+            target(crate::game::ObjectiveType::LeaguePoints)
+        );
+        assert_eq!(
+            preview["label_key"],
+            format!("teamSelect.expectations.{word}")
+        );
+    }
+
+    /// Given north's board asking for the title
+    /// When north is previewed, then hired and set its objectives
+    /// Then the preview names 1st, the title, and the points the board then sets
+    #[test]
+    fn a_title_preview_matches_the_board_after_hiring() {
+        assert_the_preview_matches_the_board(1, "title");
+    }
+
+    /// Given north's board asking for 5th of twenty
+    /// When north is previewed, then hired and set its objectives
+    /// Then the preview names 5th, the top half, and the points the board then sets
+    #[test]
+    fn a_top_half_preview_matches_the_board_after_hiring() {
+        assert_the_preview_matches_the_board(5, "topHalf");
+    }
+
+    /// Given north's board asking for 10th of twenty
+    /// When north is previewed, then hired and set its objectives
+    /// Then the preview names 10th as mid-table, halfway down being where mid-table starts
+    #[test]
+    fn a_halfway_preview_reads_mid_table() {
+        assert_the_preview_matches_the_board(10, "midTable");
+    }
+
+    /// Given north's board asking for 15th of twenty in a league nobody is relegated from
+    /// When north is previewed, then hired and set its objectives
+    /// Then the preview names 15th as mid-table: there is no drop to fight
+    #[test]
+    fn a_low_preview_in_a_league_nobody_leaves_reads_mid_table() {
+        assert_the_preview_matches_the_board(15, "midTable");
     }
 
     /// Given a club the board has set no mandate for

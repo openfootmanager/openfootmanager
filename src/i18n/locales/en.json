@@ -1387,7 +1387,8 @@
     "objective": {
       "LeaguePosition": "Finish in the top {{target}}",
       "LeaguePoints": "Reach at least {{target}} league points",
-      "Wins": "Milestone: {{target}} league wins",
+      "Wins": "Win at least {{target}} matches",
+      "WinsMilestone": "Milestone: {{target}} league wins",
       "GoalsScored": "Score at least {{target}} goals",
       "FinancialStability": "Keep wage spending at or below {{target}}% of budget"
     }
@@ -3416,7 +3417,8 @@
       },
       "boardObjectives": {
         "subject": "Season {{season}} — Board Objectives",
-        "body": "The board has set its expectations for this season:\n\n1. Finish in the top {{expectedPos}}, or reach at least {{pointsTarget}} league points. Either one meets the board's expectations.\n2. Keep wage spending at or below {{financeTarget}}% of the budget.\n\nThe board would also like to see around {{winTarget}} league wins. That is a milestone, not a demand.\n\nMeeting these targets will improve the board's confidence in your management. Failure to meet expectations may result in reduced budgets or further consequences.",
+        "body": "The board has set the following objectives for this season:\n\n1. Finish in the top {{expectedPos}}\n2. Win at least {{winTarget}} matches\n3. Score at least {{goalsTarget}} goals\n4. Keep wage spending at or below {{financeTarget}}% of the budget\n\nMeeting these targets will improve the board's confidence in your management. Failure to meet expectations may result in reduced budgets or further consequences.",
+        "mandateBody": "The board has set its expectations for this season:\n\n1. Finish in the top {{expectedPos}}, or reach at least {{pointsTarget}} league points. Either one meets the board's expectations.\n2. Keep wage spending at or below {{financeTarget}}% of the budget.\n\nThe board would also like to see around {{winTarget}} league wins. That is a milestone, not a demand.\n\nMeeting these targets will improve the board's confidence in your management. Failure to meet expectations may result in reduced budgets or further consequences.",
         "remainingBody": "You take over with {{games}} league matches left this season. The board will not hold you to the table you inherited. It asks you to take the club to at least {{pointsTarget}} league points, from the {{pointsSoFar}} it has now.\n\nKeep wage spending at or below {{financeTarget}}% of the budget, too. Around {{winTarget}} league wins by the end of the season would please the board, as a milestone rather than a demand."
       },
       "financeCritical": {

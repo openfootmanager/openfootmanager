@@ -1387,7 +1387,8 @@
     "objective": {
       "LeaguePosition": "İlk {{target}} içinde bitir",
       "LeaguePoints": "En az {{target}} lig puanına ulaş",
-      "Wins": "Kilometre taşı: {{target}} lig galibiyeti",
+      "Wins": "En az {{target}} maç kazan",
+      "WinsMilestone": "Kilometre taşı: {{target}} lig galibiyeti",
       "GoalsScored": "En az {{target}} gol at",
       "FinancialStability": "Maaş harcamalarını bütçenin %{{target}}'i veya altında tut"
     }
@@ -3416,7 +3417,8 @@
       },
       "boardObjectives": {
         "subject": "Sezon {{season}} — Yönetim Hedefleri",
-        "body": "Yönetim bu sezon için beklentilerini belirledi:\n\n1. Ligi ilk {{expectedPos}} içinde bitir ya da en az {{pointsTarget}} lig puanına ulaş. İkisinden biri yönetimin beklentilerini karşılar.\n2. Maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut.\n\nYönetim ayrıca yaklaşık {{winTarget}} lig galibiyeti görmek istiyor. Bu bir talep değil, bir kilometre taşı.\n\nBu hedeflere ulaşmak yönetimin sana olan güvenini artıracak. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "body": "Yönetim bu sezon için aşağıdaki hedefleri belirledi:\n\n1. İlk {{expectedPos}} içinde bitir\n2. En az {{winTarget}} maç kazan\n3. En az {{goalsTarget}} gol at\n4. Maaş harcamalarını bütçenin %{{financeTarget}}'i veya altında tut\n\nBu hedeflere ulaşmak, yönetimin size olan güvenini artıracaktır. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "mandateBody": "Yönetim bu sezon için beklentilerini belirledi:\n\n1. Ligi ilk {{expectedPos}} içinde bitir ya da en az {{pointsTarget}} lig puanına ulaş. İkisinden biri yönetimin beklentilerini karşılar.\n2. Maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut.\n\nYönetim ayrıca yaklaşık {{winTarget}} lig galibiyeti görmek istiyor. Bu bir talep değil, bir kilometre taşı.\n\nBu hedeflere ulaşmak yönetimin sana olan güvenini artıracak. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
         "remainingBody": "Bu sezon {{games}} lig maçı kala göreve geliyorsun. Yönetim seni devraldığın puan durumundan sorumlu tutmayacak. Kulübü şu anki {{pointsSoFar}} puandan en az {{pointsTarget}} lig puanına taşımanı istiyor.\n\nAyrıca maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut. Sezon sonuna kadar yaklaşık {{winTarget}} lig galibiyeti yönetimi memnun eder; bu bir talep değil, bir kilometre taşı."
       },
       "financeCritical": {

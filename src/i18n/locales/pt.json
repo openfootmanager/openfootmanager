@@ -1387,7 +1387,8 @@
     "objective": {
       "LeaguePosition": "Termina entre os primeiros {{target}}",
       "LeaguePoints": "Chega a pelo menos {{target}} pontos no campeonato",
-      "Wins": "Meta: {{target}} vitórias no campeonato",
+      "Wins": "Ganha pelo menos {{target}} jogos",
+      "WinsMilestone": "Meta: {{target}} vitórias no campeonato",
       "GoalsScored": "Marca pelo menos {{target}} golos",
       "FinancialStability": "Mantém a despesa salarial em ou abaixo de {{target}}% do orçamento"
     }
@@ -3416,7 +3417,8 @@
       },
       "boardObjectives": {
         "subject": "Época {{season}} — Objectivos da Direção",
-        "body": "A direção definiu as suas expectativas para esta época:\n\n1. Termina entre os primeiros {{expectedPos}} ou chega a pelo menos {{pointsTarget}} pontos no campeonato. Qualquer uma das duas cumpre as expectativas da direção.\n2. Mantém os gastos com salários iguais ou abaixo de {{financeTarget}}% do orçamento.\n\nA direção também gostaria de ver cerca de {{winTarget}} vitórias no campeonato. É uma meta, não uma exigência.\n\nCumprir estes objetivos vai aumentar a confiança da direção no teu trabalho. Não cumprir as expectativas pode levar a cortes no orçamento ou a outras consequências.",
+        "body": "A direção definiu os seguintes objectivos para esta época:\n\n1. Terminar entre os primeiros {{expectedPos}}\n2. Ganhar pelo menos {{winTarget}} jogos\n3. Marcar pelo menos {{goalsTarget}} golos\n4. Manter a massa salarial em, no máximo, {{financeTarget}}% do orçamento\n\nCumprir estes objectivos irá melhorar a confiança da direção na sua gestão. O incumprimento das expectativas pode resultar em orçamentos mais baixos ou noutras consequências.",
+        "mandateBody": "A direção definiu as suas expectativas para esta época:\n\n1. Termina entre os primeiros {{expectedPos}} ou chega a pelo menos {{pointsTarget}} pontos no campeonato. Qualquer uma das duas cumpre as expectativas da direção.\n2. Mantém os gastos com salários iguais ou abaixo de {{financeTarget}}% do orçamento.\n\nA direção também gostaria de ver cerca de {{winTarget}} vitórias no campeonato. É uma meta, não uma exigência.\n\nCumprir estes objetivos vai aumentar a confiança da direção no teu trabalho. Não cumprir as expectativas pode levar a cortes no orçamento ou a outras consequências.",
         "remainingBody": "Assumes o cargo com {{games}} jogos do campeonato por disputar esta época. A direção não te vai responsabilizar pela classificação que herdas. Pede-te que leves o clube a pelo menos {{pointsTarget}} pontos no campeonato, a partir dos {{pointsSoFar}} que tem agora.\n\nMantém também os gastos com salários iguais ou abaixo de {{financeTarget}}% do orçamento. Cerca de {{winTarget}} vitórias no campeonato até ao fim da época agradariam à direção, como meta e não como exigência."
       },
       "financeCritical": {

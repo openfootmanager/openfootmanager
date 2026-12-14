@@ -84,7 +84,8 @@ pub(super) fn ambition_inputs(
 
 /// How far above where its squad ranks the club has finished, over the last three league seasons:
 /// the weighted share of each table it finished above, less the share of this edition's clubs its
-/// Club OVR ranks above.
+/// Club OVR ranks above. A season split into two phases counts the mean of the phases it has a
+/// table for.
 fn recent_finishes(game: &Game, team: &Team, forecast: &ClubEditionForecast) -> Option<f64> {
     let mut weighed = 0.0;
     let mut weights = 0.0;
@@ -92,19 +93,23 @@ fn recent_finishes(game: &Game, team: &Team, forecast: &ClubEditionForecast) -> 
         let Some(season) = forecast.season.checked_sub(seasons_ago) else {
             continue;
         };
-        let Some(record) = team.history.iter().find(|record| record.season == season) else {
-            continue;
-        };
-        let Some(table_size) = game
-            .edition_archive
+        let shares: Vec<f64> = team
+            .history
             .iter()
-            .find(|edition| edition.is_edition_of(&record.competition_id, season))
-            .map(|edition| edition.standings.len())
-            .filter(|size| *size > 1)
-        else {
+            .filter(|record| record.season == season)
+            .filter_map(|record| {
+                game.edition_archive
+                    .iter()
+                    .find(|edition| edition.is_edition_of(&record.competition_id, season))
+                    .map(|edition| edition.standings.len())
+                    .filter(|size| *size > 1)
+                    .map(|size| share_above(record.league_position, size as u32))
+            })
+            .collect();
+        if shares.is_empty() {
             continue;
-        };
-        weighed += weight * share_above(record.league_position, table_size as u32);
+        }
+        weighed += weight * shares.iter().sum::<f64>() / shares.len() as f64;
         weights += weight;
     }
     (weights > 0.0 && forecast.clubs > 1)
@@ -290,6 +295,27 @@ mod tests {
         let inputs = inputs_of(&game, &forecast("alpha", 10, 20));
 
         let recent = inputs.recent_finishes.unwrap();
+        assert!((recent - 8.0 / 19.0).abs() < 1e-12, "{recent}");
+    }
+
+    /// Given a club whose last season was split in two phases, the first listed with no archived
+    ///       table, the second finished 2nd of 20, and whose Club OVR ranks 10th of 20 now
+    /// When its recent finishes are read
+    /// Then the phase with a table counts: 8/19, as for a season in one piece
+    #[test]
+    fn a_split_season_counts_the_phase_with_a_table() {
+        let mut game = a_game_with("alpha");
+        let untabled_phase = TeamSeasonRecord {
+            competition_id: "opening-phase".into(),
+            ..record(EDITION - 1, 20)
+        };
+        game.teams[1].history = vec![untabled_phase, record(EDITION - 1, 2)];
+        game.edition_archive.push(archived_table(EDITION - 1, 20));
+
+        let recent = inputs_of(&game, &forecast("alpha", 10, 20))
+            .recent_finishes
+            .unwrap();
+
         assert!((recent - 8.0 / 19.0).abs() < 1e-12, "{recent}");
     }
 
