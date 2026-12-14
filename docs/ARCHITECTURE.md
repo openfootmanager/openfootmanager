@@ -671,8 +671,9 @@ permission for the webview, so the frontend cannot start a check; checks run fro
   finishes the rename. Either way the highest version, staged or live, is the floor an older
   nightly cannot go below. deb and rpm installs have no entry of their own.
 
-**Before the first signed release (maintainer).** `plugins.updater.pubkey` in `tauri.conf.json` is
-a placeholder, and the stable workflow refuses to build until it is replaced:
+**The signing keypair (maintainer).** Done on 14 Dec 2026: `plugins.updater.pubkey` in
+`tauri.conf.json` holds the public key, and the private key is in the `release` environment. If it
+ever has to be made again (a new maintainer, a leaked key), the steps were:
 
 1. `npm run tauri -- signer generate -w ~/.tauri/openfootmanager.key` and keep the private key and
    its password somewhere safe. A lost key means installed builds can never update again.
