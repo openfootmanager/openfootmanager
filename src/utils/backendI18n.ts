@@ -108,7 +108,25 @@ export function resolveBackendText(
  * renamed is plain text and resolves to itself, as does every save written before the key existed.
  */
 export function saveDisplayName(name: string): string {
+  const parsed = parseBackendMessage(name);
+  if (parsed.key !== undefined && SECOND_CAREER_KEYS.has(parsed.key)) {
+    return secondCareerName(parsed.key, name, parsed.params ?? {});
+  }
   return resolveBackendText(name, name);
+}
+
+/** A career copied from the other build as a second career (#583): one key per build. */
+const SECOND_CAREER_KEYS = new Set(["be.save.copiedFromNightly", "be.save.copiedFromStable"]);
+
+/**
+ * A second career's name: its name in the other build, itself perhaps a key, and the day it was
+ * last played there, which tells two copies of one career apart.
+ */
+function secondCareerName(key: string, raw: string, params: Record<string, string>): string {
+  return resolve(key, raw, {
+    name: saveDisplayName(params.name ?? ""),
+    played: formatDate(params.played ?? "", i18n.language),
+  });
 }
 
 export function resolveBackendError(error: unknown): string {

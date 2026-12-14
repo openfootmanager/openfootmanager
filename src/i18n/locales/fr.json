@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "Ligue par défaut"
     },
     "save": {
-      "defaultName": "Carrière de {{manager}}"
+      "defaultName": "Carrière de {{manager}}",
+      "copiedFromNightly": "{{name}} (version nightly, {{played}})",
+      "copiedFromStable": "{{name}} (version stable, {{played}})"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. D'ici là, cette proposition peut revenir tant que la version stable a des carrières que cette version peut reprendre.",
     "copyableHeading": "Carrières à copier",
     "newerHeading": "Créées par une version plus récente, laissées en place",
+    "playedSinceHeading": "Copies plus récentes de carrières déjà copiées : chacune arrive comme une nouvelle carrière, et celle d'ici reste telle quelle",
     "unreadableHeading": "Illisibles, laissées en place",
     "copy": "Copier les carrières",
     "decline": "Ne pas copier",
     "copying": "Copie en cours…",
     "doneTitle": "Copie terminée",
     "copiedHeading": "Copiées",
+    "copiedAsNewHeading": "Copiées comme nouvelles carrières",
     "alreadyHereHeading": "Déjà présentes",
     "failedHeading": "Non copiées",
     "failedTitle": "Les carrières n'ont pas pu être copiées",
@@ -4817,7 +4821,8 @@
     "settingAction": "Examiner",
     "settingsTitle": "Copier des carrières depuis la version stable",
     "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
-    "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
+    "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre.",
+    "lastPlayed": "Jouée là-bas pour la dernière fois le {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Récupérer vos carrières de la version nightly ?",

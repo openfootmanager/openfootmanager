@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "Standardliga"
     },
     "save": {
-      "defaultName": "Karriere von {{manager}}"
+      "defaultName": "Karriere von {{manager}}",
+      "copiedFromNightly": "{{name}} (Nightly, {{played}})",
+      "copiedFromStable": "{{name}} (stabil, {{played}})"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht mehr gefragt. Bis dahin kann dieses Angebot wiederkommen, solange die stabile Version Karrieren hat, die diese Version übernehmen kann.",
     "copyableHeading": "Zu kopierende Karrieren",
     "newerHeading": "Von einer neueren Version erstellt, bleiben, wo sie sind",
+    "playedSinceHeading": "Neuere Kopien bereits kopierter Karrieren: Jede kommt als neue Karriere dazu, die hier bleibt, wie sie ist",
     "unreadableHeading": "Nicht lesbar, bleiben, wo sie sind",
     "copy": "Karrieren kopieren",
     "decline": "Nicht kopieren",
     "copying": "Wird kopiert…",
     "doneTitle": "Kopieren abgeschlossen",
     "copiedHeading": "Kopiert",
+    "copiedAsNewHeading": "Als neue Karrieren kopiert",
     "alreadyHereHeading": "Schon hier",
     "failedHeading": "Nicht kopiert",
     "failedTitle": "Die Karrieren konnten nicht kopiert werden",
@@ -4817,7 +4821,8 @@
     "settingAction": "Ansehen",
     "settingsTitle": "Karrieren aus der stabilen Version kopieren",
     "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
-    "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
+    "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann.",
+    "lastPlayed": "Dort zuletzt gespielt am {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Karrieren aus der Nightly-Version übernehmen?",

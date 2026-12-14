@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "Default League"
     },
     "save": {
-      "defaultName": "{{manager}}'s Career"
+      "defaultName": "{{manager}}'s Career",
+      "copiedFromNightly": "{{name}} (nightly, {{played}})",
+      "copiedFromStable": "{{name}} (stable, {{played}})"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "If you decline, or once a career has been copied, you won't be asked again. Until then, this offer may come back while the stable version has careers this build can take.",
     "copyableHeading": "Careers to copy",
     "newerHeading": "Made by a newer version, left where they are",
+    "playedSinceHeading": "Newer copies of careers already copied: each comes over as a new career, and the one here stays as it is",
     "unreadableHeading": "Could not be read, left where they are",
     "copy": "Copy careers",
     "decline": "Don't copy",
     "copying": "Copying…",
     "doneTitle": "Copy finished",
     "copiedHeading": "Copied",
+    "copiedAsNewHeading": "Copied as new careers",
     "alreadyHereHeading": "Already here",
     "failedHeading": "Not copied",
     "failedTitle": "The careers could not be copied",
@@ -4817,7 +4821,8 @@
     "settingAction": "Review",
     "settingsTitle": "Copy careers from the stable version",
     "settingsBody": "These careers from the stable version can be copied into this nightly build. The stable version's own saves stay exactly where they are.",
-    "nothingToCopy": "The stable version has no careers this build can take."
+    "nothingToCopy": "The stable version has no careers this build can take.",
+    "lastPlayed": "Last played there on {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Bring your careers over from the nightly build?",

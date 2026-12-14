@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "默认联赛"
     },
     "save": {
-      "defaultName": "{{manager}} 的生涯"
+      "defaultName": "{{manager}} 的生涯",
+      "copiedFromNightly": "{{name}}（每夜版，{{played}}）",
+      "copiedFromStable": "{{name}}（稳定版，{{played}}）"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "如果你拒绝，或者已有生涯复制成功，就不会再问你。在此之前，只要稳定版里还有本版本能接收的生涯，这个提议就可能再次出现。",
     "copyableHeading": "将要复制的生涯",
     "newerHeading": "由更新的版本创建，保留在原处",
+    "playedSinceHeading": "已复制生涯的较新副本：每个都会作为新生涯加入，这里原有的保持不变",
     "unreadableHeading": "无法读取，保留在原处",
     "copy": "复制生涯",
     "decline": "不复制",
     "copying": "正在复制…",
     "doneTitle": "复制完成",
     "copiedHeading": "已复制",
+    "copiedAsNewHeading": "已作为新生涯复制",
     "alreadyHereHeading": "已在此处",
     "failedHeading": "未复制",
     "failedTitle": "无法复制这些生涯",
@@ -4817,7 +4821,8 @@
     "settingAction": "查看",
     "settingsTitle": "从稳定版复制生涯",
     "settingsBody": "稳定版中的这些生涯可以复制到这个每夜版。稳定版自己的存档会原样留在原处。",
-    "nothingToCopy": "稳定版中没有本版本能接收的生涯。"
+    "nothingToCopy": "稳定版中没有本版本能接收的生涯。",
+    "lastPlayed": "在那边最后游玩于 {{date}}"
   },
   "nightlySaveCopy": {
     "title": "要从每夜版导入你的生涯存档吗？",

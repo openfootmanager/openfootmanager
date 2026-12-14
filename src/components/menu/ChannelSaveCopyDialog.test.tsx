@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 
@@ -17,13 +18,14 @@ vi.mock("react-i18next", () => ({
 
 import { ChannelSaveCopyDialog } from "./ChannelSaveCopyPrompt";
 
-function save(name: string) {
+function save(name: string, overrides: Partial<SaveCopyCandidate> = {}): SaveCopyCandidate {
   return {
     db_filename: `${name.toLowerCase().replace(/ /g, "-")}.db`,
     name,
     manager_name: "Ada Lovelace",
     team_name: "London FC",
     last_played_at: "2026-11-01T10:00:00Z",
+    ...overrides,
   };
 }
 

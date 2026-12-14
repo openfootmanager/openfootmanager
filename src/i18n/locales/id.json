@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "Liga Default"
     },
     "save": {
-      "defaultName": "Karier {{manager}}"
+      "defaultName": "Karier {{manager}}",
+      "copiedFromNightly": "{{name}} (versi nightly, {{played}})",
+      "copiedFromStable": "{{name}} (versi stabil, {{played}})"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
     "copyableHeading": "Karier yang akan disalin",
     "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "playedSinceHeading": "Salinan lebih baru dari karier yang sudah disalin: masing-masing masuk sebagai karier baru, dan yang di sini tetap seperti adanya",
     "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
     "copy": "Salin karier",
     "decline": "Jangan salin",
     "copying": "Menyalin…",
     "doneTitle": "Penyalinan selesai",
     "copiedHeading": "Tersalin",
+    "copiedAsNewHeading": "Disalin sebagai karier baru",
     "alreadyHereHeading": "Sudah ada di sini",
     "failedHeading": "Tidak tersalin",
     "failedTitle": "Karier tidak dapat disalin",
@@ -4817,7 +4821,8 @@
     "settingAction": "Tinjau",
     "settingsTitle": "Salin karier dari versi stabil",
     "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
-    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini.",
+    "lastPlayed": "Terakhir dimainkan di sana pada {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Bawa kariermu dari versi nightly?",

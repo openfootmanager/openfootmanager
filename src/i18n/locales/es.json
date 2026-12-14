@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "Liga predeterminada"
     },
     "save": {
-      "defaultName": "Carrera de {{manager}}"
+      "defaultName": "Carrera de {{manager}}",
+      "copiedFromNightly": "{{name}} (versión nightly, {{played}})",
+      "copiedFromStable": "{{name}} (versión estable, {{played}})"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Hasta entonces, esta oferta puede volver mientras la versión estable tenga carreras que esta versión pueda usar.",
     "copyableHeading": "Carreras que se copiarán",
     "newerHeading": "Creadas por una versión más reciente; se quedan donde están",
+    "playedSinceHeading": "Copias más recientes de carreras ya copiadas: cada una llega como una carrera nueva y la de aquí se queda como está",
     "unreadableHeading": "No se pudieron leer; se quedan donde están",
     "copy": "Copiar carreras",
     "decline": "No copiar",
     "copying": "Copiando…",
     "doneTitle": "Copia terminada",
     "copiedHeading": "Copiadas",
+    "copiedAsNewHeading": "Copiadas como carreras nuevas",
     "alreadyHereHeading": "Ya estaban aquí",
     "failedHeading": "Sin copiar",
     "failedTitle": "No se pudieron copiar las carreras",
@@ -4817,7 +4821,8 @@
     "settingAction": "Revisar",
     "settingsTitle": "Copiar carreras desde la versión estable",
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
-    "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
+    "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar.",
+    "lastPlayed": "Jugada allí por última vez el {{date}}"
   },
   "nightlySaveCopy": {
     "title": "¿Traer tus carreras desde la versión nightly?",

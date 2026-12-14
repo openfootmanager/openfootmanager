@@ -4136,7 +4136,9 @@
       "fallbackLeagueName": "Výchozí liga"
     },
     "save": {
-      "defaultName": "Kariéra {{manager}}"
+      "defaultName": "Kariéra {{manager}}",
+      "copiedFromNightly": "{{name}} (noční sestavení, {{played}})",
+      "copiedFromStable": "{{name}} (stabilní verze, {{played}})"
     },
     "warning": {
       "package": {
@@ -4802,12 +4804,14 @@
     "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má stabilní verze kariéry, které toto sestavení dokáže převzít.",
     "copyableHeading": "Kariéry ke zkopírování",
     "newerHeading": "Vytvořené novější verzí, zůstávají na místě",
+    "playedSinceHeading": "Novější kopie už zkopírovaných kariér: každá přibude jako nová kariéra a ta zdejší zůstane, jak je",
     "unreadableHeading": "Nelze přečíst, zůstávají na místě",
     "copy": "Zkopírovat kariéry",
     "decline": "Nekopírovat",
     "copying": "Kopírování…",
     "doneTitle": "Kopírování dokončeno",
     "copiedHeading": "Zkopírováno",
+    "copiedAsNewHeading": "Zkopírováno jako nové kariéry",
     "alreadyHereHeading": "Už tu jsou",
     "failedHeading": "Nezkopírováno",
     "failedTitle": "Kariéry se nepodařilo zkopírovat",
@@ -4817,7 +4821,8 @@
     "settingAction": "Zobrazit",
     "settingsTitle": "Zkopírovat kariéry ze stabilní verze",
     "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
-    "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
+    "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít.",
+    "lastPlayed": "Naposledy hráno tam {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Převést kariéry z nočního sestavení?",
