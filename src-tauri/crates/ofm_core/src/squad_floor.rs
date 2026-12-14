@@ -91,25 +91,29 @@ pub(crate) fn senior_counts(game: &Game, team_id: &str) -> [usize; 4] {
     seniors
 }
 
-/// The coming 30 June, as `YYYY-MM-DD`: the day contracts end, and the last day of the season a
-/// decision is taken in. This year's until it has passed, then next year's.
-fn coming_season_end(today: NaiveDate) -> String {
-    let june_30 = NaiveDate::from_ymd_opt(today.year(), 6, 30);
-    let year = match june_30 {
+/// The coming 30 June: the day contracts end, and the last day of the season a decision is taken
+/// in. This year's until it has passed (30 June itself is still this year's), then next year's.
+fn coming_season_end(today: NaiveDate) -> NaiveDate {
+    let this_year = NaiveDate::from_ymd_opt(today.year(), 6, 30);
+    let year = match this_year {
         Some(end) if today <= end => today.year(),
         _ => today.year() + 1,
     };
-    format!("{year}-06-30")
+    // A year no calendar has leaves every contract past it: nobody is counted as leaving.
+    NaiveDate::from_ymd_opt(year, 6, 30).unwrap_or(NaiveDate::MIN)
 }
 
 /// Whether `player` is still at his club once `season_end` has passed: a loan ends with its
-/// date, a contract with its end. A contract with no end on record is an unknown, never an
-/// expiry (the ledger's rule), so he stays.
-fn stays_past(player: &Player, season_end: &str) -> bool {
-    match &player.active_loan {
-        Some(loan) => loan.end_date.as_str() > season_end,
-        None => player.contract_end().is_none_or(|end| end > season_end),
-    }
+/// date, a contract with its end, both read as dates (saves keep them unpadded as well as padded,
+/// which compare differently as text). A contract with no end on record, or one that cannot be
+/// read, is an unknown, never an expiry (the ledger's rule), so he stays.
+fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
+    let end = match &player.active_loan {
+        Some(loan) => Some(loan.end_date.as_str()),
+        None => player.contract_end(),
+    };
+    end.and_then(crate::contracts::parse_contract_date)
+        .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
@@ -120,7 +124,7 @@ pub(crate) fn senior_counts_staying(game: &Game, team_id: &str) -> [usize; 4] {
     let season_end = coming_season_end(game.clock.current_date.date_naive());
     let mut seniors = [0; 4];
     for player in &game.players {
-        if holds_up_the_floor(player, team_id) && stays_past(player, &season_end) {
+        if holds_up_the_floor(player, team_id) && stays_past(player, season_end) {
             seniors[group_index(&player.position)] += 1;
         }
     }
@@ -246,7 +250,7 @@ pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &
     // the one whose renewal is asked about: he counts as one of the club's seniors, as every
     // renewal's question is whether the club could do without him.
     let season_end = coming_season_end(game.clock.current_date.date_naive());
-    if holds_up_the_floor(player, team_id) && !stays_past(player, &season_end) {
+    if holds_up_the_floor(player, team_id) && !stays_past(player, season_end) {
         seniors[group_index(&player.position)] += 1;
     }
     club_needs_him_given(seniors, team_id, player)
