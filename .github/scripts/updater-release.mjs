@@ -538,6 +538,9 @@ export function createStableDraft(gh, { repo, version, sha }) {
   }).id;
 }
 
+/** Refuse unless release `id` is still a draft for this run's commit (#1551). Stub: refuses nothing. */
+export function assertStableDraft(_gh, _repo, _id, _sha) {}
+
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
   const tagged = releasesTagged(gh, repo, tag);

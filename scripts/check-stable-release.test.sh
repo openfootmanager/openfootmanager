@@ -107,6 +107,18 @@ test("every stable leg uploads to the draft made before the matrix", () => {
   assert.doesNotMatch(legs, /tagName:/);
 });
 
+// Given a later run that took the draft over, when an earlier run's leg or finalize is retried,
+// then each checks the draft is still for its own commit before uploading or publishing (#1551).
+test("every stable upload and the publish check the draft is for this run's commit", () => {
+  const legs = workflow.split("\n  publish-tauri:")[1]?.split("\n  finalize-stable:")[0];
+  assert.match(
+    legs,
+    /run: node \.github\/scripts\/updater-release\.mjs assert-stable-draft "\$\{\{ needs\.create-stable-draft\.outputs\.release_id \}\}"/,
+  );
+  const finalize = workflow.split("\n  finalize-stable:")[1];
+  assert.match(finalize, /run: node \.github\/scripts\/updater-release\.mjs feed stable/);
+});
+
 // Given overlapping stable runs, when both target a draft, then one shared workflow group queues them.
 test("stable runs serialize the guard through finalization without cancellation", () => {
   const header = workflow.split("\njobs:")[0];

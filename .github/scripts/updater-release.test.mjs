@@ -11,6 +11,7 @@ import {
   publishFeed,
   releaseOverlay,
   signingPlan,
+  assertStableDraft,
   createStableDraft,
   stableDraftId,
   updaterFeed,
@@ -705,23 +706,58 @@ describe("the one draft every stable leg uploads to", () => {
     expect(earlier.target_commitish).toBe(SHA);
   });
 
-  /** Given this version already published, or two drafts for it (the race this replaces), when create-stable-draft runs, then it refuses and makes nothing, rather than guess which one the legs should fill. */
-  it("refuses a published version and a version with two drafts", () => {
-    const published = fakeGh([releaseWith({ id: 40, tag: "v0.3.0", draft: false, assets: [] })]);
-    const two = fakeGh([
+  /** Given this version already published, when create-stable-draft runs, then it refuses and makes nothing. */
+  it("refuses a version already published", () => {
+    const { gh, calls } = fakeGh([
+      releaseWith({ id: 40, tag: "v0.3.0", draft: false, assets: [] }),
+    ]);
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /v0\.3\.0 is already published/,
+    );
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+
+  /** Given two drafts for this version (the race this replaces), when create-stable-draft runs, then it refuses and makes nothing, rather than guess which one the legs should fill. */
+  it("refuses a version with two drafts", () => {
+    const { gh, calls } = fakeGh([
       releaseWith({ id: 41, tag: "v0.3.0", draft: true, assets: [] }),
       releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
     ]);
 
-    expect(() =>
-      createStableDraft(published.gh, { repo: REPO, version: "0.3.0", sha: SHA }),
-    ).toThrow(/v0\.3\.0 is already published/);
-    expect(() => createStableDraft(two.gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
       /2 drafts for v0\.3\.0/,
     );
-    for (const { calls } of [published, two]) {
-      expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
-    }
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+});
+
+describe("a stable leg uploads only to its own run's draft", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const draftFor = (target, draft = true) => ({
+    ...releaseWith({ id: 42, tag: "v0.3.0", draft, assets: [] }),
+    target_commitish: target,
+  });
+
+  /** Given the draft made for this run's commit, when a leg checks it before uploading, then it may upload. */
+  it("lets a leg upload to the draft for its commit", () => {
+    const { gh } = fakeGh([draftFor(SHA)]);
+
+    expect(() => assertStableDraft(gh, REPO, 42, SHA)).not.toThrow();
+  });
+
+  /** Given a later run that pointed the draft at its own commit, when a leg of the earlier run is retried, then it refuses: its installers would be published under a tag at the later commit. */
+  it("refuses a draft a later run took over", () => {
+    const { gh } = fakeGh([draftFor("fedcba0987654321fedcba0987654321fedcba09")]);
+
+    expect(() => assertStableDraft(gh, REPO, 42, SHA)).toThrow(/later run/);
+  });
+
+  /** Given the draft already published, when a leg is retried, then it refuses to upload to it. */
+  it("refuses a release already published", () => {
+    const { gh } = fakeGh([draftFor(SHA, false)]);
+
+    expect(() => assertStableDraft(gh, REPO, 42, SHA)).toThrow(/published/);
   });
 });
 
