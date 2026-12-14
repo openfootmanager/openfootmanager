@@ -466,8 +466,9 @@ impl SaveManager {
     /// written it since this one loaded it. Called before files are added to the folder from
     /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
     /// rebuild that ran after the files landed would list them beside the entries they duplicate.
-    /// Called before deleting a career for being behind the other build, because the career may
-    /// have been saved here since (#583).
+    /// Called before planning a copy, which then lists the saves without writing, and before
+    /// deleting a career for being behind the other build, because the career may have been
+    /// saved here since (#583).
     pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }

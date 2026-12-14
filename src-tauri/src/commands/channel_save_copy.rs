@@ -149,7 +149,7 @@ pub(crate) fn channel_save_copy_offer_internal(
     if !offer_still_open(folders) {
         return Ok(None);
     }
-    let here = own_saves.load_saves()?;
+    let here = careers_here(own_saves)?;
     if folders.channel == ReleaseChannel::Nightly && !here.is_empty() {
         return Ok(None);
     }
@@ -235,8 +235,7 @@ fn copy_offered_saves(
     own_saves: &mut SaveManager,
     source: CopySource<'_>,
 ) -> Result<SaveCopyReport, String> {
-    let here_before: Vec<String> = own_saves
-        .load_saves()?
+    let here_before: Vec<String> = careers_here(own_saves)?
         .into_iter()
         .map(|save| save.db_filename)
         .collect();
@@ -245,6 +244,14 @@ fn copy_offered_saves(
         .already_present
         .retain(|save| !here_before.contains(&save.db_filename));
     Ok(report)
+}
+
+/// The careers this build's index lists, read afresh from disk, with nothing written. Not
+/// `load_saves`: that fills in missing names and writes the whole index back from this window's
+/// memory, which can put back a list from before another window's copy (#583).
+fn careers_here(own_saves: &mut SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
+    own_saves.reread_index()?;
+    Ok(own_saves.list_saves().to_vec())
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
@@ -263,7 +270,7 @@ pub(crate) fn channel_save_copy_plan_internal(
     if !shown {
         return Ok(None);
     }
-    let here = own_saves.load_saves()?;
+    let here = careers_here(own_saves)?;
     Ok(Some(folders.offer(plan_against(folders, &here))))
 }
 
@@ -429,6 +436,54 @@ mod tests {
 
     /// Make a save claim one migration more than this build has: `user_version` is the
     /// big-endian integer at byte 60 of the SQLite header.
+    /// Blank every entry's manager and club names in `saves_dir`'s index, as an index written
+    /// before they were recorded has them: listing the saves fills them in and writes the index.
+    fn index_without_names(saves_dir: &Path) {
+        let index_path = saves_dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        for entry in index["saves"].as_array_mut().unwrap() {
+            entry["manager_name"] = "".into();
+            entry["team_name"] = "".into();
+        }
+        std::fs::write(&index_path, index.to_string()).unwrap();
+    }
+
+    /// The names of the careers `saves_dir`'s index lists on disk, sorted.
+    fn indexed_names(saves_dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = SaveManager::init(saves_dir)
+            .unwrap()
+            .list_saves()
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Given a window of the nightly that read its index while a career there had no names
+    /// recorded, and another window of the nightly that then copied a stable career in,
+    /// when the first window's Settings plans a copy,
+    /// then the other window's career stays in the index: planning reads the index afresh and
+    /// writes nothing back, so it cannot put back a list from before that copy.
+    #[test]
+    fn planning_keeps_a_career_another_window_copied_in() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let own_dir = machine.nightly_saves_dir();
+        save_career(&own_dir, "Legacy");
+        index_without_names(&own_dir);
+        save_career(&machine.stable_saves_dir(), "Treble");
+        let mut this_window = own_saves(&machine.folders);
+        let mut other_window = own_saves(&machine.folders);
+        let copied =
+            copy_other_channel_saves_internal(&machine.folders, &mut other_window).unwrap();
+        assert_eq!(names(&copied.copied), vec!["Treble"]);
+
+        channel_save_copy_plan_internal(&machine.folders, &mut this_window).unwrap();
+
+        assert_eq!(indexed_names(&own_dir), vec!["Legacy", "Treble"]);
+    }
+
     fn mark_newer(saves_dir: &Path, save_id: &str) {
         use std::io::{Seek, SeekFrom, Write};
         let path = saves_dir.join(format!("{save_id}.db"));
