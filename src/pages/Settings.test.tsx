@@ -365,7 +365,7 @@ describe("Settings: copying careers from the stable build", () => {
   function answerAsNightly() {
     const settings = invokeMock.getMockImplementation();
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "channel_save_copy_plan") return PLAN;
+      if (command === "channel_save_copy_plan") return { from: "stable", plan: PLAN };
       if (command === "copy_other_channel_saves") {
         return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
       }
@@ -392,15 +392,38 @@ describe("Settings: copying careers from the stable build", () => {
   });
 
   /**
-   * Given the stable build, whose backend has no plan for Settings
+   * Given the stable build, and a nightly that has saves of its own
+   * When Settings opens and the player reviews the copy
+   * Then the entry and its dialog name the nightly build as where the careers come from.
+   */
+  it("offers the nightly's careers from Settings on the stable build", async () => {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "channel_save_copy_plan") return { from: "nightly", plan: PLAN };
+      return settings?.(command, args);
+    });
+    renderSettings();
+
+    expect(await screen.findByText("nightlySaveCopy.settingLabel")).toBeVisible();
+    expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.settingAction" }));
+    expect(
+      await screen.findByRole("dialog", { name: "nightlySaveCopy.settingsTitle" }),
+    ).toHaveTextContent("nightlySaveCopy.settingsBody");
+  });
+
+  /**
+   * Given a build whose backend has no plan for Settings: the stable build before any nightly
+   * has run on this machine
    * When Settings opens
    * Then there is no entry to copy careers.
    */
-  it("has no copy entry on the stable build", async () => {
+  it("has no copy entry when there is no other build to copy from", async () => {
     renderSettings();
 
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("channel_save_copy_plan"));
     expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+    expect(screen.queryByText("nightlySaveCopy.settingLabel")).toBeNull();
   });
 });
 

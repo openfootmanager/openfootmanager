@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ChannelSaveCopyOffer } from "../../store/generated/ChannelSaveCopyOffer";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 
@@ -38,10 +39,13 @@ function save(name: string, overrides: Partial<SaveCopyPlan["copyable"][number]>
   };
 }
 
-const OFFER: SaveCopyPlan = {
-  copyable: [save("Treble Season"), save("Relegation Fight")],
-  newer: [],
-  unreadable: [],
+const OFFER: ChannelSaveCopyOffer = {
+  from: "stable",
+  plan: {
+    copyable: [save("Treble Season"), save("Relegation Fight")],
+    newer: [],
+    unreadable: [],
+  },
 };
 
 const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
@@ -56,6 +60,21 @@ describe("ChannelSaveCopyPrompt", () => {
     channelSaveCopyOffer.mockReset().mockResolvedValue(OFFER);
     answerChannelSaveCopyOffer.mockReset().mockResolvedValue(NOTHING_DONE);
     logError.mockReset();
+  });
+
+  /**
+   * Given the stable build, and a nightly with careers the stable build can open,
+   * when the main menu opens,
+   * then the offer names the nightly build as where the careers come from, not the stable one.
+   */
+  it("names the nightly build when the stable build makes the offer", async () => {
+    channelSaveCopyOffer.mockResolvedValue({ ...OFFER, from: "nightly" });
+    render(<ChannelSaveCopyPrompt />);
+
+    const dialog = await screen.findByRole("dialog", { name: "nightlySaveCopy.title" });
+    expect(dialog).toHaveTextContent("nightlySaveCopy.body");
+    expect(dialog).toHaveTextContent("nightlySaveCopy.onceOnly");
+    expect(dialog).not.toHaveTextContent("stableSaveCopy.body");
   });
 
   /**
@@ -99,14 +118,17 @@ describe("ChannelSaveCopyPrompt", () => {
    */
   it("lists saves it will leave behind apart from the ones it will copy", async () => {
     channelSaveCopyOffer.mockResolvedValue({
-      ...OFFER,
-      newer: [save("From The Future")],
-      unreadable: [
-        {
-          save: save("broken", { manager_name: "", team_name: "" }),
-          error: "be.error.saveCopy.unreadable",
-        },
-      ],
+      from: "stable",
+      plan: {
+        ...OFFER.plan,
+        newer: [save("From The Future")],
+        unreadable: [
+          {
+            save: save("broken", { manager_name: "", team_name: "" }),
+            error: "be.error.saveCopy.unreadable",
+          },
+        ],
+      },
     });
 
     const dialog = await openOffer();

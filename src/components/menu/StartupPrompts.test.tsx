@@ -50,17 +50,20 @@ function MenuWithBugReport() {
 
 const CRASH = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
 const OFFER = {
-  copyable: [
-    {
-      db_filename: "career.db",
-      name: "Treble Season",
-      manager_name: "Ada Lovelace",
-      team_name: "London FC",
-      last_played_at: "2026-11-01T10:00:00Z",
-    },
-  ],
-  newer: [],
-  unreadable: [],
+  from: "stable",
+  plan: {
+    copyable: [
+      {
+        db_filename: "career.db",
+        name: "Treble Season",
+        manager_name: "Ada Lovelace",
+        team_name: "London FC",
+        last_played_at: "2026-11-01T10:00:00Z",
+      },
+    ],
+    newer: [],
+    unreadable: [],
+  },
 };
 const UPDATE = {
   version: "0.4.1",

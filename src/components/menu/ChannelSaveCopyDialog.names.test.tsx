@@ -31,6 +31,7 @@ function openWith(offer: SaveCopyPlan, report: SaveCopyReport = NOTHING_DONE) {
   render(
     <ChannelSaveCopyDialog
       offer={offer}
+      from="stable"
       mode="settings"
       copy={vi.fn().mockResolvedValue(report)}
       decline={vi.fn().mockResolvedValue(undefined)}
