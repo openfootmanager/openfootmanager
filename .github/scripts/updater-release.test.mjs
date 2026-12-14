@@ -126,6 +126,20 @@ describe("whether a public key is real", () => {
   });
 });
 
+describe("the public key this repository ships", () => {
+  /**
+   * Given the tauri.conf.json committed on this branch
+   * When its plugins.updater.pubkey is checked
+   * Then it is a real minisign public key: a build carrying the placeholder ships no updater
+   *      files and can never be updated, and the stable workflow refuses to build it (#583, C1).
+   */
+  it("is a real minisign public key, not the placeholder", () => {
+    const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+
+    expect(isMinisignPublicKey(config.plugins.updater.pubkey)).toBe(true);
+  });
+});
+
 describe("whether a release is signed", () => {
   const real = publicKey(keyNumber());
 
