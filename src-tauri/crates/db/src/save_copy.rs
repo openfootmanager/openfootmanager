@@ -269,7 +269,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
             }));
         return report;
     }
-    let here = manager.listed_saves().to_vec();
+    let here = manager.list_saves().to_vec();
     set_aside_played_since(&mut plan, &here, source.channel);
     for save in plan.copyable {
         match copy_one(manager, source_saves_dir, &save, &save.db_filename, None) {
@@ -310,10 +310,11 @@ fn copy_one(
 ) -> Result<CopyOutcome, String> {
     // A save's file name is its save id, so the same name here is the same save. It only
     // counts as already there once the index lists it: a run that stopped between publishing and
-    // indexing leaves the file unlisted, and that file is indexed now rather than replaced.
+    // indexing leaves the file unlisted, and that file is indexed now rather than replaced. The
+    // destination's name, not the source's: a second career lands under a name of its own.
     let destination = manager.saves_dir().join(destination_name);
     if destination.exists() {
-        if manager.lists_save_file(&save.db_filename) {
+        if manager.lists_save_file(destination_name) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
         return adopt_published(manager, &destination, save, Published::Earlier);

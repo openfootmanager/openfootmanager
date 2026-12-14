@@ -470,11 +470,6 @@ impl SaveManager {
         self.save_index.reload()
     }
 
-    /// The saves the index lists, as last read: no metadata backfill, nothing written.
-    pub(crate) fn listed_saves(&self) -> &[crate::save_index::SaveEntry] {
-        self.save_index.list_saves()
-    }
-
     /// Whether the index lists a save stored in this file.
     pub(crate) fn lists_save_file(&self, db_filename: &str) -> bool {
         self.save_index
