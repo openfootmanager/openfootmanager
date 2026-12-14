@@ -10,12 +10,12 @@ const mockedConfirm = vi.mocked(confirmChanges);
 
 const swap = (offId: string, onId: string) => ({ kind: "swap", offId, onId }) as const;
 
-function hook() {
+function hook(onClose: () => void = () => undefined) {
   return renderHook(() =>
     useStagedConfirm({
       side: "Home",
       onSnapshot: (_snapshot: MatchSnapshot) => undefined,
-      onClose: () => undefined,
+      onClose,
       onSettled: () => undefined,
     }),
   );
@@ -93,5 +93,41 @@ describe("useStagedConfirm while a confirmation is in flight", () => {
 
     expect(result.current.busy).toBe(false);
     expect(result.current.plan).toEqual([swap("b", "y")]);
+  });
+});
+
+describe("useStagedConfirm leaving with nothing left to send", () => {
+  /**
+   * Given the leave prompt open over one staged swap, and that swap taken back
+   * When "Confirm and close" is pressed
+   * Then the screen closes without sending anything: leaving is what was asked.
+   */
+  it("closes without sending when the last change was taken back under the leave prompt", () => {
+    const onClose = vi.fn();
+    const { result } = hook(onClose);
+    act(() => result.current.stageSwap("a", "x", 3));
+    act(() => result.current.requestClose());
+    act(() => result.current.unstage(swap("a", "x")));
+    expect(result.current.leaving).toBe(true);
+
+    act(() => result.current.confirm());
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockedConfirm).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given nothing staged and the leave prompt not open
+   * When the confirm shortcut is used
+   * Then nothing happens: the manager did not ask to leave.
+   */
+  it("does nothing on confirm with nothing staged and no one leaving", () => {
+    const onClose = vi.fn();
+    const { result } = hook(onClose);
+
+    act(() => result.current.confirm());
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mockedConfirm).not.toHaveBeenCalled();
   });
 });

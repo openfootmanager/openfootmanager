@@ -199,6 +199,8 @@ describe("SubstitutionsDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "substitutions.keepEditing" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
+    // The prompt took the focus with it; it goes to the tray's first control, not the page body.
+    expect(screen.getByRole("button", { name: "substitutions.discardAll" })).toHaveFocus();
   });
 
   /**
@@ -452,6 +454,28 @@ describe("SubstitutionsDialog", () => {
     for (const select of screen.getAllByRole("combobox", { name: /match\.roleFor/ })) {
       expect(select).toBeDisabled();
     }
+  });
+
+  /**
+   * Given a swap sent for confirmation and not yet answered
+   * When the Shape tab is looked at
+   * Then the formation and the play style cannot be changed either: a formation that moved a
+   *      starter would make the engine refuse a role already staged for him.
+   */
+  it("cannot change the formation or the play style while a confirmation is in flight", () => {
+    const onFormationChange = vi.fn();
+    const onPlayStyleChange = vi.fn();
+    mockedSend.mockReturnValue(new Promise(() => undefined));
+    dialog({ onFormationChange, onPlayStyleChange });
+    stageStopperForStevens();
+    fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+
+    expect(screen.getByRole("combobox", { name: "tactics.formation" })).toBeDisabled();
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "common.playStyles.Attacking" }));
+    expect(onPlayStyleChange).not.toHaveBeenCalled();
+    expect(onFormationChange).not.toHaveBeenCalled();
   });
 
   /**

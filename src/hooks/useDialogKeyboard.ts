@@ -56,7 +56,11 @@ export function useDialogKeyboard(
       // `aria-modal` is a promise to assistive technology, not something the browser enforces: the
       // page behind the overlay stays fully tabbable. Without this, Tab walks out of the dialog
       // into controls the player cannot see.
-      const focusable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const reachable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);
+      // The ends of the Tab order are the first and last real tab stops. A control with
+      // `tabindex="-1"` (a roving tab group's other members, an inactive tab) holds focus once
+      // it has it, but Tab never lands on it, so it is no end of the order.
+      const focusable = Array.from(reachable).filter((element) => element.tabIndex >= 0);
       // A dialog with nothing to focus (a "Saving…" spinner) keeps the focus on itself: left to
       // the browser, Tab would move it to the page behind the overlay.
       if (focusable.length === 0) {
@@ -70,7 +74,7 @@ export function useDialogKeyboard(
       const outside = !dialog.contains(active);
       // The panel itself and a heading take focus on open but are not Tab stops, so from either
       // one Shift+Tab has no "first" to be on and the browser would leave for the page behind.
-      const onNonStop = !Array.from(focusable).includes(active as HTMLElement);
+      const onNonStop = !Array.from(reachable).includes(active as HTMLElement);
 
       if (!event.shiftKey && (active === last || outside)) {
         event.preventDefault();
