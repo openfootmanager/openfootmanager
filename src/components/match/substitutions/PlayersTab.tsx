@@ -37,12 +37,12 @@ export interface PlayersTabProps {
 
 export function PlayersTab(props: PlayersTabProps) {
   const { view, sentOff, conditionOf, moraleOf, numberOf, comingOn, selectedId } = props;
-  // Two columns (the eleven; the bench over the preview) and, where the container is 64rem wide or
+  // Two columns (the eleven; the bench) and, where the container is 64rem wide or
   // more, the pitch as a third beside them. Below that the pitch is left out: it only repeats the
-  // eleven, and its tokens cannot be told apart in less than 14rem. `minmax(0, 1fr)` rows keep the
-  // grid to the tab's height, so each table scrolls inside itself.
+  // eleven, and its tokens cannot be told apart in less than 14rem. The preview is a strip under all
+  // of them; the tables take the rest of the height (`minmax(0, 1fr)`) and each scrolls inside itself.
   return (
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 @5xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-3 @5xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]">
       <div className="hidden min-h-0 @5xl:block">
         <SubsPitch
           formation={view.team.formation}
@@ -70,33 +70,31 @@ export function PlayersTab(props: PlayersTabProps) {
         selectedId={selectedId}
         onSelect={props.onSelect}
       />
-      <div className="flex min-h-0 flex-col gap-3">
-        <BenchTable
-          players={view.bench}
-          conditionOf={conditionOf}
-          moraleOf={moraleOf}
-          numberOf={numberOf}
-          stagedOnIds={props.stagedOnIds}
-          substitutedOffIds={props.substitutedOffIds}
-          canChoose={props.canChoose}
-          blockedReason={props.blockedReason}
-          onChoose={props.onChoose}
-          onPreview={props.onPreview}
+      <BenchTable
+        players={view.bench}
+        conditionOf={conditionOf}
+        moraleOf={moraleOf}
+        numberOf={numberOf}
+        stagedOnIds={props.stagedOnIds}
+        substitutedOffIds={props.substitutedOffIds}
+        canChoose={props.canChoose}
+        blockedReason={props.blockedReason}
+        onChoose={props.onChoose}
+        onPreview={props.onPreview}
+      />
+      {props.selected ? (
+        <SwapPreview
+          selected={props.selected}
+          incoming={props.incoming}
+          sources={{ view, conditionOf, moraleOf, numberOf }}
+          roleAfter={props.roleAfter}
+          otherLine={props.otherLine}
+          role={props.selectedRole}
+          comingOff={props.selectedComingOff}
+          locked={props.locked}
+          onRole={props.onRole}
         />
-        {props.selected ? (
-          <SwapPreview
-            selected={props.selected}
-            incoming={props.incoming}
-            sources={{ view, conditionOf, moraleOf, numberOf }}
-            roleAfter={props.roleAfter}
-            otherLine={props.otherLine}
-            role={props.selectedRole}
-            comingOff={props.selectedComingOff}
-            locked={props.locked}
-            onRole={props.onRole}
-          />
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }
