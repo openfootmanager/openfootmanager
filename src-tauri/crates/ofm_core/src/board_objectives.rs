@@ -317,12 +317,30 @@ pub fn update_objective_progress(game: &mut Game) {
     let league_complete = end_of_season::is_league_complete(league);
     let totals = season_totals(game, &user_team_id);
     let finance_snapshot = finances::team_finance_snapshot(game, &user_team_id);
+    let target_of = |kind: ObjectiveType| {
+        game.board_objectives
+            .iter()
+            .find(|objective| objective.objective_type == kind)
+            .map(|objective| objective.target)
+    };
+    // The place and the points are one mandate, either of which meets it: a crowded table does
+    // not fail a club that collected what was asked. A save from before the mandates has no
+    // points row, and its place stands alone.
+    let place_target = target_of(ObjectiveType::LeaguePosition);
+    let mandate_met = match target_of(ObjectiveType::LeaguePoints) {
+        Some(points_target) => crate::board_expectations::mandate_met(
+            user_pos,
+            totals.points,
+            place_target.unwrap_or(0),
+            points_target,
+        ),
+        None => place_target.is_some_and(|target| user_pos <= target),
+    };
 
     for obj in game.board_objectives.iter_mut() {
         obj.met = league_complete
             && match obj.objective_type {
-                ObjectiveType::LeaguePosition => user_pos <= obj.target,
-                ObjectiveType::LeaguePoints => totals.points >= obj.target,
+                ObjectiveType::LeaguePosition | ObjectiveType::LeaguePoints => mandate_met,
                 ObjectiveType::Wins => totals.wins >= obj.target,
                 ObjectiveType::GoalsScored => totals.goals >= obj.target,
                 ObjectiveType::FinancialStability => {
@@ -1542,6 +1560,63 @@ mod tests {
         assert!(objective_by_id(&game, "obj_wins").met);
         assert!(objective_by_id(&game, "obj_goals").met);
         assert!(objective_by_id(&game, "obj_finance").met);
+    }
+
+    /// A finished two-club season in which team1 came second on `points`, team2 first on 9, with
+    /// the board's place of 1st and floor of 4 points as team1's objectives.
+    fn second_place_on(points: u32) -> Game {
+        let mut game = make_game(60, 1, 2);
+        let mut league = game.league.take().expect("make_game builds a league");
+        league.fixtures = vec![
+            played("f1", 1, "2025-08-01", "team1", "team2", 1, 1),
+            played("f2", 2, "2025-08-08", "team2", "team1", 2, 1),
+        ];
+        league.standings = vec![
+            StandingEntry {
+                team_id: "team1".to_string(),
+                played: 2,
+                points,
+                ..StandingEntry::new("team1".to_string())
+            },
+            StandingEntry {
+                team_id: "team2".to_string(),
+                played: 2,
+                points: 9,
+                ..StandingEntry::new("team2".to_string())
+            },
+        ];
+        game.league = Some(league);
+        game.board_objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 1, false),
+            make_objective("obj_points", ObjectiveType::LeaguePoints, 4, false),
+        ];
+        game
+    }
+
+    /// Given a club asked for 1st or 4 points that finished 2nd on 4
+    /// When its finished season is measured
+    /// Then it met the mandate: the place and the points both read as met
+    #[test]
+    fn a_season_that_collects_the_points_meets_the_mandate_below_its_place() {
+        let mut game = second_place_on(4);
+
+        update_objective_progress(&mut game);
+
+        assert!(objective_by_id(&game, "obj_position").met);
+        assert!(objective_by_id(&game, "obj_points").met);
+    }
+
+    /// Given a club asked for 1st or 4 points that finished 2nd on 3
+    /// When its finished season is measured
+    /// Then it missed the mandate on both counts
+    #[test]
+    fn a_season_short_of_the_place_and_the_points_misses_the_mandate() {
+        let mut game = second_place_on(3);
+
+        update_objective_progress(&mut game);
+
+        assert!(!objective_by_id(&game, "obj_position").met);
+        assert!(!objective_by_id(&game, "obj_points").met);
     }
 
     /// Given a twenty-club league that relegates four

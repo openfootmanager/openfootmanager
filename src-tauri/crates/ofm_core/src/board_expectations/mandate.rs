@@ -395,7 +395,7 @@ pub(super) fn points_floor(request: f64, games: u32) -> u32 {
 
 /// A season meets the mandate by its finish or by its points: a crowded table does not fail a club
 /// that collected what was asked of it.
-pub(super) fn mandate_met(
+pub(crate) fn mandate_met(
     finish: u32,
     points: u32,
     position_target: u32,

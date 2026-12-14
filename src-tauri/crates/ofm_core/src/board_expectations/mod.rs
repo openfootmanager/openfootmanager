@@ -22,5 +22,6 @@ pub(crate) use forecast::{
 };
 pub(crate) use mandate::{
     club_edition_mandate, issue_missing_mandates, issue_opening_mandates, mandate_in_force,
+    mandate_met,
 };
 pub(crate) use outcomes::{expected_points as match_expected_points, settlement_of};
