@@ -67,11 +67,12 @@ pub fn check_manager_firing(game: &mut Game) -> bool {
 /// sacked, so a manager who recovered and later slid again was sacked at 10 with no fresh warning,
 /// while the Manager tab told him the board was satisfied.
 ///
-/// In a stint's dismissal grace (`in_grace`) the board does not sack: where the ladder would, it
-/// sends its final warning if it has not yet, and otherwise waits for the grace to end.
-fn firing_decision(satisfaction: u8, stage: u8, in_grace: bool) -> FiringDecision {
+/// A `protected` manager is not sacked: in the stint's dismissal grace, or on course for the
+/// mandate (#1514). Where the ladder would sack, the board sends its final warning if it has not
+/// yet, and otherwise waits.
+fn firing_decision(satisfaction: u8, stage: u8, protected: bool) -> FiringDecision {
     match ladder_decision(satisfaction, stage) {
-        FiringDecision::Fire if in_grace => {
+        FiringDecision::Fire if protected => {
             if stage < STAGE_FINAL {
                 FiringDecision::FinalWarning
             } else {
@@ -80,6 +81,13 @@ fn firing_decision(satisfaction: u8, stage: u8, in_grace: bool) -> FiringDecisio
         }
         decision => decision,
     }
+}
+
+/// Whether the board holds back from sacking the manager of `club_id`: in the stint's dismissal
+/// grace, or on course for the mandate of the edition being played (the off-course guard, D-2).
+fn protected_from_dismissal(game: &Game, manager_id: &str, club_id: &str) -> bool {
+    in_dismissal_grace(game, manager_id, club_id)
+        || crate::board_judgement::stint_on_course(game, manager_id, club_id)
 }
 
 /// Whether the open stint of `manager_id` at `club_id` is in its dismissal grace: judged on fewer
@@ -130,9 +138,9 @@ fn check_user_manager_firing(game: &mut Game) -> bool {
 
     let satisfaction = game.manager.satisfaction;
     let stage = game.manager.warning_stage;
-    let in_grace = in_dismissal_grace(game, &game.manager.id, &club_id);
+    let protected = protected_from_dismissal(game, &game.manager.id, &club_id);
 
-    match firing_decision(satisfaction, stage, in_grace) {
+    match firing_decision(satisfaction, stage, protected) {
         FiringDecision::Fire => {
             execute_firing(game);
             return true;
@@ -173,12 +181,12 @@ fn check_ai_manager_firings(game: &mut Game) {
 
         let manager = &game.managers[index];
         let (satisfaction, stage) = (manager.satisfaction, manager.warning_stage);
-        let in_grace = manager
+        let protected = manager
             .team_id
             .as_deref()
-            .is_some_and(|club_id| in_dismissal_grace(game, &manager.id, club_id));
+            .is_some_and(|club_id| protected_from_dismissal(game, &manager.id, club_id));
 
-        match firing_decision(satisfaction, stage, in_grace) {
+        match firing_decision(satisfaction, stage, protected) {
             FiringDecision::Warning => {
                 game.managers[index].warning_stage = STAGE_WARNING;
             }
@@ -480,6 +488,127 @@ mod tests {
                 .iter()
                 .any(|message| message.id.starts_with(FINAL_WARNING_ID_PREFIX))
         );
+    }
+
+    /// Puts the open stint of `manager_id` at `club_id` on a league edition still being played,
+    /// begun on 1 August, under a whole-edition mandate of 4 matches asking for 6 points with a
+    /// floor of 4 (a tolerance of 2). The stint was judged on two home draws or results given as
+    /// `(scored, conceded)`, each expected to bring 1.5 points; two matches remain.
+    fn judged_on(game: &mut Game, manager_id: &str, club_id: &str, results: [(u8, u8); 2]) {
+        use domain::board::{MandateKind, SeasonMandate};
+        use domain::league::{
+            ExpectedPoints, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
+        };
+        let stint = game
+            .board
+            .stints
+            .iter_mut()
+            .find(|stint| stint.manager_id == manager_id && stint.ended_on.is_none())
+            .unwrap();
+        stint.started_on = "2026-08-01".to_string();
+        let stint_id = stint.id;
+        let competition_id = format!("league-{club_id}");
+        let mut league = League::new(
+            competition_id.clone(),
+            "League".to_string(),
+            2026,
+            &[club_id.to_string(), "rival".to_string()],
+        );
+        let fixture = |day: &str, result: Option<(u8, u8)>| Fixture {
+            id: format!("{competition_id}-{day}"),
+            competition_id: competition_id.clone(),
+            matchday: 1,
+            date: day.to_string(),
+            home_team_id: club_id.to_string(),
+            away_team_id: "rival".to_string(),
+            competition: FixtureCompetition::League,
+            status: if result.is_some() {
+                FixtureStatus::Completed
+            } else {
+                FixtureStatus::Scheduled
+            },
+            result: result.map(|(scored, conceded)| MatchResult {
+                home_goals: scored,
+                away_goals: conceded,
+                expected_points: Some(ExpectedPoints {
+                    home: 1.5,
+                    away: 1.5,
+                    home_stint: Some(stint_id),
+                    away_stint: None,
+                }),
+                ..MatchResult::default()
+            }),
+            postponement: None,
+        };
+        league.fixtures = vec![
+            fixture("2026-08-10", Some(results[0])),
+            fixture("2026-08-17", Some(results[1])),
+            fixture("2026-11-01", None),
+            fixture("2026-11-08", None),
+        ];
+        game.board.mandates.push(SeasonMandate {
+            club_id: club_id.to_string(),
+            competition_id,
+            season: 2026,
+            kind: MandateKind::FullEdition,
+            position_target: None,
+            points_floor: 4,
+            requested_points: 6.0,
+            games: 4,
+            ..SeasonMandate::default()
+        });
+        game.competitions.push(league);
+    }
+
+    /// Given the user and an AI manager each past the grace at 5 on a final warning, each judged
+    ///       on two draws expected to bring 3 points: 2 points, on course down to 3 less the
+    ///       tolerance of 2 pro rata
+    /// When the boards check them
+    /// Then neither is sacked: a manager on course for the mandate keeps the job (D-2), by one rule
+    ///      for the user and the AI
+    #[test]
+    fn a_manager_on_course_for_the_mandate_is_not_sacked() {
+        let mut game = make_game(5);
+        game.manager.warning_stage = STAGE_FINAL;
+        game.managers = vec![
+            game.manager.clone(),
+            ai_manager_on_a_final_warning("mgr2", "team2", 5),
+        ];
+        on_a_stint_judged_for(&mut game, "mgr1", "team1", 12);
+        on_a_stint_judged_for(&mut game, "mgr2", "team2", 12);
+        judged_on(&mut game, "mgr1", "team1", [(1, 1), (1, 1)]);
+        judged_on(&mut game, "mgr2", "team2", [(1, 1), (1, 1)]);
+
+        assert!(!check_manager_firing(&mut game));
+
+        assert_eq!(game.manager.team_id.as_deref(), Some("team1"));
+        let mgr2 = game.managers.iter().find(|manager| manager.id == "mgr2");
+        assert_eq!(
+            mgr2.and_then(|manager| manager.team_id.as_deref()),
+            Some("team2")
+        );
+    }
+
+    /// Given the same, each judged on a defeat and a draw: 1 point, under 2
+    /// When the boards check them
+    /// Then both are sacked: off course, the ladder decides as before
+    #[test]
+    fn a_manager_off_course_for_the_mandate_is_sacked() {
+        let mut game = make_game(5);
+        game.manager.warning_stage = STAGE_FINAL;
+        game.managers = vec![
+            game.manager.clone(),
+            ai_manager_on_a_final_warning("mgr2", "team2", 5),
+        ];
+        on_a_stint_judged_for(&mut game, "mgr1", "team1", 12);
+        on_a_stint_judged_for(&mut game, "mgr2", "team2", 12);
+        judged_on(&mut game, "mgr1", "team1", [(0, 1), (1, 1)]);
+        judged_on(&mut game, "mgr2", "team2", [(0, 1), (1, 1)]);
+
+        assert!(check_manager_firing(&mut game));
+
+        let mgr2 = game.managers.iter().find(|manager| manager.id == "mgr2");
+        assert_eq!(mgr2.and_then(|manager| manager.team_id.clone()), None);
     }
 
     /// Given the user ten league matches into a stint, the board at 5 and on a final warning

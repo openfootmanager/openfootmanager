@@ -230,6 +230,29 @@ pub(crate) fn stint_mandate_for_edition<'a>(
     })
 }
 
+/// The mandate the manager of `stint` answers to over the league edition being played, and that
+/// edition: of the editions not yet complete, the first by its club's first league match whose
+/// mandate binds the stint. `None` between the season's last match and the next edition's
+/// mandates, or when the board set none. The off-course guard reads it (#1514).
+pub(crate) fn stint_mandate_in_play<'a>(
+    game: &'a Game,
+    stint: &Stint,
+) -> Option<(&'a SeasonMandate, &'a League)> {
+    let club_id = stint.club_id.as_str();
+    game.competitions
+        .iter()
+        .filter(|league| {
+            league.kind == domain::league::CompetitionType::League
+                && !is_league_complete(league)
+                && Game::club_takes_part_in(league, club_id)
+        })
+        .filter_map(|league| {
+            stint_mandate_for_edition(game, league, stint).map(|mandate| (mandate, league))
+        })
+        // Owned, so the key does not borrow from the closure's argument.
+        .min_by_key(|(_, league)| club_fixture_dates(league, club_id).min().map(str::to_owned))
+}
+
 /// The league points the club of `stint` took from the played matches of `league` its manager
 /// answers for: what a contract for the matches left is measured on.
 pub(crate) fn points_answered_for(league: &League, stint: &Stint) -> u32 {
