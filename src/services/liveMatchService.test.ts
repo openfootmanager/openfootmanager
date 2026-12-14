@@ -6,6 +6,7 @@ import {
   getLiveMatchUserSide,
   getLivePlayerStatus,
   getMatchSnapshot,
+  getRoleAfterSubstitution,
   stepLiveMatch,
 } from "./liveMatchService";
 
@@ -92,5 +93,20 @@ describe("liveMatchService", () => {
     mockedInvoke.mockRejectedValueOnce("be.error.noActiveLiveMatch");
 
     await expect(getLiveMatchUserSide()).rejects.toBe("be.error.noActiveLiveMatch");
+  });
+
+  /**
+   * Given a starter and a substitute on the user's bench
+   * When the screen asks what role the substitute would have on coming on
+   * Then the backend's role command answers, asked with both ids.
+   */
+  it("asks the backend what role a substitute would have on coming on", async () => {
+    mockedInvoke.mockResolvedValueOnce("Standard");
+
+    await expect(getRoleAfterSubstitution("off", "on")).resolves.toBe("Standard");
+    expect(mockedInvoke).toHaveBeenCalledWith("get_role_after_substitution", {
+      playerOffId: "off",
+      playerOnId: "on",
+    });
   });
 });

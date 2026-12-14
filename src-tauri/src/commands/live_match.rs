@@ -15,6 +15,7 @@ use crate::application::live_match::{
     get_match_snapshot as get_match_snapshot_service,
     live_match_user_side as live_match_user_side_service,
     live_player_status as live_player_status_service,
+    live_role_after_substitution as live_role_after_substitution_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
@@ -177,6 +178,17 @@ pub fn get_live_player_status(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<LiveClubStatus, String> {
     live_player_status_service(&state)
+}
+
+/// The role a substitute on the user's bench would have on coming on for one of the user's
+/// starters, as the engine's substitution would leave him. Asks; makes no change.
+#[tauri::command]
+pub fn get_role_after_substitution(
+    state: State<'_, Arc<StateManager>>,
+    player_off_id: String,
+    player_on_id: String,
+) -> Result<engine::PlayerRole, String> {
+    live_role_after_substitution_service(&state, &player_off_id, &player_on_id)
 }
 
 /// The side the user manages in the match in progress (`"Home"` or `"Away"`), or `null` when the
@@ -4251,6 +4263,48 @@ mod live_session_tests {
             status.players[&tired_id].condition,
             ofm_core::training::condition_status(76),
             "he was still Fresh after thirty minutes ({tired_condition}), so this proves nothing"
+        );
+    }
+
+    /// Given the user's starter and a substitute on his bench,
+    /// When the role after the swap is asked,
+    /// Then the engine answers a role and the match is left as it was.
+    #[test]
+    fn the_role_after_a_swap_is_asked_of_the_engine_and_changes_nothing() {
+        let state = state_with_live_match("live", true);
+        let (side, before) = users_players_in_match(&state);
+
+        let role =
+            crate::application::live_match::live_role_after_substitution(&state, "p2", "p23");
+
+        assert_eq!(role, Ok(engine::PlayerRole::Standard));
+        let (_, after) = users_players_in_match(&state);
+        assert_eq!(after, before, "nothing was substituted on {side:?}");
+    }
+
+    /// Given a starter the user does not have,
+    /// When the role after a swap is asked,
+    /// Then the answer is the substitution's own refusal key.
+    #[test]
+    fn a_swap_of_a_player_not_on_the_pitch_has_no_role() {
+        let state = state_with_live_match("live", true);
+
+        assert_eq!(
+            crate::application::live_match::live_role_after_substitution(&state, "nobody", "p23"),
+            Err("be.error.liveMatch.playerNotOnPitch".to_string())
+        );
+    }
+
+    /// Given a match the user only watches,
+    /// When the role after a swap is asked,
+    /// Then there is no club of his: the no-live-match key.
+    #[test]
+    fn a_spectator_has_no_role_after_a_swap() {
+        let state = state_with_live_match("spectator", true);
+
+        assert_eq!(
+            crate::application::live_match::live_role_after_substitution(&state, "p2", "p23"),
+            Err("be.error.noActiveLiveMatch".to_string())
         );
     }
 

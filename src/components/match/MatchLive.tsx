@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot, MatchEvent } from "./types";
 import { makeTeamFallback } from "./helpers";
 import { useSettingsStore } from "../../store/settingsStore";
 import MatchScreenLayout from "./MatchScreenLayout";
-import { SubPanel } from "./SubPanel";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { useMatchPace } from "./useMatchPace";
 import type { MatchPace } from "./MatchSpeedControl";
 import { useCommentaryFollowing } from "./useCommentaryFollowing";
+import { useJerseyNumbers } from "./useJerseyNumbers";
 import { useMatchCommands } from "./useMatchCommands";
 import { MatchScoreboard } from "./MatchScoreboard";
 import { MatchSidebar } from "./MatchSidebar";
@@ -60,14 +61,8 @@ export default function MatchLive({
     backToLive,
     onScroll: onMatchPanelScroll,
   } = useCommentaryFollowing(activePanel, importantEvents.length);
-  const {
-    showSubPanel,
-    setShowSubPanel,
-    handleSubstitutions,
-    handleFormationChange,
-    handleRoleChange,
-    handlePlayStyleChange,
-  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
+  const { showSubPanel, setShowSubPanel, handleFormationChange, handlePlayStyleChange } =
+    useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -76,13 +71,7 @@ export default function MatchLive({
   const homeTeamColor = homeFullTeam?.colors?.primary || "#10b981";
   const awayTeamColor = awayFullTeam?.colors?.primary || "#6366f1";
 
-  const playerJerseyMap = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const p of gameState.players) {
-      if (p.jersey_number != null) m.set(p.id, p.jersey_number);
-    }
-    return m;
-  }, [gameState.players]);
+  const playerJerseyMap = useJerseyNumbers(gameState.players);
 
   const isFinished = snapshot.phase === "Finished";
   // The engine refuses substitutions from the final whistle of extra time on (#1043), so the control
@@ -155,13 +144,13 @@ export default function MatchLive({
       </div>
 
       {showSubPanel && userSide && !subsClosed && (
-        <SubPanel
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={onSnapshotUpdate}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
           onClose={() => setShowSubPanel(false)}
         />
       )}
