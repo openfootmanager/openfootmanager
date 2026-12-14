@@ -351,6 +351,18 @@ describe("BenchTable", () => {
   });
 
   /**
+   * Given a bench player who was substituted off earlier, in a table too narrow for a chip
+   * When the table is drawn
+   * Then the mark is an icon with a tooltip, not a text chip that squeezes his name.
+   */
+  it("marks a player already off with an icon and a tooltip, not a text chip", () => {
+    benchTable({ substitutedOffIds: new Set(["b3"]) });
+
+    expect(screen.getByTitle("substitutions.alreadyOff")).toBeInTheDocument();
+    expect(screen.queryByText("substitutions.alreadyOff")).not.toBeInTheDocument();
+  });
+
+  /**
    * Given the bench
    * When the table is drawn
    * Then each row names the backend's condition word and his overall rating.
