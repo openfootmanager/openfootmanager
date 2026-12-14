@@ -55,6 +55,19 @@ export function nightlyVersion(baseVersion, runNumber) {
   return `${baseVersion}-nightly.${run}`;
 }
 
+/**
+ * Why a nightly may not be built from `baseVersion` when `latestStable` is the newest published
+ * stable release, or null if it may (#1570).
+ */
+export function baseVersionProblem(_baseVersion, _latestStable) {
+  return null;
+}
+
+/** The newest published stable release's version, by semver, or null if there is none. */
+export function latestStableVersion(_gh, _repo) {
+  return null;
+}
+
 function nightlyParts(version) {
   const parts = /^(\d+)\.(\d+)\.(\d+)-nightly\.(\d+)$/.exec(version ?? "");
   return parts ? parts.slice(1).map(Number) : null;

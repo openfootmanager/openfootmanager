@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import {
   FEED_TAG,
   feedVersionProblem,
+  baseVersionProblem,
   isMinisignPublicKey,
+  latestStableVersion,
   nightlyVersion,
   promoteNightlyFeed,
   publishFeed,
@@ -109,6 +111,66 @@ describe("the nightly's app version", () => {
     for (const run of ["", "0", "-3", "4.5", "12a", undefined]) {
       expect(() => nightlyVersion("0.3.0", run)).toThrow(/run number/);
     }
+  });
+});
+
+describe("whether develop's base version may be built as a nightly", () => {
+  /** Given develop's base version above the newest stable release, or no stable release yet, when a nightly is about to be built, then it may be. */
+  it("allows a base above the newest stable release", () => {
+    expect(baseVersionProblem("0.3.0", "0.2.0")).toBeNull();
+    expect(baseVersionProblem("0.3.0", null)).toBeNull();
+    expect(baseVersionProblem("1.0.0", "0.9.9")).toBeNull();
+  });
+
+  /** Given versions whose parts pass 9, when they are compared, then they compare as numbers, not text. */
+  it("compares each part as a number", () => {
+    expect(baseVersionProblem("0.10.0", "0.9.0")).toBeNull();
+    expect(baseVersionProblem("0.9.0", "0.10.0")).toMatch(/0\.10\.0/);
+  });
+
+  /** Given develop still at the version just released, or below it, when a nightly is about to be built, then it is refused, saying what to bump: its builds would rank below the release, and the switch to stable would move players to older code. */
+  it("refuses a base that is not above the newest stable release", () => {
+    for (const [base, stable] of [
+      ["0.4.0", "0.4.0"],
+      ["0.4.0", "0.4.1"],
+      ["0.3.9", "0.4.0"],
+    ]) {
+      const problem = baseVersionProblem(base, stable);
+      expect(problem).toMatch(
+        new RegExp(`${base.replaceAll(".", "\\.")}.*${stable.replaceAll(".", "\\.")}`),
+      );
+      expect(problem).toMatch(/tauri\.conf\.json/);
+    }
+  });
+});
+
+describe("the newest stable release", () => {
+  const published = (id, tag) => ({
+    ...releaseWith({ id, tag, draft: false, assets: [] }),
+    prerelease: false,
+  });
+
+  /** Given published stable releases (a hotfix of an older line published last), a draft, nightlies and the nightly feed, when the newest stable release is looked up, then it is the highest stable version, not the latest published. */
+  it("is the highest published stable version", () => {
+    const { gh } = fakeGh([
+      published(1, "v0.2.0"),
+      published(2, "v0.3.0"),
+      published(3, "v0.2.1"),
+      releaseWith({ id: 4, tag: "v0.4.0", draft: true, assets: [] }),
+      releaseWith({ id: 5, tag: "nightly-20261214-abc1234", draft: false, assets: [] }),
+      releaseWith({ id: 6, tag: FEED_TAG, draft: false, assets: [] }),
+    ]);
+
+    expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given no published stable release, when the newest is looked up, then there is none. */
+  it("is none before the first stable release", () => {
+    const { gh } = fakeGh([
+      releaseWith({ id: 5, tag: "nightly-20261214-abc1234", draft: false, assets: [] }),
+    ]);
+
+    expect(latestStableVersion(gh, REPO)).toBeNull();
   });
 });
 
