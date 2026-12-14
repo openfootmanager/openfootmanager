@@ -184,8 +184,9 @@ after checking the other build's copy. As built:
   checksum that index records. It has tables and no hot journal or write-ahead log beside it. A
   copy cut short on disk keeps its header and index entry, and fails the checksum. A save opened
   there and migrated without being saved fails it too, and is not listed until it is saved. The
-  other folder is read as in the copy: the index as JSON, the file as bytes, no SQLite
-  connection.
+  other folder is read as files only: the index as JSON, the save as bytes. Unlike the copy,
+  which snapshots the source through a read-only SQLite connection, the offer opens no
+  connection there.
 - The file here must be whole too: a regular file whose bytes have the checksum this build's
   index records. Saving writes the file before the index, so a game that stopped between the two
   leaves a file holding play that its index entry, with the older time the record compares,
