@@ -5,6 +5,7 @@
 //   node .github/scripts/nightly-releases.mjs create-draft             (RELEASE_TAG, RELEASE_NAME, RELEASE_BODY, GITHUB_SHA)
 //   node .github/scripts/nightly-releases.mjs assert-draft <release id>
 //   node .github/scripts/nightly-releases.mjs publish <release id>     (RELEASE_NAME, RELEASE_BODY)
+//   node .github/scripts/nightly-releases.mjs metadata-dispatch <release id>
 //   node .github/scripts/nightly-releases.mjs discard <release id>
 //   node .github/scripts/nightly-releases.mjs retention
 //   node .github/scripts/nightly-releases.mjs cleanup [plan.json]      dry run: prints the list, writes the plan
@@ -79,10 +80,21 @@ export function shouldBuild(releases, sha, commitOf) {
 }
 
 /**
- * Whether finalize sends this nightly's metadata to the website (#1552). Stub: always.
+ * Whether finalize sends the nightly `id`'s metadata to the website (#1552): only while no
+ * published nightly is newer, by the order the schedule and retention use (publication time).
+ * A re-run of an older nightly's finalize would otherwise roll the website's latest nightly back
+ * until the next one, the way the nightly feed is kept from moving backward.
  */
-export function metadataDispatch(_releases, _id) {
-  return { dispatch: true, reason: "" };
+export function metadataDispatch(releases, id) {
+  const nightly = releases.find((release) => String(release.id) === String(id));
+  const [newest] = releases.filter(isPublishedNightly).sort(newestPublishedFirst);
+  if (!nightly || !newest || newest === nightly || newest.published_at <= nightly.published_at) {
+    return { dispatch: true, reason: `${nightly?.tag_name ?? id} is the newest published nightly` };
+  }
+  return {
+    dispatch: false,
+    reason: `${newest.tag_name} is newer than ${nightly.tag_name}: its metadata stays the latest`,
+  };
 }
 
 /**
@@ -367,6 +379,11 @@ function main([command, ...args]) {
       );
       console.log(reason);
       return output("build", String(build));
+    }
+    case "metadata-dispatch": {
+      const { dispatch, reason } = metadataDispatch(listReleases(ghCli, repo), args[0]);
+      console.log(reason);
+      return output("dispatch", String(dispatch));
     }
     case "check-tag": {
       const problem = nightlyTagProblem(required("RELEASE_TAG"), required("GITHUB_SHA"));
