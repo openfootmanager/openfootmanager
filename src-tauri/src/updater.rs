@@ -18,9 +18,9 @@
 //! release's signed installer and downgrade the player. Every release this project signs is signed
 //! by a CLI that records the version, so no earlier signed release needs to stay installable.
 //!
-//! `plugins.updater.pubkey` is a placeholder until the maintainer generates the signing keypair
-//! (#583, C1). The release workflows refuse to publish a stable release with it, and a nightly
-//! built with it ships without updater files (`updater-release.mjs`, `signingPlan`).
+//! `plugins.updater.pubkey` is the public half of the maintainer's signing keypair (#583, C1).
+//! The private half lives only in the `release` environment's secrets. The release workflows
+//! refuse to build with half a keypair (`updater-release.mjs`, `signingPlan`).
 
 use std::time::Duration;
 
