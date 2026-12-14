@@ -120,13 +120,14 @@ fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
 /// squad next season as it stands, which is what a decision about a contract is about. Counting
 /// the squad registered today lets a club that is refused each of four expiring keepers see the
 /// other three still on its books, and lose all four on the same day.
-pub(crate) fn senior_counts_staying(game: &Game, team_id: &str) -> [usize; 4] {
-    staying_counts_without(game, team_id, None)
-}
-
-/// [`senior_counts_staying`] with one player left out, whoever he is and wherever he stands: the
-/// player a decision is about, who the caller counts once himself.
-fn staying_counts_without(game: &Game, team_id: &str, left_out: Option<&str>) -> [usize; 4] {
+///
+/// `left_out` is a player the caller counts itself, whoever he is and wherever he stands: the one a
+/// decision is about.
+pub(crate) fn senior_counts_staying(
+    game: &Game,
+    team_id: &str,
+    left_out: Option<&str>,
+) -> [usize; 4] {
     let season_end = coming_season_end(game.clock.current_date.date_naive());
     let mut seniors = [0; 4];
     for player in &game.players {
@@ -281,7 +282,7 @@ pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &
     // Everyone but him who will be there, and him once: whether he is on the club's books today,
     // about to leave it, back from a loan or not yet there, the question is whether the club could
     // do without one more senior in his group.
-    let mut seniors = staying_counts_without(game, team_id, Some(&player.id));
+    let mut seniors = senior_counts_staying(game, team_id, Some(&player.id));
     seniors[group_index(&player.position)] += 1;
     !can_spare_one(seniors, &player.position)
 }
@@ -1128,7 +1129,7 @@ mod tests {
         set_contract_end(&mut game, "Goalkeeper3", None);
 
         assert_eq!(senior_counts(&game, "club")[0], 4);
-        assert_eq!(senior_counts_staying(&game, "club")[0], 2);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 2);
     }
 
     /// Given a keeper on loan at the club until the end of the season
@@ -1155,7 +1156,7 @@ mod tests {
             development_reported_appearances: 0,
         });
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
     }
 
     /// Given a decision taken in March, so the coming 30 June is the one of the same year
@@ -1169,7 +1170,7 @@ mod tests {
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
     }
 
     /// Given dates a save keeps unpadded ("2027-6-30"), which sort after the padded one as text
@@ -1184,7 +1185,7 @@ mod tests {
         set_contract_end(&mut game, "Goalkeeper2", Some("2029-6-30"));
         set_contract_end(&mut game, "Goalkeeper3", Some("not a date"));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 3);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 3);
     }
 
     fn out_on_loan(game: &mut Game, id: &str, loan_ends: &str) {
@@ -1214,7 +1215,7 @@ mod tests {
         out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
         set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 2);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 2);
     }
 
     /// Given the same keeper out on loan for another year
@@ -1226,7 +1227,7 @@ mod tests {
         out_on_loan(&mut game, "Goalkeeper0", "2028-06-30");
         set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_LATER));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
     }
 
     /// Given the same keeper back from loan this season but with his own contract ending with it
@@ -1238,7 +1239,7 @@ mod tests {
         out_on_loan(&mut game, "Goalkeeper0", ENDS_THIS_SEASON);
         set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_THIS_SEASON));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
     }
 
     /// Given one keeper out on loan who comes back this season on a long contract, and one keeper
@@ -1270,7 +1271,7 @@ mod tests {
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2027-07-01"));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
     }
 
     /// On 1 July, the next day: the coming 30 June is a year away, so a contract ending on the
@@ -1283,7 +1284,7 @@ mod tests {
         set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
         set_contract_end(&mut game, "Goalkeeper2", Some("2028-07-01"));
 
-        assert_eq!(senior_counts_staying(&game, "club")[0], 1);
+        assert_eq!(senior_counts_staying(&game, "club", None)[0], 1);
     }
 
     /// Given four keepers whose contracts all end this season
@@ -1311,6 +1312,19 @@ mod tests {
             !needs(&game, "Goalkeeper2"),
             "two stay: the floor is met, the third is not needed"
         );
+    }
+
+    /// Given a club one keeper short of the floor's two, with an academy keeper registered to it
+    /// When the club is asked whether it needs the academy keeper
+    /// Then it does not: an academy player holds up no floor, however short his group is
+    #[test]
+    fn an_academy_player_is_never_needed_for_the_floor_however_short_his_group_is() {
+        let mut game = club_with([1, 5, 5, 3]);
+        game.players
+            .push(academy_player("academy_keeper", Position::Goalkeeper));
+        let youngster = game.players.last().unwrap().clone();
+
+        assert!(!club_needs_him_for_the_floor(&game, "club", &youngster));
     }
 
     // --- The wage waiver's question --------------------------------------------
