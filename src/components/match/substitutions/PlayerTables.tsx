@@ -414,7 +414,9 @@ export function BenchTable({
               <span aria-hidden="true" className="flex min-w-0 items-center gap-2 font-semibold">
                 <span className="truncate">{player.name}</span>
                 {isStaged ? (
-                  <Badge variant="primary" size="sm">
+                  // Where the row is narrow the name matters more: the row's highlight and its
+                  // accessible name already say it is staged.
+                  <Badge variant="primary" size="sm" className="hidden shrink-0 @5xl:inline-flex">
                     {t("substitutions.staged")}
                   </Badge>
                 ) : null}
