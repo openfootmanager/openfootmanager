@@ -6,7 +6,7 @@
 //! them, and Settings can copy them again later. The copy is in `db::save_copy`, which never
 //! writes to the other build's folder; this module decides when to ask and remembers the answer.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use db::save_copy::{copy_saves_into, plan_save_copy, SaveCopyPlan, SaveCopyReport};
@@ -146,7 +146,7 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     }
     let (report, answer) = if copy {
         (
-            copy_saves_into(own_saves, &folders.other_saves()),
+            copy_offered_saves(own_saves, &folders.other_saves())?,
             Answer::Copied,
         )
     } else {
@@ -182,6 +182,25 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
             return Err(ANSWER_NOT_RECORDED_ERROR.to_string());
         }
     }
+    Ok(report)
+}
+
+/// Copy the other build's saves, reporting only what the offer named. A career already here before
+/// the copy was left out of the offer; reported back as already present, it would count as
+/// arriving and close an offer that brought none of its careers over (#1611).
+fn copy_offered_saves(
+    own_saves: &mut SaveManager,
+    other_saves: &Path,
+) -> Result<SaveCopyReport, String> {
+    let here_before: Vec<String> = own_saves
+        .load_saves()?
+        .into_iter()
+        .map(|save| save.db_filename)
+        .collect();
+    let mut report = copy_saves_into(own_saves, other_saves);
+    report
+        .already_present
+        .retain(|save| !here_before.contains(&save.db_filename));
     Ok(report)
 }
 
