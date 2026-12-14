@@ -415,23 +415,49 @@ mod tests {
         assert_eq!(wire["clubs"][1]["competitions"], serde_json::json!([]));
     }
 
-    /// Given clubs of every reputation, an unrelated mirror and a smaller later split table,
-    /// when each club is hired and objectives generated, then its preview has that exact target.
+    /// The board's mandate for north in `league_id`'s 2026 edition: `place`, or `points`.
+    fn mandate_north(game: &mut Game, league_id: &str, place: u32, points: u32) {
+        game.board.mandates.push(domain::board::SeasonMandate {
+            club_id: "north".into(),
+            competition_id: league_id.into(),
+            season: 2026,
+            kind: domain::board::MandateKind::FullEdition,
+            position_target: Some(place),
+            points_floor: points,
+            games: 38,
+            ..Default::default()
+        });
+    }
+
+    fn twenty_club_ids() -> Vec<String> {
+        (0..20)
+            .map(|index| {
+                if index == 0 {
+                    "north".into()
+                } else {
+                    format!("club{index}")
+                }
+            })
+            .collect()
+    }
+
+    /// Given north's board asking for each of four places in a twenty-club league nobody is
+    ///       relegated from, with an unrelated league in the mirror and a smaller split table
+    ///       listing north too
+    /// When north is previewed, then hired and set its objectives
+    /// Then the preview names the place and the points the board then sets, and the words for
+    ///      the place: the title, the top half, then mid-table down to 15th
     #[test]
     fn opening_expectations_match_the_board_after_hiring() {
         use domain::league::League;
-        for reputation in [0, 399, 400, 499, 500, 649, 650, 799, 800, 1000] {
+        for (place, word) in [
+            (1, "title"),
+            (5, "topHalf"),
+            (10, "midTable"),
+            (15, "midTable"),
+        ] {
             let mut game = world();
-            game.teams[0].reputation = reputation;
-            let ids: Vec<_> = (0..20)
-                .map(|i| {
-                    if i == 0 {
-                        "north".into()
-                    } else {
-                        format!("club{i}")
-                    }
-                })
-                .collect();
+            let ids = twenty_club_ids();
             let league = League::new("north-league".into(), "League".into(), 2026, &ids);
             let other = League::new(
                 "other-league".into(),
@@ -443,32 +469,44 @@ mod tests {
                 League::new("later-split".into(), "Later split".into(), 2026, &ids[..4]);
             game.league = Some(other.clone());
             game.competitions = vec![other, league, later_split];
+            mandate_north(&mut game, "north-league", place, 40 + place);
+
             let wire = serde_json::to_value(query_team_selection(&game)).unwrap();
             let preview = &wire["clubs"][0]["opening_expectation"];
             crate::job_offers::hire_manager(&mut game, "north", "2026-07-01").unwrap();
             crate::board_objectives::generate_objectives(&mut game);
-            let target = game
-                .board_objectives
-                .iter()
-                .find(|o| o.objective_type == crate::game::ObjectiveType::LeaguePosition)
-                .unwrap()
-                .target;
-            assert_eq!(
-                preview["target_position"], target,
-                "reputation {reputation}"
-            );
-            let (expected_target, word) = match reputation {
-                800.. => (1, "title"),
-                650.. => (5, "topHalf"),
-                400.. => (10, "midTable"),
-                _ => (15, "survival"),
+            let target = |objective_type: crate::game::ObjectiveType| {
+                game.board_objectives
+                    .iter()
+                    .find(|objective| objective.objective_type == objective_type)
+                    .unwrap()
+                    .target
             };
-            assert_eq!(target, expected_target);
+
+            let position = target(crate::game::ObjectiveType::LeaguePosition);
+            assert_eq!(position, place);
+            assert_eq!(preview["target_position"], position, "place {place}");
+            assert_eq!(
+                preview["points_floor"],
+                target(crate::game::ObjectiveType::LeaguePoints)
+            );
             assert_eq!(
                 preview["label_key"],
                 format!("teamSelect.expectations.{word}")
             );
         }
+    }
+
+    /// Given a club the board has set no mandate for
+    /// When selection is queried
+    /// Then its preview is empty: the screen shows no expectation rather than an invented one
+    #[test]
+    fn a_club_with_no_mandate_has_no_opening_expectation() {
+        let game = world();
+
+        let wire = serde_json::to_value(query_team_selection(&game)).unwrap();
+
+        assert!(wire["clubs"][0]["opening_expectation"].is_null());
     }
 
     /// Given a top-quarter target that earns a continental berth, when selection is queried,
@@ -478,17 +516,8 @@ mod tests {
         use domain::league::{Berth, BerthRule, CompetitionType, League};
         for (last_qualifying_position, word) in [(4, "topHalf"), (5, "continental")] {
             let mut game = world();
-            game.teams[0].reputation = 650;
-            let ids: Vec<_> = (0..20)
-                .map(|i| {
-                    if i == 0 {
-                        "north".into()
-                    } else {
-                        format!("club{i}")
-                    }
-                })
-                .collect();
-            let mut league = League::new("league".into(), "League".into(), 2026, &ids);
+            let mut league =
+                League::new("league".into(), "League".into(), 2026, &twenty_club_ids());
             league.berths.push(Berth {
                 target: "continental".into(),
                 rule: BerthRule::PositionRange {
@@ -501,6 +530,7 @@ mod tests {
                 League::new("continental".into(), "Champions Cup".into(), 2026, &[]);
             continental.kind = CompetitionType::ContinentalClub;
             game.competitions = vec![league, continental];
+            mandate_north(&mut game, "league", 5, 60);
             let wire = serde_json::to_value(query_team_selection(&game)).unwrap();
             let preview = &wire["clubs"][0]["opening_expectation"];
             assert_eq!(preview["target_position"], 5);
@@ -511,20 +541,10 @@ mod tests {
         }
     }
 
-    fn world_with_continental_berth(reputation: u32) -> Game {
+    fn world_with_continental_berth(place: u32) -> Game {
         use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType, League};
         let mut game = world();
-        game.teams[0].reputation = reputation;
-        let club_ids: Vec<_> = (0..20)
-            .map(|index| {
-                if index == 0 {
-                    "north".into()
-                } else {
-                    format!("club{index}")
-                }
-            })
-            .collect();
-        let mut league = League::new("league".into(), "League".into(), 2026, &club_ids);
+        let mut league = League::new("league".into(), "League".into(), 2026, &twenty_club_ids());
         league.berths.push(Berth {
             target: "continental".into(),
             rule: BerthRule::PositionRange { from: 1, to: 5 },
@@ -534,6 +554,7 @@ mod tests {
         continental.kind = CompetitionType::ContinentalClub;
         continental.scope = CompetitionScope::Continental;
         game.competitions = vec![league, continental];
+        mandate_north(&mut game, "league", place, 60);
         game
     }
 
@@ -544,19 +565,18 @@ mod tests {
             .find(|club| club.team_id == "north")
             .unwrap()
             .opening_expectation
+            .expect("north has a mandate")
     }
 
     /// Given a continental berth including first place, when the board's target becomes the title,
     /// then the title label takes precedence over continental qualification.
     #[test]
     fn a_title_target_keeps_its_label_when_it_also_earns_a_continental_place() {
-        let mut game = world_with_continental_berth(650);
-        let qualifying = norths_opening_expectation(&game);
+        let qualifying = norths_opening_expectation(&world_with_continental_berth(5));
         assert_eq!(qualifying.target_position, 5);
         assert_eq!(qualifying.label_key, "teamSelect.expectations.continental");
 
-        game.teams[0].reputation = 800;
-        let title = norths_opening_expectation(&game);
+        let title = norths_opening_expectation(&world_with_continental_berth(1));
         assert_eq!(title.target_position, 1);
         assert_eq!(title.label_key, "teamSelect.expectations.title");
     }
@@ -565,7 +585,7 @@ mod tests {
     /// then reaching that league position no longer promises continental qualification.
     #[test]
     fn a_cup_winner_berth_does_not_promise_a_continental_place_for_league_position() {
-        let mut game = world_with_continental_berth(650);
+        let mut game = world_with_continental_berth(5);
         assert_eq!(
             norths_opening_expectation(&game).label_key,
             "teamSelect.expectations.continental"
@@ -581,7 +601,7 @@ mod tests {
     /// then reaching that league position no longer promises continental qualification.
     #[test]
     fn a_playoff_winner_berth_does_not_promise_a_continental_place_for_league_position() {
-        let mut game = world_with_continental_berth(650);
+        let mut game = world_with_continental_berth(5);
         assert_eq!(
             norths_opening_expectation(&game).label_key,
             "teamSelect.expectations.continental"
@@ -594,12 +614,20 @@ mod tests {
         assert_eq!(expectation.label_key, "teamSelect.expectations.topHalf");
     }
 
-    /// Given a generated two-country world, when a career starts through its real bootstrap,
-    /// then the opening preview and the first board objective name the same league target.
+    /// Given a generated two-country world whose English clubs can each field eleven
+    /// When a career starts at north through its real bootstrap
+    /// Then the board has set north a mandate before the first match, and the opening preview and
+    ///      the first board objectives name the same place and points
     #[test]
     fn opening_expectation_survives_the_real_career_bootstrap() {
         let mut game = world();
-        game.teams[0].reputation = 650;
+        for club in ["north", "south"] {
+            game.players.extend(crate::test_support::natural_eleven(
+                &format!("{club}-xi"),
+                club,
+                70,
+            ));
+        }
         for id in ["brazil-a", "brazil-b"] {
             let mut club = team(id);
             club.country = "BR".into();
@@ -607,8 +635,7 @@ mod tests {
             game.teams.push(club);
         }
         crate::world::ensure_multi_competition_foundations(&mut game);
-        let wire = serde_json::to_value(query_team_selection(&game)).unwrap();
-        let preview = &wire["clubs"][0]["opening_expectation"]["target_position"];
+        let preview = norths_opening_expectation(&game);
         crate::career::begin_career(
             &mut game,
             "north",
@@ -617,13 +644,21 @@ mod tests {
         )
         .unwrap();
         crate::board_objectives::generate_objectives(&mut game);
-        let target = game
-            .board_objectives
-            .iter()
-            .find(|o| o.objective_type == crate::game::ObjectiveType::LeaguePosition)
-            .unwrap()
-            .target;
-        assert_eq!(*preview, target);
+        let target = |objective_type: crate::game::ObjectiveType| {
+            game.board_objectives
+                .iter()
+                .find(|objective| objective.objective_type == objective_type)
+                .map(|objective| objective.target)
+        };
+
+        assert_eq!(
+            target(crate::game::ObjectiveType::LeaguePosition),
+            Some(preview.target_position)
+        );
+        assert_eq!(
+            target(crate::game::ObjectiveType::LeaguePoints),
+            Some(preview.points_floor)
+        );
     }
 
     /// Given the existing reputation boundaries, when selection is queried,
