@@ -1,0 +1,594 @@
+//! The rows the board's per-match model and season forecast are fitted on (epic #1526, PR 4).
+//!
+//! For every league of England and Portugal it records:
+//!
+//! * `BOARD_FIT_MATCH`, one per league match: both clubs' Club OVR as the match day opens (the
+//!   players available that day, and the full squad), the board stint each club's manager was on,
+//!   how the match was settled (`engine`, with a match report, or `scoreline`), and the score.
+//! * `BOARD_FIT_EDITION`, one per club and closed league edition: the board's stored forecast
+//!   (`game.board.forecasts`), the club's reputation when the forecast was issued and when the
+//!   season ended, and where it finished.
+//!
+//! The forecast's points come from the model constants of the build that ran, so the fit never
+//! reads them: it recomputes the expected points from the Club OVRs with the constants it fits
+//! (`scripts/board_fit.py`).
+//!
+//! Argentina is left out: its split season is not at its end at England's rollover.
+
+use std::collections::{HashMap, HashSet};
+
+use domain::league::{CompetitionType, Fixture, League, StandingEntry};
+use ofm_core::club_rating::{Availability, club_ovr};
+use ofm_core::end_of_season::EndOfSeasonSummary;
+use ofm_core::game::Game;
+
+use crate::driver::SeasonObserver;
+
+/// The nations whose leagues are measured: they share one calendar.
+const NATIONS: [&str; 2] = ["ENG", "PT"];
+
+/// A league edition: its competition and its season.
+type Edition = (String, u32);
+/// A club in a league edition.
+type ClubEdition = (String, String, u32);
+
+/// One club as a match day opened.
+#[derive(Clone, Copy, Default)]
+struct KickOffSide {
+    today: Option<f64>,
+    full_strength: Option<f64>,
+    stint: Option<u64>,
+}
+
+/// The observer that collects the match and edition rows of a board-fit measurement run.
+#[derive(Default)]
+pub struct BoardFitRows {
+    seed: u64,
+    scope: &'static str,
+    /// The sides of each league fixture, read as the day it was played on opened.
+    kick_off: HashMap<(String, u32, String), (KickOffSide, KickOffSide)>,
+    /// Each forecast's club reputation on the first day the forecast was seen.
+    reputation_at_issue: HashMap<ClubEdition, u32>,
+    /// Each finished edition's table: club → (position, reputation at the season's end).
+    finished: HashMap<Edition, HashMap<String, (usize, u32)>>,
+    emitted_editions: HashSet<ClubEdition>,
+    rows: Vec<String>,
+}
+
+fn is_measured_league(game: &Game, league: &League) -> bool {
+    league.kind == CompetitionType::League
+        && league.participant_ids.first().is_some_and(|club| {
+            game.teams
+                .iter()
+                .any(|team| &team.id == club && NATIONS.contains(&team.football_nation.as_str()))
+        })
+}
+
+fn measured_leagues(game: &Game) -> impl Iterator<Item = &League> {
+    game.competitions
+        .iter()
+        .filter(|league| is_measured_league(game, league))
+}
+
+/// The open board stint of the manager in charge of `club`.
+fn open_stint(game: &Game, club: &str) -> Option<u64> {
+    let manager = game
+        .teams
+        .iter()
+        .find(|team| team.id == club)?
+        .manager_id
+        .as_deref()?;
+    game.board
+        .stints
+        .iter()
+        .find(|stint| {
+            stint.ended_on.is_none() && stint.manager_id == manager && stint.club_id == club
+        })
+        .map(|stint| stint.id)
+}
+
+fn side(game: &Game, club: &str) -> KickOffSide {
+    KickOffSide {
+        today: club_ovr(game, club, Availability::Today),
+        full_strength: club_ovr(game, club, Availability::FullStrength),
+        stint: open_stint(game, club),
+    }
+}
+
+/// The table in finishing order: points, then goal difference, then goals scored.
+fn table(league: &League) -> Vec<&StandingEntry> {
+    let mut entries: Vec<&StandingEntry> = league.standings.iter().collect();
+    entries.sort_by(|a, b| {
+        let gd =
+            |entry: &StandingEntry| i64::from(entry.goals_for) - i64::from(entry.goals_against);
+        b.points
+            .cmp(&a.points)
+            .then_with(|| gd(b).cmp(&gd(a)))
+            .then_with(|| b.goals_for.cmp(&a.goals_for))
+    });
+    entries
+}
+
+fn rating(value: Option<f64>) -> String {
+    value.map_or_else(|| "-".to_string(), |ovr| format!("{ovr:.4}"))
+}
+
+fn id(value: Option<u64>) -> String {
+    value.map_or_else(|| "-".to_string(), |id| id.to_string())
+}
+
+/// Whether `rows` holds at least one match and one closed-edition row: a seed that printed
+/// neither kind would read as complete to the fit, so the measurement run fails it.
+pub fn has_match_and_edition_rows(rows: &[String]) -> bool {
+    ["BOARD_FIT_MATCH ", "BOARD_FIT_EDITION "]
+        .iter()
+        .all(|kind| rows.iter().any(|row| row.starts_with(kind)))
+}
+
+impl BoardFitRows {
+    pub fn new(game: &Game, seed: u64, scope: &'static str) -> Self {
+        let mut rows = Self {
+            seed,
+            scope,
+            ..Self::default()
+        };
+        rows.read_the_day_that_opens(game);
+        rows
+    }
+
+    pub fn into_rows(self) -> Vec<String> {
+        self.rows
+    }
+
+    /// Reads both sides of every league fixture of the day the clock now shows, which is the day
+    /// the turn processes next: the clock moves on at the end of each day, before the observer
+    /// sees it.
+    fn read_the_day_that_opens(&mut self, game: &Game) {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let fixtures: Vec<(&League, &Fixture)> = measured_leagues(game)
+            .flat_map(|league| league.fixtures.iter().map(move |fixture| (league, fixture)))
+            .filter(|(_, fixture)| {
+                fixture.date == today
+                    && fixture.result.is_none()
+                    && fixture.counts_for_league_standings()
+            })
+            .collect();
+        for (league, fixture) in fixtures {
+            let sides = (
+                side(game, &fixture.home_team_id),
+                side(game, &fixture.away_team_id),
+            );
+            self.kick_off.insert(
+                (league.id.clone(), league.season, fixture.id.clone()),
+                sides,
+            );
+        }
+    }
+
+    fn note_new_forecasts(&mut self, game: &Game) {
+        for forecast in &game.board.forecasts {
+            let key = (
+                forecast.club_id.clone(),
+                forecast.competition_id.clone(),
+                forecast.season,
+            );
+            if self.reputation_at_issue.contains_key(&key) {
+                continue;
+            }
+            if let Some(team) = game.teams.iter().find(|team| team.id == forecast.club_id) {
+                self.reputation_at_issue.insert(key, team.reputation);
+            }
+        }
+    }
+
+    fn record_matches(&mut self, game: &Game, season: u32) {
+        let mut rows = Vec::new();
+        for league in measured_leagues(game) {
+            for fixture in league
+                .fixtures
+                .iter()
+                .filter(|fixture| fixture.counts_for_league_standings())
+            {
+                let Some(result) = &fixture.result else {
+                    continue;
+                };
+                let (home, away) = self
+                    .kick_off
+                    .get(&(league.id.clone(), league.season, fixture.id.clone()))
+                    .copied()
+                    .unwrap_or_default();
+                let mechanism = if result.report.is_some() {
+                    "engine"
+                } else {
+                    "scoreline"
+                };
+                rows.push(format!(
+                    "BOARD_FIT_MATCH seed={} scope={} season={season} comp={} edition={} fixture={} date={} home={} away={} today_home={} today_away={} full_home={} full_away={} stint_home={} stint_away={} mechanism={mechanism} score={}-{}",
+                    self.seed,
+                    self.scope,
+                    league.id,
+                    league.season,
+                    fixture.id,
+                    fixture.date,
+                    fixture.home_team_id,
+                    fixture.away_team_id,
+                    rating(home.today),
+                    rating(away.today),
+                    rating(home.full_strength),
+                    rating(away.full_strength),
+                    id(home.stint),
+                    id(away.stint),
+                    result.home_goals,
+                    result.away_goals,
+                ));
+            }
+        }
+        self.rows.extend(rows);
+    }
+
+    fn record_tables(&mut self, game: &Game) {
+        for league in measured_leagues(game) {
+            let finished: HashMap<String, (usize, u32)> = table(league)
+                .into_iter()
+                .enumerate()
+                .filter_map(|(index, entry)| {
+                    let team = game.teams.iter().find(|team| team.id == entry.team_id)?;
+                    Some((entry.team_id.clone(), (index + 1, team.reputation)))
+                })
+                .collect();
+            self.finished
+                .insert((league.id.clone(), league.season), finished);
+        }
+    }
+
+    /// Every forecast the rollover closed, once.
+    fn record_closed_editions(&mut self, game: &Game, season: u32) {
+        for forecast in &game.board.forecasts {
+            let (Some(actual), Some(actual_games)) =
+                (forecast.actual_points, forecast.actual_games)
+            else {
+                continue;
+            };
+            let edition = (forecast.competition_id.clone(), forecast.season);
+            let Some(finished) = self.finished.get(&edition) else {
+                continue;
+            };
+            let key = (
+                forecast.club_id.clone(),
+                forecast.competition_id.clone(),
+                forecast.season,
+            );
+            if !self.emitted_editions.insert(key.clone()) {
+                continue;
+            }
+            let (position, reputation_at_end) = finished.get(&forecast.club_id).copied().map_or(
+                ("-".to_string(), "-".to_string()),
+                |(position, reputation)| (position.to_string(), reputation.to_string()),
+            );
+            let reputation_at_issue = self
+                .reputation_at_issue
+                .get(&key)
+                .map_or_else(|| "-".to_string(), u32::to_string);
+            self.rows.push(format!(
+                    "BOARD_FIT_EDITION seed={} scope={} season={season} comp={} edition={} club={} ovr={:.4} rank={} clubs={} games={} ovr_points={:.4} residual_points={:.4} partial={} model={} issued={} reputation_at_issue={reputation_at_issue} reputation_at_end={reputation_at_end} position={position} actual={actual} actual_games={actual_games}",
+                    self.seed,
+                    self.scope,
+                    forecast.competition_id,
+                    forecast.season,
+                    forecast.club_id,
+                    forecast.club_ovr,
+                    forecast.ovr_rank,
+                    forecast.clubs,
+                    forecast.games,
+                    forecast.ovr_points,
+                    forecast.residual_points,
+                    forecast.partial,
+                    forecast.model_version,
+                    forecast.issued_on,
+                ));
+        }
+    }
+}
+
+impl SeasonObserver for BoardFitRows {
+    fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
+        self.note_new_forecasts(game);
+        self.read_the_day_that_opens(game);
+    }
+
+    fn on_before_rollover(&mut self, game: &Game, season: u32) {
+        self.note_new_forecasts(game);
+        self.record_matches(game, season);
+        self.record_tables(game);
+    }
+
+    fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, season: u32) {
+        self.record_closed_editions(game, season);
+        self.note_new_forecasts(game);
+        self.read_the_day_that_opens(game);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BoardFitRows, has_match_and_edition_rows};
+    use chrono::{TimeZone, Utc};
+    use domain::board::{ClubEditionForecast, Settlement, Stint};
+    use domain::league::{
+        CompactMatchReport, CompactTeamMatchStats, Fixture, FixtureCompetition, FixtureStatus,
+        League, MatchResult,
+    };
+    use domain::manager::Manager;
+    use domain::player::{Player, PlayerAttributes};
+    use domain::team::Team;
+    use ofm_core::clock::GameClock;
+    use ofm_core::club_rating::{Availability, club_ovr};
+    use ofm_core::game::Game;
+    use ofm_core::player_rating::formation_slots;
+
+    fn attributes(value: u8) -> PlayerAttributes {
+        PlayerAttributes {
+            pace: value,
+            stamina: value,
+            strength: value,
+            agility: value,
+            passing: value,
+            shooting: value,
+            tackling: value,
+            dribbling: value,
+            defending: value,
+            positioning: value,
+            vision: value,
+            decisions: value,
+            composure: value,
+            aggression: value,
+            teamwork: value,
+            leadership: value,
+            handling: value,
+            reflexes: value,
+            aerial: value,
+        }
+    }
+
+    fn club(id: &str, reputation: u32) -> Team {
+        let mut team = Team::new(
+            id.to_string(),
+            id.to_string(),
+            id.to_string(),
+            "ENG".to_string(),
+            "Town".to_string(),
+            "Ground".to_string(),
+            10_000,
+        );
+        team.reputation = reputation;
+        team
+    }
+
+    fn squad(club_id: &str, rating: u8) -> Vec<Player> {
+        formation_slots("4-4-2")
+            .into_iter()
+            .enumerate()
+            .map(|(index, position)| {
+                let id = format!("{club_id}-{index}");
+                let mut player = Player::new(
+                    id.clone(),
+                    id.clone(),
+                    id,
+                    "1995-01-01".to_string(),
+                    "ENG".to_string(),
+                    position,
+                    attributes(rating),
+                );
+                player.team_id = Some(club_id.to_string());
+                player.ovr = rating;
+                player
+            })
+            .collect()
+    }
+
+    fn game(teams: Vec<Team>, players: Vec<Player>) -> Game {
+        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap());
+        let manager = Manager::new(
+            "mgr".to_string(),
+            "A".to_string(),
+            "B".to_string(),
+            "1980-01-01".to_string(),
+            "ENG".to_string(),
+        );
+        Game::new(clock, manager, teams, players, vec![], vec![])
+    }
+
+    fn league(id: &str, season: u32, clubs: &[&str]) -> League {
+        let ids: Vec<String> = clubs.iter().map(|club| club.to_string()).collect();
+        let mut league = League::new(id.to_string(), id.to_string(), season, &ids);
+        league.country_id = Some("ENG".to_string());
+        league
+    }
+
+    fn scheduled(id: &str, competition: &str, date: &str, home: &str, away: &str) -> Fixture {
+        Fixture {
+            id: id.to_string(),
+            competition_id: competition.to_string(),
+            matchday: 1,
+            date: date.to_string(),
+            home_team_id: home.to_string(),
+            away_team_id: away.to_string(),
+            competition: FixtureCompetition::League,
+            status: FixtureStatus::Scheduled,
+            result: None,
+            postponement: None,
+        }
+    }
+
+    fn stats() -> CompactTeamMatchStats {
+        CompactTeamMatchStats {
+            possession_pct: 50,
+            shots: 0,
+            shots_on_target: 0,
+            fouls: 0,
+            corners: 0,
+            yellow_cards: 0,
+            red_cards: 0,
+        }
+    }
+
+    fn complete(fixture: &mut Fixture, home_goals: u8, away_goals: u8, engine: bool) {
+        fixture.status = FixtureStatus::Completed;
+        fixture.result = Some(MatchResult {
+            home_goals,
+            away_goals,
+            report: engine.then(|| CompactMatchReport {
+                total_minutes: 90,
+                home_stats: stats(),
+                away_stats: stats(),
+                events: vec![],
+            }),
+            ..MatchResult::default()
+        });
+    }
+
+    /// Given a league fixture whose match day opens with both squads rated and one manager in post
+    /// When the result is recorded and the day's range comes to a close
+    /// Then the match row names the fixture, both kick-off ratings, the open stint and the score,
+    ///      and marks scoreline-settled and engine matches by their mechanism
+    #[test]
+    fn a_match_row_records_the_kick_off_ratings_stint_and_result() {
+        let mut home = club("home", 500);
+        home.manager_id = Some("mgr-home".to_string());
+        let away = club("away", 500);
+        let mut game = game(
+            vec![home, away],
+            [squad("home", 80).as_slice(), squad("away", 60).as_slice()].concat(),
+        );
+        game.board.stints.push(Stint {
+            id: 9,
+            manager_id: "mgr-home".to_string(),
+            club_id: "home".to_string(),
+            started_on: "2026-07-01".to_string(),
+            ..Stint::default()
+        });
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let mut season = league("eng-1", 1, &["home", "away"]);
+        season.fixtures = vec![
+            scheduled("fx-scoreline", "eng-1", &today, "home", "away"),
+            scheduled("fx-engine", "eng-1", &today, "away", "home"),
+        ];
+        game.competitions = vec![season];
+        let mut rows = BoardFitRows::new(&game, 7, "everything");
+        complete(&mut game.competitions[0].fixtures[0], 2, 1, false);
+        complete(&mut game.competitions[0].fixtures[1], 0, 0, true);
+
+        rows.record_matches(&game, 1);
+
+        let home_today = club_ovr(&game, "home", Availability::Today).expect("home rated");
+        let home_full = club_ovr(&game, "home", Availability::FullStrength).expect("home rated");
+        let match_rows: Vec<&String> = rows
+            .rows
+            .iter()
+            .filter(|row| row.starts_with("BOARD_FIT_MATCH "))
+            .collect();
+        assert_eq!(match_rows.len(), 2, "{:?}", rows.rows);
+        let scoreline = match_rows[0];
+        assert!(
+            scoreline.contains(&format!(
+                "seed=7 scope=everything season=1 comp=eng-1 edition=1 fixture=fx-scoreline date={today} home=home away=away"
+            )),
+            "{scoreline}"
+        );
+        assert!(
+            scoreline.contains(&format!("today_home={home_today:.4}")),
+            "{scoreline}"
+        );
+        assert!(
+            scoreline.contains(&format!("full_home={home_full:.4}")),
+            "{scoreline}"
+        );
+        assert!(scoreline.contains("stint_home=9"), "{scoreline}");
+        assert!(
+            scoreline.contains("mechanism=scoreline score=2-1"),
+            "{scoreline}"
+        );
+        let engine = match_rows[1];
+        assert!(
+            engine.contains("fixture=fx-engine") && engine.contains("mechanism=engine score=0-0"),
+            "{engine}"
+        );
+    }
+
+    /// Given a club whose forecast was issued while its reputation was 650, and which closed the
+    ///       edition top of the table after its reputation fell to 640
+    /// When the edition's table and closed forecast are recorded
+    /// Then the edition row carries the forecast identity, issue and end reputations, finishing
+    ///      position and actual points, and is not emitted twice
+    #[test]
+    fn an_edition_row_records_the_forecast_identity_and_closed_result() {
+        let mut game = game(
+            vec![club("home", 650), club("away", 500)],
+            [squad("home", 80).as_slice(), squad("away", 60).as_slice()].concat(),
+        );
+        let mut season = league("eng-1", 1, &["home", "away"]);
+        season.standings[0].played = 2;
+        season.standings[0].won = 2;
+        season.standings[0].points = 6;
+        season.standings[0].goals_for = 4;
+        season.standings[0].goals_against = 1;
+        season.standings[1].played = 2;
+        season.standings[1].lost = 2;
+        season.standings[1].goals_for = 1;
+        season.standings[1].goals_against = 4;
+        game.competitions = vec![season];
+        game.board.forecasts = vec![ClubEditionForecast {
+            club_id: "home".to_string(),
+            competition_id: "eng-1".to_string(),
+            season: 1,
+            model_version: 2,
+            issued_on: "2026-08-01".to_string(),
+            club_ovr: 72.5,
+            ovr_rank: 2,
+            clubs: 2,
+            games: 2,
+            ovr_points: 50.25,
+            residual_points: -1.5,
+            partial: false,
+            actual_points: Some(4),
+            actual_games: Some(2),
+            settlement: Some(Settlement::Scoreline),
+        }];
+        let mut rows = BoardFitRows::new(&game, 11, "followed");
+        rows.note_new_forecasts(&game);
+        game.teams[0].reputation = 640;
+
+        rows.record_tables(&game);
+        rows.record_closed_editions(&game, 1);
+        rows.record_closed_editions(&game, 1);
+
+        let edition_rows: Vec<&String> = rows
+            .rows
+            .iter()
+            .filter(|row| row.starts_with("BOARD_FIT_EDITION "))
+            .collect();
+        assert_eq!(edition_rows.len(), 1, "{:?}", rows.rows);
+        assert_eq!(
+            edition_rows[0],
+            "BOARD_FIT_EDITION seed=11 scope=followed season=1 comp=eng-1 edition=1 club=home ovr=72.5000 rank=2 clubs=2 games=2 ovr_points=50.2500 residual_points=-1.5000 partial=false model=2 issued=2026-08-01 reputation_at_issue=650 reputation_at_end=640 position=1 actual=4 actual_games=2"
+        );
+    }
+
+    /// Given a seed's output with neither, either one, or both row kinds
+    /// When the measurement run checks whether it is complete
+    /// Then only output holding both a match and an edition row is accepted
+    #[test]
+    fn a_seed_needs_both_match_and_edition_rows() {
+        let match_row = "BOARD_FIT_MATCH seed=1".to_string();
+        let edition_row = "BOARD_FIT_EDITION seed=1".to_string();
+
+        assert!(!has_match_and_edition_rows(&[]));
+        assert!(!has_match_and_edition_rows(std::slice::from_ref(
+            &match_row
+        )));
+        assert!(!has_match_and_edition_rows(std::slice::from_ref(
+            &edition_row
+        )));
+        assert!(has_match_and_edition_rows(&[match_row, edition_row]));
+    }
+}
