@@ -79,6 +79,13 @@ export function shouldBuild(releases, sha, commitOf) {
 }
 
 /**
+ * Whether finalize sends this nightly's metadata to the website (#1552). Stub: always.
+ */
+export function metadataDispatch(_releases, _id) {
+  return { dispatch: true, reason: "" };
+}
+
+/**
  * Why a nightly may not carry `tag`, or null if it may. A nightly is tagged
  * nightly-<date>-<the first 7 characters of the commit built>, manual overrides included: only that
  * namespace can be discarded when a run fails, and the schedule and the history read the sha in

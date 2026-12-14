@@ -9,6 +9,7 @@ import {
   createDraft,
   discardDraft,
   MAX_AUTOMATIC_DELETIONS,
+  metadataDispatch,
   missingPlatforms,
   nightlyTagProblem,
   publishDraft,
@@ -397,6 +398,39 @@ describe("discarding an unfinished nightly", () => {
     const { gh, state } = fakeGh([draft]);
     discardDraft(gh, REPO, draft.id);
     expect(deletes(state.calls)).toEqual([]);
+  });
+});
+
+describe("whether finalize sends the nightly's metadata", () => {
+  /** Given the nightly finalize just published is the newest published nightly, when finalize reaches the metadata step, then it sends that nightly's metadata. */
+  it("sends the newest published nightly's metadata", () => {
+    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
+    const newest = release({ tag: "nightly-20261130-bbbbbbb", day: 30 });
+
+    expect(metadataDispatch([older, newest], newest.id).dispatch).toBe(true);
+  });
+
+  /** Given an older nightly's finalize re-run after a newer nightly was published, when it reaches the metadata step, then it sends nothing, naming the newer nightly: sending would roll the website's latest nightly back. */
+  it("sends nothing for an older nightly re-run after a newer one", () => {
+    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
+    const newest = release({ tag: "nightly-20261130-bbbbbbb", day: 30 });
+
+    const decision = metadataDispatch([older, newest], older.id);
+
+    expect(decision.dispatch).toBe(false);
+    expect(decision.reason).toMatch(/nightly-20261130-bbbbbbb/);
+  });
+
+  /** Given a newer draft (a run still building), a stable release and the nightly feed, all after this nightly, when finalize reaches the metadata step, then none of them counts as a newer nightly. */
+  it("counts only published nightlies as newer", () => {
+    const nightly = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
+    const others = [
+      release({ tag: "nightly-20261130-bbbbbbb", day: 30, draft: true }),
+      { ...release({ tag: "v0.3.0", day: 30 }), prerelease: false },
+      release({ tag: "nightly-feed", day: 30, assets: ["latest.json"] }),
+    ];
+
+    expect(metadataDispatch([nightly, ...others], nightly.id).dispatch).toBe(true);
   });
 });
 
