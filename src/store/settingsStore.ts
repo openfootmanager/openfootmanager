@@ -29,6 +29,8 @@ export interface AppSettings {
   auto_update_check: boolean;
   /** Whether an update found that way installs without asking first. Off by default. */
   auto_update_install: boolean;
+  /** When a player has no face image, whether the game draws a generated portrait. Off, the initials placeholder shows. */
+  generate_player_portraits: boolean;
 }
 
 export type ListView = "table" | "cards";
@@ -65,6 +67,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   online_features: false,
   auto_update_check: false,
   auto_update_install: false,
+  generate_player_portraits: true,
 };
 
 const DEFAULT_CURRENCY: CurrencyDefinition = {
