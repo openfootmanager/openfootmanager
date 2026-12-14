@@ -94,4 +94,32 @@ describe("useRolesAfterComingOn", () => {
     await waitFor(() => expect(logged).toHaveBeenCalled());
     expect(result.current("a", "x")).toBeUndefined();
   });
+
+  /**
+   * Given a question asked at one revision and not yet answered
+   * When the revision changes and then returns to the same string, and the first reply arrives last
+   * Then the first reply is dropped: only the visit now current supplies the answer.
+   */
+  it("drops a late reply from an earlier visit to the same revision", async () => {
+    let lateReply: (role: PlayerRole) => void = () => undefined;
+    service.answers = [
+      () => new Promise<string>((resolve) => (lateReply = resolve as (role: PlayerRole) => void)),
+      answer("Standard"),
+      answer("Standard"),
+    ];
+    const { rerender, result } = renderHook(
+      ({ revision }) => useRolesAfterComingOn([{ offId: "a", onId: "x" }], revision),
+      { initialProps: { revision: "4-4-2" } },
+    );
+    rerender({ revision: "5-3-2" });
+    await waitFor(() => expect(result.current("a", "x")).toBe("Standard"));
+    rerender({ revision: "4-4-2" });
+    await waitFor(() => expect(service.calls).toHaveLength(3));
+    await waitFor(() => expect(result.current("a", "x")).toBe("Standard"));
+
+    lateReply("AnchorMan");
+    await Promise.resolve();
+
+    expect(result.current("a", "x")).toBe("Standard");
+  });
 });

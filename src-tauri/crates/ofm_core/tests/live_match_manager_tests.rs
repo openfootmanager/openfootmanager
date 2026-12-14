@@ -1922,6 +1922,48 @@ mod issue_1319 {
             );
         }
 
+        /// Given a session role suppressed on the bench, when the substitution is asked about
+        /// without being made, then the answer is the role it will give, and nothing changes.
+        #[test]
+        fn the_role_asked_about_is_the_one_the_substitution_gives() {
+            let game = make_game_with_fixture();
+            let mut session = waiting_session(&game);
+            let (left_back, forward) =
+                home_starter_and_bench_player(&session, 1, engine::Position::Forward);
+            swap_in(&mut session, &left_back, &forward);
+            session
+                .apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: forward.clone(),
+                    role: engine::PlayerRole::AttackingFB,
+                })
+                .unwrap();
+            swap_in(&mut session, &forward, &left_back);
+            session.step();
+
+            let asked = session
+                .role_after_substitution(engine::Side::Home, &left_back, &forward)
+                .expect("a bench player may replace the left-back");
+
+            assert_eq!(asked, engine::PlayerRole::AttackingFB);
+            assert!(
+                session
+                    .match_state
+                    .bench(engine::Side::Home)
+                    .iter()
+                    .any(|player| player.id == forward),
+                "asking changes nothing: he is still on the bench"
+            );
+            session
+                .apply_command(engine::MatchCommand::Substitute {
+                    side: engine::Side::Home,
+                    player_off_id: left_back,
+                    player_on_id: forward.clone(),
+                })
+                .unwrap();
+            assert_eq!(home_role_of(&session, &forward), asked);
+        }
+
         /// Given a session-only role, when the player is swapped out and back and the same
         /// formation is selected, then his intended role remains in effect.
         #[test]

@@ -1163,7 +1163,9 @@ mod role_after_coming_on_tests {
     fn asking_makes_no_substitution() {
         let state = state();
 
-        let _ = state.role_after_coming_on(Side::Home, "h_d", "h_sub");
+        state
+            .role_after_coming_on(Side::Home, "h_d", "h_sub")
+            .expect("the swap is legal, so the question is answered");
 
         assert_eq!(state.bench(Side::Home).len(), 1);
         assert_eq!(state.home_subs_made, 0);
