@@ -866,6 +866,12 @@ mod tests {
             .unwrap();
         assert_eq!(changed, 1);
         drop(conn);
+        stamp_index(dir, db_filename, at);
+    }
+
+    /// Set the play time `dir`'s index gives `db_filename`, and nothing else: saving stamps the
+    /// index a moment after the save's own game_meta, so the two never quite agree.
+    fn stamp_index(dir: &Path, db_filename: &str, at: &str) {
         let index_path = dir.join("save_index.json");
         let mut index: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
@@ -893,6 +899,30 @@ mod tests {
     }
 
     /// A stable career copied here once, then played on in the stable build until `at`.
+    /// Given a stable career whose index entry is stamped later than its own game_meta, as saving
+    /// stamps them,
+    /// when it is copied,
+    /// then the copy is listed here with the play time the stable index gives, not the save's
+    /// own: the two builds compare index times, and a copy neither has played since must compare
+    /// equal (#583).
+    #[test]
+    fn a_copy_is_listed_with_the_play_time_the_other_index_gives() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stamp_index(stable.path(), &file, LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied), vec!["Treble"]);
+        let listed = SaveManager::init(here.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(listed[0].last_played_at, LATER);
+    }
+
     fn copied_then_played_on(at: &str) -> (tempfile::TempDir, tempfile::TempDir, String) {
         let stable = tempfile::tempdir().unwrap();
         let here = tempfile::tempdir().unwrap();
@@ -1533,7 +1563,13 @@ mod tests {
         fs::remove_file(stable.path().join(&files[0])).unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let outcome = copy_one(&mut manager, stable.path(), &planned);
+        let outcome = copy_one(
+            &mut manager,
+            stable.path(),
+            &planned,
+            &planned.db_filename,
+            None,
+        );
 
         assert_eq!(outcome.err().as_deref(), Some(COPY_FAILED_ERROR));
         let left: Vec<String> = fs::read_dir(nightly.path())
