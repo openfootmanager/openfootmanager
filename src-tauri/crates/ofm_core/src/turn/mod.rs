@@ -228,6 +228,16 @@ fn process_day_common(game: &mut Game, today: &str) {
 /// applies results before it finishes the day calls this first.
 pub fn begin_day(game: &mut Game) {
     calendar_sweep::begin_day(game);
+    set_the_boards_expectations_before_the_days_matches(game);
+}
+
+/// The board's forecasts and mandates for an edition that opens today, set before its first match:
+/// once a match is played the edition is under way, and one under way without mandates keeps none
+/// (an old save's season keeps its objectives). The day's tail runs the same steps again for what
+/// the day changed (an appointment, a newly rated club); neither issues anything twice. No dice.
+fn set_the_boards_expectations_before_the_days_matches(game: &mut Game) {
+    crate::board_expectations::issue_missing_forecasts(game);
+    crate::board_expectations::issue_missing_mandates(game);
 }
 
 /// The football that happens today outside the fixture the player was watching.
@@ -284,6 +294,7 @@ where
     F: FnMut(StatsState),
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    set_the_boards_expectations_before_the_days_matches(game);
     transfers::process_loan_development_reports(game);
     transfers::process_loan_returns(game);
 
@@ -347,6 +358,83 @@ mod tests {
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
+
+    /// Two rated clubs, "a" and "b", in one league whose double round robin is scheduled and
+    /// unplayed, with no forecast or mandate, as an old save from before the board set them has;
+    /// the clock on the edition's first match day.
+    fn an_old_save_on_the_editions_opening_day() -> Game {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let league = crate::schedule::generate_league("Test League", 2026, &ids, start);
+        let opening_day = league
+            .fixtures
+            .iter()
+            .map(|fixture| fixture.date[..10].to_string())
+            .min()
+            .expect("a scheduled edition");
+        game.competitions.push(league);
+        let opening = chrono::NaiveDate::parse_from_str(&opening_day, "%Y-%m-%d").unwrap();
+        game.clock = GameClock::new(opening.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        assert!(game.board.forecasts.is_empty() && game.board.mandates.is_empty());
+        game
+    }
+
+    fn full_edition_mandate_clubs(game: &Game) -> Vec<&str> {
+        let mut clubs: Vec<&str> = game
+            .board
+            .mandates
+            .iter()
+            .filter(|mandate| mandate.kind == domain::board::MandateKind::FullEdition)
+            .map(|mandate| mandate.club_id.as_str())
+            .collect();
+        clubs.sort_unstable();
+        clubs
+    }
+
+    /// Given an old save with no mandates, loaded on its league edition's first match day
+    /// When the day is played
+    /// Then each club gets its mandate for the edition: the board sets them before the day's
+    ///      matches, not after, when the edition is under way and a save's season keeps the
+    ///      objectives it had
+    #[test]
+    fn an_edition_opening_today_gets_its_mandates_before_its_matches() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+
+        super::process_day(&mut game);
+
+        assert!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .any(|fixture| fixture.result.is_some()),
+            "the opening day was played"
+        );
+        assert_eq!(full_edition_mandate_clubs(&game), vec!["a", "b"]);
+    }
+
+    /// Given the same old save, its opening day begun by a route that plays the user's match first
+    ///       (live, spectator, delegated)
+    /// When the day is begun
+    /// Then the mandates are set there, before that match is applied
+    #[test]
+    fn beginning_the_editions_opening_day_sets_its_mandates() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+
+        super::begin_day(&mut game);
+
+        assert_eq!(full_edition_mandate_clubs(&game), vec!["a", "b"]);
+    }
 
     /// Given a domestic league whose fixtures are scheduled and whose two clubs can each field
     /// eleven
