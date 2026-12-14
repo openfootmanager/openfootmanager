@@ -58,8 +58,9 @@ export function nightlyVersion(baseVersion, runNumber) {
 /**
  * A version's rank, with or without a leading `v`, as `[major, minor, patch, isRelease]`, or null
  * when it is not a version. Build metadata does not count (semver 2.0.0 §10), and a pre-release
- * ranks below its release (§11). Two pre-releases of one version rank alike here: a nightly's base
- * is never a pre-release, so only a release can be above one.
+ * ranks below its release (§11). Two pre-releases of one version rank alike here, which only
+ * matters for picking the newest release: a nightly's base must clear the numbers alone
+ * (baseVersionProblem).
  */
 function versionRank(version) {
   const parts = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(
@@ -86,7 +87,10 @@ function compareParts(a, b) {
 export function baseVersionProblem(baseVersion, latestStable) {
   const stable = versionRank(latestStable);
   const base = versionRank(baseVersion);
-  if (!stable || !base || compareParts(base, stable) > 0) return null;
+  // The numbers alone, not semver: against a stable tag with a pre-release suffix (v0.4.0-rc.1),
+  // base 0.4.0 ranks above it, yet its nightly 0.4.0-nightly.<run> ranks below it ("nightly"
+  // sorts before "rc"). Only a higher major.minor.patch keeps every nightly above.
+  if (!stable || !base || compareParts(base.slice(0, 3), stable.slice(0, 3)) > 0) return null;
   return (
     `develop's version ${baseVersion} is not above the newest stable release, ${latestStable}. ` +
     `Bump the version in ${CONFIG_PATH}, and the same version in src-tauri/Cargo.toml and ` +
