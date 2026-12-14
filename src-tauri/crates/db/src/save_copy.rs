@@ -207,7 +207,7 @@ fn becomes_second_career(save: &SaveCopyCandidate, here: &[SaveEntry], channel: 
 
 /// Whether `there` is a later time than `here`. A time that does not parse is never later:
 /// with no telling whether a career was played on, a duplicate is worse than none.
-fn played_later(there: &str, here: &str) -> bool {
+pub(crate) fn played_later(there: &str, here: &str) -> bool {
     let parse = |at: &str| chrono::DateTime::parse_from_rfc3339(at).ok();
     matches!((parse(there), parse(here)), (Some(there), Some(here)) if there > here)
 }
@@ -478,7 +478,7 @@ fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
 }
 
 /// The file SQLite keeps beside `db_path` under `suffix` (`-journal`, `-wal`).
-fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
     let mut path = db_path.as_os_str().to_owned();
     path.push(suffix);
     PathBuf::from(path)
@@ -488,7 +488,7 @@ fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
 /// is empty, or starts with a zero is not hot: a finished write in PERSIST mode zeroes the
 /// header, and in TRUNCATE mode empties the file. A journal that cannot be read is an error,
 /// never "not hot": the save copied without it could hold half a write.
-fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
+pub(crate) fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
     let mut file = match fs::File::open(journal) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -578,7 +578,7 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
 }
 
 /// What the planner reads of a save's SQLite header.
-struct SqliteHeader {
+pub(crate) struct SqliteHeader {
     /// The number of migrations the save has had.
     user_version: i64,
     /// Zero for a file with no tables.
@@ -591,12 +591,17 @@ impl SqliteHeader {
     fn is_legacy_development_format(&self) -> bool {
         self.user_version == 0 && self.schema_cookie != 0
     }
+
+    /// Whether the file has any tables: zero is a file SQLite made but nothing was written to.
+    pub(crate) fn has_tables(&self) -> bool {
+        self.schema_cookie != 0
+    }
 }
 
 /// The save's header, read from the file without opening it as a database. `Ok(None)` when the
 /// file is not an SQLite database (or too short to have a header); an error when it could not be
 /// read at all.
-fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
+pub(crate) fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
     let mut header = [0u8; SQLITE_HEADER_LEN];
     match fs::File::open(path)?.read_exact(&mut header) {
         Ok(()) => {}

@@ -64,6 +64,11 @@ impl DataFolders {
         self.other.join("saves")
     }
 
+    /// Which build this is.
+    pub(crate) fn channel(&self) -> ReleaseChannel {
+        self.channel
+    }
+
     /// Both builds' folders under `root`, laid out as Tauri lays them out under the OS data
     /// directory, for `channel`'s build.
     #[cfg(test)]

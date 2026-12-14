@@ -12,12 +12,13 @@
 //! (the same time on both sides) is listed in neither: were it listed in both, both could delete
 //! and the career would be gone from both. With a strict order, at most one side lists a career.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::save_index::SaveEntry;
+use crate::save_copy::{header_of, is_hot_journal, played_later, sidecar};
+use crate::save_index::{SaveEntry, load_index};
 
 /// A career here whose copy in the other build has been played since.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -33,8 +34,45 @@ pub struct PlayedOnThere {
 /// The careers in `here` (this build's index) whose copy in `other_saves_dir` was played on there
 /// since: listed there under the same id, in a save file with tables that is not mid-write, and
 /// last played there strictly later than here.
-pub fn played_on_there(_here: &[SaveEntry], _other_saves_dir: &Path) -> Vec<PlayedOnThere> {
-    Vec::new()
+pub fn played_on_there(here: &[SaveEntry], other_saves_dir: &Path) -> Vec<PlayedOnThere> {
+    // No index there, or one that cannot be read: nothing can be shown to be played on there.
+    let Some(there) = load_index(&other_saves_dir.join("save_index.json"))
+        .ok()
+        .flatten()
+    else {
+        return Vec::new();
+    };
+    here.iter()
+        .filter_map(|own| {
+            let copy = there.find(&own.id)?;
+            let file = file_in(other_saves_dir, &copy.db_filename)?;
+            (played_later(&copy.last_played_at, &own.last_played_at) && is_settled_save(&file))
+                .then(|| PlayedOnThere {
+                    save_id: own.id.clone(),
+                    name: own.name.clone(),
+                    manager_name: own.manager_name.clone(),
+                    team_name: own.team_name.clone(),
+                    last_played_here: own.last_played_at.clone(),
+                    last_played_there: copy.last_played_at.clone(),
+                })
+        })
+        .collect()
+}
+
+/// `db_filename` in `dir`, or `None` when the name reaches outside it (a path, `..`): the other
+/// build's index is read, never trusted to point anywhere else.
+fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
+    let name = Path::new(db_filename);
+    (name.file_name() == Some(name.as_os_str())).then(|| dir.join(name))
+}
+
+/// A save with tables and no write under way: no hot rollback journal and no write-ahead log
+/// beside it, either of which could still take the file back to before the play there.
+fn is_settled_save(path: &Path) -> bool {
+    let has_tables = matches!(header_of(path), Ok(Some(header)) if header.has_tables());
+    has_tables
+        && matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(false))
+        && !sidecar(path, "-wal").exists()
 }
 
 #[cfg(test)]

@@ -8,15 +8,15 @@
 
 use std::sync::Arc;
 
-use db::played_on_there::PlayedOnThere;
+use db::played_on_there::{played_on_there, PlayedOnThere};
 use db::save_manager::SaveManager;
 use ofm_core::state::StateManager;
 use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
 
-use super::channel_save_copy::DataFolders;
-use super::game::map_save_manager_lock_error;
+use super::channel_save_copy::{lock_import, DataFolders};
+use super::game::{delete_save_internal, map_save_manager_lock_error};
 use crate::release_channel::ReleaseChannel;
 use crate::SaveManagerState;
 
@@ -41,20 +41,48 @@ pub enum DeleteHereOutcome {
 
 /// Settings' list, or `None` when the other build has no saves folder on this machine.
 pub(crate) fn careers_played_on_there_internal(
-    _folders: &DataFolders,
-    _own_saves: &mut SaveManager,
+    folders: &DataFolders,
+    own_saves: &mut SaveManager,
 ) -> Result<Option<CareersPlayedOnThere>, String> {
-    Ok(None)
+    let there = folders.other_saves();
+    if !there.is_dir() {
+        return Ok(None);
+    }
+    let here = own_saves.load_saves()?;
+    Ok(Some(CareersPlayedOnThere {
+        there: folders.channel().other(),
+        careers: played_on_there(&here, &there),
+    }))
 }
 
 /// Delete `save_id` here if, checked again now, the other build has played it on since.
 pub(crate) fn delete_career_played_on_there_internal(
-    _folders: &DataFolders,
-    _state: &StateManager,
-    _own_saves: &mut SaveManager,
-    _save_id: &str,
+    folders: &DataFolders,
+    state: &StateManager,
+    own_saves: &mut SaveManager,
+    save_id: &str,
 ) -> Result<DeleteHereOutcome, String> {
-    Ok(DeleteHereOutcome::NotPlayedOnThere)
+    // Held to the end, so a copy in another window of this build cannot land between the check
+    // and the delete.
+    let _import_lock = lock_import(folders)?;
+    if state.get_save_id().as_deref() == Some(save_id) {
+        return Ok(DeleteHereOutcome::StillOpen);
+    }
+    let here = own_saves.load_saves()?;
+    let still_behind = here
+        .iter()
+        .find(|entry| entry.id == save_id)
+        .is_some_and(|entry| {
+            !played_on_there(std::slice::from_ref(entry), &folders.other_saves()).is_empty()
+        });
+    if !still_behind {
+        return Ok(DeleteHereOutcome::NotPlayedOnThere);
+    }
+    Ok(if delete_save_internal(state, own_saves, save_id)? {
+        DeleteHereOutcome::Deleted
+    } else {
+        DeleteHereOutcome::NotPlayedOnThere
+    })
 }
 
 #[tauri::command]
