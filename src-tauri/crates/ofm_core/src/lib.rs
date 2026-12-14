@@ -51,6 +51,7 @@ pub mod job_offers;
 pub mod knockout_dates;
 pub mod league_stats_compat;
 pub mod live_match_manager;
+pub mod live_player_status;
 pub mod manager_records;
 mod manager_reputation;
 pub mod manager_retirement;
