@@ -51,6 +51,8 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
+from contextlib import redirect_stdout
+from io import StringIO
 
 import numpy as np
 from scipy.optimize import minimize
@@ -438,17 +440,27 @@ GAP_BANDS = [(-math.inf, -4.0), (-4.0, -1.5), (-1.5, 1.5), (1.5, 4.0), (4.0, mat
 def calibration_by_gap(label, sets, matches):
     """Mean (points - xP) of each side, by the side's kick-off gap to its opponent."""
     bands = defaultdict(list)
+    missing_models = {
+        (row["comp"], row["mechanism"])
+        for row in matches
+        if sets.get(row["mechanism"]) is None
+    }
     for row, home, away in kick_off_rows(matches):
-        model = sets[row["mechanism"]]
+        comp, mechanism = row["comp"], row["mechanism"]
+        model = sets.get(mechanism)
+        if model is None:
+            continue
         hg, ag = score(row)
         home_points, away_points = match_points(hg, ag)
         home_xp, away_xp = expected_points(model["b"], model["h"], model["nu"], home, away)
         for gap, gain in ((home - away, home_points - home_xp), (away - home, away_points - away_xp)):
             band = next(i for i, (low, high) in enumerate(GAP_BANDS) if low <= gap < high)
-            bands[(row["comp"], row["mechanism"], band)].append(gain)
-    ok = bool(bands)
-    if not bands:
+            bands[(comp, mechanism, band)].append(gain)
+    ok = bool(bands) and not missing_models
+    if not bands and not missing_models:
         print(f"BAND {label}: no league match with both kick-off ratings to check, FAIL")
+    for comp, mechanism in sorted(missing_models):
+        print(f"BAND {label} {comp} {mechanism}: no fitted settlement model, FAIL")
     for (comp, mechanism, band), values in sorted(bands.items()):
         mean = float(np.mean(values))
         band_ok = abs(mean) <= MATCH_TOLERANCE
@@ -495,6 +507,37 @@ def refused(call):
     except SystemExit:
         return True
     return False
+
+
+def test_missing_settlement_fails_but_checks_fitted_bands(scoreline_home_rating):
+    """Given held-out rows for both mechanisms and only an engine model,
+    when the calibration gate runs,
+    then it reports the missing scoreline model, checks the engine band and fails.
+    """
+    engine_rows = [
+        {"mechanism": "engine", "comp": "eng1", "today_home": "60", "today_away": "60",
+         "score": result}
+        for result in ("1-0", "1-1", "0-1")
+    ]
+    scoreline_row = dict(engine_rows[0], mechanism="scoreline", today_home=scoreline_home_rating)
+    model = {"b": 0.07, "h": 0.0, "nu": 1.0}
+    constants = dict(model, by_mechanism={"engine": model})
+
+    output = StringIO()
+    with redirect_stdout(output):
+        passed = calibration_gate(constants, [*engine_rows, scoreline_row])
+
+    lines = output.getvalue().splitlines()
+    assert not passed
+    assert "BAND by-mechanism eng1 scoreline: no fitted settlement model, FAIL" in lines
+    assert any(
+        line.startswith("BAND by-mechanism eng1 engine gap ") and line.endswith(": PASS")
+        for line in lines
+    )
+    print(
+        f"SELFTEST missing settlement fails while fitted engine bands are checked "
+        f"(scoreline home rating {scoreline_home_rating})"
+    )
 
 
 def selftest():
@@ -561,6 +604,8 @@ def selftest():
     finally:
         os.unlink(log.name)
     print("SELFTEST a log with a failed seed is refused")
+    test_missing_settlement_fails_but_checks_fitted_bands("60")
+    test_missing_settlement_fails_but_checks_fitted_bands("-")
     print("SELFTEST PASS")
 
 
