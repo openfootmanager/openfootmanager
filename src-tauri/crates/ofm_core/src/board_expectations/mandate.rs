@@ -5,7 +5,15 @@
 //! asks of each, so the targets are coherent with each other: a league never tells several clubs
 //! that each must win it.
 
+use crate::end_of_season::season_has_started;
+use crate::game::Game;
 use crate::seed::normal_cdf;
+use domain::board::{AmbitionContribution, ClubEditionForecast, MandateKind, SeasonMandate, Stint};
+use domain::league::League;
+
+use super::ambition::{ambition_inputs, ambition_per_game};
+use super::forecast::club_schedules;
+use super::outcomes::{MODEL_VERSION, settlement_of};
 
 /// How widely a club's league points spread around its forecast over a 38-game season, fitted on
 /// the season harness's seeds 21 to 32 (see `forecast.rs`). A shorter season spreads less, by the
@@ -18,6 +26,231 @@ const FLOOR_TOLERANCE_SPREADS: f64 = 0.35;
 /// A club is asked for the title only if it is expected to finish better than this, with and
 /// without the board's ambition: a clear favourite, not merely the strongest of several.
 const TITLE_FAVOURITE_FINISH: f64 = 1.5;
+
+/// The share of the wins its schedule is expected to bring that the board names as its milestone.
+const WINS_MILESTONE_SHARE: f64 = 0.9;
+
+/// Issues every mandate due today:
+/// - each rated club of a league edition that has its forecasts and has not started gets its
+///   mandate for the whole edition, all of the edition's at once, so the targets are coherent;
+/// - each manager who took over a club after its edition's first match gets a contract for the
+///   matches left, points only.
+///
+/// An edition already under way when it had no mandates keeps none: a save from before the board
+/// set them is judged on the objectives it was given until that season ends. A club rated only
+/// after its edition's mandates were issued gets none that edition. Run after the forecasts, daily
+/// and on an appointment; it issues nothing twice.
+pub(crate) fn issue_missing_mandates(game: &mut Game) {
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let mut issued: Vec<SeasonMandate> = Vec::new();
+    for league in &game.competitions {
+        let forecasts = open_forecasts_of(game, league);
+        if forecasts.is_empty()
+            || season_has_started(league)
+            || has_edition_mandates(game, &league.id, league.season)
+        {
+            continue;
+        }
+        issued.extend(edition_mandates(game, league, &forecasts, &today));
+    }
+    game.board.mandates.extend(issued);
+
+    let contracts: Vec<SeasonMandate> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.ended_on.is_none())
+        .filter_map(|stint| remaining_contract(game, stint, &today))
+        .collect();
+    game.board.mandates.extend(contracts);
+}
+
+/// The forecasts of `league`'s current edition not yet closed.
+fn open_forecasts_of<'a>(game: &'a Game, league: &League) -> Vec<&'a ClubEditionForecast> {
+    game.board
+        .forecasts
+        .iter()
+        .filter(|forecast| {
+            forecast.competition_id == league.id
+                && forecast.season == league.season
+                && forecast.actual_points.is_none()
+        })
+        .collect()
+}
+
+fn has_edition_mandates(game: &Game, competition_id: &str, season: u32) -> bool {
+    game.board.mandates.iter().any(|mandate| {
+        mandate.kind == MandateKind::FullEdition
+            && mandate.competition_id == competition_id
+            && mandate.season == season
+    })
+}
+
+/// `points` held within what `games` matches can give.
+fn within_the_season(points: f64, games: u32) -> f64 {
+    points.clamp(0.0, f64::from(games * 3))
+}
+
+/// The mandates of every club of one edition, from one vector of requests.
+fn edition_mandates(
+    game: &Game,
+    league: &League,
+    forecasts: &[&ClubEditionForecast],
+    today: &str,
+) -> Vec<SeasonMandate> {
+    let rated: Vec<(&str, f64)> = forecasts
+        .iter()
+        .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
+        .collect();
+    let schedules = club_schedules(league, &rated, settlement_of(game, league), |_| true);
+    let ambition = ambition_per_game(&ambition_inputs(game, forecasts));
+    let before_ambition: Vec<f64> = forecasts
+        .iter()
+        .map(|forecast| {
+            within_the_season(
+                forecast.ovr_points + forecast.residual_points,
+                forecast.games,
+            )
+        })
+        .collect();
+    let requests: Vec<f64> = forecasts
+        .iter()
+        .zip(&before_ambition)
+        .zip(&ambition)
+        .map(|((forecast, before), parts)| {
+            let per_game: f64 = parts.iter().map(|(_, part)| part).sum();
+            within_the_season(
+                before + per_game * f64::from(forecast.games),
+                forecast.games,
+            )
+        })
+        .collect();
+    let games = forecasts
+        .iter()
+        .map(|forecast| forecast.games)
+        .max()
+        .unwrap_or(0);
+    let Some(targets) = position_targets(&requests, &before_ambition, games) else {
+        return Vec::new();
+    };
+    forecasts
+        .iter()
+        .enumerate()
+        .map(|(club, forecast)| SeasonMandate {
+            club_id: forecast.club_id.clone(),
+            competition_id: league.id.clone(),
+            season: league.season,
+            kind: MandateKind::FullEdition,
+            stint_id: None,
+            issued_on: today.to_string(),
+            model_version: MODEL_VERSION,
+            position_target: Some(targets[club]),
+            points_floor: points_floor(requests[club], forecast.games),
+            games: forecast.games,
+            requested_points: requests[club],
+            expected_wins: schedules
+                .get(forecast.club_id.as_str())
+                .map_or(0, |schedule| milestone_wins(schedule.wins)),
+            ambition: ambition[club]
+                .iter()
+                .map(|(factor, per_game)| AmbitionContribution {
+                    factor: *factor,
+                    points: per_game * f64::from(forecast.games),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn milestone_wins(expected_wins: f64) -> u32 {
+    (WINS_MILESTONE_SHARE * expected_wins).floor() as u32
+}
+
+/// The contract of a manager who took over `stint`'s club after its edition's first match: the
+/// points the board asks of the matches left, from the same forecast, form and ambition as the
+/// club's mandate for the edition, and no place in a table the manager inherited. `None` when the
+/// stint answers for the whole edition, already has its contract, or the edition has no mandate
+/// for the club or no match left.
+fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonMandate> {
+    let edition = game.board.mandates.iter().find(|mandate| {
+        mandate.kind == MandateKind::FullEdition
+            && mandate.club_id == stint.club_id
+            && game.board.forecasts.iter().any(|forecast| {
+                forecast.club_id == mandate.club_id
+                    && forecast.competition_id == mandate.competition_id
+                    && forecast.season == mandate.season
+                    && forecast.actual_points.is_none()
+            })
+    })?;
+    let already_issued = game.board.mandates.iter().any(|mandate| {
+        mandate.stint_id == Some(stint.id)
+            && mandate.competition_id == edition.competition_id
+            && mandate.season == edition.season
+    });
+    if already_issued {
+        return None;
+    }
+    let league = game
+        .competitions
+        .iter()
+        .find(|league| league.id == edition.competition_id && league.season == edition.season)?;
+    let forecasts = open_forecasts_of(game, league);
+    let forecast = forecasts
+        .iter()
+        .find(|forecast| forecast.club_id == stint.club_id)?;
+    let club_id = stint.club_id.as_str();
+    let plays_in = |fixture: &domain::league::Fixture| {
+        fixture.home_team_id == club_id || fixture.away_team_id == club_id
+    };
+    let before_the_stint = league.fixtures.iter().any(|fixture| {
+        fixture.counts_for_league_standings()
+            && plays_in(fixture)
+            && fixture.date.as_str() < stint.started_on.as_str()
+    });
+    if !before_the_stint {
+        return None;
+    }
+    let rated: Vec<(&str, f64)> = forecasts
+        .iter()
+        .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
+        .collect();
+    let schedules = club_schedules(league, &rated, settlement_of(game, league), |fixture| {
+        plays_in(fixture) && stint.started_on.as_str() <= fixture.date.as_str()
+    });
+    let left = schedules.get(club_id)?;
+    if left.games == 0 || edition.games == 0 || forecast.games == 0 {
+        return None;
+    }
+    let share_left = f64::from(left.games) / f64::from(edition.games);
+    let ambition: Vec<AmbitionContribution> = edition
+        .ambition
+        .iter()
+        .map(|part| AmbitionContribution {
+            factor: part.factor,
+            points: part.points * share_left,
+        })
+        .collect();
+    let form = forecast.residual_points * f64::from(left.games) / f64::from(forecast.games);
+    let requested = within_the_season(
+        left.points + form + ambition.iter().map(|part| part.points).sum::<f64>(),
+        left.games,
+    );
+    Some(SeasonMandate {
+        club_id: stint.club_id.clone(),
+        competition_id: edition.competition_id.clone(),
+        season: edition.season,
+        kind: MandateKind::Remaining,
+        stint_id: Some(stint.id),
+        issued_on: today.to_string(),
+        model_version: MODEL_VERSION,
+        position_target: None,
+        points_floor: points_floor(requested, left.games),
+        games: left.games,
+        requested_points: requested,
+        expected_wins: milestone_wins(left.wins),
+        ambition,
+    })
+}
 
 /// The spread of one club's season points around its request, over `games` league matches.
 fn season_spread(games: u32) -> f64 {

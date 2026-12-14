@@ -3,10 +3,13 @@
 //! Each domestic league edition gets one forecast per rated club: the league points its Club OVR
 //! says it should win ([`outcomes`] is the per-match model, [`forecast`] sums it over the club's
 //! fixtures), issued once when the edition's fixtures exist and closed with the real points when
-//! the edition is complete. The forecasts are kept on [`crate::game::Game::board`] and, for now,
-//! only kept: nothing reads them, and neither step draws a random number or touches anything
-//! outside `game.board`. The per-match model also sets what each league match is judged against
-//! (`board_judgement`).
+//! the edition is complete. Before the edition's first match, the forecasts set each club's
+//! mandate ([`mandate`]): one vector of requests (the forecast, last season's form carried over,
+//! and the board's [`ambition`]) gives every club a place and a points total, either of which meets
+//! it, so the targets of one league are coherent. A manager who takes over mid-edition gets a
+//! contract for the matches left, points only. All of it is kept on
+//! [`crate::game::Game::board`], and none of it draws a random number. The per-match model also
+//! sets what each league match is judged against (`board_judgement`).
 
 mod ambition;
 mod forecast;
@@ -17,4 +20,5 @@ pub(crate) use forecast::{
     close_completed_editions, issue_missing_forecasts, reissue_open_forecasts,
     rescore_forecasts_on_changed_settlement,
 };
+pub(crate) use mandate::issue_missing_mandates;
 pub(crate) use outcomes::{expected_points as match_expected_points, settlement_of};

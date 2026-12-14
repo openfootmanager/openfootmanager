@@ -11,24 +11,9 @@ use crate::end_of_season::ladder_tiers;
 use crate::game::Game;
 use crate::hall_of_fame::is_league_title;
 use crate::staff_rating::staff_rating;
-use domain::board::ClubEditionForecast;
+use domain::board::{AmbitionFactor, ClubEditionForecast};
 use domain::staff::StaffRole;
 use domain::team::Team;
-
-/// One reason a board asks for more, or less, than the forecast.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AmbitionFactor {
-    /// Finished above, or below, where its squad ranks, over the last three league seasons.
-    RecentFinishes,
-    /// League titles in the last five seasons.
-    Honours,
-    /// Transfer budget against the wage bill.
-    Resources,
-    /// The coaching staff's rating.
-    Staff,
-    /// The club's stature. Only ever asks for more.
-    Reputation,
-}
 
 /// How many league points a game each factor is worth at the top, or the bottom, of its league:
 /// the board's starting wishes, tuned by the final calibration.

@@ -347,6 +347,7 @@
       "emptyTitle": "Aún no has elegido club",
       "emptyHint": "Elige un club de la lista para ver su plantilla, sus presupuestos y lo que espera la directiva.",
       "boardExpects": "La directiva espera",
+      "boardExpectsDetail": "Top {{position}} o {{points}} puntos de liga",
       "transferBudget": "Presupuesto de fichajes",
       "wageBudget": "Presupuesto salarial",
       "balance": "Saldo",
@@ -1385,7 +1386,8 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Termina entre los {{target}} primeros",
-      "Wins": "Gana al menos {{target}} partidos",
+      "LeaguePoints": "Alcanza al menos {{target}} puntos de liga",
+      "Wins": "Hito: {{target}} victorias de liga",
       "GoalsScored": "Marca al menos {{target}} goles",
       "FinancialStability": "Mantén el gasto salarial en o por debajo del {{target}}% del presupuesto"
     }
@@ -3414,7 +3416,8 @@
       },
       "boardObjectives": {
         "subject": "Temporada {{season}} — Objetivos de la directiva",
-        "body": "La directiva ha establecido los siguientes objetivos para esta temporada:\n\n1. Terminar entre los primeros {{expectedPos}}\n2. Ganar al menos {{winTarget}} partidos\n3. Marcar al menos {{goalsTarget}} goles\n4. Mantener el gasto salarial en o por debajo del {{financeTarget}}% del presupuesto\n\nCumplir estos objetivos mejorará la confianza de la directiva en tu gestión. No alcanzar las expectativas puede dar lugar a recortes de presupuesto u otras consecuencias."
+        "body": "La directiva ha fijado sus expectativas para esta temporada:\n\n1. Termina entre los {{expectedPos}} primeros o alcanza al menos {{pointsTarget}} puntos de liga. Cualquiera de las dos cumple las expectativas de la directiva.\n2. Mantén el gasto en salarios en o por debajo del {{financeTarget}}% del presupuesto.\n\nA la directiva también le gustaría ver unas {{winTarget}} victorias de liga. Es un hito, no una exigencia.\n\nCumplir estos objetivos aumentará la confianza de la directiva en tu gestión. No cumplir las expectativas puede suponer recortes de presupuesto u otras consecuencias.",
+        "remainingBody": "Llegas con {{games}} partidos de liga por jugar esta temporada. La directiva no te hará responsable de la clasificación que heredas. Te pide llevar al club a al menos {{pointsTarget}} puntos de liga, desde los {{pointsSoFar}} que tiene ahora.\n\nMantén también el gasto en salarios en o por debajo del {{financeTarget}}% del presupuesto. Unas {{winTarget}} victorias de liga al final de la temporada agradarían a la directiva, como hito y no como exigencia."
       },
       "financeCritical": {
         "subject": "URGENTE: Club endeudado",

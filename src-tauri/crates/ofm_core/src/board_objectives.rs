@@ -2,6 +2,7 @@ use crate::end_of_season;
 use crate::finances;
 use crate::game::{BoardObjective, Game, ObjectiveType};
 use chrono::Datelike;
+use domain::board::{MandateKind, SeasonMandate};
 use domain::league::{BerthRule, CompetitionType, FixtureStatus, League};
 use domain::message::*;
 use domain::team::Team;
@@ -9,120 +10,40 @@ use serde::Serialize;
 use std::collections::HashMap;
 use ts_rs::TS;
 
-/// The exact league target the board will set after hiring, plus its translated description.
+/// What the board will ask of a club's season once its manager is hired: the place and the
+/// points that meet its mandate, and a description of the place. The team-selection screen and
+/// the board both read it from the club's stored mandate (#1510).
 #[derive(Debug, Serialize, PartialEq, Eq, TS)]
 pub struct OpeningExpectation {
     #[serde(default)]
     pub target_position: u32,
     #[serde(default)]
+    pub points_floor: u32,
+    #[serde(default)]
     pub label_key: String,
 }
 
-struct ObjectiveTargets {
-    opening_expectation: OpeningExpectation,
-    win_target: u32,
-    goals_target: u32,
-    finance_target: u32,
-}
+/// The share of the wage budget the board lets wages take.
+const WAGE_BUDGET_PERCENT: u32 = 100;
+/// Places above the relegation zone a target can be and still read as a fight against the drop.
+const SURVIVAL_MARGIN: u32 = 2;
 
-impl ObjectiveTargets {
-    /// Scale the win and goal targets from the full season to the matches left and add the
-    /// results the club had banked before the appointment, so only the run-in counts as progress
-    /// (#1511).
-    fn pro_rate(
-        &mut self,
-        matches_left: u32,
-        total_matches: u32,
-        wins_so_far: u32,
-        goals_so_far: u32,
-    ) {
-        if total_matches == 0 || matches_left >= total_matches {
-            return;
-        }
-        let scale = |target: u32| {
-            if matches_left == 0 {
-                0
-            } else {
-                ((u64::from(target) * u64::from(matches_left)).div_ceil(u64::from(total_matches)))
-                    as u32
-            }
-        };
-        self.win_target = wins_so_far + scale(self.win_target);
-        self.goals_target = goals_so_far + scale(self.goals_target);
-    }
-
-    /// `legs` is how many times each club meets every other: the season is `(n - 1) * legs`
-    /// matches long, so a single round robin is judged on the matches it has (#1177).
-    fn new(reputation: u32, num_teams: u32, legs: u32) -> Self {
-        const HIGH_REPUTATION: u32 = 800;
-        const MEDIUM_REPUTATION: u32 = 650;
-        const LOW_REPUTATION: u32 = 400;
-
-        // Degenerate worlds can reach this with a single team (the league
-        // participant count is only used when > 1, but the fallback is the raw
-        // team count) — clamp the position into the table and drop the win/goal
-        // floors when there are no matchdays, or the objectives are impossible.
-        let league_size = num_teams.max(1);
-        let expected_pos = if reputation >= HIGH_REPUTATION {
-            1
-        } else if reputation >= MEDIUM_REPUTATION {
-            (league_size / 4).max(2)
-        } else if reputation >= LOW_REPUTATION {
-            (league_size / 2).max(1)
-        } else {
-            (league_size * 3 / 4).max(league_size / 2 + 1)
-        }
-        .min(league_size);
-
-        let total_matchdays = if league_size > 1 {
-            (league_size - 1) * legs
-        } else {
-            0
-        };
-
-        let win_target = if total_matchdays == 0 {
-            0
-        } else if reputation >= HIGH_REPUTATION {
-            (total_matchdays * 60 / 100).max(1)
-        } else if reputation >= MEDIUM_REPUTATION {
-            (total_matchdays * 45 / 100).max(1)
-        } else if reputation >= LOW_REPUTATION {
-            (total_matchdays * 30 / 100).max(1)
-        } else {
-            (total_matchdays * 10 / 100).max(1)
-        };
-
-        let goals_target = if total_matchdays == 0 {
-            0
-        } else if reputation >= HIGH_REPUTATION {
-            (total_matchdays * 3 / 2).max(20)
-        } else if reputation >= MEDIUM_REPUTATION {
-            (total_matchdays / 2).max(15)
-        } else {
-            (total_matchdays / 5).max(10)
-        };
-
-        Self {
-            opening_expectation: OpeningExpectation {
-                target_position: expected_pos,
-                label_key: expectation_label(expected_pos, league_size).into(),
-            },
-            win_target,
-            goals_target,
-            finance_target: 100,
-        }
-    }
-}
-
-fn expectation_label(target: u32, league_size: u32) -> &'static str {
+/// The words for a position target in a league of `league_size` clubs whose bottom
+/// `relegation_places` go down: the title, the top half, mid-table, or staying up. Only a target
+/// within two places of the drop reads as a fight against it; a league nobody leaves is mid-table
+/// all the way down.
+fn expectation_label(target: u32, league_size: u32, relegation_places: u32) -> &'static str {
+    let halfway = league_size.div_ceil(2);
+    let lowest_place_clear_of_the_fight =
+        league_size.saturating_sub(relegation_places + SURVIVAL_MARGIN);
     if target == 1 {
         "teamSelect.expectations.title"
-    } else if target < league_size.div_ceil(2) {
+    } else if target < halfway {
         "teamSelect.expectations.topHalf"
-    } else if target == league_size.div_ceil(2) {
-        "teamSelect.expectations.midTable"
-    } else {
+    } else if relegation_places > 0 && target > lowest_place_clear_of_the_fight {
         "teamSelect.expectations.survival"
+    } else {
+        "teamSelect.expectations.midTable"
     }
 }
 
@@ -140,47 +61,85 @@ fn target_earns_continental_place(game: &Game, league: &League, target: u32) -> 
     })
 }
 
-fn targets_for_club(game: &Game, team: &Team) -> ObjectiveTargets {
-    let league = if game.competitions.is_empty() {
-        game.league.as_ref()
-    } else {
-        game.club_competition_index(&team.id)
-            .and_then(|index| game.competitions.get(index))
-            .or_else(|| game.competitions.first())
+/// How many clubs go down from `league` into the division below it, as the season rollover moves
+/// them; 0 for the bottom division and for a league outside any ladder.
+fn relegation_places(game: &Game, league: &League) -> u32 {
+    let rungs = end_of_season::ladder_rungs(game);
+    let Some((tier, _)) = rungs.iter().find(|(_, rung)| rung.id == league.id) else {
+        return 0;
     };
-    // Hiring mirrors this competition. Targets and progress must refer to the same table,
-    // including when a split-season country has more than one league table for the club.
-    let num_teams = league
-        .map(|league| {
-            if league.participant_ids.is_empty() {
-                league.standings.len()
-            } else {
-                league.participant_ids.len()
-            }
+    rungs
+        .iter()
+        .find(|(below_tier, below)| {
+            *below_tier == tier + 1 && below.country_id == league.country_id
         })
-        .filter(|&count| count > 1)
-        .unwrap_or(game.teams.len()) as u32;
-    let legs = league.map_or(2, |league| {
-        u32::from(crate::schedule::league_table_legs(league))
-    });
-    let mut targets = ObjectiveTargets::new(team.reputation, num_teams, legs);
-    // Winning the title stays the stronger description, even when it also earns a berth.
-    if targets.opening_expectation.target_position != 1
-        && league.is_some_and(|league| {
-            target_earns_continental_place(
-                game,
-                league,
-                targets.opening_expectation.target_position,
-            )
+        .map_or(0, |(_, below)| {
+            crate::promotion::relegation_count(division_size(league), division_size(below)) as u32
         })
-    {
-        targets.opening_expectation.label_key = "teamSelect.expectations.continental".into();
-    }
-    targets
 }
 
-pub(crate) fn opening_expectation(game: &Game, team: &Team) -> OpeningExpectation {
-    targets_for_club(game, team).opening_expectation
+fn division_size(league: &League) -> usize {
+    if league.participant_ids.is_empty() {
+        league.standings.len()
+    } else {
+        league.participant_ids.len()
+    }
+}
+
+/// The edition `mandate` is for, while it is still being played.
+fn league_of<'a>(game: &'a Game, mandate: &SeasonMandate) -> Option<&'a League> {
+    game.competitions
+        .iter()
+        .find(|league| league.id == mandate.competition_id && league.season == mandate.season)
+}
+
+/// The mandate of `club_id`'s current league edition for the whole edition, if the board set one.
+fn edition_mandate<'a>(game: &'a Game, club_id: &str) -> Option<&'a SeasonMandate> {
+    game.board.mandates.iter().find(|mandate| {
+        mandate.kind == MandateKind::FullEdition
+            && mandate.club_id == club_id
+            && league_of(game, mandate).is_some()
+    })
+}
+
+/// The mandate that binds the manager of `stint_id` at `club_id`: the contract for the matches
+/// left when the stint took over mid-edition, else the club's mandate for the whole edition.
+fn mandate_in_force<'a>(
+    game: &'a Game,
+    club_id: &str,
+    stint_id: Option<u64>,
+) -> Option<&'a SeasonMandate> {
+    let contract = stint_id.and_then(|stint_id| {
+        game.board.mandates.iter().find(|mandate| {
+            mandate.kind == MandateKind::Remaining
+                && mandate.stint_id == Some(stint_id)
+                && league_of(game, mandate).is_some()
+        })
+    });
+    contract.or_else(|| edition_mandate(game, club_id))
+}
+
+/// What the board will ask of `team` when it hires a manager, or `None` for a club it has set no
+/// mandate for: one that cannot field a side, or whose league has none yet.
+pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExpectation> {
+    let mandate = edition_mandate(game, &team.id)?;
+    let target = mandate.position_target?;
+    let league = league_of(game, mandate)?;
+    let label_key = if target != 1 && target_earns_continental_place(game, league, target) {
+        // Winning the title stays the stronger description, even when it also earns a berth.
+        "teamSelect.expectations.continental"
+    } else {
+        expectation_label(
+            target,
+            division_size(league) as u32,
+            relegation_places(game, league),
+        )
+    };
+    Some(OpeningExpectation {
+        target_position: target,
+        points_floor: mandate.points_floor,
+        label_key: label_key.into(),
+    })
 }
 
 /// Keyed on the club as well as the season: a manager who moves mid-season gets the new board's
@@ -189,8 +148,10 @@ fn board_message_id(team_id: &str, season: u32) -> String {
     format!("board_objectives_{}_{}", team_id, season)
 }
 
+/// The board's letter setting out its mandate, and the targets measured on the season's totals.
 fn build_objectives_message(
-    targets: &ObjectiveTargets,
+    mandate: &SeasonMandate,
+    totals: SeasonTotals,
     team_id: &str,
     season: u32,
     today: String,
@@ -198,31 +159,37 @@ fn build_objectives_message(
     let mut params = HashMap::new();
     params.insert("season".to_string(), season.to_string());
     params.insert(
-        "expectedPos".to_string(),
-        targets.opening_expectation.target_position.to_string(),
+        "pointsTarget".to_string(),
+        (totals.points + mandate.points_floor).to_string(),
     );
-    params.insert("winTarget".to_string(), targets.win_target.to_string());
-    params.insert("goalsTarget".to_string(), targets.goals_target.to_string());
     params.insert(
-        "financeTarget".to_string(),
-        targets.finance_target.to_string(),
+        "winTarget".to_string(),
+        (totals.wins + mandate.expected_wins).to_string(),
     );
+    params.insert("financeTarget".to_string(), WAGE_BUDGET_PERCENT.to_string());
+    let body = match mandate.position_target {
+        Some(target) => {
+            params.insert("expectedPos".to_string(), target.to_string());
+            "be.msg.boardObjectives.body"
+        }
+        None => {
+            params.insert("games".to_string(), mandate.games.to_string());
+            params.insert("pointsSoFar".to_string(), totals.points.to_string());
+            "be.msg.boardObjectives.remainingBody"
+        }
+    };
 
     InboxMessage::new(
         board_message_id(team_id, season),
         "be.msg.boardObjectives.subject".to_string(),
-        "be.msg.boardObjectives.body".to_string(),
+        body.to_string(),
         "be.sender.boardOfDirectors".to_string(),
         today,
     )
     .with_category(MessageCategory::BoardDirective)
     .with_priority(MessagePriority::High)
     .with_sender_role("Chairman")
-    .with_i18n(
-        "be.msg.boardObjectives.subject",
-        "be.msg.boardObjectives.body",
-        params,
-    )
+    .with_i18n("be.msg.boardObjectives.subject", body, params)
     .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman")
 }
 
@@ -238,18 +205,25 @@ fn satisfaction_delta(met_count: usize, total: usize) -> i8 {
     }
 }
 
-/// The club's league wins and goals so far, measured the same way when objectives are set and
-/// when their progress is evaluated.
-fn season_totals(game: &Game, team_id: &str) -> (u32, u32) {
+/// The club's league points, wins and goals so far this season.
+#[derive(Debug, Clone, Copy, Default)]
+struct SeasonTotals {
+    points: u32,
+    wins: u32,
+    goals: u32,
+}
+
+/// The club's league totals so far, measured the same way when objectives are set and when their
+/// progress is evaluated.
+fn season_totals(game: &Game, team_id: &str) -> SeasonTotals {
     let league = match game.user_league() {
         Some(league) => league,
-        None => return (0, 0),
+        None => return SeasonTotals::default(),
     };
-    let wins = league
+    let row = league
         .standings
         .iter()
-        .find(|standing| standing.team_id == team_id)
-        .map_or(0, |standing| standing.won);
+        .find(|standing| standing.team_id == team_id);
     let goals = league
         .fixtures
         .iter()
@@ -268,104 +242,80 @@ fn season_totals(game: &Game, team_id: &str) -> (u32, u32) {
             })
         })
         .sum();
-    (wins, goals)
-}
-
-/// How many of the club's league fixtures are left, and how many it has in all. `None` when the
-/// league has no fixtures yet, where the full season's targets still apply.
-fn matches_left(game: &Game, team_id: &str) -> Option<(u32, u32)> {
-    let league = game.user_league()?;
-    let mut total = 0;
-    let mut left = 0;
-    for fixture in &league.fixtures {
-        // Pre-season friendlies live in the league's fixture list but do not count as league
-        // matches, so they must not make the run-in look longer (#1511).
-        if !fixture.competition.is_competitive()
-            || (fixture.home_team_id != team_id && fixture.away_team_id != team_id)
-        {
-            continue;
-        }
-        total += 1;
-        if fixture.status != FixtureStatus::Completed {
-            left += 1;
-        }
+    SeasonTotals {
+        points: row.map_or(0, |standing| standing.points),
+        wins: row.map_or(0, |standing| standing.won),
+        goals,
     }
-    (total > 0).then_some((left, total))
 }
 
-/// Generate board objectives for the current season.
-/// Called at season start or when no objectives exist.
+/// Sets the user's objectives for the season from the board's mandate, if the club has none yet.
+///
+/// The targets are season totals, as the table shows them: a manager who took over mid-season
+/// is asked for the club's points so far plus the contract's points from the matches left, so
+/// only the run-in counts. A club the board has set no mandate for gets no objectives.
 pub fn generate_objectives(game: &mut Game) {
     if !game.board_objectives.is_empty() {
         return;
     }
-
-    let user_team_id = match &game.manager.team_id {
-        Some(id) => id.clone(),
-        None => return,
+    let Some(user_team_id) = game.manager.team_id.clone() else {
+        return;
     };
-
-    let team = match game.teams.iter().find(|t| t.id == user_team_id) {
-        Some(t) => t,
-        None => return,
+    // An appointment made today has its contract issued here, before the board reads it.
+    crate::board_expectations::issue_missing_mandates(game);
+    let stint_id = crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id);
+    let Some(mandate) = mandate_in_force(game, &user_team_id, stint_id).cloned() else {
+        return;
     };
+    let totals = season_totals(game, &user_team_id);
 
-    let mut targets = targets_for_club(game, team);
-    if let Some((left, total)) = matches_left(game, &user_team_id) {
-        let (wins_so_far, goals_so_far) = season_totals(game, &user_team_id);
-        targets.pro_rate(left, total, wins_so_far, goals_so_far);
+    let objective = |id: &str, objective_type: ObjectiveType, target: u32| BoardObjective {
+        id: id.to_string(),
+        description: format!("boardObjectives.objective.{objective_type:?}"),
+        target,
+        objective_type,
+        met: false,
+    };
+    let mut objectives = Vec::new();
+    if let Some(target) = mandate.position_target {
+        objectives.push(objective(
+            "obj_position",
+            ObjectiveType::LeaguePosition,
+            target,
+        ));
     }
+    objectives.push(objective(
+        "obj_points",
+        ObjectiveType::LeaguePoints,
+        totals.points + mandate.points_floor,
+    ));
+    objectives.push(objective(
+        "obj_wins",
+        ObjectiveType::Wins,
+        totals.wins + mandate.expected_wins,
+    ));
+    objectives.push(objective(
+        "obj_finance",
+        ObjectiveType::FinancialStability,
+        WAGE_BUDGET_PERCENT,
+    ));
+    game.board_objectives = objectives;
 
-    game.board_objectives = vec![
-        BoardObjective {
-            id: "obj_position".to_string(),
-            description: "boardObjectives.objective.LeaguePosition".to_string(),
-            target: targets.opening_expectation.target_position,
-            objective_type: ObjectiveType::LeaguePosition,
-            met: false,
-        },
-        BoardObjective {
-            id: "obj_wins".to_string(),
-            description: "boardObjectives.objective.Wins".to_string(),
-            target: targets.win_target,
-            objective_type: ObjectiveType::Wins,
-            met: false,
-        },
-        BoardObjective {
-            id: "obj_goals".to_string(),
-            description: "boardObjectives.objective.GoalsScored".to_string(),
-            target: targets.goals_target,
-            objective_type: ObjectiveType::GoalsScored,
-            met: false,
-        },
-        BoardObjective {
-            id: "obj_finance".to_string(),
-            description: "boardObjectives.objective.FinancialStability".to_string(),
-            target: targets.finance_target,
-            objective_type: ObjectiveType::FinancialStability,
-            met: false,
-        },
-    ];
-
-    // Send inbox message about objectives
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    // The ledger, not the mailbox: a message the player deleted was still sent.
-    // Borrowed, not cloned — the ledger is never pruned, so it only grows.
-    let existing_ids = &game.emitted_events;
     let season = game
         .user_league()
         .map(|league| league.season)
         .unwrap_or_else(|| game.clock.current_date.year().max(0) as u32);
     let msg_id = board_message_id(&user_team_id, season);
-    if !existing_ids.contains(&msg_id) {
-        let msg = build_objectives_message(&targets, &user_team_id, season, today);
+    // The ledger, not the mailbox: a message the player deleted was still sent.
+    if !game.emitted_events.contains(&msg_id) {
+        let msg = build_objectives_message(&mandate, totals, &user_team_id, season, today);
         crate::inbox::emit(game, msg);
     }
 }
 
-/// Replace the manager's objectives with the current club's, pro-rated to the matches left.
-/// A manager who moves club mid-season is judged on the new club's targets, not the old board's
-/// (#1511).
+/// Replace the manager's objectives with the current club's. A manager who moves club mid-season
+/// is judged on the new board's contract for the matches left, not the old board's (#1511).
 pub fn reassign_objectives(game: &mut Game) {
     game.board_objectives.clear();
     generate_objectives(game);
@@ -393,15 +343,16 @@ pub fn update_objective_progress(game: &mut Game) {
         .map(|i| (i + 1) as u32)
         .unwrap_or(99);
     let league_complete = end_of_season::is_league_complete(league);
-    let (user_wins, user_goals) = season_totals(game, &user_team_id);
+    let totals = season_totals(game, &user_team_id);
     let finance_snapshot = finances::team_finance_snapshot(game, &user_team_id);
 
     for obj in game.board_objectives.iter_mut() {
         obj.met = league_complete
             && match obj.objective_type {
                 ObjectiveType::LeaguePosition => user_pos <= obj.target,
-                ObjectiveType::Wins => user_wins >= obj.target,
-                ObjectiveType::GoalsScored => user_goals >= obj.target,
+                ObjectiveType::LeaguePoints => totals.points >= obj.target,
+                ObjectiveType::Wins => totals.wins >= obj.target,
+                ObjectiveType::GoalsScored => totals.goals >= obj.target,
                 ObjectiveType::FinancialStability => {
                     finance_snapshot.as_ref().is_some_and(|snapshot| {
                         !snapshot.currently_in_debt

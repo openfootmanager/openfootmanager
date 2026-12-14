@@ -3829,9 +3829,13 @@ mod tests {
     }
 
     /// A board state with nothing at its default: a closed and an open stint, a forecast closed
-    /// with its real points and one still open, the next id and the adoption step moved on.
+    /// with its real points and one still open, a club's mandate for the edition and a newcomer's
+    /// contract for its remaining matches, the next id and the adoption step moved on.
     fn a_board_nothing_like_the_default() -> domain::board::BoardState {
-        use domain::board::{BoardState, ClubEditionForecast, Stint};
+        use domain::board::{
+            AmbitionContribution, AmbitionFactor, BoardState, ClubEditionForecast, MandateKind,
+            SeasonMandate, Stint,
+        };
         let forecast = |club: &str, season: u32, actual: Option<(u32, u32)>| ClubEditionForecast {
             club_id: club.into(),
             competition_id: "league-1".into(),
@@ -3873,6 +3877,47 @@ mod tests {
             forecasts: vec![
                 forecast("team-001", 2025, Some((58, 34))),
                 forecast("team-001", 2026, None),
+            ],
+            mandates: vec![
+                SeasonMandate {
+                    club_id: "team-001".into(),
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    kind: MandateKind::FullEdition,
+                    stint_id: None,
+                    issued_on: "2026-07-01".into(),
+                    model_version: 2,
+                    position_target: Some(5),
+                    points_floor: 49,
+                    games: 34,
+                    requested_points: 53.25,
+                    expected_wins: 14,
+                    ambition: vec![
+                        AmbitionContribution {
+                            factor: AmbitionFactor::RecentFinishes,
+                            points: 1.25,
+                        },
+                        AmbitionContribution {
+                            factor: AmbitionFactor::Reputation,
+                            points: 0.5,
+                        },
+                    ],
+                },
+                SeasonMandate {
+                    club_id: "team-002".into(),
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    kind: MandateKind::Remaining,
+                    stint_id: Some(5),
+                    issued_on: "2026-11-02".into(),
+                    model_version: 2,
+                    position_target: None,
+                    points_floor: 23,
+                    games: 20,
+                    requested_points: 27.75,
+                    expected_wins: 7,
+                    ambition: Vec::new(),
+                },
             ],
         }
     }

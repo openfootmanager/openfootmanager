@@ -347,6 +347,7 @@
       "emptyTitle": "尚未选择俱乐部",
       "emptyHint": "从列表中选择一家俱乐部，查看其阵容、预算和董事会的期望。",
       "boardExpects": "董事会期望",
+      "boardExpectsDetail": "前 {{position}} 名,或联赛积分 {{points}} 分",
       "transferBudget": "转会预算",
       "wageBudget": "薪资预算",
       "balance": "余额",
@@ -1385,7 +1386,8 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "联赛排名进入前 {{target}}",
-      "Wins": "至少赢得 {{target}} 场比赛",
+      "LeaguePoints": "联赛积分至少达到 {{target}} 分",
+      "Wins": "里程碑:{{target}} 场联赛胜利",
       "GoalsScored": "至少打进 {{target}} 个进球",
       "FinancialStability": "将工资支出控制在预算的 {{target}}% 以内"
     }
@@ -3414,7 +3416,8 @@
       },
       "boardObjectives": {
         "subject": "{{season}}赛季——董事会目标",
-        "body": "董事会为本赛季设定了以下目标:\n\n1. 联赛排名进入前{{expectedPos}}\n2. 至少取得{{winTarget}}场胜利\n3. 至少打进{{goalsTarget}}粒进球\n4. 将工资支出控制在预算的{{financeTarget}}%以内\n\n达成这些指标将提升董事会对您执教的信心。若未能达到期望,可能导致预算削减或其他后果。"
+        "body": "董事会已确定本赛季的期望:\n\n1. 联赛排名进入前 {{expectedPos}},或联赛积分至少达到 {{pointsTarget}} 分。两者达成其一即符合董事会的期望。\n2. 将工资支出控制在预算的 {{financeTarget}}% 以内。\n\n董事会也希望看到约 {{winTarget}} 场联赛胜利。这只是一个里程碑,并非硬性要求。\n\n达成这些目标将提升董事会对您管理能力的信心。未能达到期望可能导致预算削减或其他后果。",
+        "remainingBody": "您接手时本赛季还剩 {{games}} 场联赛。董事会不会因您接手时的排名而追究您的责任。董事会要求您带领球队的联赛积分至少达到 {{pointsTarget}} 分,目前为 {{pointsSoFar}} 分。\n\n同时请将工资支出控制在预算的 {{financeTarget}}% 以内。赛季结束时取得约 {{winTarget}} 场联赛胜利会让董事会满意,这是里程碑而非硬性要求。"
       },
       "financeCritical": {
         "subject": "紧急:俱乐部负债",

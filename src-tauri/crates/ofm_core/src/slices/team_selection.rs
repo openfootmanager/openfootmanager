@@ -58,8 +58,9 @@ pub struct ClubSquadRatings {
     pub key_players: Vec<KeyPlayer>,
     #[serde(default)]
     pub reputation_key: String,
+    /// `None` for a club the board has set no mandate for.
     #[serde(default)]
-    pub opening_expectation: OpeningExpectation,
+    pub opening_expectation: Option<OpeningExpectation>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq, TS)]

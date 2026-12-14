@@ -183,12 +183,13 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Weekly financial processing (wages, matchday income, warnings)
     crate::finances::process_weekly_finances(game);
 
-    // Board objectives (generate if missing, update progress)
-    board_objectives::generate_objectives(game);
-    board_objectives::update_objective_progress(game);
-    // Shadow forecasts only: kept on the board, read by nothing, and no dice.
+    // The board's forecasts and the mandates set from them, then the user's objectives, which
+    // read the mandate. No dice.
     crate::board_expectations::issue_missing_forecasts(game);
     crate::board_expectations::rescore_forecasts_on_changed_settlement(game);
+    crate::board_expectations::issue_missing_mandates(game);
+    board_objectives::generate_objectives(game);
+    board_objectives::update_objective_progress(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);

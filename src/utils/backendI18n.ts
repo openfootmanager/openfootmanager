@@ -122,8 +122,10 @@ function boardObjectiveFallback(objective: BoardObjective): string {
   switch (objective.objective_type) {
     case "LeaguePosition":
       return `Finish in the top ${objective.target}`;
+    case "LeaguePoints":
+      return `Reach at least ${objective.target} league points`;
     case "Wins":
-      return `Win at least ${objective.target} matches`;
+      return `Milestone: ${objective.target} league wins`;
     case "GoalsScored":
       return `Score at least ${objective.target} goals`;
     case "FinancialStability":

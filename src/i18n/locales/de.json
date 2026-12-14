@@ -347,6 +347,7 @@
       "emptyTitle": "Noch kein Verein gewählt",
       "emptyHint": "Wähle einen Verein aus der Liste, um Kader, Budgets und die Erwartung des Vorstands zu sehen.",
       "boardExpects": "Vorstand erwartet",
+      "boardExpectsDetail": "Top {{position}} oder {{points}} Ligapunkte",
       "transferBudget": "Transferbudget",
       "wageBudget": "Gehaltsbudget",
       "balance": "Kontostand",
@@ -1385,7 +1386,8 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Beende die Saison unter den Top {{target}}",
-      "Wins": "Gewinne mindestens {{target}} Spiele",
+      "LeaguePoints": "Erreiche mindestens {{target}} Ligapunkte",
+      "Wins": "Meilenstein: {{target}} Ligasiege",
       "GoalsScored": "Erziele mindestens {{target}} Tore",
       "FinancialStability": "Halte die Lohnausgaben bei höchstens {{target}} % des Budgets"
     }
@@ -3414,7 +3416,8 @@
       },
       "boardObjectives": {
         "subject": "Saison {{season}} — Vorstandsziele",
-        "body": "Der Vorstand hat für diese Saison folgende Ziele festgelegt:\n\n1. Unter den Top {{expectedPos}} abschließen\n2. Mindestens {{winTarget}} Spiele gewinnen\n3. Mindestens {{goalsTarget}} Tore erzielen\n4. Die Gehaltsausgaben auf höchstens {{financeTarget}} % des Budgets begrenzen\n\nDas Erreichen dieser Ziele stärkt das Vertrauen des Vorstands in deine Arbeit. Das Verfehlen der Erwartungen kann zu geringeren Budgets oder weiteren Konsequenzen führen."
+        "body": "Der Vorstand hat seine Erwartungen für diese Saison festgelegt:\n\n1. Beende die Saison unter den Top {{expectedPos}} oder erreiche mindestens {{pointsTarget}} Ligapunkte. Beides erfüllt die Erwartungen des Vorstands.\n2. Halte die Gehaltsausgaben bei höchstens {{financeTarget}} % des Budgets.\n\nDer Vorstand würde außerdem gern etwa {{winTarget}} Ligasiege sehen. Das ist ein Meilenstein, keine Forderung.\n\nWenn du diese Ziele erreichst, stärkt das das Vertrauen des Vorstands in deine Arbeit. Werden die Erwartungen verfehlt, können Budgetkürzungen oder weitere Konsequenzen folgen.",
+        "remainingBody": "Du übernimmst mit {{games}} verbleibenden Ligaspielen in dieser Saison. Der Vorstand misst dich nicht an der Tabelle, die du übernimmst. Er erwartet, dass du den Verein auf mindestens {{pointsTarget}} Ligapunkte bringst, ausgehend von den {{pointsSoFar}}, die er jetzt hat.\n\nHalte außerdem die Gehaltsausgaben bei höchstens {{financeTarget}} % des Budgets. Etwa {{winTarget}} Ligasiege bis Saisonende würden den Vorstand freuen, als Meilenstein und nicht als Forderung."
       },
       "financeCritical": {
         "subject": "DRINGEND: Verein verschuldet",

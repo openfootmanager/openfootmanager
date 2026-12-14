@@ -14,8 +14,11 @@ vi.mock("../../utils/backendI18n", () => ({
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
   useTranslation: () => ({
-    t: (key: string, params?: Record<string, unknown>) =>
-      params?.amount !== undefined ? `${key}:${params.amount}` : key,
+    t: (key: string, params?: Record<string, unknown>) => {
+      if (params?.amount !== undefined) return `${key}:${params.amount}`;
+      if (params?.points !== undefined) return `${key}:${params.position}:${params.points}`;
+      return key;
+    },
     i18n: { language: "en" },
   }),
 }));
@@ -73,7 +76,11 @@ const FACTS: ClubSquadRatings = {
     { player_id: "p2", name: "J. Berg", position: "CenterBack", ovr: 77 },
   ],
   reputation_key: "teamSelect.repStrong",
-  opening_expectation: { target_position: 3, label_key: "teamSelect.expectations.continental" },
+  opening_expectation: {
+    target_position: 3,
+    points_floor: 66,
+    label_key: "teamSelect.expectations.continental",
+  },
 };
 const AGES: Record<string, number> = { p1: 29 };
 
@@ -172,6 +179,48 @@ describe("ChosenClubCard", () => {
     expect(screen.getByRole("list", { name: "teamSelect.competitions" })).toHaveTextContent(
       "First DivisionSwedish Cup",
     );
+  });
+
+  /**
+   * Given a club the board asks for the top 3 or 66 league points
+   * When the card is drawn
+   * Then it says both, the place and the points, under the board's word for the place.
+   */
+  it("says the place and the points the board asks for", () => {
+    render(
+      <ChosenClubCard
+        team={TEAM}
+        average={74}
+        facts={FACTS}
+        competitions={[]}
+        ageOf={(id) => AGES[id] ?? null}
+      />,
+    );
+
+    expect(screen.getByText("teamSelect.card.boardExpects").nextSibling).toHaveTextContent(
+      "teamSelect.card.boardExpectsDetail:3:66",
+    );
+  });
+
+  /**
+   * Given a club the board has set no mandate for (one that cannot field a side)
+   * When the card is drawn
+   * Then the board's expectation reads as unknown, and no place or points are invented.
+   */
+  it("reads a dash for a club the board expects nothing of", () => {
+    render(
+      <ChosenClubCard
+        team={TEAM}
+        average={74}
+        facts={{ ...FACTS, opening_expectation: null }}
+        competitions={[]}
+        ageOf={(id) => AGES[id] ?? null}
+      />,
+    );
+
+    const expects = screen.getByText("teamSelect.card.boardExpects").nextSibling;
+    expect(expects).toHaveTextContent("—");
+    expect(expects).not.toHaveTextContent("boardExpectsDetail");
   });
 
   /**
