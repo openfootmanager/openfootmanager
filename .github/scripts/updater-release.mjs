@@ -2,7 +2,7 @@
 // The updater's side of a release (#583, slice C): the version a nightly is built as, whether a
 // build is signed, and the feed (`latest.json`) an installed build reads to find its update.
 //
-//   node .github/scripts/updater-release.mjs nightly-version          (GITHUB_RUN_NUMBER)
+//   node .github/scripts/updater-release.mjs nightly-version          (GITHUB_RUN_NUMBER, GITHUB_REPOSITORY, GH_TOKEN)
 //   node .github/scripts/updater-release.mjs prepare <channel>        (HAS_SIGNING_KEY, APP_VERSION for a nightly)
 //   node .github/scripts/updater-release.mjs feed nightly <release id>  (APP_VERSION, RELEASE_BODY)
 //   node .github/scripts/updater-release.mjs feed stable               (RELEASE_BODY)
@@ -55,17 +55,53 @@ export function nightlyVersion(baseVersion, runNumber) {
   return `${baseVersion}-nightly.${run}`;
 }
 
-/**
- * Why a nightly may not be built from `baseVersion` when `latestStable` is the newest published
- * stable release, or null if it may (#1570).
- */
-export function baseVersionProblem(_baseVersion, _latestStable) {
-  return null;
+/** `major.minor.patch` (with or without a leading `v`) as three numbers, or null. */
+function plainVersion(version) {
+  const parts = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version ?? "");
+  return parts ? parts.slice(1).map(Number) : null;
 }
 
-/** The newest published stable release's version, by semver, or null if there is none. */
-export function latestStableVersion(_gh, _repo) {
-  return null;
+/** Negative, zero or positive as `a` ranks below, with or above `b`, part by part. */
+function compareParts(a, b) {
+  for (const [index, part] of a.entries()) {
+    if (part !== b[index]) return part - b[index];
+  }
+  return 0;
+}
+
+/**
+ * Why a nightly may not be built from `baseVersion` when `latestStable` is the newest published
+ * stable release, or null if it may (#1570). A nightly is `<base>-nightly.<run>`, which semver
+ * ranks below `<base>`: built from a base not above the newest release, every nightly ranks
+ * below code older than its own, and the switch to stable (channel_switch::may_switch_to) would
+ * move its players to that older code, where their careers may not open.
+ */
+export function baseVersionProblem(baseVersion, latestStable) {
+  const stable = plainVersion(latestStable);
+  const base = plainVersion(baseVersion);
+  if (!stable || !base || compareParts(base, stable) > 0) return null;
+  return (
+    `develop's version ${baseVersion} is not above the newest stable release, ${latestStable}. ` +
+    `Bump the version in ${CONFIG_PATH}, and the same version in src-tauri/Cargo.toml and ` +
+    `package.json, above ${latestStable} before the next nightly.`
+  );
+}
+
+/**
+ * The newest published stable release's version, by semver, or null if there is none. The
+ * highest, not the most recently published: a hotfix of an older line can be published last.
+ * Drafts, pre-releases (the nightlies and their feed) and tags that are not a version are left out.
+ */
+export function latestStableVersion(gh, repo) {
+  const releases = JSON.parse(
+    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
+  ).flat();
+  const versions = releases
+    .filter((release) => !release.draft && !release.prerelease)
+    .map((release) => plainVersion(release.tag_name))
+    .filter(Boolean)
+    .sort(compareParts);
+  return versions.length > 0 ? versions.at(-1).join(".") : null;
 }
 
 function nightlyParts(version) {
@@ -549,11 +585,15 @@ function feed(repo, [channel, id]) {
 
 function main([command, ...args]) {
   switch (command) {
-    case "nightly-version":
-      return output(
-        "app_version",
-        nightlyVersion(committedConfig().version, process.env.GITHUB_RUN_NUMBER),
+    case "nightly-version": {
+      const base = committedConfig().version;
+      const problem = baseVersionProblem(
+        base,
+        latestStableVersion(ghCli, required("GITHUB_REPOSITORY")),
       );
+      if (problem) throw new Error(problem);
+      return output("app_version", nightlyVersion(base, process.env.GITHUB_RUN_NUMBER));
+    }
     case "prepare":
       return prepare(args[0]);
     case "feed":
