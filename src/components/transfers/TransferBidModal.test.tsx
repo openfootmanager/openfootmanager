@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
 import type { TransferBidProjectionData } from "../../services/transfersService";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
+import { useSettingsStore } from "../../store/settingsStore";
 import TransferBidModal, { type TransferBidFormProps } from "./TransferBidModal";
 import { parseMillionsInput } from "./TransfersTab.helpers";
 
@@ -18,7 +19,7 @@ vi.mock("react-i18next", () => ({
       if (key === "transfers.makeBid") return "Make Transfer Bid";
       if (key === "transfers.playerValue") return `Value ${params?.value}`;
       if (key === "transfers.resumeNegotiationHint") return "Talks are still live with this club.";
-      if (key === "transfers.bidAmount") return "Bid Amount";
+      if (key === "transfers.bidAmount") return `Bid Amount (${params?.symbol})`;
       if (key === "transfers.bidAmountExact") return `That is ${params?.amount}`;
       if (key === "transfers.bidImpactTitle") return "Projected impact";
       if (key === "transfers.bidImpactTransferBudget") {
@@ -426,6 +427,57 @@ describe("TransferBidModal", () => {
     expect(screen.queryByRole("button", { name: /submit/i })).not.toBeInTheDocument();
   });
 
+  /**
+   * Given a manager who chose pounds and a £1,000,000 bid typed into the field, with the flow's
+   *       stored fee deliberately different from that figure
+   * When the dialog shows the amount
+   * Then the label names the pound and the echo is the figure typed, £1,000,000: echoing the
+   *      stored fee instead (which plain conversion would show as £1,032,000) is the #1489
+   *      symptom this guards.
+   */
+  it("names the chosen currency and echoes the typed amount", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      render(
+        <TransferBidModal
+          bidTarget={createPlayer()}
+          teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+          bidAmount="1"
+          onBidAmountChange={vi.fn()}
+          myTeam={createTeam()}
+          bidFee={1200000}
+          bidProjection={createProjection()}
+          bidFeedback={null}
+          activeBidOffer={null}
+          hasExistingOffer={false}
+          bidResult={null}
+          bidLoading={false}
+          bidSubmitDisabled={false}
+          onSubmit={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByLabelText("Bid Amount (£)")).toBeInTheDocument();
+      expect(screen.getByText("That is £1,000,000")).toBeInTheDocument();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
+
   it("wires input, submit, and close interactions through props", () => {
     const onBidAmountChange = vi.fn();
     const onSubmit = vi.fn();
@@ -451,7 +503,7 @@ describe("TransferBidModal", () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("Bid Amount"), {
+    fireEvent.change(screen.getByLabelText(/Bid Amount/), {
       target: { value: "2.0" },
     });
     const submitButton = screen.getByRole("button", { name: "Submit Bid" });
@@ -707,7 +759,7 @@ describe("TransferBidModal", () => {
         onClose={vi.fn()}
       />,
     );
-    const field = screen.getByLabelText("Bid Amount") as HTMLInputElement;
+    const field = screen.getByLabelText(/Bid Amount/) as HTMLInputElement;
 
     expect(field).toHaveAttribute("step", "any");
     expect(field.validity.stepMismatch).toBe(false);
@@ -746,7 +798,7 @@ describe("TransferBidModal", () => {
       );
     }
     render(<Parent />);
-    const field = screen.getByLabelText("Bid Amount");
+    const field = screen.getByLabelText(/Bid Amount/);
 
     fireEvent.keyDown(field, { key: "ArrowUp" });
 

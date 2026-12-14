@@ -26,3 +26,11 @@ export async function getMatchSnapshot(): Promise<MatchSnapshot> {
 export async function getLivePlayerStatus(): Promise<LiveClubStatus> {
   return invoke<LiveClubStatus>("get_live_player_status");
 }
+
+/**
+ * The side the user manages in the live match the backend holds, or `null` when they only watch it
+ * (a spectator match, or one between two other clubs). The snapshot does not say.
+ */
+export async function getLiveMatchUserSide(): Promise<"Home" | "Away" | null> {
+  return invoke<"Home" | "Away" | null>("get_live_match_user_side");
+}
