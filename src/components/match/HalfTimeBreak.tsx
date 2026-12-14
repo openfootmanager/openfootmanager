@@ -12,9 +12,10 @@ import {
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
+import { ShapeFailure } from "./ShapeFailure";
+import { useShapeChanges } from "./useShapeChanges";
 import { useJerseyNumbers } from "./useJerseyNumbers";
 import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
-import { sendMatchCommand } from "./matchCommands";
 import { Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
 import { invokeForCareer } from "../../services/careerInvoke";
@@ -88,25 +89,7 @@ export default function HalfTimeBreak({
     ].includes(e.event_type),
   );
 
-  const handleFormationChange = async (formation: string) => {
-    try {
-      const snap = await sendMatchCommand({ ChangeFormation: { side: userSide, formation } });
-      onUpdateSnapshot(snap);
-    } catch (err) {
-      console.error("Formation change failed:", err);
-    }
-  };
-
-  const handlePlayStyleChange = async (playStyle: string) => {
-    try {
-      const snap = await sendMatchCommand({
-        ChangePlayStyle: { side: userSide, play_style: playStyle },
-      });
-      onUpdateSnapshot(snap);
-    } catch (err) {
-      console.error("Play style change failed:", err);
-    }
-  };
+  const shape = useShapeChanges(userSide, onUpdateSnapshot);
 
   const handleDeliverTalk = async () => {
     if (!selectedTalk || talkPending) return;
@@ -397,7 +380,7 @@ export default function HalfTimeBreak({
                       <button
                         type="button"
                         key={f}
-                        onClick={() => handleFormationChange(f)}
+                        onClick={() => shape.changeFormation(f)}
                         className={`py-2 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.formation === f
                             ? "bg-primary-500/20 text-primary-400 ring-1 ring-primary-500/50"
@@ -420,7 +403,7 @@ export default function HalfTimeBreak({
                       <button
                         type="button"
                         key={style}
-                        onClick={() => handlePlayStyleChange(style)}
+                        onClick={() => shape.changePlayStyle(style)}
                         className={`flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.play_style === style
                             ? "bg-primary-500/20 text-primary-400 ring-1 ring-primary-500/50"
@@ -432,6 +415,7 @@ export default function HalfTimeBreak({
                       </button>
                     ))}
                   </div>
+                  <ShapeFailure failure={shape.failure} />
                 </div>
 
                 {/* Substitutions */}
@@ -467,8 +451,9 @@ export default function HalfTimeBreak({
           side={userSide}
           jerseyNumbers={playerJerseyMap}
           onSnapshot={onUpdateSnapshot}
-          onFormationChange={handleFormationChange}
-          onPlayStyleChange={handlePlayStyleChange}
+          onFormationChange={shape.changeFormation}
+          onPlayStyleChange={shape.changePlayStyle}
+          shapeFailure={shape.failure}
           onClose={() => setShowSubPanel(false)}
         />
       )}

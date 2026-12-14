@@ -93,6 +93,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     revision: "r1",
     conditionOf: (id) => (id === "m1" ? status("Exhausted", "low") : status("Fresh", "good")),
     moraleOf: (id) => (id === "m1" ? 41 : 70),
+    shapeFailure: null,
     numberOf: (id) => {
       const index = [...ELEVEN, ...BENCH].findIndex((p) => p.id === id);
       return index < 0 ? null : index + 1;
@@ -535,5 +536,21 @@ describe("SubstitutionsDialog", () => {
     stageStopperForStevens();
 
     expect(within(xi()).getByRole("button", { name: /Stopper/ })).toHaveFocus();
+  });
+
+  /**
+   * Given a formation change the engine refused
+   * When the Shape tab is open
+   * Then the refusal is shown there as text, and the Players tab does not carry it.
+   */
+  it("shows a refused formation or play style change on the Shape tab", () => {
+    dialog({ shapeFailure: "be.error.noActiveLiveMatch" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("match.shapeNotChanged");
+    // The reason the dialog was given reaches the sentence, resolved, not the raw key.
+    expect(screen.getByRole("alert")).toHaveTextContent('"reason":"No active live match"');
   });
 });

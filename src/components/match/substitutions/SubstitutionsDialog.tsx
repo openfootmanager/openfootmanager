@@ -33,6 +33,8 @@ export interface SubstitutionsDialogProps {
   onSnapshot: (snapshot: MatchSnapshot) => void;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
+  /** The engine's refusal of the last formation or play style change, if it refused. */
+  shapeFailure: string | null;
   onClose: () => void;
 }
 
@@ -54,6 +56,7 @@ export function SubstitutionsDialog({
   onSnapshot,
   onFormationChange,
   onPlayStyleChange,
+  shapeFailure,
   onClose,
 }: SubstitutionsDialogProps) {
   const { t } = useTranslation();
@@ -216,6 +219,7 @@ export function SubstitutionsDialog({
             locked={staged.busy}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
+            shapeFailure={shapeFailure}
             onRole={(player, role) => staged.stageRole(player.id, role, player.role as PlayerRole)}
           />
         </TabPanel>

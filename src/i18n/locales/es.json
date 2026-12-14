@@ -2879,7 +2879,8 @@
     "resume": "Reanudar",
     "pausedResumesAt": "En pausa · se reanuda a {{speed}}",
     "playingAt": "Jugando a {{speed}}",
-    "spaceKey": "Espacio"
+    "spaceKey": "Espacio",
+    "shapeNotChanged": "No se cambió: {{reason}}"
   },
   "endOfSeason": {
     "seasonComplete": "Temporada Completa",
