@@ -70,6 +70,95 @@ describe("HalfTimeBreak", () => {
     expect(within(eventsCard).getByText("BTA")).toBeInTheDocument();
   });
 
+  describe("the substitutions", () => {
+    beforeEach(() => {
+      invokeMock.mockReset();
+      invokeMock.mockResolvedValue({ players: {} });
+    });
+
+    /**
+     * Given the manager at half time
+     * When they press Make a substitution
+     * Then the new substitutions dialog opens (the same one as in play) and reads the live status.
+     */
+    it("opens the same substitutions dialog as the live match", () => {
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={makeSnapshot()}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={() => {}}
+          />
+        </ThemeProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "match.makeSubstitution" }));
+
+      expect(screen.getByRole("dialog", { name: "match.substitutions" })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "substitutions.onThePitch" })).toBeInTheDocument();
+      expect(invokeMock).toHaveBeenCalledWith("get_live_player_status");
+    });
+
+    /**
+     * Given half time with a substitute on the bench and the engine taking a swap
+     * When the manager stages the swap in the dialog and confirms it
+     * Then the engine is sent the substitution and the half-time screen is handed the snapshot it
+     *      answers, so the page shows the new eleven.
+     */
+    it("hands the page the snapshot of a confirmed substitution", async () => {
+      const snapshot = makeSnapshot();
+      snapshot.home_bench = [{ ...snapshot.home_team.players[0], id: "b1", name: "Barbosa" }];
+      const answered = { ...snapshot, current_minute: 46 };
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === "apply_match_command") return answered;
+        if (command === "get_role_after_substitution") return "Standard";
+        return { players: {} };
+      });
+      const onUpdateSnapshot = vi.fn();
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={snapshot}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={onUpdateSnapshot}
+          />
+        </ThemeProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "match.makeSubstitution" }));
+
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "substitutions.onThePitch" })).getByRole(
+          "button",
+          {
+            name: /Alice/,
+          },
+        ),
+      );
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "match.bench" })).getByRole("button", {
+          name: /Barbosa/,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
+
+      await waitFor(() => expect(onUpdateSnapshot).toHaveBeenCalledWith(answered));
+      expect(invokeMock).toHaveBeenCalledWith(
+        "apply_match_command",
+        expect.objectContaining({
+          command: { Substitute: { side: "Home", player_off_id: "p1", player_on_id: "b1" } },
+        }),
+      );
+    });
+  });
+
   describe("the team talk", () => {
     beforeEach(() => {
       invokeMock.mockReset();

@@ -19,7 +19,7 @@ import {
 } from "../../squad/SquadTab.helpers";
 import { Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
 import { rovingTarget } from "../../ui/roving";
-import { sortByPositionGroup } from "../SubPanel.helpers";
+import { sortByPositionGroup } from "../sortByPositionGroup";
 import type { EnginePlayerData } from "../types";
 
 // One set of columns for both tables: number, line, name (with its card and knock marks), morale,
