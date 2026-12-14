@@ -15,7 +15,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 
-import { StableSaveCopyDialog } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyDialog } from "./ChannelSaveCopyPrompt";
 
 function save(name: string) {
   return {
@@ -36,8 +36,9 @@ function openFromSettings(offer: SaveCopyPlan = PLAN) {
   const onClose = vi.fn();
   const onCopied = vi.fn();
   render(
-    <StableSaveCopyDialog
+    <ChannelSaveCopyDialog
       offer={offer}
+      from="stable"
       mode="settings"
       copy={copy}
       decline={decline}
@@ -48,7 +49,48 @@ function openFromSettings(offer: SaveCopyPlan = PLAN) {
   return { copy, decline, onClose, onCopied };
 }
 
-describe("StableSaveCopyDialog from Settings", () => {
+describe("ChannelSaveCopyDialog names the build the careers come from", () => {
+  /**
+   * Given the stable build's Settings copy, whose careers come from the nightly,
+   * when it opens,
+   * then its title and text name the nightly build.
+   */
+  it("names the nightly in Settings on the stable build", () => {
+    render(
+      <ChannelSaveCopyDialog
+        offer={PLAN}
+        from="nightly"
+        mode="settings"
+        copy={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "nightlySaveCopy.settingsTitle" });
+    expect(dialog).toHaveTextContent("nightlySaveCopy.settingsBody");
+  });
+
+  /**
+   * Given the stable build's Settings copy, with nothing in the nightly it can take,
+   * when it opens,
+   * then it says the nightly has nothing to copy.
+   */
+  it("says the nightly has nothing to copy", () => {
+    render(
+      <ChannelSaveCopyDialog
+        offer={{ ...PLAN, copyable: [] }}
+        from="nightly"
+        mode="settings"
+        copy={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("nightlySaveCopy.nothingToCopy")).toBeVisible();
+  });
+});
+
+describe("ChannelSaveCopyDialog from Settings", () => {
   /**
    * Given the copy opened from Settings,
    * when it shows the careers,
@@ -136,7 +178,15 @@ describe("StableSaveCopyDialog from Settings", () => {
     const copy = vi
       .fn()
       .mockResolvedValue({ ...NOTHING_DONE, already_present: [save("Treble Season")] });
-    render(<StableSaveCopyDialog offer={PLAN} mode="settings" copy={copy} onClose={vi.fn()} />);
+    render(
+      <ChannelSaveCopyDialog
+        offer={PLAN}
+        from="stable"
+        mode="settings"
+        copy={copy}
+        onClose={vi.fn()}
+      />,
+    );
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
@@ -168,8 +218,9 @@ describe("StableSaveCopyDialog from Settings", () => {
     });
     const onCopied = vi.fn();
     render(
-      <StableSaveCopyDialog
+      <ChannelSaveCopyDialog
         offer={PLAN}
+        from="stable"
         mode="settings"
         copy={copy}
         onClose={vi.fn()}
@@ -205,8 +256,9 @@ describe("StableSaveCopyDialog from Settings", () => {
     const onClose = vi.fn();
     const onCopied = vi.fn();
     render(
-      <StableSaveCopyDialog
+      <ChannelSaveCopyDialog
         offer={PLAN}
+        from="stable"
         mode="settings"
         copy={copy}
         onClose={onClose}

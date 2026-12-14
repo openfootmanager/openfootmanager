@@ -298,7 +298,17 @@ export function Select({
     };
   }, [isOpen, options]);
 
+  // A list left open when the control becomes disabled (a confirmation started under it) is
+  // closed, and a commit that still arrives is refused: the value is not the player's to change.
+  useEffect(() => {
+    if (disabled) setIsOpen(false);
+  }, [disabled]);
+
   const handleSelect = (nextValue: string) => {
+    if (disabled) {
+      setIsOpen(false);
+      return;
+    }
     if (controlledValue === undefined) {
       setUncontrolledValue(nextValue);
     }
