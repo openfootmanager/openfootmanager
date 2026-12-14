@@ -103,6 +103,32 @@ describe("HalfTimeBreak", () => {
     expect(within(card).queryByText(/penalt/i)).toBeNull();
   });
 
+  /**
+   * Given the interval of extra time, where the figures are the match's running totals
+   * When the half-time page is drawn
+   * Then the card is not called "First half": it says the match so far.
+   */
+  it("calls the summary the match so far at the extra-time interval", () => {
+    const snapshot = { ...makeSnapshot(), phase: "ExtraTimeHalfTime" };
+
+    render(
+      <ThemeProvider>
+        <HalfTimeBreak
+          snapshot={snapshot}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator
+          importantEvents={[]}
+          onResume={() => {}}
+          onUpdateSnapshot={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("match.matchSoFar")).toBeInTheDocument();
+    expect(screen.queryByText("match.firstHalfSummary")).not.toBeInTheDocument();
+  });
+
   describe("the substitutions", () => {
     beforeEach(() => {
       invokeMock.mockReset();
