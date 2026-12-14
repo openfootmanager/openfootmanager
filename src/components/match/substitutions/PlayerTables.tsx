@@ -278,7 +278,7 @@ export function XiTable({
                 <span className="truncate">{player.name}</span>
                 <Flags booked={booked} knockMinute={knockMinute} />
                 {replacement ? (
-                  <Badge variant="primary" size="sm">
+                  <Badge variant="primary" size="sm" className="shrink-0 whitespace-nowrap">
                     {replacement.number == null
                       ? `→ ${replacement.name}`
                       : `→ #${replacement.number}`}

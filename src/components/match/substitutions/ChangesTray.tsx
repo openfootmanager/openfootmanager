@@ -69,7 +69,7 @@ export function ChangesTray({
   };
 
   return (
-    <section className="flex min-h-0 flex-col gap-2 rounded-xl border border-line bg-panel p-3">
+    <section className="flex shrink-0 flex-col gap-2 rounded-xl border border-line bg-panel p-3">
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="font-heading text-lead font-semibold uppercase tracking-label">
           {t("substitutions.changesTitle")}
@@ -80,6 +80,21 @@ export function ChangesTray({
         <span className="text-caption text-fg-subtle">
           {t("substitutions.leftAfter", { count: substitutionsLeft })}
         </span>
+        {leaving ? null : (
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || lines.length === 0}
+              onClick={onDiscardAll}
+            >
+              {t("substitutions.discardAll")}
+            </Button>
+            <Button size="sm" disabled={busy || lines.length === 0} onClick={onConfirm}>
+              {t("substitutions.confirmCount", { count: lines.length })}
+            </Button>
+          </div>
+        )}
       </header>
 
       {outcome?.refused ? (
@@ -115,7 +130,7 @@ export function ChangesTray({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="max-h-28 overflow-y-auto">
         {lines.length === 0 ? (
           <p className="py-2 text-body text-fg-muted">{t("substitutions.nothingStaged")}</p>
         ) : (
@@ -144,17 +159,6 @@ export function ChangesTray({
           </ul>
         )}
       </div>
-
-      {leaving ? null : (
-        <footer className="flex items-center justify-end gap-2">
-          <Button variant="outline" disabled={busy || lines.length === 0} onClick={onDiscardAll}>
-            {t("substitutions.discardAll")}
-          </Button>
-          <Button disabled={busy || lines.length === 0} onClick={onConfirm}>
-            {t("substitutions.confirmCount", { count: lines.length })}
-          </Button>
-        </footer>
-      )}
     </section>
   );
 }
