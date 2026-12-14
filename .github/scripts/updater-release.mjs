@@ -55,10 +55,17 @@ export function nightlyVersion(baseVersion, runNumber) {
   return `${baseVersion}-nightly.${run}`;
 }
 
-/** `major.minor.patch` (with or without a leading `v`) as three numbers, or null. */
-function plainVersion(version) {
-  const parts = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version ?? "");
-  return parts ? parts.slice(1).map(Number) : null;
+/**
+ * A version's rank, with or without a leading `v`, as `[major, minor, patch, isRelease]`, or null
+ * when it is not a version. Build metadata does not count (semver 2.0.0 §10), and a pre-release
+ * ranks below its release (§11). Two pre-releases of one version rank alike here: a nightly's base
+ * is never a pre-release, so only a release can be above one.
+ */
+function versionRank(version) {
+  const parts = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+    version ?? "",
+  );
+  return parts ? [...parts.slice(1, 4).map(Number), parts[4] ? 0 : 1] : null;
 }
 
 /** Negative, zero or positive as `a` ranks below, with or above `b`, part by part. */
@@ -77,8 +84,8 @@ function compareParts(a, b) {
  * move its players to that older code, where their careers may not open.
  */
 export function baseVersionProblem(baseVersion, latestStable) {
-  const stable = plainVersion(latestStable);
-  const base = plainVersion(baseVersion);
+  const stable = versionRank(latestStable);
+  const base = versionRank(baseVersion);
   if (!stable || !base || compareParts(base, stable) > 0) return null;
   return (
     `develop's version ${baseVersion} is not above the newest stable release, ${latestStable}. ` +
@@ -98,10 +105,13 @@ export function latestStableVersion(gh, repo) {
   ).flat();
   const versions = releases
     .filter((release) => !release.draft && !release.prerelease)
-    .map((release) => plainVersion(release.tag_name))
-    .filter(Boolean)
-    .sort(compareParts);
-  return versions.length > 0 ? versions.at(-1).join(".") : null;
+    .map((release) => ({
+      version: release.tag_name.replace(/^v/, ""),
+      rank: versionRank(release.tag_name),
+    }))
+    .filter(({ rank }) => rank !== null)
+    .sort((a, b) => compareParts(a.rank, b.rank));
+  return versions.length > 0 ? versions.at(-1).version : null;
 }
 
 function nightlyParts(version) {

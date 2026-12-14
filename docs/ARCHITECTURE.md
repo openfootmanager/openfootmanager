@@ -654,9 +654,9 @@ permission for the webview, so the frontend cannot start a check; checks run fro
 - **After a stable release, bump develop.** A nightly ranks below the stable release of its own
   base, so a base that is not above the newest stable release would make every later nightly
   rank below older code, and offer its players a "switch to stable" that moves them back to it.
-  `prepare-nightly` therefore refuses to build until the version in `tauri.conf.json` (and the
-  same version in `src-tauri/Cargo.toml` and `package.json`) is above the newest published
-  stable release (#1570). Bump all three on develop as soon as a release is out.
+  `prepare-nightly` therefore refuses to build until the version in `tauri.conf.json`, the one
+  it checks, is above the newest published stable release (#1570). Bump it on develop as soon as
+  a release is out, with `src-tauri/Cargo.toml` and `package.json` moved to the same version.
 - **Signatures.** `requireSignedVersion` is on: an update must be signed by the committed public
   key *for the version it announces*, so an older signed installer cannot be replayed as a newer
   one. The release workflows decide signing with `.github/scripts/updater-release.mjs prepare`,
