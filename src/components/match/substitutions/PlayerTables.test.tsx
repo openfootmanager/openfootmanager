@@ -95,6 +95,20 @@ function benchTable(overrides: Partial<ComponentProps<typeof BenchTable>> = {}) 
 
 describe("XiTable", () => {
   /**
+   * Given the keeper was sent off and a reserve goalkeeper took the striker's place
+   * When the table is drawn
+   * Then he is a goalkeeper in the striker's slot: the engine's position, not the slot's label.
+   */
+  it("labels a goalkeeper who came on for a striker as a goalkeeper", () => {
+    const reserve = player("rk", "Reserve", "Goalkeeper", 59, 100);
+    xiTable({ players: [...ELEVEN.slice(0, 10), reserve] });
+
+    const row = screen.getByRole("button", { name: /Reserve/ });
+    expect(row.getAttribute("aria-label")).toContain("common.posAbbr.Goalkeeper");
+    expect(row.getAttribute("aria-label")).not.toContain("common.posAbbr.Striker");
+  });
+
+  /**
    * Given the eleven of a 4-4-2
    * When the table is drawn
    * Then each is one button in a labelled group, in the engine's slot order.
@@ -274,6 +288,25 @@ describe("XiTable", () => {
 });
 
 describe("BenchTable", () => {
+  /**
+   * Given a bench row that holds the focus and then has the pointer pass over it and leave
+   * When the pointer leaves
+   * Then the preview is still the focused row's, and it clears only when the focus goes too.
+   */
+  it("keeps the focused row's preview when the pointer leaves it", () => {
+    const onPreview = vi.fn();
+    benchTable({ onPreview });
+    const row = screen.getByRole("button", { name: /Stevens/ });
+
+    fireEvent.focus(row);
+    fireEvent.mouseEnter(row);
+    fireEvent.mouseLeave(row);
+    expect(onPreview).toHaveBeenLastCalledWith("b3");
+
+    fireEvent.blur(row);
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+  });
+
   /**
    * Given a goalkeeper already substituted off who sorts first on the bench, and a starter chosen
    * When the table is drawn

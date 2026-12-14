@@ -20,16 +20,19 @@ export function useRolesAfterComingOn(
   pairs: readonly SwapPair[],
   revision: string,
 ): (offId: string, onId: string) => PlayerRole | undefined {
-  const [answers, setAnswers] = useState<{ revision: string; roles: Record<string, PlayerRole> }>({
-    revision,
-    roles: {},
-  });
+  // A generation, not the revision, says whose answer this is: a formation changed and changed
+  // back returns to an earlier revision string whose slot rules may have moved in between, and a
+  // late reply from the first visit must not pass for the second's.
+  const [answers, setAnswers] = useState<{ generation: number; roles: Record<string, PlayerRole> }>(
+    { generation: 0, roles: {} },
+  );
   const asked = useRef(new Set<string>());
-  const askedRevision = useRef(revision);
-  if (askedRevision.current !== revision) {
-    askedRevision.current = revision;
+  const seen = useRef({ revision, generation: 0 });
+  if (seen.current.revision !== revision) {
+    seen.current = { revision, generation: seen.current.generation + 1 };
     asked.current = new Set();
   }
+  const generation = seen.current.generation;
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -41,7 +44,7 @@ export function useRolesAfterComingOn(
 
   const wanted = pairs.map(keyOf).join("|");
   // `wanted` and `revision` are the triggers: the effect asks for whatever has not been asked yet.
-  // An answer that arrives after the revision moved on is dropped: it is about an older match.
+  // An answer that arrives after the generation moved on is dropped: it is about an older match.
   useEffect(() => {
     for (const pair of pairs) {
       const key = keyOf(pair);
@@ -50,10 +53,10 @@ export function useRolesAfterComingOn(
       void (async () => {
         try {
           const role = await getRoleAfterSubstitution(pair.offId, pair.onId);
-          if (!mounted.current || askedRevision.current !== revision) return;
+          if (!mounted.current || seen.current.generation !== generation) return;
           setAnswers((before) => ({
-            revision,
-            roles: { ...(before.revision === revision ? before.roles : {}), [key]: role },
+            generation,
+            roles: { ...(before.generation === generation ? before.roles : {}), [key]: role },
           }));
         } catch (error) {
           console.error("Role after substitution failed:", error);
@@ -64,7 +67,7 @@ export function useRolesAfterComingOn(
 
   return useCallback(
     (offId: string, onId: string) =>
-      answers.revision === revision ? answers.roles[keyOf({ offId, onId })] : undefined,
-    [answers, revision],
+      answers.generation === generation ? answers.roles[keyOf({ offId, onId })] : undefined,
+    [answers, generation],
   );
 }

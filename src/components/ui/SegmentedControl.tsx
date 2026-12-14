@@ -26,6 +26,8 @@ interface SegmentedControlProps<V extends string> {
   fill?: boolean;
   /** Whether the arrows wrap from one end to the other; off where an end is a one-way step. */
   wrap?: boolean;
+  /** Every option is out of reach, as while the setting cannot change; the chosen one stays shown. */
+  disabled?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export function SegmentedControl<V extends string>({
   wrap = true,
   layout = "inline",
   fill = false,
+  disabled = false,
 }: SegmentedControlProps<V>) {
   const radios = useRef(new Map<V, HTMLButtonElement>());
   // A value no option has must not leave the group with no tab stop at all.
@@ -76,10 +79,11 @@ export function SegmentedControl<V extends string>({
             type="button"
             role="radio"
             aria-checked={checked}
+            disabled={disabled}
             tabIndex={option.value === tabStop ? 0 : -1}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={`${SEGMENTED.item} ${SEGMENTED[layout]} ${fill ? "flex-auto justify-center" : "shrink-0"} ${
+            className={`${SEGMENTED.item} ${SEGMENTED[layout]} ${fill ? "flex-auto justify-center" : "shrink-0"} ${disabled ? "cursor-not-allowed opacity-60" : ""} ${
               checked ? SEGMENTED.selected[emphasis] : SEGMENTED.idle
             }`}
           >

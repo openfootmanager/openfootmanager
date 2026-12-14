@@ -63,6 +63,9 @@ describe("buildTrayLines", () => {
 
     expect(without).not.toContain("roleOnComingOn");
     expect(withRole).toContain("substitutions.roleOnComingOn");
+    // The engine's role, not the incoming player's own (Mezzala).
+    expect(withRole).toContain("tactics.playerRoles.Standard");
+    expect(withRole).not.toContain("tactics.playerRoles.Mezzala");
   });
 
   /**
