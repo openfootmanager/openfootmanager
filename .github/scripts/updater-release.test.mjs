@@ -114,6 +114,14 @@ describe("the nightly's app version", () => {
   });
 });
 
+describe("whether develop's base version may be built as a nightly, against a pre-release tag", () => {
+  /** Given the newest stable release tagged with a pre-release suffix (v0.4.0-rc.1, published as stable), when develop's base is checked, then semver order holds: 0.4.0 is above it, 0.3.9 is not. */
+  it("ranks a pre-release below its release", () => {
+    expect(baseVersionProblem("0.4.0", "0.4.0-rc.1")).toBeNull();
+    expect(baseVersionProblem("0.3.9", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
+  });
+});
+
 describe("whether develop's base version may be built as a nightly", () => {
   /** Given develop's base version above the newest stable release, or no stable release yet, when a nightly is about to be built, then it may be. */
   it("allows a base above the newest stable release", () => {
@@ -150,18 +158,36 @@ describe("the newest stable release", () => {
     prerelease: false,
   });
 
-  /** Given published stable releases (a hotfix of an older line published last), a draft, nightlies and the nightly feed, when the newest stable release is looked up, then it is the highest stable version, not the latest published. */
+  /** Given published stable releases, a hotfix of an older line published last, when the newest stable release is looked up, then it is the highest version, not the latest published. */
   it("is the highest published stable version", () => {
-    const { gh } = fakeGh([
-      published(1, "v0.2.0"),
-      published(2, "v0.3.0"),
-      published(3, "v0.2.1"),
-      releaseWith({ id: 4, tag: "v0.4.0", draft: true, assets: [] }),
-      releaseWith({ id: 5, tag: "nightly-20261214-abc1234", draft: false, assets: [] }),
-      releaseWith({ id: 6, tag: FEED_TAG, draft: false, assets: [] }),
-    ]);
+    const { gh } = fakeGh([published(1, "v0.2.0"), published(2, "v0.3.0"), published(3, "v0.2.1")]);
 
     expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given v0.3.0 published and one higher release of a kind that is not a published stable release, when the newest stable release is looked up, then that one is left out: each kind on its own, so each exclusion is tested by itself. */
+  it.each([
+    ["a stable release's draft", { draft: true, prerelease: false, tag: "v0.4.0" }],
+    ["a published pre-release", { draft: false, prerelease: true, tag: "v0.4.0" }],
+    ["a nightly", { draft: false, prerelease: true, tag: "nightly-20261214-abc1234" }],
+    ["the nightly feed", { draft: false, prerelease: true, tag: FEED_TAG }],
+    ["a tag that is not a version", { draft: false, prerelease: false, tag: "v9-docs" }],
+  ])("leaves out %s", (_kind, { draft, prerelease, tag }) => {
+    const other = { ...releaseWith({ id: 4, tag, draft, assets: [] }), prerelease };
+    const { gh } = fakeGh([published(2, "v0.3.0"), other]);
+
+    expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given a published stable tag with build metadata (v0.3.0+build.7), which check-release-state.sh and the app both accept as stable, when the newest stable release is looked up, then it counts, and develop at 0.3.0 is not above it. */
+  it("counts a stable tag with build metadata", () => {
+    const { gh } = fakeGh([published(1, "v0.2.0"), published(2, "v0.3.0+build.7")]);
+
+    const newest = latestStableVersion(gh, REPO);
+
+    expect(newest).toBe("0.3.0+build.7");
+    expect(baseVersionProblem("0.3.0", newest)).toMatch(/0\.3\.0\+build\.7/);
+    expect(baseVersionProblem("0.3.1", newest)).toBeNull();
   });
 
   /** Given no published stable release, when the newest is looked up, then there is none. */
