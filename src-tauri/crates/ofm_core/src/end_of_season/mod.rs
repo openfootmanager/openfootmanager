@@ -1123,6 +1123,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
     crate::ai_wage_budget::restamp_ai_wage_budgets(game);
+    // The player's club answers to the same income, and is told.
+    crate::wage_budget_income::trim_users_wage_budget(game);
 
     player_statistics::reset_for_new_season(game);
 

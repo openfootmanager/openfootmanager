@@ -13,6 +13,10 @@
 
 use std::collections::HashMap;
 
+use chrono::{Duration, NaiveDate};
+use domain::finance::CashKind;
+use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
+
 use crate::game::Game;
 
 /// The share of a club's weekly income its wage budget is set to.
@@ -46,13 +50,114 @@ pub(crate) fn trimmed_budget(ceiling: i64, previous: i64, weekly_income: Option<
 /// marketing campaigns (net) and other income its journal holds for the weeks, plus its standing
 /// commercial income at the rule's value now for each of them (a save upgraded mid-season has no
 /// such posts for its early weeks). Empty when the game is less than half a season old.
-pub(crate) fn weekly_income_by_club(_game: &Game) -> HashMap<String, i64> {
-    HashMap::new()
+pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
+    let today = game.clock.current_date.date_naive();
+    let weeks = ((today - game.clock.start_date.date_naive()).num_days() / 7).min(WINDOW_WEEKS);
+    if weeks < SHORTEST_HISTORY_WEEKS {
+        return HashMap::new();
+    }
+    let window_start = today - Duration::days(weeks * 7);
+    let mut earned: HashMap<&str, i64> = HashMap::new();
+    for post in game.cash_journal.iter().rev() {
+        let Ok(date) = NaiveDate::parse_from_str(&post.date, "%Y-%m-%d") else {
+            continue;
+        };
+        // The journal is appended in the order the days were played; two weeks of margin keeps a
+        // post a day or two out of order from ending the read early.
+        if date < window_start - Duration::days(14) {
+            break;
+        }
+        if date < window_start || date > today {
+            continue;
+        }
+        if let Some(amount) = earned_amount(post.kind, post.amount) {
+            *earned.entry(post.club_id.as_str()).or_default() += amount;
+        }
+    }
+    let standing = crate::finances::commercial::weekly_commercial_by_club(game);
+    game.teams
+        .iter()
+        .map(|team| {
+            let posted = earned.get(team.id.as_str()).copied().unwrap_or(0);
+            let standing = standing.get(&team.id).copied().unwrap_or(0);
+            (team.id.clone(), posted / weeks + standing)
+        })
+        .collect()
+}
+
+/// What a post adds to a club's earnings: the gate, prize money, sponsor deals and other income
+/// as they came in, a marketing campaign net of its cost. The standing income is the rule's value
+/// (not its posts) and a transfer, a loan, a bail-out or a wage is not earnings.
+fn earned_amount(kind: CashKind, amount: i64) -> Option<i64> {
+    match kind {
+        CashKind::Matchday | CashKind::PrizeMoney | CashKind::Sponsorship | CashKind::Other => {
+            Some(amount.max(0))
+        }
+        CashKind::CommercialCampaign => Some(amount),
+        _ => None,
+    }
 }
 
 /// The player's club has its wage budget trimmed to what its income supports, down only and by
 /// the glide, and the board says so.
-pub(crate) fn trim_users_wage_budget(_game: &mut Game) {}
+pub(crate) fn trim_users_wage_budget(game: &mut Game) {
+    let Some(user_id) = game.manager.team_id.clone() else {
+        return;
+    };
+    let income = weekly_income_by_club(game);
+    let Some(&weekly_income) = income.get(&user_id) else {
+        return;
+    };
+    let Some(team) = game.teams.iter_mut().find(|team| team.id == user_id) else {
+        return;
+    };
+    let previous = team.wage_budget;
+    let trimmed = trimmed_budget(previous, previous, Some(weekly_income));
+    if trimmed >= previous {
+        return;
+    }
+    team.wage_budget = trimmed;
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let message =
+        wage_budget_trimmed_message(&today, previous, trimmed, income_budget(weekly_income));
+    crate::inbox::emit(game, message);
+}
+
+fn wage_budget_trimmed_message(
+    today: &str,
+    previous: i64,
+    trimmed: i64,
+    supported: i64,
+) -> InboxMessage {
+    let mut params = HashMap::new();
+    params.insert("previousWageBudget".to_string(), previous.to_string());
+    params.insert("wageBudget".to_string(), trimmed.to_string());
+    params.insert("incomeSupports".to_string(), supported.to_string());
+    InboxMessage::new(
+        format!("wage_budget_trim_{today}"),
+        String::new(),
+        String::new(),
+        String::new(),
+        today.to_string(),
+    )
+    .with_category(MessageCategory::BoardDirective)
+    .with_priority(MessagePriority::High)
+    .with_sender_role("")
+    .with_i18n(
+        "be.msg.wageBudgetTrimmed.subject",
+        "be.msg.wageBudgetTrimmed.body",
+        params,
+    )
+    .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman")
+    .with_action(crate::finances::action(
+        "view_finances",
+        "",
+        "be.msg.action.viewFinances",
+        ActionType::NavigateTo {
+            route: "/dashboard?tab=Finances".to_string(),
+        },
+    ))
+}
 
 #[cfg(test)]
 mod tests {

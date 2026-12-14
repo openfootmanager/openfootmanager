@@ -8,9 +8,9 @@
 //! ages (`player_worth`) with its staff, so a club whose players improve may spend more and one whose
 //! players age less.
 //!
-//! It is the AI clubs' only: the player's own budget is the player's to set (the finance lever).
-//! This is a budget that follows the squad's ability, not its income: where AI clubs' income falls
-//! short is the economy work of #669.
+//! It is the AI clubs' only: the player's own budget is the player's to set (the finance lever),
+//! and `wage_budget_income` trims it. The squad's worth is the ceiling; what the club earns trims
+//! it (`wage_budget_income::trimmed_budget`).
 
 use std::collections::HashMap;
 
@@ -47,12 +47,20 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
         }
     }
     let user_club = game.manager.team_id.clone();
+    let income = crate::wage_budget_income::weekly_income_by_club(game);
     for team in &mut game.teams {
         if user_club.as_deref() == Some(team.id.as_str()) {
             continue;
         }
         if let Some(&bill) = worth_bills.get(&team.id) {
-            team.wage_budget = normalized_wage_budget(bill, team.reputation);
+            // What the squad is worth is the ceiling, and what the club earns trims it, by at
+            // most a tenth of the budget it had a season.
+            let squad_based = normalized_wage_budget(bill, team.reputation);
+            team.wage_budget = crate::wage_budget_income::trimmed_budget(
+                squad_based,
+                team.wage_budget,
+                income.get(&team.id).copied(),
+            );
         }
     }
 }
