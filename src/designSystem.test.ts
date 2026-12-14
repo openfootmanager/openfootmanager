@@ -48,6 +48,9 @@ const FINISHED_FOLDERS = [
   // table and chosen-club card. The simulation settings it opens are the dialog's slice, T3.
   "./pages/TeamSelection.tsx",
   "./components/teamSelection/",
+  // The substitutions dialog (A+B, approved 8 Dec 2026): its pitch, the two tables, the tray, the
+  // preview and the Shape tab. The half-time page that opens it is not finished.
+  "./components/match/substitutions/",
 ];
 
 /**
