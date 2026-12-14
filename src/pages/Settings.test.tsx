@@ -358,6 +358,7 @@ describe("Settings: copying careers from the stable build", () => {
       },
     ],
     newer: [],
+    played_since: [],
     unreadable: [],
   };
 
@@ -367,7 +368,13 @@ describe("Settings: copying careers from the stable build", () => {
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
       if (command === "channel_save_copy_plan") return { from: "stable", plan: PLAN };
       if (command === "copy_other_channel_saves") {
-        return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
+        return {
+          copied: PLAN.copyable,
+          copied_as_new: [],
+          already_present: [],
+          newer: [],
+          failed: [],
+        };
       }
       return settings?.(command, args);
     });

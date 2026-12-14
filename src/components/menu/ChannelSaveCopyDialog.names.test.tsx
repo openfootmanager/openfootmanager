@@ -25,7 +25,13 @@ function career(db_filename: string) {
   };
 }
 
-const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
+const NOTHING_DONE: SaveCopyReport = {
+  copied: [],
+  copied_as_new: [],
+  already_present: [],
+  newer: [],
+  failed: [],
+};
 
 function openWith(offer: SaveCopyPlan, report: SaveCopyReport = NOTHING_DONE) {
   render(
@@ -58,6 +64,7 @@ describe("ChannelSaveCopyDialog: career names", () => {
     const dialog = openWith({
       copyable: [career("paris.db")],
       newer: [],
+      played_since: [],
       unreadable: [{ save: career("broken.db"), error: "be.error.saveCopy.unreadable" }],
     });
 
@@ -72,7 +79,12 @@ describe("ChannelSaveCopyDialog: career names", () => {
    */
   it("names careers stored as a key in words in the outcome", async () => {
     const dialog = openWith(
-      { copyable: [career("paris.db"), career("refused.db")], newer: [], unreadable: [] },
+      {
+        copyable: [career("paris.db"), career("refused.db")],
+        newer: [],
+        played_since: [],
+        unreadable: [],
+      },
       {
         ...NOTHING_DONE,
         copied: [career("paris.db")],
@@ -95,7 +107,12 @@ describe("ChannelSaveCopyDialog: career names", () => {
   it("names a career stored as a key in the player's language", async () => {
     await i18n.changeLanguage("fr");
 
-    const dialog = openWith({ copyable: [career("paris.db")], newer: [], unreadable: [] });
+    const dialog = openWith({
+      copyable: [career("paris.db")],
+      newer: [],
+      played_since: [],
+      unreadable: [],
+    });
 
     expect(within(dialog).getByText("Carrière de Carlo Ancelotti")).toBeInTheDocument();
   });

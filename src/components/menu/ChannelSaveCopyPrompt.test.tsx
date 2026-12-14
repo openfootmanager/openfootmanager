@@ -44,11 +44,18 @@ const OFFER: ChannelSaveCopyOffer = {
   plan: {
     copyable: [save("Treble Season"), save("Relegation Fight")],
     newer: [],
+    played_since: [],
     unreadable: [],
   },
 };
 
-const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
+const NOTHING_DONE: SaveCopyReport = {
+  copied: [],
+  copied_as_new: [],
+  already_present: [],
+  newer: [],
+  failed: [],
+};
 
 async function openOffer() {
   render(<ChannelSaveCopyPrompt />);
