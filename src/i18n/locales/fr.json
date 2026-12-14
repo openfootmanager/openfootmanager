@@ -3376,6 +3376,10 @@
         "bodyWarning": "Le conseil reste préoccupé par la situation financière du club. La confiance dans votre gestion a chuté de {{penalty}} points cette semaine.\n\nVous devez améliorer la masse salariale et la trésorerie à court terme avant que la patience ne s'épuise davantage.",
         "bodyCritical": "Le conseil a réévalué la détérioration de la situation financière du club, et sa confiance dans votre gestion a chuté de {{penalty}} points cette semaine.\n\nLa trésorerie et les engagements salariaux sont désormais dans un état critique. Des mesures immédiates sont attendues."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Conseil — Budget salarial révisé",
+        "body": "Les revenus de la saison dernière permettent un budget salarial de {{incomeSupports}} par semaine. Le conseil a donc révisé le budget salarial du club, de {{previousWageBudget}} à {{wageBudget}} par semaine. Il le réduira d'un dixième au plus chaque saison, jusqu'à ce que la masse salariale du club soit en phase avec ses revenus."
+      },
       "financeLevers": {
         "subject": "Des options de redressement s'ouvrent au club",
         "body": "L'argent manque, ce qui ouvre des options de redressement. Celles qui s'offrent au club en ce moment sont listées ci-dessous ; chacune vous mène à l'onglet Finances.",

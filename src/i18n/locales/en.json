@@ -3376,6 +3376,10 @@
         "bodyWarning": "The board remains concerned about the club's finances. Confidence in your management has fallen by {{penalty}} points this week.\n\nYou need to improve the wage position and short-term cash outlook before patience wears thinner.",
         "bodyCritical": "The board has reviewed the club's worsening financial position and confidence in your management has fallen by {{penalty}} points this week.\n\nCash reserves and wage commitments are now in a critical state. Immediate corrective action is expected."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Board Review — Wage Budget Revised",
+        "body": "Last season's income supports a wage budget of {{incomeSupports}} a week. The board has revised the club's wage budget from {{previousWageBudget}} to {{wageBudget}} a week. It will lower the budget by no more than a tenth each season until the club's wages are in line with its income."
+      },
       "financeLevers": {
         "subject": "Recovery options are open to the club",
         "body": "Money is tight, which opens recovery options. The ones open to the club right now are listed below; each takes you to the Finances tab.",

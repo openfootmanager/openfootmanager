@@ -3376,6 +3376,10 @@
         "bodyWarning": "A diretoria segue preocupada com a situação financeira do clube. A confiança no seu trabalho caiu {{penalty}} pontos nesta semana.\n\nVocê precisa melhorar a folha salarial e o caixa de curto prazo antes que a paciência diminua ainda mais.",
         "bodyCritical": "A diretoria revisou o agravamento da situação financeira do clube e a confiança no seu trabalho caiu {{penalty}} pontos nesta semana.\n\nCaixa e compromissos salariais estão agora em estado crítico. Medidas imediatas são esperadas."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Diretoria — Orçamento salarial revisado",
+        "body": "A receita da temporada passada sustenta um orçamento salarial de {{incomeSupports}} por semana. Por isso, a diretoria revisou o orçamento salarial do clube de {{previousWageBudget}} para {{wageBudget}} por semana e vai reduzi-lo em no máximo um décimo por temporada, até que a folha salarial do clube esteja alinhada à sua receita."
+      },
       "financeLevers": {
         "subject": "Há opções de recuperação disponíveis para o clube",
         "body": "O dinheiro está curto, o que abre opções de recuperação. As disponíveis para o clube agora aparecem abaixo; cada uma leva você à aba Finanças.",

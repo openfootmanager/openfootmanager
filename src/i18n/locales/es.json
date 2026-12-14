@@ -3376,6 +3376,10 @@
         "bodyWarning": "La directiva sigue preocupada por las finanzas del club. La confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nNecesitas mejorar la situación salarial y la caja a corto plazo antes de que la paciencia se agote aún más.",
         "bodyCritical": "La directiva ha revisado el deterioro financiero del club y la confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nLa caja y los compromisos salariales están ya en una situación crítica. Se esperan medidas inmediatas."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Revisión de la directiva — Presupuesto salarial revisado",
+        "body": "Los ingresos de la temporada pasada sostienen un presupuesto salarial de {{incomeSupports}} semanales. La directiva ha revisado el presupuesto salarial del club de {{previousWageBudget}} a {{wageBudget}} semanales y lo bajará como máximo una décima parte cada temporada hasta que los salarios del club se ajusten a sus ingresos."
+      },
       "financeLevers": {
         "subject": "Se han abierto opciones de recuperación para el club",
         "body": "El dinero escasea, lo que abre opciones de recuperación. Las disponibles ahora para el club aparecen abajo; cada una te lleva a la pestaña de Finanzas.",

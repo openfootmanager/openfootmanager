@@ -578,6 +578,28 @@ describe("resolveMessage", () => {
     }
   });
 
+  it("writes the board's wage budget revision with its three amounts as money, not as digits", () => {
+    const result = resolveMessage(
+      makeMessage({
+        subject_key: "be.msg.wageBudgetTrimmed.subject",
+        body_key: "be.msg.wageBudgetTrimmed.body",
+        i18n_params: {
+          previousWageBudget: "200000",
+          wageBudget: "180000",
+          incomeSupports: "55580",
+        },
+      }),
+    );
+
+    expect(result.subject).toBe("Board Review — Wage Budget Revised");
+    expect(result.body).not.toContain("{{");
+    for (const raw of ["200000", "180000", "55580"]) {
+      expect(result.body).not.toContain(raw);
+    }
+    expect(result.body).toMatch(/€\s?200/);
+    expect(result.body).toMatch(/€\s?180/);
+  });
+
   it("resolves all translatable fields when keys exist", () => {
     const msg = makeMessage({
       subject: "raw",
