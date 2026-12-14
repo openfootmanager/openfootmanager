@@ -4834,6 +4834,20 @@
     "settingsBody": "Estas carreiras da versão nightly podem ser copiadas para esta versão. Os jogos guardados da versão nightly ficam exatamente onde estão.",
     "nothingToCopy": "A versão nightly não tem carreiras que esta versão consiga usar."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Carreiras mais avançadas na versão nightly",
+    "labelStable": "Carreiras mais avançadas na versão estável",
+    "descNightly": "Jogaste estas carreiras na versão nightly desde que ela as copiou, por isso as cópias daqui estão atrasadas. Podes apagar uma aqui; a versão nightly mantém a sua.",
+    "descStable": "Jogaste estas carreiras na versão estável desde que ela as copiou, por isso as cópias daqui estão atrasadas. Podes apagar uma aqui; a versão estável mantém a sua.",
+    "playedOn": "Jogada aqui pela última vez a {{here}}, lá a {{there}}",
+    "delete": "Apagar aqui",
+    "deleteLabel": "Apagar {{name}} aqui",
+    "confirm": "Apagar {{name}} desta versão? A cópia na outra versão mantém-se, e isto não pode ser desfeito.",
+    "confirmDelete": "Apagar",
+    "deleted": "{{name}} foi apagada aqui.",
+    "stillOpen": "{{name}} está aberta, por isso fica. Sai primeiro da carreira.",
+    "notPlayedOnThere": "{{name}} fica: já não está atrás da outra versão."
+  },
   "clubRating": {
     "label": "OVR do clube"
   },

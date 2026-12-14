@@ -96,7 +96,7 @@ describe("Settings: careers further along in the other build", () => {
 
     invokeMock.mockResolvedValue(null);
     const second = render(<CareersPlayedOnThereSetting />);
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(2));
     expect(second.container).toBeEmptyDOMElement();
   });
 

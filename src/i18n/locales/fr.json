@@ -4834,6 +4834,20 @@
     "settingsBody": "Ces carrières de la version nightly peuvent être copiées dans cette version. Les sauvegardes de la version nightly restent exactement où elles sont.",
     "nothingToCopy": "La version nightly n'a aucune carrière que cette version peut reprendre."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Carrières plus avancées dans la version nightly",
+    "labelStable": "Carrières plus avancées dans la version stable",
+    "descNightly": "Vous avez joué ces carrières dans la version nightly depuis qu'elle les a copiées, donc les copies d'ici sont en retard. Vous pouvez en supprimer une ici ; la version nightly garde la sienne.",
+    "descStable": "Vous avez joué ces carrières dans la version stable depuis qu'elle les a copiées, donc les copies d'ici sont en retard. Vous pouvez en supprimer une ici ; la version stable garde la sienne.",
+    "playedOn": "Jouée ici pour la dernière fois le {{here}}, là-bas le {{there}}",
+    "delete": "Supprimer ici",
+    "deleteLabel": "Supprimer {{name}} ici",
+    "confirm": "Supprimer {{name}} de cette version ? La copie dans l'autre version reste, et cette action est irréversible.",
+    "confirmDelete": "Supprimer",
+    "deleted": "{{name}} a été supprimée ici.",
+    "stillOpen": "{{name}} est ouverte, elle reste donc. Quittez d'abord la carrière.",
+    "notPlayedOnThere": "{{name}} reste : elle n'est plus en retard sur l'autre version."
+  },
   "clubRating": {
     "label": "OVR du club"
   },
