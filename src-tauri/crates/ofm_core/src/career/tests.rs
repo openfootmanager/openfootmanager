@@ -347,6 +347,37 @@ fn brazilian_world_with_rated_clubs() -> Game {
     game
 }
 
+/// Given a world whose board was never opened (no forecasts, no mandates), as a game put together
+///       from a world without the world build's last steps holds it
+/// When a career opens at eng-a
+/// Then the board has set both English clubs their mandates for the edition before the first day
+///      is played: the career's opening is the board's opening too
+#[test]
+fn a_career_opening_sets_the_boards_mandates() {
+    let mut game = world_awaiting_a_manager();
+    for club in ["eng-a", "eng-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    assert!(game.board.mandates.is_empty());
+
+    begin(&mut game, "eng-a").expect("the career opens");
+
+    for club in ["eng-a", "eng-b"] {
+        assert!(
+            game.board
+                .mandates
+                .iter()
+                .any(|mandate| mandate.club_id == club
+                    && mandate.kind == domain::board::MandateKind::FullEdition),
+            "{club} has its mandate"
+        );
+    }
+}
+
 /// Given a Brazilian club whose AI manager's board stint opened on the provisional date,
 ///       1 July 2032
 /// When a career at the other Brazilian club opens, setting the clock back to 15 December 2031
