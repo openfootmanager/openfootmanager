@@ -54,6 +54,13 @@ pub struct ClubSeason {
     /// Its division's `priority`: a running counter across the world's competitions, which tells
     /// divisions apart and is NOT the tier (the tier is the rank of the priority within a country).
     pub division_priority: u32,
+    /// Its division's tier as the calendar names it (1 is the top flight), `None` for a division
+    /// that has none.
+    pub division_tier: Option<u32>,
+    /// Its weekly wage budget when the season ended, after the rollover set it.
+    pub wage_budget: i64,
+    /// Its weekly wage bill when the season ended.
+    pub weekly_wage_bill: i64,
 }
 
 impl ClubSeason {
@@ -115,7 +122,14 @@ fn users_league(game: &Game) -> Vec<&str> {
 /// Where each club played and in which group, as `(club id, group, division priority)`, in the
 /// order the divisions list them. Taken before a rollover, which moves clubs between divisions: a
 /// promoted club's season is the old division's, and so is its row.
-pub struct Membership(Vec<(String, ClubGroup, u32)>);
+pub struct Membership(Vec<Member>);
+
+struct Member {
+    club_id: String,
+    group: ClubGroup,
+    division_priority: u32,
+    division_tier: Option<u32>,
+}
 
 /// Every club in a domestic league, as it is now.
 pub fn membership(game: &Game) -> Membership {
@@ -140,7 +154,18 @@ pub fn membership(game: &Game) -> Membership {
             } else {
                 ClubGroup::AiElsewhere
             };
-            members.push((team_id.clone(), group, division.priority));
+            let division_tier = division
+                .calendar
+                .as_ref()
+                .and_then(|calendar| calendar.season.division.as_ref())
+                .map(|identity| identity.tier)
+                .filter(|tier| *tier > 0);
+            members.push(Member {
+                club_id: team_id.clone(),
+                group,
+                division_priority: division.priority,
+                division_tier,
+            });
         }
     }
     Membership(members)
@@ -165,17 +190,20 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
         }
     }
     let mut rows = Vec::new();
-    for (team_id, group, division_priority) in &membership.0 {
-        let Some(team) = game.teams.iter().find(|team| &team.id == team_id) else {
+    for member in &membership.0 {
+        let Some(team) = game.teams.iter().find(|team| team.id == member.club_id) else {
             continue;
         };
         rows.push(ClubSeason {
             club_id: team.id.clone(),
-            group: *group,
+            group: member.group,
             by_kind: by_club.remove(team.id.as_str()).unwrap_or_default(),
             closing_cash: team.finance,
             reputation: team.reputation,
-            division_priority: *division_priority,
+            division_priority: member.division_priority,
+            division_tier: member.division_tier,
+            wage_budget: team.wage_budget,
+            weekly_wage_bill: ofm_core::finances::calc_wages(game, &team.id),
         });
     }
     rows
@@ -354,6 +382,83 @@ mod tests {
         );
     }
 
+    /// A player's attributes, all alike: the row under test does not read them.
+    fn attrs() -> domain::player::PlayerAttributes {
+        domain::player::PlayerAttributes {
+            pace: 60,
+            stamina: 60,
+            strength: 60,
+            agility: 60,
+            passing: 60,
+            shooting: 60,
+            tackling: 60,
+            dribbling: 60,
+            defending: 60,
+            positioning: 60,
+            vision: 60,
+            decisions: 60,
+            composure: 60,
+            aggression: 60,
+            teamwork: 60,
+            leadership: 60,
+            handling: 60,
+            reflexes: 60,
+            aerial: 60,
+        }
+    }
+
+    /// A calendar naming a second division.
+    fn second_division() -> domain::competition_calendar::CalendarMetadata {
+        domain::competition_calendar::CalendarMetadata {
+            season: domain::competition_calendar::SeasonCalendar {
+                division: Some(domain::competition_calendar::DivisionIdentity {
+                    family_id: "family".to_string(),
+                    tier: 2,
+                    phase: Default::default(),
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    /// Given a club with a wage budget of 1,500 and a player on 1,000 a week, in a division the
+    ///       calendar names the second
+    /// When the season's rows are read
+    /// Then its row carries the budget, the weekly bill and the calendar's tier
+    #[test]
+    fn a_clubs_row_carries_its_wage_budget_its_bill_and_its_calendar_tier() {
+        let mut game = game();
+        game.teams
+            .iter_mut()
+            .find(|t| t.id == "mate")
+            .unwrap()
+            .wage_budget = 1_500;
+        let mut player = domain::player::Player::new(
+            "p".to_string(),
+            "p".to_string(),
+            "p".to_string(),
+            "2000-01-01".to_string(),
+            "England".to_string(),
+            domain::player::Position::Midfielder,
+            attrs(),
+        );
+        player.team_id = Some("mate".to_string());
+        player.stage_wage(1_000);
+        game.players.push(player);
+        game.competitions[0].calendar = Some(second_division());
+
+        let rows = season_rows(&game, 0);
+
+        let mate = rows.iter().find(|row| row.club_id == "mate").unwrap();
+        assert_eq!(
+            (mate.wage_budget, mate.weekly_wage_bill, mate.division_tier),
+            (1_500, 1_000, Some(2))
+        );
+        let far = rows.iter().find(|row| row.club_id == "far").unwrap();
+        assert_eq!(far.division_tier, None);
+    }
+
     /// Given a club promoted from the second division to the player's by the rollover
     /// When the log is told of the season before the rollover and after it
     /// Then its row is the second division's: its group and division are the ones it played in
@@ -361,6 +466,7 @@ mod tests {
     fn a_promoted_clubs_season_is_the_division_it_played_in() {
         let mut game = game();
         game.competitions[1].priority = 1;
+        game.competitions[1].calendar = Some(second_division());
         post(&mut game, "far", 5_000, CashKind::Matchday, day()).unwrap();
         let mut log = EconomyLog::default();
 
@@ -376,8 +482,13 @@ mod tests {
             .find(|row| row.club_id == "far")
             .unwrap();
         assert_eq!(
-            (far.group, far.division_priority, far.of(CashKind::Matchday)),
-            (ClubGroup::AiElsewhere, 1, 5_000)
+            (
+                far.group,
+                far.division_priority,
+                far.division_tier,
+                far.of(CashKind::Matchday)
+            ),
+            (ClubGroup::AiElsewhere, 1, Some(2), 5_000)
         );
     }
 
