@@ -25,15 +25,10 @@ struct Pace {
     expected: f64,
 }
 
-/// Whether the open stint of `manager_id` at `club_id` is on course for the mandate of the league
-/// edition being played. A stint with no such mandate, between editions or never set one, is
-/// never protected: the ladder alone decides, as before the guard.
-pub(crate) fn stint_on_course(game: &Game, manager_id: &str, club_id: &str) -> bool {
-    let Some(stint) = game.board.stints.iter().find(|stint| {
-        stint.ended_on.is_none() && stint.manager_id == manager_id && stint.club_id == club_id
-    }) else {
-        return false;
-    };
+/// Whether `stint` is on course for the mandate of the league edition being played. A stint with
+/// no such mandate, between editions or never set one, is never protected: the ladder alone
+/// decides, as before the guard.
+pub(crate) fn stint_on_course(game: &Game, stint: &Stint) -> bool {
     crate::board_expectations::stint_mandate_in_play(game, stint)
         .is_some_and(|(mandate, league)| on_course(judged_pace(league, stint), mandate))
 }

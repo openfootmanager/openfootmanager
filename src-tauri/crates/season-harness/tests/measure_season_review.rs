@@ -7,8 +7,9 @@
 //! * `SACKING`, one per manager the board sacked: the club's OVR decile, and where the stint stood
 //!   against its mandate the day before: `met` when the last edition it answered for was complete
 //!   and its mandate met, `on_pace` when the edition in play had its place or the floor's points
-//!   pace, and `on_course` when the off-course guard held it on course (its stored xP less the
-//!   mandate's tolerance pro rata). A sacking on course is one the next day's results turned.
+//!   pace; and `on_course` when the off-course guard holds the ended stint on course on the day of
+//!   the sacking, after that day's results, as the board read it (its stored xP less the mandate's
+//!   tolerance pro rata). The design's target for it is zero.
 //!   Stand-ins are left out: they are never judged as candidates.
 //!
 //! and at the end, `REVIEW_SUMMARY` lines per decile: reviews by verdict and their mean change,
@@ -42,8 +43,6 @@ struct Standing {
     met: Option<bool>,
     /// The edition in play: whether it had its place or the floor's points pace.
     on_pace: Option<bool>,
-    /// Whether the off-course guard held it on course (its xP less the tolerance pro rata).
-    on_course: bool,
 }
 
 #[derive(Default)]
@@ -174,8 +173,6 @@ fn standing_of(game: &Game, stint: &Stint) -> Standing {
             standing.on_pace = Some(at_the_place || on_pace);
         }
     }
-    standing.on_course =
-        ofm_core::firing::on_course_for_the_mandate(game, &stint.manager_id, &stint.club_id);
     standing
 }
 
@@ -223,6 +220,7 @@ impl Observer {
                 continue;
             }
             let standing = self.standings.get(&stint.id).copied().unwrap_or_default();
+            let on_course = ofm_core::firing::on_course_for_the_mandate(game, stint);
             println!(
                 "SACKING seed {} run_season {} club {} on {} decile {} met {} on_pace {} on_course {}",
                 self.seed,
@@ -236,7 +234,7 @@ impl Observer {
                 standing
                     .on_pace
                     .map_or("-".into(), |on_pace| on_pace.to_string()),
-                standing.on_course,
+                on_course,
             );
             let tally = self
                 .by_decile
@@ -245,7 +243,7 @@ impl Observer {
             tally.sackings += 1;
             tally.sacked_after_meeting += u32::from(standing.met == Some(true));
             tally.sacked_on_pace += u32::from(standing.on_pace == Some(true));
-            tally.sacked_on_course += u32::from(standing.on_course);
+            tally.sacked_on_course += u32::from(on_course);
         }
     }
 
