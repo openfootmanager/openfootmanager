@@ -3003,6 +3003,36 @@ fn a_new_season_opens_a_new_finance_envelope_on_every_running_stint() {
     assert_eq!(used, vec![(41, 0), (42, 9)]);
 }
 
+/// Given a stint still running seven league matches into its dismissal grace, and one under way
+///       before the board counted its matches
+/// When the season rolls over
+/// Then each keeps its count: the grace counts a stint's matches, not a season's, and a new
+///      season gives no one a fresh grace
+#[test]
+fn the_judged_league_matches_of_a_running_stint_survive_the_rollover() {
+    let mut game = make_two_division_game("team1");
+    let stint = |id: u64, club_id: &str, judged: Option<u32>| domain::board::Stint {
+        id,
+        manager_id: format!("mgr-{club_id}"),
+        club_id: club_id.into(),
+        started_on: "2025-08-01".into(),
+        league_matches_judged: judged,
+        ..Default::default()
+    };
+    game.board.stints = vec![stint(41, "team2", Some(7)), stint(42, "team3", None)];
+
+    process_end_of_season(&mut game);
+
+    let judged: Vec<(u64, Option<u32>)> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.id >= 41)
+        .map(|stint| (stint.id, stint.league_matches_judged))
+        .collect();
+    assert_eq!(judged, vec![(41, Some(7)), (42, None)]);
+}
+
 /// Given the user in charge of team1 on an open board stint (adopted from an old save), with no
 ///       career entry at team1 yet
 /// When the season ends and credits him with team1's season, which opens the entry

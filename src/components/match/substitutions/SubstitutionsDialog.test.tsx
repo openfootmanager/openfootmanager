@@ -550,5 +550,7 @@ describe("SubstitutionsDialog", () => {
     fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("match.shapeNotChanged");
+    // The reason the dialog was given reaches the sentence, resolved, not the raw key.
+    expect(screen.getByRole("alert")).toHaveTextContent('"reason":"No active live match"');
   });
 });

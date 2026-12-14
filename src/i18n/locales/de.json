@@ -3119,12 +3119,12 @@
         "writeFailed": "Der Speicherstandsindex konnte nicht aktualisiert werden."
       },
       "saveCopy": {
-        "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
-        "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
+        "sourceInUse": "Die andere Version des Spiels war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
+        "copyFailed": "Diese Karriere konnte nicht in den Spielstandordner dieser Version kopiert werden.",
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
         "developmentBuild": "Der Aufbau dieses Spielstands passt zu keiner Version, die diese Version kennt. Er stammt vielleicht aus einer Entwicklungsversion oder ist beschädigt. Deshalb kann er nicht sicher kopiert werden und bleibt, wo er ist.",
         "legacyFormat": "Dieser Spielstand nutzt ein altes Vorabformat, das diese Version nicht lesen kann. Deshalb kann er nicht kopiert werden und bleibt, wo er ist.",
-        "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
+        "busy": "Ein anderes Fenster dieser Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
         "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
@@ -4765,6 +4765,16 @@
     "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
     "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
   },
+  "nightlySaveCopy": {
+    "title": "Karrieren aus der Nightly-Version übernehmen?",
+    "body": "Die Nightly-Version speichert getrennt von dieser Version. Sie hat Karrieren, die diese Version öffnen kann, und sie können hierher kopiert werden, damit du sie weiterspielen kannst. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
+    "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht mehr gefragt. Bis dahin kann dieses Angebot wiederkommen, solange die Nightly-Version Karrieren hat, die diese Version übernehmen kann.",
+    "settingLabel": "Karrieren aus der Nightly-Version kopieren",
+    "settingDesc": "Kopiere Karrieren aus der Nightly-Version in diese Version. In der Nightly-Version ändert sich nichts, und Karrieren, die schon hier sind, werden nicht noch einmal kopiert.",
+    "settingsTitle": "Karrieren aus der Nightly-Version kopieren",
+    "settingsBody": "Diese Karrieren aus der Nightly-Version können in diese Version kopiert werden. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
+    "nothingToCopy": "Die Nightly-Version hat keine Karrieren, die diese Version übernehmen kann."
+  },
   "clubRating": {
     "label": "Vereins-OVR"
   },
@@ -4794,6 +4804,7 @@
     "toStableAction": "Stabile Version holen",
     "toStableTitle": "Stabile Version holen?",
     "toStableWarning": "Eine in dieser Nightly-Version gespeicherte Karriere ist für die stabile Version vielleicht zu neu, um sie zu öffnen. Diese Nightly-Version und ihre Karrieren bleiben, wie sie sind.",
+    "savesFollow": "Deine Karrieren hier bleiben hier. Die andere Version kann die kopieren, die sie öffnen kann, über ihre Einstellungen, und bietet es vielleicht beim Start an.",
     "install": "Herunterladen und installieren",
     "switching": "Wird heruntergeladen. Das kann ein paar Minuten dauern.",
     "installerStarted": "Das Installationsprogramm ist geöffnet. Folge ihm bis zum Ende. Diese Version läuft weiter, und ihre Karrieren bleiben hier.",

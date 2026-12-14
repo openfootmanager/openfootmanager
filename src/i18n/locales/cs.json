@@ -3162,12 +3162,12 @@
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
       },
       "saveCopy": {
-        "sourceInUse": "Stabilní verze tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
-        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky nočního sestavení.",
+        "sourceInUse": "Jiná verze hry tuto kariéru právě ukládala, a proto tato kariéra zůstala na místě.",
+        "copyFailed": "Tuto kariéru se nepodařilo zkopírovat do složky s uloženými hrami této verze.",
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
         "developmentBuild": "Rozvržení této uložené hry neodpovídá žádné verzi, kterou tato verze zná, takže může pocházet z vývojové verze nebo být poškozená. Nelze ji bezpečně zkopírovat, proto zůstala na místě.",
         "legacyFormat": "Tato uložená hra používá starý předběžný formát, který tato verze neumí přečíst, takže ji nelze zkopírovat. Zůstala na místě.",
-        "busy": "Tyto kariéry už kopíruje jiné okno nočního sestavení. Nechte ho kopírování dokončit.",
+        "busy": "Tyto kariéry už kopíruje jiné okno této verze. Nechte ho kopírování dokončit.",
         "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
       "finance": {
@@ -4765,6 +4765,16 @@
     "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Stabilní verze nemá žádné kariéry, které toto sestavení dokáže převzít."
   },
+  "nightlySaveCopy": {
+    "title": "Převést kariéry z nočního sestavení?",
+    "body": "Noční sestavení ukládá pozice odděleně od této verze. Má kariéry, které tato verze dokáže otevřít, a lze je sem zkopírovat, takže v nich můžete pokračovat. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
+    "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má noční sestavení kariéry, které tato verze dokáže převzít.",
+    "settingLabel": "Zkopírovat kariéry z nočního sestavení",
+    "settingDesc": "Zkopírujte kariéry z nočního sestavení do této verze. V nočním sestavení se nic nezmění a kariéry, které už tu jsou, se znovu nekopírují.",
+    "settingsTitle": "Zkopírovat kariéry z nočního sestavení",
+    "settingsBody": "Tyto kariéry z nočního sestavení lze zkopírovat do této verze. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
+    "nothingToCopy": "Noční sestavení nemá žádné kariéry, které tato verze dokáže převzít."
+  },
   "clubRating": {
     "label": "Hodnocení klubu"
   },
@@ -4794,6 +4804,7 @@
     "toStableAction": "Získat stabilní verzi",
     "toStableTitle": "Získat stabilní verzi?",
     "toStableWarning": "Kariéra uložená v tomto nočním sestavení může být pro stabilní verzi příliš nová, aby ji otevřela. Toto noční sestavení a jeho kariéry zůstanou, jak jsou.",
+    "savesFollow": "Vaše kariéry tady zůstanou tady. Druhá verze může zkopírovat ty, které dokáže otevřít, ve svém Nastavení, a možná to nabídne při spuštění.",
     "install": "Stáhnout a nainstalovat",
     "switching": "Stahuje se. Může to trvat několik minut.",
     "installerStarted": "Instalační program je otevřený. Dokončete instalaci podle něj. Tato verze dál běží a její kariéry zůstávají tady.",
