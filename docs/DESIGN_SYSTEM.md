@@ -124,8 +124,9 @@ the class.
 A container query measures the content box of the element that carries `@container`. A `Dialog`
 panel has a 1px border, so a panel capped at `max-w-6xl` (72rem) can never reach `@6xl`: put the
 `@container` on an element inside the panel, and choose a breakpoint the dialog can reach. The
-substitutions dialog's Players tab does this: `@5xl` gives three columns (pitch, XI, bench), and
-below it the two tables stack beside the pitch.
+substitutions dialog's Players tab does this: from `@5xl` (the 1280 window) it has three columns
+(pitch, XI, bench); below it the pitch is left out (maintainer, 14 Dec 2026) and the XI and the
+bench are two columns, with the swap's preview as a strip under both.
 
 ## 3. Components
 
