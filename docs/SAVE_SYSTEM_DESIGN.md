@@ -117,6 +117,28 @@ and switches back can bring its careers home. The differences:
 - Its Settings entry, "Copy careers from the nightly build", appears once the nightly's data
   folder holds a saves folder. Before any nightly has run on the machine there is no entry.
 
+**A career played in both builds (#583, slice E2-1b).** The maintainer ruled on 14 Dec 2026:
+copy it as a second career, never overwrite. A career that is listed here under the same file,
+but was last played in the other build at a later time, arrives beside the one here as a career
+of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied_as_new`):
+
+- Its id is derived from the career's file there, the channel and when it was last played there
+  (SHA-256 into a version 8 UUID). Copying the same play twice lands on the same file, which is
+  then already here; any later play lands on another. Nothing records the copy: no ledger, no
+  column, no migration.
+- The staged copy takes that id and its new name in one narrow update of `game_meta`, before
+  anything migrates it, so a copy in an older layout works the same way. The source is never
+  opened.
+- Its name is a key, `be.save.copiedFromNightly` or `be.save.copiedFromStable`, carrying the
+  name it had there and that last-played time, so it follows the player's language. A name that
+  is already such a key keeps only its inner name: the suffix never stacks.
+- The player can copy, play on in the other build and copy again. Each copy is a new career,
+  and the day it was last played there, in its name and beside it in the offer, tells them apart.
+- A career that comes back is a career of its own: the build it first came from offers it like
+  any other, named for the build it now comes from.
+- A last-played time that does not parse is never later. Without it there is no telling the
+  career was played on, and a duplicate career is worse than none.
+
 Neither build ever writes the other's folder. The backend says which build an offer comes from
 (`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
 
