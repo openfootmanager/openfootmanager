@@ -215,7 +215,7 @@ export function XiTable({
         columns={ROW_COLUMNS}
         labels={[
           "#",
-          t("common.position"),
+          "",
           t("common.player"),
           t("substitutions.moraleColumn"),
           t("common.condition"),
@@ -358,7 +358,7 @@ export function BenchTable({
         columns={ROW_COLUMNS}
         labels={[
           "#",
-          t("common.position"),
+          "",
           t("common.player"),
           t("substitutions.moraleColumn"),
           t("common.condition"),

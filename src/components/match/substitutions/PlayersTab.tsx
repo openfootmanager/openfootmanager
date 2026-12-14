@@ -1,6 +1,5 @@
-// The Players tab: the pitch and the two tables side by side where there is room, the tables stacked
-// beside the pitch where there is not (the container is the dialog's content, so the choice follows
-// the dialog's width, not the window's).
+// The Players tab: the two tables side by side, and the pitch beside them where there is room (the
+// container is the dialog's content, so the choice follows the dialog's width, not the window's).
 import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import type { EnginePlayerData } from "../types";
 import { BenchTable, XiTable } from "./PlayerTables";
@@ -38,9 +37,13 @@ export interface PlayersTabProps {
 
 export function PlayersTab(props: PlayersTabProps) {
   const { view, sentOff, conditionOf, moraleOf, numberOf, comingOn, selectedId } = props;
+  // Two columns (the eleven; the bench over the preview) and, where the container is 64rem wide or
+  // more, the pitch as a third beside them. Below that the pitch is left out: it only repeats the
+  // eleven, and its tokens cannot be told apart in less than 14rem. `minmax(0, 1fr)` rows keep the
+  // grid to the tab's height, so each table scrolls inside itself.
   return (
-    <div className="grid size-full min-h-0 grid-cols-[12rem_minmax(0,1fr)] gap-3 @5xl:grid-cols-[14rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="min-h-0">
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 @5xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="hidden min-h-0 @5xl:block">
         <SubsPitch
           formation={view.team.formation}
           players={view.team.players}
@@ -54,47 +57,45 @@ export function PlayersTab(props: PlayersTabProps) {
           onSelect={props.onSelect}
         />
       </div>
-      <div className="grid min-h-0 grid-rows-2 gap-3 @5xl:contents">
-        <XiTable
-          formation={view.team.formation}
-          players={view.team.players}
-          sentOff={sentOff}
+      <XiTable
+        formation={view.team.formation}
+        players={view.team.players}
+        sentOff={sentOff}
+        conditionOf={conditionOf}
+        moraleOf={moraleOf}
+        yellows={view.yellows}
+        knocks={view.knocks}
+        numberOf={numberOf}
+        comingOn={comingOn}
+        selectedId={selectedId}
+        onSelect={props.onSelect}
+      />
+      <div className="flex min-h-0 flex-col gap-3">
+        <BenchTable
+          players={view.bench}
           conditionOf={conditionOf}
           moraleOf={moraleOf}
-          yellows={view.yellows}
-          knocks={view.knocks}
           numberOf={numberOf}
-          comingOn={comingOn}
-          selectedId={selectedId}
-          onSelect={props.onSelect}
+          stagedOnIds={props.stagedOnIds}
+          substitutedOffIds={props.substitutedOffIds}
+          canChoose={props.canChoose}
+          blockedReason={props.blockedReason}
+          onChoose={props.onChoose}
+          onPreview={props.onPreview}
         />
-        <div className="flex min-h-0 flex-col gap-3">
-          <BenchTable
-            players={view.bench}
-            conditionOf={conditionOf}
-            moraleOf={moraleOf}
-            numberOf={numberOf}
-            stagedOnIds={props.stagedOnIds}
-            substitutedOffIds={props.substitutedOffIds}
-            canChoose={props.canChoose}
-            blockedReason={props.blockedReason}
-            onChoose={props.onChoose}
-            onPreview={props.onPreview}
+        {props.selected ? (
+          <SwapPreview
+            selected={props.selected}
+            incoming={props.incoming}
+            sources={{ view, conditionOf, moraleOf, numberOf }}
+            roleAfter={props.roleAfter}
+            otherLine={props.otherLine}
+            role={props.selectedRole}
+            comingOff={props.selectedComingOff}
+            locked={props.locked}
+            onRole={props.onRole}
           />
-          {props.selected ? (
-            <SwapPreview
-              selected={props.selected}
-              incoming={props.incoming}
-              sources={{ view, conditionOf, moraleOf, numberOf }}
-              roleAfter={props.roleAfter}
-              otherLine={props.otherLine}
-              role={props.selectedRole}
-              comingOff={props.selectedComingOff}
-              locked={props.locked}
-              onRole={props.onRole}
-            />
-          ) : null}
-        </div>
+        ) : null}
       </div>
     </div>
   );
