@@ -11,7 +11,7 @@ import type { ConditionStatus } from "../../../store/types";
 import { resolveBackendText } from "../../../utils/backendI18n";
 import { rovingTarget } from "../../ui/roving";
 import { TONE_RING } from "../../ui/ratedTone";
-import { buildFormationSlots } from "../FormationPitch";
+import { layoutFormationSlots } from "../FormationPitch";
 import type { EnginePlayerData } from "../types";
 
 export interface SubsPitchProps {
@@ -59,7 +59,7 @@ export function SubsPitch({
 }: SubsPitchProps) {
   const { t } = useTranslation();
   const tokens = useRef<(HTMLButtonElement | null)[]>([]);
-  const slots = buildFormationSlots(formation, players, sentOff);
+  const slots = layoutFormationSlots(formation, players, sentOff);
   // The one tab stop: the selected token, or the first when nothing is selected.
   const selectedIndex = slots.findIndex((slot) => slot.player.id === selectedId);
   const stopIndex = selectedIndex >= 0 ? selectedIndex : 0;

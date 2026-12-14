@@ -16,7 +16,12 @@ export function useLivePlayerStatus(revision: string): {
   conditionOf: (playerId: string) => ConditionStatus | undefined;
   moraleOf: (playerId: string) => number | undefined;
 } {
-  const [status, setStatus] = useState<LiveClubStatus | null>(null);
+  // Each answer keeps the revision it was read for: until the one for the current revision comes,
+  // nothing is claimed, rather than a band from the minute before beside this minute's number.
+  const [answered, setAnswered] = useState<{ revision: string; status: LiveClubStatus } | null>(
+    null,
+  );
+  const status = answered?.revision === revision ? answered.status : null;
 
   // `revision` is the trigger: the effect does not read it, it only has to run when it changes.
   useEffect(() => {
@@ -24,10 +29,10 @@ export function useLivePlayerStatus(revision: string): {
     void (async () => {
       try {
         const answer = await getLivePlayerStatus();
-        if (current) setStatus(answer);
+        if (current) setAnswered({ revision, status: answer });
       } catch (error) {
         console.error("Live player status failed:", error);
-        if (current) setStatus(null);
+        if (current) setAnswered(null);
       }
     })();
     return () => {
