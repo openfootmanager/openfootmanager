@@ -13,6 +13,7 @@
 //! reported, not papered over.
 
 use crate::game::Game;
+use chrono::{Datelike, NaiveDate};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
@@ -90,9 +91,40 @@ pub(crate) fn senior_counts(game: &Game, team_id: &str) -> [usize; 4] {
     seniors
 }
 
-/// Scaffold: the seniors who will still be there after the coming 30 June (not yet written).
+/// The coming 30 June, as `YYYY-MM-DD`: the day contracts end, and the last day of the season a
+/// decision is taken in. This year's until it has passed, then next year's.
+fn coming_season_end(today: NaiveDate) -> String {
+    let june_30 = NaiveDate::from_ymd_opt(today.year(), 6, 30);
+    let year = match june_30 {
+        Some(end) if today <= end => today.year(),
+        _ => today.year() + 1,
+    };
+    format!("{year}-06-30")
+}
+
+/// Whether `player` is still at his club once `season_end` has passed: a loan ends with its
+/// date, a contract with its end. A contract with no end on record is an unknown, never an
+/// expiry (the ledger's rule), so he stays.
+fn stays_past(player: &Player, season_end: &str) -> bool {
+    match &player.active_loan {
+        Some(loan) => loan.end_date.as_str() > season_end,
+        None => player.contract_end().is_none_or(|end| end > season_end),
+    }
+}
+
+/// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
+/// squad next season as it stands, which is what a decision about a contract is about. Counting
+/// the squad registered today lets a club that is refused each of four expiring keepers see the
+/// other three still on its books, and lose all four on the same day.
 pub(crate) fn senior_counts_staying(game: &Game, team_id: &str) -> [usize; 4] {
-    senior_counts(game, team_id)
+    let season_end = coming_season_end(game.clock.current_date.date_naive());
+    let mut seniors = [0; 4];
+    for player in &game.players {
+        if holds_up_the_floor(player, team_id) && stays_past(player, &season_end) {
+            seniors[group_index(&player.position)] += 1;
+        }
+    }
+    seniors
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
@@ -200,7 +232,8 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
     shortage_without_one(senior_counts(game, team_id), &player.position)
 }
 
-/// Whether `team_id` would be below the floor without this player: he is one
+/// Whether `team_id` would be below the floor without this player, counting the seniors who
+/// will still be there after the coming 30 June ([`senior_counts_staying`]): he is one
 /// of its seniors now and might leave (a renewal), or he is not at the club yet
 /// and it is short where he would play (a signing). An academy player of the
 /// club holds up no floor, so the answer for him is no.
@@ -208,7 +241,15 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
 /// This is also the one case in which the board's wage policy yields — see
 /// [`crate::contract_wage_policy::wage_policy_verdict`].
 pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &Player) -> bool {
-    club_needs_him_given(senior_counts(game, team_id), team_id, player)
+    let mut seniors = senior_counts_staying(game, team_id);
+    // A senior of the club whose contract is about to end is not among those who stay, and he is
+    // the one whose renewal is asked about: he counts as one of the club's seniors, as every
+    // renewal's question is whether the club could do without him.
+    let season_end = coming_season_end(game.clock.current_date.date_naive());
+    if holds_up_the_floor(player, team_id) && !stays_past(player, &season_end) {
+        seniors[group_index(&player.position)] += 1;
+    }
+    club_needs_him_given(seniors, team_id, player)
 }
 
 /// [`club_needs_him_for_the_floor`] for a caller that already has the club's senior
