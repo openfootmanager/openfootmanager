@@ -424,6 +424,24 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
     let mut game = brazilian_world_with_rated_clubs();
     crate::board_expectations::issue_missing_forecasts(&mut game);
     crate::board_expectations::issue_opening_mandates(&mut game);
+    // Staged, so a failure names the step that lost the mandate.
+    assert!(
+        game.board
+            .forecasts
+            .iter()
+            .any(|forecast| forecast.club_id == "br-a"),
+        "br-a has a forecast"
+    );
+    let mandate = game
+        .board
+        .mandates
+        .iter()
+        .find(|mandate| mandate.club_id == "br-a")
+        .expect("br-a has a mandate");
+    assert!(
+        mandate.position_target.is_some(),
+        "br-a is asked for a place"
+    );
     let preview = crate::slices::team_selection::query_team_selection(&game)
         .clubs
         .into_iter()

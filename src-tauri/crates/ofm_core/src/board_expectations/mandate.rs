@@ -818,7 +818,8 @@ mod tests {
             1
         );
         let mut requests = before_ambition.clone();
-        requests[1..4].fill(150.0);
+        // A hair below, so the club stays the strict favourite whatever the summing order.
+        requests[1..4].fill(149.9);
 
         let targets = position_targets(&requests, &before_ambition, SEASON).unwrap();
 
