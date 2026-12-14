@@ -2879,7 +2879,8 @@
     "playingAt": "{{speed}} hızında oynanıyor",
     "spaceKey": "Boşluk",
     "shapeNotChanged": "Değiştirilmedi: {{reason}}",
-    "firstHalfSummary": "İlk yarı"
+    "firstHalfSummary": "İlk yarı",
+    "matchSoFar": "Maç şimdiye kadar"
   },
   "endOfSeason": {
     "seasonComplete": "Sezon Tamamlandı",

@@ -73,8 +73,11 @@ describe("MatchStats", () => {
    *      all of nothing.
    */
   it("draws no coloured bar for a stat neither side has any of", () => {
-    render(<MatchStats snapshot={snapshotWithFigures()} />);
-    const quiet = { ...snapshotWithFigures(), home_stats: emptyTeamStats(), away_stats: emptyTeamStats() };
+    const quiet = {
+      ...snapshotWithFigures(),
+      home_stats: emptyTeamStats(),
+      away_stats: emptyTeamStats(),
+    };
     const { container } = render(<MatchStats snapshot={quiet as unknown as MatchSnapshot} />);
 
     const corners = within(container).getByText("match.corners").parentElement

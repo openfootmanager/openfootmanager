@@ -218,7 +218,9 @@ export default function HalfTimeBreak({
           <div className="flex flex-col gap-4">
             <div className="bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm p-4 transition-colors duration-300">
               <h3 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400 mb-3">
-                {t("match.firstHalfSummary")}
+                {snapshot.phase === "ExtraTimeHalfTime"
+                  ? t("match.matchSoFar")
+                  : t("match.firstHalfSummary")}
               </h3>
               <MatchStats snapshot={snapshot} />
             </div>

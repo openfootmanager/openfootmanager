@@ -2898,7 +2898,8 @@
     "playingAt": "In corso a {{speed}}",
     "spaceKey": "Spazio",
     "shapeNotChanged": "Non modificato: {{reason}}",
-    "firstHalfSummary": "Primo tempo"
+    "firstHalfSummary": "Primo tempo",
+    "matchSoFar": "La partita finora"
   },
   "notifications": {
     "attentionRequired": "Attenzione Richiesta",

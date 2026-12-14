@@ -2879,7 +2879,8 @@
     "playingAt": "Идёт: {{speed}}",
     "spaceKey": "Пробел",
     "shapeNotChanged": "Не изменено: {{reason}}",
-    "firstHalfSummary": "Первый тайм"
+    "firstHalfSummary": "Первый тайм",
+    "matchSoFar": "Матч на данный момент"
   },
   "endOfSeason": {
     "seasonComplete": "Сезон завершён",

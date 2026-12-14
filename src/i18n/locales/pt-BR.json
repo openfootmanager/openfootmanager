@@ -2822,7 +2822,8 @@
     "playingAt": "Jogando em {{speed}}",
     "spaceKey": "Espaço",
     "shapeNotChanged": "Não foi alterado: {{reason}}",
-    "firstHalfSummary": "Primeiro tempo"
+    "firstHalfSummary": "Primeiro tempo",
+    "matchSoFar": "A partida até agora"
   },
   "endOfSeason": {
     "seasonComplete": "Temporada Encerrada",

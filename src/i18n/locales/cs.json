@@ -2879,7 +2879,8 @@
     "playingAt": "Běží: {{speed}}",
     "spaceKey": "Mezerník",
     "shapeNotChanged": "Nezměněno: {{reason}}",
-    "firstHalfSummary": "První poločas"
+    "firstHalfSummary": "První poločas",
+    "matchSoFar": "Zápas dosud"
   },
   "endOfSeason": {
     "seasonComplete": "Sezóna dokončena",
