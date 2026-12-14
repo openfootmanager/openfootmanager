@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NOTHING_VISIBLE } from "../../lib/playerKnowledge";
 import type { PlayerData, TeamData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import PlayerDealWorkspace from "./PlayerDealWorkspace";
 
 import { createInstance } from "i18next";
@@ -246,6 +247,50 @@ describe("PlayerDealWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a manager who chose pounds and the flow's stored offer of €3,000 a week
+   * When the workspace shows the offered wage
+   * Then it converts the stored amount once (£2,580), not the display text a second time.
+   */
+  it("shows the offered wage in the chosen currency", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      render(
+        <PlayerDealWorkspace
+          player={createPlayer({ team_id: null, wage: 0 })}
+          figures={{ ovr: 60, wage: { kind: "exact", weekly: 0 } }}
+          teams={[createTeam()]}
+          myTeam={createTeam()}
+          transferWindowBlocksRegistration={false}
+          transferWindowSummary="Window open"
+          loanNoticeDetail={null}
+          selectedKind="contract"
+          offeredWage={3000}
+          onSelectKind={vi.fn()}
+          onClose={vi.fn()}
+          renderDealPanel={() => <div>Deal panel</div>}
+        />,
+      );
+
+      expect(screen.getByText("£2,580/wk")).toBeInTheDocument();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
   });
 
   it("separates current wage from the offered wage so a free agent's €0 does not contradict the offer (#305)", () => {
