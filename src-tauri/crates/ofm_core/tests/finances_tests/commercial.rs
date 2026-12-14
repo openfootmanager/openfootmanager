@@ -261,3 +261,28 @@ fn the_snapshot_counts_the_standing_income_as_recurring_and_not_as_a_sponsor_dea
         weekly_commercial(600, None).total()
     );
 }
+
+/// Given two clubs of one reputation, in a country's first and second divisions
+/// When each club's finance snapshot is taken
+/// Then each counts the standing income of its own rung: the snapshot reads the tier as the
+///      payday does
+#[test]
+fn the_snapshot_reads_each_clubs_tier_as_payday_does() {
+    let mut game = two_clubs_of_reputation(600);
+    game.competitions = vec![
+        plain_division("first", 0, &["team1"]),
+        plain_division("second", 1, &["team2"]),
+    ];
+
+    let first = finances::team_finance_snapshot(&game, "team1").expect("a snapshot");
+    let second = finances::team_finance_snapshot(&game, "team2").expect("a snapshot");
+
+    assert_eq!(
+        first.weekly_recurring_income,
+        weekly_commercial(600, Some(1)).total()
+    );
+    assert_eq!(
+        second.weekly_recurring_income,
+        weekly_commercial(600, Some(2)).total()
+    );
+}
