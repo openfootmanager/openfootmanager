@@ -2142,6 +2142,8 @@
     },
     "highContrast": "Kontras Tinggi",
     "highContrastDesc": "Tingkatkan kontras teks di mode gelap agar lebih mudah dibaca",
+    "playerPortraits": "Potret pemain yang dihasilkan",
+    "playerPortraitsDesc": "Gambar potret yang dihasilkan untuk pemain tanpa gambar wajah. Matikan untuk menampilkan placeholder inisial.",
     "fullscreen": "Layar Penuh",
     "fullscreenDesc": "Aktifkan mode layar penuh untuk pengalaman yang mendalam",
     "enterFullscreen": "Masuk",
