@@ -8,6 +8,7 @@
 //! outside `game.board`. The per-match model also sets what each league match is judged against
 //! (`board_judgement`).
 
+mod ambition;
 mod forecast;
 mod mandate;
 mod outcomes;
