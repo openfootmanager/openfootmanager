@@ -116,9 +116,10 @@ describe("the nightly's app version", () => {
 });
 
 describe("whether develop's base version may be built as a nightly, against a pre-release tag", () => {
-  /** Given the newest stable release tagged with a pre-release suffix (v0.4.0-rc.1, published as stable), when develop's base is checked, then semver order holds: 0.4.0 is above it, 0.3.9 is not. */
-  it("ranks a pre-release below its release", () => {
-    expect(baseVersionProblem("0.4.0", "0.4.0-rc.1")).toBeNull();
+  /** Given the newest stable release tagged with a pre-release suffix (v0.4.0-rc.1, published as stable), when develop's base is checked, then 0.4.0 is refused: its nightly, 0.4.0-nightly.<run>, ranks below 0.4.0-rc.1 ("nightly" sorts before "rc"). 0.4.1 is allowed, and 0.3.9 is refused. */
+  it("refuses the base of a pre-release tag, whose nightly would rank below it", () => {
+    expect(baseVersionProblem("0.4.0", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
+    expect(baseVersionProblem("0.4.1", "0.4.0-rc.1")).toBeNull();
     expect(baseVersionProblem("0.3.9", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
   });
 });
@@ -218,6 +219,15 @@ describe("the nightly-version command the workflow runs", () => {
     expect(run.stderr).toMatch(
       /develop's version 0\.4\.0 is not above the newest stable release, 0\.4\.0/,
     );
+    expect(run.outputs).toEqual({});
+  });
+
+  /** Given develop at 0.4.0 and v0.4.0-rc.1 published as a stable release (prerelease flag off), when prepare-nightly runs nightly-version, then it refuses: 0.4.0-nightly.57 would rank below that release. */
+  it("refuses a base whose nightly would rank below a published pre-release tag", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0"), stable(2, "v0.4.0-rc.1")]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/not above the newest stable release, 0\.4\.0-rc\.1/);
     expect(run.outputs).toEqual({});
   });
 
