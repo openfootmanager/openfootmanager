@@ -119,8 +119,10 @@ impl BoardSteps {
     }
 
     /// Moves each board by its step, if its stint is still running and its manager still in post.
+    /// Each judgement also counts toward its stint's dismissal grace, a step of nought included.
     pub(crate) fn apply(self, game: &mut Game) {
         for (stint, change) in self.0 {
+            crate::board_state::count_judged_league_match(game, stint);
             move_board(game, stint, change);
         }
     }
@@ -457,6 +459,65 @@ mod tests {
         assert_eq!(
             (expected.home_stint, expected.away_stint),
             (Some(1), Some(2))
+        );
+    }
+
+    /// Both stints of the two-club game counting from nought, as stints opened in a career do.
+    fn counting_from_nought(game: &mut Game) {
+        for stint in &mut game.board.stints {
+            stint.league_matches_judged = Some(0);
+        }
+    }
+
+    fn judged_count(game: &Game, stint_id: u64) -> Option<u32> {
+        game.board
+            .stints
+            .iter()
+            .find(|stint| stint.id == stint_id)
+            .and_then(|stint| stint.league_matches_judged)
+    }
+
+    /// Given both managers' stints counting judged league matches from nought
+    /// When a 1-1 is judged against an expectation of one point each (a step of nought)
+    /// Then it counts for both stints' dismissal grace: a match is judged whatever it moves
+    #[test]
+    fn a_judged_league_match_counts_for_both_stints_even_when_it_moves_no_board() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        counting_from_nought(&mut game);
+        let index = first_fixture_with_home(&game, "a");
+        let expected = ExpectedPoints {
+            home: 1.0,
+            away: 1.0,
+            home_stint: Some(1),
+            away_stint: Some(2),
+        };
+
+        played(&mut game, index, (1, 1), Some(expected));
+
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            (50, 50)
+        );
+        assert_eq!(
+            (judged_count(&game, 1), judged_count(&game, 2)),
+            (Some(1), Some(1))
+        );
+    }
+
+    /// Given the same stints, and a league result that carries no expectation
+    /// When it is settled
+    /// Then it counts for neither: a match nobody was judged on is not part of the grace
+    #[test]
+    fn a_result_with_no_expectation_counts_for_no_stint() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        counting_from_nought(&mut game);
+        let index = first_fixture_with_home(&game, "a");
+
+        played(&mut game, index, (2, 0), None);
+
+        assert_eq!(
+            (judged_count(&game, 1), judged_count(&game, 2)),
+            (Some(0), Some(0))
         );
     }
 
