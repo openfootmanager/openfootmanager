@@ -207,8 +207,22 @@ fn becomes_second_career(save: &SaveCopyCandidate, here: &[SaveEntry], channel: 
     let Some(own) = listed(&save.db_filename) else {
         return false;
     };
-    played_later(&save.last_played_at, &own.last_played_at)
-        && listed(&second_career_file(save, channel)).is_none()
+    played_on_since_copied(save, own) && listed(&second_career_file(save, channel)).is_none()
+}
+
+/// Whether the career there was played on since the two builds last shared it, by what the
+/// copy recorded (#583): the time the copy here was copied from or, for a career that began
+/// here, the time its copy there was. Both times come from the source build's own index, so a
+/// copy neither build has played compares equal. With neither recorded (a copy made before
+/// copies were recorded, or an index rebuilt since), never: with no telling whether a career
+/// was played on, a duplicate is worse than none.
+fn played_on_since_copied(there: &SaveCopyCandidate, own: &SaveEntry) -> bool {
+    let copied_at = if own.copied_from_played_at.is_empty() {
+        &there.copied_from_played_at
+    } else {
+        &own.copied_from_played_at
+    };
+    played_later(&there.last_played_at, copied_at)
 }
 
 /// Whether `there` is a later time than `here`. A time that does not parse is never later:
@@ -323,7 +337,9 @@ fn copy_one(
         if manager.lists_save_file(destination_name) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
-        return adopt_published(manager, &destination, save, Published::Earlier);
+        // Nothing ties a file an earlier attempt left to what the source holds now: it is
+        // indexed with its own play time and no record of its source.
+        return adopt_published(manager, &destination, None, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
     let before = fingerprint(&source);
@@ -356,6 +372,10 @@ fn copy_one(
         discard_staging(&staging);
         return Err(COPY_FAILED_ERROR.to_string());
     }
+    let Ok(copied_from) = verified_play_time(source_saves_dir, save, &staging) else {
+        discard_staging(&staging);
+        return Err(SOURCE_IN_USE_ERROR.to_string());
+    };
     if let Some(identity) = identity
         && !matches!(take_new_identity(&staging, identity), Ok(true))
     {
@@ -367,7 +387,56 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
-    adopt_published(manager, &destination, save, Published::Now)
+    adopt_published(
+        manager,
+        &destination,
+        copied_from.as_deref(),
+        Published::Now,
+    )
+}
+
+/// The play time the source's index gives the copied save, once the copy is checked against
+/// it: that index still gives the planned time, and the save's own game_meta, which saving
+/// stamps before the index, is no later. A save written after planning fails one or the other,
+/// even between its file being written and its index stamped (#583).
+///
+/// `Ok(None)` when there is nothing to check against: the source's index did not list the save,
+/// or a time does not parse. The copy then records no source. `Err` when the copy holds a later
+/// save than the one planned: it is refused, and the next attempt plans again.
+fn verified_play_time(
+    source_saves_dir: &Path,
+    save: &SaveCopyCandidate,
+    staging: &Path,
+) -> Result<Option<String>, ()> {
+    if save.last_played_at.is_empty() {
+        return Ok(None);
+    }
+    let index_now = load_index(&source_saves_dir.join("save_index.json"))
+        .ok()
+        .flatten();
+    let still_planned = index_now.as_ref().is_some_and(|index| {
+        index.saves.iter().any(|entry| {
+            entry.db_filename == save.db_filename && entry.last_played_at == save.last_played_at
+        })
+    });
+    if !still_planned {
+        return Err(());
+    }
+    let planned = chrono::DateTime::parse_from_rfc3339(&save.last_played_at).ok();
+    let written =
+        staged_played_at(staging).and_then(|at| chrono::DateTime::parse_from_rfc3339(&at).ok());
+    match (planned, written) {
+        (Some(planned), Some(written)) if written > planned => Err(()),
+        (Some(_), Some(_)) => Ok(Some(save.last_played_at.clone())),
+        _ => Ok(None),
+    }
+}
+
+/// The play time the staged copy's own game_meta gives, read before anything migrates it.
+fn staged_played_at(staging: &Path) -> Option<String> {
+    let conn = rusqlite::Connection::open(staging).ok()?;
+    conn.query_row("SELECT last_played_at FROM game_meta", [], |row| row.get(0))
+        .ok()
 }
 
 /// Who put the file at the destination: this attempt, or an earlier one that stopped before
@@ -384,7 +453,7 @@ enum Published {
 fn adopt_published(
     manager: &mut SaveManager,
     destination: &Path,
-    save: &SaveCopyCandidate,
+    copied_from: Option<&str>,
     published: Published,
 ) -> Result<CopyOutcome, String> {
     // Before anything migrates it: a save whose tables contradict its version would be migrated
@@ -394,7 +463,7 @@ fn adopt_published(
             SaveLoadError::IncompatibleLayout { .. } => DEVELOPMENT_BUILD_ERROR.to_string(),
             other => other.i18n_key(),
         })
-        .and_then(|()| manager.adopt_save_file(destination, &save.last_played_at));
+        .and_then(|()| manager.adopt_save_file(destination, copied_from));
     // Already listed under another file (keep that one, so it is not listed twice), or refused.
     if !matches!(outcome, Ok(true)) && published == Published::Now {
         remove_leftover(destination);
@@ -572,7 +641,7 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
             manager_name: entry.manager_name.clone(),
             team_name: entry.team_name.clone(),
             last_played_at: entry.last_played_at.clone(),
-            copied_from_played_at: String::new(),
+            copied_from_played_at: entry.copied_from_played_at.clone(),
         },
         None => SaveCopyCandidate {
             name: path
@@ -2459,7 +2528,7 @@ mod tests {
         let entry = serde_json::json!({
             "id": "older", "name": "Older Build", "manager_name": "Ada Lovelace",
             "team_name": "London FC", "db_filename": "older.db", "checksum": "",
-            "created_at": "2026-07-01T00:00:00+00:00", "last_played_at": "2026-07-01T00:00:00+00:00",
+            "created_at": "2099-01-01T00:00:00+00:00", "last_played_at": "2099-01-01T00:00:00+00:00",
         });
         fs::write(
             stable.path().join("save_index.json"),

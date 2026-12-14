@@ -485,20 +485,23 @@ impl SaveManager {
     /// `Ok(true)` when the index now lists the save under this file. `Ok(false)` when it already
     /// lists the same save under another file, which the caller should keep instead.
     ///
-    /// `played_there` is the play time the other build's index gives the save, empty when it has
-    /// none. The entry here takes it over the save's own game_meta time, which saving stamps a
-    /// moment earlier: the builds compare index times, and a copy must start equal (#583).
+    /// `copied_from` is the play time the other build's index gives the save, once checked
+    /// against the copied file; `None` when nothing could be checked. The entry records it as the
+    /// time the copy was copied from, and takes it over the save's own game_meta time, which
+    /// saving stamps a moment earlier: a copy neither build has played since compares equal
+    /// (#583).
     pub(crate) fn adopt_save_file(
         &mut self,
         db_path: &Path,
-        played_there: &str,
+        copied_from: Option<&str>,
     ) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
         // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
         // row, a schema that does not validate) are the ones reported.
         let mut entry = crate::save_index::validate_db_file(db_path)?;
-        if !played_there.is_empty() {
-            entry.last_played_at = played_there.to_string();
+        if let Some(copied_from) = copied_from {
+            entry.last_played_at = copied_from.to_string();
+            entry.copied_from_played_at = copied_from.to_string();
         }
         // Then what load_game asks: the same format gate, since a save's schema can match this
         // build's while its format is newer; and a career that reads back, which an index rebuild
