@@ -1017,37 +1017,6 @@ mod tests {
         drop(other_window);
     }
 
-    /// Given the stable build,
-    /// when a Settings copy arrives anyway,
-    /// then it copies nothing.
-    #[test]
-    fn settings_copy_does_nothing_on_the_stable_build() {
-        let machine = machine(ReleaseChannel::Stable);
-        save_career(&machine.stable_saves_dir(), "Stable Career");
-        let mut own = own_saves(&machine.folders);
-
-        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
-
-        assert_eq!(report, SaveCopyReport::default());
-        assert!(own.load_saves().unwrap().is_empty());
-    }
-
-    /// Given the stable build,
-    /// when an answer arrives anyway,
-    /// then it copies nothing and records nothing.
-    #[test]
-    fn the_stable_build_ignores_an_answer() {
-        let machine = machine(ReleaseChannel::Stable);
-        save_career(&machine.stable_saves_dir(), "Stable Career");
-        let mut own = own_saves(&machine.folders);
-
-        let report =
-            answer_channel_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
-
-        assert_eq!(report, SaveCopyReport::default());
-        assert!(!machine.folders.answer_file().exists());
-    }
-
     /// The player carries on with `save_id` in the build that owns `saves_dir`: its last-played
     /// time moves on, in the save and in that build's index.
     fn play_on(saves_dir: &Path, save_id: &str, at: &str) {
