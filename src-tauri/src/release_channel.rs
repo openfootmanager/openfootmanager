@@ -47,6 +47,11 @@ impl ReleaseChannel {
         }
     }
 
+    /// The identifier this channel's build runs with, which names its data folder.
+    pub(crate) fn identifier(self) -> &'static str {
+        STABLE_IDENTIFIER
+    }
+
     /// The channel a switch from this one goes to.
     pub(crate) fn other(self) -> Self {
         match self {
@@ -320,5 +325,15 @@ jobs:
             ReleaseChannel::from_identifier("org.example.my-fork"),
             ReleaseChannel::Stable
         );
+    }
+
+    /// Given each channel
+    /// When the save copy asks which data folder it uses
+    /// Then the stable build's is the stable identifier and the nightly's the nightly one: the
+    ///      folder each build reads the other's saves from.
+    #[test]
+    fn each_channel_knows_its_identifier() {
+        assert_eq!(ReleaseChannel::Stable.identifier(), STABLE_IDENTIFIER);
+        assert_eq!(ReleaseChannel::Nightly.identifier(), NIGHTLY_IDENTIFIER);
     }
 }

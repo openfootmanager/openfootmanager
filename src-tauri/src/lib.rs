@@ -18,6 +18,7 @@ mod test_env;
 mod workflow_yaml;
 pub use application::channel_switch::{ChannelSwitchPlan, SwitchOutcome, SwitchRoute};
 pub use application::updates::{UpdateOffer, UpdateRoute};
+pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;

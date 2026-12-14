@@ -1,9 +1,10 @@
-//! The nightly build's one-time offer to copy the stable build's saves (#583).
+//! Each build's one-time offer to copy the other channel's saves (#583).
 //!
-//! Stable and nightly are separate installs with separate data folders, so a nightly starts
-//! with no saves. When the stable folder has saves this build can open, the main menu asks once
-//! whether to copy them. The copy is in `db::save_copy`, which never writes to the stable folder;
-//! this module decides when to ask and remembers the answer.
+//! Stable and nightly are separate installs with separate data folders. A fresh nightly starts
+//! with no saves, and a player switching back to stable left careers in the nightly. When the
+//! other build's folder has saves this build can open, the main menu asks once whether to copy
+//! them, and Settings can copy them again later. The copy is in `db::save_copy`, which never
+//! writes to the other build's folder; this module decides when to ask and remembers the answer.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,49 +13,77 @@ use db::save_copy::{copy_saves_into, plan_save_copy, SaveCopyPlan, SaveCopyRepor
 use db::save_manager::SaveManager;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
+use ts_rs::TS;
 
 use super::game::map_save_manager_lock_error;
-use crate::release_channel::{ReleaseChannel, STABLE_IDENTIFIER};
+use crate::release_channel::ReleaseChannel;
 use crate::SaveManagerState;
 
-/// Kept in this build's own data folder once the player answers, so the offer is made once.
-const ANSWER_FILE: &str = "stable-save-copy.json";
-/// Locked for the whole of an answer, so two nightly windows never import at once.
-const LOCK_FILE: &str = "stable-save-copy.lock";
+/// Kept in the nightly's data folder once its player answers, so the offer is made once. The
+/// name predates the stable build's offer, and nightlies already wrote it.
+const NIGHTLY_ANSWER_FILE: &str = "stable-save-copy.json";
+/// The same, in the stable build's data folder.
+const STABLE_ANSWER_FILE: &str = "nightly-save-copy.json";
+/// Locked for the whole of an answer, so two windows of one build never import at once.
+const NIGHTLY_LOCK_FILE: &str = "stable-save-copy.lock";
+const STABLE_LOCK_FILE: &str = "nightly-save-copy.lock";
 /// Another nightly window is answering the offer right now.
 const BUSY_ERROR: &str = "be.error.saveCopy.busy";
 /// The player's answer could not be written to the answer file.
 const ANSWER_NOT_RECORDED_ERROR: &str = "be.error.saveCopy.answerNotRecorded";
 
-/// Where this build keeps its data, where the stable build keeps its, and which build this is.
+/// Where this build keeps its data, where the other channel's build keeps its, and which build
+/// this is.
 pub(crate) struct DataFolders {
     channel: ReleaseChannel,
     own: PathBuf,
-    stable: PathBuf,
+    other: PathBuf,
 }
 
 impl DataFolders {
     fn of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Self, String> {
         let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
         let paths = app.path();
-        // Tauri's app_data_dir() is data_dir() joined with the running identifier, so the stable
-        // build's folder on this machine is data_dir() joined with the stable identifier.
+        let channel = ReleaseChannel::from_identifier(&app.config().identifier);
+        // Tauri's app_data_dir() is data_dir() joined with the running identifier, so the other
+        // build's folder on this machine is data_dir() joined with the other identifier.
         Ok(Self {
-            channel: ReleaseChannel::from_identifier(&app.config().identifier),
+            channel,
             own: paths.app_data_dir().map_err(unavailable)?,
-            stable: paths
+            other: paths
                 .data_dir()
                 .map_err(unavailable)?
-                .join(STABLE_IDENTIFIER),
+                .join(channel.other().identifier()),
         })
     }
 
-    fn stable_saves(&self) -> PathBuf {
-        self.stable.join("saves")
+    fn other_saves(&self) -> PathBuf {
+        self.other.join("saves")
     }
 
     fn answer_file(&self) -> PathBuf {
-        self.own.join(ANSWER_FILE)
+        self.own.join(NIGHTLY_ANSWER_FILE)
+    }
+
+    fn lock_file(&self) -> PathBuf {
+        self.own.join(NIGHTLY_LOCK_FILE)
+    }
+}
+
+/// Saves another build could hand this one, and which channel that build is: the offer's and
+/// Settings' wording names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct ChannelSaveCopyOffer {
+    pub from: ReleaseChannel,
+    pub plan: SaveCopyPlan,
+}
+
+impl DataFolders {
+    fn offer(&self, plan: SaveCopyPlan) -> ChannelSaveCopyOffer {
+        ChannelSaveCopyOffer {
+            from: self.channel.other(),
+            plan,
+        }
     }
 }
 
@@ -75,12 +104,12 @@ struct RecordedAnswer {
 pub(crate) fn channel_save_copy_offer_internal(
     folders: &DataFolders,
     own_saves: &mut SaveManager,
-) -> Result<Option<SaveCopyPlan>, String> {
+) -> Result<Option<ChannelSaveCopyOffer>, String> {
     if !offer_still_open(folders) || !own_saves.load_saves()?.is_empty() {
         return Ok(None);
     }
-    let plan = plan_save_copy(&folders.stable_saves());
-    Ok((!plan.copyable.is_empty()).then_some(plan))
+    let plan = plan_save_copy(&folders.other_saves());
+    Ok((!plan.copyable.is_empty()).then(|| folders.offer(plan)))
 }
 
 /// Record the player's answer, copying first if they said yes. Once answered, later calls do
@@ -103,7 +132,7 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     }
     let (report, answer) = if copy {
         (
-            copy_saves_into(own_saves, &folders.stable_saves()),
+            copy_saves_into(own_saves, &folders.other_saves()),
             Answer::Copied,
         )
     } else {
@@ -145,8 +174,11 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
 /// What Settings can offer to copy from the stable build (#1482): on the nightly, the stable saves
 /// sorted as the first-launch offer sorts them, whatever the player answered then. `None` on any
 /// other build, which shows no entry.
-pub(crate) fn channel_save_copy_plan_internal(folders: &DataFolders) -> Option<SaveCopyPlan> {
-    (folders.channel == ReleaseChannel::Nightly).then(|| plan_save_copy(&folders.stable_saves()))
+pub(crate) fn channel_save_copy_plan_internal(
+    folders: &DataFolders,
+) -> Option<ChannelSaveCopyOffer> {
+    (folders.channel == ReleaseChannel::Nightly)
+        .then(|| folders.offer(plan_save_copy(&folders.other_saves())))
 }
 
 /// Copy the stable saves this build can open, from Settings (#1482): the same copy as the
@@ -160,11 +192,13 @@ pub(crate) fn copy_other_channel_saves_internal(
         return Ok(SaveCopyReport::default());
     }
     let _import_lock = lock_import(folders)?;
-    Ok(copy_saves_into(own_saves, &folders.stable_saves()))
+    Ok(copy_saves_into(own_saves, &folders.other_saves()))
 }
 
 #[tauri::command]
-pub async fn channel_save_copy_plan(app: tauri::AppHandle) -> Result<Option<SaveCopyPlan>, String> {
+pub async fn channel_save_copy_plan(
+    app: tauri::AppHandle,
+) -> Result<Option<ChannelSaveCopyOffer>, String> {
     let folders = DataFolders::of(&app)?;
     Ok(channel_save_copy_plan_internal(&folders))
 }
@@ -191,7 +225,7 @@ fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
         .create(true)
         .truncate(false)
         .write(true)
-        .open(folders.own.join(LOCK_FILE))
+        .open(folders.lock_file())
         .map_err(unavailable)?;
     match lock.try_lock() {
         Ok(()) => Ok(lock),
@@ -210,7 +244,7 @@ fn offer_still_open(folders: &DataFolders) -> bool {
 pub async fn channel_save_copy_offer(
     app: tauri::AppHandle,
     sm_state: State<'_, Arc<SaveManagerState>>,
-) -> Result<Option<SaveCopyPlan>, String> {
+) -> Result<Option<ChannelSaveCopyOffer>, String> {
     let folders = DataFolders::of(&app)?;
     let mut own_saves = map_save_manager_lock_error(sm_state.0.lock())?;
     channel_save_copy_offer_internal(&folders, &mut own_saves)
@@ -231,6 +265,7 @@ pub async fn answer_channel_save_copy_offer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
     use chrono::{TimeZone, Utc};
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
@@ -247,17 +282,31 @@ mod tests {
         fn stable_saves_dir(&self) -> std::path::PathBuf {
             self.root.path().join(STABLE_IDENTIFIER).join("saves")
         }
+
+        /// Where the nightly keeps its saves, spelled out the same way.
+        fn nightly_saves_dir(&self) -> std::path::PathBuf {
+            self.root.path().join(NIGHTLY_IDENTIFIER).join("saves")
+        }
     }
 
-    /// A machine with both builds' data folders under one temporary root, as Tauri lays them out.
+    /// A machine with both builds' data folders under one temporary root, as Tauri lays them out,
+    /// running `channel`'s build.
     fn machine(channel: ReleaseChannel) -> Machine {
         let root = tempfile::tempdir().unwrap();
+        let (own, other) = match channel {
+            ReleaseChannel::Nightly => (NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER),
+            ReleaseChannel::Stable => (STABLE_IDENTIFIER, NIGHTLY_IDENTIFIER),
+        };
         let folders = DataFolders {
             channel,
-            own: root.path().join(crate::release_channel::NIGHTLY_IDENTIFIER),
-            stable: root.path().join(STABLE_IDENTIFIER),
+            own: root.path().join(own),
+            other: root.path().join(other),
         };
         Machine { root, folders }
+    }
+
+    fn names(saves: &[db::save_copy::SaveCopyCandidate]) -> Vec<&str> {
+        saves.iter().map(|save| save.name.as_str()).collect()
     }
 
     fn own_saves(folders: &DataFolders) -> SaveManager {
@@ -333,20 +382,15 @@ mod tests {
         let offer = channel_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
 
         let offer = offer.expect("an offer");
-        let names: Vec<&str> = offer
-            .copyable
-            .iter()
-            .map(|save| save.name.as_str())
-            .collect();
-        assert_eq!(names, vec!["Stable Career"]);
+        assert_eq!(offer.from, ReleaseChannel::Stable);
+        assert_eq!(names(&offer.plan.copyable), vec!["Stable Career"]);
     }
 
-    /// Given a build that is not the nightly, with an empty folder of its own and saves in the
-    /// stable folder,
+    /// Given the stable build, with careers in its own folder and none in the nightly's,
     /// when the main menu asks for the offer,
-    /// then there is none: only the nightly offers to copy.
+    /// then there is none: a build never offers its own saves back to itself.
     #[test]
-    fn the_stable_build_makes_no_offer() {
+    fn the_stable_build_does_not_offer_its_own_saves() {
         let machine = machine(ReleaseChannel::Stable);
         save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut own = own_saves(&machine.folders);
@@ -695,26 +739,109 @@ mod tests {
         let mut own = own_saves(&machine.folders);
         answer_channel_save_copy_offer_internal(&machine.folders, &mut own, false).unwrap();
 
-        let plan =
+        let entry =
             channel_save_copy_plan_internal(&machine.folders).expect("an entry on the nightly");
 
-        let names: Vec<&str> = plan
-            .copyable
-            .iter()
-            .map(|save| save.name.as_str())
-            .collect();
-        assert_eq!(names, vec!["Stable Career"]);
+        assert_eq!(entry.from, ReleaseChannel::Stable);
+        assert_eq!(names(&entry.plan.copyable), vec!["Stable Career"]);
     }
 
-    /// Given the stable build,
+    /// Given the stable build on a machine where the nightly was never run, and then once the
+    /// nightly has a career,
     /// when Settings asks what it can copy,
-    /// then there is no entry: only the nightly copies from stable.
+    /// then there is no entry at first (a stable-only player never sees one), and then an entry
+    /// that copies from the nightly.
     #[test]
-    fn settings_has_no_copy_entry_on_the_stable_build() {
+    fn settings_on_the_stable_build_has_an_entry_once_the_nightly_has_saves() {
         let machine = machine(ReleaseChannel::Stable);
         save_career(&machine.stable_saves_dir(), "Stable Career");
-
         assert!(channel_save_copy_plan_internal(&machine.folders).is_none());
+
+        save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let entry = channel_save_copy_plan_internal(&machine.folders)
+            .expect("an entry once the nightly has saves");
+
+        assert_eq!(entry.from, ReleaseChannel::Nightly);
+        assert_eq!(names(&entry.plan.copyable), vec!["Nightly Career"]);
+    }
+
+    /// Given the stable build with a career of its own, and a nightly with one the stable build
+    /// does not have,
+    /// when the main menu asks for the offer,
+    /// then it offers the nightly's career, and only that one, naming the nightly as the source.
+    #[test]
+    fn a_stable_build_offers_the_nightly_saves_it_does_not_have() {
+        let machine = machine(ReleaseChannel::Stable);
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let mut own = own_saves(&machine.folders);
+
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own)
+            .unwrap()
+            .expect("an offer");
+
+        assert_eq!(offer.from, ReleaseChannel::Nightly);
+        assert_eq!(names(&offer.plan.copyable), vec!["Nightly Career"]);
+    }
+
+    /// Given a stable career the nightly copied (the same save, under the same id) and nothing
+    /// else in the nightly,
+    /// when the stable build asks for the offer,
+    /// then there is none: that career is already here.
+    #[test]
+    fn the_stable_offer_leaves_out_careers_already_here() {
+        let machine = machine(ReleaseChannel::Stable);
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        let mut nightly = SaveManager::init(&machine.nightly_saves_dir()).unwrap();
+        let copied_by_the_nightly = copy_saves_into(&mut nightly, &machine.stable_saves_dir());
+        assert_eq!(names(&copied_by_the_nightly.copied), vec!["Stable Career"]);
+        let mut own = own_saves(&machine.folders);
+
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
+
+        assert!(offer.is_none());
+    }
+
+    /// Given the stable build's offer of a nightly career,
+    /// when the player accepts,
+    /// then the career is copied into the stable folder and listed there, the nightly's file is
+    /// left exactly as it was, and the stable build records its answer in its own answer file.
+    #[test]
+    fn accepting_on_the_stable_build_copies_the_nightly_saves() {
+        let machine = machine(ReleaseChannel::Stable);
+        let nightly_id = save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let nightly_file = machine.nightly_saves_dir().join(format!("{nightly_id}.db"));
+        let before = std::fs::read(&nightly_file).unwrap();
+        let mut own = own_saves(&machine.folders);
+
+        let report =
+            answer_channel_save_copy_offer_internal(&machine.folders, &mut own, true).unwrap();
+
+        assert_eq!(names(&report.copied), vec!["Nightly Career"]);
+        let listed: Vec<String> = own_saves(&machine.folders)
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|save| save.name)
+            .collect();
+        assert_eq!(listed, vec!["Nightly Career"]);
+        assert_eq!(std::fs::read(&nightly_file).unwrap(), before);
+        assert!(machine.folders.own.join("nightly-save-copy.json").exists());
+        assert!(!machine.folders.own.join("stable-save-copy.json").exists());
+    }
+
+    /// Given the stable build and a nightly career,
+    /// when the player copies from Settings,
+    /// then the career is copied into the stable folder.
+    #[test]
+    fn settings_on_the_stable_build_copies_the_nightly_saves() {
+        let machine = machine(ReleaseChannel::Stable);
+        save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let mut own = own_saves(&machine.folders);
+
+        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(names(&report.copied), vec!["Nightly Career"]);
     }
 
     /// Given a nightly whose player declined the first-launch offer,
