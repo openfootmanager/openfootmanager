@@ -88,8 +88,16 @@ export function shouldBuild(releases, sha, commitOf) {
 export function metadataDispatch(releases, id) {
   const nightly = releases.find((release) => String(release.id) === String(id));
   const [newest] = releases.filter(isPublishedNightly).sort(newestPublishedFirst);
-  if (!nightly || !newest || newest === nightly || newest.published_at <= nightly.published_at) {
-    return { dispatch: true, reason: `${nightly?.tag_name ?? id} is the newest published nightly` };
+  // Older only when both have a publication time: a list read just after the publish can still
+  // show this nightly as a draft, and a nightly that cannot be shown to be older sends.
+  const isOlder = Boolean(
+    nightly?.published_at && newest?.published_at && newest.published_at > nightly.published_at,
+  );
+  if (!isOlder) {
+    return {
+      dispatch: true,
+      reason: `no published nightly is newer than ${nightly?.tag_name ?? id}`,
+    };
   }
   return {
     dispatch: false,
