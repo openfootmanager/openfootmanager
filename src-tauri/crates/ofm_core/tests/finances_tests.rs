@@ -121,17 +121,24 @@ fn make_monday_game() -> Game {
 }
 
 /// What `club_id` is paid on a Monday without anyone signing a deal for it. A club has no tier
-/// unless the save's one legacy league table lists it, which is the top flight.
+/// unless it is listed by the game's only league table (the legacy `league` while there are no
+/// competitions, or the one league table among them), which is the top flight.
 fn standing_income(game: &Game, club_id: &str) -> i64 {
     let team = game.teams.iter().find(|team| team.id == club_id).unwrap();
-    let in_the_legacy_table = game.competitions.is_empty()
-        && game.league.as_ref().is_some_and(|league| {
-            league
-                .standings
-                .iter()
-                .any(|entry| entry.team_id == club_id)
-        });
-    let tier = in_the_legacy_table.then_some(1);
+    let tables: Vec<&League> = if game.competitions.is_empty() {
+        game.league.iter().collect()
+    } else {
+        game.competitions
+            .iter()
+            .filter(|table| ofm_core::world::ladder::is_ladder_table(table))
+            .collect()
+    };
+    let in_the_only_table = tables.len() == 1
+        && tables[0]
+            .standings
+            .iter()
+            .any(|entry| entry.team_id == club_id);
+    let tier = in_the_only_table.then_some(1);
     finances::commercial::weekly_commercial(team.reputation, tier).total()
 }
 
