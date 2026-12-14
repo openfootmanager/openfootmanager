@@ -1,16 +1,8 @@
 import { render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { i18nReady } from "../../i18n";
 import { ShapeFailure } from "./ShapeFailure";
-
-vi.mock("react-i18next", () => ({
-  initReactI18next: { type: "3rdParty", init: () => undefined },
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      options ? `${key} ${JSON.stringify(options)}` : key,
-  }),
-}));
 
 beforeAll(async () => {
   await i18nReady;
@@ -26,8 +18,8 @@ describe("ShapeFailure", () => {
     render(<ShapeFailure failure="be.error.noActiveLiveMatch" />);
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("match.shapeNotChanged");
-    expect(alert).toHaveTextContent('"reason":"No active live match"');
+    // The real translation: a locale that lost `{{reason}}` would drop the why and fail here.
+    expect(alert).toHaveTextContent("Not changed: No active live match");
     expect(alert).not.toHaveTextContent("be.error.noActiveLiveMatch");
   });
 
