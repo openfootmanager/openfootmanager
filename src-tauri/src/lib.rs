@@ -16,13 +16,13 @@ mod release_workflows;
 mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
-pub use application::channel_switch::{
-    ChannelSwitchPlan, SwitchOutcome, SwitchRoute, SwitchTarget,
-};
+pub use application::channel_switch::{ChannelSwitchPlan, SwitchOutcome, SwitchRoute};
 pub use application::updates::{UpdateOffer, UpdateRoute};
+pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
+pub use release_channel::ReleaseChannel;
 
 #[cfg(feature = "mcp")]
 mod mcp_server;
@@ -420,10 +420,10 @@ pub fn run() {
             commands::report::list_submitted_reports,
             commands::report::crash_notice,
             commands::report::dismiss_crash_notice,
-            commands::stable_save_copy::stable_save_copy_offer,
-            commands::stable_save_copy::answer_stable_save_copy_offer,
-            commands::stable_save_copy::stable_save_copy_plan,
-            commands::stable_save_copy::copy_stable_saves,
+            commands::channel_save_copy::channel_save_copy_offer,
+            commands::channel_save_copy::answer_channel_save_copy_offer,
+            commands::channel_save_copy::channel_save_copy_plan,
+            commands::channel_save_copy::copy_other_channel_saves,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::updates::dismiss_update,
