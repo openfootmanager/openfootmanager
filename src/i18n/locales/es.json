@@ -2282,35 +2282,11 @@
     "yellowCards": "Tarjetas Amarillas",
     "bench": "Banquillo",
     "substitutions": "Sustituciones",
-    "substitutionsTitle": "Sustituciones",
     "subsUsed": "{{used}}/{{max}} usados",
-    "allSubsUsed": "Todas las sustituciones usadas",
-    "selectPlayerOff": "Selecciona un jugador para sustituir",
-    "takingOff": "Sacando a: {{name}}",
-    "selectReplacement": "Selecciona reemplazo del banquillo",
-    "selectToTakeOff": "Seleccionar para sustituir",
-    "clearReplacementSelection": "Quitar reemplazo",
-    "selectReplacementMenu": "Seleccionar reemplazo",
-    "selectPlayerToTakeOffFirst": "Primero selecciona al jugador que va a salir",
     "selectForSwap": "Seleccionar para cambio",
     "swapWithSelectedStarter": "Cambiar con el titular seleccionado",
-    "benchPlayers": "Jugadores del banquillo",
-    "selectBenchToCompare": "Selecciona un jugador del banquillo para comparar",
-    "confirmSubstitution": "Confirmar sustitución",
-    "queueSubstitution": "Añadir a la cola",
-    "queuedSubstitutions": "Cambios en cola",
-    "confirmAllSubstitutions": "Confirmar todos ({{count}})",
-    "confirmSubstitutions": "Confirmar {{count}} cambios",
-    "removeQueuedSubstitution": "Quitar {{off}} → {{on}} de la cola",
-    "alreadyQueued": "Ya está en cola para un cambio",
-    "substitutionsPartlyMade": "{{applied}} de {{total}} cambios realizados",
-    "substitutionRefused": "Cambio rechazado: {{off}} por {{on}}. {{reason}}",
     "roleFor": "Rol de {{player}}",
-    "roleChangeRefused": "No se pudo cambiar el rol de {{player}}. {{reason}}",
-    "noBenchAvailable": "No hay jugadores en el banquillo",
-    "history": "Historial",
     "player": "Jugador",
-    "fitness": "Estado Físico",
     "halfTime": "Medio Tiempo",
     "ht": "MT",
     "extraTimeHalfTime": "Medio Tiempo de Prórroga",
@@ -2889,40 +2865,6 @@
         }
       }
     },
-    "recommendedPlan": "Plan recomendado",
-    "recommendedChanges": "Cambios recomendados",
-    "noRecommendedChanges": "Todavía no destaca ningún cambio claro.",
-    "quickTacticalTweaks": "Ajustes tácticos rápidos",
-    "roleFit": "Encaje del rol",
-    "fitExact": "Exacto",
-    "fitAdjusted": "Ajustado",
-    "subRecommendationReasons": {
-      "low-fitness": "Baja condición",
-      "yellow-risk": "Riesgo de tarjeta",
-      "fresh-legs": "Piernas frescas",
-      "upgrade": "Mejora de calidad",
-      "role-match": "Encaje del rol",
-      "attacking-boost": "Impulso ofensivo",
-      "defensive-cover": "Cobertura defensiva"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Gestión Serena",
-        "description": "Todavía no hace falta forzar el partido. Prioriza ganancias limpias de energía y cambios hombre por hombre."
-      },
-      "protect-lead": {
-        "title": "Proteger La Ventaja",
-        "description": "La prioridad es el control y la seguridad defensiva. Ahora importan más las piernas frescas y los perfiles más seguros."
-      },
-      "find-winner": {
-        "title": "Buscar El Gol Del Triunfo",
-        "description": "El partido todavía se puede ganar. Busca piernas más frescas y opciones más agresivas."
-      },
-      "chase-goal": {
-        "title": "Ir A Por El Gol",
-        "description": "Necesitas más amenaza. Prioriza energía ofensiva, riesgo y jugadores capaces de cambiar el ritmo."
-      }
-    },
     "matchReport": "Informe del partido",
     "playerRatings": "Valoraciones",
     "tacticsTab": "Táctica",
@@ -2932,7 +2874,6 @@
     "freekickGoals": "Tiros libres",
     "penaltyGoals": "Penaltis",
     "changeRole": "Cambiar rol",
-    "playerRoles": "Roles de jugador",
     "yourResult": "Tu resultado",
     "continue": "Continuar",
     "notableUpset": "Sorpresa notable",
@@ -3180,12 +3121,12 @@
         "writeFailed": "No se pudo actualizar el índice de partidas guardadas."
       },
       "saveCopy": {
-        "sourceInUse": "La versión estable estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
-        "copyFailed": "No se pudo copiar esta carrera a la carpeta de la versión nightly.",
+        "sourceInUse": "La otra versión del juego estaba guardando esta carrera en ese momento, así que la carrera se ha quedado donde está.",
+        "copyFailed": "No se pudo copiar esta carrera a la carpeta de partidas de esta versión.",
         "unreadable": "Este archivo no es una partida que el juego pueda leer.",
         "developmentBuild": "La estructura de esta partida no coincide con ninguna versión que esta conozca, así que puede venir de una versión de desarrollo o estar dañada. No se puede copiar con seguridad, así que se ha quedado donde está.",
         "legacyFormat": "Esta partida usa un formato antiguo de prelanzamiento que esta versión no puede leer, así que no se puede copiar. Se ha quedado donde está.",
-        "busy": "Otra ventana de la versión nightly ya está copiando estas carreras. Deja que termine allí.",
+        "busy": "Otra ventana de esta versión ya está copiando estas carreras. Deja que termine allí.",
         "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
       "saveManagerUnavailable": "Los datos guardados no están disponibles temporalmente.",
@@ -4828,6 +4769,16 @@
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
     "nothingToCopy": "La versión estable no tiene carreras que esta versión pueda usar."
   },
+  "nightlySaveCopy": {
+    "title": "¿Traer tus carreras desde la versión nightly?",
+    "body": "La versión nightly guarda sus partidas aparte de las de esta versión. Tiene carreras que esta versión puede abrir, y se pueden copiar aquí para que sigas con ellas. Las partidas de la versión nightly se quedan exactamente donde están.",
+    "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Hasta entonces, esta oferta puede volver mientras la versión nightly tenga carreras que esta versión pueda usar.",
+    "settingLabel": "Copiar carreras desde la versión nightly",
+    "settingDesc": "Copia carreras de la versión nightly a esta versión. En la versión nightly no cambia nada, y las carreras que ya están aquí no se vuelven a copiar.",
+    "settingsTitle": "Copiar carreras desde la versión nightly",
+    "settingsBody": "Estas carreras de la versión nightly se pueden copiar a esta versión. Las partidas de la versión nightly se quedan exactamente donde están.",
+    "nothingToCopy": "La versión nightly no tiene carreras que esta versión pueda usar."
+  },
   "clubRating": {
     "label": "OVR del club"
   },
@@ -4857,6 +4808,7 @@
     "toStableAction": "Obtener la versión estable",
     "toStableTitle": "¿Obtener la versión estable?",
     "toStableWarning": "Una carrera guardada en esta versión nightly puede ser demasiado nueva para que la versión estable la abra. Esta versión nightly y sus carreras se quedan como están.",
+    "savesFollow": "Tus carreras de aquí se quedan aquí. La otra versión puede copiar las que pueda abrir desde su Configuración, y puede que te lo ofrezca al iniciarse.",
     "install": "Descargar e instalar",
     "switching": "Descargando. Puede tardar unos minutos.",
     "installerStarted": "El instalador está abierto. Síguelo para terminar. Esta versión sigue abierta y sus carreras se quedan aquí.",
@@ -4864,5 +4816,37 @@
     "alreadyInstalled": "La otra versión ya está en la misma carpeta que esta. No se ha reemplazado nada.",
     "noNightlyYet": "Todavía no hay ninguna versión nightly para instalar. La página de descargas muestra las que hay.",
     "noNewerStableYet": "Todavía no hay una versión estable más reciente que esta versión nightly."
+  },
+  "substitutions": {
+    "pitchLabel": "Jugadores en el campo",
+    "knockAt": "Recibió un golpe, {{minute}}′",
+    "replacedBy": "Entra {{name}}",
+    "onThePitch": "En el campo",
+    "pressPlayerHint": "Seleccionar un jugador aquí o en el campo",
+    "chooseWhoComesOff": "Seleccionar primero quién sale",
+    "staged": "Pendiente",
+    "alreadyOff": "Ya sustituido",
+    "changesTitle": "Cambios",
+    "stagedCount": "Pendientes: {{count}}",
+    "leftAfter": "Cambios que quedan después de estos: {{count}}",
+    "appliedOf": "Aplicados {{applied}} de {{total}}.",
+    "leaveTitle": "Cambios sin confirmar: {{count}}",
+    "confirmAndClose": "Confirmar y cerrar",
+    "discard": "Descartar",
+    "keepEditing": "Seguir editando",
+    "removeChange": "Quitar cambio: {{change}}",
+    "discardAll": "Descartar todo",
+    "confirmCount": "Confirmar ({{count}})",
+    "nothingStaged": "Aún no hay nada pendiente",
+    "tabPlayers": "Jugadores",
+    "tabShape": "Forma",
+    "noSubsLeft": "No quedan cambios",
+    "appliesNow": "Se aplica al instante",
+    "previewTitle": "Vista previa",
+    "roleComingOff": "Sale del campo, así que su rol no puede cambiar",
+    "roleOnComingOn": "Rol al entrar: {{role}}",
+    "otherLine": "Otra línea",
+    "moraleColumn": "Moral",
+    "moraleValue": "Moral {{value}}"
   }
 }

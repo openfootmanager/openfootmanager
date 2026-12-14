@@ -95,18 +95,11 @@ where
     place(package)
 }
 
-/// The channel a switch goes to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum SwitchTarget {
-    Stable,
-    Nightly,
-}
-
 /// What the Settings channel entry offers this build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct ChannelSwitchPlan {
-    pub target: SwitchTarget,
+    /// The channel a switch goes to: always the other one.
+    pub target: ReleaseChannel,
     pub route: SwitchRoute,
     /// The target channel's download page: the whole switch on Linux, and where any switch that
     /// cannot finish sends the player.
@@ -115,12 +108,8 @@ pub struct ChannelSwitchPlan {
 
 /// Where a switch from a build on `from` goes, and how, for a build that switches by `route`.
 pub(crate) fn switch_plan(from: ReleaseChannel, route: SwitchRoute) -> ChannelSwitchPlan {
-    let target = match from.other() {
-        ReleaseChannel::Stable => SwitchTarget::Stable,
-        ReleaseChannel::Nightly => SwitchTarget::Nightly,
-    };
     ChannelSwitchPlan {
-        target,
+        target: from.other(),
         route,
         download_page: updates::download_page(from.other()).to_string(),
     }
@@ -492,7 +481,7 @@ mod tests {
         assert_eq!(
             switch_plan(ReleaseChannel::Stable, SwitchRoute::Installer),
             ChannelSwitchPlan {
-                target: SwitchTarget::Nightly,
+                target: ReleaseChannel::Nightly,
                 route: SwitchRoute::Installer,
                 download_page: updates::NIGHTLY_DOWNLOAD_PAGE.to_string(),
             }
@@ -507,7 +496,7 @@ mod tests {
         assert_eq!(
             switch_plan(ReleaseChannel::Nightly, SwitchRoute::DownloadPage),
             ChannelSwitchPlan {
-                target: SwitchTarget::Stable,
+                target: ReleaseChannel::Stable,
                 route: SwitchRoute::DownloadPage,
                 download_page: updates::STABLE_DOWNLOAD_PAGE.to_string(),
             }
