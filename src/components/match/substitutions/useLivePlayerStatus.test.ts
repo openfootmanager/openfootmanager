@@ -73,6 +73,26 @@ describe("useLivePlayerStatus", () => {
   });
 
   /**
+   * Given a band read at one minute and the next minute's read not yet answered
+   * When the match moves on
+   * Then nothing is claimed for the player until the new answer arrives, rather than last minute's
+   *      band beside this minute's number.
+   */
+  it("claims nothing while the figures for the new minute are on their way", async () => {
+    service.answer = () => Promise.resolve({ players: { p1: tired } });
+    const { rerender, result } = renderHook(({ revision }) => useLivePlayerStatus(revision), {
+      initialProps: { revision: "minute-58" },
+    });
+    await waitFor(() => expect(result.current.conditionOf("p1")?.band).toBe("Exhausted"));
+    service.answer = () => new Promise<LiveClubStatus>(() => undefined);
+
+    rerender({ revision: "minute-59" });
+
+    expect(result.current.conditionOf("p1")).toBeUndefined();
+    expect(result.current.moraleOf("p1")).toBeUndefined();
+  });
+
+  /**
    * Given the backend refuses (the user only watches, or the match is gone)
    * When the hook is mounted
    * Then it answers nothing for everyone and does not throw.
