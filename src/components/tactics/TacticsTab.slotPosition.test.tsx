@@ -120,6 +120,8 @@ describe("TacticsTab slot positions", () => {
    * Then once the lineup has answered the select is the focused control again: the control that was
    *      replaced while the answer was awaited does not leave him on the page's body.
    */
+  // The case timeout must outlast the 5s focus wait above, which itself starts only after
+  // rendering and the earlier waits have spent their share of the budget.
   it("keeps the focus on the slot's select across the refresh a move causes", async () => {
     renderMovableLineup();
     const select = await screen.findByRole("combobox", { name: "tactics.slotPositionLabel: M2" });
@@ -144,6 +146,5 @@ describe("TacticsTab slot positions", () => {
         ).toHaveFocus(),
       { timeout: 5_000 },
     );
-  }, // rendering and the earlier waits have spent their share of the budget. // The case timeout must outlast the 5s focus wait above, which itself starts only after
-  20_000);
+  }, 20_000);
 });
