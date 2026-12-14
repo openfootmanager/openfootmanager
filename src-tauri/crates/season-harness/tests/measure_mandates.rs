@@ -10,6 +10,8 @@
 //! * `MANDATE_EDITION`, one per edition: its clubs, how many were asked for the title, and the
 //!   targets in OVR-rank order.
 //!
+//! * `MANDATE_MISSING`, once per edition the board forecast but set no mandates for.
+//!
 //! and at the end of the seeds, `MANDATE_SUMMARY`: the editions with no title demand and with one
 //! (never more, by the rule), the mean of target minus OVR rank, and the share of mandates met, by
 //! season of the run and by OVR-rank fifth of the league.
@@ -63,6 +65,8 @@ impl Tally {
 #[derive(Default)]
 struct Summary {
     editions_by_titles: BTreeMap<usize, u32>,
+    /// League editions the board forecast but set no mandates for.
+    editions_without_mandates: u32,
     by_run_season: BTreeMap<u32, Tally>,
     by_rank_fifth: BTreeMap<u32, Tally>,
 }
@@ -71,6 +75,10 @@ struct MandateRows<'a> {
     seed: u64,
     run_season: u32,
     seen: HashSet<Edition>,
+    /// Editions forecast with no mandates, reported once.
+    without_mandates: HashSet<Edition>,
+    /// Completed editions already reported: one stays complete until its rollover regenerates it.
+    reported: HashSet<Edition>,
     summary: &'a mut Summary,
 }
 
@@ -122,7 +130,11 @@ impl MandateRows<'_> {
         for league in game.competitions.iter().filter(|league| is_league(league)) {
             let edition = (league.id.clone(), league.season);
             let mandates = edition_mandates(game, league);
-            if mandates.is_empty() || self.seen.contains(&edition) {
+            if mandates.is_empty() {
+                self.report_missing_mandates(game, league, edition);
+                continue;
+            }
+            if self.seen.contains(&edition) {
                 continue;
             }
             self.seen.insert(edition);
@@ -158,10 +170,32 @@ impl MandateRows<'_> {
         }
     }
 
+    /// Prints an edition the board forecast but set no mandates for, once: every club should
+    /// have one, so a row here is a gap in the rule.
+    fn report_missing_mandates(&mut self, game: &Game, league: &League, edition: Edition) {
+        let forecast = game.board.forecasts.iter().any(|forecast| {
+            forecast.competition_id == league.id && forecast.season == league.season
+        });
+        if !forecast || !self.without_mandates.insert(edition) {
+            return;
+        }
+        self.summary.editions_without_mandates += 1;
+        println!(
+            "MANDATE_MISSING seed {} run_season {} league {} season {} started {}",
+            self.seed,
+            self.run_season,
+            league.id,
+            league.season,
+            ofm_core::end_of_season::season_has_started(league)
+        );
+    }
+
     /// Prints each club's mandate of the editions just completed, with its outcome.
     fn read_completed_editions(&mut self, game: &Game) {
         for league in game.competitions.iter().filter(|league| is_league(league)) {
-            if !ofm_core::end_of_season::is_league_complete(league) {
+            if !ofm_core::end_of_season::is_league_complete(league)
+                || !self.reported.insert((league.id.clone(), league.season))
+            {
                 continue;
             }
             let finishing = table(league);
@@ -261,11 +295,17 @@ fn measure_mandates() {
             seed,
             run_season: 1,
             seen: HashSet::new(),
+            without_mandates: HashSet::new(),
+            reported: HashSet::new(),
             summary: &mut summary,
         };
         rows.read_new_editions(&game);
         run_seasons(&mut game, RunOptions::seasons(SEASONS), &mut rows).expect("the run");
     }
+    println!(
+        "MANDATE_SUMMARY editions_without_mandates {}",
+        summary.editions_without_mandates
+    );
     for (titles, editions) in &summary.editions_by_titles {
         println!("MANDATE_SUMMARY editions_with_title_demands {titles} count {editions}");
     }
