@@ -4,6 +4,7 @@
 //
 //   node .github/scripts/updater-release.mjs nightly-version          (GITHUB_RUN_NUMBER)
 //   node .github/scripts/updater-release.mjs prepare <channel>        (HAS_SIGNING_KEY, APP_VERSION for a nightly)
+//   node .github/scripts/updater-release.mjs create-stable-draft      (GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN)
 //   node .github/scripts/updater-release.mjs feed nightly <release id>  (APP_VERSION, RELEASE_BODY)
 //   node .github/scripts/updater-release.mjs feed stable               (RELEASE_BODY)
 //   node .github/scripts/updater-release.mjs promote-nightly-feed <release id>  (GITHUB_SHA)
@@ -491,18 +492,48 @@ function prepare(channel) {
  * after `gh release edit` published it but lost the response, with nothing left to do. A published
  * release without its feed is refused; it needs a person.
  */
-/** The one draft every stable leg uploads to (#1551). Stub: makes none. */
-export function createStableDraft(_gh, _options) {
-  return null;
+/** Every release, drafts included, carrying `tag`. A tag name can belong to more than one. */
+function releasesTagged(gh, repo, tag) {
+  return JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]))
+    .flat()
+    .filter((release) => release.tag_name === tag);
+}
+
+/**
+ * The one draft every stable leg uploads to, made before the matrix starts (#1551); returns its
+ * id. Each leg making its own (tauri-action does, given a tagName) let two legs that started
+ * together leave two drafts for one version, which finalize-stable refuses. A re-run reuses this
+ * version's draft. A published version, or two drafts, is a person's to sort out.
+ */
+export function createStableDraft(gh, { repo, version, sha }) {
+  const tag = `v${version}`;
+  const tagged = releasesTagged(gh, repo, tag);
+  if (tagged.some((release) => !release.draft)) {
+    throw new Error(`${tag} is already published; bump the version to release again`);
+  }
+  if (tagged.length > 1) {
+    throw new Error(
+      `${tagged.length} drafts for ${tag}; delete all but the one to publish, then re-run`,
+    );
+  }
+  if (tagged.length === 1) return tagged[0].id;
+  return api(gh, "POST", `repos/${repo}/releases`, {
+    tag_name: tag,
+    target_commitish: sha,
+    name: `Openfoot Manager ${tag}`,
+    body: `Download the installer for your platform below. For feedback and bug reports, please refer to the [Beta Testing Guide](https://github.com/${repo}/blob/${tag}/docs/BETA_TESTING_GUIDE.md).`,
+    draft: true,
+    // Not a pre-release, or GitHub has no release to badge as "Latest" and the page falls back
+    // to tag-name ordering.
+    prerelease: false,
+  }).id;
 }
 
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
-  const releases = JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
-  ).flat();
-  const drafts = releases.filter((release) => release.draft && release.tag_name === tag);
-  const published = releases.find((release) => !release.draft && release.tag_name === tag);
+  const tagged = releasesTagged(gh, repo, tag);
+  const drafts = tagged.filter((release) => release.draft);
+  const published = tagged.find((release) => !release.draft);
   const publishedWithFeed = published?.assets?.some((asset) => asset.name === FEED_FILE);
   if (drafts.length === 0 && publishedWithFeed) return null;
   if (drafts.length !== 1) throw new Error(`expected one draft for ${tag}, found ${drafts.length}`);
@@ -548,6 +579,14 @@ function main([command, ...args]) {
       );
     case "prepare":
       return prepare(args[0]);
+    case "create-stable-draft": {
+      const id = createStableDraft(ghCli, {
+        repo: required("GITHUB_REPOSITORY"),
+        version: committedConfig().version,
+        sha: required("GITHUB_SHA"),
+      });
+      return output("release_id", String(id));
+    }
     case "feed":
       return console.log(feed(required("GITHUB_REPOSITORY"), args));
     case "promote-nightly-feed":

@@ -37,8 +37,32 @@ jobs:
     needs: check-release-state
     uses: ./.github/workflows/build-check.yml
 
-  publish-tauri:
+  # #1551: the one draft every leg uploads to, made before the matrix starts. Each leg used to
+  # make its own (tauri-action does, given a tagName), and two legs starting together could leave
+  # two drafts for one version, which finalize-stable refuses. A re-run reuses the draft.
+  create-stable-draft:
     needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs create-stable-draft
+
+  publish-tauri:
+    needs: [verify, create-stable-draft]
     environment: ${{ vars.RELEASE_ENVIRONMENT || 'release' }}
     permissions:
       contents: write
@@ -171,13 +195,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         with:
-          tagName: v__VERSION__
-          releaseName: "Openfoot Manager v__VERSION__"
-          releaseBody: "Download the installer for your platform below. For feedback and bug reports, please refer to the [Beta Testing Guide](https://github.com/openfootmanager/openfootmanager/blob/v__VERSION__/docs/BETA_TESTING_GUIDE.md)."
-          releaseDraft: true
-          # Stable releases must not be prereleases, or GitHub has no release to
-          # badge as "Latest" and the page falls back to tag-name ordering.
-          prerelease: false
+          # Only the id of the draft create-stable-draft made: with a releaseId and no tagName,
+          # tauri-action uploads to that release and never creates one (v1.0.0 src/index.ts), so
+          # legs starting together cannot make two (#1551). The name, notes, draft state and
+          # "not a pre-release" are the draft's; finalize-stable publishes it.
+          releaseId: ${{ needs.create-stable-draft.outputs.release_id }}
           # The overlay "Plan the updater signing" wrote: the updater files, signed (#583).
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
           # Each leg would download latest.json, merge its platform in and upload it again, and
