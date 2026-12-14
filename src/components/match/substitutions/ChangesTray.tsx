@@ -103,7 +103,13 @@ export function ChangesTray({
           <Button size="sm" variant="outline" disabled={busy} onClick={onLeaveDiscard}>
             {t("substitutions.discard")}
           </Button>
-          <Button size="sm" variant="outline" data-keep-editing onClick={onLeaveKeep}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            data-keep-editing
+            onClick={onLeaveKeep}
+          >
             {t("substitutions.keepEditing")}
           </Button>
         </div>

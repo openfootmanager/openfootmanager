@@ -31,6 +31,8 @@ export interface PlayersTabProps {
   otherLine: boolean;
   selectedRole: string;
   selectedComingOff: boolean;
+  /** A confirmation is in flight: nothing can be staged until the engine has answered. */
+  locked: boolean;
   onRole: (role: PlayerRole) => void;
 }
 
@@ -88,6 +90,7 @@ export function PlayersTab(props: PlayersTabProps) {
               otherLine={props.otherLine}
               role={props.selectedRole}
               comingOff={props.selectedComingOff}
+              locked={props.locked}
               onRole={props.onRole}
             />
           ) : null}

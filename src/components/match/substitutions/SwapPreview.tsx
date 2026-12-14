@@ -59,6 +59,8 @@ export interface SwapPreviewProps {
   /** The role staged for the starter, if any, else the one he has. */
   role: string;
   comingOff: boolean;
+  /** A confirmation is in flight: the plan cannot change until the engine has answered. */
+  locked: boolean;
   onRole: (role: PlayerRole) => void;
 }
 
@@ -70,6 +72,7 @@ export function SwapPreview({
   otherLine,
   role,
   comingOff,
+  locked,
   onRole,
 }: SwapPreviewProps) {
   const { t } = useTranslation();
@@ -107,7 +110,8 @@ export function SwapPreview({
           id={roleId}
           player={selected}
           role={role}
-          disabled={comingOff}
+          disabled={comingOff || locked}
+          disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}
           onRole={onRole}
         />
       </label>

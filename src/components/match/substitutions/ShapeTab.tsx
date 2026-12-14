@@ -25,6 +25,8 @@ export interface ShapeTabProps {
   side: "Home" | "Away";
   players: EnginePlayerData[];
   plan: StagedPlan;
+  /** A confirmation is in flight: no role can be staged until the engine has answered. */
+  locked: boolean;
   onFormationChange: (formation: string) => void;
   onPlayStyleChange: (playStyle: string) => void;
   shapeFailure: string | null;
@@ -36,6 +38,7 @@ export function ShapeTab({
   side,
   players,
   plan,
+  locked,
   onFormationChange,
   onPlayStyleChange,
   shapeFailure,
@@ -90,7 +93,8 @@ export function ShapeTab({
               <RoleSelect
                 player={player}
                 role={role}
-                disabled={comingOff}
+                disabled={comingOff || locked}
+                disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}
                 onRole={(next) => onRole(player, next)}
               />
             </li>

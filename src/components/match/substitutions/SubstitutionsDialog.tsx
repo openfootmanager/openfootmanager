@@ -103,7 +103,8 @@ export function SubstitutionsDialog({
   const selected = selectedId ? everyone.get(selectedId) : undefined;
   const incoming = previewId ? everyone.get(previewId) : undefined;
   const selectedComingOff = selectedId !== null && swaps.some((c) => c.offId === selectedId);
-  const canChoose = selectedId !== null && (selectedComingOff || swapsStaged(plan) < subsLeft);
+  const canChoose =
+    !staged.busy && selectedId !== null && (selectedComingOff || swapsStaged(plan) < subsLeft);
   const noneLeft = subsLeft - swapsStaged(plan) <= 0 && !selectedComingOff;
 
   // The engine says what role each swap would leave the substitute with; the screen asks for the
@@ -198,6 +199,7 @@ export function SubstitutionsDialog({
             }
             selectedRole={selected ? (stagedRoleOf(plan, selected.id) ?? selected.role) : ""}
             selectedComingOff={selectedComingOff}
+            locked={staged.busy}
             onRole={(role) =>
               selected && staged.stageRole(selected.id, role, selected.role as PlayerRole)
             }
@@ -209,6 +211,7 @@ export function SubstitutionsDialog({
             side={side}
             players={view.team.players}
             plan={plan}
+            locked={staged.busy}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
             shapeFailure={shapeFailure}
