@@ -234,4 +234,32 @@ describe("Select", () => {
       expect.objectContaining({ target: expect.objectContaining({ value: "africa" }) }),
     );
   });
+
+  /**
+   * Given a select with its list open
+   * When it becomes disabled (a confirmation started under it) and an option is then pressed
+   * Then the list closes and the value does not change.
+   */
+  it("closes its list and refuses a choice when it becomes disabled", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <Select value="en" onChange={onChange} aria-label="Language">
+        <option value="en">English</option>
+        <option value="pt">Português</option>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Language" }));
+    const option = screen.getByRole("option", { name: "Português" });
+
+    rerender(
+      <Select value="en" onChange={onChange} aria-label="Language" disabled>
+        <option value="en">English</option>
+        <option value="pt">Português</option>
+      </Select>,
+    );
+    fireEvent.click(option);
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
