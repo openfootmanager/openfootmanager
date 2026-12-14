@@ -281,7 +281,7 @@ function tableColumns(
       header: t("common.morale"),
       numeric: true,
       cell: (row) => (
-        <span className="inline-flex w-20 items-center gap-2">
+        <span className="inline-flex w-16 items-center gap-2">
           <span className="w-6 tabular-nums">{row.player.morale}</span>
           <span className="flex-1">
             <ProgressBar value={row.player.morale} variant="muted" size="sm" />
