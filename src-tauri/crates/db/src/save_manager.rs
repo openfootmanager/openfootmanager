@@ -3868,6 +3868,14 @@ mod tests {
                     // Non-default, so the round trip proves the field is stored.
                     opened_after_the_days_matches: true,
                     league_matches_judged: Some(23),
+                    reviews: vec![domain::board::EditionReview {
+                        competition_id: "league-1".into(),
+                        season: 2026,
+                        verdict: domain::board::ReviewVerdict::NearMiss,
+                        points_short: 2,
+                        change: 0,
+                        reviewed_on: "2026-05-30".into(),
+                    }],
                 },
                 Stint {
                     id: 6,

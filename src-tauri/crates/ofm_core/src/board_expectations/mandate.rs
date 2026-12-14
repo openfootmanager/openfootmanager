@@ -203,6 +203,62 @@ pub(crate) fn mandate_in_force<'a>(
     Some((mandate, league))
 }
 
+/// The mandate the manager of `stint` answers to over `league`'s edition: the club's mandate for
+/// the edition when the stint was in charge from its first match, else the stint's own contract
+/// for the matches left. `None` when the stint answers for none of the club's matches of the
+/// edition (appointed after its last, or before an edition it never reached), or the board set no
+/// mandate. The season review reads it for every edition, not only the one being played.
+pub(crate) fn stint_mandate_for_edition<'a>(
+    game: &'a Game,
+    league: &League,
+    stint: &Stint,
+) -> Option<&'a SeasonMandate> {
+    let club_id = stint.club_id.as_str();
+    if !club_fixture_dates(league, club_id).any(|date| answers_for(stint, date)) {
+        return None;
+    }
+    let took_over = took_over_mid_edition(league, stint);
+    game.board.mandates.iter().find(|mandate| {
+        mandate.club_id == club_id
+            && mandate.competition_id == league.id
+            && mandate.season == league.season
+            && if took_over {
+                mandate.kind == MandateKind::Remaining && mandate.stint_id == Some(stint.id)
+            } else {
+                mandate.kind == MandateKind::FullEdition
+            }
+    })
+}
+
+/// The league points the club of `stint` took from the played matches of `league` its manager
+/// answers for: what a contract for the matches left is measured on.
+pub(crate) fn points_answered_for(league: &League, stint: &Stint) -> u32 {
+    let club_id = stint.club_id.as_str();
+    league
+        .fixtures
+        .iter()
+        .filter(|fixture| {
+            fixture.counts_for_league_standings() && answers_for(stint, &fixture.date)
+        })
+        .filter_map(|fixture| {
+            let result = fixture.result.as_ref()?;
+            if fixture.home_team_id == club_id {
+                Some(domain::league::league_points(
+                    result.home_goals,
+                    result.away_goals,
+                ))
+            } else if fixture.away_team_id == club_id {
+                Some(domain::league::league_points(
+                    result.away_goals,
+                    result.home_goals,
+                ))
+            } else {
+                None
+            }
+        })
+        .sum()
+}
+
 /// How many clubs go down from `league` into the division below it, as the season rollover moves
 /// them; 0 for the bottom division and for a league outside any ladder. Either phase of a split
 /// season sits on its division's rung.
@@ -533,7 +589,7 @@ fn capped_target(place: u32, last_safe_place: u32) -> Option<u32> {
 /// The lowest place of a `field`-club table that keeps a club up when its bottom
 /// `relegation_places` go down: the board never asks for a place in the drop zone, and a club
 /// expected to go down is asked to stay up, or for its points.
-pub(super) fn last_safe_place(field: u32, relegation_places: u32) -> u32 {
+pub(crate) fn last_safe_place(field: u32, relegation_places: u32) -> u32 {
     field.saturating_sub(relegation_places).max(1)
 }
 

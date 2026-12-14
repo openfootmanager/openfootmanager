@@ -190,6 +190,9 @@ fn process_day_common(game: &mut Game, today: &str) {
     crate::board_expectations::issue_missing_mandates(game);
     board_objectives::generate_objectives(game);
     board_objectives::update_objective_progress(game);
+    // After the day's matches and before the board decides on its managers: an edition completed
+    // today is reviewed against its mandate first (#1514).
+    crate::board_judgement::review_completed_editions(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);

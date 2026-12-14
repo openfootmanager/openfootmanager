@@ -75,6 +75,44 @@ pub struct Stint {
     /// is past its grace.
     #[serde(default)]
     pub league_matches_judged: Option<u32>,
+    /// The board's season reviews of this stint, one per league edition it answered for, written
+    /// on the day the edition completed (#1514). One review per edition: a repeat pass or a
+    /// reload finds it here and changes nothing.
+    #[serde(default)]
+    pub reviews: Vec<EditionReview>,
+}
+
+/// The board's review of a stint's league edition against its mandate (#1514).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct EditionReview {
+    #[serde(default)]
+    pub competition_id: String,
+    #[serde(default)]
+    pub season: u32,
+    #[serde(default)]
+    pub verdict: ReviewVerdict,
+    /// League points short of the mandate's floor; 0 when the mandate was met.
+    #[serde(default)]
+    pub points_short: u32,
+    /// What the review moved the board's satisfaction by.
+    #[serde(default)]
+    pub change: i32,
+    /// `YYYY-MM-DD`.
+    #[serde(default)]
+    pub reviewed_on: String,
+}
+
+/// How a season measured up to its mandate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ReviewVerdict {
+    /// The place or the points were reached.
+    #[default]
+    Met,
+    /// The place was missed by one or two, the club still clear of the drop: neither praised nor
+    /// held against the manager.
+    NearMiss,
+    /// Missed by more, or a points-only mandate's points not reached.
+    Missed,
 }
 
 /// What a board asks of its club's league season: a finishing place or a points total, either of
@@ -266,6 +304,14 @@ mod tests {
                 // Non-default, so the round trip proves the field is stored.
                 opened_after_the_days_matches: true,
                 league_matches_judged: Some(14),
+                reviews: vec![EditionReview {
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    verdict: ReviewVerdict::Missed,
+                    points_short: 4,
+                    change: -6,
+                    reviewed_on: "2027-05-20".into(),
+                }],
             }],
             forecasts: vec![ClubEditionForecast {
                 club_id: "c1".into(),

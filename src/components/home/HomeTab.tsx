@@ -41,6 +41,7 @@ import {
 import { useTranslation } from "react-i18next";
 import HomeOnboardingChecklistCard from "./HomeOnboardingChecklistCard";
 import JobOpportunitiesCard from "./JobOpportunitiesCard";
+import { useManagerStanding } from "../manager/useManagerStanding";
 
 interface HomeTabProps {
   gameState: GameStateData;
@@ -164,6 +165,9 @@ export default function HomeTab({
   const nextOpponent = getNextOpponentWidgetData(gameState, t);
   const leagueDigestArticles = getLeagueDigestArticles(gameState).map(resolveNewsArticle);
   const boardObjectives = (gameState.board_objectives || []).map(resolveBoardObjective);
+  // The count is the board's own: a mandate's place and points are one demand, its wins a
+  // milestone (#1514). The rows above stay as set; only the count is read from the backend.
+  const standing = useManagerStanding(gameState);
   const onboardingState = getOnboardingCompletionState(gameState, visitedOnboardingTabs);
 
   const onboardingSteps = [
@@ -319,15 +323,17 @@ export default function HomeTab({
                     </div>
                   ))}
                 </div>
-                <div className="mt-3 pt-2 border-t border-gray-100 dark:border-navy-700">
-                  <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                    {t("home.objectivesMet", {
-                      done: boardObjectives.filter((o) => o.met).length,
-                      total: boardObjectives.length,
-                      pct: gameState.manager.satisfaction,
-                    })}
-                  </p>
-                </div>
+                {standing && (
+                  <div className="mt-3 pt-2 border-t border-gray-100 dark:border-navy-700">
+                    <p className="text-[10px] text-gray-400 dark:text-gray-500">
+                      {t("home.objectivesMet", {
+                        done: standing.demands.met,
+                        total: standing.demands.total,
+                        pct: gameState.manager.satisfaction,
+                      })}
+                    </p>
+                  </div>
+                )}
               </CardBody>
             </Card>
           )}

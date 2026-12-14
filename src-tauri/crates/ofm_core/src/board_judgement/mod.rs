@@ -2,10 +2,13 @@
 //! side was expected to take at kick-off, and a drift back toward the middle at each rollover.
 //! One rule for the user and every AI manager (#676).
 //!
-//! The season review against the edition mandate is slice 9c of epic #1526.
+//! At the end of each league edition, the season review measures it against the board's mandate
+//! (#1514, slice 9c of epic #1526).
 
 mod drift;
 mod matches;
+mod review;
 
 pub(crate) use drift::drift_toward_neutral;
 pub(crate) use matches::{BoardSteps, expected_for_fixture, kick_off_expectations};
+pub(crate) use review::review_completed_editions;

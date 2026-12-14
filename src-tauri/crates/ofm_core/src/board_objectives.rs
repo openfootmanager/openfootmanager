@@ -292,11 +292,7 @@ fn users_mandate<'a>(game: &'a Game, team_id: &str) -> Option<(&'a SeasonMandate
 /// from, or, for objectives set before the mandates (no points row), the user's league, where
 /// they were set. A later edition's mandate never re-binds an older save's objectives.
 fn objectives_league<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
-    let set_from_a_mandate = game
-        .board_objectives
-        .iter()
-        .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints);
-    if !set_from_a_mandate {
+    if !set_from_a_mandate(&game.board_objectives) {
         return game.user_league();
     }
     users_mandate(game, team_id)
@@ -374,15 +370,44 @@ pub fn update_objective_progress(game: &mut Game) {
     }
 }
 
-/// Evaluate objectives at end of season. Returns satisfaction delta.
+/// What the rollover moves the board by for the season's objectives: the count of demands met,
+/// for objectives set before the mandates only (an old save's season under way when they began,
+/// #1510 Q5). A season set from a mandate was judged by the season review when its edition ended
+/// (`board_judgement::review_completed_editions`, #1514), so here it moves nothing.
 pub fn evaluate_objectives(game: &Game) -> i8 {
-    if game.board_objectives.is_empty() {
+    if game.board_objectives.is_empty() || set_from_a_mandate(&game.board_objectives) {
         return 0;
     }
     let demands = demands_met(&game.board_objectives);
     let met_count = demands.iter().filter(|met| **met).count();
 
     satisfaction_delta(met_count, demands.len())
+}
+
+/// How many of the board's demands of the season are met so far, as the board counts them: a
+/// mandate's place and points once, its wins milestone not at all. The Home screen's count reads
+/// it, so it never says two of three where the board sees one of two.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+pub struct BoardDemands {
+    pub met: u32,
+    pub total: u32,
+}
+
+/// The board's demands of the season among `objectives`, and how many are met.
+pub fn board_demands(objectives: &[BoardObjective]) -> BoardDemands {
+    let demands = demands_met(objectives);
+    BoardDemands {
+        met: demands.iter().filter(|met| **met).count() as u32,
+        total: demands.len() as u32,
+    }
+}
+
+/// Whether `objectives` were set from a mandate, which always sets a points row; objectives set
+/// before the mandates never had one.
+fn set_from_a_mandate(objectives: &[BoardObjective]) -> bool {
+    objectives
+        .iter()
+        .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints)
 }
 
 /// What the board judges a season on: one entry per demand, and whether it was met. A mandate's
@@ -395,10 +420,7 @@ fn demands_met(objectives: &[BoardObjective]) -> Vec<bool> {
             ObjectiveType::LeaguePosition | ObjectiveType::LeaguePoints
         )
     };
-    let from_a_mandate = objectives
-        .iter()
-        .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints);
-    if !from_a_mandate {
+    if !set_from_a_mandate(objectives) {
         return objectives.iter().map(|objective| objective.met).collect();
     }
     let mandate_met = objectives
@@ -420,8 +442,8 @@ fn demands_met(objectives: &[BoardObjective]) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::{
-        evaluate_objectives, expectation_label, generate_objectives, reassign_objectives,
-        update_objective_progress,
+        BoardDemands, board_demands, evaluate_objectives, expectation_label, generate_objectives,
+        reassign_objectives, update_objective_progress,
     };
     use crate::clock::GameClock;
     use crate::game::{BoardObjective, Game, ObjectiveType};
@@ -1798,39 +1820,58 @@ mod tests {
         assert!(objective_by_id(&game, "obj_finance").met);
     }
 
-    /// Given a season judged on a mandate whose place and points were both met, its wins milestone
+    /// Given a season set from a mandate whose place and points were both met, its wins milestone
     ///       missed and its wage budget kept
-    /// When the board evaluates it
-    /// Then every demand was met: the milestone is not one
+    /// When its demands are counted
+    /// Then both are met, the mandate and the budget: the milestone is not a demand
     #[test]
     fn the_wins_milestone_is_not_a_demand() {
-        let mut game = make_game(60, 1, 2);
-        game.board_objectives = vec![
+        let objectives = vec![
             make_objective("obj_position", ObjectiveType::LeaguePosition, 3, true),
             make_objective("obj_points", ObjectiveType::LeaguePoints, 40, true),
             make_objective("obj_wins", ObjectiveType::Wins, 12, false),
             make_objective("obj_finance", ObjectiveType::FinancialStability, 100, true),
         ];
 
-        assert_eq!(evaluate_objectives(&game), 15);
+        assert_eq!(
+            board_demands(&objectives),
+            BoardDemands { met: 2, total: 2 }
+        );
     }
 
-    /// Given a season judged on a mandate that was met, with its wins milestone met too, and its
+    /// Given a season set from a mandate that was met, with its wins milestone met too, and its
     ///       wage budget overspent
-    /// When the board evaluates it
-    /// Then half its demands were met (the mandate, once, and not the budget), not three rows of
-    ///      four
+    /// When its demands are counted
+    /// Then one of two is met (the mandate, once, and not the budget), not three rows of four
     #[test]
     fn the_place_and_the_points_count_as_one_demand() {
-        let mut game = make_game(60, 1, 2);
-        game.board_objectives = vec![
+        let objectives = vec![
             make_objective("obj_position", ObjectiveType::LeaguePosition, 3, true),
             make_objective("obj_points", ObjectiveType::LeaguePoints, 40, true),
             make_objective("obj_wins", ObjectiveType::Wins, 12, true),
             make_objective("obj_finance", ObjectiveType::FinancialStability, 100, false),
         ];
 
-        assert_eq!(evaluate_objectives(&game), -5);
+        assert_eq!(
+            board_demands(&objectives),
+            BoardDemands { met: 1, total: 2 }
+        );
+    }
+
+    /// Given a season set from a mandate, every row of it missed
+    /// When the rollover evaluates the objectives
+    /// Then it moves the board by nothing: the season review judged that season when its edition
+    ///      ended, and judging it again would count it twice
+    #[test]
+    fn the_rollover_leaves_a_mandate_season_to_the_season_review() {
+        let mut game = make_game(60, 1, 2);
+        game.board_objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 3, false),
+            make_objective("obj_points", ObjectiveType::LeaguePoints, 40, false),
+            make_objective("obj_finance", ObjectiveType::FinancialStability, 100, false),
+        ];
+
+        assert_eq!(evaluate_objectives(&game), 0);
     }
 
     /// A finished two-club season in which team1 came second on `points`, team2 first on 9, with
