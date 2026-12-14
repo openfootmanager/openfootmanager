@@ -4837,8 +4837,8 @@
   "channelSaveDelete": {
     "labelNightly": "Kariéry, které jsou v nightly verzi dál",
     "labelStable": "Kariéry, které jsou ve stabilní verzi dál",
-    "descNightly": "Tyto kariéry jste hráli v nightly verzi od chvíle, kdy je zkopírovala, takže kopie zde jsou pozadu. Kteroukoli z nich zde můžete smazat; nightly verze si ponechá svou.",
-    "descStable": "Tyto kariéry jste hráli ve stabilní verzi od chvíle, kdy je zkopírovala, takže kopie zde jsou pozadu. Kteroukoli z nich zde můžete smazat; stabilní verze si ponechá svou.",
+    "descNightly": "Od chvíle, kdy se tyto kariéry zkopírovaly mezi oběma verzemi, jste je hráli dál v nightly verzi a ne zde, takže ty zdejší jsou pozadu. Kteroukoli z nich zde můžete smazat; nightly verze si ponechá svou.",
+    "descStable": "Od chvíle, kdy se tyto kariéry zkopírovaly mezi oběma verzemi, jste je hráli dál ve stabilní verzi a ne zde, takže ty zdejší jsou pozadu. Kteroukoli z nich zde můžete smazat; stabilní verze si ponechá svou.",
     "playedOn": "Zde naposledy hráno {{here}}, tam {{there}}",
     "delete": "Smazat zde",
     "deleteLabel": "Smazat {{name}} zde",

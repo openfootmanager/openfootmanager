@@ -4837,8 +4837,8 @@
   "channelSaveDelete": {
     "labelNightly": "Karier yang lebih maju di versi nightly",
     "labelStable": "Karier yang lebih maju di versi stabil",
-    "descNightly": "Anda telah memainkan karier ini di versi nightly sejak versi itu menyalinnya, jadi salinan di sini tertinggal. Anda bisa menghapus salah satunya di sini; versi nightly menyimpan miliknya sendiri.",
-    "descStable": "Anda telah memainkan karier ini di versi stabil sejak versi itu menyalinnya, jadi salinan di sini tertinggal. Anda bisa menghapus salah satunya di sini; versi stabil menyimpan miliknya sendiri.",
+    "descNightly": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi nightly dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi nightly menyimpan miliknya sendiri.",
+    "descStable": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi stabil dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi stabil menyimpan miliknya sendiri.",
     "playedOn": "Terakhir dimainkan di sini pada {{here}}, di sana pada {{there}}",
     "delete": "Hapus di sini",
     "deleteLabel": "Hapus {{name}} di sini",

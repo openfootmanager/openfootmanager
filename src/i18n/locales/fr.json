@@ -4837,8 +4837,8 @@
   "channelSaveDelete": {
     "labelNightly": "Carrières plus avancées dans la version nightly",
     "labelStable": "Carrières plus avancées dans la version stable",
-    "descNightly": "Vous avez joué ces carrières dans la version nightly depuis qu'elle les a copiées, donc les copies d'ici sont en retard. Vous pouvez en supprimer une ici ; la version nightly garde la sienne.",
-    "descStable": "Vous avez joué ces carrières dans la version stable depuis qu'elle les a copiées, donc les copies d'ici sont en retard. Vous pouvez en supprimer une ici ; la version stable garde la sienne.",
+    "descNightly": "Depuis que ces carrières ont été copiées entre les deux versions, vous les avez poursuivies dans la version nightly et pas ici, donc celles d'ici sont en retard. Vous pouvez en supprimer une ici ; la version nightly garde la sienne.",
+    "descStable": "Depuis que ces carrières ont été copiées entre les deux versions, vous les avez poursuivies dans la version stable et pas ici, donc celles d'ici sont en retard. Vous pouvez en supprimer une ici ; la version stable garde la sienne.",
     "playedOn": "Jouée ici pour la dernière fois le {{here}}, là-bas le {{there}}",
     "delete": "Supprimer ici",
     "deleteLabel": "Supprimer {{name}} ici",

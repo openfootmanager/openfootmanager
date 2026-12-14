@@ -4837,8 +4837,8 @@
   "channelSaveDelete": {
     "labelNightly": "Nightly sürümünde daha ileride olan kariyerler",
     "labelStable": "Kararlı sürümde daha ileride olan kariyerler",
-    "descNightly": "Nightly sürümü bu kariyerleri kopyaladığından beri onları orada oynadınız, bu yüzden buradaki kopyalar geride. Burada birini silebilirsiniz; nightly sürümü kendi kopyasını tutar.",
-    "descStable": "Kararlı sürüm bu kariyerleri kopyaladığından beri onları orada oynadınız, bu yüzden buradaki kopyalar geride. Burada birini silebilirsiniz; kararlı sürüm kendi kopyasını tutar.",
+    "descNightly": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, nightly sürümünde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; nightly sürümü kendi kopyasını tutar.",
+    "descStable": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, kararlı sürümde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; kararlı sürüm kendi kopyasını tutar.",
     "playedOn": "Burada en son {{here}}, orada {{there}} tarihinde oynandı",
     "delete": "Burada sil",
     "deleteLabel": "{{name}} kariyerini burada sil",

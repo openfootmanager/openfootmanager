@@ -4837,8 +4837,8 @@
   "channelSaveDelete": {
     "labelNightly": "Karrieren, die in der Nightly-Version weiter sind",
     "labelStable": "Karrieren, die in der stabilen Version weiter sind",
-    "descNightly": "Du hast diese Karrieren in der Nightly-Version weitergespielt, seit sie sie kopiert hat, daher sind die Kopien hier im Rückstand. Du kannst eine hier löschen; die Nightly-Version behält ihre eigene.",
-    "descStable": "Du hast diese Karrieren in der stabilen Version weitergespielt, seit sie sie kopiert hat, daher sind die Kopien hier im Rückstand. Du kannst eine hier löschen; die stabile Version behält ihre eigene.",
+    "descNightly": "Seit diese Karrieren zwischen den beiden Versionen kopiert wurden, hast du sie in der Nightly-Version weitergespielt und nicht hier, daher sind die hiesigen im Rückstand. Du kannst eine hier löschen; die Nightly-Version behält ihre eigene.",
+    "descStable": "Seit diese Karrieren zwischen den beiden Versionen kopiert wurden, hast du sie in der stabilen Version weitergespielt und nicht hier, daher sind die hiesigen im Rückstand. Du kannst eine hier löschen; die stabile Version behält ihre eigene.",
     "playedOn": "Hier zuletzt gespielt am {{here}}, dort am {{there}}",
     "delete": "Hier löschen",
     "deleteLabel": "{{name}} hier löschen",

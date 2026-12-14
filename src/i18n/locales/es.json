@@ -4837,8 +4837,8 @@
   "channelSaveDelete": {
     "labelNightly": "Carreras más avanzadas en la versión nightly",
     "labelStable": "Carreras más avanzadas en la versión estable",
-    "descNightly": "Has jugado estas carreras en la versión nightly desde que las copió, así que las copias de aquí están atrasadas. Puedes borrar una aquí; la versión nightly conserva la suya.",
-    "descStable": "Has jugado estas carreras en la versión estable desde que las copió, así que las copias de aquí están atrasadas. Puedes borrar una aquí; la versión estable conserva la suya.",
+    "descNightly": "Desde que estas carreras se copiaron entre las dos versiones, las has seguido jugando en la versión nightly y no aquí, así que las de aquí están atrasadas. Puedes borrar una aquí; la versión nightly conserva la suya.",
+    "descStable": "Desde que estas carreras se copiaron entre las dos versiones, las has seguido jugando en la versión estable y no aquí, así que las de aquí están atrasadas. Puedes borrar una aquí; la versión estable conserva la suya.",
     "playedOn": "Jugada aquí por última vez el {{here}}, allí el {{there}}",
     "delete": "Borrar aquí",
     "deleteLabel": "Borrar {{name}} aquí",
