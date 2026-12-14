@@ -67,6 +67,14 @@ pub(crate) fn default_save_name(manager_name: &str) -> String {
     )
 }
 
+/// The name a career gets when it arrives from the other build as a second career (#583): a
+/// translation key naming the build it came from, the name it had there and when it was last
+/// played there, so two second careers of one career are told apart. A name that is already a
+/// second career's key keeps only its own name: the suffix never stacks.
+pub(crate) fn second_career_name(own_name: &str, _channel: &str, _played: &str) -> String {
+    own_name.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +107,46 @@ mod tests {
         assert_eq!(
             default_save_name("Jane Doe"),
             "be.save.defaultName?manager=Jane%20Doe"
+        );
+    }
+
+    /// Given a career called "Treble" played on in the nightly until a given time,
+    /// when it arrives in the stable build as a second career,
+    /// then its name is the nightly key carrying that name and that time.
+    #[test]
+    fn a_second_career_is_named_for_the_build_and_time_it_came_from() {
+        assert_eq!(
+            second_career_name("Treble", "nightly", "2099-03-01T18:00:00+00:00"),
+            "be.save.copiedFromNightly?name=Treble&played=2099-03-01T18%3A00%3A00%2B00%3A00"
+        );
+        assert_eq!(
+            second_career_name("Treble", "stable", "2099-03-01T18:00:00+00:00"),
+            "be.save.copiedFromStable?name=Treble&played=2099-03-01T18%3A00%3A00%2B00%3A00"
+        );
+    }
+
+    /// Given a career whose name is the game's default, itself a key with the manager's name,
+    /// when it arrives as a second career,
+    /// then that key is kept whole inside the new one, encoded, so it still follows the
+    /// player's language.
+    #[test]
+    fn a_second_career_keeps_a_default_name_as_its_key() {
+        assert_eq!(
+            second_career_name(&default_save_name("Jane Doe"), "nightly", "t"),
+            "be.save.copiedFromNightly?name=be.save.defaultName%3Fmanager%3DJane%2520Doe&played=t"
+        );
+    }
+
+    /// Given a second career that came from the stable build, played on and copied back,
+    /// when it arrives in the nightly as a second career again,
+    /// then it names only the build it now came from: the suffix never stacks.
+    #[test]
+    fn a_second_careers_suffix_never_stacks() {
+        let from_stable = second_career_name("A&B", "stable", "t1");
+
+        assert_eq!(
+            second_career_name(&from_stable, "nightly", "t2"),
+            "be.save.copiedFromNightly?name=A%26B&played=t2"
         );
     }
 

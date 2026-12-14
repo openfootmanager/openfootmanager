@@ -26,7 +26,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::migrations::MIGRATION_COUNT;
-use crate::save_index::{SaveIndex, load_index};
+use crate::save_index::{SaveEntry, SaveIndex, load_index};
 use crate::save_load_error::SaveLoadError;
 use crate::save_manager::SaveManager;
 
@@ -56,6 +56,19 @@ const SCHEMA_COOKIE_OFFSET: usize = 40;
 const CHANGE_COUNTER_OFFSET: usize = 24;
 const SQLITE_HEADER_LEN: usize = 100;
 
+/// Where a copy comes from: the other build's saves folder, and what a career that arrives as a
+/// second one is called (#583).
+#[derive(Clone, Copy)]
+pub struct CopySource<'a> {
+    pub saves_dir: &'a Path,
+    /// `"stable"` or `"nightly"`: part of a second career's id, so a career played on in either
+    /// build never shares an id with one played on in the other.
+    pub channel: &'a str,
+    /// The name a second career gets, from its name there, the channel, and when it was last
+    /// played there. A translation key, which the app crate owns.
+    pub name_second_career: fn(&str, &str, &str) -> String,
+}
+
 /// One save in the source folder, described from the source's index (or its file name).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct SaveCopyCandidate {
@@ -73,6 +86,10 @@ pub struct SaveCopyPlan {
     pub copyable: Vec<SaveCopyCandidate>,
     /// Written by a newer build. Left where they are.
     pub newer: Vec<SaveCopyCandidate>,
+    /// Already here, but played on in the source since they were copied: each arrives as a
+    /// second career beside the one here, never over it (#583). Set aside by
+    /// [`set_aside_played_since`].
+    pub played_since: Vec<SaveCopyCandidate>,
     /// Not a save this build can read, each with the reason (a `be.error.*` key), so the player
     /// is told why before choosing. Left where they are.
     pub unreadable: Vec<SaveCopyFailure>,
@@ -116,6 +133,9 @@ impl SaveCopyFailure {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 pub struct SaveCopyReport {
     pub copied: Vec<SaveCopyCandidate>,
+    /// Played on in the source since an earlier copy: copied beside the career here as a second
+    /// career, with an id and a name of its own (#583).
+    pub copied_as_new: Vec<SaveCopyCandidate>,
     /// Already in this build's folder from an earlier copy, so not copied again.
     pub already_present: Vec<SaveCopyCandidate>,
     /// Written by a newer build. Left where they are.
@@ -165,9 +185,14 @@ fn sort_into(
     }
 }
 
-/// Copy every save this build can open from `source_saves_dir` into `manager`'s folder, and
-/// index each copy. Never writes to the source folder.
-pub fn copy_saves_into(manager: &mut SaveManager, source_saves_dir: &Path) -> SaveCopyReport {
+/// Move each copyable save that `here` already lists, but that was played on in the source since,
+/// to `played_since` (#583).
+pub fn set_aside_played_since(_plan: &mut SaveCopyPlan, _here: &[SaveEntry], _channel: &str) {}
+
+/// Copy every save this build can open from `source` into `manager`'s folder, and index each
+/// copy. Never writes to the source folder.
+pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> SaveCopyReport {
+    let source_saves_dir = source.saves_dir;
     let plan = plan_save_copy(source_saves_dir);
     let mut report = SaveCopyReport {
         newer: plan.newer,
@@ -730,6 +755,69 @@ mod tests {
             .collect()
     }
 
+    /// A stand-in for the app crate's key: plain, so a test can read what it was given.
+    fn second_career_name(own_name: &str, channel: &str, played: &str) -> String {
+        format!("{own_name} [{channel} {played}]")
+    }
+
+    fn from_stable(saves_dir: &Path) -> CopySource<'_> {
+        CopySource {
+            saves_dir,
+            channel: "stable",
+            name_second_career: second_career_name,
+        }
+    }
+
+    const LATER: &str = "2099-03-01T18:00:00+00:00";
+    const LATER_STILL: &str = "2099-04-12T21:30:00+00:00";
+
+    /// The player carries on with `db_filename` in the build that owns `dir`: its last-played
+    /// time moves on, in the save and in that build's index, as a save there would move it.
+    fn play_on(dir: &Path, db_filename: &str, at: &str) {
+        let conn = Connection::open(dir.join(db_filename)).unwrap();
+        let changed = conn
+            .execute("UPDATE game_meta SET last_played_at = ?1", [at])
+            .unwrap();
+        assert_eq!(changed, 1);
+        drop(conn);
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        let entry = index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["db_filename"] == db_filename)
+            .unwrap();
+        entry["last_played_at"] = at.into();
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// What this build's folder lists, as (file, name), sorted by file.
+    fn listed(dir: &Path) -> Vec<(String, String)> {
+        let mut listed: Vec<(String, String)> = SaveManager::init(dir)
+            .unwrap()
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|entry| (entry.db_filename, entry.name))
+            .collect();
+        listed.sort();
+        listed
+    }
+
+    /// A stable career copied here once, then played on in the stable build until `at`.
+    fn copied_then_played_on(at: &str) -> (tempfile::TempDir, tempfile::TempDir, String) {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let first = copy_saves_into(&mut manager, from_stable(stable.path()));
+        assert_eq!(names(&first.copied), vec!["Treble"]);
+        play_on(stable.path(), &file, at);
+        (stable, here, file)
+    }
+
     fn names(saves: &[SaveCopyCandidate]) -> Vec<&str> {
         saves.iter().map(|save| save.name.as_str()).collect()
     }
@@ -851,7 +939,7 @@ mod tests {
         stable_saves(stable.path(), &["First", "Second"]);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         let mut copied = names(&report.copied);
         copied.sort_unstable();
@@ -883,7 +971,7 @@ mod tests {
         set_user_version(&stable.path().join(&files[1]), MIGRATION_COUNT as i64 + 1);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(names(&report.copied), vec!["Readable"]);
         assert_eq!(names(&report.newer), vec!["From The Future"]);
@@ -907,11 +995,11 @@ mod tests {
         let nightly = tempfile::tempdir().unwrap();
         stable_saves(stable.path(), &["Only Career"]);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
-        let first = copy_saves_into(&mut manager, stable.path());
+        let first = copy_saves_into(&mut manager, from_stable(stable.path()));
         assert_eq!(names(&first.copied), vec!["Only Career"]);
         let nightly_before = snapshot(nightly.path());
 
-        let second = copy_saves_into(&mut manager, stable.path());
+        let second = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(second.copied.is_empty());
         assert_eq!(names(&second.already_present), vec!["Only Career"]);
@@ -937,7 +1025,7 @@ mod tests {
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
         plan_save_copy(stable.path());
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(report.copied.len(), 2, "{:?}", report.failed);
         assert_eq!(snapshot(stable.path()), before);
@@ -961,7 +1049,7 @@ mod tests {
         .unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty(), "{:?}", report.copied);
         assert_eq!(names(&report.already_present), vec!["Renamed"]);
@@ -991,8 +1079,8 @@ mod tests {
         assert!(first_window.load_saves().unwrap().is_empty());
         assert!(second_window.load_saves().unwrap().is_empty());
 
-        let first = copy_saves_into(&mut first_window, first_stable.path());
-        let second = copy_saves_into(&mut second_window, second_stable.path());
+        let first = copy_saves_into(&mut first_window, from_stable(first_stable.path()));
+        let second = copy_saves_into(&mut second_window, from_stable(second_stable.path()));
 
         assert_eq!(names(&first.copied), vec!["First Window"]);
         assert_eq!(names(&second.copied), vec!["Second Window"]);
@@ -1026,7 +1114,7 @@ mod tests {
         )
         .unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(names(&report.copied), vec!["Interrupted"], "{report:?}");
         assert!(report.already_present.is_empty());
@@ -1055,7 +1143,7 @@ mod tests {
         conn.execute("DELETE FROM managers", []).unwrap();
         drop(conn);
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
@@ -1229,7 +1317,7 @@ mod tests {
         drop(conn);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(names(&report.copied), vec!["Odd Cell"], "{report:?}");
         let listed = SaveManager::init(nightly.path())
@@ -1256,7 +1344,7 @@ mod tests {
         drop(conn);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
@@ -1316,7 +1404,7 @@ mod tests {
         older_save(&stable.path().join("older.db"), "older", "Older Build");
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(
             filenames(&report.copied),
@@ -1381,7 +1469,7 @@ mod tests {
         fs::create_dir(nightly.path().join(format!("{}.copying", files[0]))).unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(
             names(&report.copied),
@@ -1449,7 +1537,7 @@ mod tests {
         drop(conn);
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed.len(), 1);
@@ -1475,7 +1563,7 @@ mod tests {
         fs::write(stable.path().join(format!("{}-wal", files[0])), b"").unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty());
         assert_eq!(report.failed[0].error, SOURCE_IN_USE_ERROR);
@@ -1499,7 +1587,7 @@ mod tests {
         let mut manager = SaveManager::init(nightly.path()).unwrap();
         assert_eq!(manager.load_saves().unwrap().len(), 1);
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty(), "{:?}", report.copied);
         assert_eq!(names(&report.already_present), vec!["Renamed"]);
@@ -1578,7 +1666,7 @@ mod tests {
         fs::write(stable.path().join("00-junk.db"), b"junk").unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
         let reasons: BTreeMap<&str, &str> = report
@@ -1632,7 +1720,7 @@ mod tests {
         let before = snapshot(stable.path());
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(filenames(&report.copied), vec![good[0].as_str()]);
         assert_eq!(
@@ -1656,7 +1744,7 @@ mod tests {
         let before = snapshot(stable.path());
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty());
         assert_eq!(
@@ -1685,7 +1773,7 @@ mod tests {
         );
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(
             names(&report.copied),
@@ -1712,7 +1800,7 @@ mod tests {
         );
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(
             names(&report.copied),
@@ -1735,7 +1823,7 @@ mod tests {
         write_cut_short(&stable.path().join(&files[0]));
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(
             names(&report.copied),
@@ -1776,7 +1864,7 @@ mod tests {
         let before = snapshot(stable.path());
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        copy_saves_into(&mut manager, stable.path());
+        copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert_eq!(snapshot(stable.path()), before);
     }
@@ -1798,7 +1886,7 @@ mod tests {
         fs::create_dir(&journal).unwrap();
         let mut manager = SaveManager::init(nightly.path()).unwrap();
 
-        let report = copy_saves_into(&mut manager, stable.path());
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
 
         assert!(report.copied.is_empty(), "{:?}", report.copied);
         assert_eq!(
@@ -1868,5 +1956,223 @@ mod tests {
         );
 
         assert!(!copied_cleanly(before, &path));
+    }
+
+    /// Given a career copied from the stable build, then played on there,
+    /// when the copy runs again,
+    /// then it arrives as a second career beside the first: a file and an id of its own, named
+    /// from its name there, the stable channel and when it was last played there.
+    #[test]
+    fn a_career_played_on_there_arrives_as_a_second_career() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        let listed = listed(here.path());
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        let (second_file, second_name) = listed.iter().find(|(f, _)| *f != file).unwrap();
+        assert_eq!(second_name, &format!("Treble [stable {LATER}]"));
+        let mut reread = SaveManager::init(here.path()).unwrap();
+        let second = reread
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .find(|entry| &entry.db_filename == second_file)
+            .unwrap();
+        assert_eq!(second_file, &format!("{}.db", second.id));
+        assert_ne!(format!("{}.db", second.id), file);
+        assert_eq!(second.last_played_at, LATER);
+        assert!(reread.load_game(&second.id).is_ok());
+    }
+
+    /// Given a career copied from the stable build, then played on there,
+    /// when the copy brings it over as a second career,
+    /// then the career already here is left exactly as it was: same bytes, same name.
+    #[test]
+    fn a_second_career_never_overwrites_the_one_here() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let before = fs::read(here.path().join(&file)).unwrap();
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(fs::read(here.path().join(&file)).unwrap(), before);
+        assert!(listed(here.path()).contains(&(file.clone(), "Treble".to_string())));
+    }
+
+    /// Given a second career already brought over,
+    /// when the copy runs again with nothing played since,
+    /// then it is not made twice: it is reported as already here.
+    #[test]
+    fn a_second_career_is_made_only_once() {
+        let (stable, here, _) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let first = copy_saves_into(&mut manager, from_stable(stable.path()));
+        assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
+
+        let again = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert!(again.copied_as_new.is_empty(), "{again:?}");
+        assert!(again.copied.is_empty(), "{again:?}");
+        assert_eq!(listed(here.path()).len(), 2);
+    }
+
+    /// Given a second career brought over, then the career played on again in the stable build,
+    /// when the copy runs again,
+    /// then a third career arrives, told apart from the second by when it was last played there.
+    #[test]
+    fn playing_on_again_makes_another_second_career_dated_apart() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        play_on(stable.path(), &file, LATER_STILL);
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a career copied once and not played since in the stable build,
+    /// when the copy runs again,
+    /// then it is already here, and no second career is made.
+    #[test]
+    fn a_copied_career_not_played_since_is_already_here() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        stable_saves(stable.path(), &["Treble"]);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        let again = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&again.already_present), vec!["Treble"]);
+        assert!(again.copied_as_new.is_empty());
+        assert_eq!(listed(here.path()).len(), 1);
+    }
+
+    /// Given a copied career played on here more recently than in the stable build,
+    /// when the copy runs again,
+    /// then the career here is the newer one: nothing comes over.
+    #[test]
+    fn a_career_played_on_here_more_recently_stays_as_it_is() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        play_on(here.path(), &file, LATER_STILL);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.already_present), vec!["Treble"]);
+        assert!(report.copied_as_new.is_empty());
+        assert_eq!(listed(here.path()).len(), 1);
+    }
+
+    /// Given a career copied from an older stable build, then played on there,
+    /// when it comes over as a second career,
+    /// then the copy, still in the older layout, takes its new id and name and is migrated
+    /// and listed like any other.
+    #[test]
+    fn a_second_career_from_an_older_build_is_migrated() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        older_save(&stable.path().join("older.db"), "older", "Older Build");
+        let entry = serde_json::json!({
+            "id": "older", "name": "Older Build", "manager_name": "Ada Lovelace",
+            "team_name": "London FC", "db_filename": "older.db", "checksum": "",
+            "created_at": "2026-07-01T00:00:00+00:00", "last_played_at": "2026-07-01T00:00:00+00:00",
+        });
+        fs::write(
+            stable.path().join("save_index.json"),
+            serde_json::json!({ "version": 1, "saves": [entry] }).to_string(),
+        )
+        .unwrap();
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        assert_eq!(
+            filenames(&copy_saves_into(&mut manager, from_stable(stable.path())).copied),
+            vec!["older.db"]
+        );
+        play_on(stable.path(), "older.db", LATER);
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(
+            names(&report.copied_as_new),
+            vec!["Older Build"],
+            "{report:?}"
+        );
+        let second_name = format!("Older Build [stable {LATER}]");
+        assert!(
+            listed(here.path())
+                .iter()
+                .any(|(file, name)| file != "older.db" && *name == second_name),
+            "{:?}",
+            listed(here.path())
+        );
+        assert_eq!(
+            header_of(&stable.path().join("older.db"))
+                .unwrap()
+                .map(|h| h.user_version),
+            Some(MIGRATION_COUNT as i64 - 1),
+            "the source was migrated"
+        );
+    }
+
+    /// Given a career copied once, then played on in the stable build,
+    /// when the plan is read against the careers here,
+    /// then that career is set aside as played on there; a career not here yet stays copyable.
+    #[test]
+    fn the_plan_sets_aside_a_career_played_on_there() {
+        let (stable, here, _) = copied_then_played_on(LATER);
+        stable_saves(stable.path(), &["Fresh Start"]);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let mut plan = plan_save_copy(stable.path());
+
+        set_aside_played_since(&mut plan, &manager.load_saves().unwrap(), "stable");
+
+        assert_eq!(names(&plan.played_since), vec!["Treble"]);
+        assert_eq!(names(&plan.copyable), vec!["Fresh Start"]);
+    }
+
+    /// Given a career played on there whose second career has already come over,
+    /// when the plan is read against the careers here,
+    /// then nothing is set aside: that career is already here, as its second career.
+    #[test]
+    fn the_plan_sets_nothing_aside_once_the_second_career_is_here() {
+        let (stable, here, _) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let mut plan = plan_save_copy(stable.path());
+
+        set_aside_played_since(&mut plan, &manager.load_saves().unwrap(), "stable");
+
+        assert!(plan.played_since.is_empty(), "{plan:?}");
+        assert_eq!(names(&plan.copyable), vec!["Treble"]);
+    }
+
+    /// Given a career whose last-played time here or there cannot be read,
+    /// when the plan is read against the careers here,
+    /// then it is not set aside: without a time there is no telling it was played on, and a
+    /// duplicate career is worse than none.
+    #[test]
+    fn a_career_with_no_readable_play_time_is_not_set_aside() {
+        let (stable, here, file) = copied_then_played_on("not a time");
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let mut plan = plan_save_copy(stable.path());
+
+        set_aside_played_since(&mut plan, &manager.load_saves().unwrap(), "stable");
+
+        assert!(plan.played_since.is_empty());
+        assert_eq!(filenames(&plan.copyable), vec![file.as_str()]);
     }
 }
