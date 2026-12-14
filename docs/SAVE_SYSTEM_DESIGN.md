@@ -99,7 +99,26 @@ Settings offers the same copy again on the nightly, whatever the player answered
 (#1482): "Copy careers from the stable version" lists the stable saves (`channel_save_copy_plan`)
 and copies them (`copy_other_channel_saves`) under the same import lock and the same rules. It never
 overwrites a save already in the nightly (it is reported as already there), and it records no
-answer, so a declined first-launch offer stays declined. The entry is absent on the stable build.
+answer, so a declined first-launch offer stays declined.
+
+**The way back (#583, slice E2).** The stable build makes the same copy in the other direction,
+from the nightly's folder into its own, with every rule above. A player who tried the nightly
+and switches back can bring its careers home. The differences:
+
+- The stable build's offer does not wait for an empty folder: it is made while unanswered and
+  the nightly holds careers the stable build does not have and can open. A career whose file
+  name (its id) is already listed here is left out. The save copied from stable in the first
+  place is the obvious case.
+- A nightly save often carries migrations the stable release lacks, and is then listed as left
+  behind as too new. That is the same rule, not a special case: saves move only toward a build
+  that can open them.
+- The stable build records its answer in its own folder's `nightly-save-copy.json` and locks
+  `nightly-save-copy.lock`, so neither build's answer can close the other's offer.
+- Its Settings entry, "Copy careers from the nightly build", appears once the nightly's data
+  folder holds a saves folder. Before any nightly has run on the machine there is no entry.
+
+Neither build ever writes the other's folder. The backend says which build an offer comes from
+(`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
 
 ### 2. Database Schema (per save `.db` file)
 
