@@ -107,7 +107,7 @@ fn review_of(
         crate::board_expectations::relegation_places(game, league),
     );
     let (verdict, points_short) = verdict(mandate, finish, points, last_safe_place);
-    let share = season_share(game, league, mandate);
+    let share = season_share(league, mandate);
     Some((
         stint.id,
         EditionReview {
@@ -158,28 +158,17 @@ fn change_for(verdict: ReviewVerdict, points_short: u32, share: f64) -> i32 {
     (whole_season * share).round() as i32
 }
 
-/// The share of the club's league season that `mandate` covers: its matches over every league
-/// match the club plays that season. A split season's phase, or a contract for the matches left,
-/// moves the board by its share, so a year of two phases swings it no further than a year of one.
-fn season_share(game: &Game, league: &League, mandate: &SeasonMandate) -> f64 {
-    let club_id = mandate.club_id.as_str();
-    let season_matches: usize = league_editions(game)
-        .filter(|edition| edition.season == league.season)
-        .map(|edition| {
-            edition
-                .fixtures
-                .iter()
-                .filter(|fixture| {
-                    fixture.counts_for_league_standings()
-                        && (fixture.home_team_id == club_id || fixture.away_team_id == club_id)
-                })
-                .count()
-        })
-        .sum();
-    if season_matches == 0 {
+/// The share of a season's swing that `mandate` carries: its matches over a full double round
+/// robin of its league, at most the whole (the maintainer's ruling of 14 Dec). A single round robin
+/// phase of a split season, or a contract for the matches left, moves the board by its share, so a
+/// year of two phases swings it about as far as a year of one.
+fn season_share(league: &League, mandate: &SeasonMandate) -> f64 {
+    let clubs = crate::board_expectations::division_size(league) as u32;
+    let double_round_robin = 2 * clubs.saturating_sub(1);
+    if double_round_robin == 0 {
         return 1.0;
     }
-    (f64::from(mandate.games) / season_matches as f64).min(1.0)
+    (f64::from(mandate.games) / f64::from(double_round_robin)).min(1.0)
 }
 
 #[cfg(test)]
@@ -268,6 +257,32 @@ mod tests {
 
         assert_eq!((verdict, short), (ReviewVerdict::Missed, 1));
         assert_eq!(change_for(verdict, short, 1.0), -2);
+    }
+
+    /// Given a league of four clubs, and mandates of 3 matches (a single round robin, as one phase
+    ///       of a split season), 6 (a double round robin) and 9 (a triple)
+    /// When the share of the season's swing each carries is read
+    /// Then it is a half, the whole and the whole: the matches over a full double round robin,
+    ///      never more than one season's swing
+    #[test]
+    fn a_mandate_carries_its_matches_over_a_double_round_robin() {
+        let league = League::new(
+            "league".into(),
+            "League".into(),
+            2026,
+            &["a".into(), "b".into(), "c".into(), "d".into()],
+        );
+        let over = |games: u32| {
+            season_share(
+                &league,
+                &SeasonMandate {
+                    games,
+                    ..SeasonMandate::default()
+                },
+            )
+        };
+
+        assert_eq!((over(3), over(6), over(9)), (0.5, 1.0, 1.0));
     }
 
     /// Given a mandate that covers half the club's league season, one phase of a split season
