@@ -30,6 +30,15 @@ const TITLE_FAVOURITE_FINISH: f64 = 1.5;
 /// The share of the wins its schedule is expected to bring that the board names as its milestone.
 const WINS_MILESTONE_SHARE: f64 = 0.9;
 
+/// Which league editions a pass sets the mandates of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Editions {
+    /// Those not started yet: the day-by-day pass.
+    NotStarted,
+    /// Every one still being played: the world's opening.
+    StillPlayed,
+}
+
 /// Issues every mandate due today:
 /// - each rated club of a league edition that has its forecasts and has not started gets its
 ///   mandate for the whole edition, all of the edition's at once, so the targets are coherent;
@@ -41,13 +50,25 @@ const WINS_MILESTONE_SHARE: f64 = 0.9;
 /// after its edition's mandates were issued gets none that edition. Run after the forecasts, daily
 /// and on an appointment; it issues nothing twice.
 pub(crate) fn issue_missing_mandates(game: &mut Game) {
+    issue_mandates(game, Editions::NotStarted);
+}
+
+/// As [`issue_missing_mandates`], at the world's opening: when a world is built, and when a career
+/// opening rebuilds its editions. An edition under way then was caught up by the world's opening,
+/// not played under anyone the board judges (a calendar-year league in a world built on 1 July),
+/// so its clubs get their mandates as well: every club of the world has one from the first day,
+/// and a manager who takes over one of them gets the matches left.
+pub(crate) fn issue_opening_mandates(game: &mut Game) {
+    issue_mandates(game, Editions::StillPlayed);
+}
+
+fn issue_mandates(game: &mut Game, editions: Editions) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let mut issued: Vec<SeasonMandate> = Vec::new();
     for league in &game.competitions {
         let forecasts = open_forecasts_of(game, league);
-        if forecasts.is_empty()
-            || season_has_started(league)
-            || has_edition_mandates(game, &league.id, league.season)
+        let too_late = editions == Editions::NotStarted && season_has_started(league);
+        if forecasts.is_empty() || too_late || has_edition_mandates(game, &league.id, league.season)
         {
             continue;
         }
@@ -413,6 +434,11 @@ mod tests {
             start,
         ));
         crate::board_expectations::issue_missing_forecasts(&mut game);
+        assert_eq!(
+            game.board.forecasts.len(),
+            clubs.len(),
+            "every club forecast"
+        );
         game
     }
 
@@ -493,6 +519,37 @@ mod tests {
         issue_missing_mandates(&mut game);
 
         assert!(game.board.mandates.is_empty());
+    }
+
+    /// Given a league edition already under way when the world opens, as a calendar-year league
+    ///       is in a world built on 1 July
+    /// When the world's opening issues its mandates
+    /// Then every club gets one for the whole edition, so none opens the career with nothing asked
+    #[test]
+    fn an_edition_under_way_at_the_worlds_opening_gets_its_mandates() {
+        let mut game = game_with_league(&six_clubs());
+        game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
+
+        issue_opening_mandates(&mut game);
+
+        assert_eq!(mandates_of(&game, MandateKind::FullEdition).len(), 6);
+    }
+
+    /// Given an edition with its mandates whose every league match is played
+    /// When a manager is appointed at club "b" after the last match
+    /// Then the board sets them no contract: there is nothing left to answer for
+    #[test]
+    fn a_manager_appointed_after_the_last_match_gets_no_contract() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        for fixture in &mut game.competitions[0].fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        manager_from(&mut game, "b", "2027-07-01");
+
+        issue_missing_mandates(&mut game);
+
+        assert!(mandates_of(&game, MandateKind::Remaining).is_empty());
     }
 
     /// Given an edition with its mandates, and a manager appointed at club "b" after its third

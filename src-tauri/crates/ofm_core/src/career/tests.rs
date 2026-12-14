@@ -413,3 +413,37 @@ fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
         1
     );
 }
+
+/// Given a fresh world built on 1 July 2032, when Brazil's 2032 edition was already caught up
+/// When the player looks at a Brazilian club, then opens a career there (the clock set back to
+///      15 December 2031 and the edition rebuilt unplayed)
+/// Then the club showed what its board asks before the career opened, and the board then asks the
+///      same place of the new manager
+#[test]
+fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() {
+    let mut game = brazilian_world_with_rated_clubs();
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
+    let preview = crate::slices::team_selection::query_team_selection(&game)
+        .clubs
+        .into_iter()
+        .find(|club| club.team_id == "br-a")
+        .and_then(|club| club.opening_expectation)
+        .expect("br-a shows what its board asks");
+
+    begin_career(
+        &mut game,
+        "br-a",
+        CareerScope::default(),
+        StatsState::default(),
+    )
+    .expect("the career opens");
+    crate::board_objectives::generate_objectives(&mut game);
+
+    let place = game
+        .board_objectives
+        .iter()
+        .find(|objective| objective.objective_type == crate::game::ObjectiveType::LeaguePosition)
+        .map(|objective| objective.target);
+    assert_eq!(place, Some(preview.target_position));
+}

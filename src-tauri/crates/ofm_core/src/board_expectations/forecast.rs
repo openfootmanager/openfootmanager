@@ -77,7 +77,7 @@ pub(crate) fn reissue_open_forecasts(game: &mut Game) {
         .retain(|forecast| forecast.actual_points.is_some());
     drop_mandates_without_a_forecast(&mut game.board);
     issue_missing_forecasts(game);
-    super::mandate::issue_missing_mandates(game);
+    super::mandate::issue_opening_mandates(game);
 }
 
 /// Drops every mandate whose edition's forecast the board no longer keeps.
