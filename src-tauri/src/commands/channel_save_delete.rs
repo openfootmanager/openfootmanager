@@ -378,6 +378,64 @@ mod tests {
             .exists());
     }
 
+    /// The game wrote `save_id`'s file in `saves_dir`, played until `at`, and stopped before its
+    /// index entry followed: the file is ahead of what the index says.
+    fn write_without_index(saves_dir: &Path, save_id: &str, at: &str) {
+        let save = db::game_database::GameDatabase::open(&saves_dir.join(format!("{save_id}.db")))
+            .unwrap();
+        save.conn()
+            .execute("UPDATE game_meta SET last_played_at = ?1", [at])
+            .unwrap();
+    }
+
+    /// Given a stable career played on in the nightly, whose file here a later save then wrote
+    /// without its index entry following (the game stopped between the two),
+    /// when the stable build's Settings lists its careers played on in the other build,
+    /// then it is not listed: the file here may hold play the index here does not show.
+    #[test]
+    fn a_career_whose_file_here_is_ahead_of_its_index_is_not_listed() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        write_without_index(
+            &machine.saves_dir(ReleaseChannel::Stable),
+            &id,
+            "2099-04-12T21:30:00+00:00",
+        );
+
+        let listed = careers_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &mut machine.saves(ReleaseChannel::Stable),
+        )
+        .unwrap()
+        .expect("a list");
+
+        assert!(listed.careers.is_empty(), "{listed:?}");
+    }
+
+    /// Given a stable career played on in the nightly, whose file here a later save then wrote
+    /// without its index entry following,
+    /// when the player deletes it,
+    /// then it stays: the file here may hold the only copy of that play.
+    #[test]
+    fn a_career_whose_file_here_is_ahead_of_its_index_is_not_deleted() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable_dir = machine.saves_dir(ReleaseChannel::Stable);
+        write_without_index(&stable_dir, &id, "2099-04-12T21:30:00+00:00");
+        let mut stable_saves = machine.saves(ReleaseChannel::Stable);
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut stable_saves,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
+        assert!(stable_dir.join(format!("{id}.db")).exists());
+    }
+
     /// Given a stable career played on in the nightly, whose copy there was then removed,
     /// when the player deletes it here,
     /// then it stays: there is no copy to fall back on.
