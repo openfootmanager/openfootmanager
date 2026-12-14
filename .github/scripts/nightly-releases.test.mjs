@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { KEEP } from "./update-nightly-history.mjs";
+import { runReleaseScript } from "./releaseScriptFixture.mjs";
 import {
   applyCleanup,
   assertDraft,
@@ -431,6 +432,61 @@ describe("whether finalize sends the nightly's metadata", () => {
     ];
 
     expect(metadataDispatch([nightly, ...others], nightly.id).dispatch).toBe(true);
+  });
+});
+
+describe("whether finalize sends the metadata when publication and tag order disagree", () => {
+  // A manual override carries an earlier tag date and was made first, but published last.
+  const disagreeing = () => {
+    const publishedFirst = release({ tag: "nightly-20261130-bbbbbbb", day: 30, hour: 3 });
+    const publishedLast = {
+      ...release({ tag: "nightly-20261129-aaaaaaa", day: 30, hour: 5 }),
+      created_at: "2026-11-29T03:00:00Z",
+    };
+    return { publishedFirst, publishedLast };
+  };
+
+  /** Given a nightly with the later tag and creation date but published first, when its finalize is re-run after the other was published, then it sends nothing, whatever the list's order: publication time decides, not the tag or creation date. */
+  it.each([
+    ["listed in publication order", (a, b) => [a, b]],
+    ["listed in reverse", (a, b) => [b, a]],
+  ])("sends nothing for the nightly published first, %s", (_order, list) => {
+    const { publishedFirst, publishedLast } = disagreeing();
+
+    const decision = metadataDispatch(list(publishedFirst, publishedLast), publishedFirst.id);
+
+    expect(decision.dispatch).toBe(false);
+    expect(decision.reason).toMatch(/nightly-20261129-aaaaaaa is newer/);
+  });
+
+  /** Given the same two nightlies, when the one published last reaches the metadata step, then it sends, though its tag and creation date are the earlier ones. */
+  it.each([
+    ["listed in publication order", (a, b) => [a, b]],
+    ["listed in reverse", (a, b) => [b, a]],
+  ])("sends for the nightly published last, %s", (_order, list) => {
+    const { publishedFirst, publishedLast } = disagreeing();
+
+    expect(metadataDispatch(list(publishedFirst, publishedLast), publishedLast.id).dispatch).toBe(
+      true,
+    );
+  });
+});
+
+describe("the metadata-dispatch command finalize runs", () => {
+  /** Given a newer nightly published, when an older nightly's finalize runs metadata-dispatch, then the step output is dispatch=false; for the newest, dispatch=true. */
+  it("gives the workflow dispatch=false for an older nightly and dispatch=true for the newest", () => {
+    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
+    const newest = release({ tag: "nightly-20261130-bbbbbbb", day: 30 });
+    const runFor = (nightly) =>
+      runReleaseScript("nightly-releases.mjs", ["metadata-dispatch", String(nightly.id)], {
+        releases: [older, newest],
+      });
+
+    const forOlder = runFor(older);
+    const forNewest = runFor(newest);
+
+    expect([forOlder.status, forOlder.outputs]).toEqual([0, { dispatch: "false" }]);
+    expect([forNewest.status, forNewest.outputs]).toEqual([0, { dispatch: "true" }]);
   });
 });
 

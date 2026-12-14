@@ -378,4 +378,21 @@ test("stable finalization publishes the app version without a prerelease flag", 
   assert.match(finalize, /require\('\.\/src-tauri\/tauri\.conf\.json'\)\.version/);
   assert.match(finalize, /gh release edit "v\$release_version" --draft=false --prerelease=false/);
 });
+
+// Given an older nightly's finalize re-run after a newer one was published, when it reaches the
+// metadata step, then the dispatch runs only on metadata-dispatch's yes (#1552).
+test("finalize dispatches nightly metadata only when metadata-dispatch says so", () => {
+  const finalize = nightly.split("\n  finalize-nightly:")[1]?.split("\n  discard-unfinished-nightly:")[0];
+  assert.ok(finalize, "the finalize job must exist");
+  const decide = finalize.indexOf(
+    'run: node .github/scripts/nightly-releases.mjs metadata-dispatch "${{ needs.create-nightly-draft.outputs.release_id }}"',
+  );
+  const dispatch = finalize.indexOf("- name: Dispatch nightly metadata workflow");
+  assert.ok(decide > 0, "finalize must decide whether to send the metadata");
+  assert.ok(decide < dispatch, "the decision must come before the dispatch");
+  assert.match(finalize.slice(finalize.lastIndexOf("- name:", decide), decide), /\n        id: metadata\n/);
+  const dispatchStep = finalize.slice(dispatch).split("\n      - name:")[0];
+  assert.match(dispatchStep, /\n        if: steps\.metadata\.outputs\.dispatch == 'true'\n/);
+});
+
 NODE
