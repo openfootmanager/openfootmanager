@@ -80,7 +80,7 @@ export function SegmentedControl<V extends string>({
             role="radio"
             aria-checked={checked}
             disabled={disabled}
-            tabIndex={option.value === tabStop ? 0 : -1}
+            tabIndex={!disabled && option.value === tabStop ? 0 : -1}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={`${SEGMENTED.item} ${SEGMENTED[layout]} ${fill ? "flex-auto justify-center" : "shrink-0"} ${disabled ? "cursor-not-allowed opacity-60" : ""} ${
