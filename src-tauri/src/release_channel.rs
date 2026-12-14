@@ -49,7 +49,10 @@ impl ReleaseChannel {
 
     /// The identifier this channel's build runs with, which names its data folder.
     pub(crate) fn identifier(self) -> &'static str {
-        STABLE_IDENTIFIER
+        match self {
+            Self::Stable => STABLE_IDENTIFIER,
+            Self::Nightly => NIGHTLY_IDENTIFIER,
+        }
     }
 
     /// The channel a switch from this one goes to.

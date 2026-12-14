@@ -62,11 +62,17 @@ impl DataFolders {
     }
 
     fn answer_file(&self) -> PathBuf {
-        self.own.join(NIGHTLY_ANSWER_FILE)
+        self.own.join(match self.channel {
+            ReleaseChannel::Nightly => NIGHTLY_ANSWER_FILE,
+            ReleaseChannel::Stable => STABLE_ANSWER_FILE,
+        })
     }
 
     fn lock_file(&self) -> PathBuf {
-        self.own.join(NIGHTLY_LOCK_FILE)
+        self.own.join(match self.channel {
+            ReleaseChannel::Nightly => NIGHTLY_LOCK_FILE,
+            ReleaseChannel::Stable => STABLE_LOCK_FILE,
+        })
     }
 }
 
@@ -99,33 +105,41 @@ struct RecordedAnswer {
     answer: Answer,
 }
 
-/// The saves to offer, or `None` when there is no offer to make: this is not the nightly, the
-/// player already answered, this build already has saves, or no stable save can be opened here.
+/// The other build's saves to offer, or `None` when there is no offer to make: the player
+/// already answered, or nothing there can be opened here that is not here already.
+///
+/// A nightly asks at its first launch, so only while it has no saves of its own (slice A). The
+/// stable build already has careers when a player comes back from the nightly, so it asks
+/// whenever the nightly holds ones it does not have.
 pub(crate) fn channel_save_copy_offer_internal(
     folders: &DataFolders,
     own_saves: &mut SaveManager,
 ) -> Result<Option<ChannelSaveCopyOffer>, String> {
-    if !offer_still_open(folders) || !own_saves.load_saves()?.is_empty() {
+    if !offer_still_open(folders) {
         return Ok(None);
     }
-    let plan = plan_save_copy(&folders.other_saves());
+    let here = own_saves.load_saves()?;
+    if folders.channel == ReleaseChannel::Nightly && !here.is_empty() {
+        return Ok(None);
+    }
+    let mut plan = plan_save_copy(&folders.other_saves());
+    // A save's file name is its id, so a career copied once is listed here under the same name.
+    plan.copyable
+        .retain(|save| !here.iter().any(|own| own.db_filename == save.db_filename));
     Ok((!plan.copyable.is_empty()).then(|| folders.offer(plan)))
 }
 
 /// Record the player's answer, copying first if they said yes. Once answered, later calls do
-/// nothing, and so does a call on any build but the nightly. A copy that brought nothing over
-/// because every save failed is not an answer: the offer stays open.
+/// nothing. A copy that brought nothing over because every save failed is not an answer: the
+/// offer stays open.
 pub(crate) fn answer_channel_save_copy_offer_internal(
     folders: &DataFolders,
     own_saves: &mut SaveManager,
     copy: bool,
 ) -> Result<SaveCopyReport, String> {
-    if folders.channel != ReleaseChannel::Nightly {
-        return Ok(SaveCopyReport::default());
-    }
     // Held to the end of this function: plan, copy, publish, index and the recorded answer all
-    // happen with no other nightly window importing. Checked for an answer only once held, so a
-    // window that waited its turn sees the first one's answer.
+    // happen with no other window of this build importing. Checked for an answer only once
+    // held, so a window that waited its turn sees the first one's answer.
     let _import_lock = lock_import(folders)?;
     if !offer_still_open(folders) {
         return Ok(SaveCopyReport::default());
@@ -171,26 +185,29 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     Ok(report)
 }
 
-/// What Settings can offer to copy from the stable build (#1482): on the nightly, the stable saves
-/// sorted as the first-launch offer sorts them, whatever the player answered then. `None` on any
-/// other build, which shows no entry.
+/// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
+/// first-launch offer sorts them, whatever the player answered then. `None` shows no entry.
+///
+/// The nightly always has the entry, to copy from stable. The stable build has it only once the
+/// nightly has a saves folder, so a player who never ran a nightly is not offered a copy from it.
 pub(crate) fn channel_save_copy_plan_internal(
     folders: &DataFolders,
 ) -> Option<ChannelSaveCopyOffer> {
-    (folders.channel == ReleaseChannel::Nightly)
-        .then(|| folders.offer(plan_save_copy(&folders.other_saves())))
+    let other_saves = folders.other_saves();
+    let shown = match folders.channel {
+        ReleaseChannel::Nightly => true,
+        ReleaseChannel::Stable => other_saves.is_dir(),
+    };
+    shown.then(|| folders.offer(plan_save_copy(&other_saves)))
 }
 
-/// Copy the stable saves this build can open, from Settings (#1482): the same copy as the
-/// first-launch offer, under the same import lock, but it answers nothing. The recorded answer,
-/// if there is one, stays as it was. Does nothing on any build but the nightly.
+/// Copy the other build's saves this build can open, from Settings (#1482): the same copy as
+/// the first-launch offer, under the same import lock, but it answers nothing. The recorded
+/// answer, if there is one, stays as it was.
 pub(crate) fn copy_other_channel_saves_internal(
     folders: &DataFolders,
     own_saves: &mut SaveManager,
 ) -> Result<SaveCopyReport, String> {
-    if folders.channel != ReleaseChannel::Nightly {
-        return Ok(SaveCopyReport::default());
-    }
     let _import_lock = lock_import(folders)?;
     Ok(copy_saves_into(own_saves, &folders.other_saves()))
 }
@@ -214,8 +231,8 @@ pub async fn copy_other_channel_saves(
     copy_other_channel_saves_internal(&folders, &mut own_saves)
 }
 
-/// Take the import lock, an OS file lock on `stable-save-copy.lock` in this build's folder. The
-/// save manager's mutex is per process and nothing stops two nightly windows running, so this is
+/// Take the import lock, an OS file lock in this build's folder (`lock_file`). The save manager's
+/// mutex is per process and nothing stops two windows of one build running, so this is
 /// what keeps two imports from interleaving. Released when the returned file is dropped, or by
 /// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
 fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
@@ -237,7 +254,7 @@ fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
 }
 
 fn offer_still_open(folders: &DataFolders) -> bool {
-    folders.channel == ReleaseChannel::Nightly && !folders.answer_file().exists()
+    !folders.answer_file().exists()
 }
 
 #[tauri::command]
