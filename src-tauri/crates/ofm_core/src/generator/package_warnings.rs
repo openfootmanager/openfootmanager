@@ -44,14 +44,17 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
         Ok(metadata) if metadata.is_dir() => {}
         // An absent or non-folder `assets` has nothing to scan and is not an error.
         Ok(_) => return Vec::new(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
-        Err(_) => {
-            // The folder may exist but cannot be inspected: say the scan is incomplete rather
-            // than presenting an empty list as the whole of it.
-            return vec![
-                PackageError::new(ASSET_SCAN_INCOMPLETE, "assets").with("asset", "assets"),
-            ];
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Confirm the entry itself is absent: a dangling link to a missing target is an
+            // existing `assets` path the scan cannot inspect, so it is incomplete.
+            match std::fs::symlink_metadata(&assets_dir) {
+                Err(link_error) if link_error.kind() == std::io::ErrorKind::NotFound => {
+                    return Vec::new();
+                }
+                _ => return vec![asset_scan_incomplete()],
+            }
         }
+        Err(_) => return vec![asset_scan_incomplete()],
     }
 
     let package_id = package
@@ -114,12 +117,14 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
     if !complete {
         // A folder that could not be listed may hold more unused files than were found: say the
         // scan itself is incomplete rather than presenting a partial list as the whole of it.
-        warnings.insert(
-            0,
-            PackageError::new(ASSET_SCAN_INCOMPLETE, "assets").with("asset", "assets"),
-        );
+        warnings.insert(0, asset_scan_incomplete());
     }
     warnings
+}
+
+/// The warning that the `assets/` scan could not inspect part of the tree.
+fn asset_scan_incomplete() -> PackageError {
+    PackageError::new(ASSET_SCAN_INCOMPLETE, "assets").with("asset", "assets")
 }
 
 /// Whether `file` (a package-relative path) is package data the loader consumes rather than an
@@ -1045,6 +1050,26 @@ mod tests {
 
         let warnings = orphaned_asset_warnings(&package, &dir);
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert!(
+            warnings.iter().any(|w| w.code == ASSET_SCAN_INCOMPLETE),
+            "{warnings:?}"
+        );
+    }
+
+    /// Given an `assets` entry that is a link to a missing target
+    /// When the package's assets are checked
+    /// Then the scan reports itself incomplete instead of treating the dangling link as absent
+    ///      (#1281)
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_assets_link_reports_an_incomplete_scan() {
+        let dir = package_dir("dangling-assets");
+        std::os::unix::fs::symlink(dir.join("no-such-dir"), dir.join("assets")).unwrap();
+        let (package, _errors) = load_world_package(&dir);
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
         std::fs::remove_dir_all(&dir).ok();
 
         assert!(
