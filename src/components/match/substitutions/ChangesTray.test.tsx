@@ -236,13 +236,14 @@ describe("ChangesTray", () => {
   /**
    * Given a confirmation in flight and the leave prompt open
    * When the prompt is drawn
-   * Then Confirm and close and Discard cannot be pressed: the changes are being sent.
+   * Then none of its three buttons can be pressed: the changes are being sent, and going back to
+   *      editing would let the plan change under the answer.
    */
-  it("cannot confirm or discard from the leave prompt while a confirmation is in flight", () => {
+  it("cannot confirm, discard or go back from the leave prompt while a confirmation is in flight", () => {
     tray({ leaving: true, busy: true });
 
     expect(screen.getByRole("button", { name: "substitutions.confirmAndClose" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "substitutions.discard" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "substitutions.keepEditing" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "substitutions.keepEditing" })).toBeDisabled();
   });
 });
