@@ -4,13 +4,14 @@
 //!
 //! * `REVIEW`, one per stint and league edition the board reviewed: the club's OVR decile in its
 //!   edition, the verdict and what it moved the board by.
-//! * `SACKING`, one per manager the board sacked: the club's OVR decile, and where the stint stood
-//!   against its mandate the day before: `met` when the last edition it answered for was complete
-//!   and its mandate met, `on_pace` when the edition in play had its place or the floor's points
-//!   pace; and `on_course` when the off-course guard holds the ended stint on course on the day of
-//!   the sacking, after that day's results, as the board read it (its stored xP less the mandate's
-//!   tolerance pro rata). The design's target for it is zero.
-//!   Stand-ins are left out: they are never judged as candidates.
+//! * `DEPARTURE`, one per stint that ended without a sacking: a stand-in replaced, a contract run
+//!   out, a move.
+//! * `SACKING`, one per manager the board sacked (the dismissal it records): the club's OVR
+//!   decile, and where the stint stood against its mandate the day before: `met` when the last
+//!   edition it answered for was complete and its mandate met, `on_pace` when the edition in play
+//!   had its place or the floor's points pace; and `on_course` when the off-course guard holds the
+//!   ended stint on course on the day of the sacking, after that day's results, as the board read
+//!   it (its stored xP less the mandate's tolerance pro rata). The design's target for it is zero.
 //!
 //! and at the end, `REVIEW_SUMMARY` lines per decile: reviews by verdict and their mean change,
 //! sackings, and the sackings of managers who had met their mandate or were on course. That last
@@ -176,12 +177,18 @@ fn standing_of(game: &Game, stint: &Stint) -> Standing {
     standing
 }
 
-/// Whether the manager of a stint that just ended was sacked: out of work, and not a stand-in.
+/// Whether the board sacked the manager of a stint that just ended: the dismissal it records for
+/// that club on that day, news of an AI manager's (`managerial_change_`) or the user's letter
+/// (`board_fired_`), as `firing` writes them. A stand-in replaced, a contract run out or a move to
+/// another club is a departure, not a sacking.
 fn was_sacked(game: &Game, stint: &Stint) -> bool {
-    std::iter::once(&game.manager)
-        .chain(game.managers.iter())
-        .find(|manager| manager.id == stint.manager_id)
-        .is_some_and(|manager| manager.team_id.is_none() && !manager.interim)
+    let Some(day) = stint.ended_on.as_deref() else {
+        return false;
+    };
+    let news = format!("managerial_change_{}_{day}", stint.club_id);
+    let letter = format!("board_fired_{}_{day}", stint.club_id);
+    game.news.iter().any(|article| article.id == news)
+        || game.messages.iter().any(|message| message.id == letter)
 }
 
 impl Observer {
@@ -216,11 +223,22 @@ impl Observer {
             if stint.ended_on.is_none() || !self.ended.insert(stint.id) {
                 continue;
             }
-            if !was_sacked(game, stint) {
-                continue;
-            }
             let standing = self.standings.get(&stint.id).copied().unwrap_or_default();
             let on_course = ofm_core::firing::on_course_for_the_mandate(game, stint);
+            if !was_sacked(game, stint) {
+                println!(
+                    "DEPARTURE seed {} run_season {} club {} on {} decile {} on_course {}",
+                    self.seed,
+                    self.run_season,
+                    stint.club_id,
+                    stint.ended_on.as_deref().unwrap_or("-"),
+                    standing
+                        .decile
+                        .map_or("-".into(), |decile| decile.to_string()),
+                    on_course,
+                );
+                continue;
+            }
             println!(
                 "SACKING seed {} run_season {} club {} on {} decile {} met {} on_pace {} on_course {}",
                 self.seed,
