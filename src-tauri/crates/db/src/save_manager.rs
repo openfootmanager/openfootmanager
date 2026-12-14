@@ -458,7 +458,7 @@ impl SaveManager {
     }
 
     /// The folder this manager keeps its save files in.
-    pub(crate) fn saves_dir(&self) -> &Path {
+    pub fn saves_dir(&self) -> &Path {
         &self.saves_dir
     }
 

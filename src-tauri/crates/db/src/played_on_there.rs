@@ -46,10 +46,17 @@ pub struct PlayedOnThere {
     pub last_played_there: String,
 }
 
-/// The careers in `here` (this build's index) whose save in `other_saves_dir` holds everything
-/// here and more: listed there under the same id, shown by the copy's record to hold the career
-/// here and to have been played since, in a whole save file that is not mid-write.
-pub fn played_on_there(here: &[SaveEntry], other_saves_dir: &Path) -> Vec<PlayedOnThere> {
+/// The careers in `here` (this build's index of `here_saves_dir`) whose save in
+/// `other_saves_dir` holds everything here and more: listed there under the same id, shown by the
+/// copy's record to hold the career here and to have been played since, in a whole save file
+/// that is not mid-write. The file here must be whole too: saving writes the file before the
+/// index, so a game that stopped between the two leaves a file with play its index entry does
+/// not show, and the record compares that entry.
+pub fn played_on_there(
+    here: &[SaveEntry],
+    here_saves_dir: &Path,
+    other_saves_dir: &Path,
+) -> Vec<PlayedOnThere> {
     // No index there, or one that cannot be read: nothing can be shown to be played on there.
     let Some(there) = load_index(&other_saves_dir.join("save_index.json"))
         .ok()
@@ -61,9 +68,11 @@ pub fn played_on_there(here: &[SaveEntry], other_saves_dir: &Path) -> Vec<Played
         .filter_map(|own| {
             let copy = there.find(&own.id)?;
             let file = file_in(other_saves_dir, &copy.db_filename)?;
+            let own_file = file_in(here_saves_dir, &own.db_filename)?;
             (holds_everything_here(own, copy)
                 && is_settled_save(&file)
-                && is_whole_save(&file, &copy.checksum))
+                && is_whole_save(&file, &copy.checksum)
+                && is_whole_save(&own_file, &own.checksum))
             .then(|| PlayedOnThere {
                 save_id: own.id.clone(),
                 name: own.name.clone(),
@@ -211,7 +220,14 @@ mod tests {
         play_on(builds.owner.path(), &builds.file, LATER);
         play_on(builds.other.path(), &builds.file, LATER_STILL);
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy the player played on in the build that made it, after which the career it
@@ -224,7 +240,14 @@ mod tests {
         play_on(builds.other.path(), &builds.file, LATER);
         play_on(builds.owner.path(), &builds.file, LATER_STILL);
 
-        assert!(played_on_there(&builds.other_index(), builds.owner.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.other_index(),
+                builds.other.path(),
+                builds.owner.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy there made by a build that recorded nothing of where it came from, and
@@ -237,7 +260,14 @@ mod tests {
         play_on(builds.other.path(), &builds.file, LATER);
         forget_where_copied_from(builds.other.path(), &builds.file);
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy there played on since, whose file was then cut short on disk: its header and
@@ -255,7 +285,14 @@ mod tests {
             .set_len(100)
             .unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy there played on since, whose file there is a link to the save kept elsewhere,
@@ -271,7 +308,14 @@ mod tests {
         fs::rename(builds.copy_there(), &kept).unwrap();
         std::os::unix::fs::symlink(&kept, builds.copy_there()).unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     fn names(listed: &[PlayedOnThere]) -> Vec<&str> {
@@ -287,7 +331,7 @@ mod tests {
         play_on(builds.other.path(), &builds.file, LATER);
         let here = builds.owner_index();
 
-        let listed = played_on_there(&here, builds.other.path());
+        let listed = played_on_there(&here, builds.owner.path(), builds.other.path());
 
         assert_eq!(names(&listed), vec!["Treble"]);
         assert_eq!(listed[0].save_id, here[0].id);
@@ -303,8 +347,22 @@ mod tests {
     fn a_copy_played_in_neither_build_since_is_listed_in_neither() {
         let builds = copied_to_the_other_build();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
-        assert!(played_on_there(&builds.other_index(), builds.owner.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
+        assert!(
+            played_on_there(
+                &builds.other_index(),
+                builds.other.path(),
+                builds.owner.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a career the player carried on with here after the other build copied it,
@@ -315,9 +373,20 @@ mod tests {
         let builds = copied_to_the_other_build();
         play_on(builds.owner.path(), &builds.file, LATER);
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
         assert_eq!(
-            names(&played_on_there(&builds.other_index(), builds.owner.path())),
+            names(&played_on_there(
+                &builds.other_index(),
+                builds.other.path(),
+                builds.owner.path()
+            )),
             vec!["Treble"]
         );
     }
@@ -334,7 +403,11 @@ mod tests {
             .create_save(&career(), "Only Here")
             .unwrap();
 
-        let listed = played_on_there(&builds.owner_index(), builds.other.path());
+        let listed = played_on_there(
+            &builds.owner_index(),
+            builds.owner.path(),
+            builds.other.path(),
+        );
 
         assert_eq!(names(&listed), vec!["Treble"]);
     }
@@ -348,7 +421,14 @@ mod tests {
         play_on(builds.other.path(), &builds.file, LATER);
         fs::remove_file(builds.copy_there()).unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy played on there that is not an SQLite save any more,
@@ -360,7 +440,14 @@ mod tests {
         play_on(builds.other.path(), &builds.file, LATER);
         fs::write(builds.copy_there(), b"not a database").unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy played on there with a write under way beside it (a hot rollback journal),
@@ -374,7 +461,14 @@ mod tests {
         journal.push("-journal");
         fs::write(&journal, [0xd9, 0xd5, 0x05, 0xf9]).unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy played on there with a write-ahead log beside it (a write not yet
@@ -389,7 +483,14 @@ mod tests {
         wal.push("-wal");
         fs::write(&wal, b"pending").unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a copy whose last-played time there cannot be read as a time,
@@ -400,7 +501,14 @@ mod tests {
         let builds = copied_to_the_other_build();
         play_on(builds.other.path(), &builds.file, "last Tuesday");
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a career played on there and copied back here as a second career (#583, E2-1b),
@@ -426,7 +534,11 @@ mod tests {
             "the play there came back as a second career"
         );
 
-        let listed = played_on_there(&builds.owner_index(), builds.other.path());
+        let listed = played_on_there(
+            &builds.owner_index(),
+            builds.owner.path(),
+            builds.other.path(),
+        );
 
         assert_eq!(names(&listed), vec!["Treble"]);
     }
@@ -446,7 +558,14 @@ mod tests {
         fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
         fs::remove_file(builds.copy_there()).unwrap();
 
-        assert!(played_on_there(&builds.owner_index(), builds.other.path()).is_empty());
+        assert!(
+            played_on_there(
+                &builds.owner_index(),
+                builds.owner.path(),
+                builds.other.path()
+            )
+            .is_empty()
+        );
     }
 
     /// Given a career played on there,
@@ -470,7 +589,11 @@ mod tests {
         };
         let before = snapshot(builds.other.path());
 
-        let listed = played_on_there(&builds.owner_index(), builds.other.path());
+        let listed = played_on_there(
+            &builds.owner_index(),
+            builds.owner.path(),
+            builds.other.path(),
+        );
 
         assert_eq!(names(&listed), vec!["Treble"]);
         assert_eq!(snapshot(builds.other.path()), before);

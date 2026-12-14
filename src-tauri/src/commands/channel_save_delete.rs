@@ -51,7 +51,7 @@ pub(crate) fn careers_played_on_there_internal(
     let here = own_saves.load_saves()?;
     Ok(Some(CareersPlayedOnThere {
         there: folders.channel().other(),
-        careers: played_on_there(&here, &there),
+        careers: played_on_there(&here, own_saves.saves_dir(), &there),
     }))
 }
 
@@ -77,7 +77,12 @@ pub(crate) fn delete_career_played_on_there_internal(
         .iter()
         .find(|entry| entry.id == save_id)
         .is_some_and(|entry| {
-            !played_on_there(std::slice::from_ref(entry), &folders.other_saves()).is_empty()
+            !played_on_there(
+                std::slice::from_ref(entry),
+                own_saves.saves_dir(),
+                &folders.other_saves(),
+            )
+            .is_empty()
         });
     if !still_behind {
         return Ok(DeleteHereOutcome::NotPlayedOnThere);
