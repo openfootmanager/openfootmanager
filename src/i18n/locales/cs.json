@@ -4817,7 +4817,7 @@
     "failedTitle": "Kariéry se nepodařilo zkopírovat",
     "done": "Hotovo",
     "settingLabel": "Zkopírovat kariéry ze stabilní verze",
-    "settingDesc": "Zkopírujte kariéry ze stabilní verze do tohoto nočního sestavení. Ve stabilní verzi se nic nezmění a kariéry, které už tu jsou, se znovu nekopírují.",
+    "settingDesc": "Zkopírujte kariéry ze stabilní verze do tohoto nočního sestavení. Ve stabilní verzi se nic nezmění. Kariéra, která už tu je, se znovu zkopíruje jen tehdy, když se mezitím hrála ve stabilní verzi, a pak přibude jako nová kariéra vedle té zdejší.",
     "settingAction": "Zobrazit",
     "settingsTitle": "Zkopírovat kariéry ze stabilní verze",
     "settingsBody": "Tyto kariéry ze stabilní verze lze zkopírovat do tohoto nočního sestavení. Uložené pozice stabilní verze zůstanou přesně tam, kde jsou.",
@@ -4829,7 +4829,7 @@
     "body": "Noční sestavení ukládá pozice odděleně od této verze. Má kariéry, které tato verze dokáže otevřít, a lze je sem zkopírovat, takže v nich můžete pokračovat. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
     "onceOnly": "Pokud odmítnete, nebo jakmile se zkopíruje některá kariéra, tato otázka se už nezobrazí. Do té doby se nabídka může vracet, dokud má noční sestavení kariéry, které tato verze dokáže převzít.",
     "settingLabel": "Zkopírovat kariéry z nočního sestavení",
-    "settingDesc": "Zkopírujte kariéry z nočního sestavení do této verze. V nočním sestavení se nic nezmění a kariéry, které už tu jsou, se znovu nekopírují.",
+    "settingDesc": "Zkopírujte kariéry z nočního sestavení do této verze. V nočním sestavení se nic nezmění. Kariéra, která už tu je, se znovu zkopíruje jen tehdy, když se mezitím hrála v nočním sestavení, a pak přibude jako nová kariéra vedle té zdejší.",
     "settingsTitle": "Zkopírovat kariéry z nočního sestavení",
     "settingsBody": "Tyto kariéry z nočního sestavení lze zkopírovat do této verze. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Noční sestavení nemá žádné kariéry, které tato verze dokáže převzít."

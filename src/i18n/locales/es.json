@@ -4817,7 +4817,7 @@
     "failedTitle": "No se pudieron copiar las carreras",
     "done": "Hecho",
     "settingLabel": "Copiar carreras desde la versión estable",
-    "settingDesc": "Copia carreras de la versión estable a esta versión nightly. En la versión estable no cambia nada, y las carreras que ya están aquí no se vuelven a copiar.",
+    "settingDesc": "Copia carreras de la versión estable a esta versión nightly. En la versión estable no cambia nada. Una carrera que ya está aquí solo se vuelve a copiar si se ha jugado desde entonces en la versión estable, y entonces llega como una carrera nueva junto a la de aquí.",
     "settingAction": "Revisar",
     "settingsTitle": "Copiar carreras desde la versión estable",
     "settingsBody": "Estas carreras de la versión estable se pueden copiar a esta versión nightly. Las partidas de la versión estable se quedan exactamente donde están.",
@@ -4829,7 +4829,7 @@
     "body": "La versión nightly guarda sus partidas aparte de las de esta versión. Tiene carreras que esta versión puede abrir, y se pueden copiar aquí para que sigas con ellas. Las partidas de la versión nightly se quedan exactamente donde están.",
     "onceOnly": "Si lo rechazas, o en cuanto se copie una carrera, no se te volverá a preguntar. Hasta entonces, esta oferta puede volver mientras la versión nightly tenga carreras que esta versión pueda usar.",
     "settingLabel": "Copiar carreras desde la versión nightly",
-    "settingDesc": "Copia carreras de la versión nightly a esta versión. En la versión nightly no cambia nada, y las carreras que ya están aquí no se vuelven a copiar.",
+    "settingDesc": "Copia carreras de la versión nightly a esta versión. En la versión nightly no cambia nada. Una carrera que ya está aquí solo se vuelve a copiar si se ha jugado desde entonces en la versión nightly, y entonces llega como una carrera nueva junto a la de aquí.",
     "settingsTitle": "Copiar carreras desde la versión nightly",
     "settingsBody": "Estas carreras de la versión nightly se pueden copiar a esta versión. Las partidas de la versión nightly se quedan exactamente donde están.",
     "nothingToCopy": "La versión nightly no tiene carreras que esta versión pueda usar."

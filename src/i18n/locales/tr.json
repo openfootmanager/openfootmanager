@@ -4817,7 +4817,7 @@
     "failedTitle": "Kariyerler kopyalanamadı",
     "done": "Tamam",
     "settingLabel": "Kararlı sürümden kariyer kopyala",
-    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez. Burada zaten olan bir kariyer, yalnızca o zamandan beri kararlı sürümde oynandıysa yeniden kopyalanır ve buradakinin yanına yeni bir kariyer olarak gelir.",
     "settingAction": "İncele",
     "settingsTitle": "Kararlı sürümden kariyer kopyala",
     "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
@@ -4829,7 +4829,7 @@
     "body": "Nightly sürümü kayıtlarını bu sürümünkilerden ayrı tutar. Bu sürümün açabileceği kariyerleri var ve onlarla devam edebilmen için buraya kopyalanabilirler. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
     "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, nightly sürümünde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
     "settingLabel": "Nightly sürümünden kariyer kopyala",
-    "settingDesc": "Nightly sürümündeki kariyerleri bu sürüme kopyala. Nightly sürümünde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingDesc": "Nightly sürümündeki kariyerleri bu sürüme kopyala. Nightly sürümünde hiçbir şey değişmez. Burada zaten olan bir kariyer, yalnızca o zamandan beri nightly sürümünde oynandıysa yeniden kopyalanır ve buradakinin yanına yeni bir kariyer olarak gelir.",
     "settingsTitle": "Nightly sürümünden kariyer kopyala",
     "settingsBody": "Nightly sürümündeki bu kariyerler bu sürüme kopyalanabilir. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
     "nothingToCopy": "Nightly sürümünde bu sürümün alabileceği bir kariyer yok."
