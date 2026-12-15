@@ -206,10 +206,112 @@ impl fmt::Display for JobApplication {
     }
 }
 
+/// What the board expects of your league season and where you stand against it. `mandate` is
+/// `None` when the board has set you no target: out of work, or before any edition is scheduled.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoardExpectation {
+    pub mandate: Option<BoardMandate>,
+}
+
+/// The board's target for one league edition, and the season so far as the board counts it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoardMandate {
+    pub competition: String,
+    pub season: u32,
+    /// False before the edition's first match, or between the phases of a split season.
+    pub in_play: bool,
+    /// `full_edition`, or `matches_left` after a mid-season takeover (points only).
+    pub scope: String,
+    /// The highest place that meets the target; `None` when only points do.
+    pub position_target: Option<u32>,
+    /// The league points that meet the target, whatever the table says.
+    pub points_floor: u32,
+    pub requested_points: f64,
+    pub games: u32,
+    pub place: Option<u32>,
+    pub clubs: u32,
+    pub points: u32,
+    pub played: u32,
+    pub remaining: u32,
+    /// The league matches you were judged on, the points they brought and were expected to bring
+    /// at kick-off, and the line those points must reach for the board to count you on course.
+    pub judged: u32,
+    pub earned: u32,
+    pub expected_points: f64,
+    pub course_line: f64,
+    pub on_course: bool,
+    /// Your club's Club OVR rank in the edition, 1 the strongest, when the board forecast it.
+    pub ovr_rank: Option<u32>,
+    /// Satisfaction lost (negative) or gained since the board was last satisfied, by cause.
+    pub pressure_results: i32,
+    pub pressure_finance: i32,
+    pub pressure_review: i32,
+    /// What the board's warning letters blame: `results`, `finances` or `both`.
+    pub blamed: String,
+}
+
+impl fmt::Display for BoardExpectation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Some(m) = &self.mandate else {
+            return write!(
+                f,
+                "## Board Expectation\n\nThe board has set you no target."
+            );
+        };
+        let target = match m.position_target {
+            Some(place) => format!("place {place} or better, or {} points", m.points_floor),
+            None => format!("{} points", m.points_floor),
+        };
+        let place = m.place.map_or_else(
+            || "-".to_string(),
+            |place| format!("{place} of {}", m.clubs),
+        );
+        write!(
+            f,
+            "## Board Expectation — {} {}\n\n\
+             | Field | Value |\n|-------|-------|\n\
+             | Scope | {} |\n\
+             | In Play | {} |\n\
+             | Target | {target} over {} matches (asks for {:.1}) |\n\
+             | Place | {place} |\n\
+             | Points | {} from {} played, {} left |\n\
+             | Course | {} from {} judged, line {:.1} (expected {:.1}): {} |\n\
+             | Club OVR Rank | {} |\n\
+             | Since Last Satisfied | results {:+}, finance {:+}, review {:+} |\n\
+             | Board Blames | {} |",
+            m.competition,
+            m.season,
+            m.scope,
+            if m.in_play { "Yes" } else { "No" },
+            m.games,
+            m.requested_points,
+            m.points,
+            m.played,
+            m.remaining,
+            m.earned,
+            m.judged,
+            m.course_line,
+            m.expected_points,
+            if m.on_course {
+                "on course"
+            } else {
+                "off course"
+            },
+            m.ovr_rank
+                .map_or_else(|| "-".to_string(), |rank| rank.to_string()),
+            m.pressure_results,
+            m.pressure_finance,
+            m.pressure_review,
+            m.blamed,
+        )
+    }
+}
+
 tool_results!(
     SeasonStatus,
     SeasonAdvanced,
     SeasonAwards,
     AvailableJobs,
     JobApplication,
+    BoardExpectation,
 );

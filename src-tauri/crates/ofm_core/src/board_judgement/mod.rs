@@ -10,7 +10,7 @@ mod drift;
 mod matches;
 mod review;
 
-pub(crate) use course::stint_on_course;
+pub(crate) use course::{CourseReading, course_reading, stint_on_course};
 pub(crate) use drift::drift_toward_neutral;
 pub(crate) use matches::{BoardSteps, expected_for_fixture, kick_off_expectations};
 pub(crate) use review::review_completed_editions;

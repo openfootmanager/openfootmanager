@@ -575,6 +575,11 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::scouting::scout_get_reports
     );
     real_tool!(
+        "season_board_expectation",
+        "The board's target for your league season and where you stand against it",
+        tools_impl::season::season_board_expectation
+    );
+    real_tool!(
         "season_get_awards",
         "Get end-of-season awards",
         tools_impl::season::season_get_awards
@@ -2270,6 +2275,13 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         ("season_get_awards", "Get end-of-season awards", "Season"),
+        (
+            "season_board_expectation",
+            "The board's target for your league season (place or points), your progress, whether \
+             you are on course, and what the board blames for any fall; check it before the board \
+             warns you",
+            "Season",
+        ),
         // Game Lifecycle
         (
             "game_new",

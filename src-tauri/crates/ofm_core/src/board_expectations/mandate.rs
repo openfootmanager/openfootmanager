@@ -240,13 +240,39 @@ pub(crate) fn stint_mandate_in_play<'a>(
     game: &'a Game,
     stint: &Stint,
 ) -> Option<(&'a SeasonMandate, &'a League)> {
+    first_binding_mandate(game, stint, |league| {
+        season_has_started(league) && !is_league_complete(league)
+    })
+}
+
+/// The mandate the board shows the manager of `stint`, its edition, and whether that edition is
+/// in play: the mandate in play ([`stint_mandate_in_play`]) when there is one, otherwise the first
+/// edition not yet begun whose mandate binds the stint, as before a season's first match or between
+/// a split season's phases (#1512). `None` when the board has set the stint no mandate.
+pub(crate) fn stint_mandate_shown<'a>(
+    game: &'a Game,
+    stint: &Stint,
+) -> Option<(&'a SeasonMandate, &'a League, bool)> {
+    if let Some((mandate, league)) = stint_mandate_in_play(game, stint) {
+        return Some((mandate, league, true));
+    }
+    first_binding_mandate(game, stint, |league| !season_has_started(league))
+        .map(|(mandate, league)| (mandate, league, false))
+}
+
+/// Of the league editions of the club of `stint` that `admits`, the first by its club's first
+/// league match whose mandate binds the stint, with that mandate.
+fn first_binding_mandate<'a>(
+    game: &'a Game,
+    stint: &Stint,
+    admits: impl Fn(&League) -> bool,
+) -> Option<(&'a SeasonMandate, &'a League)> {
     let club_id = stint.club_id.as_str();
     game.competitions
         .iter()
         .filter(|league| {
             league.kind == domain::league::CompetitionType::League
-                && season_has_started(league)
-                && !is_league_complete(league)
+                && admits(league)
                 && Game::club_takes_part_in(league, club_id)
         })
         .filter_map(|league| {

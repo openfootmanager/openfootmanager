@@ -279,6 +279,7 @@ pub fn run() {
             get_familiarity,
             get_tactics_lineup,
             get_manager_standing,
+            get_board_expectation,
             get_managers_page,
             get_squad,
             get_staff,
