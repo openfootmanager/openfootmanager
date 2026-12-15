@@ -3859,9 +3859,13 @@ mod tests {
     }
 
     /// A board state with nothing at its default: a closed and an open stint, a forecast closed
-    /// with its real points and one still open, the next id and the adoption step moved on.
+    /// with its real points and one still open, a club's mandate for the edition and a newcomer's
+    /// contract for its remaining matches, the next id and the adoption step moved on.
     fn a_board_nothing_like_the_default() -> domain::board::BoardState {
-        use domain::board::{BoardState, ClubEditionForecast, Stint};
+        use domain::board::{
+            AmbitionContribution, AmbitionFactor, BoardState, ClubEditionForecast, MandateKind,
+            SeasonMandate, Stint,
+        };
         let forecast = |club: &str, season: u32, actual: Option<(u32, u32)>| ClubEditionForecast {
             club_id: club.into(),
             competition_id: "league-1".into(),
@@ -3891,7 +3895,17 @@ mod tests {
                     ended_on: Some("2026-03-09".into()),
                     finance_used: 2,
                     finance_last_applied: Some("2026-01-05".into()),
+                    // Non-default, so the round trip proves the field is stored.
+                    opened_after_the_days_matches: true,
                     league_matches_judged: Some(23),
+                    reviews: vec![domain::board::EditionReview {
+                        competition_id: "league-1".into(),
+                        season: 2026,
+                        verdict: domain::board::ReviewVerdict::NearMiss,
+                        points_short: 2,
+                        change: 0,
+                        reviewed_on: "2026-05-30".into(),
+                    }],
                 },
                 Stint {
                     id: 6,
@@ -3905,6 +3919,47 @@ mod tests {
             forecasts: vec![
                 forecast("team-001", 2025, Some((58, 34))),
                 forecast("team-001", 2026, None),
+            ],
+            mandates: vec![
+                SeasonMandate {
+                    club_id: "team-001".into(),
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    kind: MandateKind::FullEdition,
+                    stint_id: None,
+                    issued_on: "2026-07-01".into(),
+                    model_version: 2,
+                    position_target: Some(5),
+                    points_floor: 49,
+                    games: 34,
+                    requested_points: 53.25,
+                    expected_wins: 14,
+                    ambition: vec![
+                        AmbitionContribution {
+                            factor: AmbitionFactor::RecentFinishes,
+                            points: 1.25,
+                        },
+                        AmbitionContribution {
+                            factor: AmbitionFactor::Reputation,
+                            points: 0.5,
+                        },
+                    ],
+                },
+                SeasonMandate {
+                    club_id: "team-002".into(),
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    kind: MandateKind::Remaining,
+                    stint_id: Some(5),
+                    issued_on: "2026-11-02".into(),
+                    model_version: 2,
+                    position_target: None,
+                    points_floor: 23,
+                    games: 20,
+                    requested_points: 27.75,
+                    expected_wins: 7,
+                    ambition: Vec::new(),
+                },
             ],
         }
     }
@@ -4895,18 +4950,19 @@ mod tests {
         assert_eq!(fixture_count, 1);
     }
 
-    /// Given a manager whose old club expected the title
-    /// When he moves to a weaker club mid-season and the game is saved and loaded
-    /// Then the loaded game keeps the new club's pro-rated objectives
+    /// Given a manager whose old club's board asked for the title, and a weaker club whose board
+    ///       has a contract ready for whoever takes over its last match
+    /// When the manager moves there mid-season and the game is saved and loaded
+    /// Then the loaded game keeps the new club's contract: points and wins over the match left,
+    ///      and no place in the table the manager inherited
     #[test]
     fn board_objectives_follow_a_mid_season_move_through_save_and_load() {
+        use domain::board::{MandateKind, SeasonMandate};
         let dir = tempfile::tempdir().unwrap();
         let saves_dir = dir.path().join("saves");
         let mut sm = SaveManager::init(&saves_dir).unwrap();
 
         let mut game = sample_game_with_league();
-        game.teams[0].reputation = 900;
-        game.teams[1].reputation = 300;
         let mut league = game.league.take().expect("the sample has a league");
         league.fixtures = vec![
             Fixture {
@@ -4930,6 +4986,27 @@ mod tests {
                 ..Default::default()
             },
         ];
+        let edition = |club_id: &str, place: u32| SeasonMandate {
+            club_id: club_id.to_string(),
+            competition_id: league.id.clone(),
+            season: league.season,
+            kind: MandateKind::FullEdition,
+            position_target: Some(place),
+            points_floor: 4,
+            games: 2,
+            expected_wins: 1,
+            ..SeasonMandate::default()
+        };
+        game.board.mandates = vec![edition("team-001", 1), edition("team-002", 2)];
+        game.board.mandates.push(SeasonMandate {
+            kind: MandateKind::Remaining,
+            stint_id: Some(game.board.next_stint_id),
+            position_target: None,
+            points_floor: 2,
+            games: 1,
+            expected_wins: 1,
+            ..edition("team-002", 2)
+        });
         game.league = Some(league);
 
         ofm_core::board_objectives::generate_objectives(&mut game);
@@ -4937,25 +5014,24 @@ mod tests {
             game.board_objectives
                 .iter()
                 .find(|objective| objective.objective_type == objective_type)
-                .expect("an objective")
-                .target
+                .map(|objective| objective.target)
         };
-        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 1);
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), Some(1));
 
         ofm_core::job_offers::switch_manager_team(&mut game, "team-002", "2026-12-01")
             .expect("a vacant club");
 
-        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 2);
-        assert_eq!(target(&game, ObjectiveType::Wins), 1);
-        assert_eq!(target(&game, ObjectiveType::GoalsScored), 5);
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), None);
+        assert_eq!(target(&game, ObjectiveType::LeaguePoints), Some(2));
+        assert_eq!(target(&game, ObjectiveType::Wins), Some(1));
 
         let save_id = sm.create_save(&game, "Mid-season move").unwrap();
         let loaded = sm.load_game(&save_id).unwrap();
 
-        assert_eq!(loaded.board_objectives.len(), 4);
-        assert_eq!(target(&loaded, ObjectiveType::LeaguePosition), 2);
-        assert_eq!(target(&loaded, ObjectiveType::Wins), 1);
-        assert_eq!(target(&loaded, ObjectiveType::GoalsScored), 5);
+        assert_eq!(loaded.board_objectives.len(), 3);
+        assert_eq!(target(&loaded, ObjectiveType::LeaguePosition), None);
+        assert_eq!(target(&loaded, ObjectiveType::LeaguePoints), Some(2));
+        assert_eq!(target(&loaded, ObjectiveType::Wins), Some(1));
     }
 
     #[test]

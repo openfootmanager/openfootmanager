@@ -169,6 +169,12 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "managerStanding",
+        "ManagerStanding",
+        &ofm_core::manager_standing::manager_standing(&game.manager, &game.board_objectives),
+    )?;
+    export(
+        &mut module,
         "careerStage",
         "CareerStage",
         &ofm_core::career_stage::career_stage(game),
@@ -310,6 +316,7 @@ import type { TeamsDirectory } from \"../../services/teamsService\";
 import type { AttributeKey } from \"../../store/generated/AttributeKey\";
 import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
+import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
 import type { GameStateData, PlayerData } from \"../../store/types\";
 ";

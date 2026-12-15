@@ -30,6 +30,18 @@ const backendI18nMocks = vi.hoisted(() => ({
   resolveNewsArticle: vi.fn((value: unknown) => value),
 }));
 
+const standingMocks = vi.hoisted(() => ({
+  getManagerStanding: vi.fn().mockResolvedValue({
+    board: "satisfied",
+    fans: "behind",
+    warning: "none",
+    demands: { met: 0, total: 0 },
+  }),
+}));
+vi.mock("../../services/managersService", () => ({
+  getManagerStanding: standingMocks.getManagerStanding,
+}));
+
 vi.mock("../NextMatchDisplay", () => ({
   default: () => <div data-testid="next-match-display" />,
 }));
@@ -89,6 +101,7 @@ vi.mock("react-i18next", () => ({
       if (key === "home.home") return "Home";
       if (key === "home.away") return "Away";
       if (key === "home.pointsShort") return `${params?.points} pts`;
+      if (key === "home.objectivesMet") return `${params?.done}/${params?.total} objectives met`;
       if (key === "news.categories.LeagueRoundup") return "League Roundup";
       if (key === "news.categories.StandingsUpdate") return "Standings";
       return key;
@@ -380,6 +393,43 @@ describe("HomeTab", (): void => {
 
     expect(screen.getByText("No upcoming league fixture.")).toBeInTheDocument();
     expect(screen.getByText("No league digest yet.")).toBeInTheDocument();
+  });
+
+  // Given a season set from a mandate whose four rows read three met (place, points, wins
+  //       milestone) and one not (the wage budget), and the backend counting one demand of two
+  // When Home shows the board's objectives
+  // Then the count is the backend's, 1/2: the place and the points are one demand and the wins a
+  //      milestone, so the screen never says 3/4 where the board sees 1/2 (#1514).
+  it("counts the board's demands as the backend does, not the rows", async () => {
+    standingMocks.getManagerStanding.mockResolvedValueOnce({
+      board: "satisfied",
+      fans: "behind",
+      warning: "none",
+      demands: { met: 1, total: 2 },
+    });
+    const row = (id: string, objective_type: string, met: boolean) => ({
+      id,
+      description: id,
+      target: 1,
+      objective_type,
+      met,
+    });
+    render(
+      <HomeTab
+        gameState={createGameState({
+          board_objectives: [
+            row("obj_position", "LeaguePosition", true),
+            row("obj_points", "LeaguePoints", true),
+            row("obj_wins", "Wins", true),
+            row("obj_finance", "FinancialStability", false),
+          ],
+        })}
+        visitedOnboardingTabs={new Set()}
+      />,
+    );
+
+    expect(await screen.findByText("1/2 objectives met")).toBeInTheDocument();
+    expect(screen.queryByText("3/4 objectives met")).not.toBeInTheDocument();
   });
 
   // Given the backend's fitness summary for the squad (45 on average, four exhausted of whom one

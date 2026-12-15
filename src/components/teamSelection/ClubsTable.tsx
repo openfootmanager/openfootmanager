@@ -135,7 +135,7 @@ export default function ClubsTable({
       drawer: true,
       wrap: true,
       cell: (team) => {
-        const key = getClubFacts(team.id)?.opening_expectation.label_key;
+        const key = getClubFacts(team.id)?.opening_expectation?.label_key;
         return key ? resolveBackendText(key, NOT_YET) : NOT_YET;
       },
     },

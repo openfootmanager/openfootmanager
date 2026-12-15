@@ -25,4 +25,8 @@ weekly_wage_budget: number,
 /**
  * Cash on hand in integer euros; may be negative.
  */
-balance: number, colors: TeamCardColors, founded_year: number, competitions: Array<ClubCompetition>, key_players: Array<KeyPlayer>, reputation_key: string, opening_expectation: OpeningExpectation, };
+balance: number, colors: TeamCardColors, founded_year: number, competitions: Array<ClubCompetition>, key_players: Array<KeyPlayer>, reputation_key: string, 
+/**
+ * `None` for a club the board has set no mandate for.
+ */
+opening_expectation: OpeningExpectation | null, };
