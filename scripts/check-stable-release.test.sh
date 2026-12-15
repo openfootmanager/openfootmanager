@@ -380,19 +380,50 @@ test("stable finalization publishes the app version without a prerelease flag", 
 });
 
 // Given an older nightly's finalize re-run after a newer one was published, when it reaches the
-// metadata step, then the dispatch runs only on metadata-dispatch's yes (#1552).
-test("finalize dispatches nightly metadata only when metadata-dispatch says so", () => {
+// metadata step, then it still sends that nightly's metadata, saying whether it is the newest
+// (#1552): its own manifest, checksums and history entry are its, the latest pointer is not.
+test("finalize always sends a nightly's metadata, saying whether it is the newest", () => {
   const finalize = nightly.split("\n  finalize-nightly:")[1]?.split("\n  discard-unfinished-nightly:")[0];
   assert.ok(finalize, "the finalize job must exist");
   const decide = finalize.indexOf(
-    'run: node .github/scripts/nightly-releases.mjs metadata-dispatch "${{ needs.create-nightly-draft.outputs.release_id }}"',
+    'run: node .github/scripts/nightly-releases.mjs newest-nightly "${{ needs.create-nightly-draft.outputs.release_id }}"',
   );
   const dispatch = finalize.indexOf("- name: Dispatch nightly metadata workflow");
-  assert.ok(decide > 0, "finalize must decide whether to send the metadata");
+  assert.ok(decide > 0, "finalize must decide whether this nightly is the newest");
   assert.ok(decide < dispatch, "the decision must come before the dispatch");
-  assert.match(finalize.slice(finalize.lastIndexOf("- name:", decide), decide), /\n        id: metadata\n/);
+  assert.match(finalize.slice(finalize.lastIndexOf("- name:", decide), decide), /\n        id: newest\n/);
   const dispatchStep = finalize.slice(dispatch).split("\n      - name:")[0];
-  assert.match(dispatchStep, /\n        if: steps\.metadata\.outputs\.dispatch == 'true'\n/);
+  assert.doesNotMatch(dispatchStep, /\n        if:/, "the metadata is always sent");
+  assert.match(dispatchStep, /\n          LATEST: \$\{\{ steps\.newest\.outputs\.newest \}\}\n/);
+  assert.match(dispatchStep, /-f latest="\$LATEST"/);
+});
+
+// Given the metadata of a nightly that is not the newest, when the metadata workflow runs, then
+// it puts that nightly's manifest and checksums on its own release and its entry in the history,
+// but moves neither the latest pointer on the metadata branch nor the website (#1552).
+test("the metadata workflow moves the latest nightly only for the newest", () => {
+  const manifest = readFileSync(".github/workflows/nightly-release-manifest.yml", "utf8");
+  const input = manifest.split("\n      latest:")[1]?.split("\n\n")[0];
+  assert.ok(input, "the workflow must take a latest input");
+  assert.match(input, /\n        type: boolean(\n|$)/);
+  assert.match(input, /\n        default: true(\n|$)/, "a manual run moves the latest nightly, as before");
+  const step = (name) => manifest.split(`- name: ${name}`)[1]?.split("\n      - name:")[0];
+  const upload = step("Upload nightly manifest assets to release");
+  assert.ok(upload, "the release upload step must exist");
+  assert.doesNotMatch(upload, /\n        if:/, "every nightly gets its own manifest and checksums");
+  const branch = step("Publish nightly metadata branch");
+  assert.ok(branch, "the metadata branch step must exist");
+  assert.match(branch, /\n          LATEST: \$\{\{ inputs\.latest \}\}\n/);
+  const gate = branch.indexOf('if [ "$LATEST" = "true" ]; then');
+  const copy = branch.indexOf('cp nightly-release-manifest.json nightly-checksums.txt "$worktree_dir"/');
+  const add = branch.indexOf('git -C "$worktree_dir" add nightly-release-manifest.json nightly-checksums.txt');
+  const gateEnd = branch.indexOf("\n          fi", gate);
+  assert.ok(gate > 0 && gate < copy && copy < gateEnd && gate < add && add < gateEnd, "only the newest replaces the latest manifest");
+  const history = branch.indexOf("node .github/scripts/update-nightly-history.mjs");
+  assert.ok(history > 0 && (history < gate || history > gateEnd), "every nightly gets its history entry");
+  const website = step("Dispatch website rebuild");
+  assert.ok(website, "the website step must exist");
+  assert.match(website, /\n        if: \$\{\{ inputs\.latest \}\}\n/);
 });
 
 // Given drafts an earlier nightly left (#1602), when the next nightly makes its draft, then it
