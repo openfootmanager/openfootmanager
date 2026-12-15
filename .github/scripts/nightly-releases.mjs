@@ -5,7 +5,7 @@
 //   node .github/scripts/nightly-releases.mjs create-draft             (RELEASE_TAG, RELEASE_NAME, RELEASE_BODY, GITHUB_SHA)
 //   node .github/scripts/nightly-releases.mjs assert-draft <release id>
 //   node .github/scripts/nightly-releases.mjs publish <release id>     (RELEASE_NAME, RELEASE_BODY)
-//   node .github/scripts/nightly-releases.mjs metadata-dispatch <release id>
+//   node .github/scripts/nightly-releases.mjs newest-nightly <release id>
 //   node .github/scripts/nightly-releases.mjs sweep-drafts
 //   node .github/scripts/nightly-releases.mjs discard <release id>
 //   node .github/scripts/nightly-releases.mjs retention
@@ -81,12 +81,13 @@ export function shouldBuild(releases, sha, commitOf) {
 }
 
 /**
- * Whether finalize sends the nightly `id`'s metadata to the website (#1552): only while no
- * published nightly is newer, by the order the schedule and retention use (publication time).
- * A re-run of an older nightly's finalize would otherwise roll the website's latest nightly back
+ * Whether the nightly `id` is the newest published nightly (#1552): true while no published
+ * nightly is newer, by the order the schedule and retention use (publication time). Every nightly
+ * sends its metadata (its own manifest, checksums and history entry); only the newest moves the
+ * website's latest nightly. A re-run of an older nightly's finalize would otherwise roll it back
  * until the next one, the way the nightly feed is kept from moving backward.
  */
-export function metadataDispatch(releases, id) {
+export function newestNightly(releases, id) {
   const nightly = releases.find((release) => String(release.id) === String(id));
   const [newest] = releases.filter(isPublishedNightly).sort(newestPublishedFirst);
   // Older only when both have a publication time: a list read just after the publish can still
@@ -96,12 +97,12 @@ export function metadataDispatch(releases, id) {
   );
   if (!isOlder) {
     return {
-      dispatch: true,
+      newest: true,
       reason: `no published nightly is newer than ${nightly?.tag_name ?? id}`,
     };
   }
   return {
-    dispatch: false,
+    newest: false,
     reason: `${newest.tag_name} is newer than ${nightly.tag_name}: its metadata stays the latest`,
   };
 }
@@ -427,10 +428,10 @@ function main([command, ...args]) {
       console.log(reason);
       return output("build", String(build));
     }
-    case "metadata-dispatch": {
-      const { dispatch, reason } = metadataDispatch(listReleases(ghCli, repo), args[0]);
+    case "newest-nightly": {
+      const { newest, reason } = newestNightly(listReleases(ghCli, repo), args[0]);
       console.log(reason);
-      return output("dispatch", String(dispatch));
+      return output("newest", String(newest));
     }
     case "sweep-drafts":
       return console.log(

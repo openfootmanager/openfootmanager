@@ -20,6 +20,11 @@ on:
         description: Display version to publish in the manifest (defaults to a computed nightly version)
         required: false
         type: string
+      latest:
+        description: Whether this is the newest published nightly, which moves the website's latest nightly (#1552)
+        required: false
+        type: boolean
+        default: true
 
 concurrency:
   group: nightly-release-metadata
@@ -103,6 +108,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_METADATA_BRANCH: ${{ vars.NIGHTLY_RELEASE_METADATA_BRANCH }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          LATEST: ${{ inputs.latest }}
         run: |
           set -euo pipefail
           branch="${RELEASE_METADATA_BRANCH:-release-metadata-nightly}"
@@ -120,7 +126,6 @@ jobs:
             find "$worktree_dir" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           fi
 
-          cp nightly-release-manifest.json nightly-checksums.txt "$worktree_dir"/
 
           # The last 30 builds with the commits between each, which the website's
           # download page lists as "Previous nightlies". Read from and written back
@@ -133,7 +138,12 @@ jobs:
             echo "::warning::nightly history not updated"
           fi
 
-          git -C "$worktree_dir" add nightly-release-manifest.json nightly-checksums.txt
+          # The branch's manifest and checksums are the website's latest nightly: only the newest
+          # published nightly replaces them (#1552). Its history entry above is added either way.
+          if [ "$LATEST" = "true" ]; then
+            cp nightly-release-manifest.json nightly-checksums.txt "$worktree_dir"/
+            git -C "$worktree_dir" add nightly-release-manifest.json nightly-checksums.txt
+          fi
 
           if git -C "$worktree_dir" diff --cached --quiet; then
             echo "No nightly metadata changes to publish."
@@ -145,6 +155,7 @@ jobs:
           git worktree remove "$worktree_dir" --force
 
       - name: Dispatch website rebuild
+        if: ${{ inputs.latest }}
         env:
           GH_TOKEN: ${{ secrets.WEBSITE_REPO_DISPATCH_TOKEN }}
           WEBSITE_REPOSITORY: ${{ vars.WEBSITE_REPOSITORY }}
