@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SUPPORTED_LANGUAGES, type SupportedLanguageCode } from "../i18n";
-import { formatDate, formatDateFull, formatDateShort, getLocale } from "./dateFormatting";
+import {
+  formatDate,
+  formatDateFull,
+  formatDateShort,
+  formatDateTime,
+  getLocale,
+} from "./dateFormatting";
 
 describe("getLocale", () => {
   // Every code in SUPPORTED_LANGUAGES, with its expected tag written out. The
@@ -70,5 +76,42 @@ describe("English dates read day-month-year", () => {
     expect(formatDate("2028-06-30", "de")).toBe("30. Juni 2028");
     expect(formatDate("2028-06-30", "es")).toBe("30 de junio de 2028");
     expect(formatDate("2028-06-30", "pt-BR")).toBe("30 de junho de 2028");
+  });
+});
+
+describe("formatDateTime", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /**
+   * Given a moment, in a time zone the test pins
+   * When it is written for an English reader
+   * Then the day comes before the month, and the time of day is kept
+   */
+  it("keeps the time of day", () => {
+    vi.stubEnv("TZ", "UTC");
+
+    expect(formatDateTime("2099-03-01T18:05:00+00:00", "en")).toBe("1 March 2099 at 18:05");
+  });
+
+  /**
+   * Given a moment written in another time zone's offset
+   * When it is written for a reader in UTC
+   * Then it is that reader's clock time, not the offset's
+   */
+  it("writes the moment in the reader's time zone", () => {
+    vi.stubEnv("TZ", "UTC");
+
+    expect(formatDateTime("2099-03-01T20:05:00+02:00", "en")).toBe("1 March 2099 at 18:05");
+  });
+
+  /**
+   * Given text that is not a moment
+   * When it is formatted
+   * Then it comes back unchanged, as formatDate does
+   */
+  it("returns text that is not a moment as it is", () => {
+    expect(formatDateTime("not a time", "en")).toBe("not a time");
   });
 });

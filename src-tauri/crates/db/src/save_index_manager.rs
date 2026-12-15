@@ -52,6 +52,15 @@ impl SaveIndexManager {
         self.ensure_loaded()
     }
 
+    /// The index as it is on disk now, or, when there is none, as a rebuild from the files would
+    /// make it, without writing it or changing what is in memory.
+    pub fn read_on_disk(&self) -> Result<SaveIndex, String> {
+        match load_index(&self.index_path)? {
+            Some(index) => Ok(index),
+            None => rebuild_index(&self.saves_dir).map(|(index, _)| index),
+        }
+    }
+
     pub fn list_saves(&self) -> &[SaveEntry] {
         &self.index.saves
     }
@@ -103,6 +112,7 @@ mod tests {
             checksum: "checksum".to_string(),
             created_at: "2026-01-01T00:00:00Z".to_string(),
             last_played_at: "2026-01-02T00:00:00Z".to_string(),
+            copied_from_played_at: String::new(),
         }
     }
 

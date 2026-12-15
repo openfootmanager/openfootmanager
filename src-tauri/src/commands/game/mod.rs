@@ -29,7 +29,7 @@ pub(crate) use bootstrap::{
     start_career_for_mcp, McpCareerOptions, McpNewCareer, AUTO_START_NEEDS_CLUB_ERROR,
 };
 pub(crate) use helpers::{
-    default_save_name, first_package_error_message, map_save_manager_lock_error,
+    default_save_name, first_package_error_message, map_save_manager_lock_error, second_career_name,
 };
 pub(crate) use ofm_core::career::{begin_career, CareerScope};
 use ofm_core::world::*;
