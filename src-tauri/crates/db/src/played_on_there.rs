@@ -417,6 +417,58 @@ mod tests {
         assert!(!listed_from_owner(&builds));
     }
 
+    /// Put a named pipe at `path` in place of its file: opening it to read waits for a writer
+    /// that never comes.
+    #[cfg(unix)]
+    fn pipe_at(path: &Path) {
+        fs::remove_file(path).unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(made.success(), "mkfifo {}", path.display());
+    }
+
+    /// Whether `builds`' career is listed, or `None` when the listing has not answered within a
+    /// few seconds (it is waiting on something that will not come).
+    #[cfg(unix)]
+    fn listed_in_time(builds: Builds) -> Option<bool> {
+        let (sent, received) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sent.send(listed_from_owner(&builds));
+        });
+        received
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .ok()
+    }
+
+    /// Given a copy there played on since, whose file there has been replaced by a named pipe,
+    /// when this build lists its careers played on there,
+    /// then the list answers, without it: nothing that is not a file of that folder is opened.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_is_a_pipe_there_is_not_opened() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        pipe_at(&builds.copy_there());
+
+        assert_eq!(listed_in_time(builds), Some(false));
+    }
+
+    /// Given a copy there played on since, whose career's file here has been replaced by a named
+    /// pipe,
+    /// when this build lists its careers played on there,
+    /// then the list answers, without it.
+    #[cfg(unix)]
+    #[test]
+    fn a_career_that_is_a_pipe_here_is_not_opened() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        pipe_at(&builds.owner.path().join(&builds.file));
+
+        assert_eq!(listed_in_time(builds), Some(false));
+    }
+
     /// Given a copy there played on since, with a link that points nowhere beside it as its
     /// write-ahead log,
     /// when this build lists its careers played on there,
