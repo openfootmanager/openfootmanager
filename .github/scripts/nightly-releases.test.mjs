@@ -523,9 +523,7 @@ describe("which nightly is the newest when publication and tag order disagree", 
   ])("is the newest for the nightly published last, %s", (_order, list) => {
     const { publishedFirst, publishedLast } = disagreeing();
 
-    expect(newestNightly(list(publishedFirst, publishedLast), publishedLast.id).newest).toBe(
-      true,
-    );
+    expect(newestNightly(list(publishedFirst, publishedLast), publishedLast.id).newest).toBe(true);
   });
 });
 
