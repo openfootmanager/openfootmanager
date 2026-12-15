@@ -320,6 +320,101 @@ mod tests {
         );
     }
 
+    /// Move `path` into a folder elsewhere and leave a link to it in its place.
+    #[cfg(unix)]
+    fn link_from_elsewhere(path: &Path, elsewhere: &Path) {
+        let kept = elsewhere.join(path.file_name().unwrap());
+        fs::rename(path, &kept).unwrap();
+        std::os::unix::fs::symlink(&kept, path).unwrap();
+    }
+
+    /// A link at `path` to a file elsewhere that starts with a zero byte: read through the link,
+    /// a journal that is not hot.
+    #[cfg(unix)]
+    fn link_to_a_cold_journal(path: &Path, elsewhere: &Path) {
+        let kept = elsewhere.join("cold-journal");
+        fs::write(&kept, [0u8; 8]).unwrap();
+        std::os::unix::fs::symlink(&kept, path).unwrap();
+    }
+
+    /// Whether `builds`' career is listed as played on in the other build.
+    fn listed_from_owner(builds: &Builds) -> bool {
+        !played_on_there(
+            &builds.owner_index(),
+            builds.owner.path(),
+            builds.other.path(),
+        )
+        .is_empty()
+    }
+
+    /// Given a copy there played on since, whose build's index there is a link to a file
+    /// elsewhere,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: an index outside that folder says nothing of the saves in it.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_whose_index_there_is_a_link_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        assert!(
+            listed_from_owner(&builds),
+            "listed before the index is linked"
+        );
+        let elsewhere = tempfile::tempdir().unwrap();
+        link_from_elsewhere(
+            &builds.other.path().join("save_index.json"),
+            elsewhere.path(),
+        );
+
+        assert!(!listed_from_owner(&builds));
+    }
+
+    /// Given a copy there played on since, with a link beside it as its journal, to a file
+    /// elsewhere that reads as a journal that is not hot,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: only a journal that is a file of that folder can be read as settled.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_whose_journal_there_is_a_link_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let elsewhere = tempfile::tempdir().unwrap();
+        link_to_a_cold_journal(&sidecar(&builds.copy_there(), "-journal"), elsewhere.path());
+
+        assert!(!listed_from_owner(&builds));
+    }
+
+    /// Given a copy there played on since, whose career here has a link beside it as its journal,
+    /// to a file elsewhere that reads as a journal that is not hot,
+    /// when this build lists its careers played on there,
+    /// then it is not listed.
+    #[cfg(unix)]
+    #[test]
+    fn a_career_whose_journal_here_is_a_link_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let elsewhere = tempfile::tempdir().unwrap();
+        let here = builds.owner.path().join(&builds.file);
+        link_to_a_cold_journal(&sidecar(&here, "-journal"), elsewhere.path());
+
+        assert!(!listed_from_owner(&builds));
+    }
+
+    /// Given a copy there played on since, with a link that points nowhere beside it as its
+    /// write-ahead log,
+    /// when this build lists its careers played on there,
+    /// then it is not listed: anything at a log's name fails closed, a broken link included.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_with_a_broken_link_as_its_log_there_is_not_listed() {
+        let builds = copied_to_the_other_build();
+        play_on(builds.other.path(), &builds.file, LATER);
+        let nowhere = builds.other.path().join("gone");
+        std::os::unix::fs::symlink(&nowhere, sidecar(&builds.copy_there(), "-wal")).unwrap();
+
+        assert!(!listed_from_owner(&builds));
+    }
+
     fn names(listed: &[PlayedOnThere]) -> Vec<&str> {
         listed.iter().map(|career| career.name.as_str()).collect()
     }
