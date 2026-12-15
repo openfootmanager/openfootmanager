@@ -49,6 +49,8 @@ function PlayerFacts({
 
 export interface SwapPreviewProps {
   selected: EnginePlayerData;
+  /** The roles the slot the starter stands in admits. */
+  admittedRoles: readonly PlayerRole[];
   /** The bench player under the pointer or the focus, if any. */
   incoming: EnginePlayerData | undefined;
   sources: PlayerFactsSources;
@@ -66,6 +68,7 @@ export interface SwapPreviewProps {
 
 export function SwapPreview({
   selected,
+  admittedRoles,
   incoming,
   sources,
   roleAfter,
@@ -109,6 +112,7 @@ export function SwapPreview({
         <RoleSelect
           id={roleId}
           player={selected}
+          admitted={admittedRoles}
           role={role}
           disabled={comingOff || locked}
           disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}

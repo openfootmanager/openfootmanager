@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getRoleOptions, getRolesForPosition } from "./playerRoles";
+import { getRoleOptions, getRolesForPosition, withCurrentRole } from "./playerRoles";
 import type { PlayerRole } from "../store/types";
 
 // Canonical position -> valid-role table. This MUST stay in lock-step with the
@@ -100,5 +100,14 @@ describe("playerRoles position->roles parity", () => {
     const options = getRoleOptions("RightBack", "Poacher");
     expect(options[0]).toBe("Poacher");
     expect(options).toContain("DefensiveFB");
+  });
+
+  it("puts a role missing from the admitted list first, and leaves a present one where it is", () => {
+    expect(withCurrentRole(["Standard", "Stopper"], "Poacher")).toEqual([
+      "Poacher",
+      "Standard",
+      "Stopper",
+    ]);
+    expect(withCurrentRole(["Standard", "Stopper"], "Stopper")).toEqual(["Standard", "Stopper"]);
   });
 });

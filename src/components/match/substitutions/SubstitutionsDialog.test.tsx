@@ -58,6 +58,11 @@ const BENCH = [
   player("b3", "Stevens", "Midfielder", 74, 100),
 ];
 
+const ADMITTED: Record<string, string[]> = {
+  d1: ["Standard", "AttackingFB"],
+  d2: ["Standard", "Stopper", "CoverCB"],
+};
+
 function snapshot(subsMade = 0): MatchSnapshot {
   return {
     phase: "SecondHalf",
@@ -70,6 +75,14 @@ function snapshot(subsMade = 0): MatchSnapshot {
       players: ELEVEN,
     },
     home_bench: BENCH,
+    // The engine's word for what each starter's slot admits: the Fullback's slot takes the
+    // full-back's roles, the Stopper's the centre-back's, the rest Standard only.
+    home_admitted_roles: Object.fromEntries(
+      ELEVEN.map((starter) => [
+        starter.id,
+        ADMITTED[starter.id] ?? ["Standard"],
+      ]),
+    ),
     home_subs_made: subsMade,
     max_subs: 5,
     home_yellows: { d3: 1 },
@@ -378,6 +391,41 @@ describe("SubstitutionsDialog", () => {
     fireEvent.click(screen.getByRole("option", { name: "4-3-3" }));
 
     expect(onFormationChange).toHaveBeenCalledWith("4-3-3");
+  });
+
+  /**
+   * Given a full-back and a centre-back whose slots admit different roles
+   * When the Shape tab's role selects are opened
+   * Then each offers the roles of his own slot: the full-back is not offered the centre-back's
+   *      Stopper that the defender line he plays in would suggest.
+   */
+  it("offers each starter on the Shape tab only the roles his slot admits", () => {
+    dialog();
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.AttackingFB",
+    ]);
+  });
+
+  /**
+   * Given the full-back chosen on the Players tab
+   * When the preview's role select is opened
+   * Then it offers the same roles of his slot.
+   */
+  it("offers the chosen starter in the preview only the roles his slot admits", () => {
+    dialog();
+    fireEvent.click(within(xi()).getByRole("button", { name: /Fullback/ }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.AttackingFB",
+    ]);
   });
 
   /**

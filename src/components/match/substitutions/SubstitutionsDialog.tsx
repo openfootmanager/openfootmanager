@@ -216,6 +216,7 @@ export function SubstitutionsDialog({
             side={side}
             players={view.team.players}
             plan={plan}
+            admittedRoles={view.admittedRoles}
             locked={staged.busy}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
