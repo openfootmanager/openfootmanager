@@ -131,8 +131,12 @@ fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
 /// A save with tables and no write under way: no hot rollback journal and no write-ahead log
 /// beside it, either of which could still take the file back to before the play there. A journal
 /// is read only when it is a file of that folder; a link at a journal's or log's name, even a
-/// broken one, fails closed.
+/// broken one, fails closed. Nothing is opened unless it is a file of its folder: a link's target
+/// is not read, and a named pipe, which would block the open, is not opened.
 fn is_settled_save(path: &Path) -> bool {
+    if !is_regular_file(path) {
+        return false;
+    }
     let has_tables = matches!(header_of(path), Ok(Some(header)) if header.has_tables());
     let journal = sidecar(path, "-journal");
     let no_hot_journal = is_absent(&journal)
