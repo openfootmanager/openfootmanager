@@ -4,7 +4,12 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { resetMatchCommands } from "../components/match/matchCommands";
 import MatchSimulation from "./MatchSimulation";
-import { emptyTeamStats } from "../test-utils/teamStats";
+import {
+  makeEnginePlayer,
+  makeGameState,
+  makeGameStateWithFriendly,
+  makeSnapshot,
+} from "../test-utils/matchSimulationScreen";
 
 const navigateMock = vi.fn();
 const setGameStateMock = vi.fn();
@@ -51,312 +56,26 @@ vi.mock("../store/settingsStore", () => ({
   }),
 }));
 
-vi.mock("../components/match/PreMatchSetup", () => ({
-  default: ({
-    snapshot,
-    onStart,
-  }: {
-    snapshot: { home_team: { name: string } };
-    onStart?: () => void;
-  }) => (
-    <div data-testid="prematch">
-      {snapshot.home_team.name}
-      <button type="button" data-testid="prematch-start" onClick={onStart}>
-        Start
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("../components/match/MatchLive", () => ({
-  default: ({
-    snapshot,
-    preferredSpeed,
-    onPreferredSpeedChange,
-    onHalfTime,
-    onFullTime,
-  }: {
-    snapshot: { home_team: { name: string } };
-    preferredSpeed?: string;
-    onPreferredSpeedChange?: (speed: string) => void;
-    onHalfTime?: () => void;
-    onFullTime?: () => void;
-  }) => (
-    <div data-testid="match-live-container" data-preferred-speed={preferredSpeed ?? "normal"}>
-      {snapshot.home_team.name}
-      <button type="button" data-testid="match-live" onClick={onFullTime}>
-        Full Time
-      </button>
-      <button type="button" data-testid="match-trigger-halftime" onClick={onHalfTime}>
-        Half Time
-      </button>
-      <button
-        type="button"
-        data-testid="match-trigger-speed-fast"
-        onClick={() => onPreferredSpeedChange?.("fast")}
-      >
-        Fast
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("../components/match/HalfTimeBreak", () => ({
-  default: ({ onResume }: { onResume?: () => void }) => (
-    <div data-testid="halftime">
-      <button type="button" data-testid="halftime-resume" onClick={onResume}>
-        Resume
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("../components/match/PostMatchScreen", () => ({
-  default: ({ onContinue, onFinish }: { onContinue?: () => void; onFinish?: () => void }) => (
-    <div>
-      <button type="button" data-testid="postmatch-continue" onClick={onContinue}>
-        Continue
-      </button>
-      <button type="button" data-testid="postmatch-finish" onClick={onFinish}>
-        Finish Match
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("../components/match/RoundDigestScreen", () => ({
-  default: ({
-    roundSummary,
-    currentFixture,
-    onPressConference,
-    onFinish,
-  }: {
-    roundSummary?: unknown;
-    currentFixture?: { id: string } | null;
-    onPressConference?: () => void;
-    onFinish?: () => void;
-  }) => (
-    <div>
-      <div data-testid="digest-round-summary">
-        {roundSummary ? JSON.stringify(roundSummary) : "null"}
-      </div>
-      <div data-testid="digest-fixture">{currentFixture?.id ?? "none"}</div>
-      <button type="button" data-testid="digest-press" onClick={onPressConference}>
-        Press Conference
-      </button>
-      <button type="button" data-testid="digest-finish" onClick={onFinish}>
-        Skip
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("../components/match/PressConference", () => ({
-  default: () => <div data-testid="press" />,
-}));
+vi.mock("../components/match/PreMatchSetup", async () =>
+  (await import("../test-utils/matchSimulationScreen")).preMatchSetupModule(),
+);
+vi.mock("../components/match/MatchLive", async () =>
+  (await import("../test-utils/matchSimulationScreen")).matchLiveModule(),
+);
+vi.mock("../components/match/HalfTimeBreak", async () =>
+  (await import("../test-utils/matchSimulationScreen")).halfTimeBreakModule(),
+);
+vi.mock("../components/match/PostMatchScreen", async () =>
+  (await import("../test-utils/matchSimulationScreen")).postMatchScreenModule(),
+);
+vi.mock("../components/match/RoundDigestScreen", async () =>
+  (await import("../test-utils/matchSimulationScreen")).roundDigestScreenModule(),
+);
+vi.mock("../components/match/PressConference", async () =>
+  (await import("../test-utils/matchSimulationScreen")).pressConferenceModule(),
+);
 
 const mockedInvoke = vi.mocked(invoke);
-
-function makeEnginePlayer(
-  overrides: Partial<Record<string, unknown>> = {},
-): Record<string, unknown> {
-  return {
-    id: "p1",
-    name: "Player One",
-    position: "Goalkeeper",
-    condition: 100,
-    pace: 50,
-    stamina: 50,
-    strength: 50,
-    agility: 50,
-    passing: 50,
-    shooting: 50,
-    tackling: 50,
-    dribbling: 50,
-    defending: 50,
-    positioning: 50,
-    vision: 50,
-    decisions: 50,
-    composure: 50,
-    aggression: 50,
-    teamwork: 50,
-    leadership: 50,
-    handling: 50,
-    reflexes: 50,
-    aerial: 50,
-    traits: [],
-    ...overrides,
-  };
-}
-
-function makeSnapshot(overrides: Partial<Record<string, unknown>> = {}): Record<string, unknown> {
-  return {
-    phase: "PreKickOff",
-    current_minute: 0,
-    home_score: 0,
-    away_score: 0,
-    possession: "Home",
-    ball_zone: "Midfield",
-    home_team: {
-      id: "home1",
-      name: "Home FC",
-      formation: "4-4-2",
-      play_style: "Balanced",
-      players: [makeEnginePlayer({ id: "home-p1", name: "Home Keeper" })],
-    },
-    away_team: {
-      id: "away1",
-      name: "Away FC",
-      formation: "4-4-2",
-      play_style: "Balanced",
-      players: [makeEnginePlayer({ id: "away-p1", name: "Away Keeper" })],
-    },
-    home_bench: [],
-    away_bench: [],
-    home_possession_pct: 50,
-    away_possession_pct: 50,
-    events: [],
-    home_subs_made: 0,
-    away_subs_made: 0,
-    max_subs: 5,
-    home_set_pieces: {
-      free_kick_taker: null,
-      corner_taker: null,
-      penalty_taker: null,
-      captain: null,
-    },
-    away_set_pieces: {
-      free_kick_taker: null,
-      corner_taker: null,
-      penalty_taker: null,
-      captain: null,
-    },
-    substitutions: [],
-    allows_extra_time: false,
-    home_stats: emptyTeamStats(),
-    away_stats: emptyTeamStats(),
-    home_yellows: {},
-    away_yellows: {},
-    sent_off: [],
-    ...overrides,
-  };
-}
-
-function makeGameState(): Record<string, unknown> {
-  return {
-    clock: {
-      current_date: "2026-08-01",
-      start_date: "2026-08-01",
-    },
-    manager: {
-      id: "mgr1",
-      first_name: "Test",
-      last_name: "Manager",
-      date_of_birth: "1980-01-01",
-      nationality: "GB",
-      reputation: 50,
-      satisfaction: 50,
-      fan_approval: 50,
-      team_id: "home1",
-      career_stats: {
-        matches_managed: 0,
-        wins: 0,
-        draws: 0,
-        losses: 0,
-        trophies: 0,
-        best_finish: null,
-      },
-      career_history: [],
-    },
-    teams: [
-      {
-        id: "home1",
-        name: "Home FC",
-        short_name: "HOM",
-        country: "England",
-        city: "Home City",
-        stadium_name: "Home Ground",
-        stadium_capacity: 20000,
-        finance: 1000000,
-        manager_id: "mgr1",
-        reputation: 50,
-        wage_budget: 100000,
-        transfer_budget: 500000,
-        season_income: 0,
-        season_expenses: 0,
-        formation: "4-4-2",
-        play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
-        founded_year: 1900,
-        colors: { primary: "#00ff00", secondary: "#ffffff" },
-        starting_xi_ids: [],
-        form: [],
-        history: [],
-      },
-      {
-        id: "away1",
-        name: "Away FC",
-        short_name: "AWY",
-        country: "England",
-        city: "Away City",
-        stadium_name: "Away Ground",
-        stadium_capacity: 20000,
-        finance: 1000000,
-        manager_id: null,
-        reputation: 50,
-        wage_budget: 100000,
-        transfer_budget: 500000,
-        season_income: 0,
-        season_expenses: 0,
-        formation: "4-4-2",
-        play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
-        founded_year: 1900,
-        colors: { primary: "#0000ff", secondary: "#ffffff" },
-        starting_xi_ids: [],
-        form: [],
-        history: [],
-      },
-    ],
-    players: [],
-    staff: [],
-    messages: [],
-    news: [],
-    league: null,
-    scouting_assignments: [],
-    board_objectives: [],
-  };
-}
-
-function makeGameStateWithFriendly(competition = "Friendly") {
-  const base = makeGameState();
-  return {
-    ...base,
-    league: {
-      id: "league1",
-      name: "Test League",
-      fixtures: [
-        {
-          id: "fix1",
-          competition,
-          home_team_id: "home1",
-          away_team_id: "away1",
-          date: "2026-08-01",
-          status: "Scheduled",
-          result: null,
-          round: 1,
-          matchday: null,
-        },
-      ],
-      standings: [],
-      top_scorers: [],
-    },
-  };
-}
 
 describe("MatchSimulation", (): void => {
   beforeEach(function resetState(): void {
@@ -510,7 +229,11 @@ describe("MatchSimulation", (): void => {
     fireEvent.click(screen.getByTestId("match-live"));
 
     await waitFor((): void => {
-      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", { careerToken: 0 });
+      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", {
+        careerToken: 0,
+        homeTeamId: "home1",
+        awayTeamId: "away1",
+      });
       expect(screen.getByTestId("postmatch-finish")).toBeInTheDocument();
     });
 
@@ -521,6 +244,48 @@ describe("MatchSimulation", (): void => {
     await waitFor((): void => {
       expect(navigateMock).toHaveBeenCalledWith("/dashboard");
     });
+  });
+
+  /**
+   * Given a managed match on the live screen, and a backend that refuses to finish it: another
+   *       match took its place while the live screen held the final whistle on screen
+   * When the live screen hands over at full time
+   * Then the manager is taken back to the dashboard, with no game stored and no report shown:
+   *      the live screen has stopped stepping by then, so staying on it would leave no way on.
+   */
+  it("goes back to the dashboard when the finish is refused at full time", async (): Promise<void> => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      locationState = { mode: "live", snapshot: makeSnapshot() };
+      mockedInvoke.mockImplementation(async (command: string) => {
+        if (command === "get_match_snapshot") return makeSnapshot();
+        if (command === "finish_live_match") throw "be.error.noActiveLiveMatch";
+        throw new Error(`unexpected command ${command}`);
+      });
+      render(<MatchSimulation />);
+      await waitFor((): void => {
+        expect(screen.getByTestId("prematch-start")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId("prematch-start"));
+      await waitFor((): void => {
+        expect(screen.getByTestId("match-live")).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId("match-live"));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/dashboard");
+      });
+      expect(mockedInvoke).toHaveBeenCalledWith("finish_live_match", {
+        careerToken: 0,
+        homeTeamId: "home1",
+        awayTeamId: "away1",
+      });
+      expect(setGameStateMock).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("postmatch-continue")).toBeNull();
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 
   it("finalizes the match on full time and passes the round summary into the digest screen", async (): Promise<void> => {
@@ -560,7 +325,11 @@ describe("MatchSimulation", (): void => {
     fireEvent.click(screen.getByTestId("match-live"));
 
     await waitFor((): void => {
-      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", { careerToken: 0 });
+      expect(mockedInvoke).toHaveBeenLastCalledWith("finish_live_match", {
+        careerToken: 0,
+        homeTeamId: "home1",
+        awayTeamId: "away1",
+      });
       expect(screen.getByTestId("postmatch-finish")).toBeInTheDocument();
     });
 
@@ -684,6 +453,35 @@ describe("MatchSimulation", (): void => {
         "data-preferred-speed",
         "fast",
       );
+    });
+  });
+
+  describe("on a reloaded page", (): void => {
+    /**
+     * Given the page was reloaded during a match: the store is empty, and the route still names
+     *       the fixture, because the webview keeps a history entry's state across a reload
+     * When the match screen mounts
+     * Then it goes to the main menu, which asks the backend for the career it still holds, and it
+     *      asks the backend for nothing itself: with no game it has no career token to restore or
+     *      start a match with.
+     */
+    it("returns to the main menu when the store holds no game", async (): Promise<void> => {
+      gameStoreState = { gameState: null, setGameState: setGameStateMock };
+      locationState = {
+        fixtureIndex: 0,
+        competitionId: "league1",
+        fixtureId: "fix1",
+        mode: "live",
+      };
+      mockedInvoke.mockRejectedValue("be.error.noActiveLiveMatch");
+
+      render(<MatchSimulation />);
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+      expect(mockedInvoke).not.toHaveBeenCalled();
     });
   });
 });

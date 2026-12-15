@@ -128,6 +128,8 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
         const av = typeof stat.away === "number" ? stat.away : 0;
         const total = hv + av || 1;
         const pct = stat.homePct ?? (hv / total) * 100;
+        // Neither side has any: a bar in either colour would claim all of nothing.
+        const nobodyHasAny = stat.homePct === undefined && hv + av === 0;
         return (
           <div key={i}>
             <div className="flex justify-between text-xs mb-1">
@@ -142,14 +144,18 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
               </span>
             </div>
             <div className="flex h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden transition-colors duration-300">
-              <div
-                className="h-full bg-primary-500 transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
-              <div
-                className="h-full bg-indigo-500 transition-all duration-500"
-                style={{ width: `${100 - pct}%` }}
-              />
+              {nobodyHasAny ? null : (
+                <>
+                  <div
+                    className="h-full bg-primary-500 transition-all duration-500"
+                    style={{ width: `${pct}%` }}
+                  />
+                  <div
+                    className="h-full bg-indigo-500 transition-all duration-500"
+                    style={{ width: `${100 - pct}%` }}
+                  />
+                </>
+              )}
             </div>
           </div>
         );

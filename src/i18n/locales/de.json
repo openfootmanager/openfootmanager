@@ -1449,7 +1449,7 @@
     "loanOffer": "Leihangebot",
     "counterLoanOffer": "Leih-Gegenangebot",
     "playerValue": "Wert: {{value}}",
-    "bidAmount": "Angebotssumme (Mio. €)",
+    "bidAmount": "Angebotssumme (Mio. {{symbol}})",
     "bidAmountExact": "Das sind {{amount}}",
     "bidImpactTitle": "Prognostizierte Auswirkungen",
     "bidImpactTransferBudget": "Transferbudget {{before}} → {{after}}",
@@ -1479,7 +1479,7 @@
     "loanWageSummary": "Dein Verein würde {{percent}}% des Spielergehalts übernehmen: {{wage}}.",
     "loanToBuyOption": "Kaufoption",
     "loanToBuyOptionDesc": "Eine feste Kaufklausel hinzufügen, die während der Leihe gezogen werden kann.",
-    "buyOptionFee": "Betrag der Kaufoption",
+    "buyOptionFee": "Betrag der Kaufoption ({{symbol}})",
     "buyOptionFeeShort": "Kaufoption {{fee}}",
     "loanBuyOptionSummary": "Feste Kaufoption über {{fee}}.",
     "exerciseBuyOption": "Option ziehen",
@@ -1507,7 +1507,7 @@
     "counter": "Kontern",
     "counterOffer": "Gegenangebot",
     "currentOffer": "Aktuelles Angebot {{fee}}",
-    "counterAmount": "Gegenangebotssumme",
+    "counterAmount": "Gegenangebotssumme ({{symbol}})",
     "submitCounter": "Gegenangebot senden",
     "counterAccepted": "Gegenangebot angenommen.",
     "counterRejected": "Gegenangebot abgelehnt.",
@@ -2142,6 +2142,8 @@
     },
     "highContrast": "Hoher Kontrast",
     "highContrastDesc": "Textkontrast im Dunkelmodus verbessern",
+    "playerPortraits": "Generierte Spielerporträts",
+    "playerPortraitsDesc": "Zeigt ein generiertes Porträt für Spieler ohne Gesichtsbild. Ausgeschaltet wird stattdessen ein Platzhalter mit Initialen angezeigt.",
     "fullscreen": "Vollbild",
     "fullscreenDesc": "Vollbildmodus umschalten",
     "enterFullscreen": "Aktivieren",
@@ -2275,35 +2277,11 @@
     "yellowCards": "Gelbe Karten",
     "bench": "Bank",
     "substitutions": "Wechsel",
-    "substitutionsTitle": "Wechsel",
     "subsUsed": "{{used}}/{{max}} genutzt",
-    "allSubsUsed": "Alle Wechsel verbraucht",
-    "selectPlayerOff": "Wähle einen Spieler zum Auswechseln",
-    "takingOff": "Auswechslung: {{name}}",
-    "selectReplacement": "Ersatzspieler von der Bank wählen",
-    "selectToTakeOff": "Zum Auswechseln wählen",
-    "clearReplacementSelection": "Ersatz zurücksetzen",
-    "selectReplacementMenu": "Ersatz wählen",
-    "selectPlayerToTakeOffFirst": "Wähle zuerst den auszuwechselnden Spieler",
     "selectForSwap": "Für Tausch auswählen",
     "swapWithSelectedStarter": "Mit ausgewähltem Stammspieler tauschen",
-    "benchPlayers": "Bankspieler",
-    "selectBenchToCompare": "Wähle einen Bankspieler zum Vergleichen",
-    "confirmSubstitution": "Wechsel bestätigen",
-    "queueSubstitution": "Zur Warteschlange hinzufügen",
-    "queuedSubstitutions": "Vorgemerkte Wechsel",
-    "confirmAllSubstitutions": "Alle bestätigen ({{count}})",
-    "confirmSubstitutions": "{{count}} Wechsel bestätigen",
-    "removeQueuedSubstitution": "{{off}} → {{on}} aus der Warteschlange entfernen",
-    "alreadyQueued": "Bereits für einen Wechsel vorgemerkt",
-    "substitutionsPartlyMade": "{{applied}} von {{total}} Wechseln durchgeführt",
-    "substitutionRefused": "Wechsel abgelehnt: {{off}} für {{on}}. {{reason}}",
     "roleFor": "Rolle von {{player}}",
-    "roleChangeRefused": "Die Rolle von {{player}} konnte nicht geändert werden. {{reason}}",
-    "noBenchAvailable": "Keine Bankspieler verfügbar",
-    "history": "Verlauf",
     "player": "Spieler",
-    "fitness": "Fitness",
     "halfTime": "Halbzeit",
     "ht": "HZ",
     "extraTimeHalfTime": "Verlängerung Halbzeit",
@@ -2882,40 +2860,6 @@
         }
       }
     },
-    "recommendedPlan": "Empfohlener Plan",
-    "recommendedChanges": "Empfohlene Änderungen",
-    "noRecommendedChanges": "Derzeit sticht keine klare Änderung hervor.",
-    "quickTacticalTweaks": "Schnelle taktische Anpassungen",
-    "roleFit": "Rollenpassung",
-    "fitExact": "Exakt",
-    "fitAdjusted": "Angepasst",
-    "subRecommendationReasons": {
-      "low-fitness": "Geringe Fitness",
-      "yellow-risk": "Kartenrisiko",
-      "fresh-legs": "Frische Beine",
-      "upgrade": "Qualitätsplus",
-      "role-match": "Rollenpassung",
-      "attacking-boost": "Offensiver Schub",
-      "defensive-cover": "Defensive Absicherung"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Ruhiges Management",
-        "description": "Es gibt noch keinen Grund, das Spiel zu erzwingen. Bevorzuge saubere Energiegewinne und positionsgetreue Wechsel."
-      },
-      "protect-lead": {
-        "title": "Führung Absichern",
-        "description": "Priorität haben Kontrolle und defensive Stabilität. Frische Beine und verlässlichere Profile zählen jetzt am meisten."
-      },
-      "find-winner": {
-        "title": "Auf Den Sieg Drängen",
-        "description": "Das Spiel kann noch gewonnen werden. Suche nach frischeren Beinen und aggressiveren Optionen."
-      },
-      "chase-goal": {
-        "title": "Tor Erzwingen",
-        "description": "Du brauchst mehr Durchschlagskraft. Bevorzuge offensive Energie, Risiko und Spieler, die das Tempo verändern können."
-      }
-    },
     "matchReport": "Spielbericht",
     "playerRatings": "Spielerbewertungen",
     "tacticsTab": "Taktik",
@@ -2925,7 +2869,6 @@
     "freekickGoals": "Freistöße",
     "penaltyGoals": "Elfmeter",
     "changeRole": "Rolle ändern",
-    "playerRoles": "Spielerrollen",
     "yourResult": "Dein Ergebnis",
     "continue": "Weiter",
     "notableUpset": "Überraschungsergebnis",
@@ -2936,7 +2879,10 @@
     "resume": "Fortsetzen",
     "pausedResumesAt": "Pausiert · weiter mit {{speed}}",
     "playingAt": "Läuft mit {{speed}}",
-    "spaceKey": "Leertaste"
+    "spaceKey": "Leertaste",
+    "shapeNotChanged": "Nicht geändert: {{reason}}",
+    "firstHalfSummary": "Erste Halbzeit",
+    "matchSoFar": "Das Spiel bisher"
   },
   "endOfSeason": {
     "seasonComplete": "Saison beendet",
@@ -3173,12 +3119,12 @@
         "writeFailed": "Der Speicherstandsindex konnte nicht aktualisiert werden."
       },
       "saveCopy": {
-        "sourceInUse": "Die stabile Version war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
-        "copyFailed": "Diese Karriere konnte nicht in den Ordner der Nightly-Version kopiert werden.",
+        "sourceInUse": "Die andere Version des Spiels war gerade dabei, diese Karriere zu speichern, daher bleibt die Karriere, wo sie ist.",
+        "copyFailed": "Diese Karriere konnte nicht in den Spielstandordner dieser Version kopiert werden.",
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
         "developmentBuild": "Der Aufbau dieses Spielstands passt zu keiner Version, die diese Version kennt. Er stammt vielleicht aus einer Entwicklungsversion oder ist beschädigt. Deshalb kann er nicht sicher kopiert werden und bleibt, wo er ist.",
         "legacyFormat": "Dieser Spielstand nutzt ein altes Vorabformat, das diese Version nicht lesen kann. Deshalb kann er nicht kopiert werden und bleibt, wo er ist.",
-        "busy": "Ein anderes Fenster der Nightly-Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
+        "busy": "Ein anderes Fenster dieser Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
         "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
@@ -4819,6 +4765,16 @@
     "settingsBody": "Diese Karrieren aus der stabilen Version können in diese Nightly-Version kopiert werden. Die Spielstände der stabilen Version bleiben genau, wo sie sind.",
     "nothingToCopy": "Die stabile Version hat keine Karrieren, die diese Version übernehmen kann."
   },
+  "nightlySaveCopy": {
+    "title": "Karrieren aus der Nightly-Version übernehmen?",
+    "body": "Die Nightly-Version speichert getrennt von dieser Version. Sie hat Karrieren, die diese Version öffnen kann, und sie können hierher kopiert werden, damit du sie weiterspielen kannst. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
+    "onceOnly": "Wenn du ablehnst oder sobald eine Karriere kopiert wurde, wirst du nicht mehr gefragt. Bis dahin kann dieses Angebot wiederkommen, solange die Nightly-Version Karrieren hat, die diese Version übernehmen kann.",
+    "settingLabel": "Karrieren aus der Nightly-Version kopieren",
+    "settingDesc": "Kopiere Karrieren aus der Nightly-Version in diese Version. In der Nightly-Version ändert sich nichts, und Karrieren, die schon hier sind, werden nicht noch einmal kopiert.",
+    "settingsTitle": "Karrieren aus der Nightly-Version kopieren",
+    "settingsBody": "Diese Karrieren aus der Nightly-Version können in diese Version kopiert werden. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
+    "nothingToCopy": "Die Nightly-Version hat keine Karrieren, die diese Version übernehmen kann."
+  },
   "clubRating": {
     "label": "Vereins-OVR"
   },
@@ -4848,6 +4804,7 @@
     "toStableAction": "Stabile Version holen",
     "toStableTitle": "Stabile Version holen?",
     "toStableWarning": "Eine in dieser Nightly-Version gespeicherte Karriere ist für die stabile Version vielleicht zu neu, um sie zu öffnen. Diese Nightly-Version und ihre Karrieren bleiben, wie sie sind.",
+    "savesFollow": "Deine Karrieren hier bleiben hier. Die andere Version kann die kopieren, die sie öffnen kann, über ihre Einstellungen, und bietet es vielleicht beim Start an.",
     "install": "Herunterladen und installieren",
     "switching": "Wird heruntergeladen. Das kann ein paar Minuten dauern.",
     "installerStarted": "Das Installationsprogramm ist geöffnet. Folge ihm bis zum Ende. Diese Version läuft weiter, und ihre Karrieren bleiben hier.",
@@ -4855,5 +4812,37 @@
     "alreadyInstalled": "Die andere Version liegt schon im selben Ordner wie diese. Es wurde nichts ersetzt.",
     "noNightlyYet": "Es gibt noch keine Nightly-Version zum Installieren. Die Download-Seite zeigt die vorhandenen.",
     "noNewerStableYet": "Es gibt noch keine stabile Version, die neuer als diese Nightly-Version ist."
+  },
+  "substitutions": {
+    "pitchLabel": "Spieler auf dem Platz",
+    "knockAt": "Hat einen Schlag abbekommen, {{minute}}′",
+    "replacedBy": "Ersetzt durch {{name}}",
+    "onThePitch": "Auf dem Platz",
+    "pressPlayerHint": "Spieler hier oder auf dem Platz wählen",
+    "chooseWhoComesOff": "Zuerst wählen, wer rausgeht",
+    "staged": "Vorgemerkt",
+    "alreadyOff": "Bereits ausgewechselt",
+    "changesTitle": "Änderungen",
+    "stagedCount": "Vorgemerkt: {{count}}",
+    "leftAfter": "Verbleibende Wechsel danach: {{count}}",
+    "appliedOf": "{{applied}} von {{total}} angewendet.",
+    "leaveTitle": "Nicht bestätigte Änderungen: {{count}}",
+    "confirmAndClose": "Bestätigen und schließen",
+    "discard": "Verwerfen",
+    "keepEditing": "Weiter bearbeiten",
+    "removeChange": "Änderung entfernen: {{change}}",
+    "discardAll": "Alle verwerfen",
+    "confirmCount": "Bestätigen ({{count}})",
+    "nothingStaged": "Noch nichts vorgemerkt",
+    "tabPlayers": "Spieler",
+    "tabShape": "Aufstellung",
+    "noSubsLeft": "Keine Wechsel mehr",
+    "appliesNow": "Gilt sofort",
+    "previewTitle": "Vorschau",
+    "roleComingOff": "Er geht runter, seine Rolle lässt sich nicht ändern",
+    "roleOnComingOn": "Rolle beim Einwechseln: {{role}}",
+    "otherLine": "Andere Reihe",
+    "moraleColumn": "Moral",
+    "moraleValue": "Moral {{value}}"
   }
 }

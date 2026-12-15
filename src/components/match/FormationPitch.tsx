@@ -54,6 +54,22 @@ function buildSlotAlignedSlots(
   return slots;
 }
 
+/**
+ * Where each of the eleven stands: at the slot he holds (entry i plays slot i) whenever the eleven
+ * fill the formation's slots, so a player sent off leaves his own slot empty and the rest keep
+ * theirs; grouped by line only when the count cannot be right.
+ */
+export function layoutFormationSlots(
+  formation: string,
+  players: EnginePlayerData[],
+  sentOff: string[] = [],
+): FormationSlot[] {
+  return (
+    buildSlotAlignedSlots(formation, players, sentOff) ??
+    buildFormationSlots(formation, players, sentOff)
+  );
+}
+
 export function buildFormationSlots(
   formation: string,
   players: EnginePlayerData[],
@@ -152,9 +168,7 @@ export function FormationPitch({
   const { focusedPlayerId, focusToken, blurToken, getDescriptionId } = usePitchTokenFocus();
   const surfaceId = `pitch-surface-${uid}`;
   const stripesId = `pitch-stripes-${uid}`;
-  const slots =
-    buildSlotAlignedSlots(formation, players, sentOff) ??
-    buildFormationSlots(formation, players, sentOff);
+  const slots = layoutFormationSlots(formation, players, sentOff);
 
   return (
     <div

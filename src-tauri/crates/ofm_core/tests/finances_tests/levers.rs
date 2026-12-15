@@ -41,7 +41,7 @@ fn the_finance_snapshot_adds_this_weeks_home_gate_to_sponsor_income() {
             snapshot.weekly_sponsor_income,
             snapshot.weekly_recurring_income
         ),
-        (0, gate)
+        (0, gate + standing_income(&game, "team1"))
     );
 }
 
@@ -103,6 +103,7 @@ fn a_sponsor_pitch_pays_more_for_a_club_under_financial_pressure() {
 #[test]
 fn a_solvent_club_with_eight_weeks_of_cash_left_or_less_can_run_a_marketing_campaign() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 10_000;
 
     assert!(finances::request_marketing_campaign(&mut game, "team1").is_ok());
@@ -115,6 +116,7 @@ fn a_solvent_club_with_eight_weeks_of_cash_left_or_less_can_run_a_marketing_camp
 #[test]
 fn a_solvent_club_with_eight_weeks_of_cash_left_or_less_can_pitch_for_a_sponsor() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 10_000;
 
     assert!(finances::request_sponsor_pitch(&mut game, "team1").is_ok());

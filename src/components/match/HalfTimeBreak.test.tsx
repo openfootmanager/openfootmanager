@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ThemeProvider } from "../../context/ThemeContext";
 import HalfTimeBreak from "./HalfTimeBreak";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
 
@@ -68,6 +69,186 @@ describe("HalfTimeBreak", () => {
     // The score header also shows the short name (in the crest), so read the first-half card alone.
     const eventsCard = screen.getByText("match.firstHalfEvents").parentElement as HTMLElement;
     expect(within(eventsCard).getByText("BTA")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a first half in which the home side had 7 shots (3 on target) and the away side 2
+   * When the half-time break is drawn
+   * Then a first-half summary card shows each side's figures from the engine, without penalties.
+   */
+  it("shows the first half's figures from the engine in a summary card", () => {
+    const snapshot = makeSnapshot();
+    snapshot.home_stats = { ...emptyTeamStats(), shots: 7, shots_on_target: 3, corners: 4 };
+    snapshot.away_stats = { ...emptyTeamStats(), shots: 2, shots_on_target: 1, penalties: 2 };
+
+    render(
+      <ThemeProvider>
+        <HalfTimeBreak
+          snapshot={snapshot}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator
+          importantEvents={[]}
+          onResume={() => {}}
+          onUpdateSnapshot={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    const card = screen.getByText("match.firstHalfSummary").parentElement as HTMLElement;
+    const row = (label: string) => within(card).getByText(label).parentElement as HTMLElement;
+    expect(row("match.shots")).toHaveTextContent(/7.*match\.shots.*2/);
+    expect(row("match.shotsOnTarget")).toHaveTextContent(/3.*match\.shotsOnTarget.*1/);
+    expect(row("match.corners")).toHaveTextContent(/4.*match\.corners.*0/);
+    expect(within(card).queryByText(/penalt/i)).toBeNull();
+  });
+
+  /**
+   * Given the interval of extra time, where the figures are the match's running totals
+   * When the half-time page is drawn
+   * Then the card is not called "First half": it says the match so far.
+   */
+  it("calls the summary the match so far at the extra-time interval", () => {
+    const snapshot = { ...makeSnapshot(), phase: "ExtraTimeHalfTime" };
+
+    render(
+      <ThemeProvider>
+        <HalfTimeBreak
+          snapshot={snapshot}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator
+          importantEvents={[]}
+          onResume={() => {}}
+          onUpdateSnapshot={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("match.matchSoFar")).toBeInTheDocument();
+    expect(screen.queryByText("match.firstHalfSummary")).not.toBeInTheDocument();
+  });
+
+  describe("the substitutions", () => {
+    beforeEach(() => {
+      invokeMock.mockReset();
+      invokeMock.mockResolvedValue({ players: {} });
+    });
+
+    /**
+     * Given the manager at half time
+     * When they press Make a substitution
+     * Then the new substitutions dialog opens (the same one as in play) and reads the live status.
+     */
+    it("opens the same substitutions dialog as the live match", () => {
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={makeSnapshot()}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={() => {}}
+          />
+        </ThemeProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "match.makeSubstitution" }));
+
+      expect(screen.getByRole("dialog", { name: "match.substitutions" })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "substitutions.onThePitch" })).toBeInTheDocument();
+      expect(invokeMock).toHaveBeenCalledWith("get_live_player_status");
+    });
+
+    /**
+     * Given half time with a substitute on the bench and the engine taking a swap
+     * When the manager stages the swap in the dialog and confirms it
+     * Then the engine is sent the substitution and the half-time screen is handed the snapshot it
+     *      answers, so the page shows the new eleven.
+     */
+    it("hands the page the snapshot of a confirmed substitution", async () => {
+      const snapshot = makeSnapshot();
+      snapshot.home_bench = [{ ...snapshot.home_team.players[0], id: "b1", name: "Barbosa" }];
+      const answered = { ...snapshot, current_minute: 46 };
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === "apply_match_command") return answered;
+        if (command === "get_role_after_substitution") return "Standard";
+        return { players: {} };
+      });
+      const onUpdateSnapshot = vi.fn();
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={snapshot}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={onUpdateSnapshot}
+          />
+        </ThemeProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "match.makeSubstitution" }));
+
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "substitutions.onThePitch" })).getByRole(
+          "button",
+          {
+            name: /Alice/,
+          },
+        ),
+      );
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "match.bench" })).getByRole("button", {
+          name: /Barbosa/,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
+
+      await waitFor(() => expect(onUpdateSnapshot).toHaveBeenCalledWith(answered));
+      expect(invokeMock).toHaveBeenCalledWith(
+        "apply_match_command",
+        expect.objectContaining({
+          command: { Substitute: { side: "Home", player_off_id: "p1", player_on_id: "b1" } },
+        }),
+      );
+    });
+  });
+
+  describe("the formation", () => {
+    beforeEach(() => {
+      invokeMock.mockReset();
+    });
+
+    /**
+     * Given the engine refusing a formation change at half time
+     * When the manager picks another formation
+     * Then the refusal is shown as text next to the formation choices.
+     */
+    it("shows a refused formation change", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      invokeMock.mockRejectedValue("be.error.noActiveLiveMatch");
+      render(
+        <ThemeProvider>
+          <HalfTimeBreak
+            snapshot={makeSnapshot()}
+            gameState={makeGameState()}
+            userSide="Home"
+            isSpectator={false}
+            importantEvents={[]}
+            onResume={() => {}}
+            onUpdateSnapshot={() => {}}
+          />
+        </ThemeProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "4-3-3" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("match.shapeNotChanged");
+    });
   });
 
   describe("the team talk", () => {

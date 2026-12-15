@@ -53,9 +53,13 @@ jobs:
       # `<base>-nightly.<run>`: the app version the updater compares, so each run's build ranks
       # above the one before (#583, C3). Every leg gets this one value; a leg reading the run
       # number itself would agree, but a version decided once cannot differ between platforms.
+      # Refused when <base> is not above the newest stable release (#1570): such a nightly would
+      # rank below older code, and offer its players a "switch" back to it.
       - name: Resolve the nightly's app version
         if: github.event_name != 'schedule' || steps.should_build.outputs.build == 'true'
         id: app_version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/updater-release.mjs nightly-version
 
       - name: Resolve nightly release metadata
@@ -201,7 +205,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - name: setup node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: "npm"
@@ -305,7 +309,7 @@ jobs:
           # A save opened in a nightly gains migrations that the stable build then refuses; with
           # separate folders, a nightly only ever sees *copies* of stable saves. It offers them
           # while its own save list is empty and the player has not answered: a decline, or a
-          # copy that brought a save over, ends the offer (commands/stable_save_copy.rs). The
+          # copy that brought a save over, ends the offer (commands/channel_save_copy.rs). The
           # overlay is a JSON merge patch over tauri.conf.json and changes the names and the
           # updater's feed only: same icons, same windows, same public key.
           # The path is relative to the repository root, where tauri-action runs `tauri build`.

@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import {
   FEED_TAG,
   feedVersionProblem,
+  baseVersionProblem,
   isMinisignPublicKey,
+  latestStableVersion,
   nightlyVersion,
   promoteNightlyFeed,
   publishFeed,
@@ -14,6 +16,7 @@ import {
   stableDraftId,
   updaterFeed,
 } from "./updater-release.mjs";
+import { runReleaseScript } from "./releaseScriptFixture.mjs";
 
 const REPO = "openfootmanager/openfootmanager";
 const PLACEHOLDER =
@@ -109,6 +112,131 @@ describe("the nightly's app version", () => {
     for (const run of ["", "0", "-3", "4.5", "12a", undefined]) {
       expect(() => nightlyVersion("0.3.0", run)).toThrow(/run number/);
     }
+  });
+});
+
+describe("whether develop's base version may be built as a nightly, against a pre-release tag", () => {
+  /** Given the newest stable release tagged with a pre-release suffix (v0.4.0-rc.1, published as stable), when develop's base is checked, then 0.4.0 is refused: its nightly, 0.4.0-nightly.<run>, ranks below 0.4.0-rc.1 ("nightly" sorts before "rc"). 0.4.1 is allowed, and 0.3.9 is refused. */
+  it("refuses the base of a pre-release tag, whose nightly would rank below it", () => {
+    expect(baseVersionProblem("0.4.0", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
+    expect(baseVersionProblem("0.4.1", "0.4.0-rc.1")).toBeNull();
+    expect(baseVersionProblem("0.3.9", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
+  });
+});
+
+describe("whether develop's base version may be built as a nightly", () => {
+  /** Given develop's base version above the newest stable release, or no stable release yet, when a nightly is about to be built, then it may be. */
+  it("allows a base above the newest stable release", () => {
+    expect(baseVersionProblem("0.3.0", "0.2.0")).toBeNull();
+    expect(baseVersionProblem("0.3.0", null)).toBeNull();
+    expect(baseVersionProblem("1.0.0", "0.9.9")).toBeNull();
+  });
+
+  /** Given versions whose parts pass 9, when they are compared, then they compare as numbers, not text. */
+  it("compares each part as a number", () => {
+    expect(baseVersionProblem("0.10.0", "0.9.0")).toBeNull();
+    expect(baseVersionProblem("0.9.0", "0.10.0")).toMatch(/0\.10\.0/);
+  });
+
+  /** Given develop still at the version just released, or below it, when a nightly is about to be built, then it is refused, saying what to bump: its builds would rank below the release, and the switch to stable would move players to older code. */
+  it("refuses a base that is not above the newest stable release", () => {
+    for (const [base, stable] of [
+      ["0.4.0", "0.4.0"],
+      ["0.4.0", "0.4.1"],
+      ["0.3.9", "0.4.0"],
+    ]) {
+      const problem = baseVersionProblem(base, stable);
+      expect(problem).toMatch(
+        new RegExp(`${base.replaceAll(".", "\\.")}.*${stable.replaceAll(".", "\\.")}`),
+      );
+      expect(problem).toMatch(/tauri\.conf\.json/);
+    }
+  });
+});
+
+describe("the newest stable release", () => {
+  const published = (id, tag) => ({
+    ...releaseWith({ id, tag, draft: false, assets: [] }),
+    prerelease: false,
+  });
+
+  /** Given published stable releases, a hotfix of an older line published last, when the newest stable release is looked up, then it is the highest version, not the latest published. */
+  it("is the highest published stable version", () => {
+    const { gh } = fakeGh([published(1, "v0.2.0"), published(2, "v0.3.0"), published(3, "v0.2.1")]);
+
+    expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given v0.3.0 published and one higher release of a kind that is not a published stable release, when the newest stable release is looked up, then that one is left out: each kind on its own, so each exclusion is tested by itself. */
+  it.each([
+    ["a stable release's draft", { draft: true, prerelease: false, tag: "v0.4.0" }],
+    ["a published pre-release", { draft: false, prerelease: true, tag: "v0.4.0" }],
+    ["a nightly", { draft: false, prerelease: true, tag: "nightly-20261214-abc1234" }],
+    ["the nightly feed", { draft: false, prerelease: true, tag: FEED_TAG }],
+    ["a tag that is not a version", { draft: false, prerelease: false, tag: "v9-docs" }],
+  ])("leaves out %s", (_kind, { draft, prerelease, tag }) => {
+    const other = { ...releaseWith({ id: 4, tag, draft, assets: [] }), prerelease };
+    const { gh } = fakeGh([published(2, "v0.3.0"), other]);
+
+    expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given a published stable tag with build metadata (v0.3.0+build.7), which check-release-state.sh and the app both accept as stable, when the newest stable release is looked up, then it counts, and develop at 0.3.0 is not above it. */
+  it("counts a stable tag with build metadata", () => {
+    const { gh } = fakeGh([published(1, "v0.2.0"), published(2, "v0.3.0+build.7")]);
+
+    const newest = latestStableVersion(gh, REPO);
+
+    expect(newest).toBe("0.3.0+build.7");
+    expect(baseVersionProblem("0.3.0", newest)).toMatch(/0\.3\.0\+build\.7/);
+    expect(baseVersionProblem("0.3.1", newest)).toBeNull();
+  });
+
+  /** Given no published stable release, when the newest is looked up, then there is none. */
+  it("is none before the first stable release", () => {
+    const { gh } = fakeGh([
+      releaseWith({ id: 5, tag: "nightly-20261214-abc1234", draft: false, assets: [] }),
+    ]);
+
+    expect(latestStableVersion(gh, REPO)).toBeNull();
+  });
+});
+
+describe("the nightly-version command the workflow runs", () => {
+  const stable = (id, tag) => ({ id, tag_name: tag, draft: false, prerelease: false, assets: [] });
+  const nightlyVersionAt = (version, releases) =>
+    runReleaseScript("updater-release.mjs", ["nightly-version"], {
+      releases,
+      version,
+      env: { GITHUB_RUN_NUMBER: "57" },
+    });
+
+  /** Given develop at 0.4.0 and v0.4.0 published, when prepare-nightly runs nightly-version, then it exits non-zero with the bump diagnostic and gives the workflow no app_version. */
+  it("refuses a base the newest stable release has reached", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0"), stable(2, "v0.4.0")]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(
+      /develop's version 0\.4\.0 is not above the newest stable release, 0\.4\.0/,
+    );
+    expect(run.outputs).toEqual({});
+  });
+
+  /** Given develop at 0.4.0 and v0.4.0-rc.1 published as a stable release (prerelease flag off), when prepare-nightly runs nightly-version, then it refuses: 0.4.0-nightly.57 would rank below that release. */
+  it("refuses a base whose nightly would rank below a published pre-release tag", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0"), stable(2, "v0.4.0-rc.1")]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/not above the newest stable release, 0\.4\.0-rc\.1/);
+    expect(run.outputs).toEqual({});
+  });
+
+  /** Given develop at 0.4.0 and v0.3.0 the newest stable release, when nightly-version runs, then the workflow gets app_version 0.4.0-nightly.<run>. */
+  it("gives a base above the newest stable release its nightly version", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0")]);
+
+    expect(run.status).toBe(0);
+    expect(run.outputs).toEqual({ app_version: "0.4.0-nightly.57" });
   });
 });
 
