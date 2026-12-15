@@ -1261,11 +1261,12 @@ fn a_reserve_keeper_for_a_left_back_is_asked_about_as_the_keeper_he_becomes() {
         .clone();
     session.match_state.test_send_off(&keeper);
 
-    let asked = session
-        .role_after_substitution(engine::Side::Home, &left_back, &reserve_keeper)
-        .expect("the reserve keeper may replace the left-back");
+    let asked = session.roles_after_substitutions(
+        engine::Side::Home,
+        &[(left_back.as_str(), reserve_keeper.as_str())],
+    );
 
-    assert_eq!(asked, engine::PlayerRole::SweeperKeeper);
+    assert_eq!(asked, vec![Some(engine::PlayerRole::SweeperKeeper)]);
     session
         .apply_command(engine::MatchCommand::Substitute {
             side: engine::Side::Home,
@@ -1273,7 +1274,7 @@ fn a_reserve_keeper_for_a_left_back_is_asked_about_as_the_keeper_he_becomes() {
             player_on_id: reserve_keeper.clone(),
         })
         .unwrap();
-    assert_eq!(home_role_of(&session, &reserve_keeper), asked);
+    assert_eq!(Some(home_role_of(&session, &reserve_keeper)), asked[0]);
 }
 
 /// Given a benched forward who already carried a saved Poacher role when the match was built,
@@ -1979,11 +1980,12 @@ mod issue_1319 {
             swap_in(&mut session, &forward, &left_back);
             session.step();
 
-            let asked = session
-                .role_after_substitution(engine::Side::Home, &left_back, &forward)
-                .expect("a bench player may replace the left-back");
+            let asked = session.roles_after_substitutions(
+                engine::Side::Home,
+                &[(left_back.as_str(), forward.as_str())],
+            );
 
-            assert_eq!(asked, engine::PlayerRole::AttackingFB);
+            assert_eq!(asked, vec![Some(engine::PlayerRole::AttackingFB)]);
             assert!(
                 session
                     .match_state
@@ -1999,7 +2001,7 @@ mod issue_1319 {
                     player_on_id: forward.clone(),
                 })
                 .unwrap();
-            assert_eq!(home_role_of(&session, &forward), asked);
+            assert_eq!(Some(home_role_of(&session, &forward)), asked[0]);
         }
 
         /// Given a session-only role, when the player is swapped out and back and the same

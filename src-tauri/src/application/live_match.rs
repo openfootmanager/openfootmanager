@@ -520,22 +520,34 @@ pub fn live_player_status(state: &StateManager) -> Result<LiveClubStatus, String
         .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())
 }
 
-/// The role a substitute on the user's bench would have on coming on for one of the user's
-/// starters, as the session's substitution would leave him (the engine's answer, then the
-/// session's refit of his intended role): asked without making the change.
-/// Errors are the substitution's own refusal keys; `be.error.noActiveLiveMatch` when there is no
+/// One substitution a manager has lined up: the starter coming off and the bench player replacing
+/// him. The screen's plan is an ordered list of these.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedSwap {
+    pub player_off_id: String,
+    pub player_on_id: String,
+}
+
+/// The role each of the user's lined-up substitutions (in this order, as they would be made)
+/// would leave its substitute with, as the session's substitution would leave him: asked
+/// without making any. A later swap meets the state the earlier ones leave. `None` for a swap the
+/// substitution would refuse, and for each after it. `be.error.noActiveLiveMatch` when there is no
 /// match or the user is not playing in it.
-pub fn live_role_after_substitution(
+pub fn live_roles_after_substitutions(
     state: &StateManager,
-    player_off_id: &str,
-    player_on_id: &str,
-) -> Result<engine::PlayerRole, String> {
+    swaps: &[StagedSwap],
+) -> Result<Vec<Option<engine::PlayerRole>>, String> {
     state
         .with_live_match(|session| {
             let side = session
                 .user_side
                 .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
-            session.role_after_substitution(side, player_off_id, player_on_id)
+            let pairs: Vec<(&str, &str)> = swaps
+                .iter()
+                .map(|swap| (swap.player_off_id.as_str(), swap.player_on_id.as_str()))
+                .collect();
+            Ok(session.roles_after_substitutions(side, &pairs))
         })
         .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }

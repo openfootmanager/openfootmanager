@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub(crate) use observation::AiObservation;
+pub use substitution::SubstituteArrival;
 
 use crate::event::MatchEvent;
 use crate::report::{MatchReport, TeamStats};
