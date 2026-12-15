@@ -168,6 +168,9 @@ export function useCustomTacticStore({
     reportRefusal: (error: unknown) => void = onWriteError,
     // What this change makes, changes or (with no entry) deletes, shown until the save has answered.
     pending?: { id: string; entry?: TacticsLibraryEntry },
+    // Whether the change takes its apply-queue place when asked, behind manual writes already out
+    // and ahead of ones asked later, while still waiting for earlier library operations first.
+    reserveInApplyQueue = false,
   ): Promise<boolean> {
     const operation = ++operations.current;
     if (pending) {
@@ -181,31 +184,40 @@ export function useCustomTacticStore({
     const askedIn = useGameStore.getState().careerEpoch;
     const stale = () => useGameStore.getState().careerEpoch !== askedIn;
     let accepted = true;
-    const answered = savesInOrder.current
-      .then(() =>
-        stale()
-          ? null
-          : change().catch((error: unknown) => {
-              // The save refused the change: tell the screen, and put the library back as the
-              // save has it.
-              accepted = false;
-              if (!stale()) reportRefusal(error);
-              return listCustomTactics().catch(() => {
-                if (!stale()) {
-                  release();
-                  const confirmed = confirmedLibrary.current;
-                  setCustomTactics(
-                    withPending(confirmed?.epoch === askedIn ? confirmed.entries : []),
-                  );
-                }
-                return null;
-              });
-            }),
-      )
+    const previous = savesInOrder.current;
+    const runChange = () =>
+      stale()
+        ? Promise.resolve(null)
+        : change().catch((error: unknown) => {
+            // The save refused the change: tell the screen, and put the library back as the
+            // save has it.
+            accepted = false;
+            if (!stale()) reportRefusal(error);
+            return listCustomTactics().catch(() => {
+              if (!stale()) {
+                release();
+                const confirmed = confirmedLibrary.current;
+                setCustomTactics(
+                  withPending(confirmed?.epoch === askedIn ? confirmed.entries : []),
+                );
+              }
+              return null;
+            });
+          });
+    const work =
+      reserveInApplyQueue && enqueueWrite
+        ? enqueueWrite(async () => {
+            // The slot is held from the request so a later manual edit cannot overtake the save;
+            // send only after earlier library operations have settled so those stay ordered.
+            await previous;
+            return runChange();
+          })
+        : previous.then(runChange);
+    const answered = work
       .then((saved) => {
         release();
         if (saved && !stale()) setCustomTactics(withPending(confirmLibrary(saved, askedIn)));
-        const held = saved !== null && accepted && !stale();
+        const held = saved !== null && saved !== undefined && accepted && !stale();
         if (held) onWriteSaved();
         return accepted && !stale();
       })
@@ -218,24 +230,16 @@ export function useCustomTacticStore({
   }
 
   // A save is the team's tactic as it stands, whole (#1189): the backend reads it from the team,
-  // and the entry only gives it its id, name and description. So the save call itself runs in the
-  // apply queue, behind the manual formation and play-style writes still out, for every caller
-  // (Save, Create and Duplicate): a barrier that merely waits would release the queue before the
-  // save is sent, letting a later manual edit overtake it (#1462). What it makes is shown from
-  // the call, so the picker answers at once.
+  // and the entry only gives it its id, name and description. So the save reserves its place in
+  // the apply queue when asked, behind the manual formation and play-style writes still out, for
+  // every caller (Save, Create and Duplicate): a barrier that merely waits would release the queue
+  // before the save is sent, letting a later manual edit overtake it (#1462).
   function persistTactic(tactic: TacticsLibraryEntry): Promise<boolean> {
     return changeSave(
-      async () => {
-        const send = () => saveCurrentTactic(toCustomTactic(tactic), careerToken);
-        const saved = enqueueWrite ? await enqueueWrite(send) : await send();
-        if (saved === undefined) {
-          // The queue's career guard skipped the task: the career changed while the save waited.
-          throw new Error("the career changed while a tactic save waited");
-        }
-        return saved;
-      },
+      () => saveCurrentTactic(toCustomTactic(tactic), careerToken),
       onWriteError,
       { id: tactic.id, entry: tactic },
+      true,
     );
   }
 

@@ -465,6 +465,127 @@ describe("useCustomTacticStore timing (#1438)", () => {
   });
 
   /**
+   * Given a manual formation write still out, then Save, then a second manual edit, asked in that
+   *       order
+   * When the first write lands and the save reply is held
+   * Then the save reaches the backend with the first edit's formation, and the second edit does
+   *      not start until the save has answered (#1462)
+   */
+  it("keeps a manual edit asked after Save behind the save", async () => {
+    const order: string[] = [];
+    let teamFormation = "4-4-2";
+    const saveReply = deferred<unknown[]>();
+    mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "list_custom_tactics") return [];
+      if (command === "legacy_tactics_import_pending") return false;
+      if (command === "save_current_tactic") {
+        const reachedFormation = teamFormation;
+        order.push(`save:${reachedFormation}`);
+        const draft = (args as { tactic: { id: string; name: string } }).tactic;
+        return saveReply.promise.then(() => [
+          { ...wire(draft.id, draft.name), formation: reachedFormation },
+        ]);
+      }
+      return { modified: false };
+    });
+    const firstEdit = deferred<boolean>();
+    const { result } = mount();
+    await waitFor(() => expect(result.current.libraryLoaded).toBe(true));
+
+    act(() => {
+      void result.current.runAfterApplies(async () => {
+        await firstEdit.promise;
+        teamFormation = "4-3-3";
+        order.push("manual-1");
+        return true;
+      });
+      void result.current.handleSaveTactic();
+      void result.current.runAfterApplies(async () => {
+        order.push("manual-2");
+        teamFormation = "3-5-2";
+        return true;
+      });
+    });
+    const savedId = result.current.activeTactic.id;
+
+    await act(async () => firstEdit.resolve(true));
+    await waitFor(() => expect(callsTo("save_current_tactic")).toHaveLength(1));
+    expect(order).toEqual(["manual-1", "save:4-3-3"]);
+    // The save's reply is held: the later edit must still be waiting behind it.
+    await act(async () => {});
+    expect(order).not.toContain("manual-2");
+
+    await act(async () => saveReply.resolve([]));
+    await waitFor(() => expect(order).toEqual(["manual-1", "save:4-3-3", "manual-2"]));
+    await waitFor(() => expect(shownFormationOf(result, savedId)).toBe("4-3-3"));
+    expect(teamFormation).toBe("3-5-2");
+  });
+
+  /**
+   * Given a tactic save still awaiting its backend reply
+   * When Save is pressed again and then a manual formation edit is asked
+   * Then the second save takes its apply-queue place ahead of the later edit, runs after the first
+   *      reply, and records the pre-edit formation; the edit starts only once the save answers
+   *      (#1462)
+   */
+  it("keeps a save asked behind an earlier reply ahead of a later manual edit", async () => {
+    const order: string[] = [];
+    let teamFormation = "4-4-2";
+    const replies: Array<ReturnType<typeof deferred<unknown[]>>> = [];
+    const savedFormations: string[] = [];
+    mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "list_custom_tactics") return [];
+      if (command === "legacy_tactics_import_pending") return false;
+      if (command === "save_current_tactic") {
+        const reachedFormation = teamFormation;
+        order.push(`save:${reachedFormation}`);
+        const draft = (args as { tactic: { id: string; name: string } }).tactic;
+        const reply = deferred<unknown[]>();
+        replies.push(reply);
+        return reply.promise.then(() => {
+          savedFormations.push(reachedFormation);
+          return [{ ...wire(draft.id, draft.name), formation: reachedFormation }];
+        });
+      }
+      return { modified: false };
+    });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.libraryLoaded).toBe(true));
+    act(() => result.current.handleCreateCustomTactic());
+    const id = result.current.activeTactic.id;
+    await waitFor(() => expect(callsTo("save_current_tactic")).toHaveLength(1));
+
+    // Press Save again while the first reply is held, then ask for the formation edit.
+    let saving: Promise<boolean> | undefined;
+    act(() => {
+      saving = result.current.handleSaveTactic();
+      void result.current.runAfterApplies(async () => {
+        order.push("manual");
+        teamFormation = "4-3-3";
+        return true;
+      });
+    });
+    await act(async () => {});
+    expect(order).toEqual(["save:4-4-2"]);
+
+    await act(async () => replies[0].resolve([]));
+    await waitFor(() => expect(order).toEqual(["save:4-4-2", "save:4-4-2"]));
+    // The second save's reply is held: the manual edit asked after Save has not started yet.
+    await act(async () => {});
+    expect(order).toEqual(["save:4-4-2", "save:4-4-2"]);
+    expect(teamFormation).toBe("4-4-2");
+
+    await act(async () => replies[1].resolve([]));
+    await waitFor(() => expect(order).toEqual(["save:4-4-2", "save:4-4-2", "manual"]));
+    await act(async () => {
+      await saving;
+    });
+    expect(savedFormations).toEqual(["4-4-2", "4-4-2"]);
+    expect(teamFormation).toBe("4-3-3");
+    await waitFor(() => expect(shownFormationOf(result, id)).toBe("4-4-2"));
+  });
+
+  /**
    * Given a tactic made and saved, and a delete of it that the save refuses
    * When the refusal arrives (the save's list still holds the tactic)
    * Then the tactic is back in the picker: a delete that the save refused must not stay applied, and
