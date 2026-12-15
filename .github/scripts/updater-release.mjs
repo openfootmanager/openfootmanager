@@ -4,7 +4,9 @@
 //
 //   node .github/scripts/updater-release.mjs nightly-version          (GITHUB_RUN_NUMBER, GITHUB_REPOSITORY, GH_TOKEN)
 //   node .github/scripts/updater-release.mjs prepare <channel>        (HAS_SIGNING_KEY, APP_VERSION for a nightly)
+//   node .github/scripts/updater-release.mjs create-stable-draft      (GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN)
 //   node .github/scripts/updater-release.mjs feed nightly <release id>  (APP_VERSION, RELEASE_BODY)
+//   node .github/scripts/updater-release.mjs assert-stable-draft <release id>  (GITHUB_SHA)
 //   node .github/scripts/updater-release.mjs feed stable               (RELEASE_BODY)
 //   node .github/scripts/updater-release.mjs promote-nightly-feed <release id>  (GITHUB_SHA)
 //
@@ -21,7 +23,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { api, ghCli, isNotFound, output, required } from "./gh.mjs";
+import { api, ghCli, isNotFound, listReleases, output, required } from "./gh.mjs";
 
 /** The fixed release a nightly build reads its updates from (the nightly overlay's endpoint). */
 export const FEED_TAG = "nightly-feed";
@@ -104,10 +106,7 @@ export function baseVersionProblem(baseVersion, latestStable) {
  * Drafts, pre-releases (the nightlies and their feed) and tags that are not a version are left out.
  */
 export function latestStableVersion(gh, repo) {
-  const releases = JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
-  ).flat();
-  const versions = releases
+  const versions = listReleases(gh, repo)
     .filter((release) => !release.draft && !release.prerelease)
     .map((release) => ({
       version: release.tag_name.replace(/^v/, ""),
@@ -548,19 +547,107 @@ function prepare(channel) {
   console.log(`Wrote ${OVERLAY_PATH}: ${JSON.stringify(overlay)}`);
 }
 
+/** Every release, drafts included, carrying `tag`. A tag name can belong to more than one. */
+function releasesTagged(gh, repo, tag) {
+  return listReleases(gh, repo).filter((release) => release.tag_name === tag);
+}
+
 /**
- * The one draft for this stable version; tauri-action (with a tag) is what made it. Null when
- * there is none because the release is already published with its feed: a re-run of finalize
- * after `gh release edit` published it but lost the response, with nothing left to do. A published
- * release without its feed is refused; it needs a person.
+ * The one draft every stable leg uploads to, made before the matrix starts (#1551); returns its
+ * id. Each leg making its own (tauri-action does, given a tagName) let two legs that started
+ * together leave two drafts for one version, which finalize-stable refuses. A re-run reuses this
+ * version's draft, pointed at this run's commit. A published version, or two drafts, is a
+ * person's to sort out.
+ */
+/**
+ * The commit tag `tag` points at, following an annotated tag to its commit, or null when there is
+ * no such tag. Only a 404 means no tag: any other failure throws, since a tag that could not be
+ * read may still exist. (nightly-releases.mjs's tagCommit answers null to every failure, which
+ * suits its build-or-not choice but would wave a stable release through here.)
+ */
+function tagCommit(gh, repo, tag) {
+  let object;
+  try {
+    object = api(gh, "GET", `repos/${repo}/git/ref/tags/${tag}`).object;
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+  while (object.type === "tag") {
+    object = api(gh, "GET", `repos/${repo}/git/tags/${object.sha}`).object;
+  }
+  return object.sha;
+}
+
+export function createStableDraft(gh, { repo, version, sha }) {
+  const tag = `v${version}`;
+  const tagged = releasesTagged(gh, repo, tag);
+  if (tagged.some((release) => !release.draft)) {
+    throw new Error(`${tag} is already published; bump the version to release again`);
+  }
+  if (tagged.length > 1) {
+    throw new Error(
+      `${tagged.length} drafts for ${tag}; delete all but the one to publish, then re-run`,
+    );
+  }
+  // Publishing uses an existing tag as it stands, so a tag at another commit would put that
+  // commit's release under this run's installers. Refused, and the tag never moved here: which
+  // commit v<version> names is a person's decision.
+  const tagAt = tagCommit(gh, repo, tag);
+  if (tagAt !== null && tagAt !== sha) {
+    throw new Error(
+      `the tag ${tag} already exists at ${tagAt}, not this run's ${sha}: publishing would release that commit. Delete the tag, or run the release from that commit.`,
+    );
+  }
+  const [earlier] = tagged;
+  if (earlier) {
+    // A draft has no tag yet: publishing creates it at target_commitish, which must be this
+    // run's commit, not the one an earlier attempt (or a person) made the draft for.
+    if (earlier.target_commitish !== sha) {
+      api(gh, "PATCH", `repos/${repo}/releases/${earlier.id}`, { target_commitish: sha });
+    }
+    return earlier.id;
+  }
+  return api(gh, "POST", `repos/${repo}/releases`, {
+    tag_name: tag,
+    target_commitish: sha,
+    name: `Openfoot Manager ${tag}`,
+    body: `Download the installer for your platform below. For feedback and bug reports, please refer to the [Beta Testing Guide](https://github.com/${repo}/blob/${tag}/docs/BETA_TESTING_GUIDE.md).`,
+    draft: true,
+    // Not a pre-release, or GitHub has no release to badge as "Latest" and the page falls back
+    // to tag-name ordering.
+    prerelease: false,
+  }).id;
+}
+
+/**
+ * Refuse unless release `id` is still a draft for this run's commit (#1551). A later run reuses
+ * the draft and points it at its own commit (createStableDraft); a retried leg or finalize of the
+ * earlier run would otherwise put the earlier build on a release tagged at the later commit.
+ */
+export function assertStableDraft(gh, repo, id, sha) {
+  const release = api(gh, "GET", `repos/${repo}/releases/${id}`);
+  if (!release.draft) {
+    throw new Error(`${release.tag_name} is already published; refusing to change it`);
+  }
+  if (release.target_commitish !== sha) {
+    throw new Error(
+      `${release.tag_name}'s draft is for ${release.target_commitish}, not this run's ${sha}: a later run took it over. Re-run that run instead.`,
+    );
+  }
+}
+
+/**
+ * The one draft for this stable version; create-stable-draft (createStableDraft) is what made it.
+ * Null when there is none because the release is already published with its feed: a re-run of
+ * finalize after `gh release edit` published it but lost the response, with nothing left to do.
+ * A published release without its feed is refused; it needs a person.
  */
 export function stableDraftId(gh, repo, version) {
   const tag = `v${version}`;
-  const releases = JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
-  ).flat();
-  const drafts = releases.filter((release) => release.draft && release.tag_name === tag);
-  const published = releases.find((release) => !release.draft && release.tag_name === tag);
+  const tagged = releasesTagged(gh, repo, tag);
+  const drafts = tagged.filter((release) => release.draft);
+  const published = tagged.find((release) => !release.draft);
   const publishedWithFeed = published?.assets?.some((asset) => asset.name === FEED_FILE);
   if (drafts.length === 0 && publishedWithFeed) return null;
   if (drafts.length !== 1) throw new Error(`expected one draft for ${tag}, found ${drafts.length}`);
@@ -587,6 +674,8 @@ function feed(repo, [channel, id]) {
   const draftId = stableDraftId(ghCli, repo, version);
   if (draftId === null)
     return `v${version} is already published with its ${FEED_FILE}; leaving it.`;
+  // Checked here too: finalize publishes the draft after this step, at its target commit.
+  assertStableDraft(ghCli, repo, draftId, required("GITHUB_SHA"));
   return publishFeed(ghCli, {
     repo,
     channel,
@@ -610,6 +699,21 @@ function main([command, ...args]) {
     }
     case "prepare":
       return prepare(args[0]);
+    case "create-stable-draft": {
+      const id = createStableDraft(ghCli, {
+        repo: required("GITHUB_REPOSITORY"),
+        version: committedConfig().version,
+        sha: required("GITHUB_SHA"),
+      });
+      return output("release_id", String(id));
+    }
+    case "assert-stable-draft":
+      return assertStableDraft(
+        ghCli,
+        required("GITHUB_REPOSITORY"),
+        args[0],
+        required("GITHUB_SHA"),
+      );
     case "feed":
       return console.log(feed(required("GITHUB_REPOSITORY"), args));
     case "promote-nightly-feed":
