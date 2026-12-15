@@ -1034,22 +1034,22 @@ mod tests {
         );
     }
 
-    /// Given a folder under `assets/` whose entries cannot be inspected
+    /// Given an entry under `assets/` whose metadata cannot be read (a dangling link)
     /// When the package's assets are checked
     /// Then the scan says it was incomplete instead of reporting a clean folder (#1281)
     #[cfg(unix)]
     #[test]
-    fn an_uninspectable_asset_entry_reports_an_incomplete_scan() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let dir = package_dir("uninspectable-assets");
-        write(&dir, "assets/locked/inner.png", "unused");
-        let locked = dir.join("assets/locked");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o400)).unwrap();
+    fn a_dangling_asset_entry_reports_an_incomplete_scan() {
+        let dir = package_dir("dangling-entry");
+        write(&dir, "assets/images/real.png", "unused");
+        std::os::unix::fs::symlink(
+            dir.join("no-such-file"),
+            dir.join("assets/images/dangling.png"),
+        )
+        .unwrap();
         let (package, _errors) = load_world_package(&dir);
 
         let warnings = orphaned_asset_warnings(&package, &dir);
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
         std::fs::remove_dir_all(&dir).ok();
 
         assert!(
