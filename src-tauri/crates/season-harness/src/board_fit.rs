@@ -323,7 +323,7 @@ mod tests {
         League, MatchResult,
     };
     use domain::manager::Manager;
-    use domain::player::{Player, PlayerAttributes};
+    use domain::player::{Injury, Player, PlayerAttributes, Position};
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::club_rating::{Availability, club_ovr};
@@ -388,6 +388,51 @@ mod tests {
                 player
             })
             .collect()
+    }
+
+    /// A stronger forward who is injured, so today's side is weaker than the full-strength side.
+    fn injured_star(club_id: &str, rating: u8) -> Player {
+        let id = format!("{club_id}-star");
+        let mut player = Player::new(
+            id.clone(),
+            id.clone(),
+            id,
+            "1995-01-01".to_string(),
+            "ENG".to_string(),
+            Position::Forward,
+            attributes(rating),
+        );
+        player.team_id = Some(club_id.to_string());
+        player.ovr = rating;
+        player.injury = Some(Injury {
+            name: "Knock".to_string(),
+            days_remaining: 3,
+        });
+        player
+    }
+
+    fn forecast(club_id: &str, season: u32, actual: Option<(u32, u32)>) -> ClubEditionForecast {
+        let (actual_points, actual_games) = match actual {
+            Some((points, games)) => (Some(points), Some(games)),
+            None => (None, None),
+        };
+        ClubEditionForecast {
+            club_id: club_id.to_string(),
+            competition_id: "eng-1".to_string(),
+            season,
+            model_version: 2,
+            issued_on: "2026-08-01".to_string(),
+            club_ovr: 72.5,
+            ovr_rank: 2,
+            clubs: 2,
+            games: 2,
+            ovr_points: 50.25,
+            residual_points: -1.5,
+            partial: false,
+            actual_points,
+            actual_games,
+            settlement: Some(Settlement::Scoreline),
+        }
     }
 
     fn game(teams: Vec<Team>, players: Vec<Player>) -> Game {
@@ -460,10 +505,11 @@ mod tests {
         let mut home = club("home", 500);
         home.manager_id = Some("mgr-home".to_string());
         let away = club("away", 500);
-        let mut game = game(
-            vec![home, away],
-            [squad("home", 80).as_slice(), squad("away", 60).as_slice()].concat(),
-        );
+        let mut players = squad("home", 80);
+        players.extend(squad("away", 60));
+        players.push(injured_star("home", 95));
+        players.push(injured_star("away", 70));
+        let mut game = game(vec![home, away], players);
         game.board.stints.push(Stint {
             id: 9,
             manager_id: "mgr-home".to_string(),
@@ -482,6 +528,15 @@ mod tests {
         let away_today = club_ovr(&game, "away", Availability::Today).expect("away rated");
         let home_full = club_ovr(&game, "home", Availability::FullStrength).expect("home rated");
         let away_full = club_ovr(&game, "away", Availability::FullStrength).expect("away rated");
+        assert_ne!(home_today, away_today);
+        assert!(
+            home_full > home_today,
+            "today {home_today} full {home_full}"
+        );
+        assert!(
+            away_full > away_today,
+            "today {away_today} full {away_full}"
+        );
         let mut rows = BoardFitRows::new(&game, 7, "everything");
         // Both squads drop below eleven after kick-off, so a row recomputed at rollover would
         // read "-" instead of the opening-day ratings.
@@ -554,30 +609,16 @@ mod tests {
         season.standings[1].lost = 2;
         season.standings[1].goals_for = 1;
         season.standings[1].goals_against = 4;
+        // The winner is stored second, so finishing position has to be computed from the table.
+        season.standings.swap(0, 1);
         game.competitions = vec![season];
-        game.board.forecasts = vec![ClubEditionForecast {
-            club_id: "home".to_string(),
-            competition_id: "eng-1".to_string(),
-            season: 1,
-            model_version: 2,
-            issued_on: "2026-08-01".to_string(),
-            club_ovr: 72.5,
-            ovr_rank: 2,
-            clubs: 2,
-            games: 2,
-            ovr_points: 50.25,
-            residual_points: -1.5,
-            partial: false,
-            actual_points: None,
-            actual_games: None,
-            settlement: Some(Settlement::Scoreline),
-        }];
+        game.board.forecasts = vec![forecast("home", 1, None)];
         let mut rows = BoardFitRows::new(&game, 11, "followed");
         rows.note_new_forecasts(&game);
         game.teams[0].reputation = 640;
 
         rows.record_tables(&game);
-        rows.record_closed_editions(&game, 1);
+        rows.record_closed_editions(&game, 2);
         assert!(
             rows.rows
                 .iter()
@@ -587,8 +628,8 @@ mod tests {
         );
         game.board.forecasts[0].actual_points = Some(4);
         game.board.forecasts[0].actual_games = Some(2);
-        rows.record_closed_editions(&game, 1);
-        rows.record_closed_editions(&game, 1);
+        rows.record_closed_editions(&game, 2);
+        rows.record_closed_editions(&game, 2);
 
         let edition_rows: Vec<&String> = rows
             .rows
@@ -598,7 +639,112 @@ mod tests {
         assert_eq!(edition_rows.len(), 1, "{:?}", rows.rows);
         assert_eq!(
             edition_rows[0],
-            "BOARD_FIT_EDITION seed=11 scope=followed season=1 comp=eng-1 edition=1 club=home ovr=72.5000 rank=2 clubs=2 games=2 ovr_points=50.2500 residual_points=-1.5000 partial=false model=2 issued=2026-08-01 reputation_at_issue=650 reputation_at_end=640 position=1 actual=4 actual_games=2"
+            "BOARD_FIT_EDITION seed=11 scope=followed season=2 comp=eng-1 edition=1 club=home ovr=72.5000 rank=2 clubs=2 games=2 ovr_points=50.2500 residual_points=-1.5000 partial=false model=2 issued=2026-08-01 reputation_at_issue=650 reputation_at_end=640 position=1 actual=4 actual_games=2"
+        );
+    }
+
+    /// Given two clubs in one closed edition, each with its own forecast and actual result
+    /// When the edition is recorded twice
+    /// Then each club gets exactly one edition row with its own identity, issue reputation,
+    ///      finishing position and actual points
+    #[test]
+    fn two_clubs_in_one_edition_each_get_an_edition_row() {
+        let mut game = game(vec![club("home", 650), club("away", 500)], vec![]);
+        let mut season = league("eng-1", 1, &["home", "away"]);
+        season.standings[0].points = 4;
+        season.standings[1].points = 3;
+        season.standings.swap(0, 1);
+        game.competitions = vec![season];
+        game.board.forecasts = vec![
+            forecast("home", 1, Some((4, 2))),
+            forecast("away", 1, Some((3, 2))),
+        ];
+        let mut rows = BoardFitRows::new(&game, 12, "everything");
+        rows.note_new_forecasts(&game);
+        rows.record_tables(&game);
+        rows.record_closed_editions(&game, 3);
+        rows.record_closed_editions(&game, 3);
+
+        let edition_rows: Vec<&String> = rows
+            .rows
+            .iter()
+            .filter(|row| row.starts_with("BOARD_FIT_EDITION "))
+            .collect();
+        assert_eq!(edition_rows.len(), 2, "{:?}", rows.rows);
+        let home = edition_rows
+            .iter()
+            .find(|row| row.contains(" club=home "))
+            .expect("home row");
+        assert!(home.contains("season=3 comp=eng-1 edition=1"), "{home}");
+        assert!(home.contains("reputation_at_issue=650"), "{home}");
+        assert!(
+            home.contains("position=1 actual=4 actual_games=2"),
+            "{home}"
+        );
+        let away = edition_rows
+            .iter()
+            .find(|row| row.contains(" club=away "))
+            .expect("away row");
+        assert!(away.contains("reputation_at_issue=500"), "{away}");
+        assert!(
+            away.contains("position=2 actual=3 actual_games=2"),
+            "{away}"
+        );
+    }
+
+    /// Given the same club forecast in two successive editions with different actual results
+    /// When both closed editions are recorded twice
+    /// Then one row per edition survives, each carrying its own position and actual points
+    #[test]
+    fn consecutive_editions_for_one_club_each_keep_a_row() {
+        let mut game = game(vec![club("home", 650), club("away", 500)], vec![]);
+        let mut season = league("eng-1", 1, &["home", "away"]);
+        season.standings[0].points = 6;
+        season.standings[1].points = 3;
+        game.competitions = vec![season];
+        game.board.forecasts = vec![
+            forecast("home", 1, Some((4, 2))),
+            forecast("home", 2, Some((6, 2))),
+        ];
+        let mut rows = BoardFitRows::new(&game, 13, "everything");
+        rows.note_new_forecasts(&game);
+        rows.record_tables(&game);
+        game.competitions[0].season = 2;
+        game.competitions[0].standings[0].points = 3;
+        game.competitions[0].standings[1].points = 6;
+        rows.record_tables(&game);
+        rows.record_closed_editions(&game, 3);
+        rows.record_closed_editions(&game, 3);
+
+        let edition_rows: Vec<&String> = rows
+            .rows
+            .iter()
+            .filter(|row| row.starts_with("BOARD_FIT_EDITION "))
+            .collect();
+        assert_eq!(edition_rows.len(), 2, "{:?}", rows.rows);
+        let first = edition_rows
+            .iter()
+            .find(|row| row.contains(" edition=1 "))
+            .expect("edition 1 row");
+        assert!(
+            first.contains("season=3 comp=eng-1 edition=1 club=home"),
+            "{first}"
+        );
+        assert!(
+            first.contains("position=1 actual=4 actual_games=2"),
+            "{first}"
+        );
+        let second = edition_rows
+            .iter()
+            .find(|row| row.contains(" edition=2 "))
+            .expect("edition 2 row");
+        assert!(
+            second.contains("season=3 comp=eng-1 edition=2 club=home"),
+            "{second}"
+        );
+        assert!(
+            second.contains("position=2 actual=6 actual_games=2"),
+            "{second}"
         );
     }
 
