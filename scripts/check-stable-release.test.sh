@@ -533,7 +533,9 @@ function publishMetadata({ onBranch, sent, competing, pushFails = false }) {
         `/usr/bin/git pull -q ${JSON.stringify(origin)} ${METADATA_BRANCH}`,
         `cp ${JSON.stringify(join(directory, "competing.json"))} sent.json`,
         `${JSON.stringify(process.execPath)} ${JSON.stringify(history)} nightly-history.json sent.json`,
+        // As the publisher does, the latest manifest and its checksums move together.
         "cp sent.json nightly-release-manifest.json && rm sent.json",
+        `printf '%s\\n' ${JSON.stringify(competing.tag)} > nightly-checksums.txt`,
         "/usr/bin/git commit -q -am competing",
         `/usr/bin/git push -q ${JSON.stringify(origin)} HEAD:refs/heads/${METADATA_BRANCH}`,
         "",
@@ -608,6 +610,7 @@ test("an older nightly's run that another run overtook keeps both entries and th
   assert.equal(run.status, 0, run.log);
   assert.deepEqual(run.history, [NEWER.tag, OLDER.tag, EARLIEST.tag]);
   assert.equal(run.latest, NEWER.tag);
+  assert.equal(run.checksums, `${NEWER.tag}\n`);
   assert.equal(run.output, "latest=false\n");
 });
 
