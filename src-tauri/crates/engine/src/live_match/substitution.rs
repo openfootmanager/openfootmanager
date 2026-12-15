@@ -144,7 +144,7 @@ impl LiveMatchState {
     /// state the earlier ones leave, as it does when they are really made: a keeper who has
     /// already come on is in goal for the next, and a starter already replaced is not on the
     /// pitch for it. A swap the substitution would refuse gets the key it refuses with, and so
-    /// does each after it, since a plan of changes stops at its first refusal.
+    /// does each after it (the first refusal's), since a plan of changes stops there.
     pub fn arrivals_in_order(
         &self,
         side: Side,
@@ -159,12 +159,12 @@ impl LiveMatchState {
             .map(|player| (player.id.as_str(), player.position))
             .collect();
         let mut reserves: Vec<&PlayerData> = self.bench(side).iter().collect();
-        let mut refused = false;
+        let mut first_refusal: Option<String> = None;
         swaps
             .iter()
             .map(|&(player_off_id, player_on_id)| {
-                if refused {
-                    return Err("be.error.liveMatch.earlierChangeRefused".to_string());
+                if let Some(refusal) = &first_refusal {
+                    return Err(refusal.clone());
                 }
                 let arrival =
                     self.arrival_in(&lineup, &reserves, side, player_off_id, player_on_id);
@@ -173,7 +173,7 @@ impl LiveMatchState {
                         lineup[arrival.off_index] = (player_on_id, arrival.position);
                         reserves.remove(*reserve_index);
                     }
-                    Err(_) => refused = true,
+                    Err(refusal) => first_refusal = Some(refusal.clone()),
                 }
                 arrival.map(|(_, arrival)| arrival)
             })
@@ -1324,7 +1324,8 @@ mod arrivals_in_order_tests {
 
     /// Given a plan whose first swap would be refused and whose second would be fine,
     /// When the plan's roles are asked,
-    /// Then the second is not predicted either: a plan of changes stops at its first refusal.
+    /// Then the second is not predicted either, and carries the first's refusal: a plan of changes
+    ///      stops at its first refusal.
     #[test]
     fn a_plan_stops_at_its_first_refusal() {
         let state = keeper_sent_off_with_two_reserve_keepers();
@@ -1335,7 +1336,7 @@ mod arrivals_in_order_tests {
             roles(&answers),
             vec![
                 Err("be.error.liveMatch.playerNotOnPitch".to_string()),
-                Err("be.error.liveMatch.earlierChangeRefused".to_string())
+                Err("be.error.liveMatch.playerNotOnPitch".to_string())
             ]
         );
     }

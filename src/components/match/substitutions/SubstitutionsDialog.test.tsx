@@ -309,7 +309,7 @@ describe("SubstitutionsDialog", () => {
 
     const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
     await waitFor(() => expect(preview).toHaveTextContent(/tactics\.playerRoles\.Stopper/));
-    expect(engine.asked.at(-1)).toEqual([
+    expect(engine.asked[engine.asked.length - 1]).toEqual([
       ["d2", "b3"],
       ["f2", "b2"],
     ]);

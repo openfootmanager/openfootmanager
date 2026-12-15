@@ -1,8 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { SwapPair } from "../../../services/liveMatchService";
 import type { PlayerRole } from "../../../store/types";
-import { type SwapPair, useRolesAfterComingOn } from "./useRolesAfterComingOn";
+import { useRolesAfterComingOn } from "./useRolesAfterComingOn";
 
 // A plain double, not `vi.fn()`: a spy records each rejected promise it returns, and that
 // bookkeeping must not be what the refusal test ends up reporting.

@@ -11,7 +11,12 @@ const keyOf = (pair: SwapPair) => `${pair.offId}>${pair.onId}`;
  * the same pair after a different chain is another question.
  */
 const chainKeys = (pairs: readonly SwapPair[]) =>
-  pairs.map((_, index) => pairs.slice(0, index + 1).map(keyOf).join("|"));
+  pairs.map((_, index) =>
+    pairs
+      .slice(0, index + 1)
+      .map(keyOf)
+      .join("|"),
+  );
 
 /**
  * `roleAfter(offId, onId)`: the engine's answer for that swap, or undefined until it comes (and
@@ -71,7 +76,8 @@ export function useRolesAfterComingOn(
     })();
   }, [chain, revision]);
 
-  const current: Record<string, PlayerRole> = answers.generation === generation ? answers.roles : {};
+  const current: Record<string, PlayerRole> =
+    answers.generation === generation ? answers.roles : {};
   const byPair = new Map(pairs.map((pair, index) => [keyOf(pair), current[keys[index]]]));
   return (offId, onId) => byPair.get(keyOf({ offId, onId }));
 }
