@@ -21,17 +21,23 @@ vi.mock("../../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 vi.mock("../matchCommands", () => ({ sendMatchCommand: vi.fn() }));
-// A plain double: the engine's answer for each swap of the chain it is asked about, the roles in
-// `chainRoles` by position in the chain when set, else `roleAfter` for every swap.
+// A plain double: the engine's answer for each swap of the chain it is asked about. By the chain
+// itself when `byChain` has it ("d2>b3|f2>b2"), else the roles in `chainRoles` by position in the
+// chain when set, else `roleAfter` for every swap.
 const engine = vi.hoisted(() => ({
   roleAfter: "Standard",
   chainRoles: undefined as string[] | undefined,
+  byChain: {} as Record<string, string[]>,
   asked: [] as [string, string][][],
 }));
 vi.mock("../../../services/liveMatchService", () => ({
   getRolesAfterSubstitutions: (swaps: { offId: string; onId: string }[]) => {
     engine.asked.push(swaps.map((swap) => [swap.offId, swap.onId]));
-    return Promise.resolve(swaps.map((_, index) => engine.chainRoles?.[index] ?? engine.roleAfter));
+    const chain = swaps.map((swap) => `${swap.offId}>${swap.onId}`).join("|");
+    return Promise.resolve(
+      engine.byChain[chain] ??
+        swaps.map((_, index) => engine.chainRoles?.[index] ?? engine.roleAfter),
+    );
   },
 }));
 
@@ -123,6 +129,7 @@ function stageStopperForStevens() {
 beforeEach(() => {
   engine.roleAfter = "Standard";
   engine.chainRoles = undefined;
+  engine.byChain = {};
   engine.asked = [];
   mockedSend.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -316,6 +323,38 @@ describe("SubstitutionsDialog", () => {
     expect(screen.getByText(/Stopper.*→.*Stevens/).closest("li")).toHaveTextContent(
       /tactics\.playerRoles\.SweeperKeeper/,
     );
+  });
+
+  /**
+   * Given two swaps staged, and the first starter chosen again with another bench player under
+   * the pointer (a replacement for the first swap)
+   * When the engine answers the staged plan and the hypothetical one differently
+   * Then the tray keeps the roles of the plan as staged, and only the preview shows the
+   *      hypothetical one: a preview never changes a line of the tray.
+   */
+  it("keeps the tray on the staged plan while a replacement of an earlier swap is previewed", async () => {
+    engine.byChain = {
+      "d2>b3|f2>b2": ["SweeperKeeper", "Standard"],
+      "d2>b1|f2>b2": ["BallPlayingKeeper", "Stopper"],
+    };
+    dialog();
+    stageStopperForStevens();
+    fireEvent.click(within(xi()).getByRole("button", { name: /Nkosi/ }));
+    fireEvent.click(within(bench()).getByRole("button", { name: /Maes/ }));
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+
+    fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Barbosa/ }));
+
+    const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
+    await waitFor(() =>
+      expect(preview).toHaveTextContent(/tactics\.playerRoles\.BallPlayingKeeper/),
+    );
+    const first = screen.getByText(/Stopper.*→.*Stevens/).closest("li");
+    const second = screen.getByText(/Nkosi.*→.*Maes/).closest("li");
+    expect(first).toHaveTextContent(/tactics\.playerRoles\.SweeperKeeper/);
+    expect(first).not.toHaveTextContent(/BallPlayingKeeper/);
+    expect(second).toHaveTextContent(/tactics\.playerRoles\.Standard/);
+    expect(second).not.toHaveTextContent(/tactics\.playerRoles\.Stopper/);
   });
 
   /**

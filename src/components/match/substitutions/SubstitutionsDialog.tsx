@@ -107,14 +107,17 @@ export function SubstitutionsDialog({
     !staged.busy && selectedId !== null && (selectedComingOff || swapsStaged(plan) < subsLeft);
   const noneLeft = subsLeft - swapsStaged(plan) <= 0 && !selectedComingOff;
 
-  // The engine says what role each swap would leave the substitute with. The swaps are asked as one chain in the order they would be sent: the plan as it would stand if
-  // the bench player under the pointer were pressed (his swap takes the place of an earlier one for
-  // the same starter, as `stageSwap` puts it), so each role meets the state the earlier swaps leave.
+  // The engine says what role each swap would leave the substitute with, the swaps asked as one
+  // chain in the order they would be sent so each meets the state the earlier ones leave. The tray
+  // is asked about the plan as staged; the preview about the plan as it would stand if the bench
+  // player under the pointer were pressed (his swap takes the place of an earlier one for the same
+  // starter, as `stageSwap` puts it). Two questions, so a preview never changes a line of the tray.
   const previewPair = selected && incoming ? { offId: selected.id, onId: incoming.id } : null;
-  const roleAfter = useRolesAfterComingOn(
-    stagedSwaps(
-      previewPair ? stageSwap(plan, previewPair.offId, previewPair.onId, subsLeft) : plan,
-    ),
+  const roleAfterPlan = useRolesAfterComingOn(stagedSwaps(plan), revision);
+  const roleAfterPreview = useRolesAfterComingOn(
+    previewPair
+      ? stagedSwaps(stageSwap(plan, previewPair.offId, previewPair.onId, subsLeft))
+      : [],
     revision,
   );
   const lineRankOf = (position: string) => positions.lineRankOf(position);
@@ -124,7 +127,7 @@ export function SubstitutionsDialog({
     players: everyone,
     numberOf,
     conditionOf,
-    roleAfter,
+    roleAfter: roleAfterPlan,
     lineRankOf,
     t: (key, options) => String(t(key, options)),
   });
@@ -194,7 +197,7 @@ export function SubstitutionsDialog({
             onPreview={setPreviewId}
             selected={selected}
             incoming={incoming}
-            roleAfter={selected && incoming ? roleAfter(selected.id, incoming.id) : undefined}
+            roleAfter={selected && incoming ? roleAfterPreview(selected.id, incoming.id) : undefined}
             otherLine={
               selected && incoming
                 ? lineRankOf(selected.position) !== lineRankOf(incoming.position)

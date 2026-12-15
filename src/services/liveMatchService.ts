@@ -50,5 +50,8 @@ export interface SwapPair {
 export async function getRolesAfterSubstitutions(
   swaps: readonly SwapPair[],
 ): Promise<(PlayerRole | null)[]> {
-  return invoke<(PlayerRole | null)[]>("get_roles_after_substitutions", { swaps });
+  // The command's own field names (`StagedSwap`, camelCase), not the screen's.
+  return invoke<(PlayerRole | null)[]>("get_roles_after_substitutions", {
+    swaps: swaps.map(({ offId, onId }) => ({ playerOffId: offId, playerOnId: onId })),
+  });
 }

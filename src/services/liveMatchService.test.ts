@@ -98,7 +98,7 @@ describe("liveMatchService", () => {
   /**
    * Given two swaps lined up on the user's bench
    * When the screen asks what role each substitute would have on coming on
-   * Then the backend's roles command answers for both in order, asked with the swaps as given, and
+   * Then the backend's roles command answers for both in order, asked with the swaps in its own field names, and
    *      a swap it would refuse comes back as null.
    */
   it("asks the backend what role each lined-up substitute would have, in order", async () => {
@@ -109,6 +109,13 @@ describe("liveMatchService", () => {
     ];
 
     await expect(getRolesAfterSubstitutions(swaps)).resolves.toEqual(["Standard", null]);
-    expect(mockedInvoke).toHaveBeenCalledWith("get_roles_after_substitutions", { swaps });
+    // The wire shape the backend's `StagedSwap` reads (see `the_swaps_arrive_as_the_screen_sends_them`
+    // in src-tauri/src/commands/live_match.rs, which deserializes this same payload).
+    expect(mockedInvoke).toHaveBeenCalledWith("get_roles_after_substitutions", {
+      swaps: [
+        { playerOffId: "off1", playerOnId: "on1" },
+        { playerOffId: "off2", playerOnId: "on2" },
+      ],
+    });
   });
 });
