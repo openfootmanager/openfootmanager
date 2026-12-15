@@ -636,42 +636,59 @@ def selftest():
         )
 
         model = {"b": 0.07, "h": 0.0, "nu": 1.0}
-        constants = dict(
+        table_coefficients = {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]}
+        constants_with_por1 = dict(
             model,
             by_mechanism={"engine": model},
-            gr={
-                "eng1": {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]},
-                "por1": {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]},
-            },
+            gr={"eng1": table_coefficients, "por1": table_coefficients},
+        )
+        constants_control = dict(
+            model,
+            by_mechanism={"engine": model},
+            gr={"eng1": table_coefficients},
         )
         rows = []
         for seed in HOLDOUT_SEEDS:
-            for club in ("a", "b"):
+            for club, actual in (("a", 40), ("b", 20)):
                 rows.append(
                     f"BOARD_FIT_EDITION seed={seed} season=2 edition=2027 scope=test "
-                    f"comp=eng1 club={club} ovr=60 reputation_at_issue=50 actual=30 "
+                    f"comp=eng1 club={club} ovr=60 reputation_at_issue=50 actual={actual} "
                     "actual_games=20 partial=false"
                 )
-            rows.append(
-                f"BOARD_FIT_MATCH seed={seed} season=2 edition=2027 scope=test comp=eng1 "
-                "mechanism=engine home=a away=b today_home=65 today_away=60 score=1-0 "
-                "date=2026-09-01"
-            )
-        with tempfile.TemporaryDirectory() as tmp:
-            constants_path = os.path.join(tmp, "constants.json")
-            rows_path = os.path.join(tmp, "rows.txt")
-            with open(constants_path, "w") as handle:
-                json.dump(constants, handle)
-            with open(rows_path, "w") as handle:
-                handle.write("\n".join(rows))
-            output = StringIO()
-            with redirect_stdout(output):
-                passed = holdout(constants_path, [rows_path])
-        assert not passed
+            # Equal-rated sides with an even split of wins and draws: both ratings inputs (60/60)
+            # and every band see the model's own expected points, so MATCH passes on its own.
+            for score_text in ("1-0", "1-1", "0-1"):
+                rows.append(
+                    f"BOARD_FIT_MATCH seed={seed} season=2 edition=2027 scope=test comp=eng1 "
+                    f"mechanism=engine home=a away=b today_home=60 today_away=60 "
+                    f"score={score_text} date=2026-09-01"
+                )
+
+        def run_holdout(constants):
+            with tempfile.TemporaryDirectory() as tmp:
+                constants_path = os.path.join(tmp, "constants.json")
+                rows_path = os.path.join(tmp, "rows.txt")
+                with open(constants_path, "w") as handle:
+                    json.dump(constants, handle)
+                with open(rows_path, "w") as handle:
+                    handle.write("\n".join(rows))
+                output = StringIO()
+                with redirect_stdout(output):
+                    passed = holdout(constants_path, [rows_path])
+            return passed, output.getvalue()
+
+        passed_with_por1, output_with_por1 = run_holdout(constants_with_por1)
+        assert not passed_with_por1
         assert (
             "MATCH por1: fitted, but no held-out league match with both kick-off ratings, FAIL"
-            in output.getvalue()
+            in output_with_por1
         ), "MATCH must name the fitted division it has no rated matches for"
+        assert "MATCH seeds 33-40: FAIL" in output_with_por1, (
+            "the missing division must fail the MATCH gate itself"
+        )
+        passed_control, output_control = run_holdout(constants_control)
+        assert passed_control, output_control
+        assert "MATCH seeds 33-40: PASS" in output_control
 
     failures = []
     scenario(
