@@ -521,9 +521,11 @@ pub fn live_player_status(state: &StateManager) -> Result<LiveClubStatus, String
 }
 
 /// One substitution a manager has lined up: the starter coming off and the bench player replacing
-/// him. The screen's plan is an ordered list of these.
-#[derive(Debug, Clone, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// him. The screen's plan is an ordered list of these. A missing field reads as an empty id,
+/// which the substitution refuses as a player not on the pitch or the bench: the command's own
+/// refusal, not a request that fails to deserialize.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct StagedSwap {
     pub player_off_id: String,
     pub player_on_id: String,

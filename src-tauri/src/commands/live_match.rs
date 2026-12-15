@@ -4294,6 +4294,22 @@ mod live_session_tests {
         );
     }
 
+    /// Given a swap whose bench player is missing from the payload,
+    /// When it is read and the roles are asked,
+    /// Then it reaches the command as an empty id and gets the substitution's own refusal (no
+    /// role), not a request that fails to deserialize.
+    #[test]
+    fn a_swap_missing_a_field_gets_the_substitutions_own_refusal() {
+        let swaps: Vec<crate::application::live_match::StagedSwap> =
+            serde_json::from_str(r#"[{"playerOffId":"p2"}]"#).expect("a missing field defaults");
+        let state = state_with_live_match("live", true);
+
+        let roles = crate::application::live_match::live_roles_after_substitutions(&state, &swaps);
+
+        assert_eq!(swaps[0].player_on_id, "");
+        assert_eq!(roles, Ok(vec![None]));
+    }
+
     /// Given the user's starter and a substitute on his bench,
     /// When the role after the swap is asked,
     /// Then the session answers a role and the match is left as it was.
