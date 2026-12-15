@@ -58,11 +58,13 @@ pub fn played_on_there(
     here_saves_dir: &Path,
     other_saves_dir: &Path,
 ) -> Vec<PlayedOnThere> {
-    // No index there, or one that cannot be read: nothing can be shown to be played on there.
-    let Some(there) = load_index(&other_saves_dir.join("save_index.json"))
-        .ok()
-        .flatten()
-    else {
+    // No index there, one that cannot be read, or one that is not a file of that folder (a
+    // link): nothing can be shown to be played on there.
+    let index_path = other_saves_dir.join("save_index.json");
+    if !is_regular_file(&index_path) {
+        return Vec::new();
+    }
+    let Some(there) = load_index(&index_path).ok().flatten() else {
         return Vec::new();
     };
     here.iter()
@@ -103,8 +105,20 @@ fn holds_everything_here(own: &SaveEntry, there: &SaveEntry) -> bool {
 /// A regular file, not a link (the journal beside a link says nothing of the file it points
 /// to), whose bytes are the ones the other build's index records.
 fn is_whole_save(path: &Path, checksum: &str) -> bool {
-    let is_file = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file());
-    is_file && !checksum.is_empty() && compute_checksum(path).is_ok_and(|read| read == checksum)
+    is_regular_file(path)
+        && !checksum.is_empty()
+        && compute_checksum(path).is_ok_and(|read| read == checksum)
+}
+
+/// A file itself, not a link to one: what a link points to is no part of the folder it is in.
+fn is_regular_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+}
+
+/// Nothing at all at `path`, not even a broken link. Anything else there, or an error asking,
+/// is something.
+fn is_absent(path: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// `db_filename` in `dir`, or `None` when the name reaches outside it (a path, `..`): the other
@@ -115,12 +129,15 @@ fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
 }
 
 /// A save with tables and no write under way: no hot rollback journal and no write-ahead log
-/// beside it, either of which could still take the file back to before the play there.
+/// beside it, either of which could still take the file back to before the play there. A journal
+/// is read only when it is a file of that folder; a link at a journal's or log's name, even a
+/// broken one, fails closed.
 fn is_settled_save(path: &Path) -> bool {
     let has_tables = matches!(header_of(path), Ok(Some(header)) if header.has_tables());
-    has_tables
-        && matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(false))
-        && !sidecar(path, "-wal").exists()
+    let journal = sidecar(path, "-journal");
+    let no_hot_journal = is_absent(&journal)
+        || (is_regular_file(&journal) && matches!(is_hot_journal(&journal), Ok(false)));
+    has_tables && no_hot_journal && is_absent(&sidecar(path, "-wal"))
 }
 
 #[cfg(test)]

@@ -187,6 +187,9 @@ after checking the other build's copy. As built:
   other folder is read as files only: the index as JSON, the save as bytes. Unlike the copy,
   which snapshots the source through a read-only SQLite connection, the offer opens no
   connection there.
+- Links fail closed. The other build's index, and a save's journal on either side, are read only
+  when they are files of their folder. A link at a journal's or log's name, even a broken one,
+  counts as a write under way.
 - The file here must be whole and settled too: a regular file whose bytes have the checksum
   this build's index records, with no write-ahead log or hot journal beside it. Saving writes
   the file before the index, so a game that stopped between the two leaves a file holding play
