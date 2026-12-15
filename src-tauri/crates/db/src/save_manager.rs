@@ -3906,6 +3906,12 @@ mod tests {
                         change: 0,
                         reviewed_on: "2026-05-30".into(),
                     }],
+                    pressure: domain::board::BoardPressure {
+                        results: -8,
+                        finance: -4,
+                        review: 0,
+                        drift: 1,
+                    },
                 },
                 Stint {
                     id: 6,

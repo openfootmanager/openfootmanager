@@ -4,7 +4,9 @@
 //! costs in proportion to the points short. One rule for the user and every AI manager.
 
 use crate::game::Game;
-use domain::board::{EditionReview, MandateKind, ReviewVerdict, SeasonMandate, Stint};
+use domain::board::{
+    EditionReview, MandateKind, PressureCause, ReviewVerdict, SeasonMandate, Stint,
+};
 use domain::league::{CompetitionType, League};
 
 /// What a met mandate lifts the board by over a whole season's league matches.
@@ -36,7 +38,7 @@ pub(crate) fn review_completed_editions(game: &mut Game) {
     for (stint_id, review) in due {
         let change = review.change;
         let met = review.verdict == ReviewVerdict::Met;
-        super::matches::judge_board(game, stint_id, |satisfaction| {
+        super::matches::judge_board(game, stint_id, PressureCause::Review, |satisfaction| {
             let moved = super::matches::moved(satisfaction, change);
             // A met mandate leaves the board satisfied: it lifts a warning a slow start drew.
             if met {
@@ -407,6 +409,33 @@ mod tests {
         assert_eq!(review.change, 15);
         assert_eq!(review.season, 2026);
         assert_eq!(reviews_of(&game, "b")[0].verdict, ReviewVerdict::Met);
+    }
+
+    /// Given a completed edition in which the user's "a" took 6 points against a points-only
+    ///       mandate of 10, both boards at 40, and the AI's "b" 2nd against a mandate of 2nd
+    /// When the board reviews it
+    /// Then the user's miss is recorded under the review, 6 down to 34; the AI manager's met
+    ///      mandate leaves its board satisfied, so its record is cleared
+    #[test]
+    fn a_review_is_recorded_under_the_review() {
+        let mut game = finished_season(40, mandate(None, 10));
+        for stint in &mut game.board.stints {
+            stint.pressure.results = -10;
+        }
+
+        review_completed_editions(&mut game);
+
+        assert_eq!(game.manager.satisfaction, 34);
+        let record = |club: &str| {
+            game.board
+                .stints
+                .iter()
+                .find(|stint| stint.club_id == club)
+                .unwrap()
+                .pressure
+        };
+        assert_eq!((record("a").results, record("a").review), (-10, -6));
+        assert_eq!(record("b"), domain::board::BoardPressure::default());
     }
 
     /// Given the same completed edition, both boards at 60

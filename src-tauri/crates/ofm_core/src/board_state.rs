@@ -7,7 +7,7 @@
 //! later rules have the history from the day this code ships.
 
 use crate::game::Game;
-use domain::board::{BoardState, Stint};
+use domain::board::{BoardPressure, BoardState, PressureCause, Stint};
 
 /// Adoption step 1: a career begun before stints existed gets one for every club that has a
 /// manager now. Steps are cumulative; each later one is a constant below this one and a branch
@@ -73,6 +73,32 @@ pub(crate) fn open_stint_id(board: &BoardState, manager_id: &str, club_id: &str)
             stint.ended_on.is_none() && stint.manager_id == manager_id && stint.club_id == club_id
         })
         .map(|stint| stint.id)
+}
+
+/// Records on open stint `stint_id` that its board moved by `change` for `cause`, leaving its
+/// manager's satisfaction at `satisfaction` (#1512). The record is of the fall since the board was
+/// last satisfied, so a board satisfied now (from `firing::SATISFIED_FROM`) starts it afresh. The
+/// one writer of [`Stint::pressure`], for the user's stint and every AI manager's.
+pub(crate) fn record_pressure(
+    game: &mut Game,
+    stint_id: u64,
+    cause: PressureCause,
+    change: i32,
+    satisfaction: u8,
+) {
+    let Some(stint) = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.id == stint_id && stint.ended_on.is_none())
+    else {
+        return;
+    };
+    if satisfaction >= crate::firing::SATISFIED_FROM {
+        stint.pressure = BoardPressure::default();
+    } else {
+        stint.pressure.add(cause, change);
+    }
 }
 
 /// Ends the open stint of `manager_id` at `club_id`, if there is one.
@@ -315,6 +341,51 @@ mod tests {
             .iter()
             .find(|stint| stint.manager_id == manager_id && stint.club_id == club_id)
             .expect("a stint for that manager at that club")
+    }
+
+    /// Given a stint whose board is below satisfied, its record already holding a finance fall
+    /// When a result moves it down by 3, and a closed stint's board is moved too
+    /// Then the open stint's record adds the 3 under results beside the finance fall, and the
+    ///      closed stint's record is untouched
+    #[test]
+    fn a_move_below_satisfied_is_added_under_its_cause() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let open = open_stint(&mut game, "m1", "alpha", "2026-07-01");
+        let closed = open_stint(&mut game, "m0", "alpha", "2025-07-01");
+        close_stint(&mut game, "m0", "alpha", "2026-06-30");
+        game.board.stints[0].pressure.finance = -4;
+
+        record_pressure(&mut game, open, PressureCause::Results, -3, 40);
+        record_pressure(&mut game, closed, PressureCause::Results, -3, 40);
+
+        let open_record = stint_of(&game, "m1", "alpha").pressure;
+        assert_eq!((open_record.results, open_record.finance), (-3, -4));
+        assert_eq!(
+            stint_of(&game, "m0", "alpha").pressure,
+            BoardPressure::default()
+        );
+    }
+
+    /// Given a stint whose record holds falls under every cause
+    /// When a move leaves its board at 50, satisfied again
+    /// Then the record is cleared: it is of the fall since the board was last satisfied
+    #[test]
+    fn a_board_satisfied_again_starts_a_fresh_record() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let stint_id = open_stint(&mut game, "m1", "alpha", "2026-07-01");
+        game.board.stints[0].pressure = BoardPressure {
+            results: -9,
+            finance: -6,
+            review: -6,
+            drift: 2,
+        };
+
+        record_pressure(&mut game, stint_id, PressureCause::Review, 15, 50);
+
+        assert_eq!(
+            stint_of(&game, "m1", "alpha").pressure,
+            BoardPressure::default()
+        );
     }
 
     /// Given an unemployed user and a vacant club
