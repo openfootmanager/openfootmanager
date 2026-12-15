@@ -19,8 +19,11 @@ use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority
 
 use crate::game::Game;
 
-/// The share of a club's weekly income its wage budget is set to.
-pub(crate) const WAGE_SHARE_PERCENT: i64 = 70;
+/// The share of a club's weekly income its wage budget is set to. The board's 110% cap then sits
+/// at 93.5% of income. The maintainer's ruling after the harness runs of 15 Dec 2026: 70% put 28% of the
+/// opening world over its cap on day one, and 95% locked the fewest clubs but left the poorest
+/// decile 3M deeper in debt at season 8.
+pub(crate) const WAGE_SHARE_PERCENT: i64 = 85;
 
 /// What a budget keeps of itself each season while it is above what income supports.
 pub(crate) const GLIDE_KEEPS_PERCENT: i64 = 90;
@@ -180,7 +183,7 @@ mod tests {
         assert_eq!(trimmed_budget(100_000, 100_000, Some(400_000)), 100_000);
     }
 
-    /// Given a club whose income supports 35,000 against a budget of 100,000
+    /// Given a club whose income supports 42,500 against a budget of 100,000
     /// When its budget is set season after season
     /// Then it falls by a tenth each time: 90,000, then 81,000
     #[test]
@@ -189,14 +192,14 @@ mod tests {
         assert_eq!(trimmed_budget(100_000, 90_000, Some(50_000)), 81_000);
     }
 
-    /// Given a budget a tenth above what income supports, and one a fifth below
+    /// Given a budget a little above what income supports (44,000 against 42,500), and one below it
     /// When it is set
-    /// Then the first falls to what income supports (35,000, not the glide's 27,000 below it) and
-    ///      the second to the glide's floor of the income's
+    /// Then the first falls to what income supports (42,500, not the glide's 39,600 below it) and
+    ///      the second is set to what income supports: the rule trims, it does not hold a budget down
     #[test]
     fn a_budget_comes_down_to_what_income_supports_and_no_lower() {
-        assert_eq!(trimmed_budget(100_000, 36_000, Some(50_000)), 35_000);
-        assert_eq!(trimmed_budget(100_000, 30_000, Some(50_000)), 35_000);
+        assert_eq!(trimmed_budget(100_000, 44_000, Some(50_000)), 42_500);
+        assert_eq!(trimmed_budget(100_000, 30_000, Some(50_000)), 42_500);
     }
 
     /// Given a squad ceiling below the glide
@@ -398,7 +401,7 @@ mod tests {
             .collect()
     }
 
-    /// Given the player's club on a budget of 200,000 a week whose income supports 55,580
+    /// Given the player's club on a budget of 200,000 a week whose income supports far less
     /// When the rollover trims it
     /// Then it falls a tenth, to 180,000, and the board says what it was, what it is and what
     ///      income supports
