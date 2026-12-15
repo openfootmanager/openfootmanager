@@ -180,11 +180,17 @@ fn standing_of(game: &Game, stint: &Stint) -> Standing {
 /// Whether the board sacked the manager of a stint that just ended: the dismissal it records for
 /// that club on that day, news of an AI manager's (`managerial_change_`) or the user's letter
 /// (`board_fired_`), as `firing` writes them. A stand-in replaced, a contract run out or a move to
-/// another club is a departure, not a sacking.
+/// another club is a departure, not a sacking; so is the user's takeover of the club, which
+/// displaces its manager through the same record (`career::bootstrap`).
 fn was_sacked(game: &Game, stint: &Stint) -> bool {
     let Some(day) = stint.ended_on.as_deref() else {
         return false;
     };
+    if game.manager.team_id.as_deref() == Some(stint.club_id.as_str())
+        && game.manager.id != stint.manager_id
+    {
+        return false;
+    }
     let news = format!("managerial_change_{}_{day}", stint.club_id);
     let letter = format!("board_fired_{}_{day}", stint.club_id);
     game.news.iter().any(|article| article.id == news)
