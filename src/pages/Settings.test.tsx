@@ -174,6 +174,7 @@ describe("Settings: the choices", () => {
     ["settings.continueToNextEvent", "continue_to_next_event", false],
     ["settings.skipShootoutPicker", "skip_shootout_picker", false],
     ["settings.autoSave", "auto_save", true],
+    ["settings.playerPortraits", "generate_player_portraits", true],
   ] as const)("draws %s as a switch named by its row", async (row, field, byDefault) => {
     const saved = !byDefault;
     answerWithSaved({ [field]: saved });
@@ -358,6 +359,7 @@ describe("Settings: copying careers from the stable build", () => {
       },
     ],
     newer: [],
+    played_since: [],
     unreadable: [],
   };
 
@@ -365,9 +367,15 @@ describe("Settings: copying careers from the stable build", () => {
   function answerAsNightly() {
     const settings = invokeMock.getMockImplementation();
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "stable_save_copy_plan") return PLAN;
-      if (command === "copy_stable_saves") {
-        return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
+      if (command === "channel_save_copy_plan") return { from: "stable", plan: PLAN };
+      if (command === "copy_other_channel_saves") {
+        return {
+          copied: PLAN.copyable,
+          copied_as_new: [],
+          already_present: [],
+          newer: [],
+          failed: [],
+        };
       }
       return settings?.(command, args);
     });
@@ -388,19 +396,42 @@ describe("Settings: copying careers from the stable build", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
 
     expect(await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" })).toBeVisible();
-    expect(invokeMock).toHaveBeenCalledWith("copy_stable_saves");
+    expect(invokeMock).toHaveBeenCalledWith("copy_other_channel_saves");
   });
 
   /**
-   * Given the stable build, whose backend has no plan for Settings
+   * Given the stable build, and a nightly that has saves of its own
+   * When Settings opens and the player reviews the copy
+   * Then the entry and its dialog name the nightly build as where the careers come from.
+   */
+  it("offers the nightly's careers from Settings on the stable build", async () => {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "channel_save_copy_plan") return { from: "nightly", plan: PLAN };
+      return settings?.(command, args);
+    });
+    renderSettings();
+
+    expect(await screen.findByText("nightlySaveCopy.settingLabel")).toBeVisible();
+    expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.settingAction" }));
+    expect(
+      await screen.findByRole("dialog", { name: "nightlySaveCopy.settingsTitle" }),
+    ).toHaveTextContent("nightlySaveCopy.settingsBody");
+  });
+
+  /**
+   * Given a build whose backend has no plan for Settings: the stable build before any nightly
+   * has run on this machine
    * When Settings opens
    * Then there is no entry to copy careers.
    */
-  it("has no copy entry on the stable build", async () => {
+  it("has no copy entry when there is no other build to copy from", async () => {
     renderSettings();
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("stable_save_copy_plan"));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("channel_save_copy_plan"));
     expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+    expect(screen.queryByText("nightlySaveCopy.settingLabel")).toBeNull();
   });
 });
 

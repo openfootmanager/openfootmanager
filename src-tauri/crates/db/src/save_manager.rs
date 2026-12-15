@@ -439,6 +439,14 @@ impl SaveManager {
         self.save_index.ensure_loaded()
     }
 
+    /// The saves this build's index lists on disk now, with nothing written: with no index, the
+    /// files are listed as a rebuild would list them, and no missing names are filled in. For
+    /// reading outside the import lock, where writing this window's copy of the index could drop
+    /// what another window wrote since, or a rebuild could be written over it (#583).
+    pub fn saves_on_disk(&self) -> Result<Vec<SaveEntry>, String> {
+        Ok(self.save_index.read_on_disk()?.saves)
+    }
+
     /// List all save entries.
     pub fn list_saves(&self) -> &[SaveEntry] {
         self.save_index.list_saves()
@@ -462,11 +470,13 @@ impl SaveManager {
         &self.saves_dir
     }
 
-    /// Read the index from disk now, before files are added to the folder from elsewhere. Read
-    /// afresh because another nightly window may have imported since this one loaded it, and
-    /// writing back a stale copy would drop that import; read before the files land because a
-    /// rebuild that ran after would list them beside the entries they duplicate.
-    pub(crate) fn reread_index_before_adopting(&mut self) -> Result<(), String> {
+    /// Read the index from disk now. Another window of this build (or an MCP agent) may have
+    /// written it since this one loaded it. Called before files are added to the folder from
+    /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
+    /// rebuild that ran after the files landed would list them beside the entries they duplicate.
+    /// With no index on disk it rebuilds one and writes it, so call it only where this build's
+    /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
+    pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }
 
@@ -484,11 +494,25 @@ impl SaveManager {
     ///
     /// `Ok(true)` when the index now lists the save under this file. `Ok(false)` when it already
     /// lists the same save under another file, which the caller should keep instead.
-    pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
+    ///
+    /// `copied_from` is the play time the other build's index gives the save, once checked
+    /// against the copied file; `None` when nothing could be checked. The entry records it as the
+    /// time the copy was copied from, and takes it over the save's own game_meta time, which
+    /// saving stamps a moment earlier: a copy neither build has played since compares equal
+    /// (#583).
+    pub(crate) fn adopt_save_file(
+        &mut self,
+        db_path: &Path,
+        copied_from: Option<&str>,
+    ) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
         // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
         // row, a schema that does not validate) are the ones reported.
-        let entry = crate::save_index::validate_db_file(db_path)?;
+        let mut entry = crate::save_index::validate_db_file(db_path)?;
+        if let Some(copied_from) = copied_from {
+            entry.last_played_at = copied_from.to_string();
+            entry.copied_from_played_at = copied_from.to_string();
+        }
         // Then what load_game asks: the same format gate, since a save's schema can match this
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
@@ -569,6 +593,7 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         };
 
         if let Err(error) = self.save_index.record_new_save(entry) {
@@ -629,6 +654,7 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         };
         if let Err(error) = self.save_index.record_new_save(entry) {
             let _ = fs::remove_file(&db_path);
@@ -683,6 +709,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
         Ok(())
     }
@@ -713,6 +740,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
 
         Ok(())
@@ -774,6 +802,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
         let index_ms = index_timer.elapsed().as_millis();
 
@@ -854,6 +883,7 @@ impl SaveManager {
                 checksum,
                 created_at: entry.created_at.clone(),
                 last_played_at: now,
+                copied_from_played_at: String::new(),
             })?;
         }
 
@@ -3861,12 +3891,14 @@ mod tests {
                     ended_on: Some("2026-03-09".into()),
                     finance_used: 2,
                     finance_last_applied: Some("2026-01-05".into()),
+                    league_matches_judged: Some(23),
                 },
                 Stint {
                     id: 6,
                     manager_id: "mgr-user".into(),
                     club_id: "team-001".into(),
                     started_on: "2026-07-01".into(),
+                    league_matches_judged: Some(4),
                     ..Stint::default()
                 },
             ],

@@ -6,6 +6,7 @@
 //   node .github/scripts/nightly-releases.mjs assert-draft <release id>
 //   node .github/scripts/nightly-releases.mjs publish <release id>     (RELEASE_NAME, RELEASE_BODY)
 //   node .github/scripts/nightly-releases.mjs metadata-dispatch <release id>
+//   node .github/scripts/nightly-releases.mjs sweep-drafts
 //   node .github/scripts/nightly-releases.mjs discard <release id>
 //   node .github/scripts/nightly-releases.mjs retention
 //   node .github/scripts/nightly-releases.mjs cleanup [plan.json]      dry run: prints the list, writes the plan
@@ -233,6 +234,45 @@ export function discardDraft(gh, repo, id) {
   return `Removed the unfinished nightly draft ${release.tag_name} (${id}).`;
 }
 
+/** Nightly drafts older than the grace a running build gets: left by runs that never finished. */
+function staleDrafts(releases, now) {
+  const graceStart = now.getTime() - DRAFT_GRACE_HOURS * 3_600_000;
+  return releases.filter(
+    (release) =>
+      release.draft &&
+      NIGHTLY_TAG.test(release.tag_name) &&
+      Date.parse(release.created_at) < graceStart,
+  );
+}
+
+/**
+ * Delete the nightly drafts earlier runs left, each by its id (#1602). A run's own discard job
+ * should have removed its draft, but GitHub skipped that job on run 852, whose macOS legs never
+ * got a runner; run before each new draft, this removes such a draft by the next nightly whatever
+ * the job results said. A draft whose tag exists is left for a person: something published it
+ * once. Returns what it did, a line each.
+ */
+export function sweepStaleDrafts(gh, repo, { now = new Date() } = {}) {
+  return staleDrafts(listReleases(gh, repo), now).map((draft) => {
+    const tagged = hasTag(gh, repo, draft.tag_name);
+    if (tagged === null)
+      return `Could not check whether ${draft.tag_name} has a git tag; leaving its draft (${draft.id}).`;
+    if (tagged)
+      return `${draft.tag_name} has a git tag; leaving its draft (${draft.id}) for a person.`;
+    return discardDraft(gh, repo, draft.id);
+  });
+}
+
+/** Whether the tag exists: only a 404 means it does not; any other failure is null, unknown. */
+function hasTag(gh, repo, tag) {
+  try {
+    api(gh, "GET", `repos/${repo}/git/ref/tags/${tag}`);
+    return true;
+  } catch (error) {
+    return isNotFound(error) ? false : null;
+  }
+}
+
 // ---- What is kept --------------------------------------------------------------------------------
 
 const deletion = (release, reason, detail = "") => ({
@@ -285,7 +325,6 @@ export function runRetention(gh, repo) {
  * published nightly is complete, the proof that the fixed workflow has published one.
  */
 export function cleanupPlan(releases, { now = new Date(), keep = KEEP } = {}) {
-  const graceStart = now.getTime() - DRAFT_GRACE_HOURS * 3_600_000;
   const nightly = releases.filter((release) => NIGHTLY_TAG.test(release.tag_name));
   const published = nightly.filter((release) => !release.draft).sort(newestPublishedFirst);
   if (!published[0] || missingPlatforms(assetNames(published[0])).length > 0) {
@@ -294,9 +333,9 @@ export function cleanupPlan(releases, { now = new Date(), keep = KEEP } = {}) {
     );
   }
 
-  const deletions = nightly
-    .filter((release) => release.draft && Date.parse(release.created_at) < graceStart)
-    .map((release) => deletion(release, "draft", `${release.assets.length} assets`));
+  const deletions = staleDrafts(releases, now).map((release) =>
+    deletion(release, "draft", `${release.assets.length} assets`),
+  );
   const complete = [];
   for (const release of published) {
     const missing = missingPlatforms(assetNames(release));
@@ -393,6 +432,10 @@ function main([command, ...args]) {
       console.log(reason);
       return output("dispatch", String(dispatch));
     }
+    case "sweep-drafts":
+      return console.log(
+        sweepStaleDrafts(ghCli, repo).join("\n") || "No drafts left by earlier runs.",
+      );
     case "check-tag": {
       const problem = nightlyTagProblem(required("RELEASE_TAG"), required("GITHUB_SHA"));
       if (problem) throw new Error(problem);

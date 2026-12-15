@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 
@@ -15,20 +16,32 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 
-import { StableSaveCopyDialog } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyDialog } from "./ChannelSaveCopyPrompt";
 
-function save(name: string) {
+function save(name: string, overrides: Partial<SaveCopyCandidate> = {}): SaveCopyCandidate {
   return {
     db_filename: `${name.toLowerCase().replace(/ /g, "-")}.db`,
     name,
     manager_name: "Ada Lovelace",
     team_name: "London FC",
     last_played_at: "2026-11-01T10:00:00Z",
+    ...overrides,
   };
 }
 
-const PLAN: SaveCopyPlan = { copyable: [save("Treble Season")], newer: [], unreadable: [] };
-const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
+const PLAN: SaveCopyPlan = {
+  copyable: [save("Treble Season")],
+  newer: [],
+  played_since: [],
+  unreadable: [],
+};
+const NOTHING_DONE: SaveCopyReport = {
+  copied: [],
+  copied_as_new: [],
+  already_present: [],
+  newer: [],
+  failed: [],
+};
 
 function openFromSettings(offer: SaveCopyPlan = PLAN) {
   const copy = vi.fn().mockResolvedValue({ ...NOTHING_DONE, copied: [save("Treble Season")] });
@@ -36,8 +49,9 @@ function openFromSettings(offer: SaveCopyPlan = PLAN) {
   const onClose = vi.fn();
   const onCopied = vi.fn();
   render(
-    <StableSaveCopyDialog
+    <ChannelSaveCopyDialog
       offer={offer}
+      from="stable"
       mode="settings"
       copy={copy}
       decline={decline}
@@ -48,7 +62,110 @@ function openFromSettings(offer: SaveCopyPlan = PLAN) {
   return { copy, decline, onClose, onCopied };
 }
 
-describe("StableSaveCopyDialog from Settings", () => {
+describe("ChannelSaveCopyDialog names the build the careers come from", () => {
+  /**
+   * Given the stable build's Settings copy, whose careers come from the nightly,
+   * when it opens,
+   * then its title and text name the nightly build.
+   */
+  it("names the nightly in Settings on the stable build", () => {
+    render(
+      <ChannelSaveCopyDialog
+        offer={PLAN}
+        from="nightly"
+        mode="settings"
+        copy={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "nightlySaveCopy.settingsTitle" });
+    expect(dialog).toHaveTextContent("nightlySaveCopy.settingsBody");
+  });
+
+  /**
+   * Given the stable build's Settings copy, with nothing in the nightly it can take,
+   * when it opens,
+   * then it says the nightly has nothing to copy.
+   */
+  it("says the nightly has nothing to copy", () => {
+    render(
+      <ChannelSaveCopyDialog
+        offer={{ ...PLAN, copyable: [] }}
+        from="nightly"
+        mode="settings"
+        copy={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("nightlySaveCopy.nothingToCopy")).toBeVisible();
+  });
+});
+
+describe("ChannelSaveCopyDialog and careers played on in the other build", () => {
+  const PLAYED_ON = save("Treble Season", { last_played_at: "2099-03-01T12:00:00Z" });
+
+  /**
+   * Given a career copied once, then played on in the other build,
+   * when the copy lists what it will do,
+   * then that career is listed apart, as a newer copy that arrives as a new career, with
+   * when it was last played there, so two such copies can be told apart.
+   */
+  it("lists a career played on there apart, with when it was last played", () => {
+    openFromSettings({ ...PLAN, copyable: [], played_since: [PLAYED_ON] });
+
+    const list = screen.getByRole("list", { name: "stableSaveCopy.playedSinceHeading" });
+    expect(list).toHaveTextContent("Treble Season");
+    expect(list).toHaveTextContent("stableSaveCopy.lastPlayed");
+    expect(screen.queryByRole("list", { name: "stableSaveCopy.copyableHeading" })).toBeNull();
+  });
+
+  /**
+   * Given only careers played on there to copy,
+   * when the copy opens,
+   * then the player can copy: there is something to copy.
+   */
+  it("can copy when only careers played on there are listed", () => {
+    openFromSettings({ ...PLAN, copyable: [], played_since: [PLAYED_ON] });
+
+    expect(screen.getByRole("button", { name: "stableSaveCopy.copy" })).toBeEnabled();
+    expect(screen.queryByText("stableSaveCopy.nothingToCopy")).toBeNull();
+  });
+
+  /**
+   * Given a copy that brought a career over as a second career,
+   * when it reports the outcome,
+   * then that career is listed as copied as a new career, and the caller is told careers
+   * came over.
+   */
+  it("reports careers copied as new careers", async () => {
+    const copy = vi.fn().mockResolvedValue({ ...NOTHING_DONE, copied_as_new: [PLAYED_ON] });
+    const onCopied = vi.fn();
+    render(
+      <ChannelSaveCopyDialog
+        offer={{ ...PLAN, copyable: [], played_since: [PLAYED_ON] }}
+        from="stable"
+        mode="settings"
+        copy={copy}
+        onClose={vi.fn()}
+        onCopied={onCopied}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
+    });
+
+    const done = await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" });
+    expect(
+      within(done).getByRole("list", { name: "stableSaveCopy.copiedAsNewHeading" }),
+    ).toHaveTextContent("Treble Season");
+    expect(onCopied).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ChannelSaveCopyDialog from Settings", () => {
   /**
    * Given the copy opened from Settings,
    * when it shows the careers,
@@ -120,7 +237,12 @@ describe("StableSaveCopyDialog from Settings", () => {
    * then it says so and Copy cannot be pressed.
    */
   it("says when there is nothing to copy", () => {
-    openFromSettings({ copyable: [], newer: [save("From The Future")], unreadable: [] });
+    openFromSettings({
+      copyable: [],
+      newer: [save("From The Future")],
+      played_since: [],
+      unreadable: [],
+    });
 
     const dialog = screen.getByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
     expect(dialog).toHaveTextContent("stableSaveCopy.nothingToCopy");
@@ -136,7 +258,15 @@ describe("StableSaveCopyDialog from Settings", () => {
     const copy = vi
       .fn()
       .mockResolvedValue({ ...NOTHING_DONE, already_present: [save("Treble Season")] });
-    render(<StableSaveCopyDialog offer={PLAN} mode="settings" copy={copy} onClose={vi.fn()} />);
+    render(
+      <ChannelSaveCopyDialog
+        offer={PLAN}
+        from="stable"
+        mode="settings"
+        copy={copy}
+        onClose={vi.fn()}
+      />,
+    );
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.copy" }));
@@ -168,8 +298,9 @@ describe("StableSaveCopyDialog from Settings", () => {
     });
     const onCopied = vi.fn();
     render(
-      <StableSaveCopyDialog
+      <ChannelSaveCopyDialog
         offer={PLAN}
+        from="stable"
         mode="settings"
         copy={copy}
         onClose={vi.fn()}
@@ -205,8 +336,9 @@ describe("StableSaveCopyDialog from Settings", () => {
     const onClose = vi.fn();
     const onCopied = vi.fn();
     render(
-      <StableSaveCopyDialog
+      <ChannelSaveCopyDialog
         offer={PLAN}
+        from="stable"
         mode="settings"
         copy={copy}
         onClose={onClose}

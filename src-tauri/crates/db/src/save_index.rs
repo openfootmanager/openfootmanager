@@ -21,6 +21,13 @@ pub struct SaveEntry {
     pub checksum: String,
     pub created_at: String,
     pub last_played_at: String,
+    /// For a copy from the other build's folder (#583): the play time that build's index gave
+    /// the save when it was copied, checked against the copied file. Empty for a career that
+    /// began here, and for a copy whose source is not known: one made before this was recorded,
+    /// or listed again by an index rebuild, which only reads the file. Only the index holds it;
+    /// saving keeps it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub copied_from_played_at: String,
 }
 
 /// The save index file that tracks all save sessions.
@@ -267,6 +274,7 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
         checksum,
         created_at: meta.created_at,
         last_played_at: meta.last_played_at,
+        copied_from_played_at: String::new(),
     })
 }
 
@@ -309,6 +317,7 @@ mod tests {
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
         };
         index.add(entry);
 
@@ -329,6 +338,7 @@ mod tests {
             checksum: "old".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            copied_from_played_at: String::new(),
         });
 
         let updated = index.update(&SaveEntry {
@@ -340,6 +350,7 @@ mod tests {
             checksum: "new".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-05".to_string(),
+            copied_from_played_at: String::new(),
         });
 
         assert!(updated);
@@ -359,6 +370,7 @@ mod tests {
             checksum: "x".to_string(),
             created_at: "x".to_string(),
             last_played_at: "x".to_string(),
+            copied_from_played_at: String::new(),
         });
         assert!(!result);
     }
@@ -375,6 +387,7 @@ mod tests {
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            copied_from_played_at: String::new(),
         });
         assert!(index.remove("save-001"));
         assert!(index.saves.is_empty());
@@ -415,6 +428,7 @@ mod tests {
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
         });
 
         write_index(&index_path, &index).unwrap();
@@ -637,6 +651,7 @@ mod tests {
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            copied_from_played_at: String::new(),
         });
         write_index(&index_path, &index).unwrap();
 

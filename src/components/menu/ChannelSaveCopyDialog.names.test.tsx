@@ -7,7 +7,7 @@ import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
 
 vi.mock("../../lib/logger", () => ({ logError: vi.fn() }));
 
-import { StableSaveCopyDialog } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyDialog } from "./ChannelSaveCopyPrompt";
 
 // The real i18n instance, not a mocked `t`: what is under test is the name the player reads for a
 // career the game stored as a translation key (#1528), which only i18next itself resolves.
@@ -25,12 +25,19 @@ function career(db_filename: string) {
   };
 }
 
-const NOTHING_DONE: SaveCopyReport = { copied: [], already_present: [], newer: [], failed: [] };
+const NOTHING_DONE: SaveCopyReport = {
+  copied: [],
+  copied_as_new: [],
+  already_present: [],
+  newer: [],
+  failed: [],
+};
 
 function openWith(offer: SaveCopyPlan, report: SaveCopyReport = NOTHING_DONE) {
   render(
-    <StableSaveCopyDialog
+    <ChannelSaveCopyDialog
       offer={offer}
+      from="stable"
       mode="settings"
       copy={vi.fn().mockResolvedValue(report)}
       decline={vi.fn().mockResolvedValue(undefined)}
@@ -46,7 +53,7 @@ beforeEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-describe("StableSaveCopyDialog: career names", () => {
+describe("ChannelSaveCopyDialog: career names", () => {
   /**
    * Given stable careers whose names the game stored as a translation key, one it can copy and
    * one it cannot read
@@ -57,6 +64,7 @@ describe("StableSaveCopyDialog: career names", () => {
     const dialog = openWith({
       copyable: [career("paris.db")],
       newer: [],
+      played_since: [],
       unreadable: [{ save: career("broken.db"), error: "be.error.saveCopy.unreadable" }],
     });
 
@@ -71,7 +79,12 @@ describe("StableSaveCopyDialog: career names", () => {
    */
   it("names careers stored as a key in words in the outcome", async () => {
     const dialog = openWith(
-      { copyable: [career("paris.db"), career("refused.db")], newer: [], unreadable: [] },
+      {
+        copyable: [career("paris.db"), career("refused.db")],
+        newer: [],
+        played_since: [],
+        unreadable: [],
+      },
       {
         ...NOTHING_DONE,
         copied: [career("paris.db")],
@@ -94,7 +107,12 @@ describe("StableSaveCopyDialog: career names", () => {
   it("names a career stored as a key in the player's language", async () => {
     await i18n.changeLanguage("fr");
 
-    const dialog = openWith({ copyable: [career("paris.db")], newer: [], unreadable: [] });
+    const dialog = openWith({
+      copyable: [career("paris.db")],
+      newer: [],
+      played_since: [],
+      unreadable: [],
+    });
 
     expect(within(dialog).getByText("Carrière de Carlo Ancelotti")).toBeInTheDocument();
   });

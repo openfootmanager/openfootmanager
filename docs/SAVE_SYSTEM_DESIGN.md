@@ -47,7 +47,7 @@ packages. The separation exists because a save opened in a nightly gains that bu
 and an older stable build then refuses it (`IncompatibleVersion`).
 
 So that a nightly does not start empty-handed, its main menu offers to copy the stable build's
-saves (`stable_save_copy_offer` / `answer_stable_save_copy_offer`, logic in
+saves (`channel_save_copy_offer` / `answer_channel_save_copy_offer`, logic in
 `db::save_copy`). The offer is made only when the nightly has no saves of its own and the stable
 folder holds at least one it can open. The rule is that saves move only toward a build that can
 open them:
@@ -59,13 +59,17 @@ open them:
 - A file with tables but a `user_version` of 0 is in the format development builds wrote in early
   March 2026, before the save index. No release wrote it. It is listed as left behind, with that
   reason (`be.error.saveCopy.legacyFormat`), and nothing migrates it (#1528).
-- A save with a `-wal` file beside it, or one that changed while it was copied, is mid-write, and
-  is reported as not copied.
-- A `-journal` file beside a save is read the way SQLite reads it. One that is empty or has a
-  zeroed first byte is what a finished write leaves (TRUNCATE or PERSIST mode), so the save is
-  copied. One with a header is hot: a write is under way or was cut short. The save and the
-  journal are copied together, and SQLite rolls the write back on the copy, so the copy holds the
-  career as it was before that write. The stable folder keeps its journal.
+- A save with a `-wal` file beside it, or a header that says WAL, is reported as not copied: a
+  read-only connection would create its `-shm`/`-wal` sidecars in the stable folder.
+- A save is copied through a read-only SQLite snapshot (the online backup API), so a write that
+  begins, spills and rolls back during the copy is not included: the snapshot is tried first and
+  the writer's lock is what it waits on. Only continuous contention beyond 250 ms refuses it as
+  in use; repeated backup restarts under a source that keeps committing have their own 30-second
+  bound.
+- A hot `-journal` left by a write no process holds (a cut-short write) cannot be snapshotted
+  read-only, so the save and its journal are copied together and SQLite rolls the write back on
+  the copy, leaving the career as it was before it. The stable folder keeps its journal. A journal
+  that cannot be read at all refuses the copy.
 - Only regular files with text names are considered: no symlinks, no non-UTF-8 names.
 - Before anything migrates a copy, its tables must match the version it claims (the check
   `load_game` makes). A copy whose tables do not match came from a development build that numbered
@@ -77,8 +81,9 @@ open them:
   development build.
 
 It is a copy. The stable folder is never written: its index is read as plain JSON, each save's
-version comes from the SQLite header bytes, and no SQLite connection is opened on a stable file.
-Only saves are copied, never settings, logs or reports.
+version comes from the SQLite header bytes, and a read-only SQLite connection is opened only for
+the snapshot, which holds its lock just long enough to read one committed state and never
+migrates. Only saves are copied, never settings, logs or reports.
 
 Two nightly windows can be open at once, and the save manager's lock is per process. So an
 answer to the offer holds an OS file lock, `stable-save-copy.lock` in the nightly's folder, from
@@ -96,10 +101,71 @@ over leaves the offer open for the next launch, unless every save was refused as
 version: that could never end differently, so it counts as answered.
 
 Settings offers the same copy again on the nightly, whatever the player answered at first launch
-(#1482): "Copy careers from the stable version" lists the stable saves (`stable_save_copy_plan`)
-and copies them (`copy_stable_saves`) under the same import lock and the same rules. It never
+(#1482): "Copy careers from the stable version" lists the stable saves (`channel_save_copy_plan`)
+and copies them (`copy_other_channel_saves`) under the same import lock and the same rules. It never
 overwrites a save already in the nightly (it is reported as already there), and it records no
-answer, so a declined first-launch offer stays declined. The entry is absent on the stable build.
+answer, so a declined first-launch offer stays declined.
+
+**The way back (#583, slice E2).** The stable build makes the same copy in the other direction,
+from the nightly's folder into its own, with every rule above. A player who tried the nightly
+and switches back can bring its careers home. The differences:
+
+- The stable build's offer does not wait for an empty folder: it is made while unanswered and
+  the nightly holds careers the stable build does not have and can open. A career whose file
+  name (its id) is already listed here is left out. The save copied from stable in the first
+  place is the obvious case.
+- A nightly save often carries migrations the stable release lacks, and is then listed as left
+  behind as too new. That is the same rule, not a special case: saves move only toward a build
+  that can open them.
+- The stable build records its answer in its own folder's `nightly-save-copy.json` and locks
+  `nightly-save-copy.lock`, so neither build's answer can close the other's offer.
+- Its Settings entry, "Copy careers from the nightly build", appears once the nightly's data
+  folder holds a saves folder. Before any nightly has run on the machine there is no entry.
+
+**A career played in both builds (#583, slice E2-1b).** The maintainer ruled on 14 Dec 2026:
+copy it as a second career, never overwrite. A career that is listed here under the same file,
+but was played on in the other build since the two builds last shared it, arrives beside the one
+here as a career of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied_as_new`):
+
+- **The copy records where it came from.** A later ruling the same day (14 Dec) replaced the
+  first one's "nothing records the copy". Each copy's save index entry records
+  `copied_from_played_at`: the play time the other build's index gave the save when it was
+  copied. It is `serde(default)`, lives in the JSON index only, and needs no SQLite column and
+  no migration. Saving keeps it. The copy is listed with that time too.
+- "Played on since" is read from that record, never from the two builds' last-played times
+  alone. A career there was played on since the copy when its index time is later than the
+  time the copy here was copied from. For a career that began here, the copy there carries the
+  record, and the test is its time against that record. Both times come from the source build's
+  own index. The save's own `game_meta` time, which saving stamps a moment before the index,
+  never enters the comparison.
+- With no record on either side, a career is never a second career. That covers a copy made
+  before copies were recorded, and an index rebuilt from the files, which reads only
+  `game_meta`. Both stay "already here".
+- Before a copy is published, it is checked against the source. The source's index must still
+  give the planned time, and the copied save's `game_meta` time must be no later than it. A save
+  made in the other build after the plan fails one or the other, even in the moment between its
+  file being written and its index being stamped. That copy is refused as in use, and the next
+  attempt plans again. A copy left unindexed by an earlier, interrupted attempt is indexed with
+  its own time and no record: nothing ties that file to what the source holds now.
+- Its id is derived from the career's file there, the channel and when it was last played there
+  (SHA-256 into a version 8 UUID). Copying the same play twice lands on the same file, which is
+  then already here; any later play lands on another.
+- The staged copy takes that id and its new name in one narrow update of `game_meta`, before
+  anything migrates it, so a copy in an older layout works the same way. The source is never
+  opened.
+- Its name is a key, `be.save.copiedFromNightly` or `be.save.copiedFromStable`, carrying the
+  name it had there and that last-played time, so it follows the player's language. A name that
+  is already such a key keeps only its inner name: the suffix never stacks.
+- The player can copy, play on in the other build and copy again. Each copy is a new career,
+  and the date and time it was last played there, in its name and beside it in the offer, tell
+  them apart.
+- A career that comes back is a career of its own: the build it first came from offers it like
+  any other, named for the build it now comes from.
+- A last-played time that does not parse is never later. Without it there is no telling the
+  career was played on, and a duplicate career is worse than none.
+
+Neither build ever writes the other's folder. The backend says which build an offer comes from
+(`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
 
 ### 2. Database Schema (per save `.db` file)
 

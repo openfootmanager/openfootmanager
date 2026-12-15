@@ -4,37 +4,81 @@ import { FolderInput } from "lucide-react";
 
 import { logError } from "../../lib/logger";
 import {
-  answerStableSaveCopyOffer,
-  stableSaveCopyOffer,
-} from "../../services/stableSaveCopyService";
+  answerChannelSaveCopyOffer,
+  channelSaveCopyOffer,
+} from "../../services/channelSaveCopyService";
+import type { ChannelSaveCopyOffer } from "../../store/generated/ChannelSaveCopyOffer";
+import type { ReleaseChannel } from "../../store/generated/ReleaseChannel";
 import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate";
 import type { SaveCopyFailure } from "../../store/generated/SaveCopyFailure";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
+import { formatDateTime } from "../../lib/dateFormatting";
 import { resolveBackendError, saveDisplayName } from "../../utils/backendI18n";
 import { Button, Dialog } from "../ui";
 
+/** The words that name where the careers come from: the build the backend says they are in. */
+interface SaveCopyWording {
+  title: string;
+  body: string;
+  onceOnly: string;
+  settingLabel: string;
+  settingDesc: string;
+  settingsTitle: string;
+  settingsBody: string;
+  nothingToCopy: string;
+}
+
+const WORDING: Record<ReleaseChannel, SaveCopyWording> = {
+  stable: {
+    title: "stableSaveCopy.title",
+    body: "stableSaveCopy.body",
+    onceOnly: "stableSaveCopy.onceOnly",
+    settingLabel: "stableSaveCopy.settingLabel",
+    settingDesc: "stableSaveCopy.settingDesc",
+    settingsTitle: "stableSaveCopy.settingsTitle",
+    settingsBody: "stableSaveCopy.settingsBody",
+    nothingToCopy: "stableSaveCopy.nothingToCopy",
+  },
+  nightly: {
+    title: "nightlySaveCopy.title",
+    body: "nightlySaveCopy.body",
+    onceOnly: "nightlySaveCopy.onceOnly",
+    settingLabel: "nightlySaveCopy.settingLabel",
+    settingDesc: "nightlySaveCopy.settingDesc",
+    settingsTitle: "nightlySaveCopy.settingsTitle",
+    settingsBody: "nightlySaveCopy.settingsBody",
+    nothingToCopy: "nightlySaveCopy.nothingToCopy",
+  },
+};
+
+/** The translation keys for a copy of the careers in `from`, the other build. */
+export function saveCopyWording(from: ReleaseChannel): SaveCopyWording {
+  return WORDING[from];
+}
+
 /**
- * The nightly's one-time offer to copy the stable build's saves into its own folder (#583). The
- * backend decides whether there is an offer; the dialog only shows it and sends the answer.
+ * The one-time offer to copy the other build's saves into this build's folder (#583): the nightly
+ * offers the stable build's, the stable build the nightly's. The backend decides whether there is
+ * an offer and which build it comes from; the dialog only shows it and sends the answer.
  */
 /**
  * `onCopied`: told once when a copy brought careers over, so a list already on screen can show them.
  * `onSettled`: told when there is nothing left to ask (no offer, or it was answered), so the next
  * question on the main menu can follow.
  */
-export function StableSaveCopyPrompt({
+export function ChannelSaveCopyPrompt({
   onCopied,
   onSettled,
 }: {
   onCopied?: () => void;
   onSettled?: () => void;
 }) {
-  const [offer, setOffer] = useState<SaveCopyPlan | null>(null);
+  const [offer, setOffer] = useState<ChannelSaveCopyOffer | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void stableSaveCopyOffer()
+    void channelSaveCopyOffer()
       .then((pending) => {
         if (cancelled) return;
         if (pending) setOffer(pending);
@@ -42,7 +86,7 @@ export function StableSaveCopyPrompt({
       })
       .catch((error: unknown) => {
         // An offer is a courtesy. Failing to make one must not get in front of the menu.
-        logError(`[saves] could not read the stable save copy offer: ${String(error)}`);
+        logError(`[saves] could not read the save copy offer: ${String(error)}`);
         if (!cancelled) onSettled?.();
       });
     return () => {
@@ -57,11 +101,12 @@ export function StableSaveCopyPrompt({
 
   if (offer === null) return null;
   return (
-    <StableSaveCopyDialog
-      offer={offer}
+    <ChannelSaveCopyDialog
+      offer={offer.plan}
+      from={offer.from}
       mode="offer"
-      copy={() => answerStableSaveCopyOffer(true)}
-      decline={() => answerStableSaveCopyOffer(false)}
+      copy={() => answerChannelSaveCopyOffer(true)}
+      decline={() => answerChannelSaveCopyOffer(false)}
       onClose={close}
       onCopied={onCopied}
     />
@@ -76,8 +121,10 @@ type Step =
   | { kind: "done"; report: SaveCopyReport }
   | { kind: "failed"; message: string };
 
-interface StableSaveCopyDialogProps {
+interface ChannelSaveCopyDialogProps {
   offer: SaveCopyPlan;
+  /** The build the careers are copied from, as the backend says: the other one. */
+  from: ReleaseChannel;
   /**
    * `offer`: the first-launch question, where declining is an answer the backend records.
    * `settings`: the same copy started from Settings (#1482), where cancelling records nothing.
@@ -91,15 +138,16 @@ interface StableSaveCopyDialogProps {
   onCopied?: () => void;
 }
 
-/** The copy of the stable build's saves, from the first-launch offer or from Settings. */
-export function StableSaveCopyDialog({
+/** The copy of the other build's saves, from the first-launch offer or from Settings. */
+export function ChannelSaveCopyDialog({
   offer,
+  from,
   mode,
   copy: runCopy,
   decline: recordDecline,
   onClose,
   onCopied,
-}: StableSaveCopyDialogProps) {
+}: ChannelSaveCopyDialogProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const bodyId = useId();
@@ -117,7 +165,9 @@ export function StableSaveCopyDialog({
     runCopy()
       .then((report) => {
         setStep({ kind: "done", report });
-        if (report.copied.length > 0 || report.already_present.length > 0) onCopied?.();
+        const arrived =
+          report.copied.length + report.copied_as_new.length + report.already_present.length;
+        if (arrived > 0) onCopied?.();
       })
       .catch((error: unknown) => setStep({ kind: "failed", message: resolveBackendError(error) }));
   };
@@ -139,15 +189,16 @@ export function StableSaveCopyDialog({
   // decide: Escape closes, as in any other dialog.
   const finished = step.kind === "done" || step.kind === "failed";
   const closable = finished || (fromSettings && !answering);
-  const nothingToCopy = offer.copyable.length === 0;
+  const nothingToCopy = offer.copyable.length === 0 && offer.played_since.length === 0;
+  const wording = saveCopyWording(from);
   const title =
     step.kind === "done"
       ? t("stableSaveCopy.doneTitle")
       : step.kind === "failed"
         ? t("stableSaveCopy.failedTitle")
         : fromSettings
-          ? t("stableSaveCopy.settingsTitle")
-          : t("stableSaveCopy.title");
+          ? t(wording.settingsTitle)
+          : t(wording.title);
 
   return (
     <Dialog
@@ -196,7 +247,12 @@ export function StableSaveCopyDialog({
             {step.message}
           </p>
         ) : (
-          <OfferDetails offer={offer} bodyId={bodyId} fromSettings={fromSettings} />
+          <OfferDetails
+            offer={offer}
+            wording={wording}
+            bodyId={bodyId}
+            fromSettings={fromSettings}
+          />
         )}
       </section>
 
@@ -228,10 +284,12 @@ export function StableSaveCopyDialog({
 
 function OfferDetails({
   offer,
+  wording,
   bodyId,
   fromSettings,
 }: {
   offer: SaveCopyPlan;
+  wording: SaveCopyWording;
   bodyId: string;
   fromSettings: boolean;
 }) {
@@ -240,18 +298,24 @@ function OfferDetails({
     <>
       <div id={bodyId} className="space-y-2 text-body text-fg">
         {fromSettings ? (
-          <p>{t("stableSaveCopy.settingsBody")}</p>
+          <p>{t(wording.settingsBody)}</p>
         ) : (
           <>
-            <p>{t("stableSaveCopy.body")}</p>
-            <p className="text-fg-muted">{t("stableSaveCopy.onceOnly")}</p>
+            <p>{t(wording.body)}</p>
+            <p className="text-fg-muted">{t(wording.onceOnly)}</p>
           </>
         )}
-        {offer.copyable.length === 0 && (
-          <p className="text-fg-muted">{t("stableSaveCopy.nothingToCopy")}</p>
+        {offer.copyable.length === 0 && offer.played_since.length === 0 && (
+          <p className="text-fg-muted">{t(wording.nothingToCopy)}</p>
         )}
       </div>
       <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
+      {/* Each a newer copy of a career already here: the moment tells two of them apart. */}
+      <SaveList
+        heading={t("stableSaveCopy.playedSinceHeading")}
+        saves={offer.played_since}
+        showLastPlayed
+      />
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={offer.newer} />
       <FailureList heading={t("stableSaveCopy.unreadableHeading")} failures={offer.unreadable} />
     </>
@@ -267,6 +331,11 @@ function CopyOutcome({ report, fromSettings }: { report: SaveCopyReport; fromSet
   return (
     <>
       <SaveList heading={t("stableSaveCopy.copiedHeading")} saves={copied} />
+      <SaveList
+        heading={t("stableSaveCopy.copiedAsNewHeading")}
+        saves={report.copied_as_new}
+        showLastPlayed
+      />
       {fromSettings && (
         <SaveList heading={t("stableSaveCopy.alreadyHereHeading")} saves={report.already_present} />
       )}
@@ -276,7 +345,15 @@ function CopyOutcome({ report, fromSettings }: { report: SaveCopyReport; fromSet
   );
 }
 
-function SaveList({ heading, saves }: { heading: string; saves: SaveCopyCandidate[] }) {
+function SaveList({
+  heading,
+  saves,
+  showLastPlayed = false,
+}: {
+  heading: string;
+  saves: SaveCopyCandidate[];
+  showLastPlayed?: boolean;
+}) {
   const headingId = useId();
   if (saves.length === 0) return null;
   return (
@@ -288,7 +365,7 @@ function SaveList({ heading, saves }: { heading: string; saves: SaveCopyCandidat
       <ul role="list" aria-labelledby={headingId} className="mt-1 divide-y divide-line">
         {saves.map((save) => (
           <li key={save.db_filename} className="py-1.5">
-            <SaveName save={save} />
+            <SaveName save={save} showLastPlayed={showLastPlayed} />
           </li>
         ))}
       </ul>
@@ -318,12 +395,26 @@ function FailureList({ heading, failures }: { heading: string; failures: SaveCop
 }
 
 /** A career's name, then its manager and club when the stable index recorded them. */
-function SaveName({ save }: { save: SaveCopyCandidate }) {
+function SaveName({
+  save,
+  showLastPlayed = false,
+}: {
+  save: SaveCopyCandidate;
+  showLastPlayed?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
   const detail = [save.manager_name, save.team_name].filter((part) => part !== "").join(" · ");
   return (
     <>
       <p className="text-body font-medium text-fg">{saveDisplayName(save.name)}</p>
       {detail !== "" && <p className="text-caption text-fg-muted">{detail}</p>}
+      {showLastPlayed && save.last_played_at !== "" && (
+        <p className="text-caption text-fg-muted">
+          {t("stableSaveCopy.lastPlayed", {
+            date: formatDateTime(save.last_played_at, i18n.language),
+          })}
+        </p>
+      )}
     </>
   );
 }

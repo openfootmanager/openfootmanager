@@ -17,6 +17,7 @@ import {
   retentionPlan,
   runRetention,
   shouldBuild,
+  sweepStaleDrafts,
 } from "./nightly-releases.mjs";
 
 const REPO = "openfootmanager/openfootmanager";
@@ -76,7 +77,7 @@ function publishedNightlies(count) {
  * A fake `gh` backed by a list of releases: it answers the calls the module makes and records
  * every one. Deleting a release removes it, so a second lookup sees 404 as GitHub would.
  */
-function fakeGh(releases, { tags = [], vanished = [] } = {}) {
+function fakeGh(releases, { tags = [], vanished = [], unreadableTags = [] } = {}) {
   const state = {
     releases: releases.map((entry) => ({ ...entry })),
     tags: new Set(tags),
@@ -129,6 +130,14 @@ function fakeGh(releases, { tags = [], vanished = [] } = {}) {
       created.name = field("name");
       state.releases.push(created);
       return JSON.stringify(created);
+    }
+    // A tag lookup, as tagCommit makes it: the tag's commit, or 404 when there is no such tag.
+    const tagLookup = path.match(/\/git\/ref\/tags\/(.+)$/);
+    if (tagLookup && method === "GET") {
+      // The API failing (a 502, a rate limit), not answering "no such tag".
+      if (unreadableTags.includes(tagLookup[1])) throw new Error("gh: Bad Gateway (HTTP 502)");
+      if (!state.tags.has(tagLookup[1])) throw notFound();
+      return JSON.stringify({ object: { type: "commit", sha: "c0ffee0" } });
     }
     const tagRef = path.match(/\/git\/refs\/tags\/(.+)$/);
     if (tagRef && method === "DELETE") {
@@ -364,6 +373,54 @@ describe("publishing a finished nightly", () => {
     );
     expect(state.calls.some((call) => call.includes("--method PATCH"))).toBe(false);
     expect(state.releases[0].draft).toBe(true);
+  });
+});
+
+describe("sweeping the drafts earlier runs left", () => {
+  // 1 Nov 03:00 is when release() dates its fixtures; a day later the grace has long passed.
+  const NOW = new Date("2026-11-02T03:00:00Z");
+
+  /** Given a nightly draft an earlier run left a day ago (its discard job never ran, as on run 852), when the next nightly creates its draft, then that draft is deleted by its id, and no tag is touched. */
+  it("deletes a nightly draft an earlier run left", () => {
+    const left = release({ tag: "nightly-20261101-49118f8", draft: true, assets: WINDOWS });
+    const { gh, state } = fakeGh([left]);
+
+    sweepStaleDrafts(gh, REPO, { now: NOW });
+
+    expect(deletes(state.calls)).toEqual([`api --method DELETE repos/${REPO}/releases/${left.id}`]);
+  });
+
+  /** Given a nightly draft made an hour ago, which may belong to a build still running, when the sweep runs, then it is left alone. */
+  it("leaves a draft young enough to belong to a running build", () => {
+    const running = release({ tag: "nightly-20261102-abcdef1", draft: true, day: 2, hour: 2 });
+    const { gh, state } = fakeGh([running]);
+
+    sweepStaleDrafts(gh, REPO, { now: NOW });
+
+    expect(deletes(state.calls)).toEqual([]);
+  });
+
+  /** Given a published nightly, a stable release's draft and a nightly draft whose tag exists, all old, when the sweep runs, then none of them is deleted. */
+  it("never deletes a published nightly, a stable draft or a tagged draft", () => {
+    const published = release({ tag: "nightly-20261101-aaaaaaa" });
+    const stable = release({ tag: "v0.4.0", draft: true });
+    const tagged = release({ tag: "nightly-20261101-bbbbbbb", draft: true });
+    const { gh, state } = fakeGh([published, stable, tagged], { tags: [tagged.tag_name] });
+
+    sweepStaleDrafts(gh, REPO, { now: NOW });
+
+    expect(deletes(state.calls)).toEqual([]);
+  });
+
+  /** Given an old nightly draft whose tag lookup fails (the API errs, rather than answering that there is no such tag), when the sweep runs, then the draft is left and the sweep says it could not check: a failed lookup is not proof there is no tag. */
+  it("leaves a draft whose tag it could not check", () => {
+    const left = release({ tag: "nightly-20261101-49118f8", draft: true, assets: WINDOWS });
+    const { gh, state } = fakeGh([left], { unreadableTags: [left.tag_name] });
+
+    const lines = sweepStaleDrafts(gh, REPO, { now: NOW });
+
+    expect(deletes(state.calls)).toEqual([]);
+    expect(lines.join("\n")).toMatch(/could not check/i);
   });
 });
 

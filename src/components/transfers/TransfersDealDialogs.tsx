@@ -17,6 +17,7 @@ type ActiveDealWorkspaceProps = {
     | "loanWindowNoticeDetail"
     | "dealWorkspaceKind"
     | "contractWage"
+    | "offeredBaseWage"
     | "selectDealWorkspaceKind"
     | "closeDealWorkspace"
     | "bidTarget"
@@ -103,6 +104,7 @@ type TransferCounterDialogProps = {
     | "gameState"
     | "counterAmount"
     | "setCounterAmount"
+    | "counterFee"
     | "counterFeedback"
     | "activeCounterOffer"
     | "counterResult"
@@ -126,6 +128,7 @@ type FreeAgentDealDialogProps = {
     | "gameState"
     | "contractWage"
     | "setContractWage"
+    | "offeredBaseWage"
     | "contractLength"
     | "setContractLength"
     | "contractProjection"
@@ -214,6 +217,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
     loanWindowNoticeDetail,
     dealWorkspaceKind,
     contractWage,
+    offeredBaseWage,
     selectDealWorkspaceKind,
     closeDealWorkspace,
     bidTarget,
@@ -277,7 +281,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
         transferWindowSummary={transferWindowSummary}
         loanNoticeDetail={loanWindowNoticeDetail}
         selectedKind={dealWorkspaceKind}
-        offeredWage={dealWorkspaceKind === "contract" ? Number(contractWage) : null}
+        offeredWage={dealWorkspaceKind === "contract" ? offeredBaseWage : null}
         onSelectKind={(kind) => selectDealWorkspaceKind(dealWorkspaceTarget, kind)}
         onClose={closeDealWorkspace}
         renderDealPanel={(kind) => {
@@ -436,6 +440,7 @@ export function TransferCounterDialog({ state }: TransferCounterDialogProps) {
     gameState,
     counterAmount,
     setCounterAmount,
+    counterFee,
     counterFeedback,
     activeCounterOffer,
     counterResult,
@@ -456,6 +461,7 @@ export function TransferCounterDialog({ state }: TransferCounterDialogProps) {
         counterTarget={counterTarget}
         teams={gameState.teams}
         counterAmount={counterAmount}
+        counterFee={counterFee}
         onCounterAmountChange={setCounterAmount}
         counterFeedback={counterFeedback}
         activeCounterOffer={activeCounterOffer}
