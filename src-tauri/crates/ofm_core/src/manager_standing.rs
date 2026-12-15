@@ -9,7 +9,9 @@ use domain::manager::Manager;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::board_objectives::{BoardDemands, board_demands};
 use crate::firing::{SATISFIED_FROM, STAGE_WARNING, WARN_THRESHOLD};
+use crate::game::BoardObjective;
 
 /// The board's view of the manager, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -51,6 +53,8 @@ pub struct ManagerStanding {
     pub fans: FansMood,
     /// The board's warning on record: none, a warning, or a final warning.
     pub warning: BoardWarning,
+    /// The board's demands of the season so far, as the board counts them (#1514).
+    pub demands: BoardDemands,
 }
 
 /// The board's view at `satisfaction`. Under threat exactly where the board warns.
@@ -86,11 +90,12 @@ pub fn board_warning(warning_stage: u8) -> BoardWarning {
     }
 }
 
-pub fn manager_standing(manager: &Manager) -> ManagerStanding {
+pub fn manager_standing(manager: &Manager, objectives: &[BoardObjective]) -> ManagerStanding {
     ManagerStanding {
         board: board_mood(manager.satisfaction),
         fans: fans_mood(manager.fan_approval),
         warning: board_warning(manager.warning_stage),
+        demands: board_demands(objectives),
     }
 }
 
@@ -163,8 +168,13 @@ mod tests {
         manager.warning_stage = STAGE_FINAL;
 
         assert_eq!(
-            serde_json::to_value(manager_standing(&manager)).unwrap(),
-            serde_json::json!({ "board": "under_threat", "fans": "adore", "warning": "final_warning" })
+            serde_json::to_value(manager_standing(&manager, &[])).unwrap(),
+            serde_json::json!({
+                "board": "under_threat",
+                "fans": "adore",
+                "warning": "final_warning",
+                "demands": { "met": 0, "total": 0 }
+            })
         );
     }
 

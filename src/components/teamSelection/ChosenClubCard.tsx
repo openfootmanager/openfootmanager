@@ -114,8 +114,20 @@ export default function ChosenClubCard({
             <div className="flex flex-col gap-0.5">
               <dt className="text-caption text-fg-muted">{t("teamSelect.card.boardExpects")}</dt>
               <dd className="font-semibold">
-                {facts ? (
-                  resolveBackendText(facts.opening_expectation.label_key, NOT_YET)
+                {facts?.opening_expectation ? (
+                  <>
+                    {resolveBackendText(facts.opening_expectation.label_key, NOT_YET)}
+                    <span className="block text-caption font-normal text-fg-muted">
+                      {facts.opening_expectation.target_position === null
+                        ? t("teamSelect.card.boardExpectsPointsDetail", {
+                            points: facts.opening_expectation.points_floor,
+                          })
+                        : t("teamSelect.card.boardExpectsDetail", {
+                            position: facts.opening_expectation.target_position,
+                            points: facts.opening_expectation.points_floor,
+                          })}
+                    </span>
+                  </>
                 ) : (
                   <NotYet unknownLabel={t("common.unknown")} />
                 )}

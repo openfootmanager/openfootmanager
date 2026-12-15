@@ -22,7 +22,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { api, ghCli, isNotFound, output, required } from "./gh.mjs";
+import { api, ghCli, isNotFound, listReleases, output, required } from "./gh.mjs";
 import { KEEP, NIGHTLY_TAG } from "./update-nightly-history.mjs";
 
 /** The rolling `nightly` tag and the `nightly-develop-<date>-<sha>` tags that came before per-build tags. */
@@ -129,14 +129,6 @@ function tagCommit(gh, repo, tag) {
   } catch {
     return null;
   }
-}
-
-/** Every release, drafts included (only the token's own repository shows drafts). */
-function listReleases(gh, repo) {
-  const pages = JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
-  );
-  return pages.flat();
 }
 
 /** The draft every platform of this build uploads to. Returns its id. */

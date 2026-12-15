@@ -2,7 +2,8 @@
 // `gh` first on PATH and its own GITHUB_OUTPUT file. A test then sees the command's exit status and
 // the step outputs the workflow reads, not just the function behind them.
 //
-// The fake answers the release calls these scripts make (list, read, create, update, delete) from a
+// The fake answers the release calls these scripts make (list, read, create, update, delete, and a
+// tag's lookup) from a
 // list of releases kept in a file, so a write shows up in the next read. Any other call fails
 // loudly, so a script that starts making a new call cannot pass by accident.
 
@@ -42,6 +43,13 @@ for (let index = 1; index < args.length; index++) {
   else if (!arg.startsWith("-") && path === null) path = arg;
 }
 const save = () => fs.writeFileSync(state, JSON.stringify(releases));
+const tags = JSON.parse(process.env.FAKE_GH_TAGS || "{}");
+const tagRef = /^repos\/[^/]+\/[^/]+\/git\/ref\/tags\/(.+)$/.exec(path);
+if (tagRef) {
+  if (!tags[tagRef[1]]) fail("gh: Not Found (HTTP 404)");
+  process.stdout.write(JSON.stringify({ ref: "refs/tags/" + tagRef[1], object: { sha: tags[tagRef[1]], type: "commit" } }));
+  process.exit(0);
+}
 const list = /^repos\/[^/]+\/[^/]+\/releases(\?.*)?$/.exec(path);
 const one = /^repos\/[^/]+\/[^/]+\/releases\/(\d+)$/.exec(path);
 if (list && method === "GET") {
@@ -67,12 +75,17 @@ if (list && method === "GET") {
 `;
 
 /**
- * Run `.github/scripts/<script> ...args` with `releases` on the fake GitHub, `version` as the
+ * Run `.github/scripts/<script> ...args` with `releases` on the fake GitHub (and `tags`, each a
+ * lightweight tag's commit), `version` as the
  * committed tauri.conf.json version, and `env` added to a minimal environment. Returns the exit
  * status, stdout and stderr, the step outputs, every gh call's arguments, and the releases as the
  * run left them.
  */
-export function runReleaseScript(script, args, { releases = [], version, env = {} } = {}) {
+export function runReleaseScript(
+  script,
+  args,
+  { releases = [], tags = {}, version, env = {} } = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), "ofm-release-script-"));
   try {
     const bin = join(directory, "bin");
@@ -102,6 +115,7 @@ export function runReleaseScript(script, args, { releases = [], version, env = {
         GITHUB_OUTPUT: files.output,
         FAKE_GH_RELEASES: files.releases,
         FAKE_GH_CALLS: files.calls,
+        FAKE_GH_TAGS: JSON.stringify(tags),
         ...env,
       },
     });

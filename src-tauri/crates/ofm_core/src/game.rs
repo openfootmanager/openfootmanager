@@ -18,7 +18,10 @@ use ts_rs::TS;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum ObjectiveType {
     LeaguePosition,
+    /// The league points that meet the board's mandate whatever the table says (#1510).
+    LeaguePoints,
     Wins,
+    /// No longer set: kept so a save from before the mandates still loads its objectives.
     GoalsScored,
     FinancialStability,
 }

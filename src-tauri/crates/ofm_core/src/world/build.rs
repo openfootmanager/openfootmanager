@@ -198,6 +198,7 @@ pub fn build_game_from_world_data(
     crate::board_state::open_missing_stints(&mut game);
     crate::board_state::reconcile_open_stints(&mut game);
     crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
     (game, stats)
 }
 

@@ -56,7 +56,7 @@ function factsFor(
     competitions: [],
     key_players: [],
     reputation_key: reputationKey,
-    opening_expectation: { target_position: 5, label_key: expectationKey },
+    opening_expectation: { target_position: 5, points_floor: 58, label_key: expectationKey },
   };
 }
 const FACTS: Record<string, ClubSquadRatings> = {
