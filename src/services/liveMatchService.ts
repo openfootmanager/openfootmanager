@@ -36,13 +36,19 @@ export async function getLiveMatchUserSide(): Promise<"Home" | "Away" | null> {
   return invoke<"Home" | "Away" | null>("get_live_match_user_side");
 }
 
+/** One substitution lined up: the starter coming off and the bench player replacing him. */
+export interface SwapPair {
+  offId: string;
+  onId: string;
+}
+
 /**
- * The role a substitute on the user's bench would have on coming on for one of the user's starters,
- * as the engine's substitution would leave him: the vacated slot decides it. Asks; changes nothing.
+ * The role each of the user's lined-up substitutions would leave its substitute with, in the order
+ * they would be made: a later swap meets the state the earlier ones leave. `null` for a swap the
+ * substitution would refuse, and for each after it. Asks; changes nothing.
  */
-export async function getRoleAfterSubstitution(
-  playerOffId: string,
-  playerOnId: string,
-): Promise<PlayerRole> {
-  return invoke<PlayerRole>("get_role_after_substitution", { playerOffId, playerOnId });
+export async function getRolesAfterSubstitutions(
+  swaps: readonly SwapPair[],
+): Promise<(PlayerRole | null)[]> {
+  return invoke<(PlayerRole | null)[]>("get_roles_after_substitutions", { swaps });
 }

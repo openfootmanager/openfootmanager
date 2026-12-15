@@ -16,7 +16,7 @@ import { ChangesTray } from "./ChangesTray";
 import { PlayersTab } from "./PlayersTab";
 import { ShapeTab } from "./ShapeTab";
 import { sideView } from "./sideView";
-import { stagedRoleOf, swapsStaged } from "./stagedChanges";
+import { stageSwap, stagedRoleOf, stagedSwaps, swapsStaged } from "./stagedChanges";
 import { buildTrayLines } from "./trayLines";
 import { useRolesAfterComingOn } from "./useRolesAfterComingOn";
 import { useStagedConfirm } from "./useStagedConfirm";
@@ -107,11 +107,14 @@ export function SubstitutionsDialog({
     !staged.busy && selectedId !== null && (selectedComingOff || swapsStaged(plan) < subsLeft);
   const noneLeft = subsLeft - swapsStaged(plan) <= 0 && !selectedComingOff;
 
-  // The engine says what role each swap would leave the substitute with; the screen asks for the
-  // staged swaps and for the one under the pointer.
+  // The engine says what role each swap would leave the substitute with. The swaps are asked as one chain in the order they would be sent: the plan as it would stand if
+  // the bench player under the pointer were pressed (his swap takes the place of an earlier one for
+  // the same starter, as `stageSwap` puts it), so each role meets the state the earlier swaps leave.
   const previewPair = selected && incoming ? { offId: selected.id, onId: incoming.id } : null;
   const roleAfter = useRolesAfterComingOn(
-    [...swaps, ...(previewPair ? [previewPair] : [])],
+    stagedSwaps(
+      previewPair ? stageSwap(plan, previewPair.offId, previewPair.onId, subsLeft) : plan,
+    ),
     revision,
   );
   const lineRankOf = (position: string) => positions.lineRankOf(position);

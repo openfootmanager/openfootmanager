@@ -21,12 +21,17 @@ vi.mock("../../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 vi.mock("../matchCommands", () => ({ sendMatchCommand: vi.fn() }));
-// A plain double: the engine's answer for the role a substitute would have on coming on.
-const engine = vi.hoisted(() => ({ roleAfter: "Standard", asked: [] as [string, string][] }));
+// A plain double: the engine's answer for each swap of the chain it is asked about, the roles in
+// `chainRoles` by position in the chain when set, else `roleAfter` for every swap.
+const engine = vi.hoisted(() => ({
+  roleAfter: "Standard",
+  chainRoles: undefined as string[] | undefined,
+  asked: [] as [string, string][][],
+}));
 vi.mock("../../../services/liveMatchService", () => ({
-  getRoleAfterSubstitution: (offId: string, onId: string) => {
-    engine.asked.push([offId, onId]);
-    return Promise.resolve(engine.roleAfter);
+  getRolesAfterSubstitutions: (swaps: { offId: string; onId: string }[]) => {
+    engine.asked.push(swaps.map((swap) => [swap.offId, swap.onId]));
+    return Promise.resolve(swaps.map((_, index) => engine.chainRoles?.[index] ?? engine.roleAfter));
   },
 }));
 
@@ -117,6 +122,7 @@ function stageStopperForStevens() {
 
 beforeEach(() => {
   engine.roleAfter = "Standard";
+  engine.chainRoles = undefined;
   engine.asked = [];
   mockedSend.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -288,6 +294,31 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given a swap staged, and another starter chosen with a bench player under the pointer
+   * When the engine is asked what the substitutes would have
+   * Then it is asked once, for the staged swap and the previewed one in that order, so the second
+   *      meets the state the first leaves; and each line shows the role of its own place in the chain.
+   */
+  it("asks for the staged swaps and the previewed one as one ordered chain", async () => {
+    engine.chainRoles = ["SweeperKeeper", "Stopper"];
+    dialog();
+    stageStopperForStevens();
+    fireEvent.click(within(xi()).getByRole("button", { name: /Nkosi/ }));
+
+    fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Maes/ }));
+
+    const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
+    await waitFor(() => expect(preview).toHaveTextContent(/tactics\.playerRoles\.Stopper/));
+    expect(engine.asked.at(-1)).toEqual([
+      ["d2", "b3"],
+      ["f2", "b2"],
+    ]);
+    expect(screen.getByText(/Stopper.*→.*Stevens/).closest("li")).toHaveTextContent(
+      /tactics\.playerRoles\.SweeperKeeper/,
+    );
+  });
+
+  /**
    * Given a midfielder chosen to come off and the engine saying a bench player would keep Standard
    * When the player is looked at on the bench
    * Then the preview says the engine's role, and that a goalkeeper is on another line; a
@@ -303,7 +334,7 @@ describe("SubstitutionsDialog", () => {
     await waitFor(() =>
       expect(preview).toHaveTextContent(/substitutions\.otherLine.*substitutions\.roleOnComingOn/),
     );
-    expect(engine.asked).toContainEqual(["m1", "b1"]);
+    expect(engine.asked.flat()).toContainEqual(["m1", "b1"]);
     fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Stevens/ }));
     await waitFor(() => expect(preview).toHaveTextContent(/Stevens/));
     expect(preview).not.toHaveTextContent("substitutions.otherLine");
