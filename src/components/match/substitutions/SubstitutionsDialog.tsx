@@ -115,9 +115,7 @@ export function SubstitutionsDialog({
   const previewPair = selected && incoming ? { offId: selected.id, onId: incoming.id } : null;
   const roleAfterPlan = useRolesAfterComingOn(stagedSwaps(plan), revision);
   const roleAfterPreview = useRolesAfterComingOn(
-    previewPair
-      ? stagedSwaps(stageSwap(plan, previewPair.offId, previewPair.onId, subsLeft))
-      : [],
+    previewPair ? stagedSwaps(stageSwap(plan, previewPair.offId, previewPair.onId, subsLeft)) : [],
     revision,
   );
   const lineRankOf = (position: string) => positions.lineRankOf(position);
@@ -197,7 +195,9 @@ export function SubstitutionsDialog({
             onPreview={setPreviewId}
             selected={selected}
             incoming={incoming}
-            roleAfter={selected && incoming ? roleAfterPreview(selected.id, incoming.id) : undefined}
+            roleAfter={
+              selected && incoming ? roleAfterPreview(selected.id, incoming.id) : undefined
+            }
             otherLine={
               selected && incoming
                 ? lineRankOf(selected.position) !== lineRankOf(incoming.position)
