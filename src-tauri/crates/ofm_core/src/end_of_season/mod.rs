@@ -6,6 +6,7 @@ use crate::game::Game;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
+use domain::board::{MandateKind, ReviewVerdict};
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
 };
@@ -1161,8 +1162,21 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     // 6b. Evaluate board objectives and adjust satisfaction
     let obj_delta = crate::board_objectives::evaluate_objectives(game);
-    let new_sat = (game.manager.satisfaction as i16 + obj_delta as i16).clamp(0, 100) as u8;
+    let before = game.manager.satisfaction;
+    let new_sat = (before as i16 + obj_delta as i16).clamp(0, 100) as u8;
     game.manager.satisfaction = new_sat;
+    // A legacy season's objectives judge the season's results, as the review does a mandate's.
+    if let Some(stint_id) =
+        crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id)
+    {
+        crate::board_state::record_pressure(
+            game,
+            stint_id,
+            domain::board::PressureCause::Review,
+            i32::from(new_sat) - i32::from(before),
+            new_sat,
+        );
+    }
     // The user's manager is also listed in `game.managers`, where the managers list and a live
     // match's AI profile read him; bring that copy up to the season just credited now, not at the
     // next day's sync.
@@ -1247,30 +1261,15 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     let msg_id = format!("season_end_{}", season);
     if employed && !crate::inbox::already_emitted(game, &msg_id) {
-        let (body_key, mut i18n_params) = if user_position == 1 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.champion", p)
-        } else if user_position <= 4 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.topFour", p)
-        } else if user_position <= summary.total_teams / 2 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.midTable", p)
-        } else {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.lowerHalf", p)
-        };
+        let body_key = season_review_body(
+            users_season_verdict(game, &user_team_id, season),
+            user_position,
+            summary.total_teams,
+        );
+        let mut i18n_params = std::collections::HashMap::new();
+        i18n_params.insert("team".to_string(), user_team_name.clone());
+        i18n_params.insert("position".to_string(), user_position.to_string());
+        i18n_params.insert("points".to_string(), summary.user_points.to_string());
         i18n_params.insert("season".to_string(), season.to_string());
 
         let msg = InboxMessage::new(
@@ -1346,6 +1345,74 @@ pub fn advance_to_next_season(game: &mut Game) -> Result<EndOfSeasonSummary, Str
     crate::board_judgement::drift_toward_neutral(game);
     crate::inbox_archive::archive_old_mail(game);
     Ok(summary)
+}
+
+// ---------------------------------------------------------------------------
+// The board's season letter
+// ---------------------------------------------------------------------------
+
+/// The board's verdict on the user's `season` at `team_id`, from its review of the last league
+/// edition of that season the user's stint answered for, and which matches that review covered:
+/// the whole edition, or those left when the user took over (#1512). `None` when the board
+/// reviewed none, as in a season from before the reviews.
+fn users_season_verdict(
+    game: &Game,
+    team_id: &str,
+    season: u32,
+) -> Option<(ReviewVerdict, MandateKind)> {
+    let stint_id = crate::board_state::open_stint_id(&game.board, &game.manager.id, team_id)?;
+    let stint = game
+        .board
+        .stints
+        .iter()
+        .find(|stint| stint.id == stint_id)?;
+    let review = stint
+        .reviews
+        .iter()
+        .filter(|review| review.season == season)
+        .max_by(|a, b| a.reviewed_on.cmp(&b.reviewed_on))?;
+    let took_over = game.board.mandates.iter().any(|mandate| {
+        mandate.kind == MandateKind::Remaining
+            && mandate.stint_id == Some(stint.id)
+            && mandate.competition_id == review.competition_id
+            && mandate.season == review.season
+    });
+    let kind = if took_over {
+        MandateKind::Remaining
+    } else {
+        MandateKind::FullEdition
+    };
+    Some((review.verdict, kind))
+}
+
+/// The body of the board's season letter. A title is a title. Otherwise the letter follows the
+/// board's verdict against its mandate, so a club that met a survival mandate in the lower half is
+/// not told it fell below expectations; a season the board reviewed no mandate for keeps the
+/// wording by place.
+fn season_review_body(
+    verdict: Option<(ReviewVerdict, MandateKind)>,
+    position: u32,
+    total_teams: u32,
+) -> &'static str {
+    if position == 1 {
+        return "be.msg.seasonReview.body.champion";
+    }
+    match verdict {
+        Some((ReviewVerdict::Met, MandateKind::FullEdition)) => "be.msg.seasonReview.body.met",
+        Some((ReviewVerdict::Met, MandateKind::Remaining)) => {
+            "be.msg.seasonReview.body.metSinceTakeover"
+        }
+        Some((ReviewVerdict::NearMiss, _)) => "be.msg.seasonReview.body.nearMiss",
+        Some((ReviewVerdict::Missed, MandateKind::FullEdition)) => {
+            "be.msg.seasonReview.body.missed"
+        }
+        Some((ReviewVerdict::Missed, MandateKind::Remaining)) => {
+            "be.msg.seasonReview.body.missedSinceTakeover"
+        }
+        None if position <= 4 => "be.msg.seasonReview.body.topFour",
+        None if position <= total_teams / 2 => "be.msg.seasonReview.body.midTable",
+        None => "be.msg.seasonReview.body.lowerHalf",
+    }
 }
 
 // ---------------------------------------------------------------------------
