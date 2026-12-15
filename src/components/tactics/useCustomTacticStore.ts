@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useGameStore } from "../../store/gameStore";
 import {
@@ -16,6 +23,90 @@ import {
   toLibraryEntries,
 } from "./TacticsCustomTactics.helpers";
 import type { TacticsLibraryEntry } from "./TacticPicker";
+
+interface LibraryLoad {
+  managerId: string | null;
+  careerStartDate: string | null;
+  careerToken: number;
+  careerEpoch: number;
+  shownCareer: MutableRefObject<string | null>;
+  loadGeneration: MutableRefObject<number>;
+  savesInOrder: MutableRefObject<Promise<void>>;
+  confirmedLibrary: MutableRefObject<{ epoch: number; entries: TacticsLibraryEntry[] } | null>;
+  pendingChanges: MutableRefObject<
+    Map<string, { operation: number; entry: TacticsLibraryEntry | null }>
+  >;
+  setCustomTactics: Dispatch<SetStateAction<TacticsLibraryEntry[]>>;
+  setLibraryLoaded: Dispatch<SetStateAction<boolean>>;
+  confirmLibrary: (tactics: CustomTactic[], epoch: number) => TacticsLibraryEntry[];
+  withPending: (entries: TacticsLibraryEntry[]) => TacticsLibraryEntry[];
+}
+
+/** Queues one career's library load (and its one-off old-browser import) behind earlier steps. */
+function loadCareerLibrary({
+  managerId,
+  careerStartDate,
+  careerToken,
+  careerEpoch,
+  shownCareer,
+  loadGeneration,
+  savesInOrder,
+  confirmedLibrary,
+  pendingChanges,
+  setCustomTactics,
+  setLibraryLoaded,
+  confirmLibrary,
+  withPending,
+}: LibraryLoad): void {
+  setLibraryLoaded(false);
+  const career = `${managerId}|${careerStartDate}|${careerEpoch}`;
+  if (shownCareer.current !== null && shownCareer.current !== career) {
+    setCustomTactics([]);
+    pendingChanges.current.clear();
+    confirmedLibrary.current = null;
+  }
+  shownCareer.current = career;
+  if (!managerId || !careerStartDate) return;
+
+  const askedIn = useGameStore.getState().careerEpoch;
+  const stale = () => useGameStore.getState().careerEpoch !== askedIn;
+  const generation = ++loadGeneration.current;
+  const isLatestLoad = () => !stale() && generation === loadGeneration.current;
+  savesInOrder.current = savesInOrder.current
+    .then(async () => {
+      if (stale()) return;
+      let tactics = await listCustomTactics();
+      // Shown at once: a step after this one that fails must not hide the list that was read.
+      if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
+      // Once per career: the save records that the old browser library was copied in, so a
+      // tactic the player has since deleted is not copied back from the browser's key.
+      if (await legacyTacticsImportPending()) {
+        const imported = await importLegacyTactics(
+          managerId,
+          careerStartDate,
+          tactics,
+          async (tactic) => {
+            if (stale()) throw new Error("the career changed");
+            const saved = await saveCustomTactic(tactic, careerToken);
+            if (!stale()) confirmLibrary(saved, askedIn);
+            return saved;
+          },
+        );
+        tactics = imported.tactics;
+        if (imported.complete && !stale()) await markLegacyTacticsImported(careerToken);
+      }
+      if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
+      if (isLatestLoad()) setLibraryLoaded(true);
+    })
+    // A load that failed still ends the wait: Save is the way to put a tactic in the save. What it
+    // did read or import before it failed stays on screen.
+    .catch(() => {
+      const confirmed = confirmedLibrary.current;
+      if (!stale() && confirmed?.epoch === askedIn)
+        setCustomTactics(withPending(confirmed.entries));
+      if (isLatestLoad()) setLibraryLoaded(true);
+    });
+}
 
 interface UseCustomTacticStoreArgs {
   /** The career's identity: the manager, and the date its game began. Null with no game open. */
@@ -108,54 +199,21 @@ export function useCustomTacticStore({
   const careerEpoch = useGameStore((state) => state.careerEpoch);
 
   useEffect(() => {
-    setLibraryLoaded(false);
-    const career = `${managerId}|${careerStartDate}|${careerEpoch}`;
-    if (shownCareer.current !== null && shownCareer.current !== career) {
-      setCustomTactics([]);
-      pendingChanges.current.clear();
-      confirmedLibrary.current = null;
-    }
-    shownCareer.current = career;
-    if (!managerId || !careerStartDate) return;
-
-    const askedIn = useGameStore.getState().careerEpoch;
-    const stale = () => useGameStore.getState().careerEpoch !== askedIn;
-    const generation = ++loadGeneration.current;
-    const isLatestLoad = () => !stale() && generation === loadGeneration.current;
-    savesInOrder.current = savesInOrder.current
-      .then(async () => {
-        if (stale()) return;
-        let tactics = await listCustomTactics();
-        // Shown at once: a step after this one that fails must not hide the list that was read.
-        if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
-        // Once per career: the save records that the old browser library was copied in, so a
-        // tactic the player has since deleted is not copied back from the browser's key.
-        if (await legacyTacticsImportPending()) {
-          const imported = await importLegacyTactics(
-            managerId,
-            careerStartDate,
-            tactics,
-            async (tactic) => {
-              if (stale()) throw new Error("the career changed");
-              const saved = await saveCustomTactic(tactic, careerToken);
-              if (!stale()) confirmLibrary(saved, askedIn);
-              return saved;
-            },
-          );
-          tactics = imported.tactics;
-          if (imported.complete && !stale()) await markLegacyTacticsImported(careerToken);
-        }
-        if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
-        if (isLatestLoad()) setLibraryLoaded(true);
-      })
-      // A load that failed still ends the wait: Save is the way to put a tactic in the save. What it
-      // did read or import before it failed stays on screen.
-      .catch(() => {
-        const confirmed = confirmedLibrary.current;
-        if (!stale() && confirmed?.epoch === askedIn)
-          setCustomTactics(withPending(confirmed.entries));
-        if (isLatestLoad()) setLibraryLoaded(true);
-      });
+    loadCareerLibrary({
+      managerId,
+      careerStartDate,
+      careerToken,
+      careerEpoch,
+      shownCareer,
+      loadGeneration,
+      savesInOrder,
+      confirmedLibrary,
+      pendingChanges,
+      setCustomTactics,
+      setLibraryLoaded,
+      confirmLibrary,
+      withPending,
+    });
   }, [managerId, careerStartDate, careerEpoch, careerToken]);
 
   // The screen answers at once; the save's own list then replaces it, or, if the save refused the
