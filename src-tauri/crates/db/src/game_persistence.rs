@@ -523,6 +523,7 @@ mod tests {
             &crate::stored_text::stored_text_cases!(
                 O::LeaguePosition; [
                     ("LeaguePosition", O::LeaguePosition),
+                    ("LeaguePoints", O::LeaguePoints),
                     ("Wins", O::Wins),
                     ("GoalsScored", O::GoalsScored),
                     ("FinancialStability", O::FinancialStability),
@@ -1050,6 +1051,7 @@ mod tests {
 
 stored_enum!(ObjectiveType {
     LeaguePosition => "LeaguePosition",
+    LeaguePoints => "LeaguePoints",
     Wins => "Wins",
     GoalsScored => "GoalsScored",
     FinancialStability => "FinancialStability",

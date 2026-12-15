@@ -347,6 +347,8 @@
       "emptyTitle": "Aún no has elegido club",
       "emptyHint": "Elige un club de la lista para ver su plantilla, sus presupuestos y lo que espera la directiva.",
       "boardExpects": "La directiva espera",
+      "boardExpectsDetail": "Top {{position}} o {{points}} puntos de liga",
+      "boardExpectsPointsDetail": "{{points}} puntos de liga",
       "transferBudget": "Presupuesto de fichajes",
       "wageBudget": "Presupuesto salarial",
       "balance": "Saldo",
@@ -365,7 +367,8 @@
       "continental": "Luchar por los torneos continentales",
       "topHalf": "Mitad superior",
       "midTable": "Mitad de tabla",
-      "survival": "Evitar el descenso"
+      "survival": "Evitar el descenso",
+      "points": "Objetivo de puntos"
     },
     "failedToSelectTeam": "No se pudo seleccionar el equipo: {{error}}",
     "homeRegion": "Región de origen",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Termina entre los {{target}} primeros",
+      "LeaguePoints": "Alcanza al menos {{target}} puntos de liga",
       "Wins": "Gana al menos {{target}} partidos",
+      "WinsMilestone": "Hito: {{target}} victorias de liga",
       "GoalsScored": "Marca al menos {{target}} goles",
       "FinancialStability": "Mantén el gasto salarial en o por debajo del {{target}}% del presupuesto"
     }
@@ -3360,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Temporada {{season}} — Objetivos de la directiva",
-        "body": "La directiva ha establecido los siguientes objetivos para esta temporada:\n\n1. Terminar entre los primeros {{expectedPos}}\n2. Ganar al menos {{winTarget}} partidos\n3. Marcar al menos {{goalsTarget}} goles\n4. Mantener el gasto salarial en o por debajo del {{financeTarget}}% del presupuesto\n\nCumplir estos objetivos mejorará la confianza de la directiva en tu gestión. No alcanzar las expectativas puede dar lugar a recortes de presupuesto u otras consecuencias."
+        "body": "La directiva ha establecido los siguientes objetivos para esta temporada:\n\n1. Terminar entre los primeros {{expectedPos}}\n2. Ganar al menos {{winTarget}} partidos\n3. Marcar al menos {{goalsTarget}} goles\n4. Mantener el gasto salarial en o por debajo del {{financeTarget}}% del presupuesto\n\nCumplir estos objetivos mejorará la confianza de la directiva en tu gestión. No alcanzar las expectativas puede dar lugar a recortes de presupuesto u otras consecuencias.",
+        "mandateBody": "La directiva ha fijado sus expectativas para esta temporada:\n\n1. Termina entre los {{expectedPos}} primeros o alcanza al menos {{pointsTarget}} puntos de liga. Cualquiera de las dos cumple las expectativas de la directiva.\n2. Mantén el gasto en salarios en o por debajo del {{financeTarget}}% del presupuesto.\n\nA la directiva también le gustaría ver unas {{winTarget}} victorias de liga. Es un hito, no una exigencia.\n\nCumplir estos objetivos aumentará la confianza de la directiva en tu gestión. No cumplir las expectativas puede suponer recortes de presupuesto u otras consecuencias.",
+        "pointsBody": "La directiva ha fijado sus expectativas para esta temporada:\n\n1. Alcanza al menos {{pointsTarget}} puntos de liga.\n2. Mantén el gasto en salarios en o por debajo del {{financeTarget}}% del presupuesto.\n\nA la directiva también le gustaría ver unas {{winTarget}} victorias de liga. Es un hito, no una exigencia.\n\nCumplir estos objetivos aumentará la confianza de la directiva en tu gestión. No cumplir las expectativas puede suponer recortes de presupuesto u otras consecuencias.",
+        "remainingBody": "Llegas con {{games}} partidos de liga por jugar esta temporada. La directiva no te hará responsable de la clasificación que heredas. Te pide llevar al club a al menos {{pointsTarget}} puntos de liga, desde los {{pointsSoFar}} que tiene ahora.\n\nMantén también el gasto en salarios en o por debajo del {{financeTarget}}% del presupuesto. Unas {{winTarget}} victorias de liga al final de la temporada agradarían a la directiva, como hito y no como exigencia."
       },
       "financeCritical": {
         "subject": "URGENTE: Club endeudado",
@@ -4779,6 +4787,20 @@
     "settingsTitle": "Copiar carreras desde la versión nightly",
     "settingsBody": "Estas carreras de la versión nightly se pueden copiar a esta versión. Las partidas de la versión nightly se quedan exactamente donde están.",
     "nothingToCopy": "La versión nightly no tiene carreras que esta versión pueda usar."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Carreras más avanzadas en la versión nightly",
+    "labelStable": "Carreras más avanzadas en la versión estable",
+    "descNightly": "Desde que estas carreras se copiaron entre las dos versiones, las has seguido jugando en la versión nightly y no aquí, así que las de aquí están atrasadas. Puedes borrar una aquí; la versión nightly conserva la suya.",
+    "descStable": "Desde que estas carreras se copiaron entre las dos versiones, las has seguido jugando en la versión estable y no aquí, así que las de aquí están atrasadas. Puedes borrar una aquí; la versión estable conserva la suya.",
+    "playedOn": "Jugada aquí por última vez el {{here}}, allí el {{there}}",
+    "delete": "Borrar aquí",
+    "deleteLabel": "Borrar {{name}} aquí",
+    "confirm": "¿Borrar {{name}} de esta versión? La copia de la otra versión se conserva, y esto no se puede deshacer.",
+    "confirmDelete": "Borrar",
+    "deleted": "{{name}} se ha borrado aquí.",
+    "stillOpen": "{{name}} está abierta, así que se queda. Sal primero de la carrera.",
+    "notPlayedOnThere": "{{name}} se queda: ya no va por detrás de la otra versión."
   },
   "clubRating": {
     "label": "OVR del club"

@@ -347,6 +347,8 @@
       "emptyTitle": "Henüz kulüp seçilmedi",
       "emptyHint": "Kadrosunu, bütçelerini ve yönetimin beklentisini görmek için listeden bir kulüp seçin.",
       "boardExpects": "Yönetim bekliyor",
+      "boardExpectsDetail": "İlk {{position}} ya da {{points}} lig puanı",
+      "boardExpectsPointsDetail": "{{points}} lig puanı",
       "transferBudget": "Transfer bütçesi",
       "wageBudget": "Maaş bütçesi",
       "balance": "Bakiye",
@@ -365,7 +367,8 @@
       "continental": "Kıtasal turnuvalara katılma mücadelesi",
       "topHalf": "Puan tablosunun üst yarısı",
       "midTable": "Orta sıralar",
-      "survival": "Küme düşmekten kaçınma"
+      "survival": "Küme düşmekten kaçınma",
+      "points": "Puan hedefi"
     },
     "failedToSelectTeam": "Takım seçilemedi: {{error}}",
     "homeRegion": "Ana Bölge",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "İlk {{target}} içinde bitir",
+      "LeaguePoints": "En az {{target}} lig puanına ulaş",
       "Wins": "En az {{target}} maç kazan",
+      "WinsMilestone": "Kilometre taşı: {{target}} lig galibiyeti",
       "GoalsScored": "En az {{target}} gol at",
       "FinancialStability": "Maaş harcamalarını bütçenin %{{target}}'i veya altında tut"
     }
@@ -3360,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Sezon {{season}} — Yönetim Hedefleri",
-        "body": "Yönetim bu sezon için aşağıdaki hedefleri belirledi:\n\n1. İlk {{expectedPos}} içinde bitir\n2. En az {{winTarget}} maç kazan\n3. En az {{goalsTarget}} gol at\n4. Maaş harcamalarını bütçenin %{{financeTarget}}'i veya altında tut\n\nBu hedeflere ulaşmak, yönetimin size olan güvenini artıracaktır. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir."
+        "body": "Yönetim bu sezon için aşağıdaki hedefleri belirledi:\n\n1. İlk {{expectedPos}} içinde bitir\n2. En az {{winTarget}} maç kazan\n3. En az {{goalsTarget}} gol at\n4. Maaş harcamalarını bütçenin %{{financeTarget}}'i veya altında tut\n\nBu hedeflere ulaşmak, yönetimin size olan güvenini artıracaktır. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "mandateBody": "Yönetim bu sezon için beklentilerini belirledi:\n\n1. Ligi ilk {{expectedPos}} içinde bitir ya da en az {{pointsTarget}} lig puanına ulaş. İkisinden biri yönetimin beklentilerini karşılar.\n2. Maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut.\n\nYönetim ayrıca yaklaşık {{winTarget}} lig galibiyeti görmek istiyor. Bu bir talep değil, bir kilometre taşı.\n\nBu hedeflere ulaşmak yönetimin sana olan güvenini artıracak. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "pointsBody": "Yönetim bu sezon için beklentilerini belirledi:\n\n1. En az {{pointsTarget}} lig puanına ulaş.\n2. Maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut.\n\nYönetim ayrıca yaklaşık {{winTarget}} lig galibiyeti görmek istiyor. Bu bir talep değil, bir kilometre taşı.\n\nBu hedeflere ulaşmak yönetimin sana olan güvenini artıracak. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "remainingBody": "Bu sezon {{games}} lig maçı kala göreve geliyorsun. Yönetim seni devraldığın puan durumundan sorumlu tutmayacak. Kulübü şu anki {{pointsSoFar}} puandan en az {{pointsTarget}} lig puanına taşımanı istiyor.\n\nAyrıca maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut. Sezon sonuna kadar yaklaşık {{winTarget}} lig galibiyeti yönetimi memnun eder; bu bir talep değil, bir kilometre taşı."
       },
       "financeCritical": {
         "subject": "ACİL: Kulüp Borçta",
@@ -4779,6 +4787,20 @@
     "settingsTitle": "Nightly sürümünden kariyer kopyala",
     "settingsBody": "Nightly sürümündeki bu kariyerler bu sürüme kopyalanabilir. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
     "nothingToCopy": "Nightly sürümünde bu sürümün alabileceği bir kariyer yok."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Nightly sürümünde daha ileride olan kariyerler",
+    "labelStable": "Kararlı sürümde daha ileride olan kariyerler",
+    "descNightly": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, nightly sürümünde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; nightly sürümü kendi kopyasını tutar.",
+    "descStable": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, kararlı sürümde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; kararlı sürüm kendi kopyasını tutar.",
+    "playedOn": "Burada en son {{here}}, orada {{there}} tarihinde oynandı",
+    "delete": "Burada sil",
+    "deleteLabel": "{{name}} kariyerini burada sil",
+    "confirm": "{{name}} bu sürümden silinsin mi? Diğer sürümdeki kopya kalır ve bu işlem geri alınamaz.",
+    "confirmDelete": "Sil",
+    "deleted": "{{name}} burada silindi.",
+    "stillOpen": "{{name}} açık olduğu için kalıyor. Önce kariyerden çıkın.",
+    "notPlayedOnThere": "{{name}} kalıyor: artık diğer sürümün gerisinde değil."
   },
   "clubRating": {
     "label": "Kulüp OVR"

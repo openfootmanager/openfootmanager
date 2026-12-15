@@ -52,7 +52,12 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../services/managersService", () => ({
   getManagerStanding: vi.fn(() =>
-    Promise.resolve({ board: "very_pleased", fans: "behind", warning: "none" }),
+    Promise.resolve({
+      board: "very_pleased",
+      fans: "behind",
+      warning: "none",
+      demands: { met: 0, total: 0 },
+    }),
   ),
 }));
 
@@ -178,6 +183,7 @@ describe("ManagerTab", () => {
       board: "concerned",
       fans: "mixed",
       warning: "none",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 27, fan_approval: 45 };
@@ -199,6 +205,7 @@ describe("ManagerTab", () => {
       board: "under_threat",
       fans: "restless",
       warning: "final_warning",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 15, fan_approval: 30 };
@@ -219,6 +226,7 @@ describe("ManagerTab", () => {
       board: "under_threat",
       fans: "mixed",
       warning: "warned",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 24, fan_approval: 45 };
@@ -239,6 +247,7 @@ describe("ManagerTab", () => {
       board: "satisfied",
       fans: "behind",
       warning: "none",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
 

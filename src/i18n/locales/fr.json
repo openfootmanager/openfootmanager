@@ -347,6 +347,8 @@
       "emptyTitle": "Aucun club choisi pour l'instant",
       "emptyHint": "Choisissez un club dans la liste pour voir son effectif, ses budgets et ce qu'attend la direction.",
       "boardExpects": "La direction attend",
+      "boardExpectsDetail": "Top {{position}} ou {{points}} points en championnat",
+      "boardExpectsPointsDetail": "{{points}} points en championnat",
       "transferBudget": "Budget transferts",
       "wageBudget": "Budget salaires",
       "balance": "Solde",
@@ -365,7 +367,8 @@
       "continental": "Viser les compétitions continentales",
       "topHalf": "Première moitié du classement",
       "midTable": "Milieu de tableau",
-      "survival": "Éviter la relégation"
+      "survival": "Éviter la relégation",
+      "points": "Objectif de points"
     },
     "failedToSelectTeam": "Impossible de sélectionner l'équipe : {{error}}",
     "homeRegion": "Région d'origine",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Terminez dans le top {{target}}",
+      "LeaguePoints": "Atteignez au moins {{target}} points en championnat",
       "Wins": "Remportez au moins {{target}} matchs",
+      "WinsMilestone": "Palier : {{target}} victoires en championnat",
       "GoalsScored": "Marquez au moins {{target}} buts",
       "FinancialStability": "Maintenez la masse salariale à {{target}} % du budget ou moins"
     }
@@ -3360,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Saison {{season}} — Objectifs du Conseil",
-        "body": "Le conseil a fixé les objectifs suivants pour cette saison :\n\n1. Terminer dans le top {{expectedPos}}\n2. Remporter au moins {{winTarget}} matchs\n3. Marquer au moins {{goalsTarget}} buts\n4. Maintenir la masse salariale à {{financeTarget}} % du budget ou moins\n\nAtteindre ces objectifs renforcera la confiance du conseil dans votre gestion. Ne pas répondre aux attentes peut entraîner une baisse des budgets ou d'autres conséquences."
+        "body": "Le conseil a fixé les objectifs suivants pour cette saison :\n\n1. Terminer dans le top {{expectedPos}}\n2. Remporter au moins {{winTarget}} matchs\n3. Marquer au moins {{goalsTarget}} buts\n4. Maintenir la masse salariale à {{financeTarget}} % du budget ou moins\n\nAtteindre ces objectifs renforcera la confiance du conseil dans votre gestion. Ne pas répondre aux attentes peut entraîner une baisse des budgets ou d'autres conséquences.",
+        "mandateBody": "La direction a fixé ses attentes pour cette saison :\n\n1. Terminez dans le top {{expectedPos}} ou atteignez au moins {{pointsTarget}} points en championnat. L'un ou l'autre répond aux attentes de la direction.\n2. Maintenez la masse salariale à {{financeTarget}} % du budget ou moins.\n\nLa direction aimerait aussi voir environ {{winTarget}} victoires en championnat. C'est un palier, pas une exigence.\n\nAtteindre ces objectifs renforcera la confiance de la direction dans votre gestion. Ne pas répondre aux attentes peut entraîner des réductions de budget ou d'autres conséquences.",
+        "pointsBody": "La direction a fixé ses attentes pour cette saison :\n\n1. Atteignez au moins {{pointsTarget}} points en championnat.\n2. Maintenez la masse salariale à {{financeTarget}} % du budget ou moins.\n\nLa direction aimerait aussi voir environ {{winTarget}} victoires en championnat. C'est un palier, pas une exigence.\n\nAtteindre ces objectifs renforcera la confiance de la direction dans votre gestion. Ne pas répondre aux attentes peut entraîner des réductions de budget ou d'autres conséquences.",
+        "remainingBody": "Vous prenez les commandes avec {{games}} matchs de championnat à jouer cette saison. La direction ne vous tiendra pas responsable du classement dont vous héritez. Elle vous demande d'amener le club à au moins {{pointsTarget}} points en championnat, contre {{pointsSoFar}} aujourd'hui.\n\nMaintenez aussi la masse salariale à {{financeTarget}} % du budget ou moins. Environ {{winTarget}} victoires en championnat d'ici la fin de la saison feraient plaisir à la direction, comme palier et non comme exigence."
       },
       "financeCritical": {
         "subject": "URGENT : Club endetté",
@@ -4779,6 +4787,20 @@
     "settingsTitle": "Copier des carrières depuis la version nightly",
     "settingsBody": "Ces carrières de la version nightly peuvent être copiées dans cette version. Les sauvegardes de la version nightly restent exactement où elles sont.",
     "nothingToCopy": "La version nightly n'a aucune carrière que cette version peut reprendre."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Carrières plus avancées dans la version nightly",
+    "labelStable": "Carrières plus avancées dans la version stable",
+    "descNightly": "Depuis que ces carrières ont été copiées entre les deux versions, vous les avez poursuivies dans la version nightly et pas ici, donc celles d'ici sont en retard. Vous pouvez en supprimer une ici ; la version nightly garde la sienne.",
+    "descStable": "Depuis que ces carrières ont été copiées entre les deux versions, vous les avez poursuivies dans la version stable et pas ici, donc celles d'ici sont en retard. Vous pouvez en supprimer une ici ; la version stable garde la sienne.",
+    "playedOn": "Jouée ici pour la dernière fois le {{here}}, là-bas le {{there}}",
+    "delete": "Supprimer ici",
+    "deleteLabel": "Supprimer {{name}} ici",
+    "confirm": "Supprimer {{name}} de cette version ? La copie dans l'autre version reste, et cette action est irréversible.",
+    "confirmDelete": "Supprimer",
+    "deleted": "{{name}} a été supprimée ici.",
+    "stillOpen": "{{name}} est ouverte, elle reste donc. Quittez d'abord la carrière.",
+    "notPlayedOnThere": "{{name}} reste : elle n'est plus en retard sur l'autre version."
   },
   "clubRating": {
     "label": "OVR du club"

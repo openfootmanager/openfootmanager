@@ -52,6 +52,9 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::ChannelSaveCopyOffer>();
     visitor.visit::<db::save_copy::SaveCopyPlan>();
     visitor.visit::<db::save_copy::SaveCopyReport>();
+    // `careers_played_on_there` and `delete_career_played_on_there` return these (#583, E2-2).
+    visitor.visit::<openfootmanager_lib::CareersPlayedOnThere>();
+    visitor.visit::<openfootmanager_lib::DeleteHereOutcome>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
     // `get_live_player_status` returns it; nothing in `Game` reaches it.

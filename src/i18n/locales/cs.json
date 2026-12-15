@@ -347,6 +347,8 @@
       "emptyTitle": "Zatím nebyl vybrán žádný klub",
       "emptyHint": "Vyberte klub ze seznamu a uvidíte jeho kádr, rozpočty a očekávání vedení.",
       "boardExpects": "Vedení očekává",
+      "boardExpectsDetail": "Do {{position}}. místa, nebo {{points}} ligových bodů",
+      "boardExpectsPointsDetail": "{{points}} ligových bodů",
       "transferBudget": "Přestupový rozpočet",
       "wageBudget": "Mzdový rozpočet",
       "balance": "Zůstatek",
@@ -365,7 +367,8 @@
       "continental": "Boj o kontinentální poháry",
       "topHalf": "Horní polovina tabulky",
       "midTable": "Střed tabulky",
-      "survival": "Záchrana v soutěži"
+      "survival": "Záchrana v soutěži",
+      "points": "Bodový cíl"
     },
     "failedToSelectTeam": "Nepodařilo se vybrat tým: {{error}}",
     "homeRegion": "Domovský region",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Skončit do {{target}}. místa",
+      "LeaguePoints": "Získat alespoň {{target}} ligových bodů",
       "Wins": "Vyhrát alespoň {{target}} zápasů",
+      "WinsMilestone": "Milník: {{target}} ligových výher",
       "GoalsScored": "Vstřelit alespoň {{target}} gólů",
       "FinancialStability": "Udržet mzdové výdaje na nebo pod {{target}} % rozpočtu"
     }
@@ -3360,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Sezóna {{season}} — Cíle představenstva",
-        "body": "Představenstvo stanovilo pro tuto sezónu následující cíle:\n\n1. Umístění do {{expectedPos}}. místa\n2. Vyhrát alespoň {{winTarget}} zápasů\n3. Vstřelit alespoň {{goalsTarget}} gólů\n4. Udržet mzdové náklady na maximálně {{financeTarget}} % rozpočtu\n\nSplnění těchto cílů zvýší důvěru představenstva ve vaše vedení. Nesplnění očekávání může mít za následek snížení rozpočtů nebo další následky."
+        "body": "Představenstvo stanovilo pro tuto sezónu následující cíle:\n\n1. Umístění do {{expectedPos}}. místa\n2. Vyhrát alespoň {{winTarget}} zápasů\n3. Vstřelit alespoň {{goalsTarget}} gólů\n4. Udržet mzdové náklady na maximálně {{financeTarget}} % rozpočtu\n\nSplnění těchto cílů zvýší důvěru představenstva ve vaše vedení. Nesplnění očekávání může mít za následek snížení rozpočtů nebo další následky.",
+        "mandateBody": "Vedení stanovilo svá očekávání pro tuto sezónu:\n\n1. Skončit do {{expectedPos}}. místa, nebo získat alespoň {{pointsTarget}} ligových bodů. Kterákoli z těchto možností splní očekávání vedení.\n2. Udržet výdaje na mzdy na nejvýše {{financeTarget}} % rozpočtu.\n\nVedení by také rádo vidělo zhruba {{winTarget}} ligových výher. Je to milník, ne požadavek.\n\nSplnění těchto cílů posílí důvěru vedení ve vaši práci. Nesplnění očekávání může vést ke snížení rozpočtu nebo k dalším důsledkům.",
+        "pointsBody": "Vedení stanovilo svá očekávání pro tuto sezónu:\n\n1. Získat alespoň {{pointsTarget}} ligových bodů.\n2. Udržet výdaje na mzdy na nejvýše {{financeTarget}} % rozpočtu.\n\nVedení by také rádo vidělo zhruba {{winTarget}} ligových výher. Je to milník, ne požadavek.\n\nSplnění těchto cílů posílí důvěru vedení ve vaši práci. Nesplnění očekávání může vést ke snížení rozpočtu nebo k dalším důsledkům.",
+        "remainingBody": "Přebíráte tým, kterému v této sezóně zbývá {{games}} ligových zápasů. Vedení vás nebude soudit podle tabulky, kterou jste zdědili. Žádá, abyste klub dovedli alespoň na {{pointsTarget}} ligových bodů z nynějších {{pointsSoFar}}.\n\nUdržte také výdaje na mzdy na nejvýše {{financeTarget}} % rozpočtu. Zhruba {{winTarget}} ligových výher do konce sezóny by vedení potěšilo, jako milník, ne jako požadavek."
       },
       "financeCritical": {
         "subject": "URGENTNÍ: Klub je v dluzích",
@@ -4779,6 +4787,20 @@
     "settingsTitle": "Zkopírovat kariéry z nočního sestavení",
     "settingsBody": "Tyto kariéry z nočního sestavení lze zkopírovat do této verze. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Noční sestavení nemá žádné kariéry, které tato verze dokáže převzít."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Kariéry, které jsou v nightly verzi dál",
+    "labelStable": "Kariéry, které jsou ve stabilní verzi dál",
+    "descNightly": "Od chvíle, kdy se tyto kariéry zkopírovaly mezi oběma verzemi, jste je hráli dál v nightly verzi a ne zde, takže ty zdejší jsou pozadu. Kteroukoli z nich zde můžete smazat; nightly verze si ponechá svou.",
+    "descStable": "Od chvíle, kdy se tyto kariéry zkopírovaly mezi oběma verzemi, jste je hráli dál ve stabilní verzi a ne zde, takže ty zdejší jsou pozadu. Kteroukoli z nich zde můžete smazat; stabilní verze si ponechá svou.",
+    "playedOn": "Zde naposledy hráno {{here}}, tam {{there}}",
+    "delete": "Smazat zde",
+    "deleteLabel": "Smazat {{name}} zde",
+    "confirm": "Smazat {{name}} z této verze? Kopie v druhé verzi zůstane a tuto akci nelze vrátit.",
+    "confirmDelete": "Smazat",
+    "deleted": "{{name}} byla zde smazána.",
+    "stillOpen": "{{name}} je otevřená, proto zůstává. Nejprve kariéru opusťte.",
+    "notPlayedOnThere": "{{name}} zůstává: už není pozadu za druhou verzí."
   },
   "clubRating": {
     "label": "Hodnocení klubu"

@@ -1,5 +1,5 @@
-//! What the board remembers between days: who managed which club and when (stints), and the
-//! shadow forecasts the board will judge each club's season against.
+//! What the board remembers between days: who managed which club and when (stints), the forecasts
+//! of each club's season, and the mandate the board judges it against.
 //!
 //! Data only. The rules that open a stint, issue a forecast or read either live in `ofm_core`.
 //! Every field is `#[serde(default)]`, so a save written before a field existed still loads.
@@ -22,6 +22,8 @@ pub struct BoardState {
     pub stints: Vec<Stint>,
     #[serde(default)]
     pub forecasts: Vec<ClubEditionForecast>,
+    #[serde(default)]
+    pub mandates: Vec<SeasonMandate>,
 }
 
 fn first_stint_id() -> u64 {
@@ -35,6 +37,7 @@ impl Default for BoardState {
             next_stint_id: first_stint_id(),
             stints: Vec::new(),
             forecasts: Vec::new(),
+            mandates: Vec::new(),
         }
     }
 }
@@ -61,12 +64,135 @@ pub struct Stint {
     /// `YYYY-MM-DD` of the last weekly finance charge, so one day is never charged twice.
     #[serde(default)]
     pub finance_last_applied: Option<String>,
+    /// Opened in the day's tail, after that day's matches were played (an AI appointment): the
+    /// stint answers for its club's fixtures from the next day. A user takes a job before the
+    /// day's matches, and a save from before this field reads false, as it always did.
+    #[serde(default)]
+    pub opened_after_the_days_matches: bool,
     /// League matches the stint has been judged on, which the board's dismissal grace counts
     /// (#1513). `None` for a spell already under way when the board began counting (a save from
     /// before the count, or a spell that began before the career's world was built): such a stint
     /// is past its grace.
     #[serde(default)]
     pub league_matches_judged: Option<u32>,
+    /// The board's season reviews of this stint, one per league edition it answered for, written
+    /// on the day the edition completed (#1514). One review per edition: a repeat pass or a
+    /// reload finds it here and changes nothing.
+    #[serde(default)]
+    pub reviews: Vec<EditionReview>,
+}
+
+/// The board's review of a stint's league edition against its mandate (#1514).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct EditionReview {
+    #[serde(default)]
+    pub competition_id: String,
+    #[serde(default)]
+    pub season: u32,
+    #[serde(default)]
+    pub verdict: ReviewVerdict,
+    /// League points short of the mandate's floor; 0 when the mandate was met.
+    #[serde(default)]
+    pub points_short: u32,
+    /// What the review moved the board's satisfaction by.
+    #[serde(default)]
+    pub change: i32,
+    /// `YYYY-MM-DD`.
+    #[serde(default)]
+    pub reviewed_on: String,
+}
+
+/// How a season measured up to its mandate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ReviewVerdict {
+    /// The place or the points were reached.
+    #[default]
+    Met,
+    /// The place was missed by one or two, the club still clear of the drop: neither praised nor
+    /// held against the manager.
+    NearMiss,
+    /// Missed by more, or a points-only mandate's points not reached.
+    Missed,
+}
+
+/// What a board asks of its club's league season: a finishing place or a points total, either of
+/// which meets it (#1510).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SeasonMandate {
+    #[serde(default)]
+    pub club_id: String,
+    #[serde(default)]
+    pub competition_id: String,
+    #[serde(default)]
+    pub season: u32,
+    #[serde(default)]
+    pub kind: MandateKind,
+    /// The stint a [`MandateKind::Remaining`] contract was issued to; `None` for the club's
+    /// mandate for the whole edition, which binds whoever is in charge from its first match.
+    #[serde(default)]
+    pub stint_id: Option<u64>,
+    /// `YYYY-MM-DD`.
+    #[serde(default)]
+    pub issued_on: String,
+    /// The version of the per-match model the request was worked out with.
+    #[serde(default)]
+    pub model_version: u32,
+    /// The highest place that meets the mandate; `None` for a contract that asks for points only.
+    #[serde(default)]
+    pub position_target: Option<u32>,
+    /// The league points that meet the mandate, whatever the table says.
+    #[serde(default)]
+    pub points_floor: u32,
+    /// The league matches the mandate covers.
+    #[serde(default)]
+    pub games: u32,
+    /// The points the board asks for: the forecast, last season's form carried over, and its
+    /// ambition. The floor sits a tolerance under it.
+    #[serde(default)]
+    pub requested_points: f64,
+    /// The wins the board would like to see: a milestone, never a sanction.
+    #[serde(default)]
+    pub expected_wins: u32,
+    /// The board's ambition, factor by factor, in league points over the matches covered.
+    #[serde(default)]
+    pub ambition: Vec<AmbitionContribution>,
+}
+
+/// Which league matches a mandate covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MandateKind {
+    /// The whole edition, issued before its first match to every rated club.
+    #[default]
+    FullEdition,
+    /// The matches left when a manager took over mid-edition: points only, so a newcomer never
+    /// answers for a table they inherited.
+    Remaining,
+}
+
+/// One reason a board asks for more, or less, than the forecast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum AmbitionFactor {
+    /// Finished above, or below, where its squad ranks, over the last three league seasons.
+    RecentFinishes,
+    /// League titles in the last five seasons.
+    Honours,
+    /// Transfer budget against the wage bill.
+    Resources,
+    /// The coaching staff's rating.
+    Staff,
+    /// The club's stature. Only ever asks for more. The default: an entry saved without its
+    /// factor is read as stature, and with no points it asks for nothing.
+    #[default]
+    Reputation,
+}
+
+/// What one ambition factor adds to, or takes from, a request.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AmbitionContribution {
+    #[serde(default)]
+    pub factor: AmbitionFactor,
+    #[serde(default)]
+    pub points: f64,
 }
 
 /// How a league's matches are settled in a career, which decides the per-match model a forecast
@@ -131,6 +257,21 @@ pub struct ClubEditionForecast {
 mod tests {
     use super::*;
 
+    /// Given an ambition entry saved without its fields, and one with its factor only
+    /// When each is read back
+    /// Then a missing factor reads as stature and missing points as nothing, so the board state
+    ///      around it still loads
+    #[test]
+    fn an_ambition_entry_missing_its_fields_reads_as_stature_worth_nothing() {
+        let entry: AmbitionContribution = serde_json::from_str("{}").unwrap();
+        assert_eq!(entry.factor, AmbitionFactor::Reputation);
+        assert_eq!(entry.points, 0.0);
+
+        let entry: AmbitionContribution = serde_json::from_str(r#"{"factor":"Staff"}"#).unwrap();
+        assert_eq!(entry.factor, AmbitionFactor::Staff);
+        assert_eq!(entry.points, 0.0);
+    }
+
     /// Given an empty JSON object, as a save from before the board stores it
     /// When it is read as a board state
     /// Then it is the default, and the first stint will take id 1
@@ -160,7 +301,17 @@ mod tests {
                 ended_on: Some("2027-03-02".into()),
                 finance_used: 2,
                 finance_last_applied: Some("2026-12-01".into()),
+                // Non-default, so the round trip proves the field is stored.
+                opened_after_the_days_matches: true,
                 league_matches_judged: Some(14),
+                reviews: vec![EditionReview {
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    verdict: ReviewVerdict::Missed,
+                    points_short: 4,
+                    change: -6,
+                    reviewed_on: "2027-05-20".into(),
+                }],
             }],
             forecasts: vec![ClubEditionForecast {
                 club_id: "c1".into(),
@@ -178,6 +329,24 @@ mod tests {
                 actual_points: Some(58),
                 actual_games: Some(38),
                 settlement: Some(Settlement::Scoreline),
+            }],
+            mandates: vec![SeasonMandate {
+                club_id: "c1".into(),
+                competition_id: "league-1".into(),
+                season: 2026,
+                kind: MandateKind::Remaining,
+                stint_id: Some(8),
+                issued_on: "2027-01-04".into(),
+                model_version: 2,
+                position_target: None,
+                points_floor: 21,
+                games: 15,
+                requested_points: 24.5,
+                expected_wins: 6,
+                ambition: vec![AmbitionContribution {
+                    factor: AmbitionFactor::Honours,
+                    points: 0.75,
+                }],
             }],
         };
 

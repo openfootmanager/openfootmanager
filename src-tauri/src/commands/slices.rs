@@ -275,7 +275,7 @@ pub async fn get_manager_standing(
 
 fn get_manager_standing_internal(state: &StateManager) -> Result<ManagerStanding, String> {
     state
-        .get_game(|game| manager_standing(&game.manager))
+        .get_game(|game| manager_standing(&game.manager, &game.board_objectives))
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -1158,6 +1158,56 @@ mod tests {
         assert_eq!(
             get_manager_standing_internal(&state).map(|standing| standing.board),
             Ok(BoardMood::Concerned)
+        );
+    }
+
+    /// Given a game whose objectives were set from a mandate: its place missed, its points met,
+    ///       its wins milestone missed and its wage budget kept
+    /// When the manager-standing adapter reads it
+    /// Then the season's demands read two of two: the place and the points are one demand, met
+    ///      by the points, and the milestone is not one, as the board counts them
+    #[test]
+    fn the_manager_standing_adapter_counts_the_demands_as_the_board_does() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        use ofm_core::board_objectives::BoardDemands;
+        use ofm_core::game::{BoardObjective, ObjectiveType};
+        let state = StateManager::new();
+        let manager = Manager::new(
+            "m".into(),
+            "M".into(),
+            "Gr".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        let mut game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            manager,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        let row = |id: &str, objective_type: ObjectiveType, met: bool| BoardObjective {
+            id: id.into(),
+            description: String::new(),
+            target: 1,
+            objective_type,
+            met,
+        };
+        game.board_objectives = vec![
+            row("obj_position", ObjectiveType::LeaguePosition, false),
+            row("obj_points", ObjectiveType::LeaguePoints, true),
+            row("obj_wins", ObjectiveType::Wins, false),
+            row("obj_finance", ObjectiveType::FinancialStability, true),
+        ];
+        state.set_game(game);
+
+        assert_eq!(
+            get_manager_standing_internal(&state).map(|standing| standing.demands),
+            Ok(BoardDemands { met: 2, total: 2 })
         );
     }
 

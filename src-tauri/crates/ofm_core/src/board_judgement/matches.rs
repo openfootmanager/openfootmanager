@@ -209,6 +209,13 @@ fn move_board(game: &mut Game, stint_id: u64, change: i32) {
     if change == 0 {
         return;
     }
+    judge_board(game, stint_id, |satisfaction| moved(satisfaction, change));
+}
+
+/// Sets the board of the manager whose stint is `stint_id` to what `judged` makes of its
+/// satisfaction, if that stint is still running and its manager still in post: the user's own
+/// record, or the AI manager's.
+pub(super) fn judge_board(game: &mut Game, stint_id: u64, judged: impl Fn(u8) -> u8) {
     let Some(stint) = game
         .board
         .stints
@@ -219,13 +226,13 @@ fn move_board(game: &mut Game, stint_id: u64, change: i32) {
     };
     let (manager_id, club_id) = (stint.manager_id.clone(), stint.club_id.clone());
     if in_charge(&game.manager, &manager_id, &club_id) {
-        game.manager.satisfaction = moved(game.manager.satisfaction, change);
+        game.manager.satisfaction = judged(game.manager.satisfaction);
     } else if let Some(manager) = game
         .managers
         .iter_mut()
         .find(|manager| in_charge(manager, &manager_id, &club_id))
     {
-        manager.satisfaction = moved(manager.satisfaction, change);
+        manager.satisfaction = judged(manager.satisfaction);
     }
 }
 
@@ -233,7 +240,7 @@ fn in_charge(manager: &Manager, manager_id: &str, club_id: &str) -> bool {
     manager.id == manager_id && manager.team_id.as_deref() == Some(club_id)
 }
 
-fn moved(satisfaction: u8, change: i32) -> u8 {
+pub(super) fn moved(satisfaction: u8, change: i32) -> u8 {
     (i32::from(satisfaction) + change).clamp(0, 100) as u8
 }
 

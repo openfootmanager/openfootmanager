@@ -1,4 +1,5 @@
 pub mod channel_save_copy;
+pub mod channel_save_delete;
 pub mod club;
 pub mod contracts;
 pub mod custom_tactics;

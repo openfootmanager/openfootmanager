@@ -347,6 +347,8 @@
       "emptyTitle": "Noch kein Verein gewählt",
       "emptyHint": "Wähle einen Verein aus der Liste, um Kader, Budgets und die Erwartung des Vorstands zu sehen.",
       "boardExpects": "Vorstand erwartet",
+      "boardExpectsDetail": "Top {{position}} oder {{points}} Ligapunkte",
+      "boardExpectsPointsDetail": "{{points}} Ligapunkte",
       "transferBudget": "Transferbudget",
       "wageBudget": "Gehaltsbudget",
       "balance": "Kontostand",
@@ -365,7 +367,8 @@
       "continental": "Um die Kontinentalpokale kämpfen",
       "topHalf": "Obere Tabellenhälfte",
       "midTable": "Tabellenmittelfeld",
-      "survival": "Klassenerhalt"
+      "survival": "Klassenerhalt",
+      "points": "Punkteziel"
     },
     "failedToSelectTeam": "Teamauswahl fehlgeschlagen: {{error}}",
     "homeRegion": "Heimatregion",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Beende die Saison unter den Top {{target}}",
+      "LeaguePoints": "Erreiche mindestens {{target}} Ligapunkte",
       "Wins": "Gewinne mindestens {{target}} Spiele",
+      "WinsMilestone": "Meilenstein: {{target}} Ligasiege",
       "GoalsScored": "Erziele mindestens {{target}} Tore",
       "FinancialStability": "Halte die Lohnausgaben bei höchstens {{target}} % des Budgets"
     }
@@ -3360,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Saison {{season}} — Vorstandsziele",
-        "body": "Der Vorstand hat für diese Saison folgende Ziele festgelegt:\n\n1. Unter den Top {{expectedPos}} abschließen\n2. Mindestens {{winTarget}} Spiele gewinnen\n3. Mindestens {{goalsTarget}} Tore erzielen\n4. Die Gehaltsausgaben auf höchstens {{financeTarget}} % des Budgets begrenzen\n\nDas Erreichen dieser Ziele stärkt das Vertrauen des Vorstands in deine Arbeit. Das Verfehlen der Erwartungen kann zu geringeren Budgets oder weiteren Konsequenzen führen."
+        "body": "Der Vorstand hat für diese Saison folgende Ziele festgelegt:\n\n1. Unter den Top {{expectedPos}} abschließen\n2. Mindestens {{winTarget}} Spiele gewinnen\n3. Mindestens {{goalsTarget}} Tore erzielen\n4. Die Gehaltsausgaben auf höchstens {{financeTarget}} % des Budgets begrenzen\n\nDas Erreichen dieser Ziele stärkt das Vertrauen des Vorstands in deine Arbeit. Das Verfehlen der Erwartungen kann zu geringeren Budgets oder weiteren Konsequenzen führen.",
+        "mandateBody": "Der Vorstand hat seine Erwartungen für diese Saison festgelegt:\n\n1. Beende die Saison unter den Top {{expectedPos}} oder erreiche mindestens {{pointsTarget}} Ligapunkte. Beides erfüllt die Erwartungen des Vorstands.\n2. Halte die Gehaltsausgaben bei höchstens {{financeTarget}} % des Budgets.\n\nDer Vorstand würde außerdem gern etwa {{winTarget}} Ligasiege sehen. Das ist ein Meilenstein, keine Forderung.\n\nWenn du diese Ziele erreichst, stärkt das das Vertrauen des Vorstands in deine Arbeit. Werden die Erwartungen verfehlt, können Budgetkürzungen oder weitere Konsequenzen folgen.",
+        "pointsBody": "Der Vorstand hat seine Erwartungen für diese Saison festgelegt:\n\n1. Erreiche mindestens {{pointsTarget}} Ligapunkte.\n2. Halte die Gehaltsausgaben bei höchstens {{financeTarget}} % des Budgets.\n\nDer Vorstand würde außerdem gern etwa {{winTarget}} Ligasiege sehen. Das ist ein Meilenstein, keine Forderung.\n\nWenn du diese Ziele erreichst, stärkt das das Vertrauen des Vorstands in deine Arbeit. Werden die Erwartungen verfehlt, können Budgetkürzungen oder weitere Konsequenzen folgen.",
+        "remainingBody": "Du übernimmst mit {{games}} verbleibenden Ligaspielen in dieser Saison. Der Vorstand misst dich nicht an der Tabelle, die du übernimmst. Er erwartet, dass du den Verein auf mindestens {{pointsTarget}} Ligapunkte bringst, ausgehend von den {{pointsSoFar}}, die er jetzt hat.\n\nHalte außerdem die Gehaltsausgaben bei höchstens {{financeTarget}} % des Budgets. Etwa {{winTarget}} Ligasiege bis Saisonende würden den Vorstand freuen, als Meilenstein und nicht als Forderung."
       },
       "financeCritical": {
         "subject": "DRINGEND: Verein verschuldet",
@@ -4779,6 +4787,20 @@
     "settingsTitle": "Karrieren aus der Nightly-Version kopieren",
     "settingsBody": "Diese Karrieren aus der Nightly-Version können in diese Version kopiert werden. Die Spielstände der Nightly-Version bleiben genau, wo sie sind.",
     "nothingToCopy": "Die Nightly-Version hat keine Karrieren, die diese Version übernehmen kann."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Karrieren, die in der Nightly-Version weiter sind",
+    "labelStable": "Karrieren, die in der stabilen Version weiter sind",
+    "descNightly": "Seit diese Karrieren zwischen den beiden Versionen kopiert wurden, hast du sie in der Nightly-Version weitergespielt und nicht hier, daher sind die hiesigen im Rückstand. Du kannst eine hier löschen; die Nightly-Version behält ihre eigene.",
+    "descStable": "Seit diese Karrieren zwischen den beiden Versionen kopiert wurden, hast du sie in der stabilen Version weitergespielt und nicht hier, daher sind die hiesigen im Rückstand. Du kannst eine hier löschen; die stabile Version behält ihre eigene.",
+    "playedOn": "Hier zuletzt gespielt am {{here}}, dort am {{there}}",
+    "delete": "Hier löschen",
+    "deleteLabel": "{{name}} hier löschen",
+    "confirm": "{{name}} aus dieser Version löschen? Die Kopie in der anderen Version bleibt, und das lässt sich nicht rückgängig machen.",
+    "confirmDelete": "Löschen",
+    "deleted": "{{name}} wurde hier gelöscht.",
+    "stillOpen": "{{name}} ist geöffnet und bleibt deshalb. Verlasse zuerst die Karriere.",
+    "notPlayedOnThere": "{{name}} bleibt: Sie liegt nicht mehr hinter der anderen Version zurück."
   },
   "clubRating": {
     "label": "Vereins-OVR"
