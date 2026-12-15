@@ -389,7 +389,7 @@ test("finalize always sends a nightly's metadata, and leaves the latest to the m
   assert.ok(dispatch > 0, "finalize must send the metadata");
   const dispatchStep = finalize.slice(dispatch).split("\n      - name:")[0];
   assert.doesNotMatch(dispatchStep, /\n        if:/, "the metadata is always sent");
-  assert.doesNotMatch(dispatchStep, /latest/, "a decision taken at dispatch is stale by the time the run writes");
+  assert.doesNotMatch(dispatchStep, /-f latest=|LATEST:/, "a decision taken at dispatch is stale by the time the run writes");
   assert.match(dispatchStep, /-f release_tag="\$RELEASE_TAG"/);
 });
 

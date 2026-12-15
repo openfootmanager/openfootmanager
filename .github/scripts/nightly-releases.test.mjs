@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { KEEP } from "./update-nightly-history.mjs";
-import { runReleaseScript } from "./releaseScriptFixture.mjs";
 import {
   applyCleanup,
   assertDraft,
@@ -10,7 +9,6 @@ import {
   createDraft,
   discardDraft,
   MAX_AUTOMATIC_DELETIONS,
-  newestNightly,
   missingPlatforms,
   nightlyTagProblem,
   publishDraft,
@@ -456,102 +454,6 @@ describe("discarding an unfinished nightly", () => {
     const { gh, state } = fakeGh([draft]);
     discardDraft(gh, REPO, draft.id);
     expect(deletes(state.calls)).toEqual([]);
-  });
-});
-
-describe("whether the nightly finalize published is the newest", () => {
-  /** Given the nightly finalize just published is the newest published nightly, when finalize reaches the metadata step, then it is the newest, and its metadata becomes the latest. */
-  it("calls the newest published nightly the newest", () => {
-    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
-    const newest = release({ tag: "nightly-20261130-bbbbbbb", day: 30 });
-
-    expect(newestNightly([older, newest], newest.id).newest).toBe(true);
-  });
-
-  /** Given an older nightly's finalize re-run after a newer nightly was published, when it reaches the metadata step, then it is not the newest, naming the newer nightly: its metadata must not move the website's latest nightly back. */
-  it("is not the newest for an older nightly re-run after a newer one", () => {
-    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
-    const newest = release({ tag: "nightly-20261130-bbbbbbb", day: 30 });
-
-    const decision = newestNightly([older, newest], older.id);
-
-    expect(decision.newest).toBe(false);
-    expect(decision.reason).toMatch(/nightly-20261130-bbbbbbb/);
-  });
-
-  /** Given a newer draft (a run still building), a stable release and the nightly feed, all after this nightly, when finalize reaches the metadata step, then none of them counts as a newer nightly. */
-  it("counts only published nightlies as newer", () => {
-    const nightly = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
-    const others = [
-      release({ tag: "nightly-20261130-bbbbbbb", day: 30, draft: true }),
-      { ...release({ tag: "v0.3.0", day: 30 }), prerelease: false },
-      release({ tag: "nightly-feed", day: 30, assets: ["latest.json"] }),
-    ];
-
-    expect(newestNightly([nightly, ...others], nightly.id).newest).toBe(true);
-  });
-});
-
-describe("which nightly is the newest when publication and tag order disagree", () => {
-  // A manual override carries an earlier tag date and was made first, but published last.
-  const disagreeing = () => {
-    const publishedFirst = release({ tag: "nightly-20261130-bbbbbbb", day: 30, hour: 3 });
-    const publishedLast = {
-      ...release({ tag: "nightly-20261129-aaaaaaa", day: 30, hour: 5 }),
-      created_at: "2026-11-29T03:00:00Z",
-    };
-    return { publishedFirst, publishedLast };
-  };
-
-  /** Given a nightly with the later tag and creation date but published first, when its finalize is re-run after the other was published, then it is not the newest, whatever the list's order: publication time decides, not the tag or creation date. */
-  it.each([
-    ["listed in publication order", (a, b) => [a, b]],
-    ["listed in reverse", (a, b) => [b, a]],
-  ])("is not the newest for the nightly published first, %s", (_order, list) => {
-    const { publishedFirst, publishedLast } = disagreeing();
-
-    const decision = newestNightly(list(publishedFirst, publishedLast), publishedFirst.id);
-
-    expect(decision.newest).toBe(false);
-    expect(decision.reason).toMatch(/nightly-20261129-aaaaaaa is newer/);
-  });
-
-  /** Given the same two nightlies, when the one published last reaches the metadata step, then it is the newest, though its tag and creation date are the earlier ones. */
-  it.each([
-    ["listed in publication order", (a, b) => [a, b]],
-    ["listed in reverse", (a, b) => [b, a]],
-  ])("is the newest for the nightly published last, %s", (_order, list) => {
-    const { publishedFirst, publishedLast } = disagreeing();
-
-    expect(newestNightly(list(publishedFirst, publishedLast), publishedLast.id).newest).toBe(true);
-  });
-});
-
-describe("the newest-nightly command finalize runs", () => {
-  /** Given a newer nightly published, when an older nightly's finalize runs newest-nightly, then the step output is newest=false; for the newest, newest=true. */
-  it("gives the workflow newest=false for an older nightly and newest=true for the newest", () => {
-    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
-    const newest = release({ tag: "nightly-20261130-bbbbbbb", day: 30 });
-    const runFor = (nightly) =>
-      runReleaseScript("nightly-releases.mjs", ["newest-nightly", String(nightly.id)], {
-        releases: [older, newest],
-      });
-
-    const forOlder = runFor(older);
-    const forNewest = runFor(newest);
-
-    expect([forOlder.status, forOlder.outputs]).toEqual([0, { newest: "false" }]);
-    expect([forNewest.status, forNewest.outputs]).toEqual([0, { newest: "true" }]);
-  });
-});
-
-describe("whether a nightly is the newest when the list lags", () => {
-  /** Given the release list still showing this nightly as a draft a moment after finalize published it (the list lags the publish), and an older published nightly, when finalize reaches the metadata step, then it is the newest: only a nightly with a publication time can be shown to be older. */
-  it("is the newest when the list has not caught up with the publish", () => {
-    const older = release({ tag: "nightly-20261129-aaaaaaa", day: 29 });
-    const lagging = release({ tag: "nightly-20261130-bbbbbbb", day: 30, draft: true });
-
-    expect(newestNightly([older, lagging], lagging.id).newest).toBe(true);
   });
 });
 
