@@ -7,9 +7,10 @@
 //! * `DEPARTURE`, one per stint that ended without a sacking: a stand-in replaced, a contract run
 //!   out, a move.
 //! * `SACKING`, one per manager the board sacked (the dismissal it records): the club's OVR
-//!   decile, and where the stint stood against its mandate the day before: `met` when the last
-//!   edition it answered for was complete and its mandate met, `on_pace` when the edition in play
-//!   had its place or the floor's points pace; and `on_course` when the off-course guard holds the
+//!   decile, and where the stint stood against its mandate: `met` when the last edition it
+//!   answered for was complete and its mandate met, read after the day's results; `on_pace`, the
+//!   evening before, when the edition in play had its place or the floor's points pace; and
+//!   `on_course` when the off-course guard holds the
 //!   ended stint on course on the day of the sacking, after that day's results, as the board read
 //!   it (its stored xP less the mandate's tolerance pro rata). The design's target for it is zero.
 //!
@@ -197,9 +198,16 @@ fn was_sacked(game: &Game, stint: &Stint) -> bool {
         || game.messages.iter().any(|message| message.id == letter)
 }
 
-/// Where a stint that ended today stood, from `before`, what was seen the evening before.
-fn departure_standing(_game: &Game, _stint: &Stint, before: Standing) -> Standing {
-    before
+/// Where a stint that ended today stood. Whether its mandate was met is read now, after the day's
+/// results, so a dismissal on the day the last match completes an edition counts against what that
+/// match settled; the pace is the evening before's, as the board saw it going into the day.
+fn departure_standing(game: &Game, stint: &Stint, before: Standing) -> Standing {
+    let now = standing_of(game, stint);
+    Standing {
+        decile: now.decile.or(before.decile),
+        met: now.met.or(before.met),
+        on_pace: before.on_pace,
+    }
 }
 
 impl Observer {
