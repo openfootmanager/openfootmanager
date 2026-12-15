@@ -319,6 +319,25 @@ mod admitted_roles_tests {
         assert_eq!(snapshot.home_admitted_roles.len(), 11);
     }
 
+    /// Given the same slot roles,
+    /// When the snapshot is serialized as the screen receives it,
+    /// Then the roles are an object by player id of role names, in the field names the screen reads.
+    #[test]
+    fn the_admitted_roles_reach_the_screen_by_player_id() {
+        let mut state = state();
+        let mut slots = vec![vec![PlayerRole::Standard]; 11];
+        slots[1] = vec![PlayerRole::Standard, PlayerRole::Stopper];
+        state.set_slot_roles(Side::Home, slots);
+
+        let sent = serde_json::to_value(state.snapshot()).expect("a snapshot serializes");
+
+        assert_eq!(
+            sent["home_admitted_roles"]["h_def0"],
+            serde_json::json!(["Standard", "Stopper"])
+        );
+        assert!(sent["away_admitted_roles"].is_object());
+    }
+
     /// Given no slot roles from the host,
     /// When a snapshot is taken,
     /// Then a defender is offered the roles that suit a defender and not a forward's.

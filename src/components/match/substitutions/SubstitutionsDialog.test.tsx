@@ -78,10 +78,7 @@ function snapshot(subsMade = 0): MatchSnapshot {
     // The engine's word for what each starter's slot admits: the Fullback's slot takes the
     // full-back's roles, the Stopper's the centre-back's, the rest Standard only.
     home_admitted_roles: Object.fromEntries(
-      ELEVEN.map((starter) => [
-        starter.id,
-        ADMITTED[starter.id] ?? ["Standard"],
-      ]),
+      ELEVEN.map((starter) => [starter.id, ADMITTED[starter.id] ?? ["Standard"]]),
     ),
     home_subs_made: subsMade,
     max_subs: 5,
