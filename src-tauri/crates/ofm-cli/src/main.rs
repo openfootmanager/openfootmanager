@@ -625,11 +625,16 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
 
     // Once the merge ran the references were checked, so "not checked here" would be false. When it
     // did not (no base, or one that could not be read), they were not.
-    let warnings = if merged {
+    let mut warnings = if merged {
         stack_checked_warnings(&pkg)
     } else {
         package_warnings(&pkg)
     };
+    // Files nothing in a directory package references still ship in its archive (#1281). A merged
+    // stack's assets live in their own packages' folders, so this is the unmerged directory only.
+    if !merged && path.is_dir() {
+        warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
+    }
     let code = if errors.is_empty() {
         println!(
             "{} Valid — {} teams, {} players, {} competitions, {} countries, {} confederations",
@@ -729,6 +734,17 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
             println!("  {} {}{}", err.file.yellow(), err.code.red(), param_str);
         }
         return 1;
+    }
+
+    // Warnings do not stop the pack, but the author hears them here, where shipping is decided:
+    // chiefly files under `assets/` that nothing references and pack would ship anyway (#1281).
+    let mut warnings = package_warnings(&pkg);
+    warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, dir));
+    if !warnings.is_empty() {
+        println!("{} {} warning(s):", "!".yellow().bold(), warnings.len());
+        for warning in &warnings {
+            println!("  {} {}", warning.file.yellow(), issue_text(warning));
+        }
     }
 
     let out_path = output
@@ -868,6 +884,38 @@ mod tests {
 
         assert_eq!(code, 0, "a manifest-less package still packs");
         assert!(out.exists(), "the archive should exist");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a package with a file under `assets/` that nothing references
+    /// When it is validated and packed
+    /// Then both succeed and the archive still ships the file: unused assets are a warning,
+    ///      never a refusal (#1281)
+    #[test]
+    fn pack_succeeds_and_ships_an_asset_nothing_uses() {
+        let dir = scratch_dir("pack-unused-asset");
+        std::fs::create_dir_all(dir.join("assets/images")).expect("temp dir");
+        std::fs::write(
+            dir.join("teams.json"),
+            r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
+        )
+        .expect("teams written");
+        std::fs::write(dir.join("assets/images/fc-a.png"), b"unused logo").expect("asset written");
+        let out = dir.join("unused.ofm");
+
+        assert_eq!(
+            cmd_validate(&dir, &[]),
+            0,
+            "validate passes with the warning"
+        );
+        assert_eq!(cmd_pack(&dir, Some(&out)), 0, "pack still succeeds");
+        let archive = std::fs::read(&out).expect("archive written");
+        let text = String::from_utf8_lossy(&archive);
+        assert!(
+            text.contains("assets/images/fc-a.png"),
+            "the archive ships the unused asset it warned about"
+        );
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -1190,7 +1238,14 @@ mod tests {
 
     /// A package directory under the OS temp dir, named after the calling test.
     fn scratch_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ofm-cli-{name}"));
+        // Per-process and per-call: two test binaries running this suite at once must not
+        // delete each other's fixtures.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("ofm-cli-{name}-{}-{nanos}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         dir
     }

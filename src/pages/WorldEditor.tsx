@@ -486,6 +486,18 @@ export default function WorldEditor() {
       setIsBusy(false);
       return;
     }
+    // Refresh the diagnostics from what was just persisted, so warnings created since the
+    // project opened (a re-picked asset's old file, a deleted entity's picture) are visible
+    // before the build ships them. A refresh failure must not block the build, whose own
+    // validation still runs in `build_ofm`.
+    try {
+      const data = await validatePackageProject(projectDir);
+      setIssues(data.issues);
+      setWarnings(data.warnings ?? []);
+      if (findingsToShow(data)) setFormPanel("issues");
+    } catch {
+      // Diagnostics only; the build below reports its own errors.
+    }
     try {
       await invoke("build_ofm", { dir: projectDir, output: outPath });
       flashSuccess(t("worldEditor.buildSuccess"));
