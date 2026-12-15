@@ -1,7 +1,544 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-14T19:38:09.304Z",
+  "updatedAt": "2026-12-15T23:54:33.558Z",
   "builds": [
+    {
+      "schemaVersion": 1,
+      "product": "Openfoot Manager",
+      "repository": "openfootmanager/openfootmanager",
+      "tag": "nightly-20261215-c69a947",
+      "version": "0.3.0-nightly.20261215+c69a947",
+      "commit": "c69a94704b429f417846a6c4fce5005b7e8a2daf",
+      "prerelease": true,
+      "publishedAt": "2026-12-15T23:53:58Z",
+      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261215+c69a947",
+      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261215-c69a947",
+      "assets": [
+        {
+          "id": 887688088,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_aarch64.AppImage",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_aarch64.AppImage",
+          "size": 90999304,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_aarch64.AppImage",
+          "sha256": "fcd51b55f1b293cac6f26a76221a2863cf8046fd2a5620714b0b2554775b2be5",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 887687764,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_arm64.deb",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_arm64.deb",
+          "size": 15643234,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_arm64.deb",
+          "sha256": "b99c66c1573fbd83347dbf7ac371a83dc716748cc245f9e9411756fb1b690e22",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 887687896,
+          "name": "Openfoot.Manager.Nightly-0.3.0-nightly.858-1.aarch64.rpm",
+          "label": "Openfoot Manager Nightly-0.3.0-nightly.858-1.aarch64.rpm",
+          "size": 15644993,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly-0.3.0-nightly.858-1.aarch64.rpm",
+          "sha256": "9668a1d8deda595d5af25ffabcf42f8d94b0e32ec30bae56e801f0e6d5c60d56",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 887694077,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_amd64.AppImage",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_amd64.AppImage",
+          "size": 93592056,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_amd64.AppImage",
+          "sha256": "42ed3673a2f321c9787538a726aae81848586d0349a6d21f6887ae5571e40703",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 887693623,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_amd64.deb",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_amd64.deb",
+          "size": 16304264,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_amd64.deb",
+          "sha256": "d3f17208e94047fd3a4f4a16c5cddeef87a0c998c90a1ad98a5b5bf07890db38",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 887693804,
+          "name": "Openfoot.Manager.Nightly-0.3.0-nightly.858-1.x86_64.rpm",
+          "label": "Openfoot Manager Nightly-0.3.0-nightly.858-1.x86_64.rpm",
+          "size": 16305483,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly-0.3.0-nightly.858-1.x86_64.rpm",
+          "sha256": "680326d8e7927f58e6b85dce5b7c4c6786f36b9bf74f32268ef731a4b5e9777f",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 887708717,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_aarch64.dmg",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_aarch64.dmg",
+          "size": 14305685,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_aarch64.dmg",
+          "sha256": "2dce22bb5b2bddfeb8a8a90792bfcffdf9a4a31231a69b93b38ea2899d9d85ee",
+          "platform": "macos",
+          "arch": "arm64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 887745152,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_x64.dmg",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_x64.dmg",
+          "size": 15625943,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_x64.dmg",
+          "sha256": "2eccf08bf448869034cc30f49592562fccd6117a30cb7eee6d25ffcc1a1348a2",
+          "platform": "macos",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 887717421,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.858_x64-setup.exe",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.858_x64-setup.exe",
+          "size": 11444878,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/Openfoot.Manager.Nightly_0.3.0-nightly.858_x64-setup.exe",
+          "sha256": "760e99058868cff854aadecb44e00b276b3d7c80d09c8e9b1310d7f5dd8efaf7",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".exe"
+        }
+      ],
+      "previousTag": "nightly-20261214-76b37aa",
+      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261214-76b37aa...nightly-20261215-c69a947",
+      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261215-c69a947/nightly-checksums.txt",
+      "commitCount": 150,
+      "commits": [
+        {
+          "sha": "1e5088e48",
+          "subject": "fix(saves): a save name that is not a file is never opened (#583)"
+        },
+        {
+          "sha": "28b6a6699",
+          "subject": "test(saves): a save name that is not a file is never opened (#583)"
+        },
+        {
+          "sha": "a05284394",
+          "subject": "fix(harness): read whether the mandate was met after the sacking day's results"
+        },
+        {
+          "sha": "288126c07",
+          "subject": "test(harness): a sacking on the day the mandate is met counts as after meeting it"
+        },
+        {
+          "sha": "5d43b0bf7",
+          "subject": "fix(board): the guard reads only an edition in play"
+        },
+        {
+          "sha": "d1507832b",
+          "subject": "test(board): a split season's next phase does not protect a manager before it begins"
+        },
+        {
+          "sha": "a2e89e249",
+          "subject": "fix(saves): links at the index or a journal or log name fail closed (#583)"
+        },
+        {
+          "sha": "1e130ab78",
+          "subject": "test(saves): links at the index or a journal or log name fail closed (#583)"
+        },
+        {
+          "sha": "7b2f3f882",
+          "subject": "test(release): pin the discard condition on its step, where #1608 moved it (#1602)"
+        },
+        {
+          "sha": "db9c8cefe",
+          "subject": "fix(harness): the user's takeover of a club is not a sacking"
+        },
+        {
+          "sha": "4fe2f9bb1",
+          "subject": "fix(harness): count a sacking by the dismissal the board records"
+        },
+        {
+          "sha": "b10c5a339",
+          "subject": "refactor(ci): one release listing for both release scripts (#583)"
+        },
+        {
+          "sha": "a14f0b8cb",
+          "subject": "fix(harness): read the guard on the day of the sacking"
+        },
+        {
+          "sha": "0bca69102",
+          "subject": "fix(harness): the review measure compiles, and counts sackings by the guard's own rule"
+        },
+        {
+          "sha": "800340848",
+          "subject": "test(ui): the page harness answers the manager's standing"
+        },
+        {
+          "sha": "642a7239b",
+          "subject": "fix(saves): the delete offer persists nothing on read and fails closed on a write here (#583)"
+        },
+        {
+          "sha": "f30d3660f",
+          "subject": "test(saves): the delete offer persists nothing on read and fails closed on a write here (#583)"
+        },
+        {
+          "sha": "fe73354f5",
+          "subject": "fix(saves): the offer and planning write no index when there is none (#583)"
+        },
+        {
+          "sha": "e0dec40c5",
+          "subject": "test(saves): the offer and planning write no index when there is none (#583)"
+        },
+        {
+          "sha": "d03a1cf9d",
+          "subject": "feat(board): sack only a manager off course for the mandate"
+        },
+        {
+          "sha": "f861b7cf5",
+          "subject": "fix(board): scale a review by its games over a full double round robin"
+        },
+        {
+          "sha": "b18ee3da4",
+          "subject": "docs(design-system): say what window the substitutions pitch appears at"
+        },
+        {
+          "sha": "ffcade449",
+          "subject": "test(harness): measure the season review and the board's sackings by OVR decile"
+        },
+        {
+          "sha": "2d73a2eff",
+          "subject": "test(board): the day an edition completes, the daily pass reviews it"
+        },
+        {
+          "sha": "2a9d1cb94",
+          "subject": "fix(board): set an edition's mandates before its opening day's matches"
+        },
+        {
+          "sha": "83c3da177",
+          "subject": "style(harness): format measure_mandates"
+        },
+        {
+          "sha": "b943b899d",
+          "subject": "fix(harness): measure_mandates runs from the root and refuses a reversed range"
+        },
+        {
+          "sha": "cc0934358",
+          "subject": "fix(board): a season asked in points alone gets the season letter"
+        },
+        {
+          "sha": "30158bf5d",
+          "subject": "feat(board): review each league edition against its mandate"
+        },
+        {
+          "sha": "7b9a75f88",
+          "subject": "fix(board): an old save's objectives stay with the league that set them"
+        },
+        {
+          "sha": "696a1b656",
+          "subject": "fix(tactics): fit the Russian tactics table at 960x640"
+        },
+        {
+          "sha": "34b487654",
+          "subject": "style(tactics): place the timeout rationale above the case"
+        },
+        {
+          "sha": "e755665c7",
+          "subject": "fix(match): the first-half summary card uses the theme tokens"
+        },
+        {
+          "sha": "21f11d043",
+          "subject": "style(tactics): format the slot-focus case timeout comment"
+        },
+        {
+          "sha": "911841d6c",
+          "subject": "docs(saves): the delete offer reads the other folder as files, unlike the copy (#583)"
+        },
+        {
+          "sha": "3c9ee2ea2",
+          "subject": "docs(saves): the delete offer checks the file here against its index too (#583)"
+        },
+        {
+          "sha": "fb3225466",
+          "subject": "fix(saves): a career whose file here is ahead of its index is neither offered nor deleted (#583)"
+        },
+        {
+          "sha": "ba6b728a1",
+          "subject": "test(saves): a career whose file here is ahead of its index is neither offered nor deleted (#583)"
+        },
+        {
+          "sha": "2203a11c2",
+          "subject": "fix(saves): planning a copy keeps a career another window copied in (#583)"
+        },
+        {
+          "sha": "4d81b0b13",
+          "subject": "test(saves): planning a copy keeps a career another window copied in (#583)"
+        },
+        {
+          "sha": "ad02c8ed4",
+          "subject": "test(board): give the split-phase test a full schedule, and the card mock a points-only line"
+        },
+        {
+          "sha": "955e0e555",
+          "subject": "test(match): the shape failure is checked in real words and through the dialog's reason"
+        },
+        {
+          "sha": "802c2d925",
+          "subject": "test(saves): a career played on in both builds arrives as a second career (#583)"
+        },
+        {
+          "sha": "c786b76ea",
+          "subject": "test(finances): the snapshot reads each club's tier as payday does (#669)"
+        },
+        {
+          "sha": "fe2b51862",
+          "subject": "test(saves): a save whose index moved after planning is refused (#583)"
+        },
+        {
+          "sha": "b0cab54eb",
+          "subject": "test(saves): a refused list or delete reaches the player (#583)"
+        },
+        {
+          "sha": "0ac2f4d2b",
+          "subject": "fix(i18n): the delete offer says the careers were copied between the builds (#583)"
+        },
+        {
+          "sha": "710d4af27",
+          "subject": "docs(saves): the delete offer follows the copy's record, and says \"saved there\" (#583)"
+        },
+        {
+          "sha": "2a9ee912c",
+          "subject": "fix(saves): only a copy shown to hold everything here, intact, is offered (#583)"
+        },
+        {
+          "sha": "398dafee6",
+          "subject": "test(saves): only a copy shown to hold everything here, intact, is offered (#583)"
+        },
+        {
+          "sha": "ff386e792",
+          "subject": "fix(i18n): Settings says a career played on there arrives as a new one (#583)"
+        },
+        {
+          "sha": "251df7983",
+          "subject": "fix(saves): two second careers from one day read differently (#583)"
+        },
+        {
+          "sha": "5c0321afe",
+          "subject": "test(saves): two second careers from one day read differently (#583)"
+        },
+        {
+          "sha": "a94e75ce4",
+          "subject": "docs(saves): the copy records where it came from (#583)"
+        },
+        {
+          "sha": "b17956d41",
+          "subject": "fix(saves): a copy records where it was copied from, and only a verified copy does (#583)"
+        },
+        {
+          "sha": "1264f502d",
+          "subject": "test(board): a vacant AI club's replacement answers from the next day"
+        },
+        {
+          "sha": "c27c81168",
+          "subject": "test(saves): a copy records where it was copied from, and only a verified copy does (#583)"
+        },
+        {
+          "sha": "b8f767f63",
+          "subject": "fix(board): measure objectives on the edition the mandate came from"
+        },
+        {
+          "sha": "d9aed0ea5",
+          "subject": "fix(saves): an interrupted second-career import is adopted on the next copy (#583)"
+        },
+        {
+          "sha": "32124c6bd",
+          "subject": "test(saves): an interrupted second-career import is adopted on the next copy (#583)"
+        },
+        {
+          "sha": "caf7f3e62",
+          "subject": "fix(board): an AI appointment after the day's matches answers from the next day"
+        },
+        {
+          "sha": "8053e1bfb",
+          "subject": "feat(board): place targets come from the clubs ranked by expected finish"
+        },
+        {
+          "sha": "4d73ffdb8",
+          "subject": "test(board): the Brazilian preview test plays a league still under way on 1 July"
+        },
+        {
+          "sha": "3ea12b325",
+          "subject": "fix(board): a career's opening opens the board too"
+        },
+        {
+          "sha": "dea46d536",
+          "subject": "test(board): stage the Brazilian preview test, and keep the favourite strict"
+        },
+        {
+          "sha": "66864bea8",
+          "subject": "fix(board): the first cloud run's findings on the mandates"
+        },
+        {
+          "sha": "de785a75e",
+          "subject": "test(tactics): outlast the focus wait with the case timeout"
+        },
+        {
+          "sha": "36798f5db",
+          "subject": "docs(saves): both builds compare the play time their index gives (#583)"
+        },
+        {
+          "sha": "bf02aaa7f",
+          "subject": "docs(saves): both builds compare the play time their index gives (#583)"
+        },
+        {
+          "sha": "8e93b2d23",
+          "subject": "test(saves): the failure fixtures carry the second-career fields (#583)"
+        },
+        {
+          "sha": "9840907fb",
+          "subject": "fix(saves): a copy is listed with the play time the other build's index gives (#583)"
+        },
+        {
+          "sha": "daaf9ff6b",
+          "subject": "test(saves): a copy is listed with the play time the other build's index gives (#583)"
+        },
+        {
+          "sha": "7dd54ef02",
+          "subject": "feat(board): the board never asks for a place in the drop zone"
+        },
+        {
+          "sha": "a0cdd0d55",
+          "subject": "chore(types): regenerate the wire types for the delete offer (#583)"
+        },
+        {
+          "sha": "7a461ae46",
+          "subject": "chore(types): regenerate the wire types for a second career (#583)"
+        },
+        {
+          "sha": "95151577b",
+          "subject": "fix(release): refuse a stable draft whose tag already exists at another commit (#1551)"
+        },
+        {
+          "sha": "d22feac20",
+          "subject": "test(release): a stable draft whose tag exists at another commit, and both retry guards as commands (#1551)"
+        },
+        {
+          "sha": "bd2b46ecf",
+          "subject": "fix(release): a nightly must clear a stable tag with a pre-release suffix (#1570)"
+        },
+        {
+          "sha": "8d86b20b8",
+          "subject": "test(release): a nightly must clear a stable tag with a pre-release suffix (#1570)"
+        },
+        {
+          "sha": "78503a1a8",
+          "subject": "fix(saves): take the plan's refused saves instead of moving them out (#583)"
+        },
+        {
+          "sha": "01fe79bc9",
+          "subject": "test(release): pin the workflow wiring of the draft sweep (#1602)"
+        },
+        {
+          "sha": "e66e0b66f",
+          "subject": "test(release): run create-stable-draft as the workflow does (#1551)"
+        },
+        {
+          "sha": "12149975b",
+          "subject": "test(release): run nightly-version as the workflow does (#1570)"
+        },
+        {
+          "sha": "47228707d",
+          "subject": "fix(release): a stable leg uploads only to its own run's draft (#1551)"
+        },
+        {
+          "sha": "4c0c85c58",
+          "subject": "test(release): a stable leg uploads only to its own run's draft (#1551)"
+        },
+        {
+          "sha": "c445b1950",
+          "subject": "fix(release): rank stable tags by semver precedence (#1570)"
+        },
+        {
+          "sha": "441c4ef55",
+          "subject": "test(release): stable tags with build metadata or a pre-release suffix rank by semver (#1570)"
+        },
+        {
+          "sha": "a74baf4e5",
+          "subject": "docs(saves): deleting the copy that is behind (#583)"
+        },
+        {
+          "sha": "684a7bda9",
+          "subject": "feat(saves): Settings offers to delete careers further along in the other build (#583)"
+        },
+        {
+          "sha": "a64c8a174",
+          "subject": "test(saves): Settings offers to delete careers further along in the other build (#583)"
+        },
+        {
+          "sha": "5a73571bf",
+          "subject": "feat(saves): the owner deletes a career the other build has played on (#583)"
+        },
+        {
+          "sha": "cb84fa731",
+          "subject": "test(saves): the owner deletes a career the other build has played on (#583)"
+        },
+        {
+          "sha": "1fe444d28",
+          "subject": "fix(release): a failed tag lookup leaves the draft (#1602)"
+        },
+        {
+          "sha": "1ccaf8d4e",
+          "subject": "test(release): a draft whose tag lookup failed is not swept (#1602)"
+        },
+        {
+          "sha": "b3b9b4f71",
+          "subject": "fix(release): point a reused stable draft at the commit built (#1551)"
+        },
+        {
+          "sha": "8690e1c3c",
+          "subject": "test(release): a reused stable draft is pointed at the commit built (#1551)"
+        },
+        {
+          "sha": "b4fa29854",
+          "subject": "test(finances): the standing income a test expects follows the game's only league table (#669)"
+        },
+        {
+          "sha": "f679e2b3c",
+          "subject": "fix(release): make the stable draft before the legs start (#1551)"
+        },
+        {
+          "sha": "1c451901b",
+          "subject": "test(release): every stable leg fills one draft made before the matrix (#1551)"
+        },
+        {
+          "sha": "056d689a0",
+          "subject": "fix(release): sweep drafts earlier nightlies left; log why discard ran (#1602)"
+        }
+      ]
+    },
     {
       "schemaVersion": 1,
       "product": "Openfoot Manager",
@@ -7817,308 +8354,6 @@
         {
           "sha": "fa146e896",
           "subject": "test(harness): a free-agent profile case and the contracts each player has had (red)"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "product": "Openfoot Manager",
-      "repository": "openfootmanager/openfootmanager",
-      "tag": "nightly-20261111-f47523f",
-      "version": "0.3.0-nightly.20261111+f47523f",
-      "commit": "f47523f200e313f60e0f0e880c97d0bbc8875c5b",
-      "prerelease": true,
-      "publishedAt": "2026-11-11T18:15:20Z",
-      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261111+f47523f",
-      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261111-f47523f",
-      "assets": [
-        {
-          "id": 736455730,
-          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
-          "size": 89778696,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "sha256": "9a0e3fbd17b2f4d47a42f4c8d89cc4d18dba0ebce12fc202dd1c6db4c53a4cf2",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 736455559,
-          "name": "Openfoot.Manager_0.3.0_arm64.deb",
-          "label": "Openfoot Manager_0.3.0_arm64.deb",
-          "size": 14304702,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_arm64.deb",
-          "sha256": "93a53d3f88cde44f6d37f056efd65b1117aa4f98d518cfe2decce904dfb0be46",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 736455630,
-          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
-          "size": 14307180,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "sha256": "bc3991e2550a6436ab3c91b2c02f61b930d52f36e52db7b617f985a8be718d87",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 736442851,
-          "name": "Openfoot.Manager_0.3.0_amd64.AppImage",
-          "label": "Openfoot Manager_0.3.0_amd64.AppImage",
-          "size": 92359160,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_amd64.AppImage",
-          "sha256": "688781cacbcc2223c45e253fd52b83a562c1511181c5c5b806750d62c421ebfa",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 736442627,
-          "name": "Openfoot.Manager_0.3.0_amd64.deb",
-          "label": "Openfoot Manager_0.3.0_amd64.deb",
-          "size": 14924316,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_amd64.deb",
-          "sha256": "6357912fb878fbcc848144921f9d14683b03b14ea4f8832ccd88bdaf6dea8ad9",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 736442750,
-          "name": "Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.x86_64.rpm",
-          "size": 14927195,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "sha256": "05f051a8bca737021295914d237ddb7f31d84bcb7b42561bc1e3115ffdef4e62",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 736466736,
-          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
-          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
-          "size": 13137345,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_aarch64.dmg",
-          "sha256": "6d898687353bb0c6f6138c99ad4eaa6b37244d8e6be87c4897fc74325c0b124d",
-          "platform": "macos",
-          "arch": "arm64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 736471596,
-          "name": "Openfoot.Manager_0.3.0_x64.dmg",
-          "label": "Openfoot Manager_0.3.0_x64.dmg",
-          "size": 14350629,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_x64.dmg",
-          "sha256": "5303f004ca14ed8d118c3d3722682cead5f56de07034caf5f82e11fa90eb6e56",
-          "platform": "macos",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 736473386,
-          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
-          "size": 14000128,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "sha256": "7a0f7a63cc84b39a1719dfc27c18605f52ee7052d22394d0948b11f08508125d",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".msi"
-        },
-        {
-          "id": 736473446,
-          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
-          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
-          "size": 10538066,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/Openfoot.Manager_0.3.0_x64-setup.exe",
-          "sha256": "6a214642771da900cb69a4213957b1fb138c9b26199d94171ba7f86a41c0629d",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".exe"
-        }
-      ],
-      "previousTag": "nightly-20261111-7e57abe",
-      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261111-7e57abe...nightly-20261111-f47523f",
-      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-f47523f/nightly-checksums.txt",
-      "commitCount": 38,
-      "commits": [
-        {
-          "sha": "71b94f6bc",
-          "subject": "fix(match): restore the lifecycle lock in the talk path; the tool's doc mentions the post-match talk (#1194)"
-        },
-        {
-          "sha": "c05c92924",
-          "subject": "test(match): the lock test sees the talk reach the lock; the accepted-talk test checks the remembered context (revert-check: lock removed)"
-        },
-        {
-          "sha": "4b42ecb7e",
-          "subject": "fix(round-summary): distinguish multiword surnames"
-        },
-        {
-          "sha": "84e08f2e4",
-          "subject": "test(round-summary): cover multiword scorer names"
-        },
-        {
-          "sha": "dac0694b2",
-          "subject": "fix(match): a team talk holds the career lifecycle lock across the moment, the claim and the write (#1194)"
-        },
-        {
-          "sha": "509c119fb",
-          "subject": "test(match): a team talk waits for a career install in progress (red)"
-        },
-        {
-          "sha": "2c1ffdfbd",
-          "subject": "fix(editor): a save removes only the staging file it created"
-        },
-        {
-          "sha": "7d0332e0b",
-          "subject": "test(round-summary): cover initials without spaces"
-        },
-        {
-          "sha": "a23dbccce",
-          "subject": "style(round-summary): format scorer name guard"
-        },
-        {
-          "sha": "a3fec3c6d",
-          "subject": "fix(round-summary): preserve qualified scorer names"
-        },
-        {
-          "sha": "0b91c0e1f",
-          "subject": "fix(match): a shootout decides the post-match context; the talk is bound to the career the moment was read for (#1194)"
-        },
-        {
-          "sha": "790c80d4c",
-          "subject": "test(round-summary): preserve existing scorer initials"
-        },
-        {
-          "sha": "29321508a",
-          "subject": "fix(editor): a staging file that cannot be removed is logged, not dropped, and the write's error is still the one returned"
-        },
-        {
-          "sha": "e75677219",
-          "subject": "fix(mcp): drop only the template's unfilled slots, never braces that came from a value (#1195)"
-        },
-        {
-          "sha": "89638ea28",
-          "subject": "test(mcp): a club named {{United}} FC keeps its name when the unfilled slots are dropped (red)"
-        },
-        {
-          "sha": "ee6c24eb5",
-          "subject": "test(match): a shootout decides the post-match context; a swapped career is refused; live-mode phase refusal; an accepted talk moves morale (red)"
-        },
-        {
-          "sha": "d3b9a22b9",
-          "subject": "fix(round-summary): distinguish compound scorer names"
-        },
-        {
-          "sha": "78d0a82f4",
-          "subject": "test(editor): a staging file that fails mid-write is removed; say what dropping each tree really saves"
-        },
-        {
-          "sha": "f47b3a118",
-          "subject": "fix(mcp): clippy's is_multiple_of in the digit grouping (#1195)"
-        },
-        {
-          "sha": "933dac811",
-          "subject": "test(round-summary): cover compound scorer surnames"
-        },
-        {
-          "sha": "28d36c8a7",
-          "subject": "fix(match): the post-match talk is offered for a match decided today or yesterday (#1194)"
-        },
-        {
-          "sha": "923505869",
-          "subject": "fix(mcp): an agent reads the inbox and news in words, with the action ids (#1195)"
-        },
-        {
-          "sha": "abcb6f573",
-          "subject": "fix(match): a team talk only at the moments the screen offers, once each, with the game's own context (#1194)"
-        },
-        {
-          "sha": "053a60570",
-          "subject": "fix(match): the match screens leave a team talk's context to the game (#1194)"
-        },
-        {
-          "sha": "c24ccc82f",
-          "subject": "test(match): the half-time screen sends no team talk context (red)"
-        },
-        {
-          "sha": "428be9857",
-          "subject": "fix(round-summary): distinguish scorers by initial"
-        },
-        {
-          "sha": "e6918e0ba",
-          "subject": "fix(round-summary): count the divisions own scorers"
-        },
-        {
-          "sha": "deb715e75",
-          "subject": "test(match): a team talk only at the moments the screen offers, once each, with the game's own context (red)"
-        },
-        {
-          "sha": "412d45a03",
-          "subject": "test(mcp): the red run compiles; the golden is a vitest file snapshot"
-        },
-        {
-          "sha": "4cfcdb0c4",
-          "subject": "style(test): format summary fixture setup"
-        },
-        {
-          "sha": "574b50abc",
-          "subject": "test(round-summary): isolate existing summary fixture"
-        },
-        {
-          "sha": "16e7c9180",
-          "subject": "test(round-summary): cover division scoring totals"
-        },
-        {
-          "sha": "6a28da1b1",
-          "subject": "docs(berths): a tier tied with a berth target is off the ladder too (DEFINITIONS)"
-        },
-        {
-          "sha": "ac9329922",
-          "subject": "test(mcp): an agent reads words for the inbox and news keys, and the action ids (red)"
-        },
-        {
-          "sha": "1147c05dc",
-          "subject": "fix(berths): a tier tied with a berth target is off the ladder too (#1381)"
-        },
-        {
-          "sha": "f9b66faaa",
-          "subject": "test(berths): a berth winner reaches a target tied in priority with an ordinary tier, in either listing order (red)"
-        },
-        {
-          "sha": "7a5f34a48",
-          "subject": "test(editor): the writer's tests import json! themselves"
-        },
-        {
-          "sha": "23c79fbc1",
-          "subject": "perf(editor): a save builds each file's value in place and writes it straight to disk"
         }
       ]
     }
