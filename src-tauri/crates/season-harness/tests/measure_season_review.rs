@@ -197,6 +197,11 @@ fn was_sacked(game: &Game, stint: &Stint) -> bool {
         || game.messages.iter().any(|message| message.id == letter)
 }
 
+/// Where a stint that ended today stood, from `before`, what was seen the evening before.
+fn departure_standing(_game: &Game, _stint: &Stint, before: Standing) -> Standing {
+    before
+}
+
 impl Observer {
     fn read_reviews(&mut self, game: &Game) {
         for stint in &game.board.stints {
@@ -229,7 +234,8 @@ impl Observer {
             if stint.ended_on.is_none() || !self.ended.insert(stint.id) {
                 continue;
             }
-            let standing = self.standings.get(&stint.id).copied().unwrap_or_default();
+            let before = self.standings.get(&stint.id).copied().unwrap_or_default();
+            let standing = departure_standing(game, stint, before);
             let on_course = ofm_core::firing::on_course_for_the_mandate(game, stint);
             if !was_sacked(game, stint) {
                 println!(
@@ -369,4 +375,92 @@ fn measure_season_review() {
             tally.sacked_on_course,
         );
     }
+}
+
+/// Given a stint at a club whose league edition of two matches its last match completed today,
+///       with 4 points against a floor of 3, and the manager dismissed on that day, where the
+///       evening before the edition was still in play and nothing was yet met
+/// When the measurement reads the departure
+/// Then it counts the sacking as one after the mandate was met, read after the day's results
+#[test]
+fn a_sacking_on_the_day_the_last_match_meets_the_mandate_counts_as_after_meeting_it() {
+    use chrono::{TimeZone, Utc};
+    use domain::league::{Fixture, FixtureCompetition, FixtureStatus, MatchResult};
+    use domain::manager::Manager;
+    use ofm_core::clock::GameClock;
+
+    let mut league = League::new(
+        "league".to_string(),
+        "League".to_string(),
+        2026,
+        &["club".to_string(), "rival".to_string()],
+    );
+    let fixture = |date: &str, home: &str, away: &str, goals: (u8, u8)| Fixture {
+        id: format!("league-{date}"),
+        competition_id: "league".to_string(),
+        matchday: 1,
+        date: date.to_string(),
+        home_team_id: home.to_string(),
+        away_team_id: away.to_string(),
+        competition: FixtureCompetition::League,
+        status: FixtureStatus::Completed,
+        result: Some(MatchResult {
+            home_goals: goals.0,
+            away_goals: goals.1,
+            ..MatchResult::default()
+        }),
+        postponement: None,
+    };
+    league.fixtures = vec![
+        fixture("2026-08-10", "club", "rival", (2, 0)),
+        fixture("2026-11-08", "rival", "club", (1, 1)),
+    ];
+    for entry in &mut league.standings {
+        entry.played = 2;
+        entry.points = if entry.team_id == "club" { 4 } else { 1 };
+    }
+    assert!(is_league_complete(&league));
+    let mut game = Game::new(
+        GameClock::new(Utc.with_ymd_and_hms(2026, 11, 8, 20, 0, 0).unwrap()),
+        Manager::new(
+            "user".to_string(),
+            "Alex".to_string(),
+            "Boss".to_string(),
+            "1980-01-01".to_string(),
+            "England".to_string(),
+        ),
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    );
+    game.competitions.push(league);
+    game.board.mandates.push(SeasonMandate {
+        club_id: "club".to_string(),
+        competition_id: "league".to_string(),
+        season: 2026,
+        kind: MandateKind::FullEdition,
+        position_target: None,
+        points_floor: 3,
+        games: 2,
+        ..SeasonMandate::default()
+    });
+    let stint = Stint {
+        id: 7,
+        manager_id: "ai".to_string(),
+        club_id: "club".to_string(),
+        started_on: "2026-08-01".to_string(),
+        ended_on: Some("2026-11-08".to_string()),
+        ..Stint::default()
+    };
+    let the_evening_before = Standing {
+        decile: None,
+        met: None,
+        on_pace: Some(true),
+    };
+
+    let standing = departure_standing(&game, &stint, the_evening_before);
+
+    assert_eq!(standing.met, Some(true));
+    assert_eq!(standing.on_pace, Some(true));
 }
