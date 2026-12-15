@@ -13,6 +13,7 @@ import {
   type StagedChange,
   type StagedPlan,
   unstage,
+  withoutRefusedRoles,
 } from "./stagedChanges";
 
 interface Args {
@@ -21,9 +22,15 @@ interface Args {
   onClose: () => void;
   /** Called when a confirmation has been answered, whether or not every change went through. */
   onSettled: () => void;
+  /**
+   * The roles the slot each starter stands in admits, as the engine last said them. A staged role
+   * a new answer no longer admits (a formation change moved the starter) is dropped, so
+   * confirming does not send a role the engine will refuse and stop the plan behind it.
+   */
+  admittedRoles: Readonly<Record<string, readonly PlayerRole[]>>;
 }
 
-export function useStagedConfirm({ side, onSnapshot, onClose, onSettled }: Args) {
+export function useStagedConfirm({ side, onSnapshot, onClose, onSettled, admittedRoles }: Args) {
   const [plan, setPlan] = useState<StagedPlan>(EMPTY_PLAN);
   const [outcome, setOutcome] = useState<ConfirmOutcome | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +62,13 @@ export function useStagedConfirm({ side, onSnapshot, onClose, onSettled }: Args)
     setPlan(result.remaining);
     setOutcome(result);
   }
+
+  // Not while a confirmation is in flight: the answer replaces the plan, and a change made now
+  // would be lost with it (`edit`).
+  useEffect(() => {
+    if (busy) return;
+    setPlan((current) => withoutRefusedRoles(current, admittedRoles));
+  }, [admittedRoles, busy]);
 
   // Ctrl+Enter confirms from anywhere in the dialog; the latest closure is kept in a ref so the
   // listener binds once.

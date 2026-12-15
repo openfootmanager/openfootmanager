@@ -76,6 +76,7 @@ export function SubstitutionsDialog({
       setSelectedId(null);
       setPreviewId(null);
     },
+    admittedRoles: view.admittedRoles,
   });
   const { plan } = staged;
 
@@ -216,6 +217,7 @@ export function SubstitutionsDialog({
             side={side}
             players={view.team.players}
             plan={plan}
+            admittedRoles={view.admittedRoles}
             locked={staged.busy}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
