@@ -1276,6 +1276,25 @@ fn a_reserve_keeper_for_a_left_back_is_asked_about_as_the_keeper_he_becomes() {
     assert_eq!(home_role_of(&session, &reserve_keeper), asked);
 }
 
+/// Given a match at 4-4-2, with a left-back in the second slot and a centre-back in the third,
+/// When the snapshot is taken,
+/// Then each starter is offered the roles of his slot: the left-back is not offered the
+/// centre-back's Stopper that the defender line he plays in would suggest, the centre-back is.
+#[test]
+fn a_starter_is_offered_the_roles_of_his_slot_not_of_his_line() {
+    let game = make_game_with_fixture();
+    let session = waiting_session(&game);
+    let team = session.match_state.team(engine::Side::Home);
+    let (left_back, centre_back) = (team.players[1].id.clone(), team.players[2].id.clone());
+
+    let snapshot = session.snapshot();
+
+    let admitted = &snapshot.home_admitted_roles;
+    assert!(!admitted[&left_back].contains(&engine::PlayerRole::Stopper));
+    assert!(admitted[&left_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(admitted[&centre_back].contains(&engine::PlayerRole::Stopper));
+}
+
 /// Given a benched forward who already carried a saved Poacher role when the match was built,
 /// When the manager swaps him in for the left-back,
 /// Then he plays the left-back slot on the Standard role: a Poacher is not a full-back's role.
