@@ -76,6 +76,7 @@ export function SubstitutionsDialog({
       setSelectedId(null);
       setPreviewId(null);
     },
+    admittedRoles: view.admittedRoles,
   });
   const { plan } = staged;
 

@@ -92,6 +92,7 @@ export function ShapeTab({
               <RoleSelect
                 player={player}
                 admitted={admittedRoles[player.id] ?? []}
+                engineRole={player.role}
                 role={role}
                 disabled={comingOff || locked}
                 disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}

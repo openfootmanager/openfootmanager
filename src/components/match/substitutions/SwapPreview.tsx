@@ -113,6 +113,7 @@ export function SwapPreview({
           id={roleId}
           player={selected}
           admitted={admittedRoles}
+          engineRole={selected.role}
           role={role}
           disabled={comingOff || locked}
           disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}

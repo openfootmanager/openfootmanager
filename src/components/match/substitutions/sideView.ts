@@ -14,6 +14,8 @@ export interface SideView {
   admittedRoles: Record<string, PlayerRole[]>;
 }
 
+const NO_ROLES: Record<string, PlayerRole[]> = {};
+
 export function sideView(snapshot: MatchSnapshot, side: "Home" | "Away"): SideView {
   const home = side === "Home";
   const team = home ? snapshot.home_team : snapshot.away_team;
@@ -25,6 +27,6 @@ export function sideView(snapshot: MatchSnapshot, side: "Home" | "Away"): SideVi
     yellows: home ? snapshot.home_yellows : snapshot.away_yellows,
     subsMade: home ? snapshot.home_subs_made : snapshot.away_subs_made,
     knocks: knockMinutes(snapshot.events, playerIds),
-    admittedRoles: (home ? snapshot.home_admitted_roles : snapshot.away_admitted_roles) ?? {},
+    admittedRoles: (home ? snapshot.home_admitted_roles : snapshot.away_admitted_roles) ?? NO_ROLES,
   };
 }

@@ -114,7 +114,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     onClose: () => undefined,
     ...overrides,
   };
-  return render(<SubstitutionsDialog {...props} />);
+  return { ...render(<SubstitutionsDialog {...props} />), props };
 }
 
 const xi = () => screen.getByRole("group", { name: "substitutions.onThePitch" });
@@ -423,6 +423,46 @@ describe("SubstitutionsDialog", () => {
       "tactics.playerRoles.Standard",
       "tactics.playerRoles.AttackingFB",
     ]);
+  });
+
+  /**
+   * Given a role staged for the full-back, and a formation change that moves him to a slot that
+   * does not admit it (the engine's answer fed back as the new snapshot)
+   * When another swap is staged and everything confirmed
+   * Then the stale role is gone from the tray and the select, and only the swap is sent: a role
+   *      the engine would refuse cannot stop the plan behind it.
+   */
+  it("drops a staged role a formation change made invalid, and sends the rest", async () => {
+    mockedSend.mockResolvedValue(snapshot(1));
+    const { rerender, props } = dialog();
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.AttackingFB" }));
+    expect(screen.getByText(/Fullback:.*→/)).toBeInTheDocument();
+
+    const moved = snapshot();
+    (moved as unknown as { home_admitted_roles: Record<string, string[]> }).home_admitted_roles = {
+      ...(snapshot() as unknown as { home_admitted_roles: Record<string, string[]> })
+        .home_admitted_roles,
+      d1: ["Standard", "Stopper"],
+    };
+    rerender(<SubstitutionsDialog {...props} snapshot={moved} />);
+
+    expect(screen.queryByText(/Fullback:.*→/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.Stopper",
+    ]);
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabPlayers" }));
+    stageStopperForStevens();
+    fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
+
+    await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(1));
+    expect(mockedSend).toHaveBeenCalledWith({
+      Substitute: { side: "Home", player_off_id: "d2", player_on_id: "b3" },
+    });
   });
 
   /**

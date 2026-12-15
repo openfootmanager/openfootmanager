@@ -13,6 +13,7 @@ export function RoleSelect({
   id,
   player,
   admitted,
+  engineRole,
   role,
   disabled,
   disabledReason,
@@ -22,6 +23,9 @@ export function RoleSelect({
   player: EnginePlayerData;
   /** The roles his slot admits. */
   admitted: readonly PlayerRole[];
+  /** The role the engine has him on: kept among the options even if his slot does not admit it. */
+  engineRole: string;
+  /** The role shown: the staged pick, else his own. A staged pick is not added to the options. */
   role: string;
   disabled: boolean;
   /** Said as a tooltip when the select is disabled, if there is something to say. */
@@ -29,7 +33,7 @@ export function RoleSelect({
   onRole: (role: PlayerRole) => void;
 }) {
   const { t } = useTranslation();
-  const options = withCurrentRole(admitted, role);
+  const options = withCurrentRole(admitted, engineRole);
   return (
     <Select
       id={id}
