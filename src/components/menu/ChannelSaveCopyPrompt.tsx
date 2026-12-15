@@ -13,6 +13,7 @@ import type { SaveCopyCandidate } from "../../store/generated/SaveCopyCandidate"
 import type { SaveCopyFailure } from "../../store/generated/SaveCopyFailure";
 import type { SaveCopyPlan } from "../../store/generated/SaveCopyPlan";
 import type { SaveCopyReport } from "../../store/generated/SaveCopyReport";
+import { formatDateTime } from "../../lib/dateFormatting";
 import { resolveBackendError, saveDisplayName } from "../../utils/backendI18n";
 import { Button, Dialog } from "../ui";
 
@@ -164,7 +165,9 @@ export function ChannelSaveCopyDialog({
     runCopy()
       .then((report) => {
         setStep({ kind: "done", report });
-        if (report.copied.length > 0 || report.already_present.length > 0) onCopied?.();
+        const arrived =
+          report.copied.length + report.copied_as_new.length + report.already_present.length;
+        if (arrived > 0) onCopied?.();
       })
       .catch((error: unknown) => setStep({ kind: "failed", message: resolveBackendError(error) }));
   };
@@ -186,7 +189,7 @@ export function ChannelSaveCopyDialog({
   // decide: Escape closes, as in any other dialog.
   const finished = step.kind === "done" || step.kind === "failed";
   const closable = finished || (fromSettings && !answering);
-  const nothingToCopy = offer.copyable.length === 0;
+  const nothingToCopy = offer.copyable.length === 0 && offer.played_since.length === 0;
   const wording = saveCopyWording(from);
   const title =
     step.kind === "done"
@@ -302,9 +305,17 @@ function OfferDetails({
             <p className="text-fg-muted">{t(wording.onceOnly)}</p>
           </>
         )}
-        {offer.copyable.length === 0 && <p className="text-fg-muted">{t(wording.nothingToCopy)}</p>}
+        {offer.copyable.length === 0 && offer.played_since.length === 0 && (
+          <p className="text-fg-muted">{t(wording.nothingToCopy)}</p>
+        )}
       </div>
       <SaveList heading={t("stableSaveCopy.copyableHeading")} saves={offer.copyable} />
+      {/* Each a newer copy of a career already here: the moment tells two of them apart. */}
+      <SaveList
+        heading={t("stableSaveCopy.playedSinceHeading")}
+        saves={offer.played_since}
+        showLastPlayed
+      />
       <SaveList heading={t("stableSaveCopy.newerHeading")} saves={offer.newer} />
       <FailureList heading={t("stableSaveCopy.unreadableHeading")} failures={offer.unreadable} />
     </>
@@ -320,6 +331,11 @@ function CopyOutcome({ report, fromSettings }: { report: SaveCopyReport; fromSet
   return (
     <>
       <SaveList heading={t("stableSaveCopy.copiedHeading")} saves={copied} />
+      <SaveList
+        heading={t("stableSaveCopy.copiedAsNewHeading")}
+        saves={report.copied_as_new}
+        showLastPlayed
+      />
       {fromSettings && (
         <SaveList heading={t("stableSaveCopy.alreadyHereHeading")} saves={report.already_present} />
       )}
@@ -329,7 +345,15 @@ function CopyOutcome({ report, fromSettings }: { report: SaveCopyReport; fromSet
   );
 }
 
-function SaveList({ heading, saves }: { heading: string; saves: SaveCopyCandidate[] }) {
+function SaveList({
+  heading,
+  saves,
+  showLastPlayed = false,
+}: {
+  heading: string;
+  saves: SaveCopyCandidate[];
+  showLastPlayed?: boolean;
+}) {
   const headingId = useId();
   if (saves.length === 0) return null;
   return (
@@ -341,7 +365,7 @@ function SaveList({ heading, saves }: { heading: string; saves: SaveCopyCandidat
       <ul role="list" aria-labelledby={headingId} className="mt-1 divide-y divide-line">
         {saves.map((save) => (
           <li key={save.db_filename} className="py-1.5">
-            <SaveName save={save} />
+            <SaveName save={save} showLastPlayed={showLastPlayed} />
           </li>
         ))}
       </ul>
@@ -371,12 +395,26 @@ function FailureList({ heading, failures }: { heading: string; failures: SaveCop
 }
 
 /** A career's name, then its manager and club when the stable index recorded them. */
-function SaveName({ save }: { save: SaveCopyCandidate }) {
+function SaveName({
+  save,
+  showLastPlayed = false,
+}: {
+  save: SaveCopyCandidate;
+  showLastPlayed?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
   const detail = [save.manager_name, save.team_name].filter((part) => part !== "").join(" · ");
   return (
     <>
       <p className="text-body font-medium text-fg">{saveDisplayName(save.name)}</p>
       {detail !== "" && <p className="text-caption text-fg-muted">{detail}</p>}
+      {showLastPlayed && save.last_played_at !== "" && (
+        <p className="text-caption text-fg-muted">
+          {t("stableSaveCopy.lastPlayed", {
+            date: formatDateTime(save.last_played_at, i18n.language),
+          })}
+        </p>
+      )}
     </>
   );
 }

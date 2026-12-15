@@ -122,6 +122,48 @@ and switches back can bring its careers home. The differences:
 - Its Settings entry, "Copy careers from the nightly build", appears once the nightly's data
   folder holds a saves folder. Before any nightly has run on the machine there is no entry.
 
+**A career played in both builds (#583, slice E2-1b).** The maintainer ruled on 14 Dec 2026:
+copy it as a second career, never overwrite. A career that is listed here under the same file,
+but was played on in the other build since the two builds last shared it, arrives beside the one
+here as a career of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied_as_new`):
+
+- **The copy records where it came from.** A later ruling the same day (14 Dec) replaced the
+  first one's "nothing records the copy". Each copy's save index entry records
+  `copied_from_played_at`: the play time the other build's index gave the save when it was
+  copied. It is `serde(default)`, lives in the JSON index only, and needs no SQLite column and
+  no migration. Saving keeps it. The copy is listed with that time too.
+- "Played on since" is read from that record, never from the two builds' last-played times
+  alone. A career there was played on since the copy when its index time is later than the
+  time the copy here was copied from. For a career that began here, the copy there carries the
+  record, and the test is its time against that record. Both times come from the source build's
+  own index. The save's own `game_meta` time, which saving stamps a moment before the index,
+  never enters the comparison.
+- With no record on either side, a career is never a second career. That covers a copy made
+  before copies were recorded, and an index rebuilt from the files, which reads only
+  `game_meta`. Both stay "already here".
+- Before a copy is published, it is checked against the source. The source's index must still
+  give the planned time, and the copied save's `game_meta` time must be no later than it. A save
+  made in the other build after the plan fails one or the other, even in the moment between its
+  file being written and its index being stamped. That copy is refused as in use, and the next
+  attempt plans again. A copy left unindexed by an earlier, interrupted attempt is indexed with
+  its own time and no record: nothing ties that file to what the source holds now.
+- Its id is derived from the career's file there, the channel and when it was last played there
+  (SHA-256 into a version 8 UUID). Copying the same play twice lands on the same file, which is
+  then already here; any later play lands on another.
+- The staged copy takes that id and its new name in one narrow update of `game_meta`, before
+  anything migrates it, so a copy in an older layout works the same way. The source is never
+  opened.
+- Its name is a key, `be.save.copiedFromNightly` or `be.save.copiedFromStable`, carrying the
+  name it had there and that last-played time, so it follows the player's language. A name that
+  is already such a key keeps only its inner name: the suffix never stacks.
+- The player can copy, play on in the other build and copy again. Each copy is a new career,
+  and the date and time it was last played there, in its name and beside it in the offer, tell
+  them apart.
+- A career that comes back is a career of its own: the build it first came from offers it like
+  any other, named for the build it now comes from.
+- A last-played time that does not parse is never later. Without it there is no telling the
+  career was played on, and a duplicate career is worse than none.
+
 Neither build ever writes the other's folder. The backend says which build an offer comes from
 (`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
 
