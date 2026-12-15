@@ -231,9 +231,11 @@ pub(crate) fn stint_mandate_for_edition<'a>(
 }
 
 /// The mandate the manager of `stint` answers to over the league edition being played, and that
-/// edition: of the editions not yet complete, the first by its club's first league match whose
-/// mandate binds the stint. `None` between the season's last match and the next edition's
-/// mandates, or when the board set none. The off-course guard reads it (#1514).
+/// edition: of the editions in play (begun and not yet complete), the first by its club's first
+/// league match whose mandate binds the stint. `None` from an edition's last match until the next
+/// one's first, even when the next edition's mandate is already set: a split season's second
+/// phase holds no pace to be on course for before it begins (#1620). `None` too when the board
+/// set no mandate. The off-course guard reads it (#1514).
 pub(crate) fn stint_mandate_in_play<'a>(
     game: &'a Game,
     stint: &Stint,
@@ -243,6 +245,7 @@ pub(crate) fn stint_mandate_in_play<'a>(
         .iter()
         .filter(|league| {
             league.kind == domain::league::CompetitionType::League
+                && season_has_started(league)
                 && !is_league_complete(league)
                 && Game::club_takes_part_in(league, club_id)
         })
