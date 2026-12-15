@@ -25,6 +25,7 @@ function career(db_filename: string, name: string) {
 const OFFER = {
   copyable: [career("busy.db", "Mid Write"), career("full.db", "No Room")],
   newer: [],
+  played_since: [],
   unreadable: [],
 };
 
@@ -63,6 +64,7 @@ describe("ChannelSaveCopyDialog: why a copy was refused, on the stable build", (
     openOnTheStableBuild(() =>
       Promise.resolve({
         copied: [],
+        copied_as_new: [],
         already_present: [],
         newer: [],
         failed: [

@@ -67,6 +67,61 @@ pub(crate) fn default_save_name(manager_name: &str) -> String {
     )
 }
 
+/// The name a career gets when it arrives from the other build as a second career (#583): a
+/// translation key naming the build it came from, the name it had there and when it was last
+/// played there, so two second careers of one career are told apart. A name that is already a
+/// second career's key keeps only its own name: the suffix never stacks.
+pub(crate) fn second_career_name(own_name: &str, channel: &str, played: &str) -> String {
+    let key = if channel == "nightly" {
+        COPIED_FROM_NIGHTLY_KEY
+    } else {
+        COPIED_FROM_STABLE_KEY
+    };
+    format!(
+        "{key}?name={}&played={}",
+        encode_error_param(&name_before_any_copy(own_name)),
+        encode_error_param(played)
+    )
+}
+
+const COPIED_FROM_NIGHTLY_KEY: &str = "be.save.copiedFromNightly";
+const COPIED_FROM_STABLE_KEY: &str = "be.save.copiedFromStable";
+
+/// The name a career had before it was ever copied as a second career: the `name` inside a
+/// second career's key, decoded, or the name itself.
+fn name_before_any_copy(name: &str) -> std::borrow::Cow<'_, str> {
+    let query = [COPIED_FROM_NIGHTLY_KEY, COPIED_FROM_STABLE_KEY]
+        .iter()
+        .find_map(|key| name.strip_prefix(key)?.strip_prefix('?'));
+    let inner = query.and_then(|query| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("name="))
+            .and_then(decode_param)
+    });
+    match inner {
+        Some(inner) => std::borrow::Cow::Owned(inner),
+        None => std::borrow::Cow::Borrowed(name),
+    }
+}
+
+/// The inverse of [`encode_error_param`]. `None` for an escape that is not one.
+fn decode_param(value: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(value.len());
+    let mut rest = value.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        if byte == b'%' {
+            let hex = std::str::from_utf8(tail.get(..2)?).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+            rest = tail.get(2..)?;
+        } else {
+            bytes.push(byte);
+            rest = tail;
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +154,46 @@ mod tests {
         assert_eq!(
             default_save_name("Jane Doe"),
             "be.save.defaultName?manager=Jane%20Doe"
+        );
+    }
+
+    /// Given a career called "Treble" played on in the nightly until a given time,
+    /// when it arrives in the stable build as a second career,
+    /// then its name is the nightly key carrying that name and that time.
+    #[test]
+    fn a_second_career_is_named_for_the_build_and_time_it_came_from() {
+        assert_eq!(
+            second_career_name("Treble", "nightly", "2099-03-01T18:00:00+00:00"),
+            "be.save.copiedFromNightly?name=Treble&played=2099-03-01T18%3A00%3A00%2B00%3A00"
+        );
+        assert_eq!(
+            second_career_name("Treble", "stable", "2099-03-01T18:00:00+00:00"),
+            "be.save.copiedFromStable?name=Treble&played=2099-03-01T18%3A00%3A00%2B00%3A00"
+        );
+    }
+
+    /// Given a career whose name is the game's default, itself a key with the manager's name,
+    /// when it arrives as a second career,
+    /// then that key is kept whole inside the new one, encoded, so it still follows the
+    /// player's language.
+    #[test]
+    fn a_second_career_keeps_a_default_name_as_its_key() {
+        assert_eq!(
+            second_career_name(&default_save_name("Jane Doe"), "nightly", "t"),
+            "be.save.copiedFromNightly?name=be.save.defaultName%3Fmanager%3DJane%2520Doe&played=t"
+        );
+    }
+
+    /// Given a second career that came from the stable build, played on and copied back,
+    /// when it arrives in the nightly as a second career again,
+    /// then it names only the build it now came from: the suffix never stacks.
+    #[test]
+    fn a_second_careers_suffix_never_stacks() {
+        let from_stable = second_career_name("A&B", "stable", "t1");
+
+        assert_eq!(
+            second_career_name(&from_stable, "nightly", "t2"),
+            "be.save.copiedFromNightly?name=A%26B&played=t2"
         );
     }
 

@@ -38,7 +38,7 @@ describe("channelSaveCopyService", () => {
    * then the answer command gets it as `copy` and its report comes back unchanged.
    */
   it("sends the player's answer and returns the backend's report", async () => {
-    const report = { copied: [], already_present: [], newer: [], failed: [] };
+    const report = { copied: [], copied_as_new: [], already_present: [], newer: [], failed: [] };
     mockedInvoke.mockResolvedValueOnce(report);
 
     await expect(answerChannelSaveCopyOffer(true)).resolves.toBe(report);
@@ -76,7 +76,7 @@ describe("channelSaveCopyService", () => {
    * then the Settings copy command runs and its report comes back unchanged.
    */
   it("copies from Settings and returns the backend's report", async () => {
-    const report = { copied: [], already_present: [], newer: [], failed: [] };
+    const report = { copied: [], copied_as_new: [], already_present: [], newer: [], failed: [] };
     mockedInvoke.mockResolvedValueOnce(report);
 
     await expect(copyOtherChannelSaves()).resolves.toBe(report);

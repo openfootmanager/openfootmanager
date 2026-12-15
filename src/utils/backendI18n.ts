@@ -2,7 +2,7 @@ import i18n from "../i18n";
 import { reportIfKeyShaped } from "../i18n/missingKeys";
 import { extractErrorMessage } from "./errorText";
 import { formatExactMoney, formatPreciseCompact } from "../lib/helpers";
-import { formatDate } from "../lib/dateFormatting";
+import { formatDate, formatDateTime } from "../lib/dateFormatting";
 import { formatOrdinal } from "../lib/ordinal";
 import { countryName } from "../lib/countries";
 import { storedTeamLabel } from "../lib/team";
@@ -108,7 +108,25 @@ export function resolveBackendText(
  * renamed is plain text and resolves to itself, as does every save written before the key existed.
  */
 export function saveDisplayName(name: string): string {
+  const parsed = parseBackendMessage(name);
+  if (parsed.key !== undefined && SECOND_CAREER_KEYS.has(parsed.key)) {
+    return secondCareerName(parsed.key, name, parsed.params ?? {});
+  }
   return resolveBackendText(name, name);
+}
+
+/** A career copied from the other build as a second career (#583): one key per build. */
+const SECOND_CAREER_KEYS = new Set(["be.save.copiedFromNightly", "be.save.copiedFromStable"]);
+
+/**
+ * A second career's name: its name in the other build, itself perhaps a key, and when it was last
+ * played there, to the minute, which tells two copies of one career apart even from one day.
+ */
+function secondCareerName(key: string, raw: string, params: Record<string, string>): string {
+  return resolve(key, raw, {
+    name: saveDisplayName(params.name ?? ""),
+    played: formatDateTime(params.played ?? "", i18n.language),
+  });
 }
 
 export function resolveBackendError(error: unknown): string {

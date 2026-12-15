@@ -6,10 +6,13 @@
 //! them, and Settings can copy them again later. The copy is in `db::save_copy`, which never
 //! writes to the other build's folder; this module decides when to ask and remembers the answer.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use db::save_copy::{copy_saves_into, plan_save_copy, SaveCopyPlan, SaveCopyReport};
+use db::save_copy::{
+    copy_saves_into, plan_save_copy, set_aside_played_since, CopySource, SaveCopyPlan,
+    SaveCopyReport,
+};
 use db::save_manager::SaveManager;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -85,6 +88,18 @@ pub struct ChannelSaveCopyOffer {
 }
 
 impl DataFolders {
+    /// The other build's saves folder, as a copy's source.
+    fn source<'a>(&self, saves_dir: &'a std::path::Path) -> CopySource<'a> {
+        CopySource {
+            saves_dir,
+            channel: match self.channel.other() {
+                ReleaseChannel::Stable => "stable",
+                ReleaseChannel::Nightly => "nightly",
+            },
+            name_second_career: crate::commands::game::second_career_name,
+        }
+    }
+
     fn offer(&self, plan: SaveCopyPlan) -> ChannelSaveCopyOffer {
         ChannelSaveCopyOffer {
             from: self.channel.other(),
@@ -118,15 +133,25 @@ pub(crate) fn channel_save_copy_offer_internal(
     if !offer_still_open(folders) {
         return Ok(None);
     }
-    let here = own_saves.load_saves()?;
+    let here = careers_here(own_saves)?;
     if folders.channel == ReleaseChannel::Nightly && !here.is_empty() {
         return Ok(None);
     }
-    let mut plan = plan_save_copy(&folders.other_saves());
+    let mut plan = plan_against(folders, &here);
     // A save's file name is its id, so a career copied once is listed here under the same name.
     plan.copyable
         .retain(|save| !here.iter().any(|own| own.db_filename == save.db_filename));
-    Ok((!plan.copyable.is_empty()).then(|| folders.offer(plan)))
+    let something_to_offer = !plan.copyable.is_empty() || !plan.played_since.is_empty();
+    Ok(something_to_offer.then(|| folders.offer(plan)))
+}
+
+/// The other build's saves, read against the careers here: one played on there since it was
+/// copied is set aside, to arrive as a second career (#583).
+fn plan_against(folders: &DataFolders, here: &[db::save_index::SaveEntry]) -> SaveCopyPlan {
+    let other_saves = folders.other_saves();
+    let mut plan = plan_save_copy(&other_saves);
+    set_aside_played_since(&mut plan, here, folders.source(&other_saves).channel);
+    plan
 }
 
 /// Record the player's answer, copying first if they said yes. Once answered, later calls do
@@ -146,7 +171,7 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     }
     let (report, answer) = if copy {
         (
-            copy_offered_saves(own_saves, &folders.other_saves())?,
+            copy_offered_saves(own_saves, folders.source(&folders.other_saves()))?,
             Answer::Copied,
         )
     } else {
@@ -155,7 +180,9 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
     // Nothing reached this build (a full disk, every save mid-write in a running stable build,
     // or the stable saves gone since the offer): leave the offer open so the next launch can
     // try again.
-    let nothing_arrived = report.copied.is_empty() && report.already_present.is_empty();
+    let nothing_arrived = report.copied.is_empty()
+        && report.copied_as_new.is_empty()
+        && report.already_present.is_empty();
     // Unless every save was refused for a reason no later attempt can change (made by a newer
     // version, a development build or in a legacy format; #1528): asking again on every launch
     // could never end differently, so that counts as answered.
@@ -190,18 +217,26 @@ pub(crate) fn answer_channel_save_copy_offer_internal(
 /// arriving and close an offer that brought none of its careers over (#1611).
 fn copy_offered_saves(
     own_saves: &mut SaveManager,
-    other_saves: &Path,
+    source: CopySource<'_>,
 ) -> Result<SaveCopyReport, String> {
-    let here_before: Vec<String> = own_saves
-        .load_saves()?
+    let here_before: Vec<String> = careers_here(own_saves)?
         .into_iter()
         .map(|save| save.db_filename)
         .collect();
-    let mut report = copy_saves_into(own_saves, other_saves);
+    let mut report = copy_saves_into(own_saves, source);
     report
         .already_present
         .retain(|save| !here_before.contains(&save.db_filename));
     Ok(report)
+}
+
+/// The careers this build's index lists, read afresh from disk, with nothing written. Not
+/// `load_saves` or `reread_index`: the first fills in missing names and writes the whole index
+/// back from this window's memory, and the second writes a rebuilt index when there is none.
+/// Either, outside the import lock, can put back a list from before another window's copy
+/// (#583). Writes to the index happen only under that lock, in the copy itself.
+fn careers_here(own_saves: &SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
+    own_saves.saves_on_disk()
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
@@ -211,13 +246,17 @@ fn copy_offered_saves(
 /// nightly has a saves folder, so a player who never ran a nightly is not offered a copy from it.
 pub(crate) fn channel_save_copy_plan_internal(
     folders: &DataFolders,
-) -> Option<ChannelSaveCopyOffer> {
-    let other_saves = folders.other_saves();
+    own_saves: &mut SaveManager,
+) -> Result<Option<ChannelSaveCopyOffer>, String> {
     let shown = match folders.channel {
         ReleaseChannel::Nightly => true,
-        ReleaseChannel::Stable => other_saves.is_dir(),
+        ReleaseChannel::Stable => folders.other_saves().is_dir(),
     };
-    shown.then(|| folders.offer(plan_save_copy(&other_saves)))
+    if !shown {
+        return Ok(None);
+    }
+    let here = careers_here(own_saves)?;
+    Ok(Some(folders.offer(plan_against(folders, &here))))
 }
 
 /// Copy the other build's saves this build can open, from Settings (#1482): the same copy as
@@ -228,15 +267,20 @@ pub(crate) fn copy_other_channel_saves_internal(
     own_saves: &mut SaveManager,
 ) -> Result<SaveCopyReport, String> {
     let _import_lock = lock_import(folders)?;
-    Ok(copy_saves_into(own_saves, &folders.other_saves()))
+    Ok(copy_saves_into(
+        own_saves,
+        folders.source(&folders.other_saves()),
+    ))
 }
 
 #[tauri::command]
 pub async fn channel_save_copy_plan(
     app: tauri::AppHandle,
+    sm_state: State<'_, Arc<SaveManagerState>>,
 ) -> Result<Option<ChannelSaveCopyOffer>, String> {
     let folders = DataFolders::of(&app)?;
-    Ok(channel_save_copy_plan_internal(&folders))
+    let mut own_saves = map_save_manager_lock_error(sm_state.0.lock())?;
+    channel_save_copy_plan_internal(&folders, &mut own_saves)
 }
 
 #[tauri::command]
@@ -377,6 +421,97 @@ mod tests {
 
     /// Make a save claim one migration more than this build has: `user_version` is the
     /// big-endian integer at byte 60 of the SQLite header.
+    /// Blank every entry's manager and club names in `saves_dir`'s index, as an index written
+    /// before they were recorded has them: listing the saves fills them in and writes the index.
+    fn index_without_names(saves_dir: &Path) {
+        let index_path = saves_dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        for entry in index["saves"].as_array_mut().unwrap() {
+            entry["manager_name"] = "".into();
+            entry["team_name"] = "".into();
+        }
+        std::fs::write(&index_path, index.to_string()).unwrap();
+    }
+
+    /// The names of the careers `saves_dir`'s index lists on disk, sorted.
+    fn indexed_names(saves_dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = SaveManager::init(saves_dir)
+            .unwrap()
+            .list_saves()
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Given the stable build with a career whose index is missing, and a nightly career it lacks,
+    /// when the main menu asks for the offer,
+    /// then the nightly's career is offered and no index is written: an index rebuilt here,
+    /// outside the import lock, could be written over one another window's copy just wrote.
+    #[test]
+    fn the_offer_writes_no_index_when_there_is_none() {
+        let machine = machine(ReleaseChannel::Stable);
+        let own_dir = machine.stable_saves_dir();
+        save_career(&own_dir, "Stable Career");
+        std::fs::remove_file(own_dir.join("save_index.json")).unwrap();
+        save_career(&machine.nightly_saves_dir(), "Nightly Career");
+        let mut own = own_saves(&machine.folders);
+
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(
+            names(&offer.expect("an offer").plan.copyable),
+            vec!["Nightly Career"]
+        );
+        assert!(!own_dir.join("save_index.json").exists());
+    }
+
+    /// Given a nightly with a career whose index is missing, and a stable career,
+    /// when Settings plans a copy,
+    /// then the plan is read and no index is written, for the same reason as the offer.
+    #[test]
+    fn planning_writes_no_index_when_there_is_none() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let own_dir = machine.nightly_saves_dir();
+        save_career(&own_dir, "Nightly Career");
+        std::fs::remove_file(own_dir.join("save_index.json")).unwrap();
+        save_career(&machine.stable_saves_dir(), "Stable Career");
+        let mut own = own_saves(&machine.folders);
+
+        let offer = channel_save_copy_plan_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(
+            names(&offer.expect("an entry").plan.copyable),
+            vec!["Stable Career"]
+        );
+        assert!(!own_dir.join("save_index.json").exists());
+    }
+
+    /// Given a window of the nightly that read its index while a career there had no names
+    /// recorded, and another window of the nightly that then copied a stable career in,
+    /// when the first window's Settings plans a copy,
+    /// then the other window's career stays in the index: planning reads the index afresh and
+    /// writes nothing back, so it cannot put back a list from before that copy.
+    #[test]
+    fn planning_keeps_a_career_another_window_copied_in() {
+        let machine = machine(ReleaseChannel::Nightly);
+        let own_dir = machine.nightly_saves_dir();
+        save_career(&own_dir, "Legacy");
+        index_without_names(&own_dir);
+        save_career(&machine.stable_saves_dir(), "Treble");
+        let mut this_window = own_saves(&machine.folders);
+        let mut other_window = own_saves(&machine.folders);
+        let copied =
+            copy_other_channel_saves_internal(&machine.folders, &mut other_window).unwrap();
+        assert_eq!(names(&copied.copied), vec!["Treble"]);
+
+        channel_save_copy_plan_internal(&machine.folders, &mut this_window).unwrap();
+
+        assert_eq!(indexed_names(&own_dir), vec!["Legacy", "Treble"]);
+    }
+
     fn mark_newer(saves_dir: &Path, save_id: &str) {
         use std::io::{Seek, SeekFrom, Write};
         let path = saves_dir.join(format!("{save_id}.db"));
@@ -775,8 +910,9 @@ mod tests {
         let mut own = own_saves(&machine.folders);
         answer_channel_save_copy_offer_internal(&machine.folders, &mut own, false).unwrap();
 
-        let entry =
-            channel_save_copy_plan_internal(&machine.folders).expect("an entry on the nightly");
+        let entry = channel_save_copy_plan_internal(&machine.folders, &mut own)
+            .unwrap()
+            .expect("an entry on the nightly");
 
         assert_eq!(entry.from, ReleaseChannel::Stable);
         assert_eq!(names(&entry.plan.copyable), vec!["Stable Career"]);
@@ -791,10 +927,14 @@ mod tests {
     fn settings_on_the_stable_build_has_an_entry_once_the_nightly_has_saves() {
         let machine = machine(ReleaseChannel::Stable);
         save_career(&machine.stable_saves_dir(), "Stable Career");
-        assert!(channel_save_copy_plan_internal(&machine.folders).is_none());
+        let mut own = own_saves(&machine.folders);
+        assert!(channel_save_copy_plan_internal(&machine.folders, &mut own)
+            .unwrap()
+            .is_none());
 
         save_career(&machine.nightly_saves_dir(), "Nightly Career");
-        let entry = channel_save_copy_plan_internal(&machine.folders)
+        let entry = channel_save_copy_plan_internal(&machine.folders, &mut own)
+            .unwrap()
             .expect("an entry once the nightly has saves");
 
         assert_eq!(entry.from, ReleaseChannel::Nightly);
@@ -829,7 +969,15 @@ mod tests {
         let machine = machine(ReleaseChannel::Stable);
         save_career(&machine.stable_saves_dir(), "Stable Career");
         let mut nightly = SaveManager::init(&machine.nightly_saves_dir()).unwrap();
-        let copied_by_the_nightly = copy_saves_into(&mut nightly, &machine.stable_saves_dir());
+        let stable_saves = machine.stable_saves_dir();
+        let copied_by_the_nightly = copy_saves_into(
+            &mut nightly,
+            CopySource {
+                saves_dir: &stable_saves,
+                channel: "stable",
+                name_second_career: crate::commands::game::second_career_name,
+            },
+        );
         assert_eq!(names(&copied_by_the_nightly.copied), vec!["Stable Career"]);
         let mut own = own_saves(&machine.folders);
 
@@ -848,7 +996,15 @@ mod tests {
         let machine = machine(ReleaseChannel::Stable);
         save_career(&machine.stable_saves_dir(), "Shared Career");
         let mut nightly = SaveManager::init(&machine.nightly_saves_dir()).unwrap();
-        copy_saves_into(&mut nightly, &machine.stable_saves_dir());
+        let stable_saves = machine.stable_saves_dir();
+        copy_saves_into(
+            &mut nightly,
+            CopySource {
+                saves_dir: &stable_saves,
+                channel: "stable",
+                name_second_career: crate::commands::game::second_career_name,
+            },
+        );
         let new = save_career(&machine.nightly_saves_dir(), "Nightly Career");
         let wal = machine.nightly_saves_dir().join(format!("{new}.db-wal"));
         std::fs::write(&wal, b"").unwrap();
@@ -1019,5 +1175,95 @@ mod tests {
         assert_eq!(copy.unwrap_err(), BUSY_ERROR);
         assert!(own.load_saves().unwrap().is_empty());
         drop(other_window);
+    }
+
+    /// The player carries on with `save_id` in the build that owns `saves_dir`: its last-played
+    /// time moves on, in the save and in that build's index.
+    fn play_on(saves_dir: &Path, save_id: &str, at: &str) {
+        let save = db::game_database::GameDatabase::open(&saves_dir.join(format!("{save_id}.db")))
+            .unwrap();
+        save.conn()
+            .execute("UPDATE game_meta SET last_played_at = ?1", [at])
+            .unwrap();
+        drop(save);
+        let index_path = saves_dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+        for entry in index["saves"].as_array_mut().unwrap() {
+            if entry["id"] == save_id {
+                entry["last_played_at"] = at.into();
+            }
+        }
+        std::fs::write(&index_path, index.to_string()).unwrap();
+    }
+
+    const LATER: &str = "2099-03-01T18:00:00+00:00";
+
+    /// The stable build, with a nightly career it copied from Settings and that the player then
+    /// played on in the nightly.
+    fn stable_with_a_career_played_on_in_the_nightly() -> (Machine, SaveManager) {
+        let machine = machine(ReleaseChannel::Stable);
+        let id = save_career(&machine.nightly_saves_dir(), "Treble");
+        let mut own = own_saves(&machine.folders);
+        let first = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+        assert_eq!(names(&first.copied), vec!["Treble"]);
+        play_on(&machine.nightly_saves_dir(), &id, LATER);
+        (machine, own)
+    }
+
+    /// Given the stable build, and a nightly career it copied once that was played on since,
+    /// when Settings asks what it can copy,
+    /// then that career is listed apart, as one that will arrive as a second career.
+    #[test]
+    fn settings_lists_a_career_played_on_in_the_other_build_apart() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+
+        let entry = channel_save_copy_plan_internal(&machine.folders, &mut own)
+            .unwrap()
+            .expect("an entry");
+
+        assert_eq!(names(&entry.plan.played_since), vec!["Treble"]);
+        assert!(entry.plan.copyable.is_empty(), "{:?}", entry.plan);
+    }
+
+    /// Given the stable build, and a nightly career it copied once that was played on since,
+    /// when the first-launch offer is still unanswered,
+    /// then the offer is made, for that career, as a second career.
+    #[test]
+    fn the_offer_includes_a_career_played_on_in_the_other_build() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+
+        let offer = channel_save_copy_offer_internal(&machine.folders, &mut own)
+            .unwrap()
+            .expect("an offer");
+
+        assert_eq!(names(&offer.plan.played_since), vec!["Treble"]);
+        assert!(offer.plan.copyable.is_empty());
+    }
+
+    /// Given the stable build, and a nightly career it copied once that was played on since,
+    /// when Settings copies,
+    /// then it arrives as a second career named with the nightly key, beside the first.
+    #[test]
+    fn settings_copies_a_career_played_on_in_the_other_build_as_a_second_career() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+
+        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"]);
+        let mut listed: Vec<String> = own
+            .load_saves()
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        listed.sort();
+        assert_eq!(
+            listed,
+            vec![
+                "Treble".to_string(),
+                crate::commands::game::second_career_name("Treble", "nightly", LATER),
+            ]
+        );
     }
 }
