@@ -4274,6 +4274,26 @@ mod live_session_tests {
         }
     }
 
+    /// Given the payload the screen sends (the same literal its service test asserts),
+    /// When it is read as the command's swaps,
+    /// Then both ids arrive: a field the command did not read would fail every request.
+    #[test]
+    fn the_swaps_arrive_as_the_screen_sends_them() {
+        let sent = r#"[{"playerOffId":"off1","playerOnId":"on1"},{"playerOffId":"off2","playerOnId":"on2"}]"#;
+
+        let swaps: Vec<crate::application::live_match::StagedSwap> =
+            serde_json::from_str(sent).expect("the screen's payload is the command's swaps");
+
+        assert_eq!(swaps.len(), 2);
+        assert_eq!(
+            (
+                swaps[1].player_off_id.as_str(),
+                swaps[1].player_on_id.as_str()
+            ),
+            ("off2", "on2")
+        );
+    }
+
     /// Given the user's starter and a substitute on his bench,
     /// When the role after the swap is asked,
     /// Then the session answers a role and the match is left as it was.

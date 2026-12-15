@@ -12,23 +12,25 @@ pub struct SubstituteArrival {
     pub role: PlayerRole,
 }
 
+/// The eleven and the reserves as a plan of changes leaves them so far, with the substitutions the
+/// side has made and who the plan has taken off: what the next change is asked against.
+struct PlanSoFar<'a> {
+    lineup: Vec<(&'a str, Position)>,
+    reserves: Vec<&'a PlayerData>,
+    subs_made: u8,
+    taken_off: Vec<&'a str>,
+}
+
 // ---------------------------------------------------------------------------
 // Substitution mechanics
 // ---------------------------------------------------------------------------
 
 impl LiveMatchState {
-    pub(super) fn do_substitution(
-        &mut self,
-        side: Side,
-        player_off_id: &str,
-        player_on_id: &str,
-    ) -> Result<(), String> {
-        let subs_made = match side {
-            Side::Home => &mut self.home_subs_made,
-            Side::Away => &mut self.away_subs_made,
-        };
-
-        if *subs_made >= self.max_subs {
+    /// Why `side`, having made `subs_made` substitutions, may not take `player_off_id` off now,
+    /// whoever would come on: the checks the substitution makes first, in its order, shared with
+    /// the question that asks about a plan before it is made.
+    fn refuse_substitution_of(&self, subs_made: u8, player_off_id: &str) -> Result<(), String> {
+        if subs_made >= self.max_subs {
             return Err("be.error.liveMatch.maxSubstitutionsReached".into());
         }
 
@@ -45,6 +47,37 @@ impl LiveMatchState {
         if self.sent_off.contains(player_off_id) {
             return Err("be.error.liveMatch.cannotSubstituteSentOffPlayer".into());
         }
+        Ok(())
+    }
+
+    /// Why `player_on_id` may not come on: he was already substituted off, in the match so far or
+    /// (for a plan asked about before it is made) by an earlier change of the plan.
+    fn refuse_bringing_on(
+        &self,
+        player_on_id: &str,
+        taken_off_by_the_plan: &[&str],
+    ) -> Result<(), String> {
+        let already_subbed_off = self
+            .substitutions
+            .iter()
+            .any(|record| record.player_off_id == player_on_id);
+        if already_subbed_off || taken_off_by_the_plan.contains(&player_on_id) {
+            return Err("be.error.liveMatch.playerAlreadySubstitutedOff".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn do_substitution(
+        &mut self,
+        side: Side,
+        player_off_id: &str,
+        player_on_id: &str,
+    ) -> Result<(), String> {
+        let subs_made = match side {
+            Side::Home => self.home_subs_made,
+            Side::Away => self.away_subs_made,
+        };
+        self.refuse_substitution_of(subs_made, player_off_id)?;
 
         let team = self.team_mut(side);
         let off_idx = team
@@ -53,15 +86,7 @@ impl LiveMatchState {
             .position(|p| p.id == player_off_id)
             .ok_or("be.error.liveMatch.playerNotOnPitch")?;
 
-        // Cannot bring on a player who was already substituted off
-        let already_subbed_off: std::collections::HashSet<&str> = self
-            .substitutions
-            .iter()
-            .map(|s| s.player_off_id.as_str())
-            .collect();
-        if already_subbed_off.contains(player_on_id) {
-            return Err("be.error.liveMatch.playerAlreadySubstitutedOff".into());
-        }
+        self.refuse_bringing_on(player_on_id, &[])?;
 
         // Asked before either list is disturbed, and before the bench is
         // borrowed to take the incoming player off it.
@@ -142,23 +167,29 @@ impl LiveMatchState {
     /// What each swap of `swaps` (starter off, bench player on) would leave its substitute with,
     /// in the order they would be made, asked without making any of them. A later swap meets the
     /// state the earlier ones leave, as it does when they are really made: a keeper who has
-    /// already come on is in goal for the next, and a starter already replaced is not on the
-    /// pitch for it. A swap the substitution would refuse gets the key it refuses with, and so
-    /// does each after it (the first refusal's), since a plan of changes stops there.
+    /// already come on is in goal for the next, a starter already replaced is not on the pitch for
+    /// it, and each change counts against the substitutions the side has left. A swap the
+    /// substitution would refuse gets the key it refuses with, and so does each after it (the
+    /// first refusal's), since a plan of changes stops there.
     pub fn arrivals_in_order(
         &self,
         side: Side,
         swaps: &[(&str, &str)],
     ) -> Vec<Result<SubstituteArrival, String>> {
-        // The eleven and the reserves as the plan leaves them so far; the match itself is read
-        // only, the slots and their admitted roles being the same for every swap.
-        let mut lineup: Vec<(&str, Position)> = self
-            .team(side)
-            .players
-            .iter()
-            .map(|player| (player.id.as_str(), player.position))
-            .collect();
-        let mut reserves: Vec<&PlayerData> = self.bench(side).iter().collect();
+        let mut plan = PlanSoFar {
+            lineup: self
+                .team(side)
+                .players
+                .iter()
+                .map(|player| (player.id.as_str(), player.position))
+                .collect(),
+            reserves: self.bench(side).iter().collect(),
+            subs_made: match side {
+                Side::Home => self.home_subs_made,
+                Side::Away => self.away_subs_made,
+            },
+            taken_off: Vec::new(),
+        };
         let mut first_refusal: Option<String> = None;
         swaps
             .iter()
@@ -166,12 +197,13 @@ impl LiveMatchState {
                 if let Some(refusal) = &first_refusal {
                     return Err(refusal.clone());
                 }
-                let arrival =
-                    self.arrival_in(&lineup, &reserves, side, player_off_id, player_on_id);
+                let arrival = self.arrival_in(&plan, side, player_off_id, player_on_id);
                 match &arrival {
                     Ok((reserve_index, arrival)) => {
-                        lineup[arrival.off_index] = (player_on_id, arrival.position);
-                        reserves.remove(*reserve_index);
+                        plan.lineup[arrival.off_index] = (player_on_id, arrival.position);
+                        plan.reserves.remove(*reserve_index);
+                        plan.subs_made += 1;
+                        plan.taken_off.push(player_off_id);
                     }
                     Err(refusal) => first_refusal = Some(refusal.clone()),
                 }
@@ -180,33 +212,38 @@ impl LiveMatchState {
             .collect()
     }
 
-    /// The arrival of one swap against the plan's lineup and reserves so far, with the index of
-    /// the reserve on the bench list so the caller can take him off it.
+    /// The arrival of one swap against the plan so far, with the index of the reserve in the
+    /// plan's reserves so the caller can take him off. The checks are the substitution's own,
+    /// in its order (`refuse_substitution_of`, the starter on the pitch, `refuse_bringing_on`,
+    /// the substitute on the bench).
     fn arrival_in(
         &self,
-        lineup: &[(&str, Position)],
-        reserves: &[&PlayerData],
+        plan: &PlanSoFar<'_>,
         side: Side,
         player_off_id: &str,
         player_on_id: &str,
     ) -> Result<(usize, SubstituteArrival), String> {
-        let off_index = lineup
+        self.refuse_substitution_of(plan.subs_made, player_off_id)?;
+        let off_index = plan
+            .lineup
             .iter()
             .position(|(id, _)| *id == player_off_id)
             .ok_or("be.error.liveMatch.playerNotOnPitch")?;
-        let reserve_index = reserves
+        self.refuse_bringing_on(player_on_id, &plan.taken_off)?;
+        let reserve_index = plan
+            .reserves
             .iter()
             .position(|player| player.id == player_on_id)
             .ok_or("be.error.liveMatch.playerNotOnBench")?;
-        let player_on = reserves[reserve_index];
-        let nobody_in_goal = !lineup.iter().any(|(id, position)| {
+        let player_on = plan.reserves[reserve_index];
+        let nobody_in_goal = !plan.lineup.iter().any(|(id, position)| {
             *position == Position::Goalkeeper && !self.sent_off.contains(*id)
         });
         let goes_in_goal = nobody_in_goal && player_on.position == Position::Goalkeeper;
         let (position, role) = self.arrival(
             side,
             off_index,
-            lineup[off_index].1,
+            plan.lineup[off_index].1,
             player_on,
             goes_in_goal,
         );
@@ -1338,6 +1375,73 @@ mod arrivals_in_order_tests {
                 Err("be.error.liveMatch.playerNotOnPitch".to_string()),
                 Err("be.error.liveMatch.playerNotOnPitch".to_string())
             ]
+        );
+    }
+
+    /// What really happens when the swaps are made one after another, as the substitution's own
+    /// outcome, to set beside the prediction.
+    fn made_in_order(
+        state: &mut LiveMatchState,
+        swaps: &[(&str, &str)],
+    ) -> Vec<Result<(), String>> {
+        swaps
+            .iter()
+            .map(|&(off, on)| {
+                state.apply_command(crate::live_match::MatchCommand::Substitute {
+                    side: Side::Home,
+                    player_off_id: off.to_string(),
+                    player_on_id: on.to_string(),
+                })
+            })
+            .collect()
+    }
+
+    /// The prediction's outcomes, to set beside what was made.
+    fn predicted_outcomes(
+        answers: &[Result<SubstituteArrival, String>],
+    ) -> Vec<Result<(), String>> {
+        answers
+            .iter()
+            .cloned()
+            .map(|answer| answer.map(|_| ()))
+            .collect()
+    }
+
+    /// Given one substitution left and two swaps that are each legal on their own,
+    /// When the plan is asked about and then made one swap after another,
+    /// Then the prediction and the sequence agree: the first is made, and the second is refused
+    ///      with `maxSubstitutionsReached` in both.
+    #[test]
+    fn a_plan_counts_against_the_substitutions_left() {
+        let mut state = keeper_sent_off_with_two_reserve_keepers();
+        state.home_subs_made = state.max_subs - 1;
+        let swaps = [("h_d", "k1"), ("h_d2", "k2")];
+
+        let predicted = predicted_outcomes(&state.arrivals_in_order(Side::Home, &swaps));
+        let made = made_in_order(&mut state, &swaps);
+
+        assert_eq!(predicted, made);
+        assert_eq!(
+            made[1],
+            Err("be.error.liveMatch.maxSubstitutionsReached".to_string())
+        );
+    }
+
+    /// Given a plan that brings on the player an earlier change of the plan took off,
+    /// When the plan is asked about and then made one swap after another,
+    /// Then both say the second is refused as a player already substituted off.
+    #[test]
+    fn a_player_the_plan_took_off_cannot_come_back_on() {
+        let mut state = keeper_sent_off_with_two_reserve_keepers();
+        let swaps = [("h_d", "k1"), ("h_d2", "h_d")];
+
+        let predicted = predicted_outcomes(&state.arrivals_in_order(Side::Home, &swaps));
+        let made = made_in_order(&mut state, &swaps);
+
+        assert_eq!(predicted, made);
+        assert_eq!(
+            made[1],
+            Err("be.error.liveMatch.playerAlreadySubstitutedOff".to_string())
         );
     }
 }
