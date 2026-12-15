@@ -4788,6 +4788,20 @@
     "settingsBody": "Nightly sürümündeki bu kariyerler bu sürüme kopyalanabilir. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
     "nothingToCopy": "Nightly sürümünde bu sürümün alabileceği bir kariyer yok."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Nightly sürümünde daha ileride olan kariyerler",
+    "labelStable": "Kararlı sürümde daha ileride olan kariyerler",
+    "descNightly": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, nightly sürümünde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; nightly sürümü kendi kopyasını tutar.",
+    "descStable": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, kararlı sürümde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; kararlı sürüm kendi kopyasını tutar.",
+    "playedOn": "Burada en son {{here}}, orada {{there}} tarihinde oynandı",
+    "delete": "Burada sil",
+    "deleteLabel": "{{name}} kariyerini burada sil",
+    "confirm": "{{name}} bu sürümden silinsin mi? Diğer sürümdeki kopya kalır ve bu işlem geri alınamaz.",
+    "confirmDelete": "Sil",
+    "deleted": "{{name}} burada silindi.",
+    "stillOpen": "{{name}} açık olduğu için kalıyor. Önce kariyerden çıkın.",
+    "notPlayedOnThere": "{{name}} kalıyor: artık diğer sürümün gerisinde değil."
+  },
   "clubRating": {
     "label": "Kulüp OVR"
   },

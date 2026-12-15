@@ -44,7 +44,7 @@ pub(crate) struct DataFolders {
 }
 
 impl DataFolders {
-    fn of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Self, String> {
+    pub(crate) fn of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Self, String> {
         let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
         let paths = app.path();
         let channel = ReleaseChannel::from_identifier(&app.config().identifier);
@@ -60,8 +60,24 @@ impl DataFolders {
         })
     }
 
-    fn other_saves(&self) -> PathBuf {
+    pub(crate) fn other_saves(&self) -> PathBuf {
         self.other.join("saves")
+    }
+
+    /// Which build this is.
+    pub(crate) fn channel(&self) -> ReleaseChannel {
+        self.channel
+    }
+
+    /// Both builds' folders under `root`, laid out as Tauri lays them out under the OS data
+    /// directory, for `channel`'s build.
+    #[cfg(test)]
+    pub(crate) fn under(root: &std::path::Path, channel: ReleaseChannel) -> Self {
+        Self {
+            channel,
+            own: root.join(channel.identifier()),
+            other: root.join(channel.other().identifier()),
+        }
     }
 
     fn answer_file(&self) -> PathBuf {
@@ -298,7 +314,7 @@ pub async fn copy_other_channel_saves(
 /// mutex is per process and nothing stops two windows of one build running, so this is
 /// what keeps two imports from interleaving. Released when the returned file is dropped, or by
 /// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
-fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
+pub(crate) fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
     let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
     std::fs::create_dir_all(&folders.own).map_err(unavailable)?;
     let lock = std::fs::OpenOptions::new()

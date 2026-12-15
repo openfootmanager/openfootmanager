@@ -4788,6 +4788,20 @@
     "settingsBody": "Queste carriere della versione nightly possono essere copiate in questa versione. I salvataggi della versione nightly restano esattamente dove sono.",
     "nothingToCopy": "La versione nightly non ha carriere che questa versione possa usare."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Carriere più avanti nella versione nightly",
+    "labelStable": "Carriere più avanti nella versione stabile",
+    "descNightly": "Da quando queste carriere sono state copiate tra le due versioni, le hai portate avanti nella versione nightly e non qui, quindi quelle qui sono indietro. Puoi eliminarne una qui; la versione nightly tiene la sua.",
+    "descStable": "Da quando queste carriere sono state copiate tra le due versioni, le hai portate avanti nella versione stabile e non qui, quindi quelle qui sono indietro. Puoi eliminarne una qui; la versione stabile tiene la sua.",
+    "playedOn": "Giocata qui l'ultima volta il {{here}}, lì il {{there}}",
+    "delete": "Elimina qui",
+    "deleteLabel": "Elimina {{name}} qui",
+    "confirm": "Eliminare {{name}} da questa versione? La copia nell'altra versione resta, e l'operazione non si può annullare.",
+    "confirmDelete": "Elimina",
+    "deleted": "{{name}} è stata eliminata qui.",
+    "stillOpen": "{{name}} è aperta, quindi resta. Esci prima dalla carriera.",
+    "notPlayedOnThere": "{{name}} resta: non è più indietro rispetto all'altra versione."
+  },
   "clubRating": {
     "label": "OVR del club"
   },
