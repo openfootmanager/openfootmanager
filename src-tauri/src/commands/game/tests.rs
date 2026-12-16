@@ -861,3 +861,29 @@ fn save_game_for_a_replaced_career_is_refused_and_writes_nothing() {
     assert_eq!(refused, Err("be.error.careerChanged".to_string()));
     assert_ne!(app.saved_game().manager.first_name, "Renamed");
 }
+
+/// Given two saves, one of which has lost its database file
+/// When the save list is read
+/// Then both are listed, the healthy one with its in-game progress and the other without.
+#[test]
+fn get_saves_lists_every_save_and_only_the_readable_ones_carry_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sm = db::save_manager::SaveManager::init(dir.path()).unwrap();
+    let healthy = sm
+        .create_save(&make_bootstrap_test_game(), "Healthy")
+        .unwrap();
+    let broken = sm
+        .create_save(&make_bootstrap_test_game(), "Broken")
+        .unwrap();
+    std::fs::remove_file(sm.save_db_path(&broken).unwrap()).unwrap();
+
+    let saves = super::get_saves_internal(&mut sm).unwrap();
+
+    assert_eq!(saves.len(), 2);
+    let healthy_view = saves.iter().find(|s| s.entry.id == healthy).unwrap();
+    assert!(healthy_view.game_date.is_some());
+    assert!(healthy_view.days_elapsed.is_some());
+    let broken_view = saves.iter().find(|s| s.entry.id == broken).unwrap();
+    assert!(broken_view.game_date.is_none());
+    assert!(broken_view.days_elapsed.is_none());
+}

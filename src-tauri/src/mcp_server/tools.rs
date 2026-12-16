@@ -1765,7 +1765,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_list_saves
     real_tool!(
         "game_list_saves",
-        "List all saved games with manager name and date",
+        "List all saved games with manager name, last-played date, and in-game progress",
         tools_impl::game::game_list_saves
     );
 
@@ -2293,7 +2293,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Export world data to JSON",
             "Game Lifecycle",
         ),
-        ("game_list_saves", "List all saved games", "Game Lifecycle"),
+        ("game_list_saves", "List all saved games with in-game progress", "Game Lifecycle"),
         (
             "game_delete_save",
             "Permanently delete a saved game",

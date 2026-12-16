@@ -248,7 +248,7 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 | `game_save` | Persist the current game |
 | `game_exit` | Auto-save and return to menu |
 | `game_export_world` | Export the world data to JSON (saved in app data directory with auto-generated filename) |
-| `game_list_saves` | List all saved games with manager name and date |
+| `game_list_saves` | List all saved games with manager name, last-played date, and in-game progress |
 | `game_delete_save` | Permanently delete a saved game |
 | `game_list_world_databases` | List available world databases (built-in random + user JSON files) |
 | `game_is_finished` | Check if the current game/season is finished: `manager_fired`, `all_fixtures_completed`, `in_progress`, `other_divisions_still_playing` or `no_league_yet`, read the same way as `season_check_complete` |

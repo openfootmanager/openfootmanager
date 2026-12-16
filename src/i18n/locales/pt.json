@@ -10,6 +10,7 @@
     "exitGame": "Sair do jogo",
     "noSaves": "Nenhum jogo guardado encontrado.",
     "loadingSaves": "A carregar jogos...",
+    "saveProgress": "Dia {{days}}",
     "deleteConfirm": "Eliminar <strong>{{name}}</strong>?",
     "delete": "Eliminar",
     "cancel": "Cancelar",

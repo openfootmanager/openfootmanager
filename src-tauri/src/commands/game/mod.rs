@@ -291,13 +291,43 @@ fn select_team_internal(
     ))
 }
 
+/// A save entry as the load-game list shows it: the indexed entry plus the
+/// in-game time progress read from the save's own database. `None` dates mean
+/// the save's database could not be read; the save still lists.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SaveEntryView {
+    #[serde(flatten)]
+    pub entry: SaveEntry,
+    pub game_date: Option<String>,
+    pub days_elapsed: Option<u32>,
+}
+
 #[tauri::command]
 pub async fn get_saves(
     sm_state: State<'_, Arc<SaveManagerState>>,
-) -> Result<Vec<SaveEntry>, String> {
+) -> Result<Vec<SaveEntryView>, String> {
     log::debug!("[cmd] get_saves");
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
-    sm.load_saves()
+    get_saves_internal(&mut sm)
+}
+
+/// The save list behind `get_saves`, shared with its tests: every indexed save,
+/// each with its in-game progress when the save's database is readable.
+pub(crate) fn get_saves_internal(
+    sm: &mut db::save_manager::SaveManager,
+) -> Result<Vec<SaveEntryView>, String> {
+    let saves = sm.load_saves()?;
+    Ok(saves
+        .into_iter()
+        .map(|entry| {
+            let progress = sm.save_progress(&entry.id);
+            SaveEntryView {
+                game_date: progress.as_ref().map(|p| p.game_date.clone()),
+                days_elapsed: progress.map(|p| p.days_elapsed),
+                entry,
+            }
+        })
+        .collect())
 }
 
 #[tauri::command]
