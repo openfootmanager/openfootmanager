@@ -529,6 +529,7 @@ impl SaveManager {
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
         self.ensure_save_index_ready()?;
         let mut saves = self.save_index.list_saves().to_vec();
+        let mut backfilled: Vec<SaveEntry> = Vec::new();
         for save in saves.iter_mut() {
             if !save.team_name.is_empty() {
                 continue;
@@ -553,14 +554,29 @@ impl SaveManager {
             if save.manager_name.is_empty() {
                 save.manager_name = manager_name;
             }
-
-            if let Err(error) = self.save_index.update_save(save.clone()) {
+            backfilled.push(save.clone());
+        }
+        if !backfilled.is_empty() {
+            // Re-read the index right before writing the backfill: another window or MCP agent
+            // may have added or changed entries since this one loaded it, and writing this
+            // window's older list would drop them (#1617).
+            if let Err(error) = self.reread_index() {
                 log::warn!(
-                    "[save_manager] failed to persist metadata backfill for save {}: {}",
-                    save.id,
+                    "[save_manager] failed to reload the save index before metadata backfill: {}",
                     error
                 );
+                return Ok(saves);
             }
+            for save in &backfilled {
+                if let Err(error) = self.save_index.update_save(save.clone()) {
+                    log::warn!(
+                        "[save_manager] failed to persist metadata backfill for save {}: {}",
+                        save.id,
+                        error
+                    );
+                }
+            }
+            saves = self.save_index.list_saves().to_vec();
         }
 
         Ok(saves)
@@ -1897,6 +1913,62 @@ mod tests {
         assert_eq!(saves.len(), 1);
         assert_eq!(saves[0].manager_name, "Jane Doe");
         assert_eq!(saves[0].team_name, "");
+    }
+
+    /// Given a window that loaded the index before another window wrote a new save into it, and a
+    ///       legacy entry whose team name the next load backfills
+    /// When this window loads its saves
+    /// Then the backfill is written without dropping the save the other window wrote, and the
+    ///      reloaded list includes both (#1617)
+    #[test]
+    fn loading_saves_backfills_metadata_without_dropping_another_windows_new_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let index_path = saves_dir.join("save_index.json");
+        let legacy_id = {
+            let mut sm = SaveManager::init(&saves_dir).unwrap();
+            sm.create_save(&sample_game(), "Legacy Career").unwrap()
+        };
+        let legacy_index = format!(
+            r#"{{
+            "version": 1,
+            "saves": [{{
+                "id": "{legacy_id}",
+                "name": "Legacy Career",
+                "manager_name": "John Smith",
+                "db_filename": "{legacy_id}.db",
+                "checksum": "stale",
+                "created_at": "2026-01-01",
+                "last_played_at": "2026-01-02"
+            }}]
+        }}"#
+        );
+        fs::write(&index_path, legacy_index).unwrap();
+        let mut stale = SaveManager::init(&saves_dir).unwrap();
+
+        let imported_id = SaveManager::init(&saves_dir)
+            .unwrap()
+            .create_save(&sample_game(), "Imported Career")
+            .unwrap();
+
+        let saves = stale.load_saves().unwrap();
+
+        let on_disk = crate::save_index::load_index(&index_path)
+            .unwrap()
+            .expect("the index is still there");
+        assert_eq!(on_disk.saves.len(), 2, "{:?}", on_disk.saves);
+        let legacy = on_disk
+            .saves
+            .iter()
+            .find(|entry| entry.id == legacy_id)
+            .expect("the legacy save is kept");
+        assert_eq!(legacy.team_name, "London FC");
+        assert!(
+            on_disk.saves.iter().any(|entry| entry.id == imported_id),
+            "the save another window wrote is kept: {:?}",
+            on_disk.saves
+        );
+        assert_eq!(saves.len(), 2, "{:?}", saves);
     }
 
     #[test]
