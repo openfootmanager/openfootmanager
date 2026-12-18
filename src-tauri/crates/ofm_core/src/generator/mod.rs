@@ -1,3 +1,4 @@
+mod arsenal_roster;
 mod authored_player;
 pub mod clubs;
 pub mod competition_def;
@@ -1654,7 +1655,7 @@ fn generate_world_with_rng(
 
     let reputations = reputation_scale_of(&team_defs);
     for tdef in &team_defs {
-        let (team, team_players, team_staff) = build_club(
+        let (mut team, mut team_players, team_staff) = build_club(
             tdef,
             &reputations,
             country_codes,
@@ -1662,6 +1663,17 @@ fn generate_world_with_rng(
             &names_def,
             &mut rng,
         );
+        if let Err(error) = arsenal_roster::apply(
+            &mut team,
+            &mut team_players,
+            &team_staff,
+            opening_year,
+            &names_def,
+            &reputations,
+            &mut rng,
+        ) {
+            log::error!("[generator] Arsenal roster could not be loaded: {error}");
+        }
         players.extend(team_players);
         staff.extend(team_staff);
         teams_out.push(team);
@@ -2551,7 +2563,7 @@ mod tests {
         assert_eq!(teams.len(), expected);
         assert_eq!(
             players.len(),
-            expected * (GENERATED_CLUB_PLAYERS + free_agents)
+            expected * (GENERATED_CLUB_PLAYERS + free_agents) + 47
         );
         // Four staff at every club, and the market's size for each role (a quarter of the clubs).
         assert_eq!(
@@ -2649,7 +2661,12 @@ mod tests {
                 .iter()
                 .filter(|p| p.team_id.as_deref() == Some(&team.id))
                 .collect();
-            assert_eq!(team_players.len(), GENERATED_CLUB_PLAYERS);
+            let expected = if team.name == "Arsenal FC" && team.football_nation == "ENG" {
+                70
+            } else {
+                GENERATED_CLUB_PLAYERS
+            };
+            assert_eq!(team_players.len(), expected);
             let gk = team_players
                 .iter()
                 .filter(|p| p.position == Position::Goalkeeper)
@@ -2709,12 +2726,14 @@ mod tests {
         }
     }
 
+    /// Given procedural clubs, when a world opens, then their generated academies meet the age and position rules.
     #[test]
-    fn test_generate_world_seeds_opening_youth_academies() {
-        let (teams, players, _) = generate_world_with(
-            &WorldGenConfig::compact(),
-            &definitions::DefinitionSources::embedded_only(),
-        );
+    fn procedural_clubs_open_with_generated_youth_academies() {
+        let mut config = WorldGenConfig::compact();
+        // The curated Arsenal academy has its own complete roster tests.
+        config.nations[0].cities[0] = "Testville".to_string();
+        let (teams, players, _) =
+            generate_world_with(&config, &definitions::DefinitionSources::embedded_only());
 
         for team in &teams {
             let youth_players: Vec<_> = players

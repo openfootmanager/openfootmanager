@@ -1176,9 +1176,13 @@ mod tests {
         assert_eq!(loaded.anonymous_club_ids, world.anonymous_club_ids);
     }
 
+    /// Given a legacy British club, when exported, then its English football identity is restored.
     #[test]
     fn export_world_to_json_writes_canonical_football_identity_fields() {
         let mut world = generate_world_data(&crate::generator::DefinitionSources::embedded_only());
+        // Legacy saves identify England through the original club name and city.
+        world.teams[0].name = "London FC".to_string();
+        world.teams[0].city = "London".to_string();
         world.teams[0].country = "GB".to_string();
         world.teams[0].football_nation.clear();
 
