@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use ofm_core::game::Game;
@@ -115,13 +116,34 @@ pub fn load_index(index_path: &Path) -> Result<Option<SaveIndex>, String> {
     Ok(Some(index))
 }
 
-/// Write save index to a JSON file.
+/// Write save index to a JSON file atomically: the JSON goes to a temporary file in the same
+/// folder and is renamed over the index, so a reader never sees a partially written file (#1617).
 pub fn write_index(index_path: &Path, index: &SaveIndex) -> Result<(), String> {
     let data = serde_json::to_string_pretty(index).map_err(|_| save_index_write_error())?;
-    if let Some(parent) = index_path.parent() {
-        fs::create_dir_all(parent).map_err(|_| save_index_write_error())?;
+    let parent = index_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|_| save_index_write_error())?;
+    let name = index_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("save_index.json");
+    let temporary = parent.join(format!(".{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .and_then(|mut file| {
+            file.write_all(data.as_bytes())?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&temporary, index_path)
+        });
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+        return Err(save_index_write_error());
     }
-    fs::write(index_path, data).map_err(|_| save_index_write_error())?;
     Ok(())
 }
 
@@ -496,6 +518,55 @@ mod tests {
         let result = write_index(&index_path, &index);
 
         assert_eq!(result.unwrap_err(), "be.error.saveIndex.writeFailed");
+    }
+
+    /// Given an index already written, when another is written over it, then the new one is
+    /// readable and no temporary file is left in the folder (#1617).
+    #[test]
+    fn write_index_replaces_existing_index_without_leaving_temporary_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("save_index.json");
+        let mut first = SaveIndex::new();
+        first.add(SaveEntry {
+            id: "save-1".to_string(),
+            name: "First".to_string(),
+            manager_name: "John".to_string(),
+            team_name: String::new(),
+            db_filename: "save-1.db".to_string(),
+            checksum: "a".to_string(),
+            created_at: "2026-01-01".to_string(),
+            last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
+        });
+        write_index(&index_path, &first).unwrap();
+
+        write_index(&index_path, &SaveIndex::new()).unwrap();
+
+        assert!(load_index(&index_path).unwrap().unwrap().saves.is_empty());
+        let entries: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["save_index.json"]);
+    }
+
+    /// Given a path that cannot be replaced by the index file, when the write fails, then the
+    /// error key comes back and the temporary file is cleaned up (#1617).
+    #[test]
+    fn write_index_that_cannot_be_renamed_cleans_up_its_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("save_index.json");
+        fs::create_dir(&index_path).unwrap();
+
+        let result = write_index(&index_path, &SaveIndex::new());
+
+        assert_eq!(result.unwrap_err(), "be.error.saveIndex.writeFailed");
+        assert!(index_path.is_dir());
+        let entries: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["save_index.json"]);
     }
 
     #[test]
