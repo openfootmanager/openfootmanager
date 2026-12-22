@@ -301,7 +301,12 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     }
     let here = manager.list_saves().to_vec();
     set_aside_played_since(&mut plan, &here, source.channel);
+    let base_listed = |filename: &str| here.iter().any(|own| own.db_filename == filename);
     for save in plan.copyable {
+        if base_listed(&save.db_filename) {
+            let file = second_career_file(&save, source.channel);
+            absorb_stale_adoptions(manager, &save, source.channel, &file, &mut report);
+        }
         match copy_one(manager, source_saves_dir, &save, &save.db_filename, None) {
             Ok(CopyOutcome::Copied) => report.copied.push(save),
             Ok(CopyOutcome::AlreadyPresent) => report.already_present.push(save),
@@ -310,15 +315,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     }
     for save in plan.played_since {
         let file = second_career_file(&save, source.channel);
-        for stale in adopt_stale_second_careers(manager, &save, source.channel, &file) {
-            match stale {
-                Ok(adopted) => report.copied_as_new.push(adopted),
-                Err(error) => report.failed.push(SaveCopyFailure {
-                    save: save.clone(),
-                    error,
-                }),
-            }
-        }
+        absorb_stale_adoptions(manager, &save, source.channel, &file, &mut report);
         let identity = NewIdentity {
             save_id: file.trim_end_matches(".db"),
             source,
@@ -333,6 +330,21 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     report
 }
 
+fn absorb_stale_adoptions(
+    manager: &mut SaveManager,
+    save: &SaveCopyCandidate,
+    channel: &str,
+    current_destination: &str,
+    report: &mut SaveCopyReport,
+) {
+    for stale in adopt_stale_second_careers(manager, save, channel, current_destination) {
+        match stale {
+            Ok(adopted) => report.copied_as_new.push(adopted),
+            Err(failure) => report.failed.push(failure),
+        }
+    }
+}
+
 /// Adopt unindexed second careers for `save` whose source played on again before a stopped run
 /// could be retried: their file name is no longer the one for the source's current play, so
 /// only the play time stored in the file ties them back to this career's file and channel.
@@ -343,7 +355,7 @@ fn adopt_stale_second_careers(
     save: &SaveCopyCandidate,
     channel: &str,
     current_destination: &str,
-) -> Vec<Result<SaveCopyCandidate, String>> {
+) -> Vec<Result<SaveCopyCandidate, SaveCopyFailure>> {
     let mut results = Vec::new();
     for path in save_files_in(manager.saves_dir()) {
         let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
@@ -360,14 +372,15 @@ fn adopt_stale_second_careers(
         {
             continue;
         }
+        let stale = SaveCopyCandidate {
+            db_filename: filename.to_string(),
+            last_played_at: played,
+            ..save.clone()
+        };
         match adopt_published(manager, &path, None, Published::Earlier) {
-            Ok(CopyOutcome::Copied) => results.push(Ok(SaveCopyCandidate {
-                db_filename: filename.to_string(),
-                last_played_at: played,
-                ..save.clone()
-            })),
+            Ok(CopyOutcome::Copied) => results.push(Ok(stale)),
             Ok(CopyOutcome::AlreadyPresent) => {}
-            Err(error) => results.push(Err(error)),
+            Err(error) => results.push(Err(SaveCopyFailure { save: stale, error })),
         }
     }
     results
@@ -1258,6 +1271,7 @@ pub(crate) mod tests {
 
     const LATER: &str = "2099-03-01T18:00:00+00:00";
     const LATER_STILL: &str = "2099-04-12T21:30:00+00:00";
+    const LATER_AGAIN: &str = "2099-05-20T10:15:00+00:00";
 
     /// The player carries on with `db_filename` in the build that owns `dir`: its last-played
     /// time moves on, in the save and in that build's index, as a save there would move it.
@@ -2823,6 +2837,151 @@ pub(crate) mod tests {
         );
     }
 
+    /// Given a career whose older unindexed second career cannot be adopted and whose source was
+    /// then played on again,
+    /// when the saves are copied,
+    /// then the current play is still copied, the failure names the stale file and its play time,
+    /// and the stale file is retained.
+    #[test]
+    fn a_failed_stale_second_career_is_reported_beside_a_successful_current_copy() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_file(here.path(), &stale_file);
+        break_managers_row(&here.path().join(&stale_file));
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert_eq!(report.copied_as_new[0].db_filename, file);
+        assert_eq!(report.copied_as_new[0].last_played_at, LATER_STILL);
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].save.db_filename, stale_file);
+        assert_eq!(report.failed[0].save.last_played_at, LATER);
+        assert!(here.path().join(&stale_file).exists());
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER_STILL}]"),
+            ],
+            "{names_here:?}"
+        );
+    }
+
+    /// Given a career whose current second career is already indexed and whose older second
+    /// career was left unindexed by a stopped run,
+    /// when the saves are copied again,
+    /// then the older second career is still adopted.
+    #[test]
+    fn stale_second_career_is_adopted_when_the_current_one_is_already_here() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_file(here.path(), &stale_file);
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        unlist_file(here.path(), &stale_file);
+        assert!(
+            listed(here.path())
+                .iter()
+                .any(|(_, name)| name == &format!("Treble [stable {LATER_STILL}]")),
+            "{:?}",
+            listed(here.path())
+        );
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert_eq!(report.copied_as_new[0].db_filename, stale_file);
+        assert_eq!(report.copied_as_new[0].last_played_at, LATER);
+        assert!(report.failed.is_empty(), "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a career with two unindexed older second careers, one valid and one that cannot be
+    /// loaded, and a source played on again,
+    /// when the saves are copied,
+    /// then the valid one is adopted despite the failure, the failure names the broken one, and
+    /// the current play is copied.
+    #[test]
+    fn a_stale_adoption_failure_does_not_hide_another_adoption_or_the_current_copy() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let valid_stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        play_on(stable.path(), &file, LATER_STILL);
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let broken_stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file && filename != &valid_stale_file)
+            .unwrap();
+        unlist_file(here.path(), &valid_stale_file);
+        unlist_file(here.path(), &broken_stale_file);
+        break_managers_row(&here.path().join(&broken_stale_file));
+        play_on(stable.path(), &file, LATER_AGAIN);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        let mut reported: Vec<(&str, &str)> = report
+            .copied_as_new
+            .iter()
+            .map(|save| (save.db_filename.as_str(), save.last_played_at.as_str()))
+            .collect();
+        reported.sort();
+        let mut expected = vec![
+            (valid_stale_file.as_str(), LATER),
+            (file.as_str(), LATER_AGAIN),
+        ];
+        expected.sort();
+        assert_eq!(reported, expected, "{report:?}");
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].save.db_filename, broken_stale_file);
+        assert_eq!(report.failed[0].save.last_played_at, LATER_STILL);
+        assert!(here.path().join(&broken_stale_file).exists());
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_AGAIN}]"),
+            ]
+        );
+    }
+
     /// Drop every entry but `db_filename`'s from `dir`'s index, leaving their files: what a run
     /// that stopped between publishing a copy and indexing it leaves.
     fn unlist_all_but(dir: &Path, db_filename: &str) {
@@ -2834,6 +2993,25 @@ pub(crate) mod tests {
             .unwrap()
             .retain(|entry| entry["db_filename"] == db_filename);
         fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// Drop `db_filename`'s entry from `dir`'s index, leaving its file.
+    fn unlist_file(dir: &Path, db_filename: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["db_filename"] != db_filename);
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// Remove the manager rows so a stale file passes the identity checks but fails to load.
+    fn break_managers_row(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        let deleted = conn.execute("DELETE FROM managers", []).unwrap();
+        assert!(deleted > 0, "the fixture had no manager row to remove");
     }
 
     /// Given a career copied from the stable build, then played on there,
