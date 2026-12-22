@@ -364,18 +364,21 @@ fn adopt_stale_second_careers(
         if filename == current_destination || manager.lists_save_file(filename) {
             continue;
         }
-        let Some((save_id, played)) = second_career_identity(&path) else {
+        let Some(identity) = second_career_identity(&path) else {
             continue;
         };
-        if save_id != filename.trim_end_matches(".db")
-            || second_career_file_for(&save.db_filename, channel, &played) != filename
+        if identity.save_id != filename.trim_end_matches(".db")
+            || second_career_file_for(&save.db_filename, channel, &identity.played) != filename
         {
             continue;
         }
         let stale = SaveCopyCandidate {
             db_filename: filename.to_string(),
-            last_played_at: played,
-            ..save.clone()
+            name: save.name.clone(),
+            manager_name: identity.manager_name,
+            team_name: identity.team_name,
+            last_played_at: identity.played,
+            copied_from_played_at: String::new(),
         };
         match adopt_published(manager, &path, None, Published::Earlier) {
             Ok(CopyOutcome::Copied) => results.push(Ok(stale)),
@@ -386,18 +389,57 @@ fn adopt_stale_second_careers(
     results
 }
 
-/// The id and play time an unindexed save carries in its own `game_meta`, read without opening
-/// it for migration or writing.
-fn second_career_identity(path: &Path) -> Option<(String, String)> {
+/// What an unindexed second-career save carries in its own database, read without opening it
+/// for migration or writing. Manager and team names are best-effort, so a file that cannot
+/// load still reports its identity for the failure list.
+struct StaleSecondCareer {
+    save_id: String,
+    played: String,
+    manager_name: String,
+    team_name: String,
+}
+
+fn second_career_identity(path: &Path) -> Option<StaleSecondCareer> {
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .ok()?;
-    conn.query_row("SELECT save_id, last_played_at FROM game_meta", [], |row| {
-        Ok((row.get(0)?, row.get(1)?))
+    let (save_id, played, manager_id): (String, String, Option<String>) = conn
+        .query_row(
+            "SELECT save_id, last_played_at, manager_id FROM game_meta",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .ok()?;
+    let mut manager_name = String::new();
+    let mut team_name = String::new();
+    if let Some(manager_id) = manager_id {
+        let manager: rusqlite::Result<(String, String, Option<String>)> = conn.query_row(
+            "SELECT first_name, last_name, team_id FROM managers WHERE id = ?1",
+            rusqlite::params![manager_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        );
+        if let Ok((first_name, last_name, team_id)) = manager {
+            manager_name = format!("{first_name} {last_name}");
+            if let Some(team_id) = team_id {
+                let team: rusqlite::Result<String> = conn.query_row(
+                    "SELECT name FROM teams WHERE id = ?1",
+                    rusqlite::params![team_id],
+                    |row| row.get(0),
+                );
+                if let Ok(name) = team {
+                    team_name = name;
+                }
+            }
+        }
+    }
+    Some(StaleSecondCareer {
+        save_id,
+        played,
+        manager_name,
+        team_name,
     })
-    .ok()
 }
 
 enum CopyOutcome {
@@ -2865,6 +2907,8 @@ pub(crate) mod tests {
         assert_eq!(report.failed.len(), 1, "{report:?}");
         assert_eq!(report.failed[0].save.db_filename, stale_file);
         assert_eq!(report.failed[0].save.last_played_at, LATER);
+        assert!(report.failed[0].save.manager_name.is_empty());
+        assert!(report.failed[0].save.team_name.is_empty());
         assert!(here.path().join(&stale_file).exists());
         let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
         names_here.sort();
@@ -2892,6 +2936,19 @@ pub(crate) mod tests {
             .map(|(filename, _)| filename)
             .find(|filename| filename != &file)
             .unwrap();
+        let stale_path = here.path().join(&stale_file);
+        let conn = Connection::open(&stale_path).unwrap();
+        conn.execute(
+            "UPDATE managers SET first_name = 'Grace', last_name = 'Hopper'",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE teams SET name = 'Paris FC' WHERE id = 'team-001'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
         unlist_file(here.path(), &stale_file);
         play_on(stable.path(), &file, LATER_STILL);
         let mut manager = SaveManager::init(here.path()).unwrap();
@@ -2911,6 +2968,8 @@ pub(crate) mod tests {
         assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
         assert_eq!(report.copied_as_new[0].db_filename, stale_file);
         assert_eq!(report.copied_as_new[0].last_played_at, LATER);
+        assert_eq!(report.copied_as_new[0].manager_name, "Grace Hopper");
+        assert_eq!(report.copied_as_new[0].team_name, "Paris FC");
         assert!(report.failed.is_empty(), "{report:?}");
         let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
         names_here.sort();
