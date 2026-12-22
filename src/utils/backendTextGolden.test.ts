@@ -316,9 +316,15 @@ function messageOf(input: GoldenMessage): MessageData {
     category: "General",
     priority: "Normal",
     actions: [],
-    context: {},
     ...input,
-  } as MessageData;
+    context: {
+      team_id: null,
+      player_id: null,
+      fixture_id: null,
+      match_result: null,
+      ...input.context,
+    },
+  };
 }
 
 function articleOf(input: GoldenArticle): NewsArticle {

@@ -1,4 +1,4 @@
-import type { MessageAction } from "../store/types";
+import type { MessageAction, MessageData } from "../store/types";
 
 /** The input of a golden case that is an inbox message (the fields the resolvers read). */
 export type GoldenMessage = {
@@ -13,7 +13,7 @@ export type GoldenMessage = {
   sender_role_key?: string;
   i18n_params?: Record<string, string>;
   actions?: MessageAction[];
-  context?: Record<string, unknown>;
+  context?: Partial<MessageData["context"]>;
 };
 
 /** The input of a golden case that is a news article. */
