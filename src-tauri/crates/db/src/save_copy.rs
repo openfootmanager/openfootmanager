@@ -310,18 +310,13 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     }
     for save in plan.played_since {
         let file = second_career_file(&save, source.channel);
-        match adopt_stale_second_careers(manager, &save, source.channel, &file) {
-            Ok(adopted) => {
-                for _ in 0..adopted {
-                    report.copied_as_new.push(save.clone());
-                }
-            }
-            Err(error) => {
-                report.failed.push(SaveCopyFailure {
+        for stale in adopt_stale_second_careers(manager, &save, source.channel, &file) {
+            match stale {
+                Ok(adopted) => report.copied_as_new.push(adopted),
+                Err(error) => report.failed.push(SaveCopyFailure {
                     save: save.clone(),
                     error,
-                });
-                continue;
+                }),
             }
         }
         let identity = NewIdentity {
@@ -341,13 +336,15 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
 /// Adopt unindexed second careers for `save` whose source played on again before a stopped run
 /// could be retried: their file name is no longer the one for the source's current play, so
 /// only the play time stored in the file ties them back to this career's file and channel.
+/// Each adopted file is reported with its own name and play time; a failure is returned beside
+/// any successes so one unreadable file neither hides them nor blocks the current copy.
 fn adopt_stale_second_careers(
     manager: &mut SaveManager,
     save: &SaveCopyCandidate,
     channel: &str,
     current_destination: &str,
-) -> Result<usize, String> {
-    let mut adopted = 0;
+) -> Vec<Result<SaveCopyCandidate, String>> {
+    let mut results = Vec::new();
     for path in save_files_in(manager.saves_dir()) {
         let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
@@ -364,12 +361,16 @@ fn adopt_stale_second_careers(
             continue;
         }
         match adopt_published(manager, &path, None, Published::Earlier) {
-            Ok(CopyOutcome::Copied) => adopted += 1,
+            Ok(CopyOutcome::Copied) => results.push(Ok(SaveCopyCandidate {
+                db_filename: filename.to_string(),
+                last_played_at: played,
+                ..save.clone()
+            })),
             Ok(CopyOutcome::AlreadyPresent) => {}
-            Err(error) => return Err(error),
+            Err(error) => results.push(Err(error)),
         }
     }
-    Ok(adopted)
+    results
 }
 
 /// The id and play time an unindexed save carries in its own `game_meta`, read without opening
@@ -2782,6 +2783,11 @@ pub(crate) mod tests {
         let mut manager = SaveManager::init(here.path()).unwrap();
         let first = copy_saves_into(&mut manager, from_stable(stable.path()));
         assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
+        let older_second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
         unlist_all_but(here.path(), &file);
         play_on(stable.path(), &file, LATER_STILL);
         let mut restarted = SaveManager::init(here.path()).unwrap();
@@ -2793,6 +2799,18 @@ pub(crate) mod tests {
             vec!["Treble", "Treble"],
             "{report:?}"
         );
+        let mut reported: Vec<(&str, &str)> = report
+            .copied_as_new
+            .iter()
+            .map(|save| (save.db_filename.as_str(), save.last_played_at.as_str()))
+            .collect();
+        reported.sort();
+        let mut expected = vec![
+            (older_second_file.as_str(), LATER),
+            (file.as_str(), LATER_STILL),
+        ];
+        expected.sort();
+        assert_eq!(reported, expected, "{report:?}");
         let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
         names_here.sort();
         assert_eq!(
