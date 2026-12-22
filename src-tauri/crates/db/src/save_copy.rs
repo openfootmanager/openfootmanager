@@ -244,10 +244,12 @@ pub(crate) fn played_later(there: &str, here: &str) -> bool {
 /// the same file, which is then already here, while any play since lands on another. No ledger
 /// or column records it, so nothing migrates.
 fn second_career_file(save: &SaveCopyCandidate, channel: &str) -> String {
+    second_career_file_for(&save.db_filename, channel, &save.last_played_at)
+}
+
+fn second_career_file_for(db_filename: &str, channel: &str, played: &str) -> String {
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(
-        format!("{}\n{channel}\n{}", save.db_filename, save.last_played_at).as_bytes(),
-    );
+    let digest = Sha256::digest(format!("{db_filename}\n{channel}\n{played}").as_bytes());
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     format!("{}.db", uuid::Builder::from_custom_bytes(bytes).into_uuid())
@@ -262,7 +264,8 @@ struct NewIdentity<'a> {
 
 /// Give the staged copy its new id and name: one narrow update of `game_meta`, made before
 /// anything migrates it, so it works on a copy in an older layout. `Ok(false)` when the copy
-/// has no single `game_meta` row to update.
+/// has no single `game_meta` row to update. The play time is set too, so an unindexed second
+/// career left by a stopped run keeps the time its file name was derived from.
 fn take_new_identity(staging: &Path, identity: &NewIdentity<'_>) -> rusqlite::Result<bool> {
     let conn = rusqlite::Connection::open(staging)?;
     let own_name: String =
@@ -270,8 +273,8 @@ fn take_new_identity(staging: &Path, identity: &NewIdentity<'_>) -> rusqlite::Re
     let name =
         (identity.source.name_second_career)(&own_name, identity.source.channel, identity.played);
     let changed = conn.execute(
-        "UPDATE game_meta SET save_id = ?1, save_name = ?2",
-        rusqlite::params![identity.save_id, name],
+        "UPDATE game_meta SET save_id = ?1, save_name = ?2, last_played_at = ?3",
+        rusqlite::params![identity.save_id, name, identity.played],
     )?;
     Ok(changed == 1)
 }
@@ -307,6 +310,20 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     }
     for save in plan.played_since {
         let file = second_career_file(&save, source.channel);
+        match adopt_stale_second_careers(manager, &save, source.channel, &file) {
+            Ok(adopted) => {
+                for _ in 0..adopted {
+                    report.copied_as_new.push(save.clone());
+                }
+            }
+            Err(error) => {
+                report.failed.push(SaveCopyFailure {
+                    save: save.clone(),
+                    error,
+                });
+                continue;
+            }
+        }
         let identity = NewIdentity {
             save_id: file.trim_end_matches(".db"),
             source,
@@ -319,6 +336,54 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
         }
     }
     report
+}
+
+/// Adopt unindexed second careers for `save` whose source played on again before a stopped run
+/// could be retried: their file name is no longer the one for the source's current play, so
+/// only the play time stored in the file ties them back to this career's file and channel.
+fn adopt_stale_second_careers(
+    manager: &mut SaveManager,
+    save: &SaveCopyCandidate,
+    channel: &str,
+    current_destination: &str,
+) -> Result<usize, String> {
+    let mut adopted = 0;
+    for path in save_files_in(manager.saves_dir()) {
+        let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if filename == current_destination || manager.lists_save_file(filename) {
+            continue;
+        }
+        let Some((save_id, played)) = second_career_identity(&path) else {
+            continue;
+        };
+        if save_id != filename.trim_end_matches(".db")
+            || second_career_file_for(&save.db_filename, channel, &played) != filename
+        {
+            continue;
+        }
+        match adopt_published(manager, &path, None, Published::Earlier) {
+            Ok(CopyOutcome::Copied) => adopted += 1,
+            Ok(CopyOutcome::AlreadyPresent) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(adopted)
+}
+
+/// The id and play time an unindexed save carries in its own `game_meta`, read without opening
+/// it for migration or writing.
+fn second_career_identity(path: &Path) -> Option<(String, String)> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    conn.query_row("SELECT save_id, last_played_at FROM game_meta", [], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })
+    .ok()
 }
 
 enum CopyOutcome {
@@ -2705,6 +2770,39 @@ pub(crate) mod tests {
         assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
         assert!(report.already_present.is_empty(), "{report:?}");
         assert_eq!(listed(here.path()).len(), 2);
+    }
+
+    /// Given a career played on there, whose second career a stopped run published here but never
+    /// indexed, and then played on there again,
+    /// when the saves are copied again,
+    /// then the earlier second career is indexed and listed beside the newer one.
+    #[test]
+    fn an_unindexed_second_career_is_adopted_after_the_source_moved_on() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let first = copy_saves_into(&mut manager, from_stable(stable.path()));
+        assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
+        unlist_all_but(here.path(), &file);
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(
+            names(&report.copied_as_new),
+            vec!["Treble", "Treble"],
+            "{report:?}"
+        );
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
     }
 
     /// Drop every entry but `db_filename`'s from `dir`'s index, leaving their files: what a run
