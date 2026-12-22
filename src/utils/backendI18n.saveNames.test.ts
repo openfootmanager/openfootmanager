@@ -33,7 +33,7 @@ describe("saveDisplayName: second careers", () => {
    * then it reads as its own name, the build it came from and when it was last played there.
    */
   it("names a second career with the build and the moment it came from", () => {
-    expect(saveDisplayName(FROM_NIGHTLY)).toBe("Treble (nightly, 1 March 2099 at 12:00)");
+    expect(saveDisplayName(FROM_NIGHTLY)).toBe("Treble (nightly, 1 March 2099 at 12:00:00)");
   });
 
   /**
@@ -44,8 +44,22 @@ describe("saveDisplayName: second careers", () => {
   it("tells apart two second careers from one day", () => {
     const evening = FROM_NIGHTLY.replace("T12%3A00", "T18%3A00");
 
-    expect(saveDisplayName(evening)).toBe("Treble (nightly, 1 March 2099 at 18:00)");
+    expect(saveDisplayName(evening)).toBe("Treble (nightly, 1 March 2099 at 18:00:00)");
     expect(saveDisplayName(evening)).not.toBe(saveDisplayName(FROM_NIGHTLY));
+  });
+
+  /**
+   * Given two second careers of one career copied within the same minute,
+   * when their names are shown,
+   * then the seconds tell them apart.
+   */
+  it("tells apart two second careers copied within one minute", () => {
+    const earlier = FROM_NIGHTLY.replace("T12%3A00%3A00", "T12%3A00%3A01");
+    const later = FROM_NIGHTLY.replace("T12%3A00%3A00", "T12%3A00%3A50");
+
+    expect(saveDisplayName(earlier)).toBe("Treble (nightly, 1 March 2099 at 12:00:01)");
+    expect(saveDisplayName(later)).toBe("Treble (nightly, 1 March 2099 at 12:00:50)");
+    expect(saveDisplayName(earlier)).not.toBe(saveDisplayName(later));
   });
 
   /**
@@ -55,7 +69,7 @@ describe("saveDisplayName: second careers", () => {
    */
   it("resolves a default name inside a second career's name", () => {
     expect(saveDisplayName(DEFAULT_NAME_FROM_STABLE)).toBe(
-      "Jane Doe's Career (stable, 1 March 2099 at 12:00)",
+      "Jane Doe's Career (stable, 1 March 2099 at 12:00:00)",
     );
   });
 
@@ -68,7 +82,7 @@ describe("saveDisplayName: second careers", () => {
     await i18n.changeLanguage("fr");
 
     expect(saveDisplayName(DEFAULT_NAME_FROM_STABLE)).toBe(
-      "Carrière de Jane Doe (version stable, 1 mars 2099 à 12:00)",
+      "Carrière de Jane Doe (version stable, 1 mars 2099 à 12:00:00)",
     );
   });
 });

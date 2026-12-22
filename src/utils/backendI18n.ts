@@ -125,7 +125,7 @@ const SECOND_CAREER_KEYS = new Set(["be.save.copiedFromNightly", "be.save.copied
 function secondCareerName(key: string, raw: string, params: Record<string, string>): string {
   return resolve(key, raw, {
     name: saveDisplayName(params.name ?? ""),
-    played: formatDateTime(params.played ?? "", i18n.language),
+    played: formatDateTime(params.played ?? "", i18n.language, true),
   });
 }
 

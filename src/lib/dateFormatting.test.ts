@@ -96,6 +96,19 @@ describe("formatDateTime", () => {
   });
 
   /**
+   * Given a moment with seconds and a caller that needs them
+   * When it is written for an English reader
+   * Then the seconds are kept too
+   */
+  it("keeps seconds when asked", () => {
+    vi.stubEnv("TZ", "UTC");
+
+    expect(formatDateTime("2099-03-01T18:05:07+00:00", "en", true)).toBe(
+      "1 March 2099 at 18:05:07",
+    );
+  });
+
+  /**
    * Given a moment written in another time zone's offset
    * When it is written for a reader in UTC
    * Then it is that reader's clock time, not the offset's
