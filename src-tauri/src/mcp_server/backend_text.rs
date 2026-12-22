@@ -428,7 +428,7 @@ fn parse_money(text: &str) -> Option<(i64, bool)> {
         Some(symbol) => {
             ofm_core::currency::supported_currencies()
                 .into_iter()
-                .find(|currency| currency.symbol.chars().next() == Some(symbol))?
+                .find(|currency| currency.symbol.starts_with(symbol))?
                 .exchange_rate
         }
     };
