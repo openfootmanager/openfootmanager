@@ -7,6 +7,7 @@ import { takeMissingKeys } from "../i18n/missingKeys";
 import { useSettingsStore } from "../store/settingsStore";
 import type { MessageData, NewsArticle } from "../store/types";
 import { resolveMessage, resolveNewsArticle } from "./backendI18n";
+import { LEGACY_CASES } from "./backendTextGolden.legacyCases";
 import { NAMES_CASES } from "./backendTextGolden.namesCases";
 import { NEWS_CASES } from "./backendTextGolden.newsCases";
 import type { GoldenArticle, GoldenCase, GoldenMessage } from "./backendTextGolden.types";
@@ -36,9 +37,10 @@ import type { GoldenArticle, GoldenCase, GoldenMessage } from "./backendTextGold
  * (`news_params.rs`). Not covered: another language's country
  * names, and an ISO alpha-3 code, which the screen reads and the table does not carry.
  *
- * The cases are in three places, in this order: the basic ones below, then `NEWS_CASES`
- * (`backendTextGolden.newsCases.ts`) and `NAMES_CASES` (`backendTextGolden.namesCases.ts`). The order is
- * the golden file's, so a case moves only together with a regenerated file.
+ * The cases are in four places, in this order: the basic ones below, then `LEGACY_CASES`
+ * (`backendTextGolden.legacyCases.ts`), `NEWS_CASES` (`backendTextGolden.newsCases.ts`) and
+ * `NAMES_CASES` (`backendTextGolden.namesCases.ts`). The order is the golden file's, so a case
+ * moves only together with a regenerated file.
  */
 
 const CASES: GoldenCase[] = [
@@ -297,6 +299,7 @@ const CASES: GoldenCase[] = [
     kind: "article",
     input: { id: "news_2", headline: "Plain headline", body: "Plain body.", source: "Wire" },
   },
+  ...LEGACY_CASES,
   ...NEWS_CASES,
   ...NAMES_CASES,
 ];
@@ -392,7 +395,11 @@ beforeEach(() => {
   useSettingsStore.setState({
     settings: { ...originalSettings, currency: "EUR", language: "en" },
     currency: { code: "EUR", symbol: "€", exchange_rate: 1 },
-    supportedCurrencies: { EUR: { code: "EUR", symbol: "€", exchange_rate: 1 } },
+    supportedCurrencies: {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+      USD: { code: "USD", symbol: "$", exchange_rate: 1.08 },
+    },
   });
 });
 

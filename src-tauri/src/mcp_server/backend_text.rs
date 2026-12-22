@@ -15,6 +15,7 @@
 
 mod competition_name;
 mod country_name;
+mod legacy;
 mod news_params;
 
 use std::collections::{BTreeMap, HashMap};
@@ -75,12 +76,18 @@ pub fn resolve_error(key: &str, params: &HashMap<String, String>) -> Option<Stri
 
 pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     // A promotion or relegation names its division first, then every param value is resolved, as
-    // the screen does.
+    // the screen does. An old delegated-renewals message with no params infers its summary
+    // counts from its text before anything is resolved.
     let mut named = message.i18n_params.clone();
+    if named.is_empty() {
+        if let Some(inferred) = legacy::infer_delegated_renewals_params(message) {
+            named.extend(inferred);
+        }
+    }
     competition_name::apply_message(message.subject_key.as_deref(), &mut named);
     let params = resolve_params(&named);
     let details = structured_details(&message.i18n_params);
-    ResolvedMessage {
+    let mut resolved = ResolvedMessage {
         subject: resolve(message.subject_key.as_deref(), &message.subject, &params),
         body: resolve_body(
             message.body_key.as_deref(),
@@ -100,7 +107,10 @@ pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
             .map(|action| resolve_action(action, &message.id, &params))
             .collect(),
         details,
-    }
+    };
+    legacy::resolve_delegated_renewals(message, &mut resolved, &params);
+    legacy::resolve_takeover_contract_review(message, &mut resolved);
+    resolved
 }
 
 pub fn resolve_article(article: &NewsArticle) -> ResolvedArticle {
@@ -400,15 +410,28 @@ fn money_param(key: &str, value: &str) -> String {
     }
 }
 
-/// A whole amount in euros, and whether the text had already been shortened (an old saved message
-/// reads `€1.25M`). Only the euro and a bare number are read; another symbol is left as it is.
+/// A whole amount and whether the text had already been shortened (an old saved message reads
+/// `€1.25M`). The euro, pound, dollar and a bare number are read; another symbol is left as it
+/// is. A foreign symbol is converted to the base euro at the supported rate.
 fn parse_money(text: &str) -> Option<(i64, bool)> {
     let text = text.trim();
     let (negative, text) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text),
     };
-    let text = text.strip_prefix('€').unwrap_or(text);
+    let (symbol, text) = match text.chars().next() {
+        Some(symbol @ ('€' | '£' | '$')) => (Some(symbol), &text[symbol.len_utf8()..]),
+        _ => (None, text),
+    };
+    let rate = match symbol {
+        None => 1.0,
+        Some(symbol) => {
+            ofm_core::currency::supported_currencies()
+                .into_iter()
+                .find(|currency| currency.symbol.chars().next() == Some(symbol))?
+                .exchange_rate
+        }
+    };
     let (number, unit) = match text.chars().last()? {
         'K' | 'k' => (&text[..text.len() - 1], 1_000.0),
         'M' | 'm' => (&text[..text.len() - 1], 1_000_000.0),
@@ -424,11 +447,15 @@ fn parse_money(text: &str) -> Option<(i64, bool)> {
         return None;
     }
     let magnitude = number.replace(',', "").parse::<f64>().ok()? * unit;
-    if !magnitude.is_finite() || magnitude > i64::MAX as f64 {
+    if !magnitude.is_finite() {
         return None;
     }
-    let amount = magnitude.round() as i64;
-    Some((if negative { -amount } else { amount }, unit > 1.0))
+    let signed = if negative { -magnitude } else { magnitude };
+    let rounded = (signed / rate + 0.5).floor();
+    if !rounded.is_finite() || rounded > i64::MAX as f64 || rounded < i64::MIN as f64 {
+        return None;
+    }
+    Some((rounded as i64, unit > 1.0))
 }
 
 /// Compact when three digits say it all (`€1.25M`, `€1.7K`), exact when they would not (`€800,001`),

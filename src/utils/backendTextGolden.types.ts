@@ -13,6 +13,7 @@ export type GoldenMessage = {
   sender_role_key?: string;
   i18n_params?: Record<string, string>;
   actions?: MessageAction[];
+  context?: Record<string, unknown>;
 };
 
 /** The input of a golden case that is a news article. */
