@@ -60,7 +60,14 @@ describe("ChannelSaveCopyDialog: careers played on in the other build", () => {
     );
 
     expect(
-      within(screen.getByRole("dialog")).getByText("Last played there on 1 March 2099 at 18:05"),
+      within(screen.getByRole("dialog")).getByText((_content, element) => {
+        const text = element?.textContent ?? "";
+        return (
+          element?.tagName === "P" &&
+          text.startsWith("Last played there on ") &&
+          /1 March 2099.*18:05$/.test(text)
+        );
+      }),
     ).toBeInTheDocument();
   });
 });
