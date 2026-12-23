@@ -393,6 +393,23 @@ mod tests {
         assert_eq!(budget_of(&game, "ai"), 200_000);
     }
 
+    /// Given an AI club above what its income supports, in an old save's league that lists it
+    /// only in the standings, the season still under way
+    /// When the budgets are set
+    /// Then its budget is untouched, as for any club whose season has not been played
+    #[test]
+    fn a_club_listed_only_in_the_standings_is_in_that_league() {
+        let mut game = ai_club_a_year_in(200_000);
+        let mut league = league_of("ai", 2027, true);
+        league.participant_ids.clear();
+        game.competitions.clear();
+        game.league = Some(league);
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 200_000);
+    }
+
     /// Given an AI club trimmed at the end of its season, which the manager then joins
     /// When the player's rule runs for the same season
     /// Then the budget is not cut again and the board says nothing
