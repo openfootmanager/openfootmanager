@@ -189,6 +189,7 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
                 .or_default() += post.amount;
         }
     }
+    let wage_bills = ofm_core::finances::wage_bills_by_club(game);
     let mut rows = Vec::new();
     for member in &membership.0 {
         let Some(team) = game.teams.iter().find(|team| team.id == member.club_id) else {
@@ -203,7 +204,7 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
             division_priority: member.division_priority,
             division_tier: member.division_tier,
             wage_budget: team.wage_budget,
-            weekly_wage_bill: ofm_core::finances::calc_wages(game, &team.id),
+            weekly_wage_bill: wage_bills.get(&team.id).copied().unwrap_or(0),
         });
     }
     rows

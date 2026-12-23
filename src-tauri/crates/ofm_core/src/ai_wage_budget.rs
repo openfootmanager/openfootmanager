@@ -53,8 +53,8 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
             continue;
         }
         if let Some(&bill) = worth_bills.get(&team.id) {
-            // What the squad is worth is the ceiling, and what the club earns trims it, by at
-            // most a tenth of the budget it had a season.
+            // What the squad is worth is the ceiling. What the club earns trims the budget toward
+            // it by at most a tenth a season, though a squad worth less than that takes it lower.
             let squad_based = normalized_wage_budget(bill, team.reputation);
             team.wage_budget = crate::wage_budget_income::trimmed_budget(
                 squad_based,

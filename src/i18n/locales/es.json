@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Revisión de la directiva — Presupuesto salarial revisado",
-        "body": "Los ingresos de la temporada pasada sostienen un presupuesto salarial de {{incomeSupports}} semanales. La directiva ha revisado el presupuesto salarial del club de {{previousWageBudget}} a {{wageBudget}} semanales y lo bajará como máximo una décima parte cada temporada hasta que los salarios del club se ajusten a sus ingresos."
+        "body": "Los ingresos de la temporada pasada sostienen un presupuesto salarial de {{incomeSupports}} semanales. La directiva ha revisado el presupuesto salarial del club de {{previousWageBudget}} a {{wageBudget}} semanales y lo bajará como máximo una décima parte cada temporada hasta que el presupuesto salarial se ajuste a los ingresos del club."
       },
       "financeLevers": {
         "subject": "Se han abierto opciones de recuperación para el club",

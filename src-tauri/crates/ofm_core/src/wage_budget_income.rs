@@ -61,16 +61,13 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
     }
     let window_start = today - Duration::days(weeks * 7);
     let mut earned: HashMap<&str, i64> = HashMap::new();
-    for post in game.cash_journal.iter().rev() {
+    // The whole journal is read: a journal backfilled from a legacy save's ledgers is ordered club
+    // by club, not by date, so an old post says nothing about what follows it.
+    for post in &game.cash_journal {
         let Ok(date) = NaiveDate::parse_from_str(&post.date, "%Y-%m-%d") else {
             continue;
         };
-        // The journal is appended in the order the days were played; two weeks of margin keeps a
-        // post a day or two out of order from ending the read early.
-        if date < window_start - Duration::days(14) {
-            break;
-        }
-        if date < window_start || date > today {
+        if date <= window_start || date > today {
             continue;
         }
         if let Some(amount) = earned_amount(post.kind, post.amount) {

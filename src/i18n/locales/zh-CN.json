@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "董事会审查——薪资预算已调整",
-        "body": "上赛季的收入只能支撑每周 {{incomeSupports}} 的薪资预算。董事会因此将俱乐部的薪资预算从每周 {{previousWageBudget}} 调整为 {{wageBudget}}，并将在每个赛季最多下调十分之一，直到俱乐部的薪资与收入相匹配。"
+        "body": "上赛季的收入只能支撑每周 {{incomeSupports}} 的薪资预算。董事会因此将俱乐部的薪资预算从每周 {{previousWageBudget}} 调整为 {{wageBudget}}，并将在每个赛季最多下调十分之一，直到薪资预算与俱乐部收入相匹配。"
       },
       "financeLevers": {
         "subject": "俱乐部现已开放财务恢复选项",
