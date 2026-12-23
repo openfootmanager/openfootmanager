@@ -1384,6 +1384,7 @@
   "hallOfFameWorld": {
     "title": "Sala della Fama",
     "subtitle": "Leggende ritirate e campioni del passato",
+    "ranking": "Classifica",
     "legends": "Leggende ritirate",
     "pastChampions": "Campioni del passato",
     "worldCupChampions": "Campioni del mondo",

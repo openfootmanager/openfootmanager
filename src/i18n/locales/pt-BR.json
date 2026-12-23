@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Hall da Fama",
     "subtitle": "Lendas aposentadas e campeões do passado",
+    "ranking": "Classificação",
     "legends": "Lendas aposentadas",
     "pastChampions": "Campeões do passado",
     "worldCupChampions": "Campeões da Copa do Mundo",

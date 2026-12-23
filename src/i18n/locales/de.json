@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Ruhmeshalle",
     "subtitle": "Zurückgetretene Legenden und frühere Meister",
+    "ranking": "Rangliste",
     "legends": "Zurückgetretene Legenden",
     "pastChampions": "Frühere Meister",
     "worldCupChampions": "Weltmeister",

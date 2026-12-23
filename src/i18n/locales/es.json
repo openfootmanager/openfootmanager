@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Salón de la Fama",
     "subtitle": "Leyendas retiradas y campeones históricos",
+    "ranking": "Clasificación",
     "legends": "Leyendas retiradas",
     "pastChampions": "Campeones históricos",
     "worldCupChampions": "Campeones del mundo",
