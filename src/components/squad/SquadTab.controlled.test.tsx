@@ -1,11 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext } from "../../test-utils/factories";
 import SquadTab from "./SquadTab";
-import { DEFAULT_SQUAD_ROSTER_FILTERS, type SquadRosterFilters } from "./SquadRosterView.state";
+import {
+  DEFAULT_SQUAD_ROSTER_FILTERS,
+  EMPTY_SQUAD_LIST_QUERY,
+  type SquadRosterFilters,
+} from "./SquadRosterView.state";
 
 /**
  * The filters a roster is given by its owner (the dashboard keeps them, so that a visit to a
@@ -16,6 +20,8 @@ import { DEFAULT_SQUAD_ROSTER_FILTERS, type SquadRosterFilters } from "./SquadRo
 
 // The backend's answers, stood in for by the shared canned hooks, as in SquadTab.test.tsx.
 const familiarityPlayers = vi.hoisted(() => new Map<string, unknown>());
+
+import { squadPageFor } from "./SquadTab.testMocks";
 
 vi.mock("../../hooks/useFamiliarity", async () => {
   const { cannedFamiliarityModule } = await import("../../test-utils/familiarity");
@@ -193,6 +199,13 @@ describe("SquadTab filters given by an owner", () => {
     mockedInvoke.mockReset();
   });
 
+  const answerSquad = (state: ReturnType<typeof makeGameState>) => {
+    const own = state.players.filter((player) => player.team_id === "team1");
+    mockedInvoke.mockImplementation(async (command, args) =>
+      command === "get_squad" ? own : (squadPageFor(command, args, own) ?? undefined),
+    );
+  };
+
   /**
    * Given an owner that keeps the filters outside the roster, as the Dashboard does, so a visit to
    *       a player's profile and back does not clear them
@@ -203,14 +216,12 @@ describe("SquadTab filters given by an owner", () => {
   it("lists by the filter state it is given and reports every change back", async () => {
     const onReported = vi.fn();
     const state = makeGameState();
-    mockedInvoke.mockResolvedValueOnce(
-      state.players.filter((player) => player.team_id === "team1"),
-    );
+    answerSquad(state);
 
     render(
       <FilterOwner
         state={state}
-        initial={{ playerSearch: "", positionFilter: "All", statusFilter: "xi" }}
+        initial={{ query: EMPTY_SQUAD_LIST_QUERY, statusFilter: "xi" }}
         onReported={onReported}
       />,
     );
@@ -219,15 +230,14 @@ describe("SquadTab filters given by an owner", () => {
     expect(screen.getByRole("row", { name: /M1/ })).toBeInTheDocument();
     expect(screen.queryByText("Bench DEF")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("common.search"), { target: { value: "gk" } });
+    fireEvent.change(screen.getByLabelText("squad.filterPlayers"), { target: { value: "gk" } });
 
     expect(onReported).toHaveBeenCalledWith({
-      playerSearch: "gk",
-      positionFilter: "All",
+      query: { ...EMPTY_SQUAD_LIST_QUERY, search: "gk" },
       statusFilter: "xi",
     });
+    await waitFor(() => expect(screen.queryByRole("row", { name: /M1/ })).toBeNull());
     expect(screen.getByRole("row", { name: /GK1/ })).toBeInTheDocument();
-    expect(screen.queryByRole("row", { name: /M1/ })).toBeNull();
   });
 
   /**
@@ -238,14 +248,12 @@ describe("SquadTab filters given by an owner", () => {
    */
   it("follows the owner when the owner changes the filters on its own", async () => {
     const state = makeGameState();
-    mockedInvoke.mockResolvedValueOnce(
-      state.players.filter((player) => player.team_id === "team1"),
-    );
+    answerSquad(state);
 
     render(
       <FilterOwner
         state={state}
-        initial={{ playerSearch: "gk", positionFilter: "All", statusFilter: "xi" }}
+        initial={{ query: { ...EMPTY_SQUAD_LIST_QUERY, search: "gk" }, statusFilter: "xi" }}
         onReported={vi.fn()}
       />,
     );

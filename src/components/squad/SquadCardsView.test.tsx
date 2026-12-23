@@ -504,14 +504,17 @@ describe("SquadRosterView cards", () => {
    * When a search matches nobody
    * Then the roster says the squad's no-players line instead of an empty grid.
    */
-  it("says there are no players when the filters leave none", () => {
+  it("says there are no players when the filters leave none", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_players_page" ? { items: [], total: 0 } : undefined,
+    );
     renderRoster();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "common.search" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "squad.filterPlayers" }), {
       target: { value: "nobody here" },
     });
 
+    expect(await screen.findByText("squad.noPlayers")).toBeInTheDocument();
     expect(screen.queryByRole("article")).toBeNull();
-    expect(screen.getByText("squad.noPlayers")).toBeInTheDocument();
   });
 });

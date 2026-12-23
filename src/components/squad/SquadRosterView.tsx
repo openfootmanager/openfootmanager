@@ -1,6 +1,8 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
-import { useId, useMemo, useRef, useState } from "react";
+import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
+import PlayerListFilters from "../players/PlayerListFilters";
+import { useMemo, useRef, useState } from "react";
 import type {
   GameStateData,
   PlayerData,
@@ -38,6 +40,7 @@ import {
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "./SquadTab.helpers";
+import { squadPageQuery, useSquadMatches } from "./useSquadMatches";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
@@ -46,6 +49,7 @@ import { SquadNameAside, squadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
+  isSquadQueryActive,
   SQUAD_FIT_STATUS_OPTIONS,
   type FilterScope,
   type SquadListSortKey,
@@ -90,18 +94,12 @@ export default function SquadRosterView({
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
   const {
-    playerSearch,
-    positionFilter,
+    query,
     statusFilter,
-    setPlayerSearch,
-    setPositionFilter,
+    patchQuery,
     setStatusFilter,
     clearFilters,
   } = useSquadRosterFilters(filterControl);
-  // Ties each visible filter label to its control, so the control is announced by that label.
-  const searchInputId = useId();
-  const positionFilterId = useId();
-  const statusFilterId = useId();
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
     DEFAULT_SQUAD_LIST_SORT_STATE,
   );
@@ -235,32 +233,16 @@ export default function SquadRosterView({
         }
       : null;
 
+  // Search, position, age and rating are the backend's one players query, asked again when the
+  // game or the eleven (which decides where each starter plays) changes.
+  const matches = useSquadMatches(
+    query,
+    `${gameKnowledgeRevision(gameState)}|${gameState.revision}|${startingXiIds.join(",")}`,
+  );
+
   const matchesFilters = (player: PlayerData): boolean => {
     const inXI = xiIds.has(player.id);
-    const currentPos = positionTable.groupOf(getCurrentPosition(player, xiActivePosition));
-    const preferredPositions = getPreferredPositions(player);
-    const search = playerSearch.trim().toLowerCase();
-
-    if (search) {
-      const searchable = [
-        player.full_name,
-        player.match_name,
-        currentPos,
-        ...preferredPositions,
-        ...preferredPositions.map((position) => translatePositionAbbreviation(t, position)),
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!searchable.includes(search)) return false;
-    }
-
-    if (
-      positionFilter !== "All" &&
-      currentPos !== positionFilter &&
-      !preferredPositions.includes(positionFilter)
-    ) {
-      return false;
-    }
+    if (matches.ids && !matches.ids.has(player.id)) return false;
 
     switch (statusFilter) {
       case "xi":
@@ -294,8 +276,7 @@ export default function SquadRosterView({
   }, [
     formation,
     i18n.language,
-    playerSearch,
-    positionFilter,
+    matches.ids,
     positionTable,
     roleCoverage,
     roster,
@@ -308,8 +289,7 @@ export default function SquadRosterView({
     xiIds,
   ]);
 
-  const hasActiveFilters =
-    playerSearch.trim().length > 0 || positionFilter !== "All" || statusFilter !== "all";
+  const hasActiveFilters = isSquadQueryActive(query) || statusFilter !== "all";
   const starterCount = startingXiIds.filter((id) => id !== EMPTY_XI_SLOT).length;
   const benchCount = Math.max(roster.length - starterCount, 0);
   const naturalFitCount = roster.filter((player) => getTacticalFit(player) === "natural").length;
@@ -432,83 +412,54 @@ export default function SquadRosterView({
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_220px_220px_auto_auto] gap-3 items-end">
-          <div>
-            <label
-              htmlFor={searchInputId}
-              className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2 block"
-            >
-              {t("common.search")}
-            </label>
-            <input
-              id={searchInputId}
-              type="text"
-              value={playerSearch}
-              onChange={(event) => setPlayerSearch(event.target.value)}
-              placeholder={t("squad.filterPlayers")}
-              className="w-full rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-800 px-3 py-2 text-sm text-gray-700 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+        <div className="p-4 flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <PlayerListFilters
+              query={squadPageQuery(query)}
+              onChange={patchQuery}
+              statusOptions={[]}
+              searchPlaceholder={t("squad.filterPlayers")}
+              trailing={
+                <>
+                  <Select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value as FilterScope)}
+                    aria-label={t("common.status")}
+                  >
+                    <option value="all">{t("common.allPlayers")}</option>
+                    <option value="xi">{t("preMatch.startingXI")}</option>
+                    <option value="bench">{t("preMatch.substitutes")}</option>
+                    {/* Keep a retained fit choice visible while grading is unavailable. */}
+                    {SQUAD_FIT_STATUS_OPTIONS.filter(
+                      ([value]) => canGradeLineup || value === statusFilter,
+                    ).map(([value, label]) => (
+                      <option key={value} value={value} disabled={!canGradeLineup}>
+                        {t(label)}
+                      </option>
+                    ))}
+                    <option value="injured">{t("common.injured")}</option>
+                  </Select>
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    disabled={!hasActiveFilters}
+                    className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                      hasActiveFilters
+                        ? "bg-sunken text-fg-muted hover:bg-hover hover:text-fg"
+                        : "bg-sunken text-fg-subtle cursor-not-allowed"
+                    }`}
+                  >
+                    {t("common.clear")}
+                  </button>
+                </>
+              }
             />
+            {matches.error ? (
+              <p role="alert" className="text-caption text-danger">
+                {matches.error}
+              </p>
+            ) : null}
           </div>
-          <div>
-            <label
-              htmlFor={positionFilterId}
-              className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2 block"
-            >
-              {t("squad.pos")}
-            </label>
-            <Select
-              id={positionFilterId}
-              value={positionFilter}
-              onChange={(event) => setPositionFilter(event.target.value)}
-              fullWidth
-            >
-              <option value="All">{t("common.all")}</option>
-              {positionTable.lines().map((position) => (
-                <option key={position} value={position}>
-                  {translatePositionAbbreviation(t, position)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label
-              htmlFor={statusFilterId}
-              className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2 block"
-            >
-              {t("common.status")}
-            </label>
-            <Select
-              id={statusFilterId}
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value as FilterScope)}
-              fullWidth
-            >
-              <option value="all">{t("common.allPlayers")}</option>
-              <option value="xi">{t("preMatch.startingXI")}</option>
-              <option value="bench">{t("preMatch.substitutes")}</option>
-              {/* Keep a retained fit choice visible while grading is unavailable. */}
-              {SQUAD_FIT_STATUS_OPTIONS.filter(
-                ([value]) => canGradeLineup || value === statusFilter,
-              ).map(([value, label]) => (
-                <option key={value} value={value} disabled={!canGradeLineup}>
-                  {t(label)}
-                </option>
-              ))}
-              <option value="injured">{t("common.injured")}</option>
-            </Select>
-          </div>
-          <button
-            type="button"
-            onClick={clearFilters}
-            disabled={!hasActiveFilters}
-            className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
-              hasActiveFilters
-                ? "bg-gray-100 dark:bg-navy-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-navy-600"
-                : "bg-gray-100 dark:bg-navy-700 text-gray-400 cursor-not-allowed"
-            }`}
-          >
-            {t("common.clear")}
-          </button>
           <ViewSwitch value={view} onChange={setView} />
         </div>
         <div className="px-4 pb-4 flex flex-wrap gap-2">
