@@ -506,6 +506,9 @@ mod tests {
     /// When the player's league rolls over three summers running
     /// Then it gets one budget a year: the running half does not hold it back, and the two
     ///      halves do not cut it twice
+    ///
+    /// Catches a rule that skips a club while either half is running. It does not tell a rule
+    /// that budgets every club every year from this one: the calendar-year test above does that.
     #[test]
     fn a_split_seasons_two_halves_set_one_budget_a_year() {
         let mut game = english_game(at(2027, 5, 25));
