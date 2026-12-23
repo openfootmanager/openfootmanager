@@ -32,10 +32,6 @@ vi.mock("../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 
-vi.mock("../../hooks/useConditionBands", async () => {
-  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
-  return cannedConditionBandsModule();
-});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const TACTICS_TAB_CASE_TIMEOUT_MS = 20_000;
