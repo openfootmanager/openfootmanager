@@ -102,4 +102,3 @@ export function squadPageFor(
     .map((player) => ({ id: player.id }));
   return { items, total: items.length };
 }
-

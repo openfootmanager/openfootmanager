@@ -10,13 +10,7 @@ export type PlayerStatusFilter = "all" | "transfer" | "loan" | "free_agent" | "a
 export type PositionFilter = { group: string } | { exact: string };
 
 /** Which players a list is about, before any other filter narrows it. */
-export type PlayerScope =
-  | "all"
-  | "market"
-  | "scoutable"
-  | "user_listed"
-  | "with_offers"
-  | "own";
+export type PlayerScope = "all" | "market" | "scoutable" | "user_listed" | "with_offers" | "own";
 
 export interface PlayersPageQuery {
   search: string | null;

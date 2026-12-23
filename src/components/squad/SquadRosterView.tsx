@@ -93,13 +93,8 @@ export default function SquadRosterView({
   const tierOf = useRatingTiers();
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
-  const {
-    query,
-    statusFilter,
-    patchQuery,
-    setStatusFilter,
-    clearFilters,
-  } = useSquadRosterFilters(filterControl);
+  const { query, statusFilter, patchQuery, setStatusFilter, clearFilters } =
+    useSquadRosterFilters(filterControl);
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
     DEFAULT_SQUAD_LIST_SORT_STATE,
   );
