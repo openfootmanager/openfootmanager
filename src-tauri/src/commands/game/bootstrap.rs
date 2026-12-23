@@ -187,7 +187,7 @@ fn load_world_for_mcp(
     seed: Option<u64>,
 ) -> Result<ofm_core::generator::WorldData, String> {
     if !is_world_file(world_source) {
-        let seed = seed.unwrap_or_else(rand::random);
+        let seed = seed.unwrap_or_else(ofm_core::seed::fresh_seed);
         return Ok(ofm_core::generator::generate_world_data_seeded_with(
             seed,
             &ofm_core::generator::WorldGenConfig::compact(),

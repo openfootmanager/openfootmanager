@@ -129,7 +129,7 @@ pub fn generate_world_data(sources: &super::DefinitionSources) -> WorldData {
     // The seed is drawn first and kept, rather than handing the generator an
     // anonymous random stream: a game built from this world needs a seed to replay
     // from, and there is nowhere to recover one after the fact.
-    generate_world_data_seeded(rand::random(), sources)
+    generate_world_data_seeded(crate::seed::fresh_seed(), sources)
 }
 
 /// Deterministic variant of [`generate_world_data`]: same `seed` → identical world.

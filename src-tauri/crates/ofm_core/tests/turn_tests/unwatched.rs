@@ -222,7 +222,7 @@ fn a_club_in_a_dormant_competition_does_not_train_on_its_matchday() {
 // A match nobody watches is still a match somebody manages
 //
 // Every fixture in the world bar the one the player sat through was resolved by
-// `engine::simulate`: a one-shot with no command loop, so eleven players a side
+// `engine::simulate_with_rng`: a one-shot with no command loop, so eleven players a side
 // played ninety minutes and the bench never moved. The manager the AI slices
 // taught to read a game only ever managed one club a matchday.
 // ---------------------------------------------------------------------------

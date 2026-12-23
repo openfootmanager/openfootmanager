@@ -1336,7 +1336,14 @@ pub fn build_world_data_from_package(
     opening_year: Option<u32>,
     sources: &definitions::DefinitionSources,
 ) -> WorldData {
-    build_world_data_from_package_with_rng(package, opening_year, sources, &mut rand::rng())
+    // A package world is saved whole once built, so its generation is never replayed and the seed
+    // is not kept; `build_world_from_package_seeded` is the variant that keeps one.
+    build_world_data_from_package_with_rng(
+        package,
+        opening_year,
+        sources,
+        &mut crate::seed::rng_from_u64(crate::seed::fresh_seed()),
+    )
 }
 
 /// [`build_world_data_from_package`] drawing every die from `rng`, so a seeded one gives the same
@@ -1596,7 +1603,11 @@ pub fn generate_world_with(
     config: &clubs::WorldGenConfig,
     sources: &definitions::DefinitionSources,
 ) -> (Vec<domain::team::Team>, Vec<Player>, Vec<Staff>) {
-    generate_world_with_rng(rand::rng(), config, sources)
+    generate_world_with_rng(
+        crate::seed::rng_from_u64(crate::seed::fresh_seed()),
+        config,
+        sources,
+    )
 }
 
 /// Generate a world deterministically from `seed`. The same seed always
@@ -2486,7 +2497,8 @@ mod tests {
 
     #[test]
     fn generate_national_team_player_is_a_senior_free_agent() {
-        let player = generate_national_team_player("JP", 5, TEST_OPENING_YEAR, &mut rand::rng());
+        let mut rng = crate::seed::rng_from_u64(597);
+        let player = generate_national_team_player("JP", 5, TEST_OPENING_YEAR, &mut rng);
 
         assert_eq!(player.nationality, "JP");
         assert_eq!(
@@ -2783,7 +2795,7 @@ mod tests {
 
     #[test]
     fn test_pick_name_from_def() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let names_def = default_names_definition();
         // Known nationality (ISO alpha-2)
         let (first, last) = pick_name_from_def("ES", &names_def, &mut rng);
@@ -2959,7 +2971,7 @@ mod tests {
 
     #[test]
     fn test_pick_nationality_weighted() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let codes: Vec<String> = default_names_definition().pools.keys().cloned().collect();
         let mut eng_count = 0;
         for _ in 0..100 {
@@ -2977,7 +2989,7 @@ mod tests {
 
     #[test]
     fn test_pick_nationality_defaults_generated_gb_to_eng() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let codes = vec!["GB".to_string()];
 
         for _ in 0..100 {
@@ -2993,6 +3005,7 @@ mod tests {
     /// disagreed.
     #[test]
     fn a_youth_recruit_follows_the_clubs_football_nation_not_its_location() {
+        let mut rng = crate::seed::rng_from_u64(597);
         let mut team = domain::team::Team::new(
             "team-1".to_string(),
             "Wrexham".to_string(),
@@ -3012,7 +3025,7 @@ mod tests {
                     None,
                     None,
                     TEST_OPENING_YEAR,
-                    &mut rand::rng(),
+                    &mut rng,
                 )
                 .nationality
             })
@@ -3030,6 +3043,7 @@ mod tests {
 
     #[test]
     fn test_youth_recruit_override_defaults_gb_to_eng() {
+        let mut rng = crate::seed::rng_from_u64(597);
         let team = domain::team::Team::new(
             "team-1".to_string(),
             "London FC".to_string(),
@@ -3046,7 +3060,7 @@ mod tests {
             None,
             Some("GB"),
             TEST_OPENING_YEAR,
-            &mut rand::rng(),
+            &mut rng,
         );
 
         assert_eq!(player.nationality, "ENG");
@@ -3059,6 +3073,7 @@ mod tests {
     ///      group that only a save and a reload used to refine.
     #[test]
     fn a_youth_recruit_has_a_specific_natural_position_when_he_arrives() {
+        let mut rng = crate::seed::rng_from_u64(597);
         let team = domain::team::Team::new(
             "team-1".to_string(),
             "London FC".to_string(),
@@ -3080,7 +3095,7 @@ mod tests {
                     &ReputationScale::new(500.0, 150.0),
                     Some(&group),
                     TEST_OPENING_YEAR,
-                    &mut rand::rng(),
+                    &mut rng,
                 );
                 let intake = generate_youth_intake_recruit(
                     &team,
@@ -3088,7 +3103,7 @@ mod tests {
                     &group,
                     16,
                     TEST_OPENING_YEAR,
-                    &mut rand::rng(),
+                    &mut rng,
                 );
                 for player in [scouted, intake] {
                     assert!(
@@ -3106,10 +3121,10 @@ mod tests {
     /// Then they carry a specific natural position, not the generic group.
     #[test]
     fn a_national_team_player_has_a_specific_natural_position() {
+        let mut rng = crate::seed::rng_from_u64(597);
         // Outfield slots of the standard layout: DEF 2-8, MID 9-15, FWD 16-21.
         for slot in 2..SQUAD_SLOTS {
-            let player =
-                generate_national_team_player("ENG", slot, TEST_OPENING_YEAR, &mut rand::rng());
+            let player = generate_national_team_player("ENG", slot, TEST_OPENING_YEAR, &mut rng);
             assert!(
                 !player.natural_position.is_legacy_bucket(),
                 "slot {slot} arrived as the generic {:?}",
@@ -3120,6 +3135,7 @@ mod tests {
 
     #[test]
     fn test_youth_recruit_targets_goalkeeper() {
+        let mut rng = crate::seed::rng_from_u64(597);
         let team = domain::team::Team::new(
             "team-1".to_string(),
             "London FC".to_string(),
@@ -3137,7 +3153,7 @@ mod tests {
                 Some(&Position::Goalkeeper),
                 None,
                 TEST_OPENING_YEAR,
-                &mut rand::rng(),
+                &mut rng,
             );
             assert_eq!(
                 player.position,
@@ -3154,14 +3170,14 @@ mod tests {
 
     #[test]
     fn test_national_team_player_remaps_youth_goalkeeper_slot() {
+        let mut rng = crate::seed::rng_from_u64(597);
         // Slot 1 is youth-reserved; the national-team generator must remap it to a
         // senior goalkeeper slot. The remapped slot keeps the goalkeeper group while
         // drawing from the senior age range, so over many draws the ages must reach
         // past the youth cap (the youth-reserved slot would cap every player at it).
         let mut saw_senior_age = false;
         for _ in 0..64 {
-            let player =
-                generate_national_team_player("GB", 1, TEST_OPENING_YEAR, &mut rand::rng());
+            let player = generate_national_team_player("GB", 1, TEST_OPENING_YEAR, &mut rng);
             assert_eq!(
                 player.position,
                 Position::Goalkeeper,

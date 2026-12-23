@@ -1692,7 +1692,7 @@ mod tests {
 
     fn generate_from_json(value: serde_json::Value, opening_year: u32) -> Player {
         let names_def = super::super::definitions::default_names_definition();
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         generate_player_from_def(
             &player_def_from_json(value),
             "club-id",
@@ -2333,7 +2333,7 @@ mod tests {
                 Some("club-id"),
                 2026,
                 &names_def,
-                &mut rand::rng(),
+                &mut crate::seed::rng_from_u64(597),
                 UNATTACHED_STAFF_REPUTATION,
             )
         };
@@ -3069,7 +3069,7 @@ mod tests {
 
     #[test]
     fn an_unresolvable_club_country_never_produces_an_english_squad() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let pool = nationality_distribution();
 
         let drawn: Vec<String> = (0..400)
@@ -3093,7 +3093,7 @@ mod tests {
     /// distribution alone leaves a Zedlandian club with no Zedlandians at all.
     #[test]
     fn a_package_declared_country_supplies_its_own_clubs() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let pool = nationality_distribution_including(["ZZ"].into_iter());
 
         assert!(
