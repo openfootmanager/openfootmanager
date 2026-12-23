@@ -403,6 +403,10 @@ fn plan_files(parts: &UploadParts, config: &UploadConfig) -> Result<Vec<FilePart
     Ok(files)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a multipart boundary must not be guessable, and nothing replays it; owner=#597"
+)]
 fn random_boundary() -> String {
     let mut rng = rand::rng();
     format!(

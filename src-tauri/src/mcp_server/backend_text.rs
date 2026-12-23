@@ -73,6 +73,17 @@ pub fn resolve_error(key: &str, params: &HashMap<String, String>) -> Option<Stri
     template_of(Some(key)).map(|template| interpolate(template, &resolve_params(params), false))
 }
 
+/// What the schedule screen says a match is part of, in English: "Friendly" for a friendly, and
+/// otherwise the name of `competition`, the one that holds the fixture. A preseason friendly is
+/// held by the club's league and is no match of it.
+pub fn fixture_competition(
+    game: &ofm_core::game::Game,
+    competition: &domain::league::League,
+    fixture: &domain::league::Fixture,
+) -> String {
+    competition_name::of_fixture(game, competition, fixture)
+}
+
 pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     // A promotion or relegation names its division first, then every param value is resolved, as
     // the screen does.

@@ -65,38 +65,26 @@ pub fn game_save(ctx: Arc<McpContext>) -> Result<GameSaved, String> {
 
 // ─── game_new ───────────────────────────────────────────────────────────────
 
-pub fn game_new(
-    ctx: Arc<McpContext>,
+pub fn game_new<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     request: crate::commands::game::McpNewCareer<'_>,
 ) -> Result<GameCreated, String> {
-    let created = create_career(&ctx.state_manager, &ctx.save_manager_state, &request)?;
+    let career = crate::commands::game::start_career_for_mcp(
+        &ctx.state_manager,
+        &ctx.save_manager_state,
+        &request,
+    )?;
+
     {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
-    Ok(created)
-}
 
-fn create_career(
-    state_manager: &ofm_core::state::StateManager,
-    save_manager_state: &crate::SaveManagerState,
-    request: &crate::commands::game::McpNewCareer<'_>,
-) -> Result<GameCreated, String> {
-    let blank = |name: Option<&str>| name.is_some_and(|name| name.trim().is_empty());
-    if blank(request.manager_first_name) || blank(request.manager_last_name) {
-        return Err("be.error.createManager.nameRequired".to_string());
-    }
-    if blank(request.manager_nationality) {
-        return Err("be.error.createManager.nationalityRequired".to_string());
-    }
-
-    let save_id =
-        crate::commands::game::start_career_for_mcp(state_manager, save_manager_state, request)?;
     Ok(GameCreated {
-        manager_first_name: request.manager_first_name.unwrap_or("Agent").to_string(),
-        manager_last_name: request.manager_last_name.unwrap_or("Manager").to_string(),
-        nationality: request.manager_nationality.unwrap_or("England").to_string(),
-        save_id,
+        manager_first_name: career.manager.first_name,
+        manager_last_name: career.manager.last_name,
+        nationality: career.manager.nationality,
+        save_id: career.save_id,
     })
 }
 
@@ -120,11 +108,22 @@ pub fn game_select_team<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     team_id: String,
 ) -> Result<TeamSelected, String> {
+    select_team_after_waiting(ctx, team_id, || {})
+}
+
+/// `while_waiting` runs where the wait for the save manager is, so a test can change the career
+/// at that moment.
+fn select_team_after_waiting<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+    while_waiting: impl FnOnce(),
+) -> Result<TeamSelected, String> {
     // Asked before the save manager is waited for, so a refusal neither waits for a save in
     // progress nor reads as a save problem.
     ctx.state_manager
         .get_game(|game| check_club_choice(game, &team_id))
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
+    while_waiting();
     let mut sm = ctx
         .save_manager_state
         .0
@@ -366,6 +365,130 @@ mod tests {
         assert_eq!(event_count.load(Ordering::SeqCst), 1);
     }
 
+    fn new_career<'a>(
+        first_name: &'a str,
+        last_name: &'a str,
+        nationality: &'a str,
+    ) -> crate::commands::game::McpNewCareer<'a> {
+        crate::commands::game::McpNewCareer {
+            world_source: None,
+            team_id: None,
+            manager_first_name: Some(first_name),
+            manager_last_name: Some(last_name),
+            manager_nationality: Some(nationality),
+            options: crate::commands::game::McpCareerOptions {
+                seed: Some(7),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Given names with spaces around them
+    /// When an agent starts a career
+    /// Then the reply and the manager have them trimmed, as the screen stores them, and the screens
+    ///      are told once.
+    #[test]
+    fn a_new_career_trims_the_managers_names() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = game_new(
+            Arc::clone(&app.ctx),
+            new_career(" Ada ", "Lovelace ", " England"),
+        )
+        .expect("a career");
+
+        assert_eq!(
+            created,
+            GameCreated {
+                manager_first_name: "Ada".to_string(),
+                manager_last_name: "Lovelace".to_string(),
+                nationality: "England".to_string(),
+                save_id: None,
+            }
+        );
+        let manager = app.game().manager;
+        assert_eq!(
+            (
+                manager.first_name.as_str(),
+                manager.last_name.as_str(),
+                manager.nationality.as_str()
+            ),
+            ("Ada", "Lovelace", "England")
+        );
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given a world file whose own manager is "Grace Hopper" of Scotland
+    /// When an agent starts a career from it and names nobody
+    /// Then the reply names the manager the career has, not the default "Agent Manager"
+    #[test]
+    fn the_reply_names_the_world_files_own_manager() {
+        let mut world = ofm_core::generator::generate_world_data_seeded_with(
+            7,
+            &ofm_core::generator::WorldGenConfig::compact(),
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        );
+        world.managers.push(domain::manager::Manager::new(
+            "mgr_user".to_string(),
+            "Grace".to_string(),
+            "Hopper".to_string(),
+            "1980-01-01".to_string(),
+            "Scotland".to_string(),
+        ));
+        let dir = tempfile::tempdir().expect("a directory");
+        let world_file = dir.path().join("world.json");
+        std::fs::write(
+            &world_file,
+            ofm_core::generator::export_world_to_json(&world).expect("a world file"),
+        )
+        .expect("written");
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = game_new(
+            Arc::clone(&app.ctx),
+            crate::commands::game::McpNewCareer {
+                world_source: world_file.to_str(),
+                team_id: None,
+                manager_first_name: None,
+                manager_last_name: None,
+                manager_nationality: None,
+                options: Default::default(),
+            },
+        )
+        .expect("a career");
+
+        let manager = app.game().manager;
+        assert_eq!(manager.last_name, "Hopper");
+        assert_eq!(
+            (created.manager_first_name, created.manager_last_name),
+            (manager.first_name, manager.last_name)
+        );
+        assert_eq!(created.nationality, manager.nationality);
+    }
+
+    /// Given a first or last name of 31 characters
+    /// When an agent starts a career with it
+    /// Then it is refused for the reason the screen gives, and no career opens.
+    #[test]
+    fn a_new_career_refuses_a_name_the_screen_would() {
+        let too_long = "x".repeat(31);
+        for request in [
+            new_career(&too_long, "Lovelace", "England"),
+            new_career("Ada", &too_long, "England"),
+        ] {
+            let app = McpTestApp::new(StateManager::new());
+
+            let refused = game_new(Arc::clone(&app.ctx), request);
+
+            assert_eq!(
+                refused.err().as_deref(),
+                Some("be.error.createManager.nameMaxLength")
+            );
+            assert!(app.ctx.state_manager.get_game(|_| ()).is_none());
+            assert_eq!(app.changes_announced(), 0);
+        }
+    }
+
     /// A generated career whose manager has not chosen a club, installed as the active game.
     fn app_choosing_a_club(save_id: Option<String>) -> McpTestApp {
         let app = McpTestApp::new(StateManager::new());
@@ -424,38 +547,33 @@ mod tests {
         }
     }
 
-    /// Given an agent's club choice waiting for the save manager
+    /// Given an agent's club choice that passed the first check and waits for the save manager
     /// When the manager is hired by a club before it gets through
-    /// Then the choice is refused, the manager keeps that club and nothing is saved.
+    /// Then the choice is refused, the manager keeps that club, nothing is saved and the screens
+    ///      are not told.
     #[test]
     fn a_manager_hired_while_the_choice_waits_keeps_that_club() {
         let app = app_choosing_a_club(None);
-        let held = app
-            .ctx
-            .save_manager_state
-            .0
-            .lock()
-            .expect("save manager lock");
-        let ctx = Arc::clone(&app.ctx);
-        let choice = std::thread::spawn(move || game_select_team(ctx, "team2".to_string()));
-        // Long enough for the choice to reach the lock. If it has not, it is refused all the same.
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        let mut hired = false;
 
-        app.ctx
-            .state_manager
-            .update_game_for(ofm_core::state::Career::Active, |game| {
-                game.manager.hire("team1".to_string());
-            })
-            .expect("an active game");
-        drop(held);
+        let refused = select_team_after_waiting(Arc::clone(&app.ctx), "team2".to_string(), || {
+            app.ctx
+                .state_manager
+                .update_game_for(ofm_core::state::Career::Active, |game| {
+                    game.manager.hire("team1".to_string());
+                })
+                .expect("an active game");
+            hired = true;
+        });
 
-        let refused = choice.join().expect("the choice does not panic");
+        assert!(hired, "the choice was refused before it had to wait");
         assert_eq!(
             refused.err().as_deref(),
             Some("be.error.mcp.teamAlreadyAssigned")
         );
         assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
         assert_eq!(save_count(&app), 0);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     fn save_count(app: &McpTestApp) -> usize {
