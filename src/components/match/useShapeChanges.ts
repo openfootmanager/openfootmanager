@@ -10,12 +10,17 @@ import type { MatchSnapshot } from "./types";
  * nothing is sent). A refusal is kept as the engine's translation key, for `ShapeFailure` to say in
  * words, until the next change goes through; the screen's snapshot is passed on only for a change
  * the engine took.
+ *
+ * `formationPending` is true until every formation request has been answered and its snapshot
+ * passed on: until then the screen does not yet know which slot each starter will stand in, so
+ * nothing that depends on the slots may be sent behind it.
  */
 export function useShapeChanges(
   side: "Home" | "Away" | null,
   onSnapshot: (snapshot: MatchSnapshot) => void,
 ) {
   const [failure, setFailure] = useState<string | null>(null);
+  const [formationRequests, setFormationRequests] = useState(0);
 
   async function send(command: Record<string, unknown>) {
     if (!side) return;
@@ -28,9 +33,20 @@ export function useShapeChanges(
     }
   }
 
+  async function changeFormation(formation: string) {
+    if (!side) return;
+    setFormationRequests((pending) => pending + 1);
+    try {
+      await send({ ChangeFormation: { side, formation } });
+    } finally {
+      setFormationRequests((pending) => pending - 1);
+    }
+  }
+
   return {
     failure,
-    changeFormation: (formation: string) => send({ ChangeFormation: { side, formation } }),
+    formationPending: formationRequests > 0,
+    changeFormation,
     changePlayStyle: (playStyle: string) =>
       send({ ChangePlayStyle: { side, play_style: playStyle } }),
   };

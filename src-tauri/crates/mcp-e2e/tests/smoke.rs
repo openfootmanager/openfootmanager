@@ -185,11 +185,18 @@ fn shapes(paths: &[String]) -> String {
 
 /// Fields of the live game that a save deliberately does not hold, each with the reason. A path
 /// listed here is skipped exactly: a field of the same name anywhere else is still compared.
-const NOT_SAVED: &[(&str, &str)] = &[(
-    "game.career_token",
-    "session identity: install_career stamps a fresh one on every load, the screen reads it from the \
-     game JSON, and it is never written to the save",
-)];
+const NOT_SAVED: &[(&str, &str)] = &[
+    (
+        "game.career_token",
+        "session identity: install_career stamps a fresh one on every load, the screen reads it from the \
+         game JSON, and it is never written to the save",
+    ),
+    (
+        "game.revision",
+        "write ordering: every write raises the live game's revision before its checks, and a \
+         refused or loaded game never carries the value into a save, which starts it at zero",
+    ),
+];
 
 /// Where the live game and the one loaded from the save differ, minus the fields in [`NOT_SAVED`].
 fn unexplained_differences(live: &Value, on_disk: &Value) -> Vec<String> {
@@ -343,6 +350,29 @@ fn a_field_that_is_session_identity_is_not_a_difference() {
         unexplained_differences(&live, &on_disk),
         Vec::<String>::new()
     );
+}
+
+/// Given a live game whose write-ordering revision moved and an on-disk game whose loaded copy
+///       starts at zero
+/// When they are compared
+/// Then the revision is not a difference, while the same field under a team still is.
+#[test]
+fn the_write_ordering_revision_is_not_a_difference() {
+    let live = json!({
+        "revision": 4,
+        "clock": { "current_date": "2026-08-01" },
+        "teams": [{ "revision": 4 }],
+    });
+    let on_disk = json!({
+        "revision": 0,
+        "clock": { "current_date": "2026-08-01" },
+        "teams": [{ "revision": 0 }],
+    });
+
+    let found = unexplained_differences(&live, &on_disk);
+
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("game.teams[0].revision"));
 }
 
 /// Given a save that lost a real field, and the same field name under another path
