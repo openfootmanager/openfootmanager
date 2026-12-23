@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getRoleOptions, getRolesForPosition } from "./playerRoles";
+import { getRoleOptions, getRolesForPosition, withCurrentRole } from "./playerRoles";
 import type { PlayerRole } from "../store/types";
 
 // Canonical position -> valid-role table. This MUST stay in lock-step with the
@@ -100,5 +100,27 @@ describe("playerRoles position->roles parity", () => {
     const options = getRoleOptions("RightBack", "Poacher");
     expect(options[0]).toBe("Poacher");
     expect(options).toContain("DefensiveFB");
+  });
+
+  /**
+   * Given a slot's admitted roles that do not include the player's current role
+   * When the current role is kept among them
+   * Then it is added first, so a select can still show it.
+   */
+  it("puts a current role missing from the admitted list first", () => {
+    expect(withCurrentRole(["Standard", "Stopper"], "Poacher")).toEqual([
+      "Poacher",
+      "Standard",
+      "Stopper",
+    ]);
+  });
+
+  /**
+   * Given a slot's admitted roles that include the player's current role
+   * When the current role is kept among them
+   * Then the list is unchanged: the role is not repeated or moved.
+   */
+  it("leaves a current role already admitted where it is", () => {
+    expect(withCurrentRole(["Standard", "Stopper"], "Stopper")).toEqual(["Standard", "Stopper"]);
   });
 });
