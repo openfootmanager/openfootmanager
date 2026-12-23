@@ -20,6 +20,7 @@
     "importedPackageDescription": "Importovaný balíček světa",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
     "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
+    "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto jejich kariéry nejsou v seznamu: {{files}}. Nic nebylo změněno. Zavřete vše ostatní, co je používá, nebo uvolněte místo na disku a pak tento seznam otevřete znovu.",
     "invalidWorldDb": "Neplatný soubor databáze světa: {{error}}",
     "failedStartGame": "Nepodařilo se spustit hru: {{error}}",
     "openDiscord": "Otevřít Discord",
@@ -3165,7 +3166,6 @@
       "saveIndex": {
         "checksumReadFailed": "Nepodařilo se načíst data uložené pozice pro ověření kontrolního součtu.",
         "loadFailed": "Nepodařilo se načíst index uložených pozic.",
-        "rebuildUnavailable": "Uložené hry se teď nepodařilo přečíst a nic nebylo změněno. Zavřete vše ostatní, co je používá, nebo uvolněte místo na disku a zkuste to znovu.",
         "writeFailed": "Nepodařilo se aktualizovat index uložených pozic."
       },
       "saveCopy": {

@@ -20,6 +20,7 @@
     "importedPackageDescription": "Package de monde importé",
     "loadGameFailed": "Impossible de charger la sauvegarde : {{error}}",
     "loadSavesFailed": "Impossible d'afficher vos sauvegardes : {{error}}",
+    "unreadSaves": "Ces fichiers de sauvegarde n'ont pas pu être lus pour le moment, leurs carrières ne sont donc pas affichées : {{files}}. Rien n'a été modifié. Fermez tout autre programme qui les utilise, ou libérez de l'espace disque, puis rouvrez cette liste.",
     "invalidWorldDb": "Fichier de base de données de monde invalide : {{error}}",
     "failedStartGame": "Échec du démarrage du jeu : {{error}}",
     "openDiscord": "Ouvrir la communauté Discord",
@@ -3122,7 +3123,6 @@
       "saveIndex": {
         "checksumReadFailed": "Impossible de lire les données de sauvegarde pour vérifier la somme de contrôle.",
         "loadFailed": "Impossible de charger l'index des sauvegardes.",
-        "rebuildUnavailable": "Vos sauvegardes n'ont pas pu être lues pour le moment, et rien n'a été modifié. Fermez tout autre programme qui les utilise, ou libérez de l'espace disque, puis réessayez.",
         "writeFailed": "Impossible de mettre à jour l'index des sauvegardes."
       },
       "saveCopy": {

@@ -257,6 +257,7 @@ pub fn run() {
             write_temp_database,
             select_team,
             get_saves,
+            get_unread_save_files,
             load_game,
             get_active_game,
             get_career_stage,

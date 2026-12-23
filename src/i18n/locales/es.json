@@ -20,6 +20,7 @@
     "importedPackageDescription": "Paquete de mundo importado",
     "loadGameFailed": "No se pudo cargar la partida: {{error}}",
     "loadSavesFailed": "No se pudieron mostrar tus partidas guardadas: {{error}}",
+    "unreadSaves": "Estos archivos de guardado no se han podido leer en este momento, así que sus partidas no aparecen: {{files}}. No se ha cambiado nada. Cierra cualquier otro programa que los esté usando o libera espacio en el disco, y vuelve a abrir esta lista.",
     "invalidWorldDb": "Archivo de base de datos de mundo inválido: {{error}}",
     "failedStartGame": "Error al iniciar el juego: {{error}}",
     "openDiscord": "Abrir comunidad de Discord",
@@ -3122,7 +3123,6 @@
       "saveIndex": {
         "checksumReadFailed": "No se pudieron leer los datos guardados para validar la suma de verificación.",
         "loadFailed": "No se pudo cargar el índice de partidas guardadas.",
-        "rebuildUnavailable": "No se han podido leer tus partidas guardadas en este momento y no se ha cambiado nada. Cierra cualquier otro programa que las esté usando o libera espacio en el disco, y vuelve a intentarlo.",
         "writeFailed": "No se pudo actualizar el índice de partidas guardadas."
       },
       "saveCopy": {

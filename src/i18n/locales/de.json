@@ -20,6 +20,7 @@
     "importedPackageDescription": "Importiertes Welt-Paket",
     "loadGameFailed": "Speicherstand konnte nicht geladen werden: {{error}}",
     "loadSavesFailed": "Deine Speicherstände konnten nicht aufgelistet werden: {{error}}",
+    "unreadSaves": "Diese Speicherdateien konnten gerade nicht gelesen werden, daher fehlen ihre Karrieren in der Liste: {{files}}. Nichts wurde verändert. Schließe andere Programme, die sie verwenden, oder schaffe Speicherplatz frei und öffne diese Liste dann erneut.",
     "invalidWorldDb": "Ungültige Welt-Datenbankdatei: {{error}}",
     "failedStartGame": "Spiel konnte nicht gestartet werden: {{error}}",
     "openDiscord": "Discord-Community öffnen",
@@ -3122,7 +3123,6 @@
       "saveIndex": {
         "checksumReadFailed": "Speicherdaten konnten für die Prüfsummenprüfung nicht gelesen werden.",
         "loadFailed": "Der Speicherstandsindex konnte nicht geladen werden.",
-        "rebuildUnavailable": "Deine Speicherstände konnten gerade nicht gelesen werden, und nichts wurde verändert. Schließe andere Programme, die sie verwenden, oder schaffe Speicherplatz frei und versuche es dann erneut.",
         "writeFailed": "Der Speicherstandsindex konnte nicht aktualisiert werden."
       },
       "saveCopy": {

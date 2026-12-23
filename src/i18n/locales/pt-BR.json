@@ -20,6 +20,7 @@
     "importedPackageDescription": "Pacote de mundo importado",
     "loadGameFailed": "Não foi possível carregar o save: {{error}}",
     "loadSavesFailed": "Não foi possível listar seus saves: {{error}}",
+    "unreadSaves": "Estes arquivos de save não puderam ser lidos agora, então as carreiras deles não aparecem: {{files}}. Nada foi alterado. Feche qualquer outro programa que esteja usando eles, ou libere espaço em disco, e abra esta lista de novo.",
     "invalidWorldDb": "Arquivo de banco de dados de mundo inválido: {{error}}",
     "failedStartGame": "Falha ao iniciar o jogo: {{error}}",
     "openDiscord": "Abrir comunidade Discord",
@@ -3122,7 +3123,6 @@
       "saveIndex": {
         "checksumReadFailed": "Não foi possível ler os dados do save para validar a soma de verificação.",
         "loadFailed": "Não foi possível carregar o índice de saves.",
-        "rebuildUnavailable": "Não foi possível ler seus saves agora, e nada foi alterado. Feche qualquer outro programa que esteja usando eles, ou libere espaço em disco, e tente de novo.",
         "writeFailed": "Não foi possível atualizar o índice de saves."
       },
       "saveCopy": {

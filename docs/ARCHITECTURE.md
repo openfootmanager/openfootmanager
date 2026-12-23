@@ -217,6 +217,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
 | `save_game` | — | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
+| `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands

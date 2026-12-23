@@ -52,11 +52,8 @@ fn save_index_load_error() -> String {
     "be.error.saveIndex.loadFailed".to_string()
 }
 
-/// A rebuild that could not read the saves just now: a temporary folder it could not use, or a
-/// save another connection is writing. Not a verdict on any save, so nothing is published and the
-/// next look at the saves rebuilds again (#1640).
-fn rebuild_unavailable_error() -> String {
-    "be.error.saveIndex.rebuildUnavailable".to_string()
+fn game_meta_missing_error() -> String {
+    "be.error.gamePersistence.gameMetaMissing".to_string()
 }
 
 fn save_index_write_error() -> String {
@@ -73,8 +70,9 @@ impl SaveIndex {
         }
     }
 
-    /// Add a save entry to the index.
+    /// Add a save entry to the index. Its file is no longer named as unread: it has been read.
     pub fn add(&mut self, entry: SaveEntry) {
+        self.unread_files.retain(|name| *name != entry.db_filename);
         self.saves.push(entry);
     }
 
@@ -147,6 +145,8 @@ pub enum DbValidation {
     Valid(SaveEntry),
     /// Database file is corrupted or has invalid schema.
     Invalid { filename: String, reason: String },
+    /// Database file could not be read just now; named in `SaveIndex::unread_files`.
+    Unread { filename: String, reason: String },
 }
 
 /// Rebuild the save index by scanning a directory for `.db` files,
@@ -193,9 +193,7 @@ pub(crate) fn rebuild_index_using(
             _ => continue,
         };
 
-        // `?`: a save that could not be read just now ends the rebuild with nothing published,
-        // rather than leaving that career out of an index that would then be kept (#1640).
-        match check_without_writing(&path, &filename, scratch)? {
+        match check_without_writing(&path, &filename, scratch) {
             Checked::Listed(save_entry, loads_here) => {
                 loadable.insert(save_entry.db_filename.clone(), loads_here);
                 list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
@@ -207,65 +205,206 @@ pub(crate) fn rebuild_index_using(
                     reason,
                 });
             }
+            // Named rather than left out: a file that could not be read just now says nothing
+            // about the career in it, and the next listing tries it again (#1640).
+            Checked::Unread(reason) => {
+                index.unread_files.push(filename.clone());
+                validations.push(DbValidation::Unread { filename, reason });
+            }
         }
     }
 
     Ok((index, validations))
 }
 
+/// Check again each file `index` names as not read just now (#1640): list the ones that can be
+/// read now, forget the ones gone from the folder or found to be no save, and keep naming the
+/// rest. Returns whether the index changed.
+pub(crate) fn check_unread_files_again(
+    index: &mut SaveIndex,
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> bool {
+    let mut changed = false;
+    for file_name in std::mem::take(&mut index.unread_files) {
+        let path = saves_dir.join(&file_name);
+        let still_there = fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file());
+        let listed = index
+            .saves
+            .iter()
+            .any(|entry| entry.db_filename == file_name);
+        if !still_there || listed {
+            changed = true;
+            continue;
+        }
+        match check_without_writing(&path, &file_name, scratch) {
+            Checked::Unread(_) => index.unread_files.push(file_name),
+            Checked::NotASave(reason) => {
+                log::warn!("[save_index] {file_name} is no save ({reason}); no longer named");
+                changed = true;
+            }
+            Checked::Listed(entry, loads_here) => {
+                if list_beside_the_listed_copy(index, &entry, loads_here, &path, saves_dir, scratch)
+                {
+                    changed = true;
+                } else {
+                    index.unread_files.push(file_name);
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// List `entry`, just read again, weighing it against a copy of the same career already listed
+/// as a rebuild would weigh the two: the rebuild that named `entry` never checked that copy
+/// against it. False, listing nothing, when that copy cannot be read just now either, so the two
+/// cannot be weighed yet.
+fn list_beside_the_listed_copy(
+    index: &mut SaveIndex,
+    entry: &SaveEntry,
+    loads_here: bool,
+    path: &Path,
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> bool {
+    let mut loadable = std::collections::HashMap::from([(entry.db_filename.clone(), loads_here)]);
+    if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
+        let listed_path = saves_dir.join(&listed.db_filename);
+        let listed_is_there =
+            fs::symlink_metadata(&listed_path).is_ok_and(|metadata| metadata.is_file());
+        let listed_loads = if listed_is_there {
+            match check_without_writing(&listed_path, &listed.db_filename, scratch) {
+                Checked::Listed(_, loads) => loads,
+                Checked::NotASave(_) => false,
+                Checked::Unread(_) => return false,
+            }
+        } else {
+            false
+        };
+        loadable.insert(listed.db_filename.clone(), listed_loads);
+    }
+    list_most_recent_copy(index, &loadable, entry, path, saves_dir);
+    true
+}
+
 /// What a rebuild found in one file.
 enum Checked {
     /// A save, and whether this build can load it (`save_manager::check_loadable`).
     Listed(SaveEntry, bool),
-    /// Not a save this build lists, and why.
+    /// Not a save this build lists, and why: a verdict on the file.
     NotASave(String),
+    /// Not read just now, and why: no verdict on the file, which is named and tried again.
+    Unread(String),
 }
 
-/// The save in the regular file `path`, checked without writing to it. `Err` when it could not
-/// be read just now, which says nothing about the save.
+/// The save in the regular file `path`, checked without writing to it.
 ///
 /// Opening a save migrates it, and reading one can set aside cells it cannot parse, so the checks
 /// run on a copy in a folder from `scratch`: a rebuild lists an older save as it is, and loading it
 /// is what upgrades it (#1617, item 8). The copy is one committed state, taken the way a copy from
 /// the other build is (`save_copy::consistent_copy`): a save another connection is writing is
-/// waited out or reported unavailable, never copied half-written (#1640). The checksum is the
-/// file's own.
-fn check_without_writing(
-    path: &Path,
-    file_name: &str,
-    scratch: ScratchFolder,
-) -> Result<Checked, String> {
+/// waited out or left unread, never copied half-written. The checksum is the file's own.
+///
+/// Only a named verdict makes a file no save: not an SQLite database, or one holding no career.
+/// Every other failure, whatever caused it (a full disk, a permission, a writer, a migration that
+/// could not write), leaves the file unread, so that a moment's trouble never drops a career from
+/// the list for good (#1640).
+fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -> Checked {
     // This build never writes a write-ahead log, and opening one would create its sidecars in the
-    // saves folder; it is not listed rather than ending every rebuild.
+    // saves folder.
     if crate::save_copy::uses_write_ahead_log(path) {
-        log::warn!(
-            "[save_index] {} uses a write-ahead log, which this build never writes; not listed",
-            path.display()
+        return not_read(
+            path,
+            "it uses a write-ahead log, which this build never writes",
         );
-        return Ok(Checked::NotASave(save_index_load_error()));
     }
-    let folder = scratch().map_err(|_| rebuild_unavailable_error())?;
+    let Ok(folder) = scratch() else {
+        return not_read(path, "no temporary folder for its copy");
+    };
     let staged = match crate::save_copy::consistent_copy(path, folder.path(), file_name) {
         Ok(staged) => staged,
         Err(crate::save_copy::SnapshotFailure::NotADatabase) => {
-            return Ok(Checked::NotASave(save_index_load_error()));
+            return Checked::NotASave(save_index_load_error());
         }
-        Err(_) => return Err(rebuild_unavailable_error()),
+        Err(failure) => return not_read(path, &format!("its copy failed: {failure:?}")),
     };
     // Under the save's own name, which the entry records as its file.
     let copy = folder.path().join(file_name);
-    fs::rename(&staged, &copy).map_err(|_| rebuild_unavailable_error())?;
-    let checksum = compute_checksum(path).map_err(|_| rebuild_unavailable_error())?;
+    if fs::rename(&staged, &copy).is_err() {
+        return not_read(path, "its copy could not be named");
+    }
+    let Ok(checksum) = compute_checksum(path) else {
+        return not_read(path, "its checksum could not be read");
+    };
+    match holds_a_career(&copy) {
+        Ok(true) => {}
+        Ok(false) => return Checked::NotASave(game_meta_missing_error()),
+        Err(error) => return not_read(path, &error.to_string()),
+    }
     // Before `validate_db_file`, whose plain migration would let a save whose tables contradict
     // its version pass for loadable: `check_loadable` judges the save as it is on disk.
-    let loads_here = crate::save_manager::check_loadable(&copy).is_ok();
+    let loads_here = match crate::save_manager::check_loadable(&copy) {
+        Ok(()) => true,
+        Err(key) if refuses_to_load(&key) => false,
+        Err(key) => return not_read(path, &key),
+    };
     match validate_db_file(&copy) {
         Ok(mut entry) => {
             entry.checksum = checksum;
-            Ok(Checked::Listed(entry, loads_here))
+            Checked::Listed(entry, loads_here)
         }
-        Err(reason) => Ok(Checked::NotASave(reason)),
+        // A save this build refuses to load, which its plain migration cannot list either, is
+        // left out as it always was; so is one whose tables are not a save's.
+        Err(key) if !loads_here || key == save_index_load_error() => Checked::NotASave(key),
+        Err(key) => not_read(path, &key),
     }
+}
+
+fn not_read(path: &Path, why: &str) -> Checked {
+    log::warn!(
+        "[save_index] {} could not be read just now ({why}); named, and tried again at the next \
+         listing",
+        path.display()
+    );
+    Checked::Unread(why.to_string())
+}
+
+/// Whether the SQLite database at `copy` holds a career: a `game_meta` row, which every save has
+/// had since the first schema. Read only, before anything migrates it.
+fn holds_a_career(copy: &Path) -> rusqlite::Result<bool> {
+    let conn =
+        rusqlite::Connection::open_with_flags(copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let has_table: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'game_meta')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_table {
+        return Ok(false);
+    }
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM game_meta)", [], |row| {
+        row.get(0)
+    })
+}
+
+/// Whether `check_loadable` refused the save for what it is rather than for what happened while
+/// it was checked: made by a newer build, laid out against its own version, or missing data.
+fn refuses_to_load(error_key: &str) -> bool {
+    use crate::save_load_error::SaveLoadError;
+    let newer = SaveLoadError::IncompatibleVersion {
+        save_version: 0,
+        supported: 0,
+    }
+    .i18n_key();
+    let without_values = |key: &str| key.split('?').next().unwrap_or_default().to_string();
+    let contradicts_its_version = SaveLoadError::IncompatibleLayout {
+        first_difference: String::new(),
+    }
+    .i18n_key();
+    without_values(error_key) == without_values(&newer)
+        || error_key == contradicts_its_version
+        || error_key == SaveLoadError::MissingData.i18n_key()
 }
 
 /// List `entry`, unless the index already holds the same save from another file. Two files can
@@ -341,8 +480,7 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
         return Err(save_index_load_error());
     }
 
-    let meta = meta_repo::load_meta(db.conn())?
-        .ok_or_else(|| "be.error.gamePersistence.gameMetaMissing".to_string())?;
+    let meta = meta_repo::load_meta(db.conn())?.ok_or_else(game_meta_missing_error)?;
 
     let filename = path
         .file_name()

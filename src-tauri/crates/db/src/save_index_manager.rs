@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::save_index::{
-    SaveEntry, SaveIndex, ScratchFolder, load_index, rebuild_index_using, write_index,
+    SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again, load_index, rebuild_index_using,
+    write_index,
 };
 
 const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
@@ -75,9 +76,23 @@ impl SaveIndexManager {
         &self.index.unread_files
     }
 
-    /// Load the index, then check again each save file it records as not read just now.
+    /// Load the index, then check again each save file it names as not read just now, writing
+    /// the index when one is listed or forgotten. For listing the saves: saving and creating a
+    /// career only load the index, so they never pay for a copy of a file they do not need.
     pub fn retry_unread(&mut self) -> Result<(), String> {
-        self.ensure_loaded()
+        // A rebuild has just tried every file; trying the unread ones again at once would only
+        // repeat it.
+        let rebuilding = self.index_needs_rebuild;
+        self.ensure_loaded()?;
+        if rebuilding || self.index.unread_files.is_empty() {
+            return Ok(());
+        }
+        let mut index = self.index.clone();
+        if check_unread_files_again(&mut index, &self.saves_dir, self.scratch) {
+            write_index(&self.index_path, &index)?;
+        }
+        self.index = index;
+        Ok(())
     }
 
     pub fn find(&self, save_id: &str) -> Option<&SaveEntry> {

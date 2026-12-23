@@ -188,6 +188,7 @@ export default function MainMenu() {
   >("main");
   const [showProfileConfirm, setShowProfileConfirm] = useState(false);
   const [saves, setSaves] = useState<SaveEntry[]>([]);
+  const [unreadSaveFiles, setUnreadSaveFiles] = useState<string[]>([]);
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -463,6 +464,8 @@ export default function MainMenu() {
     try {
       const dbSaves = await invoke<SaveEntry[]>("get_saves");
       setSaves(dbSaves);
+      // After get_saves, which tries them again (#1640).
+      setUnreadSaveFiles((await invoke<string[] | null>("get_unread_save_files")) ?? []);
     } catch (error) {
       console.error("Failed to load saves:", error);
       // An empty list would read as "no careers"; the saves are still there (#1640).
@@ -797,6 +800,7 @@ export default function MainMenu() {
               <SavesList
                 loadingSaveId={loadingSaveId}
                 saves={saves}
+                unreadFiles={unreadSaveFiles}
                 isLoading={isLoadingSaves}
                 confirmDeleteId={confirmDeleteId}
                 onLoad={handleLoadGame}

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
-import { Play, Clock, Trash2, X } from "lucide-react";
+import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
 
 interface SaveEntry {
@@ -17,6 +17,8 @@ interface SaveEntry {
 
 interface SavesListProps {
   saves: SaveEntry[];
+  /** Save files the listing could not read just now, named rather than left out (#1640). */
+  unreadFiles?: string[];
   isLoading: boolean;
   loadingSaveId?: string | null;
   confirmDeleteId: string | null;
@@ -28,6 +30,7 @@ interface SavesListProps {
 
 export default function SavesList({
   saves,
+  unreadFiles = [],
   isLoading,
   loadingSaveId,
   confirmDeleteId,
@@ -61,6 +64,14 @@ export default function SavesList({
         <div role="status" className="sr-only">
           {loadingSaveId ? t("common.loading") : ""}
         </div>
+        {!isLoading && unreadFiles.length > 0 && (
+          <div className="flex items-start gap-3 rounded-lg border border-line bg-warning-tint px-4 py-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+            <p className="text-body text-warning">
+              {t("menu.unreadSaves", { files: unreadFiles.join(", ") })}
+            </p>
+          </div>
+        )}
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 py-8 text-gray-500 dark:text-gray-400">
             <Spinner decorative className="w-8 h-8 border-4 border-primary-500" />
@@ -68,7 +79,7 @@ export default function SavesList({
               {t("menu.loadingSaves")}
             </span>
           </div>
-        ) : saves.length === 0 ? (
+        ) : saves.length === 0 && unreadFiles.length === 0 ? (
           <div className="text-gray-500 dark:text-gray-400 text-center py-8">
             {t("menu.noSaves")}
           </div>

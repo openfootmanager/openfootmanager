@@ -533,7 +533,8 @@ impl SaveManager {
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
-        self.ensure_save_index_ready()?;
+        // The listing is where a save named as not read just now is tried again (#1640).
+        self.save_index.retry_unread()?;
         let mut saves = self.save_index.list_saves().to_vec();
         for save in saves.iter_mut() {
             if !save.team_name.is_empty() {
