@@ -301,6 +301,22 @@ fn check_answer_limits(answers: &[PressConferenceAnswer]) -> Result<(), String> 
     Ok(())
 }
 
+/// Reads what an agent submitted, and refuses more than one press conference may carry.
+///
+/// A quote's translation key and its params are the screen's: they say which of its own answers was
+/// picked. An agent's quote is only its text, so both are dropped, or they would carry past the
+/// limits a text the player reads in place of the quote that was checked.
+fn agent_answers(answers_json: &str) -> Result<Vec<PressConferenceAnswer>, String> {
+    let mut answers: Vec<PressConferenceAnswer> =
+        serde_json::from_str(answers_json).map_err(|e| format!("Invalid answers JSON: {}", e))?;
+    for answer in &mut answers {
+        answer.response_text_key = String::new();
+        answer.response_text_params = Default::default();
+    }
+    check_answer_limits(&answers)?;
+    Ok(answers)
+}
+
 /// Runs a press conference against the active game, as the screen's command does.
 ///
 /// Split from the tool wrapper so a test reaches it with only a `StateManager`.
@@ -331,11 +347,7 @@ pub fn match_press_conference(
     ctx: Arc<McpContext>,
     answers_json: String,
 ) -> Result<PressConferenceComplete, String> {
-    let answers: Vec<PressConferenceAnswer> =
-        serde_json::from_str(&answers_json).map_err(|e| format!("Invalid answers JSON: {}", e))?;
-
-    check_answer_limits(&answers)?;
-
+    let answers = agent_answers(&answers_json)?;
     let outcome = press_conference_on(&ctx.state_manager, &answers)?;
 
     {
@@ -519,7 +531,7 @@ mod tests {
     /// Then they are accepted
     #[test]
     fn an_answer_needs_only_what_the_tool_describes() {
-        let answers: Vec<PressConferenceAnswer> = serde_json::from_str(
+        let answers = agent_answers(
             r#"[{"question_id":"mood","response_id":"humble","response_text":"We go again."}]"#,
         )
         .expect("the tool's own description of an answer");
@@ -729,6 +741,37 @@ mod tests {
             .body_key
             .clone()
             .expect("the article carries an i18n body key")
+    }
+
+    /// Given a short quote sent with a translation key and a param of its own
+    /// When the tool reads it
+    /// Then only the quote is kept: the article cannot show a text the limits never saw
+    #[test]
+    fn an_agents_quote_carries_no_text_but_its_own() {
+        let answers = agent_answers(
+            r#"[{"question_id":"mood","response_id":"humble","response_text":"We go again.",
+                 "response_text_key":"match.press.other","response_text_params":{"team":"Alpha"}}]"#,
+        )
+        .expect("a readable answer");
+
+        assert_eq!(answers[0].response_text, "We go again.");
+        assert_eq!(answers[0].response_text_key, "");
+        assert!(answers[0].response_text_params.is_empty());
+    }
+
+    /// Given an answer whose quote is over the limit
+    /// When the tool reads what the agent submitted
+    /// Then it is refused there, before any game is touched
+    #[test]
+    fn reading_the_answers_applies_the_limits() {
+        let long = "x".repeat(MAX_RESPONSE_TEXT_CHARS + 1);
+        let submitted = serde_json::json!([
+            { "question_id": "mood", "response_id": "humble", "response_text": long }
+        ]);
+
+        let refused = agent_answers(&submitted.to_string()).unwrap_err();
+
+        assert!(refused.contains("too long"), "got: {refused}");
     }
 
     #[test]
