@@ -9,12 +9,31 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// The commands a `tauri::generate_handler!` list in `lib_source` registers, by their own names.
+/// An entry may carry an attribute (`#[cfg(feature = "mcp")]`) or a comment; neither is a command,
+/// and an attribute's `]` does not close the list.
 fn registered_in(lib_source: &str) -> Vec<String> {
     let Some((_, after)) = lib_source.split_once("tauri::generate_handler![") else {
         return Vec::new();
     };
-    let (list, _) = after.split_once(']').unwrap_or((after, ""));
-    list.split(',')
+    let mut entries = String::new();
+    // Brackets opened inside the list, by an attribute; the list ends at a `]` with none open.
+    let mut open_brackets = 0_usize;
+    'list: for line in after.lines() {
+        let code = line.split_once("//").map_or(line, |(code, _)| code);
+        for character in code.chars() {
+            match character {
+                '[' => open_brackets += 1,
+                ']' if open_brackets == 0 => break 'list,
+                ']' => open_brackets -= 1,
+                '#' => {}
+                _ if open_brackets == 0 => entries.push(character),
+                _ => {}
+            }
+        }
+        entries.push('\n');
+    }
+    entries
+        .split(',')
         .map(str::trim)
         .filter(|path| !path.is_empty())
         .map(|path| path.rsplit("::").next().unwrap_or(path).to_string())

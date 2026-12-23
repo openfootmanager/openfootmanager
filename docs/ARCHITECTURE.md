@@ -205,6 +205,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 ### Game Lifecycle Commands
 
 | Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
 | `advance_one_day` | career_token | `{action, game, date, results}`, plus `blockers` when `action` is `blocked` and `auto_save_error` when the week's save failed | Process one day. Returns `match_day` without advancing when the user's club plays today, `blocked` when a blocker stands, `fired` when the board sacks the manager during the day, else `advanced`. Has no employment check, so it is how an unemployed manager moves time on. Saves the career when the day starts a new week and Auto-Save is on. Refused while a live match is in progress |
 | `advance_to_next_event` | career_token | `{action, game, days_skipped, results}`, plus `blockers` when `action` is `blocked` | Advance day by day and stop on the user's next match day, after a day that brings a blocker (`blocked`), a dismissal (`fired`), a transfer deadline day, the day the window opens or a new High or Urgent inbox message, or after 60 days (`arrived`). Needs a manager with a club (`be.error.noTeamAssigned`) and no live match in progress |
 | `advance_to_next_season` | career_token | `{game, summary}`, plus `action: "fired"` when the rollover sacks the manager | Run the end of season (`ofm_core::end_of_season::advance_to_next_season`): the season summary, the board's verdict, then old mail to the archive. Refused with `be.error.seasonNotComplete` until `check_season_complete` is true, and while a live match is in progress |
@@ -216,38 +217,38 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
 | `delete_save` | save_id | `bool` | Delete a save; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
 | `get_session_state` | query (`{}`) | `SessionState` | The slim projection the Home screen and header read (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
-|---------|-----------|---------|-------------|
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
-| `start_new_game` | first_name, last_name, dob, nationality, world_source? | — | Create game, generate or load world |
+| `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
 | `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always simulated, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. Refused with `be.error.teamNotFound` for an id no club has; the active game is left as it was on a refusal |
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
-| `advance_time` | — | `Game` | Advance one day |
-| `advance_time_with_mode` | mode | `{action, game?, snapshot?}` | Advance with match mode preference |
-| `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
-| `save_game` | — | — | Persist current game |
+| `advance_time` | career_token | `Game` | Advance one day |
+| `advance_time_with_mode` | mode, career_token | `{action, game?, snapshot?}` | Advance with match mode preference |
+| `skip_to_match_day` | career_token | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
+| `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands
 
 | Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
 | `apply_team_talk` | tone, career_token | per player, the morale change (`player_id`, `new_morale` and the rest) | Give a team talk at half-time, at half-time of extra time, or after the user's match (a result dated today or yesterday). The game works out whether the side is winning, losing or drawing from the score. Each moment takes one talk: a second is refused with `be.error.teamTalk.alreadyGiven`, and any other time with `be.error.teamTalk.notAtABreak`. In a live match the new morale reaches the players at once |
 | `submit_press_conference` | answers, career_token | `{game, morale_delta}` | Answer the post-match press conference: moves the morale of named players and the squad, and files a news article on the user's last completed match. One per game day (`be.error.liveMatch.pressConferenceAlreadyHeld`); every named player must be at the user's club (`be.error.playerNotInSquad`), and the club must have a completed match (`be.error.liveMatch.noCompletedMatch`). The team and score come from the game, never from the caller |
-|---------|-----------|---------|-------------|
-| `start_live_match` | fixture_index, mode, allows_extra_time | `MatchSnapshot` | Initialize a live match session |
-| `step_live_match` | minutes | `Vec<MinuteResult>` | Advance simulation by N minutes |
-| `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
+| `start_live_match` | fixture_index, mode, allows_extra_time, competition_id?, fixture_id?, career_token | `MatchSnapshot` | Initialize a live match session |
+| `step_live_match` | minutes, career_token | `Vec<MinuteResult>` | Advance simulation by N minutes |
+| `apply_match_command` | command, career_token | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
 | `get_roles_after_substitutions` | `swaps: {playerOffId, playerOnId}[]` | `(PlayerRole \| null)[]` | The role each of the user's lined-up substitutions would leave its substitute with, in the order they would be made (a later swap meets the state the earlier ones leave: a keeper already come on is in goal for the next), as the session's substitution would leave him (the vacated slot decides it); asks, changes nothing. `null` for a swap the substitution would refuse and for each after it, since a plan stops at its first refusal; `be.error.noActiveLiveMatch` when the user is not playing in the match |
 | `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
-| `finish_live_match` | home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
+| `finish_live_match` | career_token, home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 
 | Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
 | `set_starting_xi` | player_ids, career_token | `Game` | Save the user's starting eleven, slot by slot. Refused before anything changes unless every player is eligible on match day, none appears twice and the list holds 11 (or every eligible player when there are fewer) (`match_day_eligibility::validate_starting_xi`). Player roles are then reconciled with the new slots, and a match waiting at kick-off takes them |
 | `set_player_role` | player_id, role?, career_token | `Game` | Set or clear (`role` null) a player's tactical role. The role must suit the slot he fills (in a match waiting at kick-off, the slot a swap moved him to), or his natural position when he is not in the eleven: `be.error.roleNotValidForPosition`, `be.error.invalidPlayerRole`, `be.error.playerNotOnTeam`. A match waiting at kick-off takes the role on a best-effort basis |
 | `set_tactics_phase` | build_up_style?, width?, tempo?, defensive_line?, pressing_intensity?, defensive_shape?, marking_style?, counter_press_duration?, break_speed?, career_token | `Game` | Set the user's phase dials. A dial left null is unchanged; a value the dial does not know sets its default (for example `Mixed` build-up, `Normal` width) rather than being refused |
@@ -260,7 +261,6 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `set_team_kit_pattern` | kit_pattern, career_token | `Game` | Change the club's kit pattern (`Solid`, `Stripes`, `Hoops`, `HalfAndHalf`, `Diagonal`). Only in preseason: otherwise `be.error.kitChangesLockedInSeason` |
 | `get_squad_fitness` | — | `SquadFitness` or null | The fitness summary of the user's healthy first-team players (average condition and its band, and how many are exhausted), the one the staff's fitness warnings read. Null for a manager with no club |
 | `get_staff` | team_id | `StaffSlice` | A club's staff and the hiring market, each with a rating and tier. Each market row carries the reason the club cannot sign him, if it cannot. Also every scouting and youth scouting assignment |
-|---------|-----------|---------|-------------|
 | `get_club_league_standing` | team_id | The club's league table, position and standing, or null | Any club, not only the manager's; in a split season the half the year is on; cups have no table |
 | `get_team_card` | team_id | The club's card from the clubs directory (`slices::teams::query_team_card`), or null for an id no club has | `club_ovr` (the club's Club OVR at full strength, `club_rating`) is null for a club outside the manager's division (`KnowledgeView::knows_squad_at`) and for a club that cannot field eleven, so the team profile, Home and the directory show the same rating or the same "–" |
 | `get_team_selection_ratings` | — | Every club's squad, best rated first, with its average by the club card's rule (`slices::team_selection`) | Only before a career begins (no club, no career behind him); an empty list once one has, when the knowledge rule decides what the manager sees |
@@ -276,22 +276,22 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_manager_standing` | (none) | `board` (`very_pleased`, `satisfied`, `concerned`, `under_threat`) `fans` (`adore`, `behind`, `mixed`, `restless`, `unrest`) and `warning` (`none`, `warned`, `final_warning`: the board's warning on record, which lapses once the board is satisfied again, at 50, the same constant as the `satisfied` band) for the user's manager | `ofm_core::manager_standing`: the board is under threat at or below `firing`'s warning threshold (25), where the board actually warns; the Manager tab shows these words instead of picking them from the numbers |
 | `get_managers_page` | status (`all`, `employed`, `unemployed`) | `managers`: every active manager (`id`, `display_name`, `nationality`, `club` `{id, name}` or null, `interim`, `reputation` `{value, band, tone}`, `record` `{matches, trophies}`), by club name then name, those between jobs last; `vacancies`: every club with no manager (`club_id`, `club_name`, `club_reputation`) | `ofm_core::slices::managers::query_managers_page`. The band is `manager_reputation::ReputationBand` (seven words: World class ≥670, Established, Great, Good, Average, Below average, Unknown <250) and its `RatedTone`; managers retired into the archive are not listed. The record is public, so there is no knowledge gate |
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
-| `set_formation` | formation | `Game` | Change team formation |
-| `set_slot_position` | slot_index, position | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
-| `set_play_style` | play_style | `Game` | Change play style |
-| `apply_tactic_preset` | formation, play_style, keep_instructions? | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
+| `set_formation` | formation, career_token | `Game` | Change team formation |
+| `set_slot_position` | slot_index, position, career_token | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
+| `set_play_style` | play_style, career_token | `Game` | Change play style |
+| `apply_tactic_preset` | formation, play_style, keep_instructions?, career_token | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |
 | `get_custom_tactic_differences` | id | `TacticDifferences` | Which parts of the manager's tactic (formation, style, instructions, eleven, roles, takers) differ from the saved tactic; the unsaved badge reads it |
-| `save_custom_tactic` | tactic, careerToken | `CustomTactic[]` | Add a saved tactic, or replace the one with the same id; returns the library |
-| `save_current_tactic` | tactic, careerToken | `CustomTactic[]` | Save the team's tactic as it stands, whole (#1189: formation, style, every instruction, the eleven slot by slot with their roles, the set-piece takers), under the draft's id and name; returns the library |
-| `apply_custom_tactic` | id, careerToken | `Game` | Put a saved tactic on the team: its formation and style, and for a tactic that holds them its instructions, eleven, roles and takers. A player who has left gives his slot and his armband back to the team's current choice |
-| `rename_custom_tactic` | id, name, careerToken | `CustomTactic[]` | Rename a saved tactic, keeping all it holds; returns the library |
-| `delete_custom_tactic` | id, careerToken | `CustomTactic[]` | Remove a saved tactic; returns what is left. Every write here is refused with `be.error.careerChanged` when `careerToken` (`Game.career_token`, stamped by `install_career`) is not the active career's |
+| `save_custom_tactic` | tactic, career_token | `CustomTactic[]` | Add a saved tactic, or replace the one with the same id; returns the library |
+| `save_current_tactic` | tactic, career_token | `CustomTactic[]` | Save the team's tactic as it stands, whole (#1189: formation, style, every instruction, the eleven slot by slot with their roles, the set-piece takers), under the draft's id and name; returns the library |
+| `apply_custom_tactic` | id, career_token | `Game` | Put a saved tactic on the team: its formation and style, and for a tactic that holds them its instructions, eleven, roles and takers. A player who has left gives his slot and his armband back to the team's current choice |
+| `rename_custom_tactic` | id, name, career_token | `CustomTactic[]` | Rename a saved tactic, keeping all it holds; returns the library |
+| `delete_custom_tactic` | id, career_token | `CustomTactic[]` | Remove a saved tactic; returns what is left. Every write here is refused with `be.error.careerChanged` when `careerToken` (`Game.career_token`, stamped by `install_career`) is not the active career's |
 | `legacy_tactics_import_pending` | - | `bool` | Whether the old browser library still has to be copied into this career |
-| `mark_legacy_tactics_imported` | careerToken | - | Record that it has been copied in; it never is again |
-| `get_tactics_blueprint_status` | — | `{ modified }` | Whether the user's phase dials differ from the blueprint their play style implies (`blueprint_for`); feeds the Tactics unsaved-changes badge |
-| `set_training` | focus, intensity | `Game` | Set training focus and intensity |
-| `set_training_schedule` | schedule | `Game` | Set weekly training schedule |
+| `mark_legacy_tactics_imported` | career_token | - | Record that it has been copied in; it never is again |
+| `get_tactics_blueprint_status` | play_style? | `{ modified }` | Whether the user's phase dials differ from the blueprint their play style implies (`blueprint_for`); feeds the Tactics unsaved-changes badge |
+| `set_training` | focus, intensity, career_token | `Game` | Set training focus and intensity |
+| `set_training_schedule` | schedule, career_token | `Game` | Set weekly training schedule |
 | `get_training_focus_attributes` | - | `TrainingFocusAttributes[]` | Which attributes each training focus trains, for outfield players and for goalkeepers; the same table the daily gains use |
 | `get_position_groups` | - | `{ position, group }[]` (17 entries) | The group (`Goalkeeper`, `Defender`, `Midfielder`, `Forward`) of every position, from `ofm_core::position_group` over `Position::to_group_position`, the one rule. Needs no game; feeds `PositionBadge`'s tone through `usePositionGroups` |
 | `get_rating_tiers` | - | `PlayerTier[]` (100 entries) | The tier (`S` 81+, `A` 77-80, `B` 70-76, `Rest`) of every rating from 0 to 99, from `ofm_core::player_tier`, the one rule. Needs no game, so the package editor reads it too; the frontend colours a rating by looking it up (`useRatingTiers`) |
@@ -299,11 +299,11 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_hall_of_fame_champions` | - | `PastChampion[]` | Every league title in the world's past, latest season first, then more wins, then club name. A title is first place in tier 0 of the country's ladder (`ofm_core::hall_of_fame`); a record with a blank or unresolvable `competition_id` keeps the old reading, first place |
 | `get_retired_player` | player_id | `Player` | A retiree's profile, read from the archive |
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years }` | The terms the contract form opens on for a free agent: the wage he expects from the manager's club, for the years a player his age expects (`expected_wage` and `expected_contract_years` in `ofm_core::contracts`). Never under the wage that would insult him; the manager may still offer less. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
-| `hire_staff` | staff_id | `Game` | Hire an unattached staff member |
-| `release_staff` | staff_id | `Game` | Release a staff member |
+| `hire_staff` | staff_id, career_token | `Game` | Hire an unattached staff member |
+| `release_staff` | staff_id, career_token | `Game` | Release a staff member |
 | `get_finance_snapshot` | team_id? | snapshot | Canonical club finance snapshot |
-| `request_board_support` | careerToken | `{ game, result }` | Emergency cash from the board; once per season |
-| `reallocate_board_envelopes` | wage_delta_weekly, careerToken | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
+| `request_board_support` | career_token | `{ game, result }` | Emergency cash from the board; once per season |
+| `reallocate_board_envelopes` | career_token, wage_delta_weekly | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
 
 ### Transfer and Contract Commands
 
@@ -720,13 +720,13 @@ This means CLI validation results are guaranteed to match in-game validation res
 Package authoring commands expose the editor to the React frontend:
 
 | Command | What it does |
+|---------|-------------|
 | `create_world_project` | Make a new project in `world-editor/<slug>/` under the app data folder and return its path; refused for an unsafe slug or a folder that already has files in it |
 | `extract_ofm_for_editing` | Open a `.ofm` archive as a project in `world-editor/`, returning its folder. Extracts on the first open and keeps the author's edits on later opens |
 | `copy_package_asset` | Copy an image into `assets/images/<kind>/<id>.<ext>` of the project, for a `package`, `team`, `player` or `competition`, and return that relative path. Re-picking the file already there leaves it alone |
 | `read_file_as_data_url` | A local file as a `data:` URL, so the editor can show images. Refused for a path outside the given base folder |
 | `export_teams_csv` | Write the editor's teams to a CSV file for bulk editing. Text cells that start with `=`, `+`, `-` or `@` get a leading apostrophe, so a spreadsheet does not run them as formulas |
 | `export_players_csv` | The same for players, with every attribute as a column |
-|---------|-------------|
 | `create_package_project` | `mkdir` + write `package.json` manifest + empty stub files for each entity type |
 | `read_package_project` | `load_world_package(dir)` → return `PackageProjectData` (meta, confederations, countries, teams, players, names, competitions, issues) |
 | `get_worlds_library` | Read project counts by path with per-project errors and list installed packages with their counts |
