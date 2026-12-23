@@ -161,3 +161,31 @@ fn a_rebuilt_entry_carries_the_original_files_checksum() {
     let entry = on_disk.find(SAVE_ID).expect("the index lists the save");
     assert_eq!(entry.checksum, original);
 }
+
+/// Given two files holding the same v0.2.0 career: the honest one, and a copy saved later whose
+///      tables already include one a later migration makes, so it claims v26 without being laid
+///      out as v26 and loading it is refused
+/// When a rebuild lists the folder
+/// Then it lists the honest file: whether a copy loads is judged before the check migrates it,
+///      when migrating would quietly make the later copy look loadable (#1640)
+#[test]
+fn a_rebuild_judges_whether_a_copy_loads_before_migrating_it() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    v020_save_in(&saves);
+    let ahead = saves.join("ahead-of-its-version.db");
+    fs::copy(fixture_save(), &ahead).expect("a second copy");
+    rusqlite::Connection::open(&ahead)
+        .expect("the second copy opens")
+        .execute_batch(concat!(
+            include_str!("../src/sql/v049_competition_edition_archive.sql"),
+            "UPDATE game_meta SET last_played_at = '2099-01-01T00:00:00+00:00';"
+        ))
+        .expect("the second copy is laid out ahead of its version, and saved later");
+
+    let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+    let listed = manager.load_saves().expect("the main menu lists the saves");
+
+    let files: Vec<_> = listed.iter().map(|entry| entry.db_filename.as_str()).collect();
+    assert_eq!(files, vec![format!("{SAVE_ID}.db").as_str()]);
+}
