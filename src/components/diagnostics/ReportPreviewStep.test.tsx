@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DiagnosticsReport } from "../../services/reportService";
@@ -120,13 +120,14 @@ describe("ReportPreviewStep", () => {
   function sizeOfRow(name: string): string | null {
     const row = screen.getByText(name).closest("[data-preview-row]");
     if (!(row instanceof HTMLElement)) return null;
-    return row.querySelector("[data-preview-size]")?.textContent ?? null;
+    return row.querySelector("[data-preview-size-value]")?.textContent ?? null;
   }
 
   /** The value listed under `label` on the preview, or null when it is not listed. */
   function factValue(label: string): string | null {
-    const term = screen.queryByText(label);
-    return term?.nextElementSibling?.textContent ?? null;
+    const term = screen.queryAllByRole("term").find((element) => element.textContent === label);
+    const pair = term?.parentElement;
+    return pair ? within(pair).getByRole("definition").textContent : null;
   }
 
   /**
@@ -145,6 +146,24 @@ describe("ReportPreviewStep", () => {
     expect(sizeOfRow("reportBug.itemWhatYouWrote")).toBe(formatBytes(700, "ru"));
     expect(sizeOfRow("reportBug.itemSetup")).toBe(formatBytes(3 * 1024, "ru"));
     expect(sizeOfRow("reportBug.itemCrash")).toBe(formatBytes(5 * 1024, "ru"));
+  });
+
+  /**
+   * Given a preview with a size on several rows
+   * When a screen reader reads each row
+   * Then every size is announced as a size, not as one more bare number after the row's files
+   */
+  it("names every size it shows for a screen reader", () => {
+    renderStep({
+      reportBytes: 700,
+      diagnostics: { ...DIAGNOSTICS, crash_on_previous_run: true, crash_record_bytes: 5 * 1024 },
+    });
+
+    const sizes = Array.from(document.querySelectorAll<HTMLElement>("[data-preview-size]"));
+    expect(sizes.length).toBeGreaterThanOrEqual(3);
+    for (const size of sizes) {
+      expect(within(size).getByText("reportBug.sizeLabel")).toHaveClass("sr-only");
+    }
   });
 
   /**
