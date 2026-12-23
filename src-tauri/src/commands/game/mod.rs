@@ -263,7 +263,10 @@ pub async fn select_team(
 }
 
 /// Takes the club, saves the career and installs it; returns the game as the screen must hold it.
-fn select_team_internal(
+///
+/// The caller holds the save manager throughout, so two choices cannot both start from the same
+/// clubless career.
+pub(crate) fn select_team_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
     team_id: &str,
@@ -319,6 +322,15 @@ pub async fn load_game(
 ) -> Result<String, String> {
     info!("[cmd] load_game: save_id={}", save_id);
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
+    load_game_internal(&state, &mut sm, save_id)
+}
+
+/// Loads a save as the active career, and returns its manager's name.
+pub(crate) fn load_game_internal(
+    state: &StateManager,
+    sm: &mut db::save_manager::SaveManager,
+    save_id: String,
+) -> Result<String, String> {
     let mut game = sm.load_game(&save_id)?;
     let stats_state = sm.load_stats_state(&save_id)?;
     ofm_core::ai_hiring::seed_ai_managers(&mut game);
@@ -326,7 +338,8 @@ pub async fn load_game(
 
     let mgr_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
 
-    crate::application::career::install_career(&state, game, stats_state, Some(save_id));
+    // A loaded career must not inherit the previous career's transient session.
+    crate::application::career::install_career(state, game, stats_state, Some(save_id));
     Ok(mgr_name)
 }
 

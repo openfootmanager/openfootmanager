@@ -143,13 +143,11 @@ pub fn match_set_shootout_order<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     player_ids: Vec<String>,
 ) -> Result<MatchSnapshot, String> {
-    let snapshot = ctx
-        .state_manager
-        .with_live_match(|session| {
-            session.set_own_shootout_order(player_ids)?;
-            Ok::<engine::MatchSnapshot, String>(session.snapshot())
-        })
-        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())??;
+    let snapshot = crate::application::live_match::set_own_shootout_order(
+        &ctx.state_manager,
+        ofm_core::state::Career::Active,
+        player_ids,
+    )?;
 
     {
         use tauri::Emitter;

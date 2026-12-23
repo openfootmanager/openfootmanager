@@ -172,14 +172,11 @@ pub fn jobs_apply<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     team_id: String,
 ) -> Result<JobApplication, String> {
-    // `apply_for_job` reports its outcome as a value rather than an error, and
-    // the old code committed unconditionally — so running it in place changes
-    // nothing except closing the window between the read and the write.
-    let result = ctx
-        .state_manager
-        .update_game_for(ofm_core::state::Career::Active, |game| {
-            ofm_core::job_offers::apply_for_job(game, &team_id)
-        })?;
+    let response = crate::commands::jobs::apply_for_job_internal(
+        &ctx.state_manager,
+        Career::Active,
+        &team_id,
+    )?;
 
     {
         use tauri::Emitter;
@@ -187,7 +184,7 @@ pub fn jobs_apply<R: tauri::Runtime>(
     }
 
     use ofm_core::job_offers::JobApplicationResult as Applied;
-    let outcome = match result {
+    let outcome = match response.result {
         Applied::Hired => JobApplicationOutcome::Hired,
         Applied::Rejected => JobApplicationOutcome::Rejected,
         Applied::InvalidTeam => JobApplicationOutcome::InvalidTeam,

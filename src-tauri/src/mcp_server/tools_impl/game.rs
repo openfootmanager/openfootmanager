@@ -108,50 +108,26 @@ pub fn game_select_team<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     team_id: String,
 ) -> Result<TeamSelected, String> {
-    let (mut game, loaded_save_id) =
-        crate::application::career::snapshot_career(&ctx.state_manager)
-            .ok_or_else(|| "be.error.noActiveGameSession".to_string())?;
-
-    if game.manager.team_id.is_some() {
-        return Err("be.error.mcp.teamAlreadyAssigned".to_string());
-    }
-
-    let current_stats_state = ctx
-        .state_manager
-        .get_stats_state(|s| s.clone())
-        .unwrap_or_default();
-
-    // The same career start as the app's `select_team`, because it is the same
-    // function. This tool used to do a subset of it: it never aligned the clock to
-    // the club's season, never resolved the simulation scope for the club, and
-    // never made positions granular, so an agent's career differed from a player's.
-    let stats_state = crate::commands::game::begin_career(
-        &mut game,
-        &team_id,
-        crate::commands::game::CareerScope::default(),
-        current_stats_state,
-    )?;
-
     let mut sm = ctx
         .save_manager_state
         .0
         .lock()
         .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let save_id = crate::commands::game::persist_chosen_club(
-        loaded_save_id.as_deref(),
-        &mut sm,
-        &game,
-        &stats_state,
-    )?;
-
-    // Commit after save creation, without holding the game mutex across I/O.
-    // Career installation serializes publication with a concurrent start/finish.
-    crate::application::career::install_career(
-        &ctx.state_manager,
-        game,
-        stats_state,
-        Some(save_id.clone()),
-    );
+    // Only this tool refuses a manager who has a club: the screen never offers him the choice.
+    // Asked with the save manager held, as `select_team_internal` needs it to be.
+    let has_a_club = ctx
+        .state_manager
+        .get_game(|game| game.manager.team_id.is_some())
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?;
+    if has_a_club {
+        return Err("be.error.mcp.teamAlreadyAssigned".to_string());
+    }
+    crate::commands::game::select_team_internal(&ctx.state_manager, &mut sm, &team_id, None, None)?;
+    let save_id = ctx
+        .state_manager
+        .get_save_id()
+        .ok_or("be.error.noActiveSaveSession")?;
+    drop(sm);
 
     {
         use tauri::Emitter;
@@ -174,20 +150,8 @@ pub fn game_load_save<R: tauri::Runtime>(
         .0
         .lock()
         .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let mut game = sm.load_game(&save_id)?;
-    let stats_state = sm.load_stats_state(&save_id)?;
-    ofm_core::ai_hiring::seed_ai_managers(&mut game);
-    ofm_core::season_context::refresh_game_context(&mut game);
-
-    let mgr_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
-
-    // A loaded career must not inherit the previous career's transient session.
-    crate::application::career::install_career(
-        &ctx.state_manager,
-        game,
-        stats_state,
-        Some(save_id.clone()),
-    );
+    let manager_name =
+        crate::commands::game::load_game_internal(&ctx.state_manager, &mut sm, save_id.clone())?;
 
     {
         use tauri::Emitter;
@@ -196,7 +160,7 @@ pub fn game_load_save<R: tauri::Runtime>(
 
     Ok(SaveLoaded {
         save_id,
-        manager_name: mgr_name,
+        manager_name,
         date: ctx
             .state_manager
             .get_game(|g| g.clock.current_date.format("%d %B %Y").to_string())
