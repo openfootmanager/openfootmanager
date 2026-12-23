@@ -312,9 +312,7 @@ export default function RoundDigestScreen({
               </p>
             )}
             <h1 className="text-lg font-heading font-bold text-gray-900 dark:text-white">
-              {userPlayedInLeagueRound || cupSummaryHasMatch
-                ? t("match.roundSummary")
-                : t("match.otherMatches")}
+              {userPlayedInLeagueRound ? t("match.roundSummary") : t("match.otherMatches")}
             </h1>
           </div>
           <div className="flex items-center gap-3">
