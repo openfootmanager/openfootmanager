@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../../i18n";
-import type { ConditionStatus } from "../../../store/types";
+import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import { sendMatchCommand } from "../matchCommands";
 import type { EnginePlayerData, MatchSnapshot } from "../types";
 import { SubstitutionsDialog } from "./SubstitutionsDialog";
@@ -95,6 +95,12 @@ const status = (band: string, tone: ConditionStatus["tone"]): ConditionStatus =>
   label_key: `be.condition.${band.toLowerCase()}`,
   tone,
 });
+
+/** The snapshot as it comes back when a formation change has moved `id` to a slot with `roles`. */
+function withSlotRoles(id: string, roles: PlayerRole[]): MatchSnapshot {
+  const moved = snapshot();
+  return { ...moved, home_admitted_roles: { ...moved.home_admitted_roles, [id]: roles } };
+}
 
 function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> = {}) {
   const props: ComponentProps<typeof SubstitutionsDialog> = {
@@ -426,6 +432,36 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given the full-back chosen, with the preview's role select offering his slot's roles
+   * When a formation change moves him to a slot that admits others (the engine's new snapshot)
+   * Then the preview and the Shape tab both offer the new slot's roles.
+   */
+  it("offers the new slot's roles after a formation change, in the preview and the Shape tab", () => {
+    const { rerender, props } = dialog();
+    const fullback = () => screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ });
+    const offered = () => {
+      fireEvent.click(fullback());
+      const names = screen.getAllByRole("option").map((option) => option.textContent);
+      fireEvent.click(fullback());
+      return names;
+    };
+    fireEvent.click(within(xi()).getByRole("button", { name: /Fullback/ }));
+    expect(offered()).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.AttackingFB",
+    ]);
+
+    rerender(
+      <SubstitutionsDialog {...props} snapshot={withSlotRoles("d1", ["Standard", "Stopper"])} />,
+    );
+
+    const moved = ["tactics.playerRoles.Standard", "tactics.playerRoles.Stopper"];
+    expect(offered()).toEqual(moved);
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    expect(offered()).toEqual(moved);
+  });
+
+  /**
    * Given a role staged for the full-back, and a formation change that moves him to a slot that
    * does not admit it (the engine's answer fed back as the new snapshot)
    * When another swap is staged and everything confirmed
@@ -440,13 +476,9 @@ describe("SubstitutionsDialog", () => {
     fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.AttackingFB" }));
     expect(screen.getByText(/Fullback:.*→/)).toBeInTheDocument();
 
-    const moved = snapshot();
-    (moved as unknown as { home_admitted_roles: Record<string, string[]> }).home_admitted_roles = {
-      ...(snapshot() as unknown as { home_admitted_roles: Record<string, string[]> })
-        .home_admitted_roles,
-      d1: ["Standard", "Stopper"],
-    };
-    rerender(<SubstitutionsDialog {...props} snapshot={moved} />);
+    rerender(
+      <SubstitutionsDialog {...props} snapshot={withSlotRoles("d1", ["Standard", "Stopper"])} />,
+    );
 
     expect(screen.queryByText(/Fullback:.*→/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));

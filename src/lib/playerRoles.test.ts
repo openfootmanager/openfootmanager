@@ -102,12 +102,25 @@ describe("playerRoles position->roles parity", () => {
     expect(options).toContain("DefensiveFB");
   });
 
-  it("puts a role missing from the admitted list first, and leaves a present one where it is", () => {
+  /**
+   * Given a slot's admitted roles that do not include the player's current role
+   * When the current role is kept among them
+   * Then it is added first, so a select can still show it.
+   */
+  it("puts a current role missing from the admitted list first", () => {
     expect(withCurrentRole(["Standard", "Stopper"], "Poacher")).toEqual([
       "Poacher",
       "Standard",
       "Stopper",
     ]);
+  });
+
+  /**
+   * Given a slot's admitted roles that include the player's current role
+   * When the current role is kept among them
+   * Then the list is unchanged: the role is not repeated or moved.
+   */
+  it("leaves a current role already admitted where it is", () => {
     expect(withCurrentRole(["Standard", "Stopper"], "Stopper")).toEqual(["Standard", "Stopper"]);
   });
 });
