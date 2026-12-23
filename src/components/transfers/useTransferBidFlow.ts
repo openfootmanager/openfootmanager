@@ -9,6 +9,7 @@ import type {
 import {
   type BidNegotiationStatusData,
   getBidNegotiationStatus,
+  getResumedTransferFeedback,
   makeTransferBid,
   previewTransferBidFinancialImpact,
   type TransferBidProjectionData,
@@ -18,7 +19,6 @@ import {
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 import {
-  buildResumedBidFeedback,
   formatMillionsInput,
   normalizeTransferNegotiationFeedback,
   parseMillionsInput,
@@ -113,6 +113,8 @@ export function useTransferBidFlow({
   // Resuming a negotiation pre-fills the amount and the feedback once per opening, when the
   // backend's answer first names one; a later answer (after a bid) must not overwrite them.
   const resumedFor = useRef<string | null>(null);
+  // Which opening or answer the panel's feedback belongs to.
+  const feedbackTurn = useRef(0);
   useEffect(() => {
     // Broken-off talks resume nothing: the panel shows the day they can instead of the form.
     if (!bidTarget || !activeBidOffer || talksResumeOn !== null) return;
@@ -124,7 +126,16 @@ export function useTransferBidFlow({
     );
     setBidAmount(prefill.text);
     setBidPrefill(prefill);
-    setBidFeedback(buildResumedBidFeedback(activeBidOffer));
+    const turn = ++feedbackTurn.current;
+    getResumedTransferFeedback(bidTarget.id, activeBidOffer.id)
+      .then((feedback) => {
+        if (turn === feedbackTurn.current) {
+          setBidFeedback(normalizeTransferNegotiationFeedback(feedback));
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load the negotiation:", error);
+      });
   }, [bidTarget, activeBidOffer, talksResumeOn]);
   // The input holds the chosen currency; the backend stores euros.
   const bidFee = baseAmountForInput(bidAmount, bidPrefill, parseMillionsInput);
@@ -160,6 +171,7 @@ export function useTransferBidFlow({
 
   const openBidNegotiation = (player: GamePlayerData): void => {
     resumedFor.current = null;
+    feedbackTurn.current += 1;
     setOpenings((count) => count + 1);
     setBidTargetId(player.id);
     const prefill = prefillMoney(player.market_value, formatMillionsInput);
@@ -174,6 +186,7 @@ export function useTransferBidFlow({
 
   const closeBidNegotiation = (): void => {
     resumedFor.current = null;
+    feedbackTurn.current += 1;
     setBidTargetId(null);
     setBidAmount("");
     setBidPrefill(null);
@@ -188,6 +201,8 @@ export function useTransferBidFlow({
       return;
     }
 
+    // From here the panel is this bid's: an earlier signal still on its way is stale.
+    feedbackTurn.current += 1;
     setBidLoading(true);
     setBidResult(null);
     setBidError(null);

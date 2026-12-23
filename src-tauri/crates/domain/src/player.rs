@@ -1,4 +1,5 @@
 use crate::career_stints::SeasonStints;
+use crate::negotiation::ClubMood;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -814,6 +815,11 @@ pub struct TransferOffer {
     /// re-opens talks — so it can never answer "how long ago was this club turned away".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_on: Option<String>,
+    /// Kept so that reopening the talks shows what the last answer showed. None for an approach
+    /// not yet answered, and in saves from before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub club_mood: Option<ClubMood>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]

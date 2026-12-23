@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import en from "../../i18n/locales/en.json";
-import type { TransferOfferData } from "../../store/gameStore";
 import {
   buildLoanPeriodOptions,
-  buildResumedBidFeedback,
-  buildResumedCounterFeedback,
   formatTransferFeeInput,
   getDefaultLoanPeriodId,
   getLoanPeriodIdForEndDate,
@@ -18,21 +15,6 @@ import {
   normalizeTransferNegotiationFeedback,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
-
-function createOffer(overrides: Partial<TransferOfferData> = {}): TransferOfferData {
-  return {
-    id: "offer-1",
-    from_team_id: "team-2",
-    fee: 1200000,
-    wage_offered: 0,
-    last_manager_fee: null,
-    negotiation_round: 1,
-    suggested_counter_fee: null,
-    status: "Pending",
-    date: "2026-08-01",
-    ...overrides,
-  };
-}
 
 const t = (key: string) => key;
 
@@ -89,47 +71,6 @@ describe("TransfersTab.helpers", () => {
     expect(
       getTransferOfferStatusLabel(translateEnglishOfferLabel, "Withdrawn", "FutureReason"),
     ).toBe("Registration blocked");
-  });
-
-  /**
-   * Given a negotiation the club refused (a rejected offer, round 2)
-   * When the panel resumes it
-   * Then the feedback says the club turned the bid down rather than that it is waiting for the next
-   *      move; a live offer keeps the waiting copy.
-   */
-  it("words a refused negotiation as refused, not as waiting", () => {
-    const refused = buildResumedBidFeedback(
-      createOffer({ status: "Rejected", negotiation_round: 2 }),
-    );
-    const live = buildResumedBidFeedback(createOffer({ status: "Pending", negotiation_round: 2 }));
-
-    expect(refused?.headline_key).toBe("transfers.resumeRefusedHeadline");
-    expect(refused?.detail_key).toBe("transfers.resumeRefusedDetail");
-    expect(live?.headline_key).toBe("transfers.resumeNegotiationHeadline");
-  });
-
-  it("builds resumed bid feedback from the latest club signal", () => {
-    const feedback = buildResumedBidFeedback(
-      createOffer({ negotiation_round: 3, suggested_counter_fee: 1800000 }),
-    );
-
-    expect(feedback).toMatchObject({
-      mood: "tense",
-      round: 3,
-      params: { fee: "€1,800,000" },
-    });
-  });
-
-  it("builds resumed counter feedback from the current incoming offer", () => {
-    const feedback = buildResumedCounterFeedback(
-      createOffer({ negotiation_round: 2, fee: 1400000 }),
-    );
-
-    expect(feedback).toMatchObject({
-      mood: "firm",
-      round: 2,
-      params: { fee: "€1,400,000" },
-    });
   });
 
   it("formats and parses transfer fee input as exact money units", () => {

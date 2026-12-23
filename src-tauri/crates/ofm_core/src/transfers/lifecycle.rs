@@ -283,6 +283,7 @@ mod tests {
             registration_date: None,
             registration_failure_reason: None,
             closed_on: Some(refused_on.into()),
+            club_mood: None,
         });
         player
             .record_movement(PlayerMovementEntry {

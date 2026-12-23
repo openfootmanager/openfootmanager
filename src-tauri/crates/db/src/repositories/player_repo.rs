@@ -477,6 +477,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::negotiation::{ClubMood, NegotiationMood};
 
     /// Given a stored name no variant has (a newer save's, or damaged)
     /// When it is read
@@ -1064,6 +1065,11 @@ mod tests {
             registration_date: None,
             closed_on: Some("2026-08-14".to_string()),
             registration_failure_reason: None,
+            club_mood: Some(ClubMood {
+                mood: NegotiationMood::Guarded,
+                tension: 61,
+                patience: 23,
+            }),
         });
         player.loan_offers.push(LoanOffer {
             id: "loan-offer-closed".to_string(),
@@ -1097,6 +1103,14 @@ mod tests {
         assert_eq!(
             stored.transfer_offers[0].closed_on.as_deref(),
             Some("2026-08-14")
+        );
+        assert_eq!(
+            stored.transfer_offers[0].club_mood,
+            Some(ClubMood {
+                mood: NegotiationMood::Guarded,
+                tension: 61,
+                patience: 23,
+            })
         );
         assert_eq!(stored.loan_offers[0].date, "2026-08-02");
         assert_eq!(

@@ -106,6 +106,29 @@ pub fn preview_transfer_bid_financial_impact(
 }
 
 #[tauri::command]
+pub fn get_resumed_transfer_feedback(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+    offer_id: String,
+) -> Result<NegotiationFeedback, String> {
+    get_resumed_transfer_feedback_internal(&state, &player_id, &offer_id)
+}
+
+pub fn get_resumed_transfer_feedback_internal(
+    state: &StateManager,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    info!(
+        "[cmd] get_resumed_transfer_feedback: player_id={}, offer_id={}",
+        player_id, offer_id
+    );
+    state
+        .get_game(|game| ofm_core::transfers::resumed_transfer_feedback(game, player_id, offer_id))
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
+}
+
+#[tauri::command]
 pub fn get_bid_negotiation_status(
     state: State<'_, Arc<StateManager>>,
     player_id: String,
@@ -855,6 +878,7 @@ mod tests {
             registration_date: None,
             closed_on: None,
             registration_failure_reason: None,
+            club_mood: None,
         });
         player
     }
