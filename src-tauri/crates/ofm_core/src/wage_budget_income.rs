@@ -54,11 +54,12 @@ pub(crate) fn trimmed_budget(ceiling: i64, previous: i64, weekly_income: Option<
 /// Each club's weekly income over the trailing window: the gate, prize money, sponsor deals,
 /// marketing campaigns (net) and other income its journal holds for the weeks, plus its standing
 /// commercial income at the rule's value now for each of them (a save upgraded mid-season has no
-/// such posts for its early weeks). Empty when the game is less than half a season old.
+/// such posts for its early weeks). Empty when the game is less than half a season old, or its
+/// journal does not yet hold a whole window.
 pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
     let today = game.clock.current_date.date_naive();
     let weeks = ((today - game.clock.start_date.date_naive()).num_days() / 7).min(WINDOW_WEEKS);
-    if weeks < SHORTEST_HISTORY_WEEKS {
+    if weeks < SHORTEST_HISTORY_WEEKS || !journal_covers_a_window(game, today) {
         return HashMap::new();
     }
     // Weekly finances run before the clock moves, so today's payday has not happened yet: the
@@ -88,6 +89,16 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
             (team.id.clone(), posted / weeks + standing)
         })
         .collect()
+}
+
+/// Whether the journal can be trusted for a whole window: always, unless this save's was only
+/// complete from a later day than its career's first, and that day is under a window ago.
+fn journal_covers_a_window(game: &Game, today: NaiveDate) -> bool {
+    game.board
+        .income_history_from
+        .as_deref()
+        .and_then(|from| NaiveDate::parse_from_str(from, "%Y-%m-%d").ok())
+        .is_none_or(|from| (today - from).num_days() >= WINDOW_WEEKS * 7)
 }
 
 /// What a post adds to a club's earnings: the gate, prize money, sponsor deals and other income

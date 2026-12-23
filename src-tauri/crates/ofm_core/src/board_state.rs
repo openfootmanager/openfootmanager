@@ -13,9 +13,11 @@ use domain::board::{BoardState, Stint};
 /// manager now. Steps are cumulative; each later one is a constant below this one and a branch
 /// in [`adopt`].
 pub(crate) const ADOPTION_STEP_STINTS: u32 = 1;
+/// The step that records where a loaded save's income history starts.
+const ADOPTION_STEP_INCOME_HISTORY: u32 = 2;
 
 /// The step a game made now starts at: nothing to adopt.
-pub(crate) const CURRENT_ADOPTION_VERSION: u32 = ADOPTION_STEP_STINTS;
+pub(crate) const CURRENT_ADOPTION_VERSION: u32 = ADOPTION_STEP_INCOME_HISTORY;
 
 /// Opens a stint for `manager_id` at `club_id`, taking effect `on` (`YYYY-MM-DD`), and writes its
 /// id on the manager's open career entry at that club. Returns the id.
@@ -194,6 +196,14 @@ pub fn adopt(game: &mut Game) -> bool {
     if game.board.adoption_version < ADOPTION_STEP_STINTS {
         open_missing_stints(game);
         game.board.adoption_version = ADOPTION_STEP_STINTS;
+        changed = true;
+    }
+    if game.board.adoption_version < ADOPTION_STEP_INCOME_HISTORY {
+        // A journal backfilled from the old ledgers holds no gates and no sponsor money, and one
+        // an earlier build backfilled is not told apart from a complete one: take today.
+        game.board.income_history_from =
+            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        game.board.adoption_version = ADOPTION_STEP_INCOME_HISTORY;
         changed = true;
     }
     changed
@@ -457,7 +467,7 @@ mod tests {
         let changed = adopt(&mut game);
 
         assert!(changed);
-        assert_eq!(game.board.adoption_version, ADOPTION_STEP_STINTS);
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
         assert_eq!(game.board.stints.len(), 2);
         assert_eq!(stint_of(&game, "mgr", "user").started_on, "2026-07-01");
         assert_eq!(

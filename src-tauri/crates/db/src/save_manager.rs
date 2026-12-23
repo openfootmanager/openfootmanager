@@ -4051,7 +4051,7 @@ mod tests {
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
 
-        assert_eq!(loaded.board.adoption_version, 1);
+        assert_eq!(loaded.board.adoption_version, 2);
         assert_eq!(loaded.board.stints.len(), 1);
         let stint = &loaded.board.stints[0];
         assert_eq!(
@@ -4117,7 +4117,7 @@ mod tests {
             .map(|stint| (stint.id, stint.manager_id.as_str()))
             .collect();
         assert_eq!(stints, vec![(1, "mgr-user")]);
-        assert_eq!(fresh.board.adoption_version, 1);
+        assert_eq!(fresh.board.adoption_version, 2);
     }
 
     /// Given an active job-offer cooldown
