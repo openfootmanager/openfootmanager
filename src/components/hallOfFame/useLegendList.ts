@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { countryName } from "../../lib/countries";
+import { foldForSearch } from "../../lib/searchText";
 import {
   nextSort,
   type SortDirection,
@@ -24,6 +25,9 @@ export type LegendSortKey =
 
 /** A legend and his place in the backend's ranking; 1 is the greatest. */
 export type RankedLegend = HallOfFameLegendData & { rank: number };
+
+/** A legend with the text a search reads in him, folded once for the whole archive. */
+type ListedLegend = RankedLegend & { searched: string };
 
 const SORT_VALUES: Record<LegendSortKey, (legend: RankedLegend) => SortValue> = {
   ranking: (legend) => legend.rank,
@@ -51,15 +55,24 @@ export function useLegendList(legends: HallOfFameLegendData[], locale: string) {
   const [sort, setSort] = useState(RANKING);
   const [asked, setPage] = useState(1);
 
-  const needle = search.trim().toLocaleLowerCase(locale);
-  const matching = legends
-    .map((legend, index): RankedLegend => ({ ...legend, rank: index + 1 }))
-    .filter((legend) => {
-      const nation = countryName(legend.football_nation || legend.nationality, locale) ?? "";
-      const named = `${legend.full_name}\n${nation}`.toLocaleLowerCase(locale);
-      return named.includes(needle) && (!group || positions.groupOf(legend.position) === group);
-    });
-  const sorted = sortRows(matching, SORT_VALUES[sort.key], sort.direction, locale);
+  // Memoised: the archive only grows, and a page turn must not name, fold and sort it all again.
+  const ranked = useMemo(
+    () =>
+      legends.map((legend, index): ListedLegend => {
+        const nation = countryName(legend.football_nation || legend.nationality, locale) ?? "";
+        const searched = foldForSearch(`${legend.full_name}\n${nation}`);
+        return { ...legend, rank: index + 1, searched };
+      }),
+    [legends, locale],
+  );
+  const needle = foldForSearch(search.trim());
+  const sorted = useMemo(() => {
+    const matching = ranked.filter(
+      (legend) =>
+        legend.searched.includes(needle) && (!group || positions.groupOf(legend.position) === group),
+    );
+    return sortRows(matching, SORT_VALUES[sort.key], sort.direction, locale);
+  }, [ranked, needle, group, positions, sort, locale]);
   const totalPages = Math.max(1, Math.ceil(sorted.length / LEGENDS_PER_PAGE));
   const page = Math.min(asked, totalPages);
 
