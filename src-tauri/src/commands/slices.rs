@@ -1140,18 +1140,27 @@ mod tests {
         assert_eq!(ids, vec!["m"]);
     }
 
-    /// Given no game is loaded, and then a game whose user is out of work
+    /// Given no game is loaded
     /// When the board-expectation adapter reads it
-    /// Then the first is the no-session key, and the second is no expectation, not an error
+    /// Then it answers the no-session key
     #[test]
-    fn the_board_expectation_adapter_answers_a_key_for_no_session_and_none_without_a_club() {
-        use chrono::TimeZone;
-        use domain::manager::Manager;
+    fn the_board_expectation_adapter_answers_a_key_without_a_session() {
         let state = StateManager::new();
+
         assert_eq!(
             get_board_expectation_internal(&state),
             Err(NO_ACTIVE_GAME.to_string())
         );
+    }
+
+    /// Given a game whose user is out of work
+    /// When the board-expectation adapter reads it
+    /// Then there is no expectation, not an error
+    #[test]
+    fn the_board_expectation_adapter_answers_none_without_a_club() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let state = StateManager::new();
         let manager = Manager::new(
             "m".into(),
             "M".into(),

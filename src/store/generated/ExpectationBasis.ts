@@ -24,4 +24,9 @@ last_season_points: number,
 /**
  * The board's ambition, factor by factor, in points over the mandate's matches.
  */
-ambition: Array<AmbitionView>, };
+ambition: Array<AmbitionView>, 
+/**
+ * What holding the request within what its matches can give took off it (negative) or added
+ * (positive); 0 when it was not held. With the rest it adds up to the points asked.
+ */
+season_limit_points: number, };

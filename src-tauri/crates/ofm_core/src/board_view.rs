@@ -7,7 +7,7 @@
 //! (`board_judgement::course_reading`), the forecast the mandate was set from, and the record of
 //! what has moved the board since it was last satisfied, with the cause its letters name.
 
-use domain::board::{AmbitionFactor, MandateKind, RequestBasis, SeasonMandate, Stint};
+use domain::board::{AmbitionFactor, MandateKind, SeasonMandate, Stint};
 use domain::league::League;
 use serde::Serialize;
 use ts_rs::TS;
@@ -95,6 +95,9 @@ pub struct ExpectationBasis {
     pub last_season_points: f64,
     /// The board's ambition, factor by factor, in points over the mandate's matches.
     pub ambition: Vec<AmbitionView>,
+    /// What holding the request within what its matches can give took off it (negative) or added
+    /// (positive); 0 when it was not held. With the rest it adds up to the points asked.
+    pub season_limit_points: f64,
 }
 
 /// One factor of the board's ambition.
@@ -159,7 +162,7 @@ pub fn board_expectation(game: &Game) -> Option<BoardExpectationView> {
             line: reading.line,
             on_course: reading.on_course,
         },
-        basis: basis(game, league, mandate),
+        basis: basis(mandate),
         pressure: BoardPressureView {
             results: stint.pressure.results,
             finance: stint.pressure.finance,
@@ -195,29 +198,18 @@ fn progress(league: &League, stint: &Stint, mandate: &SeasonMandate) -> MandateP
     }
 }
 
-/// What the board built its request for `mandate` from, as it was at issue, with the club's rank
-/// from its forecast of the edition. A mandate for the edition saved before the basis was kept was
-/// built from that forecast whole; a contract for the matches left from its share of the matches,
-/// which cannot be told after the fact, so it is explained not at all rather than wrongly.
-fn basis(game: &Game, league: &League, mandate: &SeasonMandate) -> Option<ExpectationBasis> {
-    let forecast = game.board.forecasts.iter().find(|forecast| {
-        forecast.club_id == mandate.club_id
-            && forecast.competition_id == league.id
-            && forecast.season == league.season
-    })?;
-    let built_from = match (mandate.request_basis, mandate.kind) {
-        (Some(built_from), _) => built_from,
-        (None, MandateKind::FullEdition) => RequestBasis {
-            squad_points: forecast.ovr_points,
-            form_points: forecast.residual_points,
-        },
-        (None, MandateKind::Remaining) => return None,
-    };
+/// What the board built its request for `mandate` from, as the mandate kept it at issue. A mandate
+/// saved before the board kept it is explained not at all rather than wrongly: its forecast may
+/// have been rescored since (a settlement, a new model), and a contract for the matches left was
+/// built from a share of it that cannot be told after the fact.
+fn basis(mandate: &SeasonMandate) -> Option<ExpectationBasis> {
+    let built_from = mandate.request_basis?;
     Some(ExpectationBasis {
-        ovr_rank: forecast.ovr_rank,
-        clubs: forecast.clubs,
+        ovr_rank: built_from.ovr_rank,
+        clubs: built_from.clubs,
         squad_points: built_from.squad_points,
         last_season_points: built_from.form_points,
+        season_limit_points: built_from.season_limit_points,
         ambition: mandate
             .ambition
             .iter()
@@ -280,6 +272,13 @@ mod tests {
                 factor: domain::board::AmbitionFactor::Honours,
                 points: 0.5,
             }],
+            request_basis: Some(RequestBasis {
+                ovr_rank: 1,
+                clubs: 2,
+                squad_points: 3.5,
+                form_points: 0.5,
+                season_limit_points: 0.0,
+            }),
             ..SeasonMandate::default()
         });
         game.board.forecasts.push(ClubEditionForecast {
@@ -505,18 +504,21 @@ mod tests {
         assert_eq!(view.pace.judged, 0);
     }
 
-    /// Given the same edition, the forecast and the ambition the mandate was set from
+    /// Given the same edition and the basis and ambition the mandate kept when it was issued
     /// When the board's expectation is read
-    /// Then the basis is the forecast's rank, squad points and last season's, and each ambition
-    ///      factor
+    /// Then the basis is the kept rank, squad points and last season's, and each ambition factor
     #[test]
-    fn the_basis_is_the_forecast_and_the_ambition_the_mandate_was_set_from() {
+    fn the_basis_is_what_the_mandate_kept_at_issue() {
         let game = season_ahead();
 
-        let basis = board_expectation(&game).unwrap().basis.expect("a forecast");
+        let basis = board_expectation(&game)
+            .unwrap()
+            .basis
+            .expect("a kept basis");
 
         assert_eq!((basis.ovr_rank, basis.clubs), (1, 2));
         assert_eq!((basis.squad_points, basis.last_season_points), (3.5, 0.5));
+        assert_eq!(basis.season_limit_points, 0.0);
         assert_eq!(
             basis.ambition,
             vec![AmbitionView {
@@ -526,20 +528,57 @@ mod tests {
         );
     }
 
-    /// Given a contract for the 3 matches left, built from 2.25 squad points and 0.25 of last
-    ///       season's form over those matches and 0.5 of ambition, while the club's forecast for
-    ///       the whole edition is worth 7 and 1
+    /// Given the same edition, its forecast rescored after the mandate was issued (a settlement or
+    ///       a new model): 2nd now, worth 5 and 1.5
     /// When the board's expectation is read
-    /// Then the basis is what built the contract's request, not the edition's forecast, with the
-    ///      forecast's rank
+    /// Then the basis is still what built the request: 1st, worth 3.5 and 0.5
+    #[test]
+    fn a_rescored_forecast_leaves_the_basis_as_issued() {
+        let mut game = season_ahead();
+        let forecast = game.board.forecasts.last_mut().unwrap();
+        forecast.ovr_rank = 2;
+        forecast.ovr_points = 5.0;
+        forecast.residual_points = 1.5;
+
+        let basis = board_expectation(&game)
+            .unwrap()
+            .basis
+            .expect("a kept basis");
+
+        assert_eq!((basis.ovr_rank, basis.clubs), (1, 2));
+        assert_eq!((basis.squad_points, basis.last_season_points), (3.5, 0.5));
+    }
+
+    /// Given a mandate for the edition saved before the board kept what built its request, and
+    ///       the club's forecast of the edition
+    /// When the board's expectation is read
+    /// Then there is no basis: the forecast may have been rescored since, and would then explain
+    ///      a request it did not build
+    #[test]
+    fn an_older_edition_mandate_without_its_basis_explains_nothing() {
+        let mut game = season_ahead();
+        game.board.mandates.last_mut().unwrap().request_basis = None;
+
+        assert_eq!(board_expectation(&game).unwrap().basis, None);
+    }
+
+    /// Given a contract for the 3 matches left, built from 2nd of 3, 2.25 squad points, 0.25 of
+    ///       last season's form, 0.5 of ambition and 0.5 taken off to hold it within those matches,
+    ///       while the club's forecast for the whole edition is 1st, worth 7 and 1
+    /// When the board's expectation is read
+    /// Then the basis is what built the contract's request, the hold among it, not the edition's
+    ///      forecast
     #[test]
     fn a_takeover_contracts_basis_is_what_built_its_request() {
         let (mut game, _) = taken_over_after_a_loss();
         let competition_id = game.competitions.last().unwrap().id.clone();
         let contract = game.board.mandates.last_mut().unwrap();
         contract.request_basis = Some(RequestBasis {
+            ovr_rank: 2,
+            clubs: 3,
             squad_points: 2.25,
             form_points: 0.25,
+            season_limit_points: -0.5,
         });
         contract.ambition = vec![AmbitionContribution {
             factor: domain::board::AmbitionFactor::Staff,
@@ -549,7 +588,7 @@ mod tests {
             club_id: "a".into(),
             competition_id,
             season: 2026,
-            ovr_rank: 2,
+            ovr_rank: 1,
             clubs: 3,
             games: 4,
             ovr_points: 7.0,
@@ -557,10 +596,14 @@ mod tests {
             ..ClubEditionForecast::default()
         });
 
-        let basis = board_expectation(&game).unwrap().basis.expect("a forecast");
+        let basis = board_expectation(&game)
+            .unwrap()
+            .basis
+            .expect("a kept basis");
 
         assert_eq!((basis.ovr_rank, basis.clubs), (2, 3));
         assert_eq!((basis.squad_points, basis.last_season_points), (2.25, 0.25));
+        assert_eq!(basis.season_limit_points, -0.5);
         assert_eq!(
             basis.ambition,
             vec![AmbitionView {
@@ -613,17 +656,25 @@ mod tests {
         assert_eq!(pressure.cause, WarningCause::Both);
     }
 
-    /// Given the user out of work, and the user at a club the board set no mandate
+    /// Given the user out of work
     /// When the board's expectation is read
     /// Then there is none
     #[test]
-    fn there_is_no_expectation_without_a_club_or_a_mandate() {
+    fn there_is_no_expectation_without_a_club() {
         let mut unemployed = season_ahead();
         unemployed.manager.team_id = None;
+
+        assert_eq!(board_expectation(&unemployed), None);
+    }
+
+    /// Given the user at a club the board set no mandate
+    /// When the board's expectation is read
+    /// Then there is none
+    #[test]
+    fn there_is_no_expectation_without_a_mandate() {
         let mut unmandated = season_ahead();
         unmandated.board.mandates.clear();
 
-        assert_eq!(board_expectation(&unemployed), None);
         assert_eq!(board_expectation(&unmandated), None);
     }
 }

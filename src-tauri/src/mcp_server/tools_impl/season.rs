@@ -317,6 +317,13 @@ mod tests {
             (-10, -6)
         );
         assert_eq!(mandate.blamed, "both");
+    }
+
+    /// Given no board view: the user out of work, or set no target
+    /// When the agent's result is built from it
+    /// Then the agent reads no target
+    #[test]
+    fn the_agent_reads_no_target_without_a_board_view() {
         assert_eq!(board_expectation_result(None).mandate, None);
     }
 

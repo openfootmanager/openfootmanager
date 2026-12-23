@@ -3953,8 +3953,11 @@ mod tests {
                         },
                     ],
                     request_basis: Some(RequestBasis {
+                        ovr_rank: 4,
+                        clubs: 18,
                         squad_points: 50.25,
                         form_points: 1.25,
+                        season_limit_points: 0.0,
                     }),
                 },
                 SeasonMandate {
@@ -3971,7 +3974,15 @@ mod tests {
                     requested_points: 27.75,
                     expected_wins: 7,
                     ambition: Vec::new(),
-                    request_basis: None,
+                    // A takeover contract held at its matches' points, so every part of its basis
+                    // differs from the default.
+                    request_basis: Some(RequestBasis {
+                        ovr_rank: 7,
+                        clubs: 18,
+                        squad_points: 24.5,
+                        form_points: 1.0,
+                        season_limit_points: 2.25,
+                    }),
                 },
             ],
         }

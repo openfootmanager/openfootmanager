@@ -208,15 +208,27 @@ pub struct SeasonMandate {
     pub request_basis: Option<RequestBasis>,
 }
 
-/// What a mandate's request was built from before the board's ambition, over the matches covered.
+/// What a mandate's request was built from, as it was when the mandate was issued, over the
+/// matches covered. Kept whole on the mandate because the forecast it came from can be rescored
+/// later. With the mandate's ambition its parts add up to the request.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct RequestBasis {
+    /// The club's Club OVR rank in the edition, 1 the strongest.
+    #[serde(default)]
+    pub ovr_rank: u32,
+    /// Rated clubs in the edition.
+    #[serde(default)]
+    pub clubs: u32,
     /// The league points the squad's Club OVR is worth over those matches.
     #[serde(default)]
     pub squad_points: f64,
     /// Last season's points beyond, or short of, the rating, carried over to those matches.
     #[serde(default)]
     pub form_points: f64,
+    /// What holding the request within what those matches can give took off it (negative) or
+    /// added (positive, up from below zero); 0 when it was not held.
+    #[serde(default)]
+    pub season_limit_points: f64,
 }
 
 /// Which league matches a mandate covers.
@@ -448,8 +460,11 @@ mod tests {
                     points: 0.75,
                 }],
                 request_basis: Some(RequestBasis {
+                    ovr_rank: 3,
+                    clubs: 18,
                     squad_points: 22.25,
                     form_points: 1.5,
+                    season_limit_points: -0.25,
                 }),
             }],
         };

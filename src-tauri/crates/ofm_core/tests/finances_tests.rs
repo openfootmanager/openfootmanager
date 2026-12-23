@@ -435,10 +435,12 @@ fn request_board_support_recovers_cash_crisis_and_applies_board_costs() {
     assert!(game.teams[0].finance > 0);
 }
 
-/// Given a manager whose board is already unhappy, at 30, in a cash crisis, on an open stint
+/// Given a manager whose board is already unhappy, at 30, in a cash crisis, on an open stint whose
+///       record already holds a fall of 4 from results
 /// When the manager asks the board for support
 /// Then the board falls the 12 support costs, to 18, all of it below satisfied, and the stint's
-///      record holds the 12 under finance, so its warning letters blame the club's finances
+///      record adds the 12 under finance and keeps the 4 from results, so its warning letters
+///      blame the club's finances
 #[test]
 fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
     let mut game = make_monday_game();
@@ -450,6 +452,10 @@ fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
         manager_id: "mgr1".into(),
         club_id: "team1".into(),
         started_on: "2025-01-01".into(),
+        pressure: domain::board::BoardPressure {
+            results: -4,
+            ..domain::board::BoardPressure::default()
+        },
         ..domain::board::Stint::default()
     });
 
@@ -458,7 +464,7 @@ fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
     assert_eq!(result.satisfaction_penalty, 12);
     assert_eq!(game.manager.satisfaction, 18);
     let pressure = game.board.stints[0].pressure;
-    assert_eq!((pressure.finance, pressure.results), (-12, 0));
+    assert_eq!((pressure.finance, pressure.results), (-12, -4));
     assert_eq!(
         ofm_core::firing::warning_cause(&pressure),
         ofm_core::firing::WarningCause::Finances

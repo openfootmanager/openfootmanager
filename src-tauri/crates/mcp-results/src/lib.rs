@@ -79,10 +79,10 @@ mod tests {
         );
     }
 
-    /// Given the board's target for a season half played, and then no target at all
-    /// When each result is rendered
-    /// Then the first reads the target, the place, the course and what the board blames, the
-    ///      second says there is no target, and a client reads both back.
+    /// Given the board's target for a season half played
+    /// When the result is rendered
+    /// Then it reads the target, the place, the course and what the board blames, and a client
+    ///      reads it back.
     #[test]
     fn a_board_expectation_reads_its_target_and_course() {
         let expectation = season::BoardExpectation {
@@ -126,7 +126,15 @@ mod tests {
             assert!(text.contains(part), "missing {part}: {text}");
         }
         round_trips(expectation);
+    }
+
+    /// Given no target from the board
+    /// When the result is rendered
+    /// Then it says there is no target, and a client reads it back.
+    #[test]
+    fn a_board_expectation_without_a_target_says_so() {
         let none = season::BoardExpectation { mandate: None };
+
         assert!(none
             .to_string()
             .contains("The board has set you no target."));

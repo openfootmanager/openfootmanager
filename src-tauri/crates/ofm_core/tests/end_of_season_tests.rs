@@ -2774,6 +2774,48 @@ fn missing_the_board_objective_lowers_satisfaction() {
     );
 }
 
+/// Given a legacy season (objectives set before the mandates) whose objective team2 missed, a
+///       board at 40, and the manager's open stint holding a fall of 4 from results and 3 from
+///       finances
+/// When the season ends
+/// Then the stint's record holds the objectives' fall under the review, as a mandate's season
+///      review would, and keeps the results and finances it held
+#[test]
+fn a_legacy_seasons_objectives_are_recorded_as_review_pressure() {
+    let mut game = make_completed_season_game();
+    game.manager.hire("team2".to_string());
+    game.manager.satisfaction = 40;
+    game.board_objectives.push(BoardObjective {
+        id: "obj1".to_string(),
+        objective_type: ObjectiveType::LeaguePosition,
+        description: "Win the league".to_string(),
+        target: 1,
+        met: false,
+    });
+    let manager_id = game.manager.id.clone();
+    game.board.stints.push(Stint {
+        id: 1,
+        manager_id,
+        club_id: "team2".into(),
+        started_on: "2024-07-01".into(),
+        pressure: domain::board::BoardPressure {
+            results: -4,
+            finance: -3,
+            ..domain::board::BoardPressure::default()
+        },
+        ..Stint::default()
+    });
+
+    process_end_of_season(&mut game);
+
+    let pressure = game.board.stints[0].pressure;
+    assert!(
+        pressure.review < 0,
+        "the missed objective is a fall under the review: {pressure:?}"
+    );
+    assert_eq!((pressure.results, pressure.finance), (-4, -3));
+}
+
 // ---------------------------------------------------------------------------
 // process_end_of_season — team reputation updates
 // ---------------------------------------------------------------------------

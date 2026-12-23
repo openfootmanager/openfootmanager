@@ -452,34 +452,86 @@ fn edition_mandates(
     forecasts
         .iter()
         .enumerate()
-        .map(|(club, forecast)| SeasonMandate {
-            club_id: forecast.club_id.clone(),
-            competition_id: league.id.clone(),
-            season: league.season,
-            kind: MandateKind::FullEdition,
-            stint_id: None,
-            issued_on: today.to_string(),
-            model_version: MODEL_VERSION,
-            position_target: targets[club],
-            points_floor: points_floor(requests[club], forecast.games),
-            games: forecast.games,
-            requested_points: requests[club],
-            expected_wins: schedules
-                .get(forecast.club_id.as_str())
-                .map_or(0, |schedule| milestone_wins(schedule.wins)),
-            ambition: ambition[club]
+        .map(|(club, forecast)| {
+            let contributions: Vec<AmbitionContribution> = ambition[club]
                 .iter()
                 .map(|(factor, per_game)| AmbitionContribution {
                     factor: *factor,
                     points: per_game * f64::from(forecast.games),
                 })
-                .collect(),
-            request_basis: Some(RequestBasis {
-                squad_points: forecast.ovr_points,
-                form_points: forecast.residual_points,
-            }),
+                .collect();
+            let basis = request_basis(
+                forecast,
+                forecast.ovr_points,
+                forecast.residual_points,
+                &contributions,
+                requests[club],
+            );
+            edition_mandate(
+                league,
+                forecast,
+                today,
+                (targets[club], requests[club]),
+                schedules
+                    .get(forecast.club_id.as_str())
+                    .map_or(0, |schedule| milestone_wins(schedule.wins)),
+                contributions,
+                basis,
+            )
         })
         .collect()
+}
+
+/// Club `forecast`'s mandate for the edition of `league`: the place asked, if any, and the points
+/// asked.
+fn edition_mandate(
+    league: &League,
+    forecast: &ClubEditionForecast,
+    today: &str,
+    (position_target, requested_points): (Option<u32>, f64),
+    expected_wins: u32,
+    ambition: Vec<AmbitionContribution>,
+    basis: RequestBasis,
+) -> SeasonMandate {
+    SeasonMandate {
+        club_id: forecast.club_id.clone(),
+        competition_id: league.id.clone(),
+        season: league.season,
+        kind: MandateKind::FullEdition,
+        stint_id: None,
+        issued_on: today.to_string(),
+        model_version: MODEL_VERSION,
+        position_target,
+        points_floor: points_floor(requested_points, forecast.games),
+        games: forecast.games,
+        requested_points,
+        expected_wins,
+        ambition,
+        request_basis: Some(basis),
+    }
+}
+
+/// What a request of `requested` points was built from: the club's rank in `forecast`, the
+/// squad's and last season's points over the matches covered, and what holding the request
+/// within those matches' points took off or added, so that with `ambition` the parts add up to it.
+fn request_basis(
+    forecast: &ClubEditionForecast,
+    squad_points: f64,
+    form_points: f64,
+    ambition: &[AmbitionContribution],
+    requested: f64,
+) -> RequestBasis {
+    let unheld = squad_points + form_points + ambition.iter().map(|part| part.points).sum::<f64>();
+    let held = requested - unheld;
+    RequestBasis {
+        ovr_rank: forecast.ovr_rank,
+        clubs: forecast.clubs,
+        squad_points,
+        form_points,
+        // The same sum taken in another order differs in its last bits: a request that was not
+        // held is held by nothing.
+        season_limit_points: if held.abs() < 1e-9 { 0.0 } else { held },
+    }
 }
 
 fn milestone_wins(expected_wins: f64) -> u32 {
@@ -538,6 +590,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         left.points + form + ambition.iter().map(|part| part.points).sum::<f64>(),
         left.games,
     );
+    let basis = request_basis(forecast, left.points, form, &ambition, requested);
     Some(SeasonMandate {
         club_id: stint.club_id.clone(),
         competition_id: edition.competition_id.clone(),
@@ -552,10 +605,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         requested_points: requested,
         expected_wins: milestone_wins(left.wins),
         ambition,
-        request_basis: Some(RequestBasis {
-            squad_points: left.points,
-            form_points: form,
-        }),
+        request_basis: Some(basis),
     })
 }
 
@@ -1018,13 +1068,7 @@ mod tests {
         let basis = contract
             .request_basis
             .expect("the contract keeps its basis");
-        let ambition: f64 = contract.ambition.iter().map(|part| part.points).sum();
-        assert!(
-            (basis.squad_points + basis.form_points + ambition - contract.requested_points).abs()
-                < 1e-9,
-            "{basis:?} + {ambition} should be the {} asked",
-            contract.requested_points
-        );
+        assert_its_parts_add_up(contract);
         let edition = game
             .board
             .forecasts
@@ -1034,10 +1078,23 @@ mod tests {
         assert!(basis.squad_points < edition.ovr_points);
     }
 
+    /// Asserts that `mandate`'s kept basis and its ambition add up to the points it asks.
+    fn assert_its_parts_add_up(mandate: &SeasonMandate) {
+        let basis = mandate.request_basis.expect("the mandate keeps its basis");
+        let ambition: f64 = mandate.ambition.iter().map(|part| part.points).sum();
+        let parts = basis.squad_points + basis.form_points + ambition + basis.season_limit_points;
+        assert!(
+            (parts - mandate.requested_points).abs() < 1e-9,
+            "{basis:?} + {ambition} of ambition should be the {} asked of {}",
+            mandate.requested_points,
+            mandate.club_id
+        );
+    }
+
     /// Given an edition not yet started
     /// When the board issues its mandates
-    /// Then each keeps its club's forecast as what its request was built from: the squad's points
-    ///      and last season's form over the edition
+    /// Then each keeps its club's forecast as what its request was built from: the rank, the
+    ///      squad's points and last season's form over the edition, none of them held
     #[test]
     fn an_edition_mandate_keeps_its_forecast_as_its_request_basis() {
         let mut game = game_with_league(&six_clubs());
@@ -1054,13 +1111,121 @@ mod tests {
             assert_eq!(
                 mandate.request_basis,
                 Some(RequestBasis {
+                    ovr_rank: forecast.ovr_rank,
+                    clubs: forecast.clubs,
                     squad_points: forecast.ovr_points,
                     form_points: forecast.residual_points,
+                    season_limit_points: 0.0,
                 }),
                 "{}",
                 mandate.club_id
             );
         }
+    }
+
+    /// Sets club `club_id`'s forecast of the edition to be worth `squad_points` and `form_points`.
+    fn forecast_worth(game: &mut Game, club_id: &str, squad_points: f64, form_points: f64) {
+        let forecast = game
+            .board
+            .forecasts
+            .iter_mut()
+            .find(|forecast| forecast.club_id == club_id)
+            .unwrap();
+        forecast.ovr_points = squad_points;
+        forecast.residual_points = form_points;
+    }
+
+    /// Club `club_id`'s mandate of `kind`.
+    fn mandate_of<'a>(game: &'a Game, club_id: &str, kind: MandateKind) -> &'a SeasonMandate {
+        mandates_of(game, kind)
+            .into_iter()
+            .find(|mandate| mandate.club_id == club_id)
+            .unwrap()
+    }
+
+    /// Given an edition whose forecast makes club "a" worth more than its ten matches can give
+    /// When the board issues its mandates
+    /// Then "a" is asked for no more than the 30 points the matches allow, and its basis keeps the
+    ///      cut as its own part, so the reasons add up to what is asked
+    #[test]
+    fn an_edition_request_held_at_the_matches_points_keeps_the_cut_as_a_part() {
+        let mut game = game_with_league(&six_clubs());
+        forecast_worth(&mut game, "a", 40.0, 2.0);
+
+        issue_missing_mandates(&mut game);
+
+        let mandate = mandate_of(&game, "a", MandateKind::FullEdition);
+        assert!(mandate.requested_points <= 30.0);
+        assert!(mandate.request_basis.unwrap().season_limit_points < 0.0);
+        assert_its_parts_add_up(mandate);
+    }
+
+    /// Given an edition whose forecast makes club "f" worth less than nothing, from a dreadful
+    ///       last season
+    /// When the board issues its mandates
+    /// Then "f" is asked for no fewer than 0 points, and its basis keeps the lift as its own part
+    #[test]
+    fn an_edition_request_held_at_zero_keeps_the_lift_as_a_part() {
+        let mut game = game_with_league(&six_clubs());
+        forecast_worth(&mut game, "f", 4.0, -40.0);
+
+        issue_missing_mandates(&mut game);
+
+        let mandate = mandate_of(&game, "f", MandateKind::FullEdition);
+        assert!(mandate.requested_points >= 0.0);
+        assert!(mandate.request_basis.unwrap().season_limit_points > 0.0);
+        assert_its_parts_add_up(mandate);
+    }
+
+    /// Club "b"'s contract after a manager took over after its third league match, with its
+    /// edition forecast carrying `form_points` of last season's form.
+    fn takeover_at_b_with_form(form_points: f64) -> Game {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let squad_points = game
+            .board
+            .forecasts
+            .iter()
+            .find(|forecast| forecast.club_id == "b")
+            .unwrap()
+            .ovr_points;
+        forecast_worth(&mut game, "b", squad_points, form_points);
+        let third_match = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.home_team_id == "b" || fixture.away_team_id == "b")
+            .map(|fixture| fixture.date.clone())
+            .nth(3)
+            .unwrap();
+        manager_from(&mut game, "b", &third_match[..10]);
+        issue_missing_mandates(&mut game);
+        game
+    }
+
+    /// Given a takeover at club "b" whose edition form is worth more than its matches left can give
+    /// When the board issues the contract for the matches left
+    /// Then it asks for all the points those matches allow, and its basis keeps the cut as a part
+    #[test]
+    fn a_takeover_request_held_at_the_matches_points_keeps_the_cut_as_a_part() {
+        let game = takeover_at_b_with_form(100.0);
+
+        let contract = mandate_of(&game, "b", MandateKind::Remaining);
+        assert_eq!(contract.requested_points, f64::from(contract.games * 3));
+        assert!(contract.request_basis.unwrap().season_limit_points < 0.0);
+        assert_its_parts_add_up(contract);
+    }
+
+    /// Given a takeover at club "b" whose edition form is worth less than nothing
+    /// When the board issues the contract for the matches left
+    /// Then it asks for no points below zero, and its basis keeps the lift as a part
+    #[test]
+    fn a_takeover_request_held_at_zero_keeps_the_lift_as_a_part() {
+        let game = takeover_at_b_with_form(-100.0);
+
+        let contract = mandate_of(&game, "b", MandateKind::Remaining);
+        assert_eq!(contract.requested_points, 0.0);
+        assert!(contract.request_basis.unwrap().season_limit_points > 0.0);
+        assert_its_parts_add_up(contract);
     }
 
     /// Given an edition with its mandates, and an AI manager appointed at club "b" in the tail of
