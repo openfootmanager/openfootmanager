@@ -4716,6 +4716,7 @@
     "detailScreen": "Schermo",
     "detailLogFolder": "Cartella dei log",
     "detailUnreadableRecords": "Record del salvataggio non leggibili (solo la posizione)",
+    "sizeLabel": "Dimensione",
     "itemCrash": "Un crash della tua ultima sessione",
     "itemCrashDesc": "Incluso perché qualcosa si è bloccato durante la tua ultima sessione.",
     "optionalHeading": "Aggiungi se vuoi — disattivato di default",

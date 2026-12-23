@@ -4716,6 +4716,7 @@
     "detailScreen": "Écran",
     "detailLogFolder": "Dossier des journaux",
     "detailUnreadableRecords": "Enregistrements de la sauvegarde illisibles (emplacement uniquement)",
+    "sizeLabel": "Taille",
     "itemCrash": "Un plantage lors de votre dernière session",
     "itemCrashDesc": "Inclus parce que quelque chose a planté pendant votre dernière session.",
     "optionalHeading": "À ajouter si vous voulez — désactivé par défaut",

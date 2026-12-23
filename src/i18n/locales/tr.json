@@ -4716,6 +4716,7 @@
     "detailScreen": "Ekran",
     "detailLogFolder": "Günlük klasörü",
     "detailUnreadableRecords": "Kayıt dosyasında okunamayan kayıtlar (yalnızca konumları)",
+    "sizeLabel": "Boyut",
     "itemCrash": "Son oturumundan bir çökme",
     "itemCrashDesc": "Son oturumunda bir şey çöktüğü için eklendi.",
     "optionalHeading": "İstersen ekle — varsayılan olarak kapalı",

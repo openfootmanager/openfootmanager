@@ -4716,6 +4716,7 @@
     "detailScreen": "Layar",
     "detailLogFolder": "Folder log",
     "detailUnreadableRecords": "Catatan simpanan yang tidak terbaca (hanya lokasinya)",
+    "sizeLabel": "Ukuran",
     "itemCrash": "Crash dari sesi terakhirmu",
     "itemCrashDesc": "Disertakan karena ada yang macet pada sesi terakhirmu.",
     "optionalHeading": "Tambahkan kalau mau — mati secara bawaan",

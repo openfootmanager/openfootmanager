@@ -4716,6 +4716,7 @@
     "detailScreen": "Bildschirm",
     "detailLogFolder": "Protokollordner",
     "detailUnreadableRecords": "Nicht lesbare Einträge des Spielstands (nur ihre Position)",
+    "sizeLabel": "Größe",
     "itemCrash": "Ein Absturz aus deiner letzten Sitzung",
     "itemCrashDesc": "Enthalten, weil in deiner letzten Sitzung etwas abgestürzt ist.",
     "optionalHeading": "Nach Wunsch hinzufügen — standardmäßig aus",

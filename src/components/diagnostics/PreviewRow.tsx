@@ -20,7 +20,7 @@ interface PreviewRowProps {
 }
 
 export function PreviewRow({ icon, name, detail, size, files, facts }: PreviewRowProps) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <div
       data-preview-row
@@ -31,13 +31,13 @@ export function PreviewRow({ icon, name, detail, size, files, facts }: PreviewRo
         <p className="text-[13px] font-medium text-gray-800 dark:text-gray-200">{name}</p>
         <p className="text-[11px] text-gray-600 dark:text-gray-400 mt-0.5">{detail}</p>
         {facts && facts.length > 0 && (
-          <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px]">
+          // Each label sits above its value: a translated label can be long, and beside its value
+          // it would squeeze the value to a few characters a line.
+          <dl className="mt-1.5 flex flex-col gap-1 text-caption">
             {facts.map((fact) => (
-              <div key={fact.label} className="contents">
-                <dt className="text-gray-500 dark:text-gray-400">{fact.label}</dt>
-                <dd className="font-mono text-gray-600 dark:text-gray-400 break-all">
-                  {fact.value}
-                </dd>
+              <div key={fact.label} className="flex flex-col">
+                <dt className="text-fg-subtle">{fact.label}</dt>
+                <dd className="font-mono text-fg-muted break-all">{fact.value}</dd>
               </div>
             ))}
           </dl>
@@ -61,7 +61,8 @@ export function PreviewRow({ icon, name, detail, size, files, facts }: PreviewRo
           data-preview-size
           className="text-[11px] font-mono text-gray-600 dark:text-gray-400 shrink-0"
         >
-          {size}
+          <span className="sr-only">{t("reportBug.sizeLabel")} </span>
+          <span data-preview-size-value>{size}</span>
         </span>
       )}
     </div>
