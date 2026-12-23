@@ -89,7 +89,6 @@ pub struct PlayerDef {
     pub photo: Option<String>,
     /// Preferred foot ("Left", "Right", "Both"). Defaults to "Right" if omitted.
     #[serde(default)]
-    #[ts(as = "Option<domain::player::Footedness>")]
     pub footedness: Option<String>,
     /// If true, the player belongs to the club's youth / academy squad rather than the first team.
     #[serde(default, skip_serializing_if = "is_false")]
