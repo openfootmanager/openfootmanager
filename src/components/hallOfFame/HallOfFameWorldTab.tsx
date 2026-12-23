@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import type { GameStateData } from "../../store/gameStore";
 import { countryName } from "../../lib/countries";
-import { Badge, Card, CardBody, CardHeader, CountryFlag, TeamLogo } from "../ui";
+import { Badge, Card, CardBody, CountryFlag, TeamLogo } from "../ui";
 import LegendsSection from "./LegendsSection";
 import StatTile from "./StatTile";
 import { useHallOfFameChampions } from "./useHallOfFameChampions";

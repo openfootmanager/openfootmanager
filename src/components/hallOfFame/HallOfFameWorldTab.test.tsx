@@ -51,6 +51,7 @@ vi.mock("react-i18next", () => ({
       if (key === "hallOfFameWorld.seasonLabel") return `Season ${params?.season}`;
       if (key === "hallOfFameWorld.worldCupChampions") return "World Cup Champions";
       if (key === "hallOfFameWorld.worldCupEdition") return `${params?.year} World Cup`;
+      if (key === "players.showingRange") return `${params?.from}-${params?.to} of ${params?.total}`;
       return key;
     },
     i18n: { language: "en" },
@@ -377,6 +378,57 @@ describe("HallOfFameWorldTab", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Goals" }));
       expect(named()).toEqual(["Victor Vale", "Nico North"]);
+    });
+
+    /**
+     * Given the table sorted by goals
+     * When the ranking's header is pressed
+     * Then the backend's order is back.
+     */
+    it("returns to the backend's ranking from the # header", async () => {
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+      expect(named()).toEqual(["Nico North", "Victor Vale"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "hallOfFameWorld.ranking" }));
+
+      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+    });
+
+    /**
+     * Given cards as the saved list view
+     * When a field is picked in the sort control, and then the ranking
+     * Then the cards follow it, and go back to the backend's order.
+     */
+    it("sorts the cards and returns them to the ranking", async () => {
+      showAs("cards");
+      render(<HallOfFameWorldTab gameState={createGameState()} />);
+      await screen.findByRole("button", { name: "Victor Vale" });
+      const sortBy = (option: string) => {
+        fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+        fireEvent.click(screen.getByRole("option", { name: option }));
+      };
+
+      sortBy("Goals");
+      expect(named()).toEqual(["Nico North", "Victor Vale"]);
+
+      sortBy("hallOfFameWorld.ranking");
+      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+    });
+
+    /**
+     * Given two legends
+     * When a search narrows them to one
+     * Then the status region says how many are left.
+     */
+    it("announces how many legends the filters leave", async () => {
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nico" },
+      });
+
+      expect(screen.getByRole("status")).toHaveTextContent("1-1 of 1");
     });
 
     /**

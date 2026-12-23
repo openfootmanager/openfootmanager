@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
-import type { HallOfFameLegendData } from "../../store/types";
+import type { SortState } from "../../lib/sortRows";
 import { translatePositionLabel } from "../squad/SquadTab.helpers";
 import { CountryFlag, DataTable, type DataTableColumn } from "../ui";
-import type { LegendSort, LegendSortKey } from "./useLegendList";
+import type { LegendSortKey, RankedLegend } from "./useLegendList";
 
 export default function LegendsTable({
   rows,
@@ -12,8 +12,8 @@ export default function LegendsTable({
   onSort,
   onSelectPlayer,
 }: {
-  rows: HallOfFameLegendData[];
-  sort: LegendSort | null;
+  rows: RankedLegend[];
+  sort: SortState<LegendSortKey>;
   onSort: (key: LegendSortKey) => void;
   onSelectPlayer?: (id: string) => void;
 }) {
@@ -21,9 +21,9 @@ export default function LegendsTable({
   const figure = (
     key: LegendSortKey,
     header: string,
-    value: (legend: HallOfFameLegendData) => number | null,
+    value: (legend: RankedLegend) => number | null,
     drawer = false,
-  ): DataTableColumn<HallOfFameLegendData> => ({
+  ): DataTableColumn<RankedLegend> => ({
     key,
     header,
     cell: (legend) => value(legend) ?? "-",
@@ -31,7 +31,15 @@ export default function LegendsTable({
     sortable: true,
     drawer,
   });
-  const columns: DataTableColumn<HallOfFameLegendData>[] = [
+  const columns: DataTableColumn<RankedLegend>[] = [
+    {
+      key: "ranking",
+      header: "#",
+      headerLabel: t("hallOfFameWorld.ranking"),
+      cell: (legend) => legend.rank,
+      numeric: true,
+      sortable: true,
+    },
     {
       key: "name",
       header: t("common.player"),
@@ -43,6 +51,20 @@ export default function LegendsTable({
       key: "position",
       header: t("common.position"),
       cell: (legend) => translatePositionLabel(t, legend.position),
+    },
+    {
+      key: "nationality",
+      header: t("common.nationality"),
+      cell: (legend) => {
+        const nation = legend.football_nation || legend.nationality;
+        return (
+          <span className="flex items-center gap-1.5">
+            <CountryFlag code={nation} locale={i18n.language} decorative />
+            {countryName(nation, i18n.language) ?? nation}
+          </span>
+        );
+      },
+      drawer: true,
     },
     {
       key: "lastClub",
@@ -65,20 +87,9 @@ export default function LegendsTable({
       rows={rows}
       rowKey={(legend) => legend.player_id}
       rowName={(legend) => legend.full_name}
-      sort={sort ?? undefined}
+      sort={sort}
       onSortChange={(key) => onSort(key as LegendSortKey)}
       onOpen={onSelectPlayer ? (legend) => onSelectPlayer(legend.player_id) : undefined}
-      primaryAside={(legend) => {
-        const nation = legend.football_nation || legend.nationality;
-        return (
-          <CountryFlag
-            code={nation}
-            locale={i18n.language}
-            title={countryName(nation, i18n.language) ?? nation}
-            className="text-body leading-none"
-          />
-        );
-      }}
     />
   );
 }

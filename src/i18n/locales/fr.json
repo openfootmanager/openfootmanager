@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Temple de la renommée",
     "subtitle": "Légendes retraitées et anciens champions",
+    "ranking": "Classement",
     "legends": "Légendes retraitées",
     "pastChampions": "Anciens champions",
     "worldCupChampions": "Champions du monde",

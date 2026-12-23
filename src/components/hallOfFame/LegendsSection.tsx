@@ -6,10 +6,26 @@ import { useTranslation } from "react-i18next";
 import { useListView } from "../../hooks/useListView";
 import type { HallOfFameLegendData } from "../../store/types";
 import PlayersPagination from "../players/PlayersPagination";
-import { Badge, Card, CardBody, Select, ViewSwitch } from "../ui";
+import { Badge, Card, CardBody, Select, SortControl, ViewSwitch } from "../ui";
 import LegendCard from "./LegendCard";
 import LegendsTable from "./LegendsTable";
-import { LEGENDS_PER_PAGE, useLegendList } from "./useLegendList";
+import {
+  LEGENDS_PER_PAGE,
+  type LegendSortKey,
+  startsAscending,
+  useLegendList,
+} from "./useLegendList";
+
+/** The fields the cards sort by, named as the table's columns are. */
+const SORT_OPTIONS: readonly { key: LegendSortKey; labelKey: string }[] = [
+  { key: "ranking", labelKey: "hallOfFameWorld.ranking" },
+  { key: "name", labelKey: "common.name" },
+  { key: "titles", labelKey: "hallOfFameWorld.titles" },
+  { key: "appearances", labelKey: "hallOfFameWorld.appearances" },
+  { key: "goals", labelKey: "hallOfFameWorld.goals" },
+  { key: "assists", labelKey: "hallOfFameWorld.assists" },
+  { key: "finalSeason", labelKey: "hallOfFameWorld.finalSeason" },
+];
 
 export default function LegendsSection({
   legends,
@@ -25,7 +41,7 @@ export default function LegendsSection({
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-heading font-heading font-bold uppercase tracking-wide text-fg">
+        <h3 className="text-heading font-heading font-bold uppercase tracking-label text-fg">
           {t("hallOfFameWorld.legends")}
         </h3>
         <div className="flex items-center gap-3">
@@ -74,24 +90,41 @@ export default function LegendsSection({
             </Select>
           </div>
 
-          {/* Always mounted, so a screen reader hears the list empty while the filters change. */}
+          {/* Always mounted, so a screen reader hears how many are left as the filters change. */}
           <p
             role="status"
             className={list.total === 0 ? "py-8 text-center text-body text-fg-muted" : "sr-only"}
           >
-            {list.total === 0 ? t("players.noMatch") : null}
+            {list.total === 0
+              ? t("players.noMatch")
+              : t("players.showingRange", {
+                  from: (list.page - 1) * LEGENDS_PER_PAGE + 1,
+                  to: Math.min(list.page * LEGENDS_PER_PAGE, list.total),
+                  total: list.total,
+                })}
           </p>
 
           {list.total === 0 ? null : view === "cards" ? (
-            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-              {list.rows.map((legend) => (
-                <LegendCard
-                  key={legend.player_id}
-                  legend={legend}
-                  onSelectPlayer={onSelectPlayer}
+            <>
+              <div className="flex justify-end">
+                <SortControl
+                  options={SORT_OPTIONS.map(({ key, labelKey }) => ({ key, label: t(labelKey) }))}
+                  sortKey={list.sort.key}
+                  ascending={list.sort.direction === "asc"}
+                  defaultAscending={startsAscending}
+                  onChange={list.chooseSort}
                 />
-              ))}
-            </div>
+              </div>
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                {list.rows.map((legend) => (
+                  <LegendCard
+                    key={legend.player_id}
+                    legend={legend}
+                    onSelectPlayer={onSelectPlayer}
+                  />
+                ))}
+              </div>
+            </>
           ) : (
             <Card>
               <CardBody className="p-0">
