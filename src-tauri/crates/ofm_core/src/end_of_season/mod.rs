@@ -62,7 +62,7 @@ pub fn season_has_started(league: &League) -> bool {
 /// remain. Unlike `is_league_complete` this does not require a full schedule to
 /// be present — which makes it suitable for prize money / history distribution
 /// where we only want to skip leagues that are actively in-progress.
-fn is_league_season_ended(league: &League) -> bool {
+pub(crate) fn is_league_season_ended(league: &League) -> bool {
     season_has_started(league)
         && !league
             .fixtures

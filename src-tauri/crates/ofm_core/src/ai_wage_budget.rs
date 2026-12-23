@@ -19,8 +19,8 @@ use crate::finances::weekly_commitment_at_wage;
 use crate::game::Game;
 use crate::generator::normalized_wage_budget;
 
-/// Set every AI club's weekly wage budget from its squad's worth now and its staff's wages. A club
-/// with neither keeps the budget it has.
+/// Set the weekly wage budget of every AI club whose season has finished from its squad's worth now
+/// and its staff's wages. A club with neither keeps the budget it has.
 pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
     let on = game.clock.current_date.date_naive();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
@@ -48,10 +48,18 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
     }
     let user_club = game.manager.team_id.clone();
     let income = crate::wage_budget_income::weekly_income_by_club(game);
+    let due = crate::wage_budget_income::clubs_due_a_budget(game);
     for team in &mut game.teams {
         if user_club.as_deref() == Some(team.id.as_str()) {
             continue;
         }
+        // A budget is a season's: a club whose own season is not over, or already has one, keeps it.
+        let Some(&season) = due.get(&team.id) else {
+            continue;
+        };
+        game.board
+            .wage_budgets_judged
+            .insert(team.id.clone(), season);
         if let Some(&bill) = worth_bills.get(&team.id) {
             // What the squad is worth is the ceiling. What the club earns trims the budget toward
             // it by at most a tenth a season, though a squad worth less than that takes it lower.

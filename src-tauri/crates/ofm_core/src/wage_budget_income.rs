@@ -4,7 +4,7 @@
 //! player's was the player's to set, so neither answered to income: wages rose about 6% a year
 //! against income that did not, and the clubs of low reputation ran their cash down without limit.
 //!
-//! At each season's rollover a club's budget is now
+//! Once for each league season a club finishes, at the rollover that follows it, its budget is now
 //! `min(ceiling, max(trailing income x WAGE_SHARE, previous budget x 90%))`: the ceiling is what the
 //! squad is worth for an AI club and the budget it has for the player's (so income only ever trims
 //! the player's budget, never raises it), and the glide keeps a club that is far above its income
@@ -13,10 +13,12 @@
 
 use std::collections::HashMap;
 
-use chrono::{Duration, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate};
 use domain::finance::CashKind;
+use domain::league::{CompetitionFormat, League};
 use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
 
+use crate::end_of_season::{is_league_season_ended, season_has_started};
 use crate::game::Game;
 
 /// The share of a club's weekly income its wage budget is set to. The board's 110% cap then sits
@@ -109,12 +111,57 @@ fn earned_amount(kind: CashKind, amount: i64) -> Option<i64> {
     }
 }
 
+/// The clubs whose budget this rollover sets, each with the season it answers for: a club whose
+/// league season has finished, with none of its tables still under way, and has not had a budget
+/// set for it. Read before the rollover regenerates the competitions. A club in no league table
+/// answers to the calendar year.
+pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
+    let tables: Vec<&League> = if game.competitions.is_empty() {
+        game.league.iter().collect()
+    } else {
+        game.competitions
+            .iter()
+            .filter(|competition| competition.rules.format == CompetitionFormat::LeagueTable)
+            .collect()
+    };
+    let year = game.clock.current_date.year().unsigned_abs();
+    game.teams
+        .iter()
+        .filter_map(|team| {
+            let mut finished = None;
+            let mut entered = false;
+            for table in tables
+                .iter()
+                .filter(|t| t.participant_ids.contains(&team.id))
+            {
+                entered = true;
+                if is_league_season_ended(table) {
+                    finished = finished.max(Some(table.season));
+                } else if season_has_started(table) {
+                    return None;
+                }
+            }
+            let season = if entered { finished? } else { year };
+            let judged = game.board.wage_budgets_judged.get(&team.id);
+            judged
+                .is_none_or(|&judged| season > judged)
+                .then(|| (team.id.clone(), season))
+        })
+        .collect()
+}
+
 /// The player's club has its wage budget trimmed to what its income supports, down only and by
 /// the glide, and the board says so.
 pub(crate) fn trim_users_wage_budget(game: &mut Game) {
     let Some(user_id) = game.manager.team_id.clone() else {
         return;
     };
+    let Some(&season) = clubs_due_a_budget(game).get(&user_id) else {
+        return;
+    };
+    game.board
+        .wage_budgets_judged
+        .insert(user_id.clone(), season);
     let income = weekly_income_by_club(game);
     let Some(&weekly_income) = income.get(&user_id) else {
         return;
