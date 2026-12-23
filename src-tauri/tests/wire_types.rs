@@ -27,6 +27,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::WorldsLibrary>();
     // `reallocate_board_envelopes` returns it; nothing in `Game` reaches it.
     visitor.visit::<openfootmanager_lib::EnvelopeReallocationCommandResponse>();
+    // `apply_for_job` returns it; nothing in `Game` reaches it.
+    visitor.visit::<openfootmanager_lib::JobApplicationResponse>();
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();

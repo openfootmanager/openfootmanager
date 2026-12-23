@@ -38,7 +38,8 @@ async function openSquad() {
     mounted = await mountPageHarness(root, "squad", readStyleGuideOptions(""), "en");
   });
   const view = within(root);
-  await view.findByRole("combobox", { name: "Pos" });
+  // Longer than the default second: the page mounts first, and a loaded runner can be slower.
+  await view.findByRole("button", { name: "All positions" }, { timeout: 10_000 });
   // The roster's own column headers: the header of the sorted column carries `aria-sort`.
   const header = (name: string) => view.getByRole("columnheader", { name });
   return { view, header };

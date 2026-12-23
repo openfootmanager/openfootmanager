@@ -399,4 +399,24 @@ describe("fixture answers: the profile's knowledge of players", () => {
     expect(termination("rival", rival.playerId)).toBe(UNANSWERED);
     expect(projection("rival", rival.playerId)).toBe(UNANSWERED);
   });
+
+  /**
+   * Given the own-squad query, without bounds and with an age bound
+   * When the harness is asked
+   * Then it answers the first from the fixture squad and declines the second, which it cannot apply.
+   */
+  it("answers the own squad, but declines bounds it cannot apply", () => {
+    const query = {
+      scope: "own",
+      search: null,
+      positions: [],
+      age_min: null,
+      age_max: null,
+      ovr_min: null,
+      ovr_max: null,
+    };
+
+    expect(handlers.get_players_page({ query })).toMatchObject({ total: squad.length });
+    expect(handlers.get_players_page({ query: { ...query, age_min: 100 } })).toBe(UNANSWERED);
+  });
 });
