@@ -35,7 +35,6 @@
     "playerProfile.contractSheet.range"
   ],
   "de": [
-    "teamSelect.simulation",
     "teamSelect.table.transfers",
     "settings.sidebarBehaviourOptions.normal",
     "settings.sidebarWidthOptions.standard",
@@ -157,7 +156,6 @@
     "worldEditor.home.colAction",
     "teamSelect.scope.regionMeta",
     "teamSelect.steps.club",
-    "teamSelect.simulation",
     "teamSelect.table.label",
     "teamSelect.table.club",
     "settings.sidebarBehaviourOptions.normal",

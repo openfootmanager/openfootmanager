@@ -318,8 +318,8 @@ fn squad_strength(players: &[Player], xi: &[usize]) -> f64 {
     total as f64 / xi.len() as f64
 }
 
-/// Derive a scoreline from the two sides' strengths. Shared with the tiered
-/// (dormant-league) simulation, which resolves matches by scoreline only.
+/// Derive a scoreline from the two sides' strengths. Shared with
+/// `catchup`, which settles missed club matches by scoreline only.
 pub(crate) fn simulate_scoreline(
     home_strength: f64,
     away_strength: f64,

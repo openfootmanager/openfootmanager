@@ -230,15 +230,9 @@ fn market_shortlist(
     shortlist
 }
 fn market_buyer_ids(game: &Game, user_team_id: Option<&str>) -> Vec<String> {
-    let active_team_ids = game.active_team_ids();
     game.teams
         .iter()
         .filter(|team| Some(team.id.as_str()) != user_team_id)
-        .filter(|team| {
-            active_team_ids
-                .as_ref()
-                .is_none_or(|ids| ids.contains(&team.id))
-        })
         .map(|team| team.id.clone())
         .collect()
 }

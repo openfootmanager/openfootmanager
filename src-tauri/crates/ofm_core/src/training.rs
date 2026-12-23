@@ -158,9 +158,7 @@ fn downgrade_intensity(intensity: &TrainingIntensity) -> TrainingIntensity {
 /// very day they were emptied.
 ///
 /// Every competition counts, whether or not the player follows it: one calendar rule for every club
-/// (#869), ahead of the dormant tier's removal (every match will be played for real). Today a dormant
-/// match is still settled by scoreline and costs no condition, so closing the ground for it is
-/// the rule, not a recovery model. The taper before a match ([`tapering_teams`]) reads every
+/// (#869). The taper before a match ([`tapering_teams`]) reads every
 /// competition the same way.
 pub(crate) fn teams_playing_on(game: &Game, date: &str) -> std::collections::HashSet<String> {
     game.competitions_in_play()

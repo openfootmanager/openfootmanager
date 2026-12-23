@@ -469,15 +469,12 @@ fn clashes_since(game: &Game, since: NaiveDate) -> Vec<String> {
 /// Then that is reported: a match the engine played leaves a report, and one settled by scoreline
 ///      does not.
 ///
-/// The allowlist is the dormant tier: a competition outside the game's active scope is settled by
-/// scoreline today and has no reports. Removing the dormant tier empties the allowlist, at which
-/// point this rule holds for every club fixture. National-team tournaments are not club fixtures.
+/// It holds for every competition, followed or not. National-team tournaments are not club fixtures.
 fn completed_club_fixtures_have_reports(game: &Game) -> Vec<String> {
     let began = game.clock.start_date.format("%Y-%m-%d").to_string();
     game.competitions
         .iter()
         .filter(|competition| competition.kind != CompetitionType::InternationalNation)
-        .filter(|competition| game.competition_in_active_scope(competition))
         .flat_map(|competition| {
             competition
                 .fixtures
@@ -1520,9 +1517,6 @@ mod tests {
     #[test]
     fn a_played_club_fixture_without_a_report_is_noticed() {
         let mut game = world();
-        // Every competition active, so the fixture cannot be on the dormant allowlist.
-        game.active_competition_ids.clear();
-        game.active_region_ids.clear();
         let day = game.clock.current_date.format("%Y-%m-%d").to_string();
         let (owner, fixture_id) = complete_a_club_fixture_without_report(&mut game, &day);
 
@@ -1543,19 +1537,16 @@ mod tests {
         assert!(completed_club_fixtures_have_reports(&game).is_empty());
     }
 
-    /// Given a fixture completed without a report in a competition outside the active scope,
+    /// Given a fixture completed without a report in a competition the player does not follow,
     /// When the rule reads the world,
-    /// Then it is allowed, as the dormant tier settles by scoreline; with no scope it is not.
+    /// Then it is reported like any other.
     #[test]
-    fn a_dormant_competition_is_on_the_allowlist() {
+    fn an_unfollowed_competition_needs_its_reports_too() {
         let mut game = world();
         let day = game.clock.current_date.format("%Y-%m-%d").to_string();
         complete_a_club_fixture_without_report(&mut game, &day);
         game.active_competition_ids = vec!["some-other-competition".to_string()];
-        assert!(completed_club_fixtures_have_reports(&game).is_empty());
 
-        game.active_competition_ids.clear();
-        game.active_region_ids.clear();
         assert!(!completed_club_fixtures_have_reports(&game).is_empty());
     }
 

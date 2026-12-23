@@ -117,30 +117,28 @@ fn evaluate_transfer_market_targets_award_leaderboard_user_player() {
     );
 }
 
+/// Given two clubs able to buy the user's standout player, one in a league the player does not follow
+/// When the transfer market runs
+/// Then both bid for him
 #[test]
-fn dormant_clubs_outside_the_active_scope_skip_the_market() {
+fn a_club_the_player_does_not_follow_shops_the_market_too() {
     use domain::league::{League, StandingEntry};
 
     let mut game = make_game();
-    // team3 plays in the actively-simulated competition; team2 is moved into
-    // a dormant competition the player isn't simulating in full.
     game.teams.push(make_team("team3", "Gamma FC", 700));
-
-    let active = League {
-        id: "active-league".to_string(),
-        standings: vec![
-            StandingEntry::new("team1".to_string()),
-            StandingEntry::new("team3".to_string()),
-        ],
+    let league = |id: &str, clubs: &[&str]| League {
+        id: id.to_string(),
+        standings: clubs
+            .iter()
+            .map(|club| StandingEntry::new((*club).to_string()))
+            .collect(),
         ..Default::default()
     };
-    let dormant = League {
-        id: "dormant-league".to_string(),
-        standings: vec![StandingEntry::new("team2".to_string())],
-        ..Default::default()
-    };
-    game.competitions = vec![active, dormant];
-    game.active_competition_ids = vec!["active-league".to_string()];
+    game.competitions = vec![
+        league("followed-league", &["team1", "team3"]),
+        league("unfollowed-league", &["team2"]),
+    ];
+    game.active_competition_ids = vec!["followed-league".to_string()];
 
     evaluate_transfer_market(&mut game);
 
@@ -149,21 +147,15 @@ fn dormant_clubs_outside_the_active_scope_skip_the_market() {
         .iter()
         .find(|player| player.id == "player-award")
         .expect("award leaderboard player should exist");
-
-    assert!(
-        player
-            .transfer_offers
-            .iter()
-            .any(|offer| offer.from_team_id == "team3"),
-        "an active club should still bid on the user's standout player"
-    );
-    assert!(
-        !player
-            .transfer_offers
-            .iter()
-            .any(|offer| offer.from_team_id == "team2"),
-        "a dormant club outside the active simulation scope must not shop the market"
-    );
+    for club in ["team3", "team2"] {
+        assert!(
+            player
+                .transfer_offers
+                .iter()
+                .any(|offer| offer.from_team_id == club),
+            "{club} did not bid"
+        );
+    }
 }
 
 // Shared fixtures for the acceptance routes, with enough depth to permit a departure.

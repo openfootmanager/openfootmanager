@@ -27,8 +27,8 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 }
 
 /// The strength a scoreline is simulated from: the side a club would field today, rated as it would
-/// play, tired legs included. Every scoreline settled without the match engine reads it (the
-/// dormant tier, a stranded fixture, the catch-up of a season a career joins under way).
+/// play, tired legs included. Every scoreline settled without the match engine reads it (a
+/// stranded fixture, the catch-up of a season a career joins under way).
 ///
 /// It is simulation, not a judgement of the club: the board, the upset headlines and the season
 /// preview read Club OVR (`club_rating`), which ignores condition and the user's lineup. Scorelines
@@ -44,24 +44,11 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 /// rated on its best eleven by OVR ([`best_eleven_strength`]).
 ///
 /// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
-/// players grouped by club once, not scanned again for every club (the dormant tier asks for every
-/// club playing that day). A club named twice is rated once, and no club at all costs nothing: a
+/// players grouped by club once, not scanned again for every club. A club named twice is rated once, and no club at all costs nothing: a
 /// save load asks with an empty list when nothing is stranded.
 pub(crate) fn club_strengths<'a>(
     game: &Game,
     club_ids: impl IntoIterator<Item = &'a str>,
-) -> HashMap<String, f64> {
-    let squads = crate::match_day_eligibility::players_by_club(&game.players);
-    club_strengths_among(game, club_ids, &squads)
-}
-
-/// [`club_strengths`] from `squads`, every club's players as
-/// `match_day_eligibility::players_by_club` groups them, for a caller that has grouped them
-/// already.
-pub(crate) fn club_strengths_among<'a>(
-    game: &Game,
-    club_ids: impl IntoIterator<Item = &'a str>,
-    squads: &HashMap<&str, Vec<&Player>>,
 ) -> HashMap<String, f64> {
     let mut clubs: Vec<&str> = club_ids.into_iter().collect();
     clubs.sort_unstable();
@@ -69,6 +56,7 @@ pub(crate) fn club_strengths_among<'a>(
     if clubs.is_empty() {
         return HashMap::new();
     }
+    let squads = crate::match_day_eligibility::players_by_club(&game.players);
     let lookups = MatchdayLookups::of(game);
     clubs
         .into_iter()
@@ -130,9 +118,8 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 
 /// Settle one fixture of `competition` by scoreline alone: a score drawn from
 /// the two clubs' strength, a shootout if a knockout tie is level, and the
-/// result applied to the fixture, the table and any bracket. How the dormant
-/// tier plays every fixture, and how an active one is settled when a side
-/// cannot be fielded at all.
+/// result applied to the fixture, the table and any bracket. How a
+/// missed fixture is settled, and one a side cannot be fielded for.
 /// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
 /// every fixture the caller settles). `expected_points` is what each side was expected to take at
 /// kick-off, kept on the result; how each board it is judged for moves is returned, for the

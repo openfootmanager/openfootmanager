@@ -36,6 +36,8 @@ mod squad_floor;
 mod training_ground;
 #[path = "turn_tests/training_injuries.rs"]
 mod training_injuries;
+#[path = "turn_tests/unfollowed.rs"]
+mod unfollowed;
 #[path = "turn_tests/unwatched.rs"]
 mod unwatched;
 #[path = "turn_tests/user_matchday.rs"]

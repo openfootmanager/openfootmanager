@@ -73,7 +73,7 @@ pub fn apply_match_report(
         let fixture = league.fixtures.get(fixture_index)?;
         let squad = |club: &str| crate::match_day_eligibility::club_players(&game.players, club);
         let (home, away) = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
-        crate::board_judgement::expected_for_fixture(game, league, fixture, (&home, &away))
+        crate::board_judgement::expected_for_fixture(game, fixture, (&home, &away))
     });
     apply_played_match_with_capture(
         game,

@@ -215,11 +215,11 @@ fn the_player_takes_charge_of_the_chosen_club_and_of_no_other() {
 
 /// Given clubs in two countries,
 /// When the player chooses an English one and asks for nothing in particular,
-/// Then England is simulated in full and Brazil's own domestic competitions are not.
+/// Then England is followed and Brazil's own domestic competitions are not.
 ///
 /// Brazil's *region* is on all the same: the continental cup both countries
 /// qualify for requires it, and `resolve_simulation_scope` switches on whatever a
-/// competition in scope requires. What stays dormant is what only Brazil plays in.
+/// competition in scope requires. What stays out is what only Brazil plays in.
 #[test]
 fn the_simulation_scope_follows_the_chosen_club() {
     let mut game = world_awaiting_a_manager();

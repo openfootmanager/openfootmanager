@@ -117,7 +117,7 @@ struct SeasonTimer {
     last: Option<Instant>,
     club_fixtures: usize,
     with_report: usize,
-    /// Settled by scoreline during the career, which is what a dormant competition does today.
+    /// Settled by scoreline during the career: none is, since every match is played (#806).
     without_report_during_career: usize,
     /// Dated before the career began: the world builder's catch-up, which the same way settles
     /// by scoreline.

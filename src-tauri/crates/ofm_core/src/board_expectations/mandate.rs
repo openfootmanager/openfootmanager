@@ -13,7 +13,7 @@ use domain::league::League;
 
 use super::ambition::{ambition_inputs, ambition_per_game};
 use super::forecast::club_schedules;
-use super::outcomes::{MODEL_VERSION, settlement_of};
+use super::outcomes::{MODEL_VERSION, Settlement};
 
 /// How widely a club's league points spread around its forecast over a 38-game season, fitted on
 /// the season harness's seeds 21 to 32 (see `forecast.rs`). A shorter season spreads less, by the
@@ -360,7 +360,7 @@ fn edition_mandates(
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
-    let schedules = club_schedules(league, &rated, settlement_of(game, league), |_| true);
+    let schedules = club_schedules(league, &rated, Settlement::MatchEngine, |_| true);
     let ambition = ambition_per_game(&ambition_inputs(game, forecasts));
     let before_ambition: Vec<f64> = forecasts
         .iter()
@@ -469,7 +469,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
-    let schedules = club_schedules(league, &rated, settlement_of(game, league), |fixture| {
+    let schedules = club_schedules(league, &rated, Settlement::MatchEngine, |fixture| {
         plays_in(fixture) && answers_for(stint, &fixture.date)
     });
     let left = schedules.get(club_id)?;

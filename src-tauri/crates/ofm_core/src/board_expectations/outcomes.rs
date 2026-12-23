@@ -11,8 +11,8 @@
 //!
 //! The constants were fitted by maximum likelihood on the season harness's seeds 21 to 32
 //! (`season-harness/tests/measure_board_fit.rs`, `scripts/board_fit.py`) on each league match's
-//! kick-off Club OVR gap: 95,000 match engine matches and 41,800 dormant scorelines. One set does
-//! not fit both: a dormant scoreline follows the rating gap at under half the engine's rate
+//! kick-off Club OVR gap: 95,000 match engine matches and 41,800 scorelines. One set does
+//! not fit both: a scoreline follows the rating gap at under half the engine's rate
 //! (#1548), so each settlement has its own, chosen by the maintainer on 7 Dec 2026 after the
 //! held-out check on seeds 33 to 40. Known limits from that check, all in England's second
 //! division (mean points - xP per side, by the side's Club OVR gap to its opponent):
@@ -24,18 +24,6 @@
 pub(super) const MODEL_VERSION: u32 = 2;
 
 pub(super) use domain::board::Settlement;
-
-/// How the matches of `league` are settled in this career now: the rule the turn plays them by.
-pub(crate) fn settlement_of(
-    game: &crate::game::Game,
-    league: &domain::league::League,
-) -> Settlement {
-    if game.competition_in_active_scope(league) {
-        Settlement::MatchEngine
-    } else {
-        Settlement::Scoreline
-    }
-}
 
 fn model(settlement: Settlement) -> &'static Model {
     match settlement {

@@ -768,7 +768,8 @@ pub(super) fn generate_weekly_digest_news(game: &mut Game, today: &str) {
     game.news.extend(coverage);
 }
 
-/// Generate a match report news article for the completed fixture.
+/// Generate a match report news article for the completed fixture, if the player follows its
+/// competition: every club match in the world is played, and one article each would bury his own.
 pub(super) fn generate_match_news(
     game: &mut Game,
     fixture_index: usize,
@@ -777,6 +778,9 @@ pub(super) fn generate_match_news(
     report: &engine::MatchReport,
 ) {
     let league = game.league.as_ref().unwrap();
+    if !game.competition_in_active_scope(league) {
+        return;
+    }
     let fixture = &league.fixtures[fixture_index];
     let article_id = format!("report_{}", fixture.id);
     if game.news.iter().any(|n| n.id == article_id) {
@@ -817,11 +821,15 @@ pub(super) fn generate_match_news(
 }
 
 /// After all matches in a matchday are simulated, generate roundup + standings news.
+/// The day's round-up and table of the competition in the legacy slot, if the player follows it.
 pub fn generate_matchday_news(game: &mut Game, today: &str) {
     let league = match &game.league {
         Some(l) => l,
         None => return,
     };
+    if !game.competition_in_active_scope(league) {
+        return;
+    }
 
     let todays_fixtures = completed_fixtures_for_day(league, today);
 

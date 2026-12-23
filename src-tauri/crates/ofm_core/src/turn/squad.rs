@@ -559,8 +559,7 @@ fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixtu
     // fixture seen twice cannot change an `any`.
     //
     // Every competition counts, followed or not: one calendar rule for every club (#869), as
-    // in training's matchday and taper. A dormant match is still settled by scoreline and costs
-    // no condition today, but it is a match the club plays.
+    // in training's matchday and taper.
     game.competitions
         .iter()
         .chain(game.league.iter())
