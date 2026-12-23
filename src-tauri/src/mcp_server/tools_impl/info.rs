@@ -440,7 +440,9 @@ mod game_status_tests {
 
 #[cfg(test)]
 mod competition_mirror_tests {
-    use super::{fixtures_from, game_summary_from, match_preview_from, season_context_from};
+    use super::{
+        fixtures_from, game_summary_from, match_preview_from, season_context_from, team_profile_in,
+    };
     use crate::mcp_server::tools_impl::helpers::require_league;
     use chrono::TimeZone;
     use domain::league::{
@@ -602,6 +604,77 @@ mod competition_mirror_tests {
             }
             MatchPreview::NoUpcomingFixtures {} => panic!("the cup tie is tomorrow"),
         }
+    }
+
+    /// Alpha FC with six league results: lost, won, drew, won, lost, won, oldest first.
+    fn game_with_six_results() -> Game {
+        let mut game = game_with_cup_tomorrow();
+        let results = [(0, 1), (2, 0), (1, 1), (3, 1), (0, 2), (1, 0)];
+        for (day, (ours, theirs)) in (1..).zip(results) {
+            game.competitions[0].fixtures.push(completed(
+                &format!("played-{day}"),
+                &format!("2025-06-0{day}"),
+                "alpha",
+                "beta",
+                ours,
+                theirs,
+            ));
+        }
+        game
+    }
+
+    /// Given a club with six league results
+    /// When an agent reads the game summary
+    /// Then its form is the last five, oldest first
+    #[test]
+    fn the_game_summary_form_is_the_last_five_oldest_first() {
+        let summary = game_summary_from(&game_with_six_results()).expect("a club");
+
+        assert_eq!(summary.league.expect("the table").form, "W-D-W-L-W");
+    }
+
+    /// Given a club with six league results
+    /// When an agent reads that club's profile
+    /// Then its form is the last five, newest first, and its place is that of its league table
+    #[test]
+    fn a_team_profile_form_is_the_last_five_newest_first() {
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game_with_six_results());
+
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(profile.recent_form.as_deref(), Some("W L W D W"));
+        let league = profile.league.expect("its table");
+        assert_eq!((league.position, league.points), (1, 10));
+    }
+
+    /// Given a club that has played nothing
+    /// When an agent reads its profile
+    /// Then it has no form, rather than an empty one
+    #[test]
+    fn a_team_profile_without_results_has_no_form() {
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game_with_cup_tomorrow());
+
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(profile.recent_form, None);
+    }
+
+    /// Given a save from before competitions, whose only league is the legacy copy
+    /// When an agent reads a club's profile
+    /// Then its place comes from that copy
+    #[test]
+    fn a_team_profile_reads_the_legacy_league_of_an_old_save() {
+        let mut game = game_with_cup_tomorrow();
+        game.league = Some(game.competitions[0].clone());
+        game.competitions.clear();
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game);
+
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(profile.league.expect("its table").position, 1);
     }
 
     /// Given one unread message from today, one read and one dated next week, which the inbox does
@@ -1201,7 +1274,11 @@ pub fn info_player_match_history(
 // ─── info_team_profile ──────────────────────────────────────────────────────
 
 pub fn info_team_profile(ctx: Arc<McpContext>, team_id: String) -> Result<TeamProfile, String> {
-    let game = require_game(&ctx.state_manager)?;
+    team_profile_in(&ctx.state_manager, team_id)
+}
+
+fn team_profile_in(state: &StateManager, team_id: String) -> Result<TeamProfile, String> {
+    let game = require_game(state)?;
     let team = game
         .teams
         .iter()
@@ -1248,11 +1325,8 @@ pub fn info_team_profile(ctx: Arc<McpContext>, team_id: String) -> Result<TeamPr
 
     let finances = (game.manager.team_id.as_deref() == Some(team_id.as_str()))
         .then(|| {
-            crate::commands::finances::get_finance_snapshot_internal(
-                &ctx.state_manager,
-                Some(team_id.as_str()),
-            )
-            .ok()
+            crate::commands::finances::get_finance_snapshot_internal(state, Some(team_id.as_str()))
+                .ok()
         })
         .flatten()
         .map(|response| {
