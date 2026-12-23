@@ -191,6 +191,12 @@ Conventions:
   because the UI shows it. Errors private to the MCP module go to the agent via `tools.rs::err_result`
   and may be English. Same for `ofm-cli`, whose reader
   is a modder at a terminal. Root [`../CLAUDE.md`](../CLAUDE.md) rule 2 has the full table.
+- **Randomness comes from a kept seed** (#597). The day path draws from `Game::rng_for` /
+  `Game::rng_today`; a test uses a fixed seed (`ofm_core::seed::rng_from_u64`); a new world or game
+  starts from `ofm_core::seed::fresh_seed`, the one sanctioned draw from the operating system, and
+  keeps the seed. `clippy.toml` bans `rand::rng()`, `rand::random()` and their siblings everywhere
+  else, so a save replays. A non-game id (a report's) may draw from the OS with an `#[expect]`
+  that says why.
 - Public API is a promise. Keep helpers private until a second caller exists.
 - Large files get split into a `mod.rs` shell plus submodules — `ofm_core/generator/`,
   `ofm_core/slices/`, and `ofm_core/turn/` show the shape. The root Code quality section defines

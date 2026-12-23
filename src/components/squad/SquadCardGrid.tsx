@@ -1,5 +1,4 @@
-import { MoreVertical } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useRatingTiers } from "../../hooks/useRatingTiers";
@@ -12,9 +11,9 @@ import { naturalPositionOf } from "../../lib/positions";
 import type { RatingTier } from "../../services/squadService";
 import type { PlayerData } from "../../store/gameStore";
 import type { TeamColors } from "../../store/types";
-import type { ContextMenuHandle, ContextMenuItem } from "../ContextMenu";
-import ContextMenu from "../ContextMenu";
+import type { ContextMenuItem } from "../ContextMenu";
 import PlayerCard from "../PlayerCard";
+import PlayerCardMenu from "../PlayerCardMenu";
 import { contractChip } from "./SquadRosterView.columns";
 import {
   type SquadTacticalFit,
@@ -64,7 +63,7 @@ export default function SquadCardGrid({
     <CardGrid>
       {players.map((player) => (
         <li key={player.id} className="min-w-0">
-          <SquadCardMenu player={player} items={menuItemsFor(player)}>
+          <PlayerCardMenu playerName={player.match_name} items={menuItemsFor(player)}>
             {(actions) => (
               <SquadPlayerCard
                 player={player}
@@ -78,48 +77,10 @@ export default function SquadCardGrid({
                 onOpen={() => onSelectPlayer(player.id)}
               />
             )}
-          </SquadCardMenu>
+          </PlayerCardMenu>
         </li>
       ))}
     </CardGrid>
-  );
-}
-
-/**
- * A card's menu, opened by a right-click anywhere on the card or by its actions button, the
- * keyboard's and a touch screen's way in, as the roster row's ⋮ button is.
- */
-function SquadCardMenu({
-  player,
-  items,
-  children,
-}: {
-  player: PlayerData;
-  items: ContextMenuItem[];
-  children: (actions: ReactNode) => ReactNode;
-}) {
-  const { t } = useTranslation();
-  const menu = useRef<ContextMenuHandle>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const actions = (
-    <button
-      type="button"
-      onClick={(event) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        menu.current?.open(rect.left, rect.bottom + 4);
-      }}
-      aria-label={t("common.playerActions", { name: player.match_name })}
-      aria-haspopup="menu"
-      aria-expanded={menuOpen}
-      className="ml-auto rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
-    >
-      <MoreVertical aria-hidden="true" className="h-4 w-4" />
-    </button>
-  );
-  return (
-    <ContextMenu ref={menu} items={items} onOpenChange={setMenuOpen}>
-      <div className="contents">{children(actions)}</div>
-    </ContextMenu>
   );
 }
 
