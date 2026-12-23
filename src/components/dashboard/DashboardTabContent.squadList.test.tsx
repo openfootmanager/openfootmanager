@@ -1,7 +1,7 @@
 import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GameStateData } from "../../store/gameStore";
-import type { SquadRosterFilters } from "../squad/SquadRosterView.state";
+import { EMPTY_SQUAD_LIST_QUERY, type SquadRosterFilters } from "../squad/SquadRosterView.state";
 import DashboardTabContent from "./DashboardTabContent";
 import {
   createDashboardTabContentModel,
@@ -19,8 +19,7 @@ vi.mock("../squad/SquadTab", () => ({
 
 const gameState = { manager: { id: "manager-1" } } as unknown as GameStateData;
 const filters: SquadRosterFilters = {
-  playerSearch: "mid",
-  positionFilter: "GK",
+  query: { ...EMPTY_SQUAD_LIST_QUERY, search: "mid" },
   statusFilter: "xi",
 };
 
