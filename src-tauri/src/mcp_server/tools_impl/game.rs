@@ -108,11 +108,22 @@ pub fn game_select_team<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     team_id: String,
 ) -> Result<TeamSelected, String> {
+    select_team_after_waiting(ctx, team_id, || {})
+}
+
+/// `while_waiting` runs where the wait for the save manager is, so a test can change the career
+/// at that moment.
+fn select_team_after_waiting<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+    while_waiting: impl FnOnce(),
+) -> Result<TeamSelected, String> {
     // Asked before the save manager is waited for, so a refusal neither waits for a save in
     // progress nor reads as a save problem.
     ctx.state_manager
         .get_game(|game| check_club_choice(game, &team_id))
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
+    while_waiting();
     let mut sm = ctx
         .save_manager_state
         .0
@@ -536,38 +547,33 @@ mod tests {
         }
     }
 
-    /// Given an agent's club choice waiting for the save manager
+    /// Given an agent's club choice that passed the first check and waits for the save manager
     /// When the manager is hired by a club before it gets through
-    /// Then the choice is refused, the manager keeps that club and nothing is saved.
+    /// Then the choice is refused, the manager keeps that club, nothing is saved and the screens
+    ///      are not told.
     #[test]
     fn a_manager_hired_while_the_choice_waits_keeps_that_club() {
         let app = app_choosing_a_club(None);
-        let held = app
-            .ctx
-            .save_manager_state
-            .0
-            .lock()
-            .expect("save manager lock");
-        let ctx = Arc::clone(&app.ctx);
-        let choice = std::thread::spawn(move || game_select_team(ctx, "team2".to_string()));
-        // Long enough for the choice to reach the lock. If it has not, it is refused all the same.
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        let mut hired = false;
 
-        app.ctx
-            .state_manager
-            .update_game_for(ofm_core::state::Career::Active, |game| {
-                game.manager.hire("team1".to_string());
-            })
-            .expect("an active game");
-        drop(held);
+        let refused = select_team_after_waiting(Arc::clone(&app.ctx), "team2".to_string(), || {
+            app.ctx
+                .state_manager
+                .update_game_for(ofm_core::state::Career::Active, |game| {
+                    game.manager.hire("team1".to_string());
+                })
+                .expect("an active game");
+            hired = true;
+        });
 
-        let refused = choice.join().expect("the choice does not panic");
+        assert!(hired, "the choice was refused before it had to wait");
         assert_eq!(
             refused.err().as_deref(),
             Some("be.error.mcp.teamAlreadyAssigned")
         );
         assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
         assert_eq!(save_count(&app), 0);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     fn save_count(app: &McpTestApp) -> usize {
