@@ -75,6 +75,38 @@ pub struct DiagnosticsReport {
     pub build: crate::build_info::BuildIdentity,
 }
 
+/// What the preview shows: the diagnostics, and the size of each text file of the bundle they
+/// decide (#569). The preview is the consent step, and a row with no size is not consent to it.
+///
+/// Flattened, so the frontend reads the diagnostics' fields where it always has. Kept apart from
+/// [`DiagnosticsReport`] because `diagnostics.json` cannot carry its own size.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ReportPreview {
+    #[serde(flatten)]
+    pub diagnostics: DiagnosticsReport,
+    /// `diagnostics.json` as the bundle packs it.
+    pub diagnostics_bytes: Option<u64>,
+    /// `last-crash.json` as the bundle packs it; `None` when the last run ended cleanly.
+    pub crash_record_bytes: Option<u64>,
+}
+
+fn preview_of(
+    _redactor: &Redactor,
+    diagnostics: DiagnosticsReport,
+    _crash_json: Option<&str>,
+) -> ReportPreview {
+    ReportPreview {
+        diagnostics,
+        diagnostics_bytes: None,
+        crash_record_bytes: None,
+    }
+}
+
+/// `diagnostics.json` before redaction: one formatting for the bundle and the preview's count.
+fn diagnostics_json(diagnostics: &DiagnosticsReport) -> serde_json::Result<String> {
+    serde_json::to_string_pretty(diagnostics)
+}
+
 fn log_dir(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
     app_handle.path().app_log_dir().ok()
 }
@@ -216,15 +248,17 @@ pub fn collect_diagnostics(
     state: State<'_, Arc<StateManager>>,
     save_manager: State<'_, Arc<SaveManagerState>>,
     previous_crash: State<'_, crash::PreviousCrash>,
-) -> DiagnosticsReport {
-    collect(
+) -> ReportPreview {
+    let redactor = redactor_for(&app_handle);
+    let diagnostics = collect(
         &app_handle,
-        &redactor_for(&app_handle),
+        &redactor,
         state.get_save_id().is_some(),
         previous_crash.0.is_some(),
         active_save_bytes(&state, &save_manager),
         active_save_unreadable_records(&state, &save_manager),
-    )
+    );
+    preview_of(&redactor, diagnostics, previous_crash.as_json().as_deref())
 }
 
 /// A private copy of the save, removed when it goes out of scope.
@@ -389,7 +423,7 @@ fn write_report_bundle(
         include_save,
     } = choices;
     let diagnostics_json =
-        serde_json::to_string_pretty(diagnostics).map_err(|_| REPORT_BUNDLE_FAILED.to_owned())?;
+        diagnostics_json(diagnostics).map_err(|_| REPORT_BUNDLE_FAILED.to_owned())?;
 
     // Only when the player ticked the box on the preview screen, and only if a career is open.
     // The copy lives until the bundle is written, then `Drop` removes it.
@@ -1379,6 +1413,103 @@ mod tests {
         assert_eq!(out[0], "it died loading ~/saves/a.db");
         assert!(!out[1].contains("srobot"), "{out:?}");
         assert_eq!(out[2], "logs at ~/today.log");
+    }
+
+    /// The uncompressed size of each entry of a written bundle, by name.
+    fn entry_sizes(bundle: &Path) -> std::collections::HashMap<String, u64> {
+        let file = std::fs::File::open(bundle).expect("bundle");
+        let mut zip = zip::ZipArchive::new(file).expect("a zip");
+        (0..zip.len())
+            .map(|index| {
+                let entry = zip.by_index(index).expect("entry");
+                (entry.name().to_owned(), entry.size())
+            })
+            .collect()
+    }
+
+    /// The diagnostics, the crash record and a bundle written from them, as an export would.
+    fn previewed_and_packed(
+        crash: Option<&str>,
+    ) -> (ReportPreview, std::collections::HashMap<String, u64>) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let redactor = Redactor::new(Some("/home/srobot"), Some("srobot"), None);
+        let diagnostics = diagnostics_for(
+            Some(PathBuf::from("/home/srobot/.local/share/ofm/logs")),
+            &redactor,
+            false,
+            crash.is_some(),
+            None,
+            Vec::new(),
+        );
+        let preview = preview_of(&redactor, diagnostics.clone(), crash);
+        let json = diagnostics_json(&diagnostics).expect("serialises");
+        let output = dir.path().join("report.zip");
+        bundle::write_bundle(
+            &BundleInputs {
+                log_dir: dir.path(),
+                diagnostics_json: &json,
+                report_text: "It froze",
+                crash_json: crash,
+                save_path: None,
+            },
+            &output,
+            &redactor,
+        )
+        .expect("bundle");
+        (preview, entry_sizes(&output))
+    }
+
+    /// Given diagnostics and a crash record whose message holds the player's home path
+    /// When the preview sizes them and the bundle packs them
+    /// Then each size is the size of the entry the bundle wrote, redaction included: the screen
+    ///      shows what leaves, not what is on disk
+    #[test]
+    fn the_preview_sizes_each_file_as_the_bundle_packs_it() {
+        let crash = r#"{"message":"panicked at /home/srobot/src/main.rs","thread":"main"}"#;
+
+        let (preview, packed) = previewed_and_packed(Some(crash));
+
+        assert_eq!(
+            preview.diagnostics_bytes,
+            packed.get("diagnostics.json").copied()
+        );
+        assert_eq!(
+            preview.crash_record_bytes,
+            packed.get("last-crash.json").copied()
+        );
+        assert!(
+            packed["last-crash.json"] < crash.len() as u64,
+            "the packed record is the redacted one"
+        );
+    }
+
+    /// Given a previous run that ended cleanly
+    /// When the preview sizes the bundle
+    /// Then it sizes no crash record, and still sizes the diagnostics
+    #[test]
+    fn a_clean_previous_run_sizes_no_crash_record() {
+        let (preview, packed) = previewed_and_packed(None);
+
+        assert_eq!(preview.crash_record_bytes, None);
+        assert!(!packed.contains_key("last-crash.json"));
+        assert_eq!(
+            preview.diagnostics_bytes,
+            packed.get("diagnostics.json").copied()
+        );
+    }
+
+    /// Given the preview's diagnostics
+    /// When they cross to the frontend
+    /// Then the diagnostics' fields sit at the top level beside the sizes, where the screen reads them
+    #[test]
+    fn the_preview_keeps_the_diagnostics_fields_where_the_screen_reads_them() {
+        let (preview, _) = previewed_and_packed(None);
+
+        let json = serde_json::to_value(&preview).expect("serialises");
+
+        assert_eq!(json["log_directory"], "~/.local/share/ofm/logs");
+        assert!(json.get("diagnostics_bytes").is_some());
+        assert!(json.get("diagnostics").is_none());
     }
 
     /// Given a kept cell whose row id holds the player's home path
