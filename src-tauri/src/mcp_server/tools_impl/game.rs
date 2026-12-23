@@ -69,19 +69,7 @@ pub fn game_new<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     request: crate::commands::game::McpNewCareer<'_>,
 ) -> Result<GameCreated, String> {
-    let manager = crate::commands::game::manager_identity(
-        request.manager_first_name.unwrap_or("Agent"),
-        request.manager_last_name.unwrap_or("Manager"),
-        request.manager_nationality.unwrap_or("England"),
-    )?;
-    let request = crate::commands::game::McpNewCareer {
-        // An absent name stays absent: a world file's own manager then keeps theirs.
-        manager_first_name: request.manager_first_name.map(|_| &*manager.first_name),
-        manager_last_name: request.manager_last_name.map(|_| &*manager.last_name),
-        manager_nationality: request.manager_nationality.map(|_| &*manager.nationality),
-        ..request
-    };
-    let save_id = crate::commands::game::start_career_for_mcp(
+    let career = crate::commands::game::start_career_for_mcp(
         &ctx.state_manager,
         &ctx.save_manager_state,
         &request,
@@ -93,10 +81,10 @@ pub fn game_new<R: tauri::Runtime>(
     }
 
     Ok(GameCreated {
-        manager_first_name: manager.first_name,
-        manager_last_name: manager.last_name,
-        nationality: manager.nationality,
-        save_id,
+        manager_first_name: career.manager.first_name,
+        manager_last_name: career.manager.last_name,
+        nationality: career.manager.nationality,
+        save_id: career.save_id,
     })
 }
 
@@ -408,6 +396,54 @@ mod tests {
             ("Ada", "Lovelace", "England")
         );
         assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given a world file whose own manager is "Grace Hopper" of Scotland
+    /// When an agent starts a career from it and names nobody
+    /// Then the reply names the manager the career has, not the default "Agent Manager"
+    #[test]
+    fn the_reply_names_the_world_files_own_manager() {
+        let mut world = ofm_core::generator::generate_world_data_seeded_with(
+            7,
+            &ofm_core::generator::WorldGenConfig::compact(),
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        );
+        world.managers.push(domain::manager::Manager::new(
+            "mgr_user".to_string(),
+            "Grace".to_string(),
+            "Hopper".to_string(),
+            "1980-01-01".to_string(),
+            "Scotland".to_string(),
+        ));
+        let dir = tempfile::tempdir().expect("a directory");
+        let world_file = dir.path().join("world.json");
+        std::fs::write(
+            &world_file,
+            ofm_core::generator::export_world_to_json(&world).expect("a world file"),
+        )
+        .expect("written");
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = game_new(
+            Arc::clone(&app.ctx),
+            crate::commands::game::McpNewCareer {
+                world_source: world_file.to_str(),
+                team_id: None,
+                manager_first_name: None,
+                manager_last_name: None,
+                manager_nationality: None,
+                options: Default::default(),
+            },
+        )
+        .expect("a career");
+
+        let manager = app.game().manager;
+        assert_eq!(manager.last_name, "Hopper");
+        assert_eq!(
+            (created.manager_first_name, created.manager_last_name),
+            (manager.first_name, manager.last_name)
+        );
+        assert_eq!(created.nationality, manager.nationality);
     }
 
     /// Given a first or last name of 31 characters

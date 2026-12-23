@@ -14,8 +14,9 @@ use ofm_core::game::Game;
 use {
     super::{
         build_game_from_imported_world_ranked, build_game_from_world_data, default_save_name,
-        game_clock_for_world, load_world_data_from_path, map_save_manager_lock_error,
-        normalize_startup_options, RawStartupOptions, StartupOptions,
+        game_clock_for_world, load_world_data_from_path, manager_identity,
+        map_save_manager_lock_error, normalize_startup_options, ManagerIdentity, RawStartupOptions,
+        StartupOptions,
     },
     domain::manager::Manager,
     log::info,
@@ -100,6 +101,14 @@ pub struct McpNewCareer<'a> {
     pub options: McpCareerOptions,
 }
 
+/// A career created for an MCP client: who manages it, and its save when it has one.
+#[cfg(feature = "mcp")]
+#[derive(Debug)]
+pub struct McpCareerStarted {
+    pub manager: ManagerIdentity,
+    pub save_id: Option<String>,
+}
+
 /// Creates a manager and a world for an MCP client.
 ///
 /// With a club (named, or already the world's manager's) the career begins and is
@@ -110,14 +119,24 @@ pub fn start_career_for_mcp(
     state_manager: &StateManager,
     save_manager_state: &crate::SaveManagerState,
     request: &McpNewCareer<'_>,
-) -> Result<Option<String>, String> {
+) -> Result<McpCareerStarted, String> {
+    let named = manager_identity(
+        request.manager_first_name.unwrap_or("Agent"),
+        request.manager_last_name.unwrap_or("Manager"),
+        request.manager_nationality.unwrap_or("England"),
+    )?;
     let startup_options = normalize_startup_options(Some(RawStartupOptions::new(
         request.options.start_year,
         request.options.start_phase.clone(),
     )))?;
     let mut world = load_world_for_mcp(request.world_source, request.options.seed)?;
 
-    let manager = take_or_create_manager(&mut world, request, &startup_options)?;
+    let manager = take_or_create_manager(&mut world, request, named, &startup_options)?;
+    let identity = ManagerIdentity {
+        first_name: manager.first_name.clone(),
+        last_name: manager.last_name.clone(),
+        nationality: manager.nationality.clone(),
+    };
     let clock = game_clock_for_world(&startup_options, &world.metadata)?;
     // A world file is made ready for a career as it is built, by the one preparation `ofm_core`
     // owns; a generated world is built as it is.
@@ -158,7 +177,10 @@ pub fn start_career_for_mcp(
         )?
     } else {
         crate::application::career::install_career(state_manager, game, current_stats_state, None);
-        return Ok(None);
+        return Ok(McpCareerStarted {
+            manager: identity,
+            save_id: None,
+        });
     };
 
     let manager_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
@@ -173,7 +195,10 @@ pub fn start_career_for_mcp(
         Some(save_id.clone()),
     );
     info!("[mcp-bootstrap] Game saved with ID: {}", save_id);
-    Ok(Some(save_id))
+    Ok(McpCareerStarted {
+        manager: identity,
+        save_id: Some(save_id),
+    })
 }
 
 #[cfg(feature = "mcp")]
@@ -207,18 +232,20 @@ fn load_world_for_mcp(
 fn take_or_create_manager(
     world: &mut ofm_core::generator::WorldData,
     request: &McpNewCareer<'_>,
+    named: ManagerIdentity,
     startup_options: &StartupOptions,
 ) -> Result<Manager, String> {
     if let Some(idx) = world.managers.iter().position(|m| m.id == "mgr_user") {
         let mut existing = world.managers.remove(idx);
-        if let Some(first_name) = request.manager_first_name {
-            existing.first_name = first_name.to_string();
+        // An absent name stays absent: the world's own manager then keeps theirs.
+        if request.manager_first_name.is_some() {
+            existing.first_name = named.first_name;
         }
-        if let Some(last_name) = request.manager_last_name {
-            existing.last_name = last_name.to_string();
+        if request.manager_last_name.is_some() {
+            existing.last_name = named.last_name;
         }
-        if let Some(nationality) = request.manager_nationality {
-            existing.nationality = nationality.to_string();
+        if request.manager_nationality.is_some() {
+            existing.nationality = named.nationality;
         }
         return Ok(existing);
     }
@@ -228,10 +255,10 @@ fn take_or_create_manager(
     let dob = reference_date - chrono::Duration::days(45 * 365);
     Ok(Manager::new(
         "mgr_user".to_string(),
-        request.manager_first_name.unwrap_or("Agent").to_string(),
-        request.manager_last_name.unwrap_or("Manager").to_string(),
+        named.first_name,
+        named.last_name,
         dob.format("%Y-%m-%d").to_string(),
-        request.manager_nationality.unwrap_or("England").to_string(),
+        named.nationality,
     ))
 }
 
@@ -402,6 +429,25 @@ mod mcp_career_tests {
                 options,
             },
         )
+        .map(|career| career.save_id)
+    }
+
+    /// Given the auto-start flags' path, which reaches the career without a tool
+    /// When it names a manager in 31 letters
+    /// Then it is refused by the rule the create-manager screen has, and no career opens
+    #[test]
+    fn a_career_is_not_opened_for_a_name_the_screen_refuses() {
+        let sandbox = sandbox();
+        let long = "a".repeat(31);
+        let request = McpNewCareer {
+            manager_first_name: Some(&long),
+            ..named(None, None, None)
+        };
+
+        let refused = start_career_for_mcp(&sandbox.state, &sandbox.saves, &request);
+
+        assert_eq!(refused.unwrap_err(), "be.error.createManager.nameMaxLength");
+        assert!(sandbox.state.get_game(|_| ()).is_none());
     }
 
     fn seeded(seed: u64) -> McpCareerOptions {
@@ -567,6 +613,10 @@ mod mcp_career_tests {
         }
     }
 
+    fn the_default_identity() -> ManagerIdentity {
+        manager_identity("Agent", "Manager", "England").expect("the defaults are valid")
+    }
+
     /// Given a snapshot whose manager is "Grace Hopper" of Scotland
     /// When the caller explicitly names "Agent", "Manager" and "England"
     /// Then those names are used, because only an absent name keeps the snapshot's.
@@ -578,6 +628,7 @@ mod mcp_career_tests {
         let manager = take_or_create_manager(
             &mut world,
             &named(Some("Agent"), Some("Manager"), Some("England")),
+            the_default_identity(),
             &startup,
         )
         .unwrap();
@@ -600,8 +651,13 @@ mod mcp_career_tests {
         let startup = normalize_startup_options(None).unwrap();
         let mut world = world_with_a_snapshot_manager();
 
-        let manager =
-            take_or_create_manager(&mut world, &named(None, None, None), &startup).unwrap();
+        let manager = take_or_create_manager(
+            &mut world,
+            &named(None, None, None),
+            the_default_identity(),
+            &startup,
+        )
+        .unwrap();
 
         assert_eq!(manager.first_name, "Grace");
         assert_eq!(manager.nationality, "Scotland");

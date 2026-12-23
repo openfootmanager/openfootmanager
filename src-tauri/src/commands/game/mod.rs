@@ -33,8 +33,6 @@ pub(crate) use helpers::{
 };
 pub(crate) use ofm_core::career::{begin_career, CareerScope};
 use ofm_core::world::*;
-#[cfg(feature = "mcp")]
-pub(crate) use startup::manager_identity;
 use startup::*;
 use world_build::*;
 use world_load::*;
