@@ -408,13 +408,14 @@ mod tests {
 
     // --- One wage budget a season, whatever the calendar (#669) ---------------------------------
 
-    /// Ten players of `club` rated 80 and born in 2007, under contract to 2040: a squad worth more
-    /// than the budget of 200,000 the club is given, on an income that supports far less.
+    /// Twenty players of `club` rated 80 and born in 2007, under contract to 2040: a squad worth
+    /// more than the budget of 400,000 the club is given. What the club earns, prize money
+    /// included, supports far less than three cuts leave of it, so each budget is a tenth off.
     fn give_a_budget_and_a_squad(game: &mut Game, club: &str) {
         let team = game.teams.iter_mut().find(|team| team.id == club).unwrap();
         team.reputation = 500;
-        team.wage_budget = 200_000;
-        for n in 0..10 {
+        team.wage_budget = 400_000;
+        for n in 0..20 {
             let id = format!("{club}-player-{n}");
             let attributes: PlayerAttributes = serde_json::from_value(serde_json::json!({
                 "pace": 80, "stamina": 80, "strength": 80, "agility": 80, "passing": 80,
@@ -497,7 +498,7 @@ mod tests {
 
         let budgets = budgets_over_three_summers(&mut game, "br-d1-0");
 
-        assert_eq!(budgets, vec![200_000, 180_000, 162_000]);
+        assert_eq!(budgets, vec![400_000, 360_000, 324_000]);
     }
 
     /// Given a club whose year is two short seasons in two tables, the closing one of 2026
@@ -532,6 +533,6 @@ mod tests {
 
         let budgets = budgets_over_three_summers(&mut game, "ar-closing-0");
 
-        assert_eq!(budgets, vec![180_000, 162_000, 145_800]);
+        assert_eq!(budgets, vec![360_000, 324_000, 291_600]);
     }
 }
