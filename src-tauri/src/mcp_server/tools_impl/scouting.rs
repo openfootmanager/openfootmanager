@@ -103,28 +103,22 @@ pub fn scout_get_reports(ctx: Arc<McpContext>) -> Result<ScoutReports, String> {
 
 // ─── scout_youth_start ──────────────────────────────────────────────────────
 
-pub fn scout_youth_start(
-    ctx: Arc<McpContext>,
+pub fn scout_youth_start<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     scout_id: String,
     region: Option<String>,
     objective: Option<String>,
     target_position: Option<String>,
 ) -> Result<YouthScoutingStarted, String> {
-    let region = parse_youth_region(region.as_deref())?;
-    let objective = parse_youth_objective(objective.as_deref())?;
-    let target_position = parse_youth_target_position(target_position.as_deref())?;
-
-    // Validates fully before its single push, so the error path leaves the game
-    // untouched even though `update_game` cannot roll back.
-    ctx.state_manager.update_game_for(Career::Active, |game| {
-        ofm_core::scouting::start_youth_scouting(
-            game,
-            &scout_id,
-            region,
-            objective,
-            target_position,
-        )
-    })??;
+    crate::commands::transfers::start_youth_scouting_internal(
+        &ctx.state_manager,
+        Career::Active,
+        &scout_id,
+        region.as_deref(),
+        objective.as_deref(),
+        target_position.as_deref(),
+        |_| (),
+    )?;
 
     {
         use tauri::Emitter;
@@ -132,48 +126,6 @@ pub fn scout_youth_start(
     }
 
     Ok(YouthScoutingStarted { scout_id })
-}
-
-fn parse_youth_region(region: Option<&str>) -> Result<ofm_core::game::YouthScoutingRegion, String> {
-    match region.unwrap_or("Domestic") {
-        "Domestic" => Ok(ofm_core::game::YouthScoutingRegion::Domestic),
-        "International" => Ok(ofm_core::game::YouthScoutingRegion::International),
-        other => Err(format!("Unknown youth scouting region: {}", other)),
-    }
-}
-
-fn parse_youth_objective(
-    objective: Option<&str>,
-) -> Result<ofm_core::game::YouthScoutingObjective, String> {
-    match objective.unwrap_or("Balanced") {
-        "Balanced" => Ok(ofm_core::game::YouthScoutingObjective::Balanced),
-        "HighPotential" | "Potential" => Ok(ofm_core::game::YouthScoutingObjective::HighPotential),
-        "ReadySoon" | "Immediate" => Ok(ofm_core::game::YouthScoutingObjective::ReadySoon),
-        other => Err(format!("Unknown youth scouting objective: {}", other)),
-    }
-}
-
-fn parse_youth_target_position(
-    pos: Option<&str>,
-) -> Result<Option<domain::player::Position>, String> {
-    let Some(pos_str) = pos else { return Ok(None) };
-    match pos_str.to_uppercase().as_str() {
-        // Goalkeeper
-        "GK" | "GOALKEEPER" => Ok(Some(domain::player::Position::Goalkeeper)),
-        // Defender — broad + specific codes
-        "DF" | "DEFENDER" | "CB" | "LCB" | "RCB" | "LB" | "RB" | "LWB" | "RWB" => {
-            Ok(Some(domain::player::Position::Defender))
-        }
-        // Midfielder — broad + specific codes
-        "MF" | "MIDFIELDER" | "DM" | "CDM" | "CM" | "LCM" | "RCM" | "AM" | "CAM" | "LM" | "RM" => {
-            Ok(Some(domain::player::Position::Midfielder))
-        }
-        // Forward — broad + specific codes
-        "FW" | "FORWARD" | "ST" | "CF" | "LS" | "RS" | "LW" | "RW" | "LF" | "RF" => {
-            Ok(Some(domain::player::Position::Forward))
-        }
-        _ => Err(format!("Unknown position: {}", pos_str)),
-    }
 }
 
 // ─── scout_youth_cancel ─────────────────────────────────────────────────────
@@ -188,6 +140,7 @@ pub fn scout_youth_cancel<R: tauri::Runtime>(
         &ctx.state_manager,
         Career::Active,
         &assignment_id,
+        |_| (),
     )?;
 
     {
@@ -212,6 +165,7 @@ pub fn scout_youth_reassign<R: tauri::Runtime>(
         Career::Active,
         &assignment_id,
         &scout_id,
+        |_| (),
     )?;
 
     {
@@ -340,6 +294,108 @@ mod tests {
         );
         assert!(app.game().youth_scouting_assignments.is_empty());
         assert_eq!(app.changes_announced(), 1);
+    }
+
+    fn start_search(
+        app: &McpTestApp,
+        region: Option<&str>,
+        objective: Option<&str>,
+        target_position: Option<&str>,
+    ) -> Result<YouthScoutingStarted, String> {
+        scout_youth_start(
+            Arc::clone(&app.ctx),
+            "scout-b".to_string(),
+            region.map(str::to_string),
+            objective.map(str::to_string),
+            target_position.map(str::to_string),
+        )
+    }
+
+    /// Given an idle scout
+    /// When the agent starts an international search for a goalkeeper with high potential
+    /// Then the reply names the scout, that search is running and the screens are told once.
+    #[test]
+    fn starting_a_youth_search_runs_the_one_asked_for() {
+        let app = McpTestApp::with_game(game_with_scouts());
+
+        let started = start_search(
+            &app,
+            Some("International"),
+            Some("HighPotential"),
+            Some("GK"),
+        );
+
+        assert_eq!(
+            started,
+            Ok(YouthScoutingStarted {
+                scout_id: "scout-b".to_string()
+            })
+        );
+        let game = app.game();
+        let search = game.youth_scouting_assignments.last().expect("the search");
+        assert_eq!(search.scout_id, "scout-b");
+        assert_eq!(
+            (search.region, search.objective),
+            (
+                ofm_core::game::YouthScoutingRegion::International,
+                YouthScoutingObjective::HighPotential
+            )
+        );
+        assert_eq!(
+            search.target_position,
+            Some(domain::player::Position::Goalkeeper)
+        );
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given an idle scout
+    /// When the agent sends the options empty, as the screen does for its defaults
+    /// Then the search is for any position, not refused.
+    #[test]
+    fn empty_youth_search_options_mean_the_screens_defaults() {
+        let mut game = game_with_scouts();
+        game.youth_scouting_assignments.clear();
+        let app = McpTestApp::with_game(game);
+
+        start_search(&app, Some(""), Some(""), Some("")).expect("the default search");
+
+        let game = app.game();
+        let search = &game.youth_scouting_assignments[0];
+        assert_eq!(
+            (search.region, search.objective),
+            (
+                ofm_core::game::YouthScoutingRegion::Domestic,
+                YouthScoutingObjective::Balanced
+            )
+        );
+        assert_eq!(search.target_position, None);
+    }
+
+    /// Given an idle scout
+    /// When the agent names a region, an objective or a position that does not exist
+    /// Then each is refused with the screen's own reason, no search starts and the screens are not
+    ///      told.
+    #[test]
+    fn an_unknown_youth_search_option_is_refused_with_the_screens_reason() {
+        let app = McpTestApp::with_game(game_with_scouts());
+
+        let refusals = [
+            start_search(&app, Some("Atlantis"), None, None),
+            start_search(&app, None, Some("Wonderkid"), None),
+            start_search(&app, None, None, Some("Sweeper")),
+        ]
+        .map(|refused| refused.expect_err("no such option"));
+
+        assert_eq!(
+            refusals,
+            [
+                "be.error.transfers.invalidYouthScoutingRegion",
+                "be.error.transfers.invalidYouthScoutingObjective",
+                "be.error.transfers.invalidYouthScoutingTargetPosition",
+            ]
+        );
+        assert_eq!(app.game().youth_scouting_assignments.len(), 1);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     /// Given a running youth search

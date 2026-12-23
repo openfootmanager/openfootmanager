@@ -192,6 +192,11 @@ pub const CATALOG: &[CatalogEntry] = &[
         &[("answers_json", "string")],
         &["answers_json"],
     ),
+    (
+        "match_set_shootout_order",
+        &[("player_ids", "array")],
+        &["player_ids"],
+    ),
     ("match_snapshot", &[], &[]),
     (
         "match_start",
@@ -751,6 +756,16 @@ impl Client {
         self.call(
             "match_press_conference",
             object([("answers_json", Some(json!(answers_json)))]),
+        )
+    }
+
+    pub fn match_set_shootout_order(
+        &self,
+        player_ids: &[String],
+    ) -> Reply<live_match::MatchSnapshot> {
+        self.call(
+            "match_set_shootout_order",
+            object([("player_ids", Some(json!(player_ids)))]),
         )
     }
 
