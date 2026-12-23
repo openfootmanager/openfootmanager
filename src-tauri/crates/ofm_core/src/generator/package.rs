@@ -2696,7 +2696,12 @@ mod tests {
         assert!(errors.is_empty(), "fixture should be valid: {errors:?}");
 
         let sources = crate::generator::DefinitionSources::searching([data_dir.clone()]);
-        let world = crate::generator::build_world_data_from_package(&package, None, &sources);
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &sources,
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let filler: Vec<&str> = world
             .teams
@@ -3675,8 +3680,12 @@ mod tests {
         };
         qualify_package_asset_paths(&mut package, "eng-pack");
 
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         let definitions = world
             .competition_definitions
             .clone()
@@ -5472,8 +5481,12 @@ colors:
         );
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         std::fs::remove_dir_all(&dir).ok();
 
         let player = world
@@ -5522,8 +5535,12 @@ colors:
         );
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         std::fs::remove_dir_all(&dir).ok();
 
         let player = world
@@ -5560,8 +5577,12 @@ colors:
         );
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         std::fs::remove_dir_all(&dir).ok();
 
         let player = world
@@ -5580,7 +5601,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         assert!(
             newest_birth_year(&world) < 1962,
@@ -5600,7 +5626,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         // `baseYear: 5` resolves to the clamped floor, so every player must be
         // born at or before it. A loose range here would let a regression that
@@ -5630,7 +5661,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let floor = crate::generator::MIN_OPENING_YEAR as i32;
         assert!(
@@ -5650,7 +5686,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let ceiling = crate::generator::MAX_OPENING_YEAR as i32;
         for player in &world.players {
@@ -5675,8 +5716,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(1985), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(1985),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let newest = newest_birth_year(&world);
         assert!(
@@ -5722,7 +5767,12 @@ colors:
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
 
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(world.name, "Zed World");
         let team_ids: Vec<&str> = world.teams.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(
@@ -5780,7 +5830,12 @@ colors:
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
 
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let star = world
             .players
@@ -5999,15 +6054,21 @@ colors:
     #[test]
     fn sampled_reputations_still_vary_where_selectors_do_not_depend_on_them() {
         let package = package_whose_field_depends_on_reputation();
-        let reputations = |_: usize| -> Vec<u32> {
-            crate::generator::build_world_data_from_package(&package, Some(2031), &embedded())
-                .teams
-                .iter()
-                .map(|team| team.reputation)
-                .collect()
+        // Each roll is seeded from its number: one fixed seed would give ten identical rolls.
+        let reputations = |roll: u64| -> Vec<u32> {
+            crate::generator::build_world_data_from_package_with_rng(
+                &package,
+                Some(2031),
+                &embedded(),
+                &mut crate::seed::rng_from_u64(roll),
+            )
+            .teams
+            .iter()
+            .map(|team| team.reputation)
+            .collect()
         };
 
-        let distinct: std::collections::BTreeSet<Vec<u32>> = (0..10).map(reputations).collect();
+        let distinct: std::collections::BTreeSet<Vec<u32>> = (0..10_u64).map(reputations).collect();
 
         assert!(distinct.len() > 1, "every roll gave {:?}", distinct.first());
     }
@@ -6150,8 +6211,12 @@ colors:
             ],
             ..Default::default()
         };
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert!(
             world.competition_definitions.is_none(),
             "no fallback league names an id-less club's placeholder"
@@ -6176,8 +6241,12 @@ colors:
             ],
             ..Default::default()
         };
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         let definitions = world
             .competition_definitions
             .as_ref()
@@ -6500,7 +6569,12 @@ colors:
         };
 
         assert_projection_matches_the_built_world("declared regions", &package);
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(
             super::super::competition_field_of_package(&package).regions,
             world.regions
@@ -7401,7 +7475,12 @@ colors:
             ),
         ]);
         assert!(errors.is_empty());
-        let world = crate::generator::build_world_data_from_package(&pkg, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &pkg,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(world.teams.len(), 4);
         // Fallback league must be generated.
         let defs = world
@@ -7434,7 +7513,12 @@ colors:
         // totalling 8 teams, and a fallback league covering all of them.
         let (pkg, errors, dir) = package_from_files(&[("a.yaml", TEAM_A)]);
         assert!(errors.is_empty());
-        let world = crate::generator::build_world_data_from_package(&pkg, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &pkg,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(
             world.teams.len(),
             8,
@@ -7655,7 +7739,12 @@ colors:
             "schema: world\nid: empty\nname: Empty World\n",
         );
         let (pkg, _) = load_world_package(&dir);
-        let world = crate::generator::build_world_data_from_package(&pkg, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &pkg,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         // The world builds but has no teams; game.rs rejects this as noDatabasePackage.
         assert!(world.teams.is_empty(), "OK: correctly produces 0 teams");
         std::fs::remove_dir_all(&dir).ok();

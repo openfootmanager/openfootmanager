@@ -328,8 +328,7 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   // rule.kind: "positionRange" (+ from, to) | "cupWinner" | "playoffWinner" (+ from, to);
   // optional fallbackTo: a competition id for a place a club cannot take.
   "berths": [
-    // { "target": "ucl", "fallbackTo": "uel",
-    //   "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
+    // { "target": "ucl", "fallbackTo": "uel", "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
   ],
   "nameKey": null,        // optional: i18n key; translated via t(nameKey, { year }) instead of "name"
   "logo": null            // optional: relative path to a badge image asset
