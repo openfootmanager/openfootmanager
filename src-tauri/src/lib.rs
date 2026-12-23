@@ -119,6 +119,12 @@ pub fn run() {
 
             let saves_dir = app_data_dir.join("saves");
             let mut save_manager = SaveManager::init(&saves_dir).map_err(std::io::Error::other)?;
+            // An unread save tried again at a listing is written back under the lock a copy from
+            // the other build takes, so the two never interleave (#1640).
+            match commands::channel_save_copy::DataFolders::of(app.handle()) {
+                Ok(folders) => save_manager.guard_index_writes_with(folders.lock_file()),
+                Err(error) => log::warn!("[setup] no import lock for the save index: {error}"),
+            }
 
             // Run legacy migration if old saves.db exists
             if db::legacy_migration::has_legacy_db(&app_data_dir) {

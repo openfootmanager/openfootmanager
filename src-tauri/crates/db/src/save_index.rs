@@ -228,12 +228,23 @@ pub(crate) fn check_unread_files_again(
     let mut changed = false;
     for file_name in std::mem::take(&mut index.unread_files) {
         let path = saves_dir.join(&file_name);
-        let still_there = presence(fs::symlink_metadata(&path)) == Presence::RegularFile;
-        let listed = index
+        match presence(fs::symlink_metadata(&path)) {
+            Presence::RegularFile => {}
+            Presence::Gone => {
+                changed = true;
+                continue;
+            }
+            // Not examined is not gone: the name stays, and is tried at the next listing.
+            Presence::Unknown => {
+                index.unread_files.push(file_name);
+                continue;
+            }
+        }
+        if index
             .saves
             .iter()
-            .any(|entry| entry.db_filename == file_name);
-        if !still_there || listed {
+            .any(|entry| entry.db_filename == file_name)
+        {
             changed = true;
             continue;
         }
@@ -270,7 +281,9 @@ enum Presence {
 fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
     match metadata {
         Ok(metadata) if metadata.is_file() => Presence::RegularFile,
-        _ => Presence::Gone,
+        Ok(_) => Presence::Gone,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Presence::Gone,
+        Err(_) => Presence::Unknown,
     }
 }
 
@@ -289,15 +302,16 @@ fn list_beside_the_listed_copy(
     let mut loadable = std::collections::HashMap::from([(entry.db_filename.clone(), loads_here)]);
     if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
         let listed_path = saves_dir.join(&listed.db_filename);
-        let listed_is_there = presence(fs::symlink_metadata(&listed_path)) == Presence::RegularFile;
-        let listed_loads = if listed_is_there {
-            match check_without_writing(&listed_path, &listed.db_filename, scratch) {
-                Checked::Listed(_, loads) => loads,
-                Checked::NotASave(_) => false,
-                Checked::Unread(_) => return false,
+        let listed_loads = match presence(fs::symlink_metadata(&listed_path)) {
+            Presence::RegularFile => {
+                match check_without_writing(&listed_path, &listed.db_filename, scratch) {
+                    Checked::Listed(_, loads) => loads,
+                    Checked::NotASave(_) => false,
+                    Checked::Unread(_) => return false,
+                }
             }
-        } else {
-            false
+            Presence::Gone => false,
+            Presence::Unknown => return false,
         };
         loadable.insert(listed.db_filename.clone(), listed_loads);
     }
@@ -371,9 +385,12 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
             entry.checksum = checksum;
             Checked::Listed(entry, loads_here)
         }
-        // A save this build refuses to load, which its plain migration cannot list either, is
-        // left out as it always was; so is one whose tables are not a save's.
-        Err(key) if !loads_here || key == save_index_load_error() => Checked::NotASave(key),
+        // A schema this build's migrations do not reach (`validate_schema`) is a verdict.
+        Err(key) if key == save_index_load_error() => Checked::NotASave(key),
+        // So is a schema newer than this build's, which no migration ever runs on: left out, as
+        // it always was. Any other refused save whose plain migration fails is named, since that
+        // migration writes, and a write can fail for want of disk (#1640).
+        Err(key) if !loads_here && schema_is_ahead_of_this_build(&copy) => Checked::NotASave(key),
         Err(key) => not_read(path, &key),
     }
 }
@@ -405,8 +422,22 @@ fn holds_a_career(copy: &Path) -> rusqlite::Result<bool> {
     })
 }
 
+/// Whether the database at `copy` claims a schema newer than this build's migrations, read
+/// without writing. A read that fails says nothing, so it answers no.
+fn schema_is_ahead_of_this_build(copy: &Path) -> bool {
+    let version =
+        rusqlite::Connection::open_with_flags(copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .and_then(|conn| {
+                conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            });
+    version.is_ok_and(|version| {
+        usize::try_from(version).is_ok_and(|version| version > crate::migrations::MIGRATION_COUNT)
+    })
+}
+
 /// Whether `check_loadable` refused the save for what it is rather than for what happened while
-/// it was checked: made by a newer build, laid out against its own version, or missing data.
+/// it was checked: made by a newer build, or laid out against its own version. Not "missing data",
+/// which `check_loadable` also reports for any failure to read the game, a full disk included.
 fn refuses_to_load(error_key: &str) -> bool {
     use crate::save_load_error::SaveLoadError;
     let newer = SaveLoadError::IncompatibleVersion {
@@ -419,9 +450,7 @@ fn refuses_to_load(error_key: &str) -> bool {
         first_difference: String::new(),
     }
     .i18n_key();
-    without_values(error_key) == without_values(&newer)
-        || error_key == contradicts_its_version
-        || error_key == SaveLoadError::MissingData.i18n_key()
+    without_values(error_key) == without_values(&newer) || error_key == contradicts_its_version
 }
 
 /// List `entry`, unless the index already holds the same save from another file. Two files can

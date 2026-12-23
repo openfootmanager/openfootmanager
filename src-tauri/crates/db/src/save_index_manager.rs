@@ -19,6 +19,15 @@ pub struct SaveIndexManager {
     import_lock: Option<PathBuf>,
 }
 
+/// What [`SaveIndexManager::update_on_disk`] did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IndexUpdate {
+    Written,
+    Unchanged,
+    /// Another window or process holds the import lock; nothing was read or written.
+    Busy,
+}
+
 /// Take the lock a copy from the other build holds while it changes the saves folder and its
 /// index, without waiting: `None` while another window or process holds it. Shared by that copy
 /// and by any other write of the index made from a fresh read of it, so the two never interleave.
@@ -115,12 +124,42 @@ impl SaveIndexManager {
         if rebuilding || self.index.unread_files.is_empty() {
             return Ok(());
         }
-        let mut index = self.index.clone();
-        if check_unread_files_again(&mut index, &self.saves_dir, self.scratch) {
-            write_index(&self.index_path, &index)?;
+        let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
+        let update =
+            self.update_on_disk(|index| check_unread_files_again(index, &saves_dir, scratch))?;
+        if update == IndexUpdate::Busy {
+            log::info!(
+                "[save_index] a copy from the other build holds the saves; unread saves are tried \
+                 at the next listing"
+            );
         }
-        self.index = index;
         Ok(())
+    }
+
+    /// Change the index as it is on disk now, and write it back when `change` says it changed.
+    /// From a fresh read, under the import lock when this folder has one: this window's copy of
+    /// the index can be older than another window's write, and writing it would drop what that
+    /// window wrote (#1640). `Busy`, changing nothing, while another holds the lock.
+    pub fn update_on_disk(
+        &mut self,
+        change: impl FnOnce(&mut SaveIndex) -> bool,
+    ) -> Result<IndexUpdate, String> {
+        let _lock = match &self.import_lock {
+            None => None,
+            Some(lock_path) => match try_lock_import(lock_path) {
+                Ok(Some(lock)) => Some(lock),
+                Ok(None) => return Ok(IndexUpdate::Busy),
+                Err(_) => return Err(SAVE_INDEX_WRITE_ERROR.to_string()),
+            },
+        };
+        self.reload()?;
+        let mut index = self.index.clone();
+        if !change(&mut index) {
+            return Ok(IndexUpdate::Unchanged);
+        }
+        write_index(&self.index_path, &index)?;
+        self.index = index;
+        Ok(IndexUpdate::Written)
     }
 
     pub fn find(&self, save_id: &str) -> Option<&SaveEntry> {

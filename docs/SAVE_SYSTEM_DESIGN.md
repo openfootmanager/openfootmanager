@@ -494,13 +494,17 @@ is skipped on the IPC payload because it only grows.
   while its copy is migrated: the rebuild publishes the careers it could read and names that file
   in the index's `unread_files`. The Load Game menu lists the careers it has and names the unread
   files beside them, never "no saves" while it has some. Each listing (`SaveManager::load_saves`)
-  tries the named files again: one it can now read is listed (weighed against a listed copy of the
-  same career as a rebuild would), one gone from the folder is forgotten. Creating and saving a
-  career only load the index, and keep the names when they write it. Only a verdict leaves a file
-  out: not an SQLite database, or one holding no career (no `game_meta` row), or a save this
-  build refuses to load whose plain migration fails too, as before. Everything else, however it
-  failed, is named, so a truly corrupt file of a new kind is named on every visit rather than
-  dropped. A save in write-ahead-log mode, which the game never writes, is named the same way.
+  tries the named files again, from the index as it is on disk at that moment and under the lock a
+  copy from the other build takes (`save_index_manager::try_lock_import`; while a copy holds it,
+  the listing leaves the index alone and tries at the next visit). One it can now read is listed,
+  weighed against a listed copy of the same career as saved now. One confirmed gone (not found, or
+  something that is not a regular file in its place) is forgotten; one whose path cannot be
+  examined is kept. Creating and saving a career only load the index, and keep the names when they
+  write it. Only a verdict leaves a file out: not an SQLite database, one holding no career (no
+  `game_meta` row), a schema this build's migrations do not reach, or one newer than this build's,
+  as before. Everything else, however it failed, is named: a failed migration of the copy, since
+  migrating writes, and "missing data", which also stands for any failure to read the game. So a
+  truly corrupt file of a new kind is named on every visit rather than dropped. A save in write-ahead-log mode, which the game never writes, is named the same way.
   Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
   named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
