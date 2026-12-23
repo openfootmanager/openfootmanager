@@ -221,7 +221,7 @@ mod tests {
         game
     }
 
-    /// Given a scout of the agent's club and a player of another
+    /// Given a scout of the agent's club with nothing to do, and a player of another
     /// When the agent sends the scout to watch him
     /// Then the reply names both, one assignment is running and the screens are told once.
     #[test]
@@ -230,15 +230,15 @@ mod tests {
 
         let sent = scout_send(
             Arc::clone(&app.ctx),
-            "scout-a".to_string(),
+            "scout-b".to_string(),
             "team2-player-3".to_string(),
         );
 
         assert_eq!(
             sent,
             Ok(ScoutDispatched {
-                scout_id: "scout-a".to_string(),
-                scout_name: "Sam Archer".to_string(),
+                scout_id: "scout-b".to_string(),
+                scout_name: "Sam Baker".to_string(),
                 player_id: "team2-player-3".to_string(),
                 player_name: "team2 P3".to_string(),
             })
@@ -251,7 +251,7 @@ mod tests {
             .collect();
         assert_eq!(
             running,
-            [("scout-a".to_string(), "team2-player-3".to_string())]
+            [("scout-b".to_string(), "team2-player-3".to_string())]
         );
         assert_eq!(app.changes_announced(), 1);
     }
