@@ -56,6 +56,7 @@ mod tests {
         CompetitionScope, CompetitionType, FixtureCompetition, FixtureStatus, League, MatchResult,
     };
     use domain::manager::Manager;
+    use domain::player::{Player, PlayerAttributes, Position};
     use domain::team::Team;
 
     fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
@@ -403,5 +404,134 @@ mod tests {
         game.competitions[0].season = 5;
         advance_to_next_season(&mut game).unwrap();
         assert_renewed(&game, "user", 2030, at(2030, 8, 1));
+    }
+
+    // --- One wage budget a season, whatever the calendar (#669) ---------------------------------
+
+    /// Ten players of `club` rated 80 and born in 2007, under contract to 2040: a squad worth more
+    /// than the budget of 200,000 the club is given, on an income that supports far less.
+    fn give_a_budget_and_a_squad(game: &mut Game, club: &str) {
+        let team = game.teams.iter_mut().find(|team| team.id == club).unwrap();
+        team.reputation = 500;
+        team.wage_budget = 200_000;
+        for n in 0..10 {
+            let id = format!("{club}-player-{n}");
+            let attributes: PlayerAttributes = serde_json::from_value(serde_json::json!({
+                "pace": 80, "stamina": 80, "strength": 80, "agility": 80, "passing": 80,
+                "shooting": 80, "tackling": 80, "dribbling": 80, "defending": 80,
+                "positioning": 80, "vision": 80, "decisions": 80, "composure": 80,
+                "aggression": 80, "teamwork": 80, "leadership": 80, "handling": 30,
+                "reflexes": 30, "aerial": 80
+            }))
+            .unwrap();
+            let mut player = Player::new(
+                id.clone(),
+                id.clone(),
+                id,
+                "2007-01-01".into(),
+                "England".into(),
+                Position::Midfielder,
+                attributes,
+            );
+            player.team_id = Some(club.into());
+            player.ovr = 80;
+            player.stage_wage(1_000);
+            player.stage_contract_end(Some("2040-06-30".into()));
+            game.players.push(player);
+        }
+    }
+
+    fn unplayed(mut league: League) -> League {
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Scheduled;
+            fixture.result = None;
+        }
+        league
+    }
+
+    fn play_up_to_today(game: &mut Game) {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        for league in &mut game.competitions {
+            for fixture in league.fixtures.iter_mut().filter(|f| f.date <= today) {
+                if fixture.status == FixtureStatus::Scheduled {
+                    fixture.status = FixtureStatus::Completed;
+                    fixture.result = Some(MatchResult {
+                        home_goals: 1,
+                        away_goals: 0,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    }
+
+    /// The club's budget after the player's rollover of each of three summers.
+    fn budgets_over_three_summers(game: &mut Game, club: &str) -> Vec<i64> {
+        (2027..=2029)
+            .map(|year| {
+                game.clock.current_date = at(year, 5, 25);
+                play_up_to_today(game);
+                advance_to_next_season(game).expect("the player's season is over");
+                game.teams
+                    .iter()
+                    .find(|team| team.id == club)
+                    .unwrap()
+                    .wage_budget
+            })
+            .collect()
+    }
+
+    /// Given a club whose league runs on the calendar year, under way at the player's first
+    ///       rollover
+    /// When the player's league rolls over three summers running
+    /// Then it gets one budget, a tenth lower, for each season it has finished: none, one, two
+    #[test]
+    fn a_club_on_another_calendar_is_budgeted_once_for_each_season_it_finishes() {
+        let mut game = english_game(at(2027, 5, 25));
+        game.clock.start_date = at(2026, 8, 1);
+        add(
+            &mut game,
+            unplayed(division("br-d1", "BR", at(2027, 4, 1), 20)),
+        );
+        give_a_budget_and_a_squad(&mut game, "br-d1-0");
+
+        let budgets = budgets_over_three_summers(&mut game, "br-d1-0");
+
+        assert_eq!(budgets, vec![200_000, 180_000, 162_000]);
+    }
+
+    /// Given a club whose year is two short seasons in two tables, the closing one of 2026
+    ///       finished and the opening one of 2027 under way at the player's first rollover
+    /// When the player's league rolls over three summers running
+    /// Then it gets one budget a year: the running half does not hold it back, and the two
+    ///      halves do not cut it twice
+    #[test]
+    fn a_split_seasons_two_halves_set_one_budget_a_year() {
+        let mut game = english_game(at(2027, 5, 25));
+        game.clock.start_date = at(2026, 8, 1);
+        add(&mut game, division("ar-closing", "AR", at(2026, 8, 1), 10));
+        let ids = find(&game, "ar-closing").participant_ids.clone();
+        let mut opening = unplayed(crate::schedule::generate_league(
+            "ar-opening",
+            2027,
+            &ids,
+            at(2027, 2, 1),
+        ));
+        let closing = find(&game, "ar-closing").clone();
+        opening.id = "ar-opening".into();
+        opening.country_id = closing.country_id;
+        opening.region_id = closing.region_id;
+        opening.scope = closing.scope;
+        opening.season_start_month = 2;
+        opening.season_start_day = 1;
+        for fixture in &mut opening.fixtures {
+            fixture.competition_id = "ar-opening".into();
+        }
+        add(&mut game, opening);
+        give_a_budget_and_a_squad(&mut game, "ar-closing-0");
+
+        let budgets = budgets_over_three_summers(&mut game, "ar-closing-0");
+
+        assert_eq!(budgets, vec![180_000, 162_000, 145_800]);
     }
 }
