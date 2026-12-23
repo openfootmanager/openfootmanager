@@ -1,155 +1,436 @@
 //! A world reduced to what a replay must reproduce, for comparing two runs.
+//!
+//! The whole `Game` is here, in its `Debug` form, except what this file leaves out by name. `Debug`
+//! and not JSON: the game's JSON is a reader's copy, which hides ratings and skips the archives, the
+//! cash journal and the boards. A field added inside one of the game's types is covered as soon as
+//! it exists, and one added to `Game` itself does not compile until [`write_world`] says what to do
+//! with it.
+//!
+//! What is left out or rewritten, and why:
+//! * `career_token` and `revision` count installs and writes in one process, not the career.
+//! * The ids of bids, loan offers and unkeyed cash posts are minted at random. Each becomes a number
+//!   by first appearance ([`Ids`]), wherever it is repeated, so which record points at which still
+//!   counts.
+//! * Hash maps and sets are written in key order. One that is not (a new field) makes two runs of
+//!   one seed disagree, so it is noticed rather than missed.
+//!
+//! [`fingerprint`] is one moment. A rollover clears the season's stats and its news, so comparing
+//! only how two runs end misses them: [`Trail`] fingerprints the world as the season is played.
 
-use domain::league::Fixture;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fmt::Debug;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use domain::finance::CashPost;
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
+use domain::player::Player;
 use domain::stats::StatsState;
 use domain::team::Team;
-use ofm_core::game::Game;
+use ofm_core::end_of_season::EndOfSeasonSummary;
+use ofm_core::game::{DayStart, Game};
 
 use crate::driver::SeasonObserver;
 
-/// Everything a day's dice and a rollover's people decide, one line per fact, in a fixed order.
-///
-/// Not the whole `Game`: ids still minted at random for inbox messages, news and bids differ
-/// between two runs and are not the dice. Fixture ids, player ids, results, tables, bodies,
-/// money, staff and managers are all here, and so is what the daily subsystems decide for a
-/// player (squad role, wage, contract end, a pending promise) and a club (tactics, training,
-/// the starting eleven, per-player roles) and the inbox they write to. So is everything a match
-/// writes: its scorers and report, a player's stats in each league, and how both boards took it.
-/// A draw that escapes the game's seed shows up as the first line two fingerprints disagree on (see
-/// [`first_difference`]). Maps are written in key order, so no line depends on hashing.
+/// The whole world, one line per record, in a fixed order. See the module for what is left out.
 pub fn fingerprint(game: &Game) -> String {
-    let mut lines = vec![format!("date {}", game.clock.current_date.date_naive())];
-    for competition in &game.competitions {
-        lines.push(format!(
-            "competition {} {} season{}",
-            competition.id, competition.name, competition.season
-        ));
-        for row in &competition.standings {
-            lines.push(format!(
-                "  table {} p{} pts{} gf{} ga{}",
-                row.team_id, row.played, row.points, row.goals_for, row.goals_against
-            ));
-        }
-        for fixture in &competition.fixtures {
-            lines.push(format!(
-                "  fixture {} {} {}-{} {:?} {}",
-                fixture.id,
-                fixture.date,
-                fixture.home_team_id,
-                fixture.away_team_id,
-                fixture.status,
-                result_of(fixture)
-            ));
-        }
-        for group in &competition.groups {
-            lines.push(format!("  group {group:?}"));
-        }
-        for round in &competition.knockout_rounds {
-            lines.push(format!("  round {round:?}"));
-        }
-    }
-    // A rollover regenerates the fixtures above, so a finished season's results are only here.
-    for edition in &game.edition_archive {
-        lines.push(format!("edition {edition:?}"));
-    }
-    for national in &game.national_teams {
-        for fixture in &national.fixtures {
-            lines.push(format!(
-                "national {} {} {}-{} {:?} {}",
-                fixture.id,
-                fixture.date,
-                fixture.home_team_id,
-                fixture.away_team_id,
-                fixture.status,
-                result_of(fixture)
-            ));
-        }
-    }
-    for player in &game.players {
-        lines.push(format!(
-            "player {} team{:?} ovr{} pot{} cond{} fit{} morale{} inj{:?} retired{:?} {:?} role{:?} wage{} until{:?} morale_core{:?}",
-            player.id,
-            player.team_id,
-            player.ovr,
-            player.potential,
-            player.condition,
-            player.fitness,
-            player.morale,
-            player.injury,
-            player.retired,
-            player.stats,
-            player.squad_role,
-            player.wage(),
-            player.contract_end(),
-            player.morale_core
-        ));
-        lines.push(format!(
-            "  leagues {:?} career {:?}",
-            player.league_stats_by_competition, player.career
-        ));
-    }
-    for team in &game.teams {
-        lines.push(format!("team {} finance{}", team.id, team.finance));
-        lines.push(team_decisions(team));
-        lines.push(format!("  history {:?}", team.history));
-    }
-    for message in &game.messages {
-        lines.push(inbox_line(message));
-    }
-    for article in &game.news {
-        lines.push(news_line(article));
-    }
-    for top_up in &game.squad_floor_top_ups {
-        lines.push(format!("top_up {top_up:?}"));
-    }
-    lines.push(format!("user_manager {:?}", game.manager));
-    lines.push(format!("board {:?}", game.board));
-    for awards in &game.world_history.season_awards {
-        lines.push(format!("awards {awards:?}"));
-    }
-    for staff in &game.staff {
-        lines.push(format!(
-            "staff {} {:?} {:?}",
-            staff.id, staff.team_id, staff.role
-        ));
-    }
-    for manager in &game.managers {
-        lines.push(format!("manager {manager:?}"));
-    }
+    let mut lines = Vec::new();
+    write_world(game, &mut |section, line| {
+        lines.push(format!("{section} {line}"))
+    });
     lines.join("\n")
 }
 
-/// What the club's tactics and training are set to, and who it starts.
-fn team_decisions(team: &Team) -> String {
-    let mut roles: Vec<_> = team.player_roles.iter().collect();
-    roles.sort_unstable_by_key(|(player_id, _)| player_id.as_str());
+/// Hands `write` every line of the world with the part of the game it belongs to.
+///
+/// `Game` is taken apart with no `..`, so a new field is a compile error here.
+fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
+    let Game {
+        clock,
+        manager,
+        manager_id,
+        managers,
+        teams,
+        players,
+        staff,
+        messages,
+        news,
+        competitions,
+        national_teams,
+        active_region_ids,
+        active_competition_ids,
+        league,
+        scouting_assignments,
+        youth_scouting_assignments,
+        scouted_players,
+        board_objectives,
+        season_context,
+        days_since_last_job_offer,
+        available_staff_market_last_activity_date,
+        vacant_team_days,
+        world_history,
+        edition_archive,
+        retired_players,
+        calendar_fingerprint,
+        day_start,
+        retired_managers,
+        archived_messages,
+        custom_tactics,
+        legacy_tactics_imported,
+        gate_settled_from,
+        last_season_rollover_on,
+        // Counted per process, not part of the career.
+        career_token: _,
+        revision: _,
+        emitted_events,
+        extra_translations,
+        package_lockfile,
+        seed,
+        legacy_world_cup_draw,
+        cash_journal,
+        cash_journal_dirty_ids,
+        squad_floor_top_ups,
+        board,
+    } = game;
+    let mut ids = Ids::of(game);
+
+    write("clock", format!("{clock:?}"));
+    let scope = (manager_id, active_region_ids, active_competition_ids);
+    write("settings", format!("{scope:?} {season_context:?}"));
+    let dates = (
+        days_since_last_job_offer,
+        available_staff_market_last_activity_date,
+        in_key_order(vacant_team_days),
+        calendar_fingerprint,
+        gate_settled_from,
+        last_season_rollover_on,
+    );
+    write("settings", format!("{dates:?}"));
+    let world = (
+        in_key_order(extra_translations),
+        package_lockfile,
+        seed,
+        legacy_tactics_imported,
+        legacy_world_cup_draw,
+    );
+    write("settings", format!("{world:?}"));
+    write_day_start(day_start, write);
+    write("managers", format!("user {manager:?}"));
+    each("managers", managers, write);
+    each("competitions", competitions, write);
+    each("competitions", league, write);
+    each("national_teams", national_teams, write);
+    for player in players {
+        write("players", player_line(player, &mut ids));
+    }
+    for team in teams {
+        write("teams", team_line(team));
+    }
+    each("staff", staff, write);
+    write_mail_and_news([messages, archived_messages], news, &mut ids, write);
+    each("scouting", scouting_assignments, write);
+    each("scouting", youth_scouting_assignments, write);
+    each("scouting", scouted_players, write);
+    each("board", board_objectives, write);
+    write("board", format!("{board:?}"));
+    write("world_history", format!("{world_history:?}"));
+    each("edition_archive", edition_archive.iter(), write);
+    each("retired", retired_players, write);
+    each("retired", retired_managers, write);
+    each("custom_tactics", custom_tactics, write);
+    write_cash_journal(cash_journal, cash_journal_dirty_ids, &mut ids, write);
+    each("squad_floor_top_ups", squad_floor_top_ups, write);
+    write_events(emitted_events, &ids, write);
+}
+
+fn write_mail_and_news(
+    [inbox, archived]: [&[InboxMessage]; 2],
+    news: &[NewsArticle],
+    ids: &mut Ids,
+    write: &mut dyn FnMut(&'static str, String),
+) {
+    for message in inbox {
+        write("messages", message_line(message, ids));
+    }
+    for message in archived {
+        write("archived_messages", message_line(message, ids));
+    }
+    for article in news {
+        write("news", news_line(article));
+    }
+}
+
+fn write_day_start(day: &Option<DayStart>, write: &mut dyn FnMut(&'static str, String)) {
+    if let Some(day) = day {
+        let mut shown: Vec<_> = day.bracket_fixtures.iter().collect();
+        shown.sort_unstable();
+        write("settings", format!("day_start {:?} {shown:?}", day.date));
+    }
+}
+
+/// The journal's posts are all of it: its set of clubs is an index of them.
+fn write_cash_journal(
+    posts: &[CashPost],
+    unsaved: &[String],
+    ids: &mut Ids,
+    write: &mut dyn FnMut(&'static str, String),
+) {
+    for post in posts {
+        let id = ids.rewrite(&post.id);
+        let post = CashPost { id, ..post.clone() };
+        write("cash_journal", format!("{post:?}"));
+    }
+    for id in unsaved {
+        write("cash_journal", format!("unsaved {:?}", ids.rewrite(id)));
+    }
+}
+
+/// The game keeps these in the order of their text, random ids included, so they are put in order
+/// again once those are numbers. An id no record still holds has nothing to be numbered by.
+fn write_events(
+    announced: &BTreeSet<String>,
+    ids: &Ids,
+    write: &mut dyn FnMut(&'static str, String),
+) {
+    let mut events: Vec<String> = announced
+        .iter()
+        .map(|event| ids.rewrite_known(event))
+        .collect();
+    events.sort_unstable();
+    each("emitted_events", &events, write);
+}
+
+fn each<T: Debug>(
+    section: &'static str,
+    records: impl IntoIterator<Item = T>,
+    write: &mut dyn FnMut(&'static str, String),
+) {
+    for record in records {
+        write(section, format!("{record:?}"));
+    }
+}
+
+fn in_key_order<V>(map: &HashMap<String, V>) -> BTreeMap<&String, &V> {
+    map.iter().collect()
+}
+
+/// A player, his bids' and loan offers' random ids as numbers.
+fn player_line(player: &Player, ids: &mut Ids) -> String {
+    if player.transfer_offers.is_empty() && player.loan_offers.is_empty() {
+        return format!("{player:?}");
+    }
+    let mut player = player.clone();
+    for offer in &mut player.transfer_offers {
+        offer.id = ids.rewrite(&offer.id);
+    }
+    for offer in &mut player.loan_offers {
+        offer.id = ids.rewrite(&offer.id);
+    }
+    format!("{player:?}")
+}
+
+fn team_line(team: &Team) -> String {
+    let mut team = team.clone();
+    let roles = std::mem::take(&mut team.player_roles);
+    format!("{team:?} roles{:?}", in_key_order(&roles))
+}
+
+fn news_line(article: &NewsArticle) -> String {
+    let mut article = article.clone();
+    let params = std::mem::take(&mut article.i18n_params);
+    format!("{article:?} params{:?}", in_key_order(&params))
+}
+
+/// A message, the random id of the bid it is about as the number that bid has.
+fn message_line(message: &InboxMessage, ids: &mut Ids) -> String {
+    let mut message = message.clone();
+    message.id = ids.rewrite(&message.id);
+    let params = std::mem::take(&mut message.i18n_params);
+    let mut notes = Vec::new();
+    if let Some(report) = &mut message.context.delegated_renewal_report {
+        for case in &mut report.cases {
+            notes.push(std::mem::take(&mut case.note_params));
+        }
+    }
+    let notes: Vec<_> = notes.iter().map(in_key_order).collect();
     format!(
-        "  decisions {} {} {:?} phase{:?} focus{:?} intensity{:?} schedule{:?} xi{:?} roles{:?} form{:?}",
-        team.id,
-        team.formation,
-        team.play_style,
-        team.tactics_phase,
-        team.training_focus,
-        team.training_intensity,
-        team.training_schedule,
-        team.starting_xi_ids,
-        roles,
-        team.form
+        "{message:?} params{:?} notes{notes:?}",
+        in_key_order(&params)
     )
 }
 
-/// An article without its id, which is minted at random: everything it says, and the order the
-/// articles are in, which is the order the day's matches were reported in.
-fn news_line(article: &NewsArticle) -> String {
-    let mut params: Vec<_> = article.i18n_params.iter().collect();
-    params.sort_unstable();
-    let mut without_id = article.clone();
-    without_id.id.clear();
-    // A `HashMap`: written in key order, like the inbox's.
-    without_id.i18n_params.clear();
-    format!("news {without_id:?} params{params:?}")
+/// Numbers for the ids minted at random, by first appearance.
+///
+/// A random id and one derived from the seed are both UUIDs, so the ones that belong to somebody or
+/// to a fixture are collected first and written as they are.
+struct Ids<'a> {
+    seeded: HashSet<&'a str>,
+    numbers: HashMap<String, usize>,
+}
+
+impl<'a> Ids<'a> {
+    fn of(game: &'a Game) -> Self {
+        let mut seeded = HashSet::new();
+        seeded.extend(game.players.iter().map(|player| player.id.as_str()));
+        seeded.extend(
+            game.retired_players
+                .iter()
+                .map(|retired| retired.id.as_str()),
+        );
+        seeded.extend(game.teams.iter().map(|team| team.id.as_str()));
+        seeded.extend(game.staff.iter().map(|member| member.id.as_str()));
+        seeded.extend(game.managers.iter().map(|manager| manager.id.as_str()));
+        seeded.extend(
+            game.retired_managers
+                .iter()
+                .map(|manager| manager.id.as_str()),
+        );
+        seeded.insert(game.manager.id.as_str());
+        for competition in &game.competitions {
+            seeded.insert(competition.id.as_str());
+            seeded.extend(competition.fixtures.iter().map(|f| f.id.as_str()));
+        }
+        for national in &game.national_teams {
+            seeded.extend(national.fixtures.iter().map(|f| f.id.as_str()));
+        }
+        for edition in game.edition_archive.iter() {
+            seeded.extend(edition.fixtures.iter().map(|f| f.id.as_str()));
+        }
+        Self {
+            seeded,
+            numbers: HashMap::new(),
+        }
+    }
+
+    /// `text` with every random id in it as its number, a new number for a new id.
+    fn rewrite(&mut self, text: &str) -> String {
+        let Self { seeded, numbers } = self;
+        replace_random(text, seeded, |id| {
+            let next = numbers.len();
+            Some(*numbers.entry(id.to_string()).or_insert(next))
+        })
+    }
+
+    /// The same, but an id that has no number yet does not get one.
+    fn rewrite_known(&self, text: &str) -> String {
+        replace_random(text, &self.seeded, |id| self.numbers.get(id).copied())
+    }
+}
+
+/// `text` with each UUID in it that is not `seeded` as the number `number` gives it.
+fn replace_random(
+    text: &str,
+    seeded: &HashSet<&str>,
+    mut number: impl FnMut(&str) -> Option<usize>,
+) -> String {
+    let mut written = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let Some(id) = rest.get(..UUID_LENGTH).filter(|start| is_uuid(start)) else {
+            written.push(first);
+            rest = &rest[first.len_utf8()..];
+            continue;
+        };
+        if seeded.contains(id) {
+            written.push_str(id);
+        } else {
+            match number(id) {
+                Some(number) => written.push_str(&format!("<random {number}>")),
+                None => written.push_str("<random>"),
+            }
+        }
+        rest = &rest[UUID_LENGTH..];
+    }
+    written
+}
+
+const UUID_LENGTH: usize = 36;
+
+fn is_uuid(text: &str) -> bool {
+    text.len() == UUID_LENGTH
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+/// How often a [`Trail`] looks at the world. Every match's records and both sides of each rollover
+/// are in it either way; a weekly one can miss a difference that comes and goes between two looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cadence {
+    Daily,
+    /// For worlds too large to write out every day.
+    Weekly,
+}
+
+/// What a run did, as it did it: one line for each look at the world, holding a hash of every part
+/// of the game. The first line two runs disagree on gives the day, and the hashes that differ in it
+/// give the part.
+#[derive(Debug)]
+pub struct Trail {
+    cadence: Cadence,
+    stats: StatsLog,
+    lines: Vec<String>,
+}
+
+impl Trail {
+    pub fn new(cadence: Cadence) -> Self {
+        Self {
+            cadence,
+            stats: StatsLog::default(),
+            lines: Vec::new(),
+        }
+    }
+
+    /// How many matches have been captured.
+    pub fn captures(&self) -> usize {
+        self.stats.captures()
+    }
+
+    /// Every look taken, one line each.
+    pub fn text(&self) -> String {
+        self.lines.join("\n")
+    }
+
+    fn look(&mut self, when: &str, game: &Game, summary: Option<&EndOfSeasonSummary>) {
+        let mut hashes: BTreeMap<&'static str, DefaultHasher> = BTreeMap::new();
+        let mut add = |section: &'static str, line: String| {
+            line.hash(hashes.entry(section).or_default());
+        };
+        write_world(game, &mut add);
+        for line in self.stats.take_lines() {
+            add("match_records", line);
+        }
+        if let Some(summary) = summary {
+            add("season_summary", format!("{summary:?}"));
+        }
+        let mut line = when.to_string();
+        for (section, hash) in hashes {
+            line.push_str(&format!(" {section}:{:016x}", hash.finish()));
+        }
+        self.lines.push(line);
+    }
+}
+
+impl SeasonObserver for Trail {
+    fn on_stats_captured(&mut self, stats: &StatsState) {
+        self.stats.on_stats_captured(stats);
+    }
+
+    fn on_day_end(&mut self, game: &Game, season: u32, day: u32) {
+        if self.cadence == Cadence::Daily || day.is_multiple_of(7) {
+            self.look(&format!("season {season} day {day}"), game, None);
+        }
+    }
+
+    fn on_before_rollover(&mut self, game: &Game, season: u32) {
+        self.look(&format!("season {season} before rollover"), game, None);
+    }
+
+    fn on_season_end(&mut self, game: &Game, summary: &EndOfSeasonSummary, season: u32) {
+        let when = format!("season {season} after rollover");
+        self.look(&when, game, Some(summary));
+    }
 }
 
 /// What the day's matches handed to the stats store (`on_capture`), which is not part of the game
@@ -173,6 +454,11 @@ impl StatsLog {
     pub fn fingerprint(&self) -> String {
         self.lines.join("\n")
     }
+
+    /// The lines logged since this was last asked, which the log then forgets.
+    fn take_lines(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.lines)
+    }
 }
 
 impl SeasonObserver for StatsLog {
@@ -190,47 +476,29 @@ impl SeasonObserver for StatsLog {
     }
 }
 
-/// A message without its id, which is minted at random: the day, who it is for and what it says.
-fn inbox_line(message: &InboxMessage) -> String {
-    let mut params: Vec<_> = message.i18n_params.iter().collect();
-    params.sort_unstable();
-    // Text fields in `{:?}` form, quoted and escaped, so no character inside one can read as the
-    // boundary between two.
-    format!(
-        "message {} {:?} {:?} read{} from{:?}/{:?}/{:?}/{:?} {:?}/{:?} {:?} {:?} params{:?}",
-        message.date,
-        message.category,
-        message.priority,
-        message.read,
-        message.sender,
-        message.sender_role,
-        message.sender_key,
-        message.sender_role_key,
-        message.subject_key,
-        message.body_key,
-        message.subject,
-        message.body,
-        params
-    )
-}
-
-/// Everything the match left on its fixture: the score, a shootout, who scored and when, the
-/// report, and what each side was expected to take at kick-off.
-fn result_of(fixture: &Fixture) -> String {
-    fixture
-        .result
-        .as_ref()
-        .map_or_else(|| "unplayed".to_string(), |result| format!("{result:?}"))
-}
-
-/// The first line two fingerprints disagree on, so a failure names something to go and look at.
+/// The first line two fingerprints or two trails disagree on, so a failure names something to go and
+/// look at. A line can hold a whole player, so only what surrounds the difference is shown.
 pub fn first_difference(first: &str, second: &str) -> String {
-    first
-        .lines()
-        .zip(second.lines())
-        .find(|(a, b)| a != b)
-        .map(|(a, b)| format!("{a}\n  !=\n{b}"))
-        .unwrap_or_else(|| "the fingerprints differ in length only".to_string())
+    let Some((a, b)) = first.lines().zip(second.lines()).find(|(a, b)| a != b) else {
+        return "the fingerprints differ in length only".to_string();
+    };
+    let same = a
+        .chars()
+        .zip(b.chars())
+        .take_while(|(left, right)| left == right)
+        .count();
+    let start: String = a.chars().take(80).collect();
+    let around = |line: &str| -> String {
+        line.chars()
+            .skip(same.saturating_sub(60))
+            .take(180)
+            .collect()
+    };
+    format!(
+        "in the line that starts {start}\n{}\n  !=\n{}",
+        around(a),
+        around(b)
+    )
 }
 
 #[cfg(test)]
@@ -497,19 +765,6 @@ mod tests {
         assert_ne!(in_order("One", "Two"), in_order("Two", "One"));
     }
 
-    /// The id is minted at random, so two runs differ in it and agree on everything else.
-    #[test]
-    fn it_does_not_see_a_news_articles_id() {
-        let with_id = |id: &str| {
-            let mut game = built();
-            let mut article = an_article("One");
-            article.id = id.to_string();
-            game.news.push(article);
-            fingerprint(&game)
-        };
-        assert_eq!(with_id("a"), with_id("b"));
-    }
-
     #[test]
     fn it_sees_a_squad_floor_top_up() {
         assert_sees(|game| {
@@ -527,101 +782,6 @@ mod tests {
     fn it_sees_the_users_satisfaction_and_fan_approval() {
         assert_sees(|game| game.manager.satisfaction -= 1);
         assert_sees(|game| game.manager.fan_approval -= 1);
-    }
-
-    fn with_a_played_fixture(change: impl FnOnce(&mut MatchResult)) -> String {
-        let mut game = built();
-        let mut result = MatchResult {
-            home_goals: 1,
-            ..MatchResult::default()
-        };
-        change(&mut result);
-        game.competitions[0].fixtures[0].result = Some(result);
-        fingerprint(&game)
-    }
-
-    #[test]
-    fn it_sees_who_scored() {
-        assert_ne!(
-            with_a_played_fixture(|_| {}),
-            with_a_played_fixture(|result| {
-                result.home_scorers.push(domain::league::GoalEvent {
-                    player_id: "p".to_string(),
-                    minute: 9,
-                });
-            })
-        );
-    }
-
-    #[test]
-    fn it_sees_what_a_side_was_expected_to_take() {
-        assert_ne!(
-            with_a_played_fixture(|_| {}),
-            with_a_played_fixture(|result| {
-                result.expected_points = Some(domain::league::ExpectedPoints {
-                    home: 1.5,
-                    away: 1.2,
-                    home_stint: None,
-                    away_stint: None,
-                });
-            })
-        );
-    }
-
-    #[test]
-    fn it_sees_a_match_report() {
-        assert_ne!(
-            with_a_played_fixture(|_| {}),
-            with_a_played_fixture(|result| {
-                let quiet = domain::league::CompactTeamMatchStats {
-                    possession_pct: 50,
-                    shots: 0,
-                    shots_on_target: 0,
-                    fouls: 0,
-                    corners: 0,
-                    yellow_cards: 0,
-                    red_cards: 0,
-                };
-                result.report = Some(domain::league::CompactMatchReport {
-                    total_minutes: 94,
-                    home_stats: quiet.clone(),
-                    away_stats: quiet,
-                    events: vec![],
-                });
-            })
-        );
-    }
-
-    #[test]
-    fn it_sees_a_players_stats_in_one_league() {
-        assert_sees(|game| {
-            game.players[0].league_stats_by_competition.insert(
-                "a-league".to_string(),
-                domain::player::PlayerSeasonStats {
-                    goals: 1,
-                    ..Default::default()
-                },
-            );
-        });
-    }
-
-    /// The managers of the other clubs, whose boards judge every match as the user's does.
-    #[test]
-    fn it_sees_another_managers_satisfaction() {
-        assert_sees(|game| {
-            let user = game.manager.id.clone();
-            let manager = game
-                .managers
-                .iter_mut()
-                .find(|manager| manager.id != user)
-                .expect("the world has other managers");
-            manager.satisfaction = manager.satisfaction.wrapping_add(1);
-        });
-    }
-
-    #[test]
-    fn it_sees_a_boards_stint() {
-        assert_sees(|game| game.board.next_stint_id += 1);
     }
 
     /// Given a finished season whose fixtures have been regenerated,
@@ -812,5 +972,277 @@ mod tests {
             fingerprint(&game)
         };
         assert_ne!(with("A|B", "C"), with("A", "B|C"));
+    }
+
+    const RANDOM_A: &str = "0a0a0a0a-1111-4111-8111-0a0a0a0a0a0a";
+    const RANDOM_B: &str = "fbfbfbfb-2222-4222-8222-fbfbfbfbfbfb";
+
+    fn offer(id: &str, fee: u64) -> domain::player::TransferOffer {
+        domain::player::TransferOffer {
+            id: id.to_string(),
+            from_team_id: "buyer".to_string(),
+            fee,
+            wage_offered: 0,
+            last_manager_fee: None,
+            negotiation_round: 1,
+            suggested_counter_fee: None,
+            status: domain::player::TransferOfferStatus::Pending,
+            date: "2033-07-02".to_string(),
+            registration_date: None,
+            registration_failure_reason: None,
+            closed_on: None,
+        }
+    }
+
+    /// Two bids for one player with the ids `bids`, a letter about the bid `about`, and both bids
+    /// announced.
+    fn with_two_bids(bids: [&str; 2], fees: [u64; 2], about: &str) -> String {
+        let mut game = built();
+        game.players[0].transfer_offers = vec![offer(bids[0], fees[0]), offer(bids[1], fees[1])];
+        let mut letter = a_message("Subject", "Body", "Assistant");
+        letter.id = format!("transfer_offer_{about}");
+        game.messages.push(letter);
+        for bid in bids {
+            game.emitted_events.insert(format!("transfer_offer_{bid}"));
+        }
+        fingerprint(&game)
+    }
+
+    /// Given two bids whose ids are minted at random, a letter about the first, and both announced
+    /// When the same career is played again and the ids come out the other way round
+    /// Then it is the same world, though the announcements are kept in the order of those ids
+    #[test]
+    fn the_random_ids_of_bids_are_not_a_difference() {
+        assert_eq!(
+            with_two_bids([RANDOM_A, RANDOM_B], [5, 6], RANDOM_A),
+            with_two_bids([RANDOM_B, RANDOM_A], [5, 6], RANDOM_B)
+        );
+    }
+
+    /// Given two bids and a letter about one of them
+    /// When the fee of one differs, or the letter is about the other bid
+    /// Then the worlds differ: only the random id itself is hidden
+    #[test]
+    fn a_bids_terms_and_which_bid_a_letter_is_about_are_differences() {
+        let world = with_two_bids([RANDOM_A, RANDOM_B], [5, 6], RANDOM_A);
+        assert_ne!(world, with_two_bids([RANDOM_A, RANDOM_B], [5, 7], RANDOM_A));
+        assert_ne!(world, with_two_bids([RANDOM_A, RANDOM_B], [5, 6], RANDOM_B));
+    }
+
+    /// Given a message whose id names a player, his own id being drawn from the seed
+    /// When it names another player instead
+    /// Then the worlds differ: an id that belongs to someone is not taken for a random one
+    #[test]
+    fn a_message_id_that_names_another_player_is_a_difference() {
+        let about = |index: usize| {
+            let mut game = built();
+            assert!(super::is_uuid(&game.players[index].id), "a seeded UUID");
+            let mut message = a_message("Subject", "Body", "Assistant");
+            message.id = format!("transfer_interest_{}", game.players[index].id);
+            game.messages.push(message);
+            fingerprint(&game)
+        };
+        assert_ne!(about(0), about(1));
+    }
+
+    /// Given a payment in the cash journal, its id minted at random
+    /// When the id differs, the worlds are the same; when the amount does, or an id that says what
+    ///      was paid for, they are not
+    /// Then only the random id is hidden
+    #[test]
+    fn only_the_random_id_of_a_payment_is_hidden() {
+        let paid = |id: &str, amount: i64| {
+            let mut game = built();
+            game.cash_journal.extend([domain::finance::CashPost {
+                id: id.to_string(),
+                club_id: "club".to_string(),
+                amount,
+                kind: domain::finance::CashKind::Other,
+                date: "2033-07-02".to_string(),
+            }]);
+            game.cash_journal_dirty_ids.push(id.to_string());
+            fingerprint(&game)
+        };
+        assert_eq!(paid(RANDOM_A, 5), paid(RANDOM_B, 5));
+        assert_ne!(paid(RANDOM_A, 5), paid(RANDOM_A, 6));
+        assert_ne!(paid("gate_one", 5), paid("gate_two", 5));
+    }
+
+    /// Given a world, and the same world installed and written to more often by the process
+    /// When each is fingerprinted
+    /// Then they are the same: those counters are not part of the career
+    #[test]
+    fn the_processs_own_counters_are_not_a_difference() {
+        let mut game = built();
+        let before = fingerprint(&game);
+        game.career_token += 1;
+        game.revision += 1;
+        assert_eq!(before, fingerprint(&game));
+    }
+
+    /// Given the maps a message, an article and the world's vacancies are kept in
+    /// When the same entries are put in fresh maps, which order them differently
+    /// Then the worlds are the same; when one entry differs, they are not
+    #[test]
+    fn maps_count_by_what_they_hold_and_not_by_their_order() {
+        let with = |last: &str| {
+            let params = || -> std::collections::HashMap<String, String> {
+                (0..20)
+                    .map(|n| (format!("key-{n}"), "value".to_string()))
+                    .chain([("last".to_string(), last.to_string())])
+                    .collect()
+            };
+            let mut game = built();
+            let mut message = a_message("Subject", "Body", "Assistant");
+            message.i18n_params = params();
+            message.context.delegated_renewal_report =
+                Some(domain::message::DelegatedRenewalReportData {
+                    success_count: 0,
+                    failure_count: 1,
+                    stalled_count: 0,
+                    cases: vec![domain::message::DelegatedRenewalCaseData {
+                        player_id: "p".to_string(),
+                        player_name: "P".to_string(),
+                        status: "failed".to_string(),
+                        agreed_wage: None,
+                        agreed_years: None,
+                        note_key: None,
+                        note_params: params(),
+                    }],
+                });
+            game.messages.push(message);
+            let mut article = an_article("One");
+            article.i18n_params = params();
+            game.news.push(article);
+            game.vacant_team_days = (0..20).map(|n| (format!("club-{n}"), n)).collect();
+            fingerprint(&game)
+        };
+        assert_eq!(with("one"), with("one"));
+        assert_ne!(with("one"), with("two"));
+    }
+
+    /// Given two fixtures alike but for their opponents, "a-b" at home to "c" and "a" to "b-c"
+    /// When each is fingerprinted
+    /// Then they differ: where one club's id ends and the next begins is part of the line
+    #[test]
+    fn two_pairings_whose_ids_join_to_the_same_text_are_two_fixtures() {
+        let between = |home: &str, away: &str| {
+            let mut game = built();
+            let fixture = &mut game.competitions[0].fixtures[0];
+            fixture.home_team_id = home.to_string();
+            fixture.away_team_id = away.to_string();
+            fingerprint(&game)
+        };
+        assert_ne!(between("a-b", "c"), between("a", "b-c"));
+    }
+
+    /// Given a player's true potential, which the game's JSON hides, and his season's spells,
+    ///       which it skips
+    /// When either differs
+    /// Then the worlds differ: the fingerprint is not taken from the reader's copy
+    #[test]
+    fn it_sees_what_the_games_json_leaves_out() {
+        assert_sees(|game| game.players[0].potential += 1);
+        assert_sees(|game| {
+            game.players[0].season_stints.since = Some("2033-09-01".to_string());
+        });
+    }
+
+    fn give_a_league_goal(game: &mut ofm_core::game::Game) {
+        game.players[0].league_stats_by_competition.insert(
+            "a-league".to_string(),
+            domain::player::PlayerSeasonStats {
+                goals: 1,
+                ..Default::default()
+            },
+        );
+    }
+
+    /// Given a goal credited in one league on day 1, which the rollover clears
+    /// When the run is followed day by day and then rolled over into the same world
+    /// Then the trails differ, first at that day and in the players, though both runs end alike
+    #[test]
+    fn a_trail_sees_a_difference_the_rollover_clears_and_names_its_day() {
+        let end = built();
+        let run = |change: fn(&mut ofm_core::game::Game)| {
+            let mut during = end.clone();
+            change(&mut during);
+            let mut trail = super::Trail::new(super::Cadence::Daily);
+            trail.on_day_end(&during, 1, 1);
+            trail.on_season_end(&end, &Default::default(), 1);
+            trail.text()
+        };
+        let (without, with) = (run(|_| {}), run(give_a_league_goal));
+        let (without, with): (Vec<&str>, Vec<&str>) =
+            (without.lines().collect(), with.lines().collect());
+
+        assert_ne!(without[0], with[0]);
+        assert!(with[0].starts_with("season 1 day 1 "));
+        assert_eq!(without[1], with[1], "the two runs end in one world");
+        let differing: Vec<&str> = without[0]
+            .split(' ')
+            .zip(with[0].split(' '))
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a.split(':').next().expect("a section name"))
+            .collect();
+        assert_eq!(differing, ["players"]);
+    }
+
+    /// Given a weekly trail and a difference on the season's last day, between two weekly looks
+    /// When the season is about to be rolled over
+    /// Then the trails differ: that moment is always looked at
+    #[test]
+    fn a_weekly_trail_still_looks_just_before_the_rollover() {
+        let run = |change: fn(&mut ofm_core::game::Game)| {
+            let mut game = built();
+            change(&mut game);
+            let mut trail = super::Trail::new(super::Cadence::Weekly);
+            trail.on_day_end(&game, 1, 8);
+            assert_eq!(trail.text(), "", "day 8 is not a weekly look");
+            trail.on_before_rollover(&game, 1);
+            trail.text()
+        };
+        assert_ne!(run(|_| {}), run(give_a_league_goal));
+    }
+
+    /// Given a weekly trail and a match on a day it does not look at
+    /// When a player's record from that match differs
+    /// Then the trails differ at the next look: no match is dropped between two
+    #[test]
+    fn a_weekly_trail_keeps_the_matches_of_the_days_between() {
+        let game = built();
+        let run = |goals: u8| {
+            let mut trail = super::Trail::new(super::Cadence::Weekly);
+            trail.on_stats_captured(&StatsState {
+                player_matches: vec![player_record("a", goals)],
+                team_matches: vec![],
+            });
+            trail.on_day_end(&game, 1, 3);
+            trail.on_day_end(&game, 1, 7);
+            trail.text()
+        };
+        assert_ne!(run(1), run(2));
+    }
+
+    /// Given a rollover whose summary names the runners-up for most assists
+    /// When only the runner-up differs, the winner and the world after it being the same
+    /// Then the trails differ: the awards the season returned are part of the run
+    #[test]
+    fn a_trail_sees_a_runner_up_in_the_seasons_awards() {
+        let game = built();
+        let run = |runner_up: &str| {
+            let assists = |player: &str, value: f64| ofm_core::season_awards::AwardEntry {
+                player_id: player.to_string(),
+                value,
+                ..Default::default()
+            };
+            let mut summary = ofm_core::end_of_season::EndOfSeasonSummary::default();
+            summary.season_awards.assist_king =
+                vec![assists("winner", 12.0), assists(runner_up, 11.0)];
+            let mut trail = super::Trail::new(super::Cadence::Daily);
+            trail.on_season_end(&game, &summary, 1);
+            trail.text()
+        };
+        assert_ne!(run("second"), run("third"));
     }
 }
