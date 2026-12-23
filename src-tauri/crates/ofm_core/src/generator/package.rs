@@ -6013,12 +6013,13 @@ colors:
     #[test]
     fn sampled_reputations_still_vary_where_selectors_do_not_depend_on_them() {
         let package = package_whose_field_depends_on_reputation();
-        let reputations = |_: usize| -> Vec<u32> {
+        // Each roll is seeded from its number: one fixed seed would give ten identical rolls.
+        let reputations = |roll: u64| -> Vec<u32> {
             crate::generator::build_world_data_from_package_with_rng(
                 &package,
                 Some(2031),
                 &embedded(),
-                &mut crate::seed::rng_from_u64(597),
+                &mut crate::seed::rng_from_u64(roll),
             )
             .teams
             .iter()
@@ -6026,7 +6027,7 @@ colors:
             .collect()
         };
 
-        let distinct: std::collections::BTreeSet<Vec<u32>> = (0..10).map(reputations).collect();
+        let distinct: std::collections::BTreeSet<Vec<u32>> = (0..10_u64).map(reputations).collect();
 
         assert!(distinct.len() > 1, "every roll gave {:?}", distinct.first());
     }
