@@ -20,7 +20,7 @@
 //! `cargo test --release -p season-harness --test measure_division_spread -- --ignored --nocapture`
 //! with the name of one of the tests.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ofm_core::club_rating::{Availability, club_ovr};
