@@ -279,6 +279,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_finance_snapshot` | team_id? | snapshot | Canonical club finance snapshot |
 | `request_board_support` | careerToken | `{ game, result }` | Emergency cash from the board; once per season |
 | `reallocate_board_envelopes` | wage_delta_weekly, careerToken | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
+| `get_resumed_transfer_feedback` | playerId, offerId | `NegotiationFeedback` | What the other club showed when talks over an offer were last left |
 
 ### Settings Commands
 
