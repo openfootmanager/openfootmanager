@@ -327,7 +327,7 @@ fn a_top_scorer_released_before_he_retired_is_credited_to_the_club_he_left() {
     released
         .record_movement(PlayerMovementEntry {
             from_team_id: Some("bra-a".into()),
-            ..PlayerMovementEntry::new("2026-05-01".into(), PlayerMovementKind::Released)
+            ..PlayerMovementEntry::new("2026-05-01", PlayerMovementKind::Released)
         })
         .unwrap();
     released.team_id = None;
