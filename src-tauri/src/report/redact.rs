@@ -108,19 +108,18 @@ impl Redactor {
         // machine name as COMPUTERNAME and has neither of the others.
         //
         // macOS has none of the three: a GUI app is started by launchd with no HOSTNAME in its
-        // environment, and there is no /etc/hostname to read. Reading it there would mean spawning
-        // `scutil` on a path the player is waiting on, for a value that is often just the account
-        // name again — which the USER rule already covers. So the host name is best-effort, and
-        // `reportBug.itemLogsDesc` says "where the system reports it" rather than promising it
-        // outright. The home folder and the account name, which are the parts that actually appear
-        // in a log line, are not best-effort.
+        // environment, and there is no /etc/hostname to read. There the system is asked
+        // (`gethostname`, one call, no process spawned). A name shorter than MIN_NAME_LEN or on
+        // the generic list is still kept, so `reportBug.itemLogsDesc` says "where the system
+        // reports it" rather than promising it outright. The home folder and the account name,
+        // which are the parts that actually appear in a log line, are not best-effort.
         let host = host_name(
             [
                 std::env::var("HOSTNAME").ok(),
                 std::env::var("COMPUTERNAME").ok(),
                 std::fs::read_to_string("/etc/hostname").ok(),
             ],
-            || None,
+            || gethostname::gethostname().into_string().ok(),
         );
         Self::new(
             home.as_deref(),
@@ -142,12 +141,22 @@ impl Redactor {
 }
 
 /// The machine's name: the first of `named` that is set, else what `system` reports.
+///
+/// Only the part before the first dot: macOS reports `Name.local` and a Linux `/etc/hostname` may
+/// hold a full domain name, while a log line usually carries the bare name. The bare name is a
+/// whole word inside the long one too, so redacting it covers both spellings.
 fn host_name(
     named: [Option<String>; 3],
     system: impl FnOnce() -> Option<String>,
 ) -> Option<String> {
-    let _ = system;
-    named.into_iter().flatten().next()
+    let full = named
+        .into_iter()
+        .flatten()
+        .map(|name| name.trim().to_string())
+        .find(|name| !name.is_empty())
+        .or_else(|| system().map(|name| name.trim().to_string()))?;
+    let bare = full.split('.').next().unwrap_or(&full);
+    (!bare.is_empty()).then(|| bare.to_string())
 }
 
 /// Every way one sensitive path can be written by the time it reaches a log line.
