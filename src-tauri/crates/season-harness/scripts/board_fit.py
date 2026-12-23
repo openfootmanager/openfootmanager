@@ -624,8 +624,45 @@ def selftest():
 
     # A fitted division with no held-out rated matches must fail MATCH and BAND, as it does G-R:
     # checked at the gate and through a real holdout, whose MATCH line is the assertion (the
-    # Boolean alone could be carried by BAND failing first).
+    # Boolean alone could be carried by BAND failing first). The same fixture without the
+    # unrated division is the passing control, reported as its own scenario.
+    model = {"b": 0.07, "h": 0.0, "nu": 1.0}
+    table_coefficients = {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]}
+    rows = []
+    for seed in HOLDOUT_SEEDS:
+        for club, actual in (("a", 40), ("b", 20)):
+            rows.append(
+                f"BOARD_FIT_EDITION seed={seed} season=2 edition=2027 scope=test "
+                f"comp=eng1 club={club} ovr=60 reputation_at_issue=50 actual={actual} "
+                "actual_games=20 partial=false"
+            )
+        # Equal-rated sides with an even split of wins and draws: both ratings inputs (60/60)
+        # and every band see the model's own expected points, so MATCH passes on its own.
+        for score_text in ("1-0", "1-1", "0-1"):
+            rows.append(
+                f"BOARD_FIT_MATCH seed={seed} season=2 edition=2027 scope=test comp=eng1 "
+                f"mechanism=engine home=a away=b today_home=60 today_away=60 "
+                f"score={score_text} date=2026-09-01"
+            )
+
+    def run_rated_holdout(constants):
+        with tempfile.TemporaryDirectory() as tmp:
+            constants_path = os.path.join(tmp, "constants.json")
+            rows_path = os.path.join(tmp, "rows.txt")
+            with open(constants_path, "w") as handle:
+                json.dump(constants, handle)
+            with open(rows_path, "w") as handle:
+                handle.write("\n".join(rows))
+            output = StringIO()
+            with redirect_stdout(output):
+                passed = holdout(constants_path, [rows_path])
+        return passed, output.getvalue()
+
     def fitted_division_without_rated_matches_fails():
+        """Given a fitted division `por1` with no rated held-out rows beside the fitted `eng1`,
+        when the calibration gate and a real holdout run,
+        then the BAND gate fails and the MATCH gate names `por1` and fails.
+        """
         fitted_extra = dict(
             pooled_fit,
             by_mechanism={"engine": pooled_fit},
@@ -635,49 +672,12 @@ def selftest():
             "a fitted division with no rated held-out matches must fail the BAND gate"
         )
 
-        model = {"b": 0.07, "h": 0.0, "nu": 1.0}
-        table_coefficients = {"ovr+residual": [0.0, 0.0], "ovr+reputation": [0.0, 0.0]}
         constants_with_por1 = dict(
             model,
             by_mechanism={"engine": model},
             gr={"eng1": table_coefficients, "por1": table_coefficients},
         )
-        constants_control = dict(
-            model,
-            by_mechanism={"engine": model},
-            gr={"eng1": table_coefficients},
-        )
-        rows = []
-        for seed in HOLDOUT_SEEDS:
-            for club, actual in (("a", 40), ("b", 20)):
-                rows.append(
-                    f"BOARD_FIT_EDITION seed={seed} season=2 edition=2027 scope=test "
-                    f"comp=eng1 club={club} ovr=60 reputation_at_issue=50 actual={actual} "
-                    "actual_games=20 partial=false"
-                )
-            # Equal-rated sides with an even split of wins and draws: both ratings inputs (60/60)
-            # and every band see the model's own expected points, so MATCH passes on its own.
-            for score_text in ("1-0", "1-1", "0-1"):
-                rows.append(
-                    f"BOARD_FIT_MATCH seed={seed} season=2 edition=2027 scope=test comp=eng1 "
-                    f"mechanism=engine home=a away=b today_home=60 today_away=60 "
-                    f"score={score_text} date=2026-09-01"
-                )
-
-        def run_holdout(constants):
-            with tempfile.TemporaryDirectory() as tmp:
-                constants_path = os.path.join(tmp, "constants.json")
-                rows_path = os.path.join(tmp, "rows.txt")
-                with open(constants_path, "w") as handle:
-                    json.dump(constants, handle)
-                with open(rows_path, "w") as handle:
-                    handle.write("\n".join(rows))
-                output = StringIO()
-                with redirect_stdout(output):
-                    passed = holdout(constants_path, [rows_path])
-            return passed, output.getvalue()
-
-        passed_with_por1, output_with_por1 = run_holdout(constants_with_por1)
+        passed_with_por1, output_with_por1 = run_rated_holdout(constants_with_por1)
         assert not passed_with_por1
         assert (
             "MATCH por1: fitted, but no held-out league match with both kick-off ratings, FAIL"
@@ -686,7 +686,18 @@ def selftest():
         assert "MATCH seeds 33-40: FAIL" in output_with_por1, (
             "the missing division must fail the MATCH gate itself"
         )
-        passed_control, output_control = run_holdout(constants_control)
+
+    def a_control_without_the_unrated_division_passes():
+        """Given the same fixture with only the fitted division `eng1` in the constants,
+        when a real holdout runs,
+        then MATCH passes.
+        """
+        constants_control = dict(
+            model,
+            by_mechanism={"engine": model},
+            gr={"eng1": table_coefficients},
+        )
+        passed_control, output_control = run_rated_holdout(constants_control)
         assert passed_control, output_control
         assert "MATCH seeds 33-40: PASS" in output_control
 
@@ -694,6 +705,11 @@ def selftest():
     scenario(
         "a fitted division missing from the rated rows fails MATCH and BAND",
         fitted_division_without_rated_matches_fails,
+        failures,
+    )
+    scenario(
+        "a control without the unrated division passes MATCH",
+        a_control_without_the_unrated_division_passes,
         failures,
     )
 
