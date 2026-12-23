@@ -468,8 +468,9 @@ export default function MainMenu() {
       setUnreadSaveFiles((await invoke<string[] | null>("get_unread_save_files")) ?? []);
     } catch (error) {
       console.error("Failed to load saves:", error);
-      // An empty list would read as "no careers"; the saves are still there (#1640).
-      setMenuState("main");
+      // An empty list would read as "no careers"; the saves are still there (#1640). Only from
+      // the list: a listing the player has already left must not undo where they went since.
+      setMenuState((current) => (current === "load" ? "main" : current));
       await showError(
         t("errors.title"),
         t("menu.loadSavesFailed", { error: resolveBackendError(error) }),

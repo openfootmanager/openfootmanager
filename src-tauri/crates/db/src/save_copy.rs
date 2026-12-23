@@ -491,10 +491,14 @@ pub(crate) fn consistent_copy(
         return Err(SnapshotFailure::InUse);
     }
     let journal = sidecar(source, "-journal");
-    // A journal that cannot be read may hold what a cut-short write replaced: refused before
-    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route
-    // the copy; see below.)
-    if journal.exists() && is_hot_journal(&journal).is_err() {
+    // A journal that is not a regular file (a link, a folder) is never one SQLite left, and is
+    // refused before anything follows it: neither this check nor SQLite opens what a link points
+    // at (#1640). One that cannot be read may hold what a cut-short write replaced: refused before
+    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route the
+    // copy; see below.)
+    if let Ok(metadata) = fs::symlink_metadata(&journal)
+        && (!metadata.is_file() || is_hot_journal(&journal).is_err())
+    {
         return Err(SnapshotFailure::CopyFailed);
     }
 
