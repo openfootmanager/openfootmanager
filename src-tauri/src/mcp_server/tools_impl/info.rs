@@ -333,7 +333,7 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
         injured: squad.iter().filter(|p| p.injury.is_some()).count(),
         squad_size: squad.len(),
         next_match,
-        unread_messages: game.messages.iter().filter(|m| !m.read).count(),
+        unread_messages: ofm_core::slices::inbox::unread_count(game),
     })
 }
 
@@ -602,6 +602,35 @@ mod competition_mirror_tests {
             }
             MatchPreview::NoUpcomingFixtures {} => panic!("the cup tie is tomorrow"),
         }
+    }
+
+    /// Given one unread message from today, one read and one dated next week, which the inbox does
+    ///       not list yet
+    /// When an agent reads the game summary
+    /// Then it counts one unread message, the one `inbox_get_messages` would show
+    #[test]
+    fn the_game_summary_counts_only_unread_mail_the_inbox_lists() {
+        let mut game = game_with_cup_tomorrow();
+        let mail = |id: &str, date: &str, read: bool| {
+            let mut message = domain::message::InboxMessage::new(
+                id.to_string(),
+                "Subject".to_string(),
+                "Body".to_string(),
+                "Sender".to_string(),
+                date.to_string(),
+            );
+            message.read = read;
+            message
+        };
+        game.messages = vec![
+            mail("today", "2025-06-15", false),
+            mail("read", "2025-06-14", true),
+            mail("next-week", "2025-06-22", false),
+        ];
+
+        let summary = game_summary_from(&game).expect("a club");
+
+        assert_eq!(summary.unread_messages, 1);
     }
 
     /// Given a league match next week and a cup tie tomorrow, in two competitions
