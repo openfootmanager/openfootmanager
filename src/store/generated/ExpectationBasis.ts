@@ -14,11 +14,11 @@ ovr_rank: number,
  */
 clubs: number, 
 /**
- * The league points the squad's rating is worth over the club's fixtures.
+ * The league points the squad's rating is worth over the matches the mandate covers.
  */
 squad_points: number, 
 /**
- * Last season's points beyond, or short of, the rating, carried over.
+ * Last season's points beyond, or short of, the rating, carried over to those matches.
  */
 last_season_points: number, 
 /**
