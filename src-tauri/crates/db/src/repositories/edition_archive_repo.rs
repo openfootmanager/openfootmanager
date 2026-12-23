@@ -145,7 +145,7 @@ mod tests {
     /// Then only the two the file lacks are written: neither the same season of another
     ///      competition nor another season of the same one passes for the edition held.
     #[test]
-    fn only_editions_the_file_lacks_are_written_again() {
+    fn only_editions_the_file_lacks_are_written() {
         let db = GameDatabase::open_in_memory().unwrap();
         persist_new_editions(db.conn(), &[edition("eng-1", 2033, "a")]).unwrap();
         let career = [
