@@ -2583,6 +2583,39 @@ pub(crate) mod tests {
         assert!(journals.is_empty(), "{journals:?}");
     }
 
+    /// Given a save cut short mid-write whose hot journal was moved outside its folder, a link to
+    ///       it left in the journal's place
+    /// When it is copied to be checked
+    /// Then the copy is refused: the link is not followed, so the journal it points at is neither
+    ///      rolled back into a copy nor changed, and the save is left as it was. A journal that
+    ///      the game never makes cannot vouch for the save either way (#1640)
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_hot_journal_is_refused_not_followed() {
+        let saves = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let files = stable_saves(saves.path(), &["Linked"]);
+        let source = saves.path().join(&files[0]);
+        write_cut_short(&source);
+        let journal = sidecar(&source, "-journal");
+        let outside = elsewhere.path().join("journal");
+        fs::rename(&journal, &outside).unwrap();
+        std::os::unix::fs::symlink(&outside, &journal).unwrap();
+        let journal_before = fs::read(&outside).unwrap();
+        let save_before = fs::read(&source).unwrap();
+
+        let copied = consistent_copy(&source, scratch.path(), &files[0]);
+
+        assert!(
+            matches!(copied, Err(SnapshotFailure::CopyFailed)),
+            "a linked hot journal was followed: {copied:?}"
+        );
+        assert_eq!(fs::read(&outside).unwrap(), journal_before);
+        assert_eq!(fs::read(&source).unwrap(), save_before);
+        assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
+    }
+
     /// Given that save cut short mid-write,
     /// when the saves are copied,
     /// then the stable folder is exactly as it was: its journal is rolled back on the copy only,

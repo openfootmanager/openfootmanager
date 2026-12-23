@@ -325,6 +325,28 @@ mod tests {
         );
     }
 
+    /// Given two careers on disk and no index, the game in one of which cannot be read back: its
+    ///       club's name is stored as bytes rather than text, which no file permission changes,
+    ///       so it holds for any user, root included
+    /// When the main menu lists the saves
+    /// Then that save is named as not read, not listed as a save that would fail on load: only a
+    ///      career that is not in the file is a verdict on it (#1640)
+    #[test]
+    fn a_save_whose_game_cannot_be_read_back_is_named_not_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let files = careers_and_no_index(&saves_dir, &["Alpha", "Damaged"]);
+        let conn = rusqlite::Connection::open(&files[1]).unwrap();
+        conn.execute("UPDATE teams SET name = x'00ff'", []).unwrap();
+        drop(conn);
+        let mut saves = SaveManager::init(&saves_dir).unwrap();
+
+        let listed = saves.load_saves().expect("the main menu lists the saves");
+
+        assert_eq!(sorted_names(listed), vec!["Alpha"]);
+        assert_eq!(saves.unread_save_files(), vec![file_name(&files[1])]);
+    }
+
     /// Given a save named as not read by an earlier listing
     /// When it can be read again and a later session lists the saves
     /// Then it is listed with the others and no longer named, in memory or on disk

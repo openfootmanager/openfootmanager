@@ -1088,10 +1088,49 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
 /// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
 /// copy listed when two files hold one save (#1492).
 pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
-    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
-    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
-    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
-    Ok(())
+    match loadability(db_path) {
+        Loadability::Loads => Ok(()),
+        Loadability::Refused(key) | Loadability::NotRead(key) => Err(key),
+    }
+}
+
+/// What [`check_loadable`] finds, as an index rebuild needs it: whether a save that does not
+/// load was refused for what the file holds, or could not be read just now. `check_loadable`
+/// answers "missing data" for both, since the player is told the same either way; a rebuild
+/// lists the first and names the second for another try (#1640).
+pub(crate) enum Loadability {
+    Loads,
+    /// A newer format, tables that contradict the save's version, or a career not in the file
+    /// (no meta row, no manager, a date that is not one). Carries `check_loadable`'s key.
+    Refused(String),
+    /// Anything else: an open or a migration that failed, or a read of the game that failed.
+    /// Carries `check_loadable`'s key.
+    NotRead(String),
+}
+
+pub(crate) fn loadability(db_path: &Path) -> Loadability {
+    let db = match GameDatabase::open_save(db_path) {
+        Ok(db) => db,
+        Err(
+            error @ (SaveLoadError::IncompatibleVersion { .. }
+            | SaveLoadError::IncompatibleLayout { .. }),
+        ) => return Loadability::Refused(error.i18n_key()),
+        Err(error) => return Loadability::NotRead(error.i18n_key()),
+    };
+    let meta = match meta_repo::load_meta(db.conn()) {
+        Ok(meta) => meta,
+        Err(key) => return Loadability::NotRead(key),
+    };
+    if let Err(key) = readable_save_format(meta.as_ref()) {
+        return Loadability::Refused(key);
+    }
+    match GamePersistenceReader::read_game(&db) {
+        Ok(_) => Loadability::Loads,
+        Err(key) if crate::game_persistence::names_absent_data(&key) => {
+            Loadability::Refused(SaveLoadError::MissingData.i18n_key())
+        }
+        Err(_) => Loadability::NotRead(SaveLoadError::MissingData.i18n_key()),
+    }
 }
 
 /// The save's format version, or the "made by a newer version" error when this build cannot

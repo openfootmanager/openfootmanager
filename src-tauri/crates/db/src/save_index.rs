@@ -321,7 +321,7 @@ fn list_beside_the_listed_copy(
 
 /// What a rebuild found in one file.
 enum Checked {
-    /// A save, and whether this build can load it (`save_manager::check_loadable`).
+    /// A save, and whether this build can load it (`save_manager::loadability`).
     Listed(SaveEntry, bool),
     /// Not a save this build lists, and why: a verdict on the file.
     NotASave(String),
@@ -374,11 +374,12 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
         Err(error) => return not_read(path, &error.to_string()),
     }
     // Before `validate_db_file`, whose plain migration would let a save whose tables contradict
-    // its version pass for loadable: `check_loadable` judges the save as it is on disk.
-    let loads_here = match crate::save_manager::check_loadable(&copy) {
-        Ok(()) => true,
-        Err(key) if refuses_to_load(&key) => false,
-        Err(key) => return not_read(path, &key),
+    // its version pass for loadable: the save is judged as it is on disk. A refusal is a verdict
+    // on the file, listed as before; a failure to read it is not (#1640).
+    let loads_here = match crate::save_manager::loadability(&copy) {
+        crate::save_manager::Loadability::Loads => true,
+        crate::save_manager::Loadability::Refused(_) => false,
+        crate::save_manager::Loadability::NotRead(key) => return not_read(path, &key),
     };
     match validate_db_file(&copy) {
         Ok(mut entry) => {
@@ -433,24 +434,6 @@ fn schema_is_ahead_of_this_build(copy: &Path) -> bool {
     version.is_ok_and(|version| {
         usize::try_from(version).is_ok_and(|version| version > crate::migrations::MIGRATION_COUNT)
     })
-}
-
-/// Whether `check_loadable` refused the save for what it is rather than for what happened while
-/// it was checked: made by a newer build, or laid out against its own version. Not "missing data",
-/// which `check_loadable` also reports for any failure to read the game, a full disk included.
-fn refuses_to_load(error_key: &str) -> bool {
-    use crate::save_load_error::SaveLoadError;
-    let newer = SaveLoadError::IncompatibleVersion {
-        save_version: 0,
-        supported: 0,
-    }
-    .i18n_key();
-    let without_values = |key: &str| key.split('?').next().unwrap_or_default().to_string();
-    let contradicts_its_version = SaveLoadError::IncompatibleLayout {
-        first_difference: String::new(),
-    }
-    .i18n_key();
-    without_values(error_key) == without_values(&newer) || error_key == contradicts_its_version
 }
 
 /// List `entry`, unless the index already holds the same save from another file. Two files can
@@ -594,24 +577,30 @@ mod tests {
         assert_eq!(folder, Presence::Gone);
     }
 
-    /// Given the reasons `check_loadable` can give for refusing a save
-    /// When the rebuild asks which are verdicts on the save
-    /// Then a newer format and a layout against its version are, but "missing data" is not: that
-    ///      reason also stands for any failure to read the game, a full disk included (#1640)
+    /// Given an index that names a save file it could not read
+    /// When an entry for that same file is added, the career saved again in this window
+    /// Then the file is listed and no longer named, so the menu does not show it both ways (#1640)
     #[test]
-    fn missing_data_is_not_a_verdict_on_the_save() {
-        use crate::save_load_error::SaveLoadError;
-        let newer = SaveLoadError::IncompatibleVersion {
-            save_version: 99,
-            supported: 1,
-        };
-        let layout = SaveLoadError::IncompatibleLayout {
-            first_difference: "a table".to_string(),
+    fn a_save_added_to_the_index_is_no_longer_named_as_unread() {
+        let mut index = SaveIndex {
+            unread_files: vec!["kept.db".to_string(), "other.db".to_string()],
+            ..SaveIndex::default()
         };
 
-        assert!(refuses_to_load(&newer.i18n_key()));
-        assert!(refuses_to_load(&layout.i18n_key()));
-        assert!(!refuses_to_load(&SaveLoadError::MissingData.i18n_key()));
+        index.add(SaveEntry {
+            id: "kept".to_string(),
+            name: "Kept Career".to_string(),
+            manager_name: String::new(),
+            team_name: String::new(),
+            db_filename: "kept.db".to_string(),
+            checksum: String::new(),
+            created_at: String::new(),
+            last_played_at: String::new(),
+            copied_from_played_at: String::new(),
+        });
+
+        assert_eq!(index.unread_files, vec!["other.db".to_string()]);
+        assert_eq!(index.saves.len(), 1);
     }
 
     /// Given an index written before unread files were recorded

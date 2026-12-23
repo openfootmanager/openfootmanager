@@ -502,9 +502,12 @@ is skipped on the IPC payload because it only grows.
   examined is kept. Creating and saving a career only load the index, and keep the names when they
   write it. Only a verdict leaves a file out: not an SQLite database, one holding no career (no
   `game_meta` row), a schema this build's migrations do not reach, or one newer than this build's,
-  as before. Everything else, however it failed, is named: a failed migration of the copy, since
-  migrating writes, and "missing data", which also stands for any failure to read the game. So a
-  truly corrupt file of a new kind is named on every visit rather than dropped. A save in write-ahead-log mode, which the game never writes, is named the same way.
+  as before. A save this build refuses for what it holds (a newer format, tables against its
+  version, a career that is not in the file: no manager, a date that is not one) is listed as it
+  always was, and fails when opened. Everything else, however it failed, is named: a failed
+  migration of the copy, since migrating writes, and a read of the game that failed, since the
+  repositories report a SQLite read that failed and a stored value that does not parse alike. So
+  a truly corrupt file of a new kind is named on every visit rather than dropped. A save in write-ahead-log mode, which the game never writes, is named the same way.
   Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
   named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
