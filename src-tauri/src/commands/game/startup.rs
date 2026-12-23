@@ -64,6 +64,44 @@ pub(super) fn current_date_for_phase(
     })
 }
 
+/// The longest first or last name a manager may have, in characters, as the create-manager form
+/// allows.
+const MANAGER_NAME_MAX_LENGTH: usize = 30;
+
+/// Who a new career's manager is, as it is stored: trimmed and checked.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ManagerIdentity {
+    pub first_name: String,
+    pub last_name: String,
+    pub nationality: String,
+}
+
+/// The one rule on naming a manager: the create-manager form and an agent's new career both pass
+/// through it.
+pub(crate) fn manager_identity(
+    first_name: &str,
+    last_name: &str,
+    nationality: &str,
+) -> Result<ManagerIdentity, String> {
+    let [first_name, last_name, nationality] =
+        [first_name, last_name, nationality].map(|text| text.trim().to_string());
+    if first_name.is_empty() || last_name.is_empty() {
+        return Err("be.error.createManager.nameRequired".to_string());
+    }
+    let too_long = |name: &str| name.chars().count() > MANAGER_NAME_MAX_LENGTH;
+    if too_long(&first_name) || too_long(&last_name) {
+        return Err("be.error.createManager.nameMaxLength".to_string());
+    }
+    if nationality.is_empty() {
+        return Err("be.error.createManager.nationalityRequired".to_string());
+    }
+    Ok(ManagerIdentity {
+        first_name,
+        last_name,
+        nationality,
+    })
+}
+
 /// The translation key of what is wrong with a manager's date of birth on the day a career opens,
 /// or `None` when it will do. The one rule: `start_new_game` and the create-manager form both ask it.
 pub(super) fn manager_age_error(
@@ -229,6 +267,28 @@ mod tests {
             startup_options: options,
             world_source: None,
             package_ids: None,
+        }
+    }
+
+    /// Given names of 16 and 30 letters, in Cyrillic (two bytes a letter) and in Deseret (four, and
+    ///       two of JavaScript's units), and one of 31
+    /// When the manager is named
+    /// Then the first two are accepted, as the form accepts them, and the third refused
+    #[test]
+    fn the_name_limit_counts_letters_not_bytes() {
+        for letter in ["ж", "𐐀"] {
+            for letters in [16, 30] {
+                let name = letter.repeat(letters);
+
+                let named = manager_identity(&name, &name, "Bulgaria").expect("the name fits");
+
+                assert_eq!((&named.first_name, &named.last_name), (&name, &name));
+            }
+
+            assert_eq!(
+                manager_identity(&letter.repeat(31), "Иванов", "Bulgaria"),
+                Err("be.error.createManager.nameMaxLength".to_string())
+            );
         }
     }
 
