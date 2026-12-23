@@ -4,6 +4,8 @@ mod advance_sequence;
 mod ai_wage_budgets;
 #[path = "end_of_season_tests/continental_qualification.rs"]
 mod continental_qualification;
+#[path = "end_of_season_tests/league_awards.rs"]
+mod league_awards;
 #[path = "end_of_season_tests/player_statistics.rs"]
 mod player_statistics;
 #[path = "end_of_season_tests/prizes_and_messages.rs"]

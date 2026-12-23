@@ -615,6 +615,7 @@ mod tests {
         archive.upsert_rivalry("team-1", "team-2", 84, Some(2027));
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2031,
+            competition_id: Some("league-7".to_string()),
             golden_boot: Some(HistoricalPlayerAwardWinner {
                 player_id: "player-9".to_string(),
                 player_name: "Goals McGee".to_string(),

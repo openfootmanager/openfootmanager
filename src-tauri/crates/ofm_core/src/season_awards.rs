@@ -2,6 +2,9 @@ use crate::game::Game;
 use domain::league::League;
 use domain::manager::Manager;
 use domain::player::{Player, PlayerSeasonStats, Position};
+use domain::world_history::{
+    HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -35,6 +38,57 @@ pub struct SeasonAwards {
     pub most_appearances: Vec<AwardEntry>,
     pub young_player: Vec<AwardEntry>, // Best avg rating, age <= 21
     pub manager_of_season: Vec<ManagerAwardEntry>,
+}
+
+impl AwardEntry {
+    fn as_winner(&self) -> HistoricalPlayerAwardWinner {
+        HistoricalPlayerAwardWinner {
+            player_id: self.player_id.clone(),
+            player_name: self.player_name.clone(),
+            team_id: self.team_id.clone(),
+            team_name: self.team_name.clone(),
+            value: self.value,
+        }
+    }
+}
+
+impl ManagerAwardEntry {
+    fn as_winner(&self) -> HistoricalManagerAwardWinner {
+        HistoricalManagerAwardWinner {
+            manager_id: self.manager_id.clone(),
+            manager_name: self.manager_name.clone(),
+            team_id: self.team_id.clone(),
+            team_name: self.team_name.clone(),
+            value: self.value,
+            win_rate: self.win_rate,
+        }
+    }
+}
+
+impl SeasonAwards {
+    /// The first of each category, as the world's history keeps them. `competition_id` is the
+    /// league they were won in, `None` when they are the whole world's.
+    pub fn winners(
+        &self,
+        season: u32,
+        competition_id: Option<String>,
+    ) -> HistoricalSeasonAwardsRecord {
+        let winner = |entries: &[AwardEntry]| entries.first().map(AwardEntry::as_winner);
+        HistoricalSeasonAwardsRecord {
+            season,
+            competition_id,
+            golden_boot: winner(&self.golden_boot),
+            assist_king: winner(&self.assist_king),
+            player_of_year: winner(&self.player_of_year),
+            clean_sheet_king: winner(&self.clean_sheet_king),
+            most_appearances: winner(&self.most_appearances),
+            young_player: winner(&self.young_player),
+            manager_of_season: self
+                .manager_of_season
+                .first()
+                .map(ManagerAwardEntry::as_winner),
+        }
+    }
 }
 
 /// A rating-based award goes to someone who played a real share of his club's
