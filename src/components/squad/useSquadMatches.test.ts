@@ -46,7 +46,7 @@ describe("useSquadMatches", () => {
       initialProps: { text: "zz" },
     });
     await waitFor(() => expect(result.current.ids).not.toBeNull());
-    service.answer = () => Promise.reject("be.error.noActiveGame");
+    service.answer = () => Promise.reject("be.error.noActiveGameSession");
 
     rerender({ text: "ann" });
 
