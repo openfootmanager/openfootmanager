@@ -32,4 +32,24 @@ describe("useConditionBands", () => {
     expect(result.current(89.6)).toEqual(fair);
     expect(mockedBands).toHaveBeenCalledTimes(1);
   });
+
+  /**
+   * Given a backend that answers with something that is not a table
+   * When a screen asks for a band, and a later screen asks again
+   * Then the first shows none and says why, and the second asks the backend afresh.
+   */
+  it("treats an answer that is not a table as a failed load", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedBands.mockResolvedValueOnce(null as unknown as ConditionStatus[]);
+    mockedBands.mockResolvedValue(Array.from({ length: 101 }, () => fair));
+
+    const first = renderHook(() => useConditionBands());
+    await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
+    expect(first.result.current(90)).toBeUndefined();
+
+    const second = renderHook(() => useConditionBands());
+    await waitFor(() => expect(second.result.current(90)).toEqual(fair));
+    expect(mockedBands).toHaveBeenCalledTimes(2);
+    consoleError.mockRestore();
+  });
 });
