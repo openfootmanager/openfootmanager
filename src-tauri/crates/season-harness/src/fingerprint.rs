@@ -15,8 +15,9 @@ use crate::driver::SeasonObserver;
 /// between two runs and are not the dice. Fixture ids, player ids, results, tables, bodies,
 /// money, staff and managers are all here, and so is what the daily subsystems decide for a
 /// player (squad role, wage, contract end, a pending promise) and a club (tactics, training,
-/// the starting eleven, per-player roles) and the inbox they write to, so a draw that escapes
-/// the game's seed shows up as the first line two fingerprints disagree on (see
+/// the starting eleven, per-player roles) and the inbox they write to. So is everything a match
+/// writes: its scorers and report, a player's stats in each league, and how both boards took it.
+/// A draw that escapes the game's seed shows up as the first line two fingerprints disagree on (see
 /// [`first_difference`]). Maps are written in key order, so no line depends on hashing.
 pub fn fingerprint(game: &Game) -> String {
     let mut lines = vec![format!("date {}", game.clock.current_date.date_naive())];
@@ -42,6 +43,16 @@ pub fn fingerprint(game: &Game) -> String {
                 result_of(fixture)
             ));
         }
+        for group in &competition.groups {
+            lines.push(format!("  group {group:?}"));
+        }
+        for round in &competition.knockout_rounds {
+            lines.push(format!("  round {round:?}"));
+        }
+    }
+    // A rollover regenerates the fixtures above, so a finished season's results are only here.
+    for edition in &game.edition_archive {
+        lines.push(format!("edition {edition:?}"));
     }
     for national in &game.national_teams {
         for fixture in &national.fixtures {
@@ -74,10 +85,15 @@ pub fn fingerprint(game: &Game) -> String {
             player.contract_end(),
             player.morale_core
         ));
+        lines.push(format!(
+            "  leagues {:?} career {:?}",
+            player.league_stats_by_competition, player.career
+        ));
     }
     for team in &game.teams {
         lines.push(format!("team {} finance{}", team.id, team.finance));
         lines.push(team_decisions(team));
+        lines.push(format!("  history {:?}", team.history));
     }
     for message in &game.messages {
         lines.push(inbox_line(message));
@@ -88,10 +104,11 @@ pub fn fingerprint(game: &Game) -> String {
     for top_up in &game.squad_floor_top_ups {
         lines.push(format!("top_up {top_up:?}"));
     }
-    lines.push(format!(
-        "user_manager satisfaction{} fan_approval{}",
-        game.manager.satisfaction, game.manager.fan_approval
-    ));
+    lines.push(format!("user_manager {:?}", game.manager));
+    lines.push(format!("board {:?}", game.board));
+    for awards in &game.world_history.season_awards {
+        lines.push(format!("awards {awards:?}"));
+    }
     for staff in &game.staff {
         lines.push(format!(
             "staff {} {:?} {:?}",
@@ -99,7 +116,7 @@ pub fn fingerprint(game: &Game) -> String {
         ));
     }
     for manager in &game.managers {
-        lines.push(format!("manager {} {:?}", manager.id, manager.team_id));
+        lines.push(format!("manager {manager:?}"));
     }
     lines.join("\n")
 }
@@ -197,16 +214,13 @@ fn inbox_line(message: &InboxMessage) -> String {
     )
 }
 
+/// Everything the match left on its fixture: the score, a shootout, who scored and when, the
+/// report, and what each side was expected to take at kick-off.
 fn result_of(fixture: &Fixture) -> String {
-    fixture.result.as_ref().map_or_else(
-        || "unplayed".to_string(),
-        |result| {
-            format!(
-                "{}-{} pens {:?}-{:?}",
-                result.home_goals, result.away_goals, result.home_penalties, result.away_penalties
-            )
-        },
-    )
+    fixture
+        .result
+        .as_ref()
+        .map_or_else(|| "unplayed".to_string(), |result| format!("{result:?}"))
 }
 
 /// The first line two fingerprints disagree on, so a failure names something to go and look at.
@@ -513,6 +527,131 @@ mod tests {
     fn it_sees_the_users_satisfaction_and_fan_approval() {
         assert_sees(|game| game.manager.satisfaction -= 1);
         assert_sees(|game| game.manager.fan_approval -= 1);
+    }
+
+    fn with_a_played_fixture(change: impl FnOnce(&mut MatchResult)) -> String {
+        let mut game = built();
+        let mut result = MatchResult {
+            home_goals: 1,
+            ..MatchResult::default()
+        };
+        change(&mut result);
+        game.competitions[0].fixtures[0].result = Some(result);
+        fingerprint(&game)
+    }
+
+    #[test]
+    fn it_sees_who_scored() {
+        assert_ne!(
+            with_a_played_fixture(|_| {}),
+            with_a_played_fixture(|result| {
+                result.home_scorers.push(domain::league::GoalEvent {
+                    player_id: "p".to_string(),
+                    minute: 9,
+                });
+            })
+        );
+    }
+
+    #[test]
+    fn it_sees_what_a_side_was_expected_to_take() {
+        assert_ne!(
+            with_a_played_fixture(|_| {}),
+            with_a_played_fixture(|result| {
+                result.expected_points = Some(domain::league::ExpectedPoints {
+                    home: 1.5,
+                    away: 1.2,
+                    home_stint: None,
+                    away_stint: None,
+                });
+            })
+        );
+    }
+
+    #[test]
+    fn it_sees_a_match_report() {
+        assert_ne!(
+            with_a_played_fixture(|_| {}),
+            with_a_played_fixture(|result| {
+                let quiet = domain::league::CompactTeamMatchStats {
+                    possession_pct: 50,
+                    shots: 0,
+                    shots_on_target: 0,
+                    fouls: 0,
+                    corners: 0,
+                    yellow_cards: 0,
+                    red_cards: 0,
+                };
+                result.report = Some(domain::league::CompactMatchReport {
+                    total_minutes: 94,
+                    home_stats: quiet.clone(),
+                    away_stats: quiet,
+                    events: vec![],
+                });
+            })
+        );
+    }
+
+    #[test]
+    fn it_sees_a_players_stats_in_one_league() {
+        assert_sees(|game| {
+            game.players[0].league_stats_by_competition.insert(
+                "a-league".to_string(),
+                domain::player::PlayerSeasonStats {
+                    goals: 1,
+                    ..Default::default()
+                },
+            );
+        });
+    }
+
+    /// The managers of the other clubs, whose boards judge every match as the user's does.
+    #[test]
+    fn it_sees_another_managers_satisfaction() {
+        assert_sees(|game| {
+            let user = game.manager.id.clone();
+            let manager = game
+                .managers
+                .iter_mut()
+                .find(|manager| manager.id != user)
+                .expect("the world has other managers");
+            manager.satisfaction = manager.satisfaction.wrapping_add(1);
+        });
+    }
+
+    #[test]
+    fn it_sees_a_boards_stint() {
+        assert_sees(|game| game.board.next_stint_id += 1);
+    }
+
+    /// Given a finished season whose fixtures have been regenerated,
+    /// When one archived result differs,
+    /// Then the worlds differ: the archive is the only place that season's results still are.
+    #[test]
+    fn it_sees_a_result_of_a_season_already_archived() {
+        let archived = |home_goals: u8| {
+            let mut game = built();
+            let league = &game.competitions[0];
+            let mut fixture = league.fixtures[0].clone();
+            fixture.result = Some(MatchResult {
+                home_goals,
+                ..MatchResult::default()
+            });
+            let edition = domain::edition_archive::CompletedEdition {
+                competition_id: league.id.clone(),
+                season: league.season,
+                completed_on: "2034-05-20".to_string(),
+                champion_id: "champion".to_string(),
+                participant_ids: vec![],
+                standings: vec![],
+                groups: vec![],
+                knockout_rounds: vec![],
+                fixtures: vec![fixture],
+            };
+            game.edition_archive.push(edition);
+            fingerprint(&game)
+        };
+        assert_ne!(archived(1), archived(2));
     }
 
     #[test]
