@@ -37,7 +37,8 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
 const WRITES: &[&str] = &["update_game", "set_game", "clear_game"];
 
 /// Every way to reach the active career's state for writing: the game, the live match (whose reader
-/// hands out `&mut`), the statistics and the save id. An MCP tool uses none of them.
+/// hands out `&mut`), the team-talk moments, the statistics and the save id. An MCP tool uses none of
+/// them.
 const STATE_ACCESS: &[&str] = &[
     "update_game",
     "update_game_for",
@@ -49,7 +50,10 @@ const STATE_ACCESS: &[&str] = &[
     "with_live_match",
     "set_live_match",
     "take_live_match",
+    "claim_team_talk_moment",
+    "release_team_talk_moment",
     "set_stats_state",
+    "with_stats_state",
     "append_stats_state",
     "clear_stats_state",
     "set_save_id",
@@ -332,8 +336,10 @@ fn state_access(file: &str, code: &str) -> Vec<String> {
 
 /// Given the MCP server's production code
 /// When it is searched for every way to write the active career's state
-/// Then there is none: a tool changes a career only through the function the screen's command runs,
-///      in `commands` or `application`, so the two cannot come to do different things (#592).
+/// Then there is none: the change is made by a function in `commands` or `application`, where the
+///      screen's own is, so a tool has no copy of it to drift (#592). What this cannot see is a
+///      function there that only a tool calls; `start_career_for_mcp` is the one, since the screen
+///      opens a career in two steps and an agent in one.
 #[test]
 fn no_mcp_tool_changes_a_career_with_code_of_its_own() {
     let tools: Vec<(String, String)> = production_sources()
@@ -372,6 +378,7 @@ fn the_mcp_search_finds_every_write_and_no_read() {
         "fn t(c: C) { mutate_active_game_for(&c.state_manager, Career::Active, f); }",
         "fn t(c: C) { c.state_manager.with_live_match(|m| m.step()); }",
         "fn t(c: C) { run(StateManager::take_live_match); }",
+        "fn t(c: C) { c.state_manager.with_stats_state(|s| s.clear()); }",
     ] {
         assert_eq!(scan(source).len(), 1, "{source}");
     }
