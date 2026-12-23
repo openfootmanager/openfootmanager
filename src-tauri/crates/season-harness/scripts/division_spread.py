@@ -38,6 +38,8 @@ def spread_rows(path):
             if kind != "DIVISION_CLUB":
                 continue
             row = dict(field.split("=", 1) for field in rest.split(" "))
+            if row.get("season", "1") != "1":
+                continue
             key = (row["world"], int(row["seed"]), row["nation"], int(row["tier"]))
             tables[key].append((float(row["ovr"]), float(row["reputation"])))
     if not tables:
