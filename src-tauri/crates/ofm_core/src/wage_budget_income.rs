@@ -61,7 +61,10 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
     if weeks < SHORTEST_HISTORY_WEEKS {
         return HashMap::new();
     }
-    let window_start = today - Duration::days(weeks * 7);
+    // Weekly finances run before the clock moves, so today's payday has not happened yet: the
+    // `weeks * 7` days before today hold exactly `weeks` paydays. What is dated today is the
+    // rollover's own settlement of the home gates, and counts.
+    let first_day = today - Duration::days(weeks * 7);
     let mut earned: HashMap<&str, i64> = HashMap::new();
     // The whole journal is read: a journal backfilled from a legacy save's ledgers is ordered club
     // by club, not by date, so an old post says nothing about what follows it.
@@ -69,7 +72,7 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
         let Ok(date) = NaiveDate::parse_from_str(&post.date, "%Y-%m-%d") else {
             continue;
         };
-        if date <= window_start || date > today {
+        if date < first_day || date > today {
             continue;
         }
         if let Some(amount) = earned_amount(post.kind, post.amount) {
