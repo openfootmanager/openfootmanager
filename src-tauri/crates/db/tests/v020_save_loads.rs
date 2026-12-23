@@ -13,11 +13,18 @@
 
 use std::path::{Path, PathBuf};
 
+use db::played_on_there::played_on_there;
+use db::save_copy::{CopySource, copy_saves_into};
+use db::save_index::{compute_checksum, load_index};
 use db::save_manager::SaveManager;
 use domain::league::FixtureStatus;
 use ofm_core::game::Game;
 
 const SAVE_ID: &str = "9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4";
+/// The last-played time the fixture's own index carries.
+const V020_PLAYED_AT: &str = "2026-12-02T15:08:52.323992533+00:00";
+/// A later play on the v0.2.0 career in the build that began with it.
+const LATER: &str = "2099-03-01T18:00:00+00:00";
 const SAVE_NAME: &str = "Fixture Career";
 const MANAGER_NAME: &str = "Fixture Manager";
 const CLUB_ID: &str = "3098121a-7bc5-49ab-9ae5-f9c3fc97757a";
@@ -53,6 +60,42 @@ fn schema_version(db_path: &Path) -> i64 {
         .expect("the save opens")
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("a user_version")
+}
+
+/// Carry the career on in `dir` until `at`, updating its file and index as a save would.
+fn play_on(dir: &Path, db_filename: &str, at: &str) {
+    let db_path = dir.join(db_filename);
+    let conn = rusqlite::Connection::open(&db_path).expect("the save opens");
+    let changed = conn
+        .execute("UPDATE game_meta SET last_played_at = ?1", [at])
+        .expect("the play time is recorded");
+    assert_eq!(changed, 1);
+    drop(conn);
+    let index_path = dir.join("save_index.json");
+    let mut index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&index_path).expect("the index reads"))
+            .expect("the index is JSON");
+    let entry = index["saves"]
+        .as_array_mut()
+        .expect("the index lists saves")
+        .iter_mut()
+        .find(|entry| entry["db_filename"] == db_filename)
+        .expect("the save is indexed");
+    entry["last_played_at"] = at.into();
+    entry["checksum"] = compute_checksum(&db_path).expect("the checksum").into();
+    std::fs::write(&index_path, serde_json::to_string(&index).expect("JSON")).expect("write");
+}
+
+fn second_career_name(name: &str, channel: &str, played: &str) -> String {
+    format!("{name} [{channel} {played}]")
+}
+
+fn copy_source(dir: &Path) -> CopySource<'_> {
+    CopySource {
+        saves_dir: dir,
+        channel: "stable",
+        name_second_career: second_career_name,
+    }
 }
 
 /// What the `load_game` command does with a save: read it, then seed and refresh.
@@ -122,6 +165,72 @@ fn a_v020_save_is_listed() {
     assert_eq!(listed[0].id, SAVE_ID);
     assert_eq!(listed[0].name, SAVE_NAME);
     assert_eq!(listed[0].manager_name, MANAGER_NAME);
+}
+
+/// Given the v0.2.0 career copied into this build, played on in the build that began with it,
+///       and offered for copying again
+/// When the copy, the second-career rule and the delete offer run
+/// Then the copy migrates here while the source stays at v0.2.0's schema, the play there arrives
+///      as a second career, and the delete offer names only the original copy here (#1617)
+#[test]
+fn a_v020_career_copies_and_becomes_a_second_career_after_play_there() {
+    let stable = copied_saves();
+    let nightly = tempfile::tempdir().expect("nightly saves");
+    let db_filename = format!("{SAVE_ID}.db");
+    let mut nightly_manager = SaveManager::init(nightly.path()).expect("nightly opens");
+
+    let first = copy_saves_into(&mut nightly_manager, copy_source(stable.path()));
+
+    assert_eq!(first.copied.len(), 1, "{first:?}");
+    assert_eq!(first.copied[0].db_filename, db_filename);
+    assert_eq!(first.copied[0].name, SAVE_NAME);
+    assert!(first.copied_as_new.is_empty(), "{first:?}");
+    assert_eq!(
+        schema_version(&nightly.path().join(&db_filename)),
+        db::migrations::MIGRATION_COUNT as i64,
+        "the copy is migrated for this build"
+    );
+    assert_eq!(
+        schema_version(&stable.path().join(&db_filename)),
+        V020_SCHEMA_VERSION,
+        "the v0.2.0 source is left as it was"
+    );
+
+    play_on(stable.path(), &db_filename, LATER);
+    let again = copy_saves_into(&mut nightly_manager, copy_source(stable.path()));
+
+    assert!(again.copied.is_empty(), "{again:?}");
+    assert_eq!(again.copied_as_new.len(), 1, "{again:?}");
+    let second_id = load_index(&nightly.path().join("save_index.json"))
+        .expect("the nightly index reads")
+        .expect("the nightly index exists")
+        .saves
+        .iter()
+        .find(|entry| {
+            entry.id != SAVE_ID && entry.name == second_career_name(SAVE_NAME, "stable", LATER)
+        })
+        .map(|entry| entry.id.clone())
+        .expect("the second career is listed under its new name");
+    assert_ne!(second_id, SAVE_ID);
+
+    let here = load_index(&nightly.path().join("save_index.json"))
+        .expect("the nightly index reads")
+        .expect("the nightly index exists")
+        .saves;
+    let offered = played_on_there(&here, nightly.path(), stable.path());
+
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    assert_eq!(offered[0].save_id, SAVE_ID);
+    assert_eq!(offered[0].last_played_here, V020_PLAYED_AT);
+    assert_eq!(offered[0].last_played_there, LATER);
+    let stable_entries = load_index(&stable.path().join("save_index.json"))
+        .expect("the stable index reads")
+        .expect("the stable index exists")
+        .saves;
+    assert!(
+        played_on_there(&stable_entries, stable.path(), nightly.path()).is_empty(),
+        "the build that was played on has no stale copy to delete"
+    );
 }
 
 /// Given the v0.2.0 career

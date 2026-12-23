@@ -1,6 +1,8 @@
 // The live match as the backend sends it (the engine's snapshot, events and step results).
 // They live in the store, not beside the match screens, so a service can name them too.
 
+import type { PlayerRole } from "./types";
+
 export type DangerBand = "Speculative" | "Decent" | "BigChance";
 export type SaveQuality = "Routine" | "Strong" | "WorldClass";
 export type FoulSeverity = "Soft" | "Hard" | "Reckless";
@@ -148,6 +150,12 @@ export interface MatchSnapshot {
   player_ratings?: Record<string, number>;
   home_stats: TeamStats;
   away_stats: TeamStats;
+  /**
+   * The roles the slot each starter stands in admits, by player id: the engine's own check of a
+   * role change, so a role picker offers a starter only what the change will not refuse.
+   */
+  home_admitted_roles?: Record<string, PlayerRole[]>;
+  away_admitted_roles?: Record<string, PlayerRole[]>;
 }
 
 export interface MinuteResult {
