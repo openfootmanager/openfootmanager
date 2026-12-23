@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use db::save_copy::{
-    copy_saves_into, plan_save_copy, set_aside_played_since, CopySource, SaveCopyPlan,
-    SaveCopyReport,
+    copy_saves_into, copy_saves_into_offered, plan_save_copy, set_aside_played_since, CopySource,
+    SaveCopyPlan, SaveCopyReport,
 };
 use db::save_manager::SaveManager;
 use serde::{Deserialize, Serialize};
@@ -239,7 +239,7 @@ fn copy_offered_saves(
         .into_iter()
         .map(|save| save.db_filename)
         .collect();
-    let mut report = copy_saves_into(own_saves, source);
+    let mut report = copy_saves_into_offered(own_saves, source);
     report
         .already_present
         .retain(|save| !here_before.contains(&save.db_filename));
