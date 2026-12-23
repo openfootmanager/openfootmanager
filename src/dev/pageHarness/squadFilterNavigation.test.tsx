@@ -47,7 +47,8 @@ async function openSquad() {
     if (!workspace) throw new Error("Expected a dashboard workspace");
     return within(workspace).getByRole("textbox", { name: "Search by name or nationality..." });
   };
-  await view.findByRole("button", { name: "All positions" });
+  // The position chips come with the backend's position table, after the squad itself.
+  await view.findByRole("button", { name: "Goalkeepers" });
   return { view, position, allPositions, search, status };
 }
 
