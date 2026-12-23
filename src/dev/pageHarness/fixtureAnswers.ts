@@ -45,6 +45,27 @@ function forQuery(query: unknown, generatedFor: unknown, answer: () => unknown):
   return canonicalJson(query) === canonicalJson(generatedFor) ? answer() : UNANSWERED;
 }
 
+/**
+ * The squad asks who of its players passes the filters (`scope: "own"`). The harness answers from
+ * the fixture squad by name and position, the two its cases narrow by.
+ */
+function ownSquadPage(query: {
+  search: string | null;
+  positions: Array<{ group?: string; exact?: string }>;
+}) {
+  const needle = query.search?.trim().toLowerCase() ?? "";
+  const items = fixture.squad.filter(
+    (player) =>
+      `${player.full_name} ${player.match_name}`.toLowerCase().includes(needle) &&
+      (query.positions.length === 0 ||
+        query.positions.some(
+          (filter) =>
+            filter.exact === player.natural_position || filter.group === player.position,
+        )),
+  );
+  return { items, total: items.length };
+}
+
 /** The game with the case's patch laid over its player: a state the generated career has none of. */
 function withPlayerPatch(game: typeof fixture.gameState, patch: ReturnType<typeof profileCase>) {
   if (!patch.playerPatch) return game;
@@ -162,7 +183,9 @@ export function fixtureHandlers(
       );
     },
     get_players_page: ({ query }) =>
-      forQuery(query, fixture.playersPageQuery, () => fixture.playersPage),
+      (query as { scope?: string } | undefined)?.scope === "own"
+        ? ownSquadPage(query as Parameters<typeof ownSquadPage>[0])
+        : forQuery(query, fixture.playersPageQuery, () => fixture.playersPage),
     get_teams_directory: ({ query }) =>
       forQuery(query, { search: null }, () => fixture.teamsDirectory),
     // A club's card is its card in the directory, one projection in Rust (Home reads the club's

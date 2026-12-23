@@ -230,7 +230,7 @@ describe("SquadTab filters given by an owner", () => {
     expect(screen.getByRole("row", { name: /M1/ })).toBeInTheDocument();
     expect(screen.queryByText("Bench DEF")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("squad.filterPlayers"), { target: { value: "gk" } });
+    fireEvent.change(screen.getByLabelText("players.searchPlaceholder"), { target: { value: "gk" } });
 
     expect(onReported).toHaveBeenCalledWith({
       query: { ...EMPTY_SQUAD_LIST_QUERY, search: "gk" },

@@ -510,7 +510,7 @@ describe("SquadRosterView cards", () => {
     );
     renderRoster();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "squad.filterPlayers" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
       target: { value: "nobody here" },
     });
 

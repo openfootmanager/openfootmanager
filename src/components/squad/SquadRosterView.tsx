@@ -232,7 +232,7 @@ export default function SquadRosterView({
   // game or the eleven (which decides where each starter plays) changes.
   const matches = useSquadMatches(
     query,
-    `${gameKnowledgeRevision(gameState)}|${gameState.revision}|${startingXiIds.join(",")}`,
+    `${gameState ? gameKnowledgeRevision(gameState) : ""}|${gameState?.revision}|${startingXiIds.join(",")}`,
   );
 
   const matchesFilters = (player: PlayerData): boolean => {
@@ -413,7 +413,6 @@ export default function SquadRosterView({
               query={squadPageQuery(query)}
               onChange={patchQuery}
               statusOptions={[]}
-              searchPlaceholder={t("squad.filterPlayers")}
               trailing={
                 <>
                   <Select

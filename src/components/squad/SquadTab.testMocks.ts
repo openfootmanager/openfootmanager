@@ -92,7 +92,7 @@ export async function ratingTiersModule() {
 export function squadPageFor(
   command: unknown,
   args: unknown,
-  players: PlayerData[],
+  players: ReadonlyArray<{ id: string; full_name: string; match_name: string }>,
 ): { items: { id: string }[]; total: number } | null {
   if (command !== "get_players_page") return null;
   const query = (args as { query: { search: string | null } }).query;
