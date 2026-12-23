@@ -9,6 +9,7 @@ import {
   stagedRoleOf,
   swapsStaged,
   unstage,
+  withoutRefusedRoles,
 } from "./stagedChanges";
 
 const swap = (offId: string, onId: string) => ({ kind: "swap", offId, onId }) as const;
@@ -224,5 +225,31 @@ describe("taking a change back and leaving", () => {
     expect(hasUnconfirmed(EMPTY_PLAN)).toBe(false);
     expect(hasUnconfirmed(stageSwap(EMPTY_PLAN, "a", "x", 1))).toBe(true);
     expect(hasUnconfirmed(stageRole(EMPTY_PLAN, "a", "Stopper", "Standard"))).toBe(true);
+  });
+});
+
+describe("dropping the roles the engine now refuses", () => {
+  /**
+   * Given a role staged for a right-back and a swap
+   * When the engine's admitted roles no longer include his role (a formation change)
+   * Then only that role is dropped, and the swap stays.
+   */
+  it("drops a staged role his slot no longer admits and keeps the rest", () => {
+    const plan = [role("rb", "AttackingFB"), swap("a", "x")];
+
+    const next = withoutRefusedRoles(plan, { rb: ["Standard", "Stopper"], a: ["Standard"] });
+
+    expect(next).toEqual([swap("a", "x")]);
+  });
+
+  /**
+   * Given every staged role still admitted, or a player the engine lists no roles for
+   * When the plan is reconciled
+   * Then it is the same plan, not a copy.
+   */
+  it("returns the same plan when nothing is refused", () => {
+    const plan = [role("rb", "AttackingFB"), role("gone", "Poacher")];
+
+    expect(withoutRefusedRoles(plan, { rb: ["Standard", "AttackingFB"] })).toBe(plan);
   });
 });

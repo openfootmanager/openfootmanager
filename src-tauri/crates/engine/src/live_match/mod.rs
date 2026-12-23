@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub(crate) use observation::AiObservation;
+pub use substitution::SubstituteArrival;
 
 use crate::event::MatchEvent;
 use crate::report::{MatchReport, TeamStats};
@@ -194,6 +195,13 @@ pub struct MatchSnapshot {
     pub home_stats: TeamStats,
     #[serde(default)]
     pub away_stats: TeamStats,
+    /// For each starter, by player id, the roles the slot he stands in admits: the engine's own
+    /// check of a role change, so a screen offers a starter only what a change will not refuse
+    /// (a left-back is not offered the stopper's role of the defender line he plays in).
+    #[serde(default)]
+    pub home_admitted_roles: HashMap<String, Vec<PlayerRole>>,
+    #[serde(default)]
+    pub away_admitted_roles: HashMap<String, Vec<PlayerRole>>,
 }
 
 // ---------------------------------------------------------------------------
