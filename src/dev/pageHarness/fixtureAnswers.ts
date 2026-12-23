@@ -59,8 +59,7 @@ function ownSquadPage(query: {
       `${player.full_name} ${player.match_name}`.toLowerCase().includes(needle) &&
       (query.positions.length === 0 ||
         query.positions.some(
-          (filter) =>
-            filter.exact === player.natural_position || filter.group === player.position,
+          (filter) => filter.exact === player.natural_position || filter.group === player.position,
         )),
   );
   return { items, total: items.length };

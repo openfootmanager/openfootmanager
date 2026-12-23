@@ -60,9 +60,7 @@ async function openFilteredSquad() {
 
   // The position filter is the backend's answer: wait for it (one goalkeeper starts) before
   // taking the row.
-  await waitFor(() =>
-    expect(within(view.getByRole("table")).getAllByRole("row")).toHaveLength(2),
-  );
+  await waitFor(() => expect(within(view.getByRole("table")).getAllByRole("row")).toHaveLength(2));
   const table = within(view.getByRole("table"));
   const player = within(table.getAllByRole("row")[1]).getAllByRole("button")[0];
   const name = player.getAttribute("aria-label");

@@ -561,7 +561,9 @@ describe("SquadTab", () => {
 
     // Each control has to be named, or a screen reader announces unnamed fields and these queries
     // find nothing. Positions are the shared chips.
-    expect(await screen.findByRole("textbox", { name: "players.searchPlaceholder" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("textbox", { name: "players.searchPlaceholder" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "transfers.allPositions" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "common.status" })).toBeInTheDocument();
   });
