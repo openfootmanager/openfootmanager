@@ -762,7 +762,6 @@
     "dragHint": "Přetáhněte hráče z lavičky na hřiště nebo prohoďte členy základní sestavy mezi sebou.",
     "benchDragHint": "Použijte seznam lavičky pro přímé přetažení hráčů na hřiště.",
     "dragToPitch": "Přetáhnout na hřiště",
-    "filterPlayers": "Filtrovat podle jména nebo pozice",
     "noBenchMatches": "Aktuálním filtrům neodpovídají žádní hráči na lavičce.",
     "noLineupMatches": "Aktuálním filtrům neodpovídají žádní hráči v základní sestavě.",
     "playStyleImpactTitle": "Co se tímto mění",

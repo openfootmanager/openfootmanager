@@ -762,7 +762,6 @@
     "dragHint": "Seret pemain cadangan ke lapangan atau tukar starter antar slot.",
     "benchDragHint": "Gunakan daftar cadangan untuk menyeret pemain langsung ke lapangan.",
     "dragToPitch": "Seret ke lapangan",
-    "filterPlayers": "Saring berdasarkan nama atau posisi pemain",
     "noBenchMatches": "Tidak ada pemain cadangan yang cocok dengan filter saat ini.",
     "noLineupMatches": "Tidak ada starter yang cocok dengan filter saat ini.",
     "playStyleImpactTitle": "Apa yang berubah",

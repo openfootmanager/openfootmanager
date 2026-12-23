@@ -744,7 +744,6 @@
     "dragHint": "Faites glisser des remplaçants sur le terrain ou échangez des titulaires entre les postes.",
     "benchDragHint": "Utilisez la liste des remplaçants pour faire glisser directement des joueurs sur le terrain.",
     "dragToPitch": "Glisser sur le terrain",
-    "filterPlayers": "Filtrer par nom du joueur ou position",
     "noBenchMatches": "Aucun remplaçant ne correspond aux filtres actuels.",
     "noLineupMatches": "Aucun titulaire ne correspond aux filtres actuels.",
     "playStyleImpactTitle": "Ce que cela change",

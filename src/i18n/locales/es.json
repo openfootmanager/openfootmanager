@@ -744,7 +744,6 @@
     "dragHint": "Arrastra jugadores del banquillo al campo o intercambia titulares entre posiciones.",
     "benchDragHint": "Usa la lista del banquillo para arrastrar jugadores directamente al campo.",
     "dragToPitch": "Arrastrar al campo",
-    "filterPlayers": "Filtrar por nombre del jugador o posición",
     "noBenchMatches": "Ningún jugador del banquillo coincide con los filtros actuales.",
     "noLineupMatches": "Ningún titular coincide con los filtros actuales.",
     "playStyleImpactTitle": "Qué cambia esto",

@@ -762,7 +762,6 @@
     "dragHint": "Yedek oyuncuları sahaya sürükleyin veya ilk 11 oyuncularını yuvalar arasında değiştirin.",
     "benchDragHint": "Oyuncuları doğrudan sahaya sürüklemek için yedek listesini kullanın.",
     "dragToPitch": "Sahaya sürükle",
-    "filterPlayers": "Oyuncu adı veya pozisyona göre filtrele",
     "noBenchMatches": "Mevcut filtrelerle eşleşen yedek oyuncu yok.",
     "noLineupMatches": "Mevcut filtrelerle eşleşen ilk 11 oyuncusu yok.",
     "playStyleImpactTitle": "Bu neyi değiştirir",

@@ -763,7 +763,6 @@
     "dragHint": "Trascina i giocatori dalla panchina sul campo o scambia i titolari tra gli slot.",
     "benchDragHint": "Usa la lista panchina per trascinare i giocatori direttamente sul campo.",
     "dragToPitch": "Trascina sul campo",
-    "filterPlayers": "Filtra per nome del giocatore o posizione",
     "noBenchMatches": "Nessun giocatore in panchina corrisponde ai filtri attuali.",
     "noLineupMatches": "Nessun titolare corrisponde ai filtri attuali.",
     "playStyleImpactTitle": "Cosa cambia",
