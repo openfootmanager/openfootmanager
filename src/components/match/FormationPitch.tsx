@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from "react";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { buildPitchRows } from "../squad/SquadTab.helpers";
 import type { EnginePlayerData } from "./types";
-import { usePitchTokenFocus } from "../ui";
+import { TONE_RING, usePitchTokenFocus } from "../ui";
 
 interface FormationSlot {
   player: EnginePlayerData;
@@ -169,6 +170,7 @@ export function FormationPitch({
   const surfaceId = `pitch-surface-${uid}`;
   const stripesId = `pitch-stripes-${uid}`;
   const slots = layoutFormationSlots(formation, players, sentOff);
+  const conditionOf = useConditionBands();
 
   return (
     <div
@@ -275,6 +277,12 @@ export function FormationPitch({
           .toUpperCase();
         const sharedClass = `absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 transition-all ${onPlayerClick ? "cursor-pointer hover:scale-110" : ""} ${isSelected ? "scale-110" : ""}`;
         const sharedStyle = { left: `${x}%`, top: `${y}%` };
+        // The token is ringed for a player the staff would call exhausted, or worse.
+        const condition = conditionOf(p.condition);
+        const tiredRing =
+          condition?.band === "Exhausted" || condition?.band === "Critical"
+            ? TONE_RING[condition.tone]
+            : null;
         const tokenContent = renderToken ? (
           renderToken(p, {
             isSelected,
@@ -289,9 +297,7 @@ export function FormationPitch({
               className={`flex h-7 w-7 items-center justify-center rounded-full border-2 font-heading text-[9px] font-bold text-white shadow-md transition-all ${
                 isSelected
                   ? "border-red-300 bg-red-500/80 ring-2 ring-red-500/50"
-                  : p.condition < 50
-                    ? "border-yellow-400/80 bg-yellow-600/70"
-                    : "border-white/30 bg-navy-800/80"
+                  : `${tiredRing ?? "border-white/30"} bg-navy-800/80`
               }`}
             >
               {isSubOn ? (

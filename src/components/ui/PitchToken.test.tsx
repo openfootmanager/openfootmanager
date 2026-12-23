@@ -2,8 +2,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../i18n";
-import { condBgColor } from "../../lib/playerConditionDisplay";
 import { PitchToken, pitchTokenSummary, type PitchFitTone } from "./PitchToken";
+
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 
 /**
  * #330 — each channel of the token says one thing: the ring is position fit,
@@ -26,13 +30,13 @@ describe("PitchToken condition bar", () => {
   /**
    * Given a fully rested player playing out of position
    * When the token renders
-   * Then the bar colour is the colour of 95% condition, not a fit warning
+   * Then the bar is painted as a fresh player's, not as a fit warning
    */
   it("does not let an out-of-position fit turn a rested player's bar red", () => {
     const fill = renderToken(95, "out");
 
-    expect(fill.className).toContain(condBgColor(95));
-    expect(fill.className).not.toContain("bg-red");
+    expect(fill).toHaveClass("bg-tone-good-solid");
+    expect(fill).not.toHaveClass("bg-tone-bad-solid");
   });
 
   /**
@@ -43,7 +47,7 @@ describe("PitchToken condition bar", () => {
   it("shows a tired in-position player's bar as the low-condition colour", () => {
     const fill = renderToken(30, "exact");
 
-    expect(fill.className).toContain(condBgColor(30));
+    expect(fill).toHaveClass("bg-tone-low-solid");
   });
 
   /**
@@ -53,11 +57,11 @@ describe("PitchToken condition bar", () => {
    *      the training tab uses
    */
   it.each(["exact", "adapted", "out", "empty"] as const)(
-    "colours 65 percent condition the same way for %s fit",
+    "paints 72 percent condition as the backend's tiring band for %s fit",
     (fitTone) => {
-      const fill = renderToken(65, fitTone);
+      const fill = renderToken(72, fitTone);
 
-      expect(fill.className).toContain(condBgColor(65));
+      expect(fill).toHaveClass("bg-tone-fair-solid");
     },
   );
 

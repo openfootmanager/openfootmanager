@@ -19,6 +19,11 @@ export async function getRatingTiers(): Promise<RatingTier[]> {
   return invoke<RatingTier[]>("get_rating_tiers");
 }
 
+/** The band of every condition from 0 to 100, indexed by condition: the backend's one rule. */
+export async function getConditionBands(): Promise<ConditionStatus[]> {
+  return invoke<ConditionStatus[]>("get_condition_bands");
+}
+
 export async function getSquad(teamId: string): Promise<PlayerData[]> {
   return invoke<PlayerData[]>("get_squad", { teamId });
 }

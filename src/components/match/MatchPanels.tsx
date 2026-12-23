@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { MatchSnapshot, MatchEvent, EnginePlayerData } from "./types";
 import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
-import { Badge } from "../ui";
+import { Badge, toneFillClass } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 
 export function EventFeed({
@@ -167,6 +168,7 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
 export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const conditionOf = useConditionBands();
   const renderTeam = (
     team: MatchSnapshot["home_team"],
     bench: EnginePlayerData[],
@@ -212,12 +214,6 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 const isOff = sentOff.includes(p.id);
                 const yc = yellows[p.id] || 0;
                 const isSubOn = subbedOnIds.has(p.id);
-                const condColor =
-                  p.condition >= 70
-                    ? "bg-primary-500"
-                    : p.condition >= 40
-                      ? "bg-yellow-500"
-                      : "bg-red-500";
                 return (
                   <div
                     key={p.id}
@@ -238,7 +234,8 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                     <div className="w-14 flex items-center gap-1">
                       <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
                         <div
-                          className={`h-full ${condColor} rounded-full transition-all`}
+                          data-testid={`lineup-condition-${p.id}`}
+                          className={`h-full ${toneFillClass(conditionOf(p.condition))} rounded-full transition-all`}
                           style={{ width: `${p.condition}%` }}
                         />
                       </div>

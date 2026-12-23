@@ -21,6 +21,10 @@ vi.mock("../../hooks/usePositionGroups", async () => {
     },
   };
 });
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
@@ -84,5 +88,32 @@ describe("Lineups", () => {
     expect(names).toEqual(["Keeper Starter", "Fwd Starter"]);
     expect(screen.getByText("common.positionGroups.Goalkeeper")).toBeInTheDocument();
     expect(screen.queryByText("Goalkeepers")).toBeNull();
+  });
+});
+
+describe("Lineups condition bars", () => {
+  /**
+   * Given starters at 72, 30 and 20, each in a different band from what the old cut-offs painted
+   * When the lineups are drawn
+   * Then each bar takes the tone of the backend's band.
+   */
+  it("fills each bar in the tone of the backend's band", () => {
+    const tired = {
+      ...snapshot,
+      home_team: {
+        ...snapshot.home_team,
+        players: [
+          { ...player("a", "Ana", "Forward"), condition: 72 },
+          { ...player("b", "Bo", "Forward"), condition: 30 },
+          { ...player("c", "Cyd", "Forward"), condition: 20 },
+        ],
+      },
+    } as unknown as MatchSnapshot;
+
+    render(<Lineups snapshot={tired} />);
+
+    expect(screen.getByTestId("lineup-condition-a")).toHaveClass("bg-tone-fair-solid");
+    expect(screen.getByTestId("lineup-condition-b")).toHaveClass("bg-tone-low-solid");
+    expect(screen.getByTestId("lineup-condition-c")).toHaveClass("bg-tone-bad-solid");
   });
 });

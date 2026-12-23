@@ -22,6 +22,16 @@ export const TONE_FILL: Record<RatedTone, string> = {
   bad: "bg-tone-bad-solid",
 };
 
+/** Text in the step a backend status carries; muted until the status is known. */
+export function toneTextClass(status: { tone: RatedTone } | undefined): string {
+  return status ? TONE_TEXT[status.tone] : "text-fg-muted";
+}
+
+/** A fill in the step a backend status carries; neutral until the status is known. */
+export function toneFillClass(status: { tone: RatedTone } | undefined): string {
+  return status ? TONE_FILL[status.tone] : "bg-line-strong";
+}
+
 /** A ring or outline in a step of the scale. */
 export const TONE_RING: Record<RatedTone, string> = {
   top: "border-tone-top-solid",

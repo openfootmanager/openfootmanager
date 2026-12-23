@@ -144,6 +144,12 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "conditionBands",
+        "ConditionStatus[]",
+        &ofm_core::training::condition_bands(),
+    )?;
+    export(
+        &mut module,
         "positionGroups",
         "PositionGroupEntry[]",
         &ofm_core::position_group::position_groups(),

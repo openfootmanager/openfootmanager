@@ -19,6 +19,10 @@ vi.mock("../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
 });
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -216,6 +220,16 @@ describe("PreMatchSetup opponent scout panel", () => {
    * When the opponent scout panel lists them
    * Then each rating and key stat takes the colour of its backend tier (B and A).
    */
+  it("paints an opponent's condition in its backend band", () => {
+    renderSetup(undefined, undefined, [
+      enginePlayer({ id: "a-t", name: "Away Tired", position: "Forward", condition: 72 }),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Away FC/ }));
+
+    expect(screen.getByText("72%")).toHaveClass("text-tone-fair");
+  });
+
   it("colours the opponent's ratings and key stats by their backend tier", () => {
     renderSetup(undefined, undefined, [
       enginePlayer({ id: "a-b", name: "Away B", position: "Forward", ovr: 76, shooting: 76 }),

@@ -2,7 +2,7 @@ export { Card, CardHeader, CardBody } from "./Card";
 export { Button } from "./Button";
 export { Badge } from "./Badge";
 export { ProgressBar } from "./ProgressBar";
-export { TONE_TEXT } from "./ratedTone";
+export { TONE_RING, TONE_TEXT, toneFillClass, toneTextClass } from "./ratedTone";
 export { CountryFlag } from "./CountryFlag";
 export { TeamLocation } from "./TeamLocation";
 export { ThemeToggle } from "./ThemeToggle";
