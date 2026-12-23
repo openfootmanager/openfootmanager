@@ -572,10 +572,14 @@ describe("HallOfFameWorldTab", () => {
       mockedFetchLegends.mockResolvedValue(many);
     });
 
+    // A name is a button only where it opens the player.
+    const tab = (gameState = createGameState()) => (
+      <HallOfFameWorldTab gameState={gameState} onSelectPlayer={vi.fn()} />
+    );
     const shown = (name: string) => screen.queryByRole("button", { name });
     const nextPage = () => fireEvent.click(screen.getByRole("button", { name: "common.nextPage" }));
     const openOnPageTwo = async () => {
-      render(<HallOfFameWorldTab gameState={createGameState()} />);
+      render(tab());
       await screen.findByRole("button", { name: "Legend 0" });
       nextPage();
       expect(shown("Legend 0")).not.toBeInTheDocument();
@@ -629,7 +633,7 @@ describe("HallOfFameWorldTab", () => {
      * Then that page is shown, not an empty third one.
      */
     it("holds at the last page when the list gets shorter", async () => {
-      const view = render(<HallOfFameWorldTab gameState={createGameState()} />);
+      const view = render(tab());
       await screen.findByRole("button", { name: "Legend 0" });
       nextPage();
       nextPage();
@@ -638,7 +642,7 @@ describe("HallOfFameWorldTab", () => {
       mockedFetchLegends.mockResolvedValue(many.slice(0, 10));
       const later = createGameState();
       later.clock.current_date = "2026-08-11T00:00:00Z";
-      view.rerender(<HallOfFameWorldTab gameState={later} />);
+      view.rerender(tab(later));
 
       expect(await screen.findByRole("button", { name: "Legend 9" })).toBeInTheDocument();
       expect(shown("Legend 0")).toBeInTheDocument();
