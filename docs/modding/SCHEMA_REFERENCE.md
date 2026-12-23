@@ -145,7 +145,7 @@ Defines a football club.
 | `colors.secondary` | string | yes | — | Secondary kit color as a hex string. Example: `"#ffffff"`. |
 | `playStyle` | string | no | `"Balanced"` | Team's tactical tendency. One of: `"Balanced"`, `"Attacking"`, `"Defensive"`, `"Possession"`, `"Counter"`, `"HighPress"`. An unrecognised value is silently read as `"Balanced"`. |
 | `stadiumName` | string | no | `""` | Home stadium name. |
-| `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. |
+| `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. It also sets how good the players the game generates for the club are, compared with the rest of its division: a division's squads are as far apart in a nation with several divisions as in a nation with one. Players you write yourself are not changed by it. |
 | `financeRange` | [integer, integer] or null | no | `null` | `[min, max]` budget in euros. The game draws a random value in this range at world generation. |
 | `logo` | string or null | no | `null` | Relative path to the team's logo image inside the package. Example: `"assets/logos/manchester-city.png"`. |
 | `kitPattern` | string or null | no | `null` | Jersey pattern used when drawing the club's kit. One of: `"Solid"`, `"Stripes"`, `"Hoops"`, `"HalfAndHalf"`, `"Diagonal"`. |

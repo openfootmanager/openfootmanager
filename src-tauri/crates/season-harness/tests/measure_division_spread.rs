@@ -10,7 +10,7 @@
 //! * `DIVISION_WORLD`: the whole world as a season is about to start: the shares of S- and A-tier
 //!   seniors, their mean rating, the wonderkids, and who holds the stars.
 //!
-//! `scripts/division_spread.py` reads the rows. Every club is simulated in full.
+//! `scripts/division_spread.py` reads the openings and `scripts/division_seasons.py` the seasons. Every club is simulated in full.
 //!
 //! * `SPREAD_SEEDS`: an inclusive range, `21-32` by default (the tuning seeds; 71 to 82 are kept
 //!   for the final acceptance).
@@ -23,12 +23,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use domain::league::{CompetitionScope, CompetitionType, League};
-use domain::team::Team;
 use ofm_core::club_rating::{Availability, club_ovr};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::distribution::distribution_report;
+use season_harness::divisions::divisions;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::reputation::reputation_report;
 use season_harness::worlds::{Scope, WorldSpec};
@@ -67,54 +66,6 @@ fn jobs() -> Vec<(String, WorldSpec)> {
             })
         })
         .collect()
-}
-
-/// A division: its nation, its place in the pyramid (1 is the top), its league and its clubs.
-struct Division<'a> {
-    nation: String,
-    tier: u32,
-    league: &'a League,
-    clubs: Vec<&'a Team>,
-}
-
-/// Every domestic division, a nation's from the top down. A club is in the first league that lists
-/// it: a split season is two competitions with the same clubs.
-fn divisions(game: &Game) -> Vec<Division<'_>> {
-    let teams: HashMap<&str, &Team> = game
-        .teams
-        .iter()
-        .map(|team| (team.id.as_str(), team))
-        .collect();
-    let mut leagues: Vec<&League> = game
-        .competitions
-        .iter()
-        .filter(|league| {
-            league.kind == CompetitionType::League && league.scope == CompetitionScope::Domestic
-        })
-        .collect();
-    leagues.sort_by_key(|league| league.priority);
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut tiers: BTreeMap<String, u32> = BTreeMap::new();
-    let mut divisions = Vec::new();
-    for league in leagues {
-        let clubs: Vec<&Team> = league
-            .participant_ids
-            .iter()
-            .filter(|club| seen.insert(club.as_str()))
-            .filter_map(|club| teams.get(club.as_str()).copied())
-            .collect();
-        let Some(first) = clubs.first() else { continue };
-        let nation = first.football_nation.clone();
-        let tier = tiers.entry(nation.clone()).or_insert(0);
-        *tier += 1;
-        divisions.push(Division {
-            nation,
-            tier: *tier,
-            league,
-            clubs,
-        });
-    }
-    divisions
 }
 
 fn rating(game: &Game, club: &str) -> String {

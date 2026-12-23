@@ -177,13 +177,23 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
     );
 }
 
-/// A manager the board is about to sack: satisfaction gone and a warning
-/// already given. Left alone, the game fires them on the first day and every
+/// A manager the board is about to sack: satisfaction gone, a warning already
+/// given, and a spell too old for the board's dismissal grace. A new spell is
+/// safe for its first ten league matches, long enough for good results to win
+/// the board back. Left alone, the game fires them on the first day and every
 /// later rollover does nothing.
 fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     let mut game = WorldSpec::gate(seed).build().expect("the world builds");
     game.manager.satisfaction = 0;
     game.manager.warning_stage = 1;
+    let manager = game.manager.id.clone();
+    let spell = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.manager_id == manager && stint.ended_on.is_none())
+        .expect("the board has the manager's spell on record");
+    spell.league_matches_judged = None;
     game
 }
 
