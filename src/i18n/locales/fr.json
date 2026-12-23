@@ -4755,7 +4755,7 @@
     "body": "Votre dernière session s'est terminée par un plantage. Le signaler nous aide à le corriger — vous verrez tout ce qui serait envoyé avant que quoi que ce soit ne quitte votre ordinateur.",
     "report": "Le signaler",
     "notNow": "Pas maintenant",
-    "prefill": "Le jeu s’est fermé de manière inattendue le {{date}} (version {{version}}). L’erreur était : {{message}}"
+    "prefill": "Le jeu s'est fermé de manière inattendue le {{date}} (version {{version}}). L'erreur était : {{message}}"
   },
   "stableSaveCopy": {
     "title": "Récupérer vos carrières de la version stable ?",

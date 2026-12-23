@@ -4755,7 +4755,7 @@
     "body": "La tua ultima sessione è terminata con un arresto anomalo. Segnalarlo ci aiuta a risolverlo: vedrai tutto ciò che verrebbe inviato prima che qualcosa lasci il tuo computer.",
     "report": "Segnala",
     "notNow": "Non ora",
-    "prefill": "Il gioco si è chiuso in modo imprevisto il {{date}} (versione {{version}}). L’errore era: {{message}}"
+    "prefill": "Il gioco si è chiuso in modo imprevisto il {{date}} (versione {{version}}). L'errore era: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Portare qui le tue carriere dalla versione stabile?",
