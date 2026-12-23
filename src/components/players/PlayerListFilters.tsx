@@ -291,31 +291,34 @@ export default function PlayerListFilters({
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {statusOptions.map((status) => (
-          <button
-            type="button"
-            key={status}
-            onClick={() => onChange({ status })}
-            aria-pressed={query.status === status}
-            className={`${chip} ${query.status === status ? chipOn : chipOff}`}
-          >
-            {t(STATUS_LABEL_KEY[status])}
-            {statusCounts ? ` (${statusCounts[status]})` : ""}
-          </button>
-        ))}
-        {showInBudget && (
-          <button
-            type="button"
-            onClick={() => onChange({ in_budget: !query.in_budget })}
-            aria-pressed={query.in_budget}
-            title={t("transfers.affordableOnlyHint")}
-            className={`${chip} ${query.in_budget ? chipOn : chipOff}`}
-          >
-            {t("transfers.affordableOnly")}
-          </button>
-        )}
-      </div>
+      {/* Nothing to offer, nothing drawn: an empty box would still take its gap in the row. */}
+      {(statusOptions.length > 0 || showInBudget) && (
+        <div className="flex flex-wrap gap-1.5">
+          {statusOptions.map((status) => (
+            <button
+              type="button"
+              key={status}
+              onClick={() => onChange({ status })}
+              aria-pressed={query.status === status}
+              className={`${chip} ${query.status === status ? chipOn : chipOff}`}
+            >
+              {t(STATUS_LABEL_KEY[status])}
+              {statusCounts ? ` (${statusCounts[status]})` : ""}
+            </button>
+          ))}
+          {showInBudget && (
+            <button
+              type="button"
+              onClick={() => onChange({ in_budget: !query.in_budget })}
+              aria-pressed={query.in_budget}
+              title={t("transfers.affordableOnlyHint")}
+              className={`${chip} ${query.in_budget ? chipOn : chipOff}`}
+            >
+              {t("transfers.affordableOnly")}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5">
         <RangeInput

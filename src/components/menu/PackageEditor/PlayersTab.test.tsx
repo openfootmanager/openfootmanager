@@ -372,7 +372,7 @@ describe("PlayersTab as a table", () => {
     id: "a",
     name: "Ana",
     age: 26,
-    nationality: "BRA",
+    nationality: "BR",
     overall: 72,
     value: 1_500_000,
   };
@@ -398,6 +398,17 @@ describe("PlayersTab as a table", () => {
     expect(row).toHaveTextContent("common.ovr: 72");
     expect(row).toHaveTextContent("common.value: €1.5M");
     expect(within(row).getByRole("img", { name: "Brazil" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given a nationality written as a code there is no flag for
+   * When the list is read
+   * Then the code is shown as written.
+   */
+  it("shows a nationality with no flag as written", () => {
+    renderTab({ players: [{ ...written, nationality: "XQZ" }] });
+
+    expect(within(rowOf("Ana")).getByText("XQZ")).toBeInTheDocument();
   });
 
   /**

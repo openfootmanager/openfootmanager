@@ -1614,7 +1614,7 @@
     "filterOvrMax": "Média máx.",
     "filterValueMin": "Valor mín.",
     "filterValueMax": "Valor máx.",
-    "hiddenByGame": "Ocultos porque o jogo decide um valor filtrado: {{count}}",
+    "hiddenByGame": "Ocultos porque o jogo decide um dado filtrado: {{count}}",
     "allTeams": "Todas as Equipas",
     "nPlayersFound": "{{count}} jogador(es) encontrado(s)",
     "noMatch": "Nenhum jogador corresponde aos filtros.",

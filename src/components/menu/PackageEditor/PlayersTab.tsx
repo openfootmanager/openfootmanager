@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { CountryFlag } from "../../ui/CountryFlag";
+import { isValidCountryCode, normaliseNationality } from "../../../lib/countries";
 import PlayerListFilters from "../../players/PlayerListFilters";
 import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
@@ -143,7 +144,12 @@ function PlayerRow({
       {labelled(t("common.age"), authoredAge(player, today))}
       <span className={WIDE_ONLY}>
         <span className="sr-only">{`${t("common.nationality")}: `}</span>
-        <CountryFlag code={player.nationality} locale={i18n.language} className="w-5" />
+        {/* A code with no flag is shown as written rather than as a blank cell. */}
+        {isValidCountryCode(normaliseNationality(player.nationality)) ? (
+          <CountryFlag code={player.nationality} locale={i18n.language} className="w-5" />
+        ) : (
+          <span className="block truncate text-caption text-fg-muted">{player.nationality}</span>
+        )}
       </span>
       {labelled(t("common.ovr"), player.overall, WIDE_ONLY)}
       {labelled(
@@ -176,7 +182,7 @@ function PlayerHeader() {
       className={`px-2 font-heading text-caption font-bold uppercase tracking-label text-fg-subtle ${COLUMNS}`}
     >
       <span className="truncate">{t("common.player")}</span>
-      <span className="truncate">{t("squad.pos")}</span>
+      <span className="truncate">{t("scouting.pos")}</span>
       <span className="truncate">{t("common.age")}</span>
       <span className={WIDE_ONLY} />
       <span className={`truncate ${WIDE_ONLY}`}>{t("common.ovr")}</span>

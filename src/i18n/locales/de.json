@@ -1614,7 +1614,7 @@
     "filterOvrMax": "Max. Stärke",
     "filterValueMin": "Min. Wert",
     "filterValueMax": "Max. Wert",
-    "hiddenByGame": "Ausgeblendet, weil das Spiel einen gefilterten Wert festlegt: {{count}}",
+    "hiddenByGame": "Ausgeblendet, weil eine gefilterte Angabe vom Spiel festgelegt wird: {{count}}",
     "allTeams": "Alle Teams",
     "nPlayersFound": "{{count}} Spieler gefunden",
     "noMatch": "Keine Spieler entsprechen deinen Filtern.",
