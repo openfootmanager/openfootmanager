@@ -4,6 +4,7 @@ import {
   addBuild,
   KEEP,
   MAX_COMMITS,
+  movesLatest,
   seedHistory,
   updateHistory,
 } from "./update-nightly-history.mjs";
@@ -206,6 +207,28 @@ describe("updateHistory", () => {
 
     expect(again.builds.at(-1)).toEqual(oldest);
     expect(JSON.stringify(again)).toBe(JSON.stringify(history));
+  });
+});
+
+describe("movesLatest", () => {
+  /** Given the metadata branch's latest nightly, when a nightly published after it sends its metadata, then that nightly becomes the latest. */
+  it("moves the latest nightly forward", () => {
+    expect(movesLatest(second, third)).toBe(true);
+  });
+
+  /** Given the metadata branch's latest nightly, when a nightly published before it sends its metadata (a late run, or a re-run), then the latest stays where it is (#1552). */
+  it("never moves the latest nightly back", () => {
+    expect(movesLatest(third, second)).toBe(false);
+  });
+
+  /** Given the metadata branch's latest nightly, when that same nightly sends its metadata again (a re-run), then it replaces itself, so a corrected manifest lands. */
+  it("lets the latest nightly replace itself", () => {
+    expect(movesLatest(third, { ...third, version: "0.3.0-nightly.corrected" })).toBe(true);
+  });
+
+  /** Given a metadata branch with no latest nightly yet, when the first nightly sends its metadata, then it becomes the latest. */
+  it("makes the first nightly the latest", () => {
+    expect(movesLatest(null, first)).toBe(true);
   });
 });
 

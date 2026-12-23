@@ -382,7 +382,7 @@ pub fn run() {
             get_match_snapshot,
             get_live_player_status,
             get_live_match_user_side,
-            get_role_after_substitution,
+            get_roles_after_substitutions,
             finish_live_match,
             generate_player_portrait,
             prewarm_player_portraits,
