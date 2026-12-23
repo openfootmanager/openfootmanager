@@ -18,7 +18,7 @@ use domain::finance::CashKind;
 use domain::league::{CompetitionFormat, League};
 use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
 
-use crate::end_of_season::{is_league_season_ended, season_has_started};
+use crate::end_of_season::is_league_season_ended;
 use crate::game::Game;
 
 /// The share of a club's weekly income its wage budget is set to. The board's 110% cap then sits
@@ -125,10 +125,11 @@ fn earned_amount(kind: CashKind, amount: i64) -> Option<i64> {
     }
 }
 
-/// The clubs whose budget this rollover sets, each with the season it answers for: a club whose
-/// league season has finished, with none of its tables still under way, and has not had a budget
-/// set for it. Read before the rollover regenerates the competitions. A club in no league table
-/// answers to the calendar year.
+/// The clubs whose budget this rollover sets, each with the season it answers for: a club with a
+/// league season that has finished and has not had a budget set for that year. The two halves of
+/// a split season carry one year, so they set one budget between them, and a half still running
+/// does not hold back the one that has finished (on some calendars one always is). Read before the
+/// rollover regenerates the competitions. A club in no league table answers to the calendar year.
 pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
     let tables: Vec<&League> = if game.competitions.is_empty() {
         game.league.iter().collect()
@@ -142,20 +143,18 @@ pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
     game.teams
         .iter()
         .filter_map(|team| {
-            let mut finished = None;
-            let mut entered = false;
-            for table in tables
+            let mut entered = tables
                 .iter()
-                .filter(|t| t.participant_ids.contains(&team.id))
-            {
-                entered = true;
-                if is_league_season_ended(table) {
-                    finished = finished.max(Some(table.season));
-                } else if season_has_started(table) {
-                    return None;
-                }
-            }
-            let season = if entered { finished? } else { year };
+                .filter(|table| table.participant_ids.contains(&team.id))
+                .peekable();
+            let season = if entered.peek().is_none() {
+                year
+            } else {
+                entered
+                    .filter(|table| is_league_season_ended(table))
+                    .map(|table| table.season)
+                    .max()?
+            };
             let judged = game.board.wage_budgets_judged.get(&team.id);
             judged
                 .is_none_or(|&judged| season > judged)
