@@ -2523,8 +2523,11 @@ mod tests {
     #[test]
     fn a_generated_world_is_not_limited_to_the_name_pool_nationalities() {
         let sources = definitions::DefinitionSources::embedded_only();
-        let (_teams, players, staff) =
-            generate_world_with(&WorldGenConfig::standard_from(&sources), &sources);
+        let (_teams, players, staff) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
+            &WorldGenConfig::standard_from(&sources),
+            &sources,
+        );
 
         let nationalities: std::collections::HashSet<&str> = players
             .iter()
@@ -2557,8 +2560,11 @@ mod tests {
     fn test_generate_world_team_count() {
         let config = WorldGenConfig::compact();
         let expected = config.total_clubs();
-        let (teams, players, staff) =
-            generate_world_with(&config, &definitions::DefinitionSources::embedded_only());
+        let (teams, players, staff) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
+            &config,
+            &definitions::DefinitionSources::embedded_only(),
+        );
         let free_agents: usize = OPENING_FREE_AGENTS_PER_CLUB.iter().map(|(_, n)| n).sum();
         assert_eq!(teams.len(), expected);
         assert_eq!(
@@ -2587,7 +2593,8 @@ mod tests {
         )
         .unwrap();
 
-        let (_, _, staff) = generate_world_with(
+        let (_, _, staff) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
             &WorldGenConfig::compact(),
             &definitions::DefinitionSources::searching([dir.clone()]),
         );
@@ -2609,8 +2616,11 @@ mod tests {
     #[test]
     fn standard_world_fills_every_nation_and_spans_confederations() {
         let config = WorldGenConfig::standard();
-        let (teams, _, _) =
-            generate_world_with(&config, &definitions::DefinitionSources::embedded_only());
+        let (teams, _, _) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
+            &config,
+            &definitions::DefinitionSources::embedded_only(),
+        );
         assert_eq!(teams.len(), config.total_clubs());
 
         // Every configured nation fields at least a full division.
@@ -2630,7 +2640,8 @@ mod tests {
 
     #[test]
     fn test_generate_world_all_players_assigned() {
-        let (teams, players, _) = generate_world_with(
+        let (teams, players, _) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
             &WorldGenConfig::compact(),
             &definitions::DefinitionSources::embedded_only(),
         );
@@ -2652,7 +2663,8 @@ mod tests {
 
     #[test]
     fn test_generate_world_positions_per_team() {
-        let (teams, players, _) = generate_world_with(
+        let (teams, players, _) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
             &WorldGenConfig::compact(),
             &definitions::DefinitionSources::embedded_only(),
         );
@@ -2672,8 +2684,9 @@ mod tests {
 
     #[test]
     fn test_generate_world_normalizes_opening_financials() {
-        for _ in 0..8 {
-            let (teams, players, staff) = generate_world_with(
+        for seed in 0..8 {
+            let (teams, players, staff) = generate_world_with_rng(
+                crate::seed::rng_from_u64(seed),
                 &WorldGenConfig::compact(),
                 &definitions::DefinitionSources::embedded_only(),
             );
@@ -2723,7 +2736,8 @@ mod tests {
 
     #[test]
     fn test_generate_world_seeds_opening_youth_academies() {
-        let (teams, players, _) = generate_world_with(
+        let (teams, players, _) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
             &WorldGenConfig::compact(),
             &definitions::DefinitionSources::embedded_only(),
         );
@@ -2766,8 +2780,9 @@ mod tests {
 
     #[test]
     fn test_generate_world_limits_immediate_contract_pressure() {
-        for _ in 0..8 {
-            let (teams, players, _) = generate_world_with(
+        for seed in 0..8 {
+            let (teams, players, _) = generate_world_with_rng(
+                crate::seed::rng_from_u64(seed),
                 &WorldGenConfig::compact(),
                 &definitions::DefinitionSources::embedded_only(),
             );
@@ -3197,7 +3212,8 @@ mod tests {
 
     #[test]
     fn test_all_nationalities_use_short_uppercase_codes() {
-        let (_, players, staff) = generate_world_with(
+        let (_, players, staff) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
             &WorldGenConfig::compact(),
             &definitions::DefinitionSources::embedded_only(),
         );
@@ -3244,8 +3260,11 @@ mod tests {
         .unwrap();
 
         let sources = definitions::DefinitionSources::searching([dir.clone()]);
-        let (teams, players, _) =
-            generate_world_with(&WorldGenConfig::standard_from(&sources), &sources);
+        let (teams, players, _) = generate_world_with_rng(
+            crate::seed::rng_from_u64(597),
+            &WorldGenConfig::standard_from(&sources),
+            &sources,
+        );
 
         assert_eq!(teams.len(), 4, "the override should drive generation");
         assert!(
@@ -3261,10 +3280,17 @@ mod tests {
 
     #[test]
     fn test_world_data_wrapper() {
+        // The wrapper itself is under test, so it draws its own seed; the world keeps it, and a
+        // failure names it so the world can be generated again (#597).
         let world = generate_world_data(&definitions::DefinitionSources::embedded_only());
-        assert_eq!(world.teams.len(), WorldGenConfig::standard().total_clubs());
-        assert!(!world.name.is_empty());
-        assert!(!world.description.is_empty());
+        let seed = world.generation_seed;
+        assert_eq!(
+            world.teams.len(),
+            WorldGenConfig::standard().total_clubs(),
+            "seed {seed:?}"
+        );
+        assert!(!world.name.is_empty(), "seed {seed:?}");
+        assert!(!world.description.is_empty(), "seed {seed:?}");
     }
 
     /// A definition must survive serialize → deserialize *field for field*.

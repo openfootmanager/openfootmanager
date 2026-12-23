@@ -826,7 +826,7 @@ mod tests {
             .expect("a generated world keeps its seed");
 
         let again = generate_world_data_seeded(seed, &sources);
-        assert_eq!(fingerprint(&world), fingerprint(&again));
+        assert_eq!(fingerprint(&world), fingerprint(&again), "seed {seed}");
     }
 
     /// Given a seed,
@@ -1054,7 +1054,8 @@ mod tests {
     }
 
     fn world_with_archives() -> WorldData {
-        let mut world = generate_world_data(&crate::generator::DefinitionSources::embedded_only());
+        let mut world =
+            generate_world_data_seeded(597, &crate::generator::DefinitionSources::embedded_only());
         let mut manager = domain::manager::Manager::new(
             "retired-boss".to_string(),
             "Old".to_string(),
@@ -1178,7 +1179,8 @@ mod tests {
 
     #[test]
     fn export_world_to_json_writes_canonical_football_identity_fields() {
-        let mut world = generate_world_data(&crate::generator::DefinitionSources::embedded_only());
+        let mut world =
+            generate_world_data_seeded(597, &crate::generator::DefinitionSources::embedded_only());
         world.teams[0].country = "GB".to_string();
         world.teams[0].football_nation.clear();
 
@@ -1334,7 +1336,8 @@ mod tests {
 
     #[test]
     fn export_world_to_json_preserves_historical_snapshot_fields() {
-        let mut world = generate_world_data(&crate::generator::DefinitionSources::embedded_only());
+        let mut world =
+            generate_world_data_seeded(597, &crate::generator::DefinitionSources::embedded_only());
         world.managers.push(domain::manager::Manager::new(
             "mgr-1".to_string(),
             "Ada".to_string(),
