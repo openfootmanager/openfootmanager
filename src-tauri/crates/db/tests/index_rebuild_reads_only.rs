@@ -138,3 +138,26 @@ fn a_read_of_the_folder_neither_lists_nor_changes_a_linked_save() {
     );
     assert_eq!(fs::read(&target).expect("the target's bytes"), before);
 }
+
+/// Given a v0.2.0 save, which this build migrates whenever it opens one
+/// When a rebuild lists it and writes the index
+/// Then the entry, and the index on disk, carry the checksum of the file as v0.2.0 wrote it, not
+///      of the migrated copy the checks ran on (#1640)
+#[test]
+fn a_rebuilt_entry_carries_the_original_files_checksum() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    let save = v020_save_in(&saves);
+    let original = db::save_index::compute_checksum(&save).expect("the save's checksum");
+
+    let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+    let listed = manager.load_saves().expect("the main menu lists the saves");
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].checksum, original);
+    let on_disk = db::save_index::load_index(&saves.join("save_index.json"))
+        .expect("the index reads")
+        .expect("the rebuild wrote an index");
+    let entry = on_disk.find(SAVE_ID).expect("the index lists the save");
+    assert_eq!(entry.checksum, original);
+}

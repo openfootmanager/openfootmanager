@@ -1319,6 +1319,28 @@ describe("MainMenu routing of an active career", () => {
   });
 
   /**
+   * Given saves that cannot be listed just now (the index rebuild could not copy them)
+   * When the player opens Load Game
+   * Then the menu says so, and does not show an empty list as if there were no careers (#1640)
+   */
+  it("a_failed_listing_shows_an_error_not_an_empty_list", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") throw "be.error.saveIndex.rebuildUnavailable";
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    await waitFor(() =>
+      expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed"),
+    );
+    expect(screen.queryByText("menu.noSaves")).toBeNull();
+  });
+
+  /**
    * Given the menu is open with no active game, and an MCP client then creates a clubless career
    * When the backend announces `game-state-changed`
    * Then team selection is shown, from the same stage rule as on load.

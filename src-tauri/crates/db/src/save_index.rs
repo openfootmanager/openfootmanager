@@ -137,6 +137,18 @@ pub enum DbValidation {
 /// Rebuild the save index by scanning a directory for `.db` files,
 /// validating each one, and constructing a new index.
 pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>), String> {
+    rebuild_index_using(saves_dir, tempfile::tempdir)
+}
+
+/// Where a rebuild makes the copies it checks: a fresh temporary folder, removed with it. A
+/// parameter so a test can stand in for a temporary folder that is full or missing.
+pub(crate) type ScratchFolder = fn() -> std::io::Result<tempfile::TempDir>;
+
+/// [`rebuild_index`], checking each save on a copy in a folder from `scratch`.
+pub(crate) fn rebuild_index_using(
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> Result<(SaveIndex, Vec<DbValidation>), String> {
     let mut index = SaveIndex::new();
     let mut validations = Vec::new();
 
@@ -166,7 +178,7 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
             _ => continue,
         };
 
-        match validate_without_writing(&path) {
+        match validate_without_writing(&path, scratch) {
             Ok((save_entry, loads_here)) => {
                 loadable.insert(save_entry.db_filename.clone(), loads_here);
                 list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
@@ -191,8 +203,11 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
 /// run on a copy in a temporary folder: a rebuild lists an older save as it is, and loading it is
 /// what upgrades it (#1617, item 8). A journal beside the save goes with it, so the copy reads as
 /// the save would. The checksum is the file's own.
-fn validate_without_writing(path: &Path) -> Result<(SaveEntry, bool), String> {
-    let scratch = tempfile::tempdir().map_err(|_| save_index_load_error())?;
+fn validate_without_writing(
+    path: &Path,
+    scratch: ScratchFolder,
+) -> Result<(SaveEntry, bool), String> {
+    let scratch = scratch().map_err(|_| save_index_load_error())?;
     let file_name = path.file_name().ok_or_else(save_index_load_error)?;
     let copy = scratch.path().join(file_name);
     fs::copy(path, &copy).map_err(|_| save_index_load_error())?;
