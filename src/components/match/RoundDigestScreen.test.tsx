@@ -445,7 +445,7 @@ describe("RoundDigestScreen", () => {
   });
 
   /** A second match of the same day and kind as `fixture`, played. */
-  const playedBeside = (fixture: typeof defaultProps.currentFixture, id: string) => ({
+  const playedBeside = <F extends object>(fixture: F, id: string) => ({
     ...fixture,
     id,
     home_team_id: "team3",
