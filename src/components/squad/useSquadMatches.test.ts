@@ -6,8 +6,7 @@ import { useSquadMatches } from "./useSquadMatches";
 
 // A plain double, not `vi.fn()`: a spy records each rejected promise it returns.
 const service = vi.hoisted(() => ({
-  answer: (_search: string): Promise<{ items: { id: string }[] }> =>
-    Promise.resolve({ items: [] }),
+  answer: (_search: string): Promise<{ items: { id: string }[] }> => Promise.resolve({ items: [] }),
 }));
 vi.mock("../../services/playersService", () => ({
   fetchPlayersPage: (query: { search: string }) => service.answer(query.search),

@@ -400,7 +400,6 @@ describe("fixture answers: the profile's knowledge of players", () => {
     expect(projection("rival", rival.playerId)).toBe(UNANSWERED);
   });
 
-
   /**
    * Given the own-squad query, without bounds and with an age bound
    * When the harness is asked
