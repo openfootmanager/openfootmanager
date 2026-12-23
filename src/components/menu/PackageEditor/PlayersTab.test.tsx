@@ -420,9 +420,9 @@ describe("PlayersTab as a table", () => {
     renderTab({ players: [{ ...emptyPlayer(), id: "a", name: "Ana" }] });
 
     const row = rowOf("Ana");
-    expect(row).toHaveTextContent("common.age: —");
-    expect(row).toHaveTextContent("common.ovr: —");
-    expect(row).toHaveTextContent("common.value: —");
+    expect(row).toHaveTextContent("common.age: —players.decidedByGame");
+    expect(row).toHaveTextContent("common.ovr: —players.decidedByGame");
+    expect(row).toHaveTextContent("common.value: —players.decidedByGame");
   });
 
   /**
@@ -437,7 +437,10 @@ describe("PlayersTab as a table", () => {
     type("players.filterOvrMin", "50");
 
     expect(editButtons()).toHaveLength(1);
-    expect(screen.getByText("players.hiddenByGame count=1")).toBeInTheDocument();
+    const count = screen.getByText("players.hiddenByGame count=1");
+    // Above the rows, where it is seen however long the list is.
+    const list = screen.getByRole("list", { name: "worldEditor.sectionPlayers" });
+    expect(count.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   /**
@@ -454,6 +457,21 @@ describe("PlayersTab as a table", () => {
 
     type("players.filterValueMin", "4000000");
     expect(editButtons()).toHaveLength(0);
+  });
+
+  /**
+   * Given a row
+   * When delete is pressed and then cancelled
+   * Then focus moves to Cancel and back to Delete, never to nowhere.
+   */
+  it("keeps keyboard focus through a delete confirmation", () => {
+    renderTab({ players: [written] });
+
+    fireEvent.click(screen.getByTitle("worldEditor.deletePlayer"));
+    expect(screen.getByTitle("common.cancel")).toHaveFocus();
+    fireEvent.click(screen.getByTitle("common.cancel"));
+
+    expect(screen.getByTitle("worldEditor.deletePlayer")).toHaveFocus();
   });
 
   /**

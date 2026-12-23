@@ -1615,6 +1615,7 @@
     "filterValueMin": "En düşük değer",
     "filterValueMax": "En yüksek değer",
     "hiddenByGame": "Filtrelenen bir bilgiyi oyun belirlediği için gizlenen: {{count}}",
+    "decidedByGame": "Oyun belirler",
     "allTeams": "Tüm Takımlar",
     "nPlayersFound": "{{count}} oyuncu bulundu",
     "noMatch": "Filtrelerinize uyan oyuncu yok.",

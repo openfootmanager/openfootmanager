@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../../ui/Spinner";
 import { Plus, Copy, Download, Edit2, Trash2, ArrowLeft, CheckCircle, X } from "lucide-react";
@@ -220,6 +220,20 @@ export function EntityRowActions({
   duplicateLabel,
 }: EntityRowActionsProps) {
   const { t } = useTranslation();
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+
+  // The pressed button leaves the page: focus goes to Cancel, and back to Delete afterwards.
+  useEffect(() => {
+    if (confirming) {
+      asked.current = true;
+      cancelButton.current?.focus();
+    } else if (asked.current) {
+      asked.current = false;
+      deleteButton.current?.focus();
+    }
+  }, [confirming]);
 
   function handleDeleteClick(e: React.MouseEvent) {
     e.stopPropagation();
@@ -250,6 +264,7 @@ export function EntityRowActions({
         </button>
         <button
           type="button"
+          ref={cancelButton}
           onClick={handleCancelDelete}
           className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
           title={t("common.cancel")}
@@ -288,6 +303,7 @@ export function EntityRowActions({
       )}
       <button
         type="button"
+        ref={deleteButton}
         onClick={handleDeleteClick}
         className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
         title={deleteLabel}

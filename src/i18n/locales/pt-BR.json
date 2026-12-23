@@ -1615,6 +1615,7 @@
     "filterValueMin": "Valor mín.",
     "filterValueMax": "Valor máx.",
     "hiddenByGame": "Ocultos porque o jogo decide um dado filtrado: {{count}}",
+    "decidedByGame": "Decidido pelo jogo",
     "allTeams": "Todos os Times",
     "nPlayersFound": "{{count}} jogador(es) encontrado(s)",
     "noMatch": "Nenhum jogador corresponde aos seus filtros.",

@@ -8,7 +8,7 @@ import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 import { displayMoneyToBase, formatVal, localDateIso } from "../../../lib/valueFormatting";
-import { POSITION_COLOR, entityRowKey } from "./helpers";
+import { entityRowKey } from "./helpers";
 import {
   EntityListFooter,
   EntityListShell,
@@ -24,7 +24,7 @@ import { usePositionTable } from "../../../hooks/usePositionGroups";
 
 /** The table's columns: the list column's width decides which are shown. */
 const COLUMNS =
-  "grid gap-x-1.5 grid-cols-[minmax(0,1fr)_2.25rem_2rem_4.25rem] @min-[26rem]:grid-cols-[minmax(0,1fr)_2.25rem_2rem_1.5rem_2rem_4rem_4.25rem]";
+  "grid gap-x-1.5 grid-cols-[minmax(0,1fr)_2.25rem_2rem_4.5rem] @min-[26rem]:grid-cols-[minmax(0,1fr)_2.25rem_2rem_1.5rem_2rem_4rem_4.5rem]";
 /** A column only the wide list has room for. */
 const WIDE_ONLY = "hidden @min-[26rem]:block";
 
@@ -33,23 +33,20 @@ const playerName = (player: PlayerDef) =>
 
 interface PlayerAvatarCellProps {
   player: PlayerDef;
-  posAbbr: string;
   projectDir?: string;
 }
 
-function PlayerAvatarCell({ player, posAbbr, projectDir }: PlayerAvatarCellProps) {
+function PlayerAvatarCell({ player, projectDir }: PlayerAvatarCellProps) {
   const photoUrl = useAssetDataUrl(player.photo, projectDir);
-
   const name = playerName(player);
-  const posColor = POSITION_COLOR[player.position] ?? "bg-gray-500";
 
   return (
-    <div className="relative flex-shrink-0">
+    <div aria-hidden="true" className="flex-shrink-0">
       {photoUrl ? (
         <img
           src={photoUrl}
           alt=""
-          className="w-9 h-9 rounded-full object-cover border border-gray-200 dark:border-navy-600"
+          className="w-9 h-9 rounded-full border border-line object-cover"
         />
       ) : (
         <GeneratedAvatar
@@ -58,11 +55,6 @@ function PlayerAvatarCell({ player, posAbbr, projectDir }: PlayerAvatarCellProps
           className="w-9 h-9"
         />
       )}
-      <span
-        className={`absolute -bottom-0.5 -right-0.5 text-[7px] font-bold text-white px-0.5 rounded leading-tight ${posColor}`}
-      >
-        {posAbbr}
-      </span>
     </div>
   );
 }
@@ -100,10 +92,17 @@ function PlayerRow({
   const posAbbr = t(`common.posAbbr.${player.position as Position}`, {
     defaultValue: player.position.slice(0, 2).toUpperCase(),
   });
+  // A dash alone is often not spoken, so a screen reader is told in words.
+  const openFigure = (
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t("players.decidedByGame")}</span>
+    </>
+  );
   const labelled = (label: string, value: React.ReactNode, className = "") => (
     <span className={`truncate text-caption tabular-nums text-fg-muted ${className}`}>
       <span className="sr-only">{`${label}: `}</span>
-      {value ?? "—"}
+      {value ?? openFigure}
     </span>
   );
 
@@ -111,21 +110,22 @@ function PlayerRow({
     <div
       className={`group relative items-center rounded-xl border px-2 transition-colors ${COLUMNS} ${
         isSelected
-          ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
-          : "border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 hover:border-gray-300 dark:hover:border-navy-500"
+          ? "border-selected border-l-4 bg-selected-tint"
+          : "border-line bg-panel hover:border-line-strong"
       } ${onSelect ? "cursor-pointer" : ""}`}
+      aria-current={isSelected || undefined}
       onClick={confirming ? undefined : onSelect}
     >
       <div className="flex min-w-0 items-center gap-2">
         <div className={WIDE_ONLY}>
-          <PlayerAvatarCell player={player} posAbbr={posAbbr} projectDir={projectDir} />
+          <PlayerAvatarCell player={player} projectDir={projectDir} />
         </div>
         <div
           className={`min-w-0 ${FOCUS_PANEL}`}
           data-full={[name, club].filter(Boolean).join(" · ")}
         >
           <p
-            className="truncate font-heading text-sm font-bold uppercase tracking-wide text-gray-800 dark:text-gray-200"
+            className="truncate font-heading text-body font-bold uppercase tracking-wide text-fg"
             title={name}
           >
             {name}
@@ -148,7 +148,9 @@ function PlayerRow({
         {isValidCountryCode(normaliseNationality(player.nationality)) ? (
           <CountryFlag code={player.nationality} locale={i18n.language} className="w-5" />
         ) : (
-          <span className="block truncate text-caption text-fg-muted">{player.nationality}</span>
+          <span className="block truncate text-caption text-fg-muted">
+            {player.nationality || openFigure}
+          </span>
         )}
       </span>
       {labelled(t("common.ovr"), player.overall, WIDE_ONLY)}
@@ -157,7 +159,8 @@ function PlayerRow({
         player.value === null || player.value === undefined ? null : formatVal(player.value),
         WIDE_ONLY,
       )}
-      <div className="flex items-center justify-end gap-1.5">
+      {/* 24px targets that do not touch the other lists' rows. */}
+      <div className="flex items-center justify-end [&_button]:rounded-md [&_button]:p-1 [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-focus">
         <EntityRowActions
           confirming={confirming}
           onConfirmingChange={setConfirming}
@@ -183,7 +186,8 @@ function PlayerHeader() {
     >
       <span className="truncate">{t("common.player")}</span>
       <span className="truncate">{t("scouting.pos")}</span>
-      <span className="truncate">{t("common.age")}</span>
+      {/* The next column has no heading, so a long word for "Age" may run into it. */}
+      <span className="whitespace-nowrap">{t("common.age")}</span>
       <span className={WIDE_ONLY} />
       <span className={`truncate ${WIDE_ONLY}`}>{t("common.ovr")}</span>
       <span className={`truncate ${WIDE_ONLY}`}>{t("common.value")}</span>
@@ -307,14 +311,13 @@ export function PlayersTab({
             />
           )
         }
-        footerSlot={
-          <EntityListFooter
-            matches={filtered.length}
-            hasRecords={scoped.length > 0}
-            leftOut={leftOut}
-          />
-        }
       >
+        {/* Above the list: under thousands of rows nobody would see what a range left out. */}
+        <EntityListFooter
+          matches={filtered.length}
+          hasRecords={scoped.length > 0}
+          leftOut={leftOut}
+        />
         {filtered.length > 0 && <PlayerHeader />}
         <EntityRowList
           rows={filtered}

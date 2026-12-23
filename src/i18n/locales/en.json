@@ -1615,6 +1615,7 @@
     "filterValueMin": "Min value",
     "filterValueMax": "Max value",
     "hiddenByGame": "Hidden because the game decides a filtered figure: {{count}}",
+    "decidedByGame": "Decided by the game",
     "allTeams": "All Teams",
     "nPlayersFound": "{{count}} player(s) found",
     "noMatch": "No players match your filters.",

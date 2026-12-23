@@ -1615,6 +1615,7 @@
     "filterValueMin": "Nilai min.",
     "filterValueMax": "Nilai maks.",
     "hiddenByGame": "Disembunyikan karena permainan menentukan angka yang difilter: {{count}}",
+    "decidedByGame": "Ditentukan permainan",
     "allTeams": "Semua Tim",
     "nPlayersFound": "{{count}} pemain ditemukan",
     "noMatch": "Tidak ada pemain yang cocok dengan filter.",

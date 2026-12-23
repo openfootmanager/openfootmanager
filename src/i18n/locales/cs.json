@@ -1615,6 +1615,7 @@
     "filterValueMin": "Min. hodnota",
     "filterValueMax": "Max. hodnota",
     "hiddenByGame": "Skryto, protože filtrovaný údaj určuje hra: {{count}}",
+    "decidedByGame": "Určí hra",
     "allTeams": "Všechny týmy",
     "nPlayersFound": "Nalezení hráči: {{count}}",
     "noMatch": "Vašim filtrům neodpovídají žádní hráči.",

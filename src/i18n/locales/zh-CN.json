@@ -1615,6 +1615,7 @@
     "filterValueMin": "最低身价",
     "filterValueMax": "最高身价",
     "hiddenByGame": "因所筛选的数据由游戏决定而隐藏：{{count}}",
+    "decidedByGame": "由游戏决定",
     "allTeams": "所有球队",
     "nPlayersFound": "找到 {{count}} 名球员",
     "noMatch": "没有球员符合您的筛选条件。",
