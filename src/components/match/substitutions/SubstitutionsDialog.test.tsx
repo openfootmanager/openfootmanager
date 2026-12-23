@@ -467,10 +467,7 @@ describe("SubstitutionsDialog", () => {
       return names;
     };
     fireEvent.click(within(xi()).getByRole("button", { name: /Fullback/ }));
-    expect(offered()).toEqual([
-      "tactics.playerRoles.Standard",
-      "tactics.playerRoles.AttackingFB",
-    ]);
+    expect(offered()).toEqual(["tactics.playerRoles.Standard", "tactics.playerRoles.AttackingFB"]);
 
     rerender(
       <SubstitutionsDialog {...props} snapshot={withSlotRoles("d1", ["Standard", "Stopper"])} />,
