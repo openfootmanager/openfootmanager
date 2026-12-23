@@ -323,6 +323,27 @@ describe("YouthAcademyTab", () => {
     ).not.toBeInTheDocument();
   });
 
+  /**
+   * Given a squad the backend has not answered for yet
+   * When the youth academy opens
+   * Then it does not claim there is nobody to delegate.
+   */
+  it("claims nothing about eligible seniors before the squad has answered", async () => {
+    const state = createGameState([createPlayer({ youth_age_eligible: undefined })]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return new Promise(() => undefined);
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+
+    expect(await screen.findByText("Build your academy")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No eligible under-21 senior players are available right now."),
+    ).not.toBeInTheDocument();
+  });
+
   it("delegates eligible senior players from the recovery card", async () => {
     const player = createPlayer({
       id: "player-young-senior",
@@ -845,7 +866,7 @@ describe("YouthAcademyTab", () => {
         target: { value: "nobody" },
       });
 
-      expect(await screen.findByText("squad.noPlayers")).toBeInTheDocument();
+      expect(await screen.findByText("players.noMatch")).toHaveAttribute("role", "status");
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
     });
   });

@@ -290,11 +290,12 @@ export default function YouthAcademyTab({
                 ))}
               </div>
             </div>
-          ) : (
+          ) : fetchedSquad ? (
+            // Only the backend's squad says who is young enough: before it answers, claim nothing.
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {t("youthAcademy.noEligibleSeniorPlayers")}
             </p>
-          )}
+          ) : null}
         </CardBody>
       </Card>
 

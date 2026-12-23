@@ -101,7 +101,7 @@ export default function YouthProspects({
         {prospects.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-12">
             <GraduationCap className="w-10 h-10 text-fg-subtle" />
-            <p className="text-sm text-fg-muted">{t("youthAcademy.noYouthPlayers")}</p>
+            <p className="text-body text-fg-muted">{t("youthAcademy.noYouthPlayers")}</p>
           </div>
         ) : (
           <>
@@ -117,9 +117,16 @@ export default function YouthProspects({
                 </p>
               ) : null}
             </div>
-            {players.length === 0 ? (
-              <p className="p-8 text-center text-body text-fg-muted">{t("squad.noPlayers")}</p>
-            ) : view === "cards" ? (
+            {/* Always mounted, so a screen reader hears the list empty while the filters are typed in. */}
+            <p
+              role="status"
+              className={
+                players.length === 0 ? "p-8 text-center text-body text-fg-muted" : "sr-only"
+              }
+            >
+              {players.length === 0 ? t("players.noMatch") : null}
+            </p>
+            {players.length === 0 ? null : view === "cards" ? (
               cards
             ) : (
               <YouthProspectsTable
