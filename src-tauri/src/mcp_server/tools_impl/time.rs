@@ -253,7 +253,8 @@ fn skip_outcome(response: &serde_json::Value) -> SkipToMatchDay {
 
 pub fn time_check_blockers(ctx: Arc<McpContext>) -> Result<Blockers, String> {
     let game = require_game(&ctx.state_manager)?;
-    let live_match_in_progress = ctx.state_manager.with_live_match(|_| true).unwrap_or(false);
+    let live_match_in_progress =
+        crate::application::live_session::ensure_idle(&ctx.state_manager).is_err();
     Ok(blockers_of(&game, live_match_in_progress))
 }
 
