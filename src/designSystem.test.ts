@@ -45,6 +45,9 @@ const FINISHED_FOLDERS = [
   // for their redraw.
   "./components/hallOfFame/LegendsSection.tsx",
   "./components/hallOfFame/LegendsTable.tsx",
+  // The card menu the squad and youth grids share, and the youth prospects' filtered list.
+  "./components/PlayerCardMenu.tsx",
+  "./components/youthAcademy/YouthProspects.tsx",
   // The World Editor's home (the approved sidebar and library, 10 Nov 2026). The editor's own screens
   // and the new-world form join with their redesign.
   "./components/worldEditor/home/",

@@ -1,6 +1,5 @@
 import type { PlayerData } from "../store/gameStore";
 import type { PlayerSquadRole } from "../store/types";
-import { calcAge } from "./helpers";
 
 export function getPlayerSquadRole(player: Pick<PlayerData, "squad_role">): PlayerSquadRole {
   return player.squad_role === "Youth" ? "Youth" : "Senior";
@@ -14,10 +13,14 @@ export function isSeniorSquadPlayer(player: Pick<PlayerData, "squad_role">): boo
   return getPlayerSquadRole(player) === "Senior";
 }
 
+/**
+ * A senior player the backend says is young enough for the academy (its age rule, on the squad
+ * projection). Unknown until the squad has been fetched, which reads as "no".
+ */
 export function canDelegateToYouthAcademy(
-  player: Pick<PlayerData, "date_of_birth" | "squad_role">,
+  player: Pick<PlayerData, "youth_age_eligible" | "squad_role">,
 ): boolean {
-  return isSeniorSquadPlayer(player) && calcAge(player.date_of_birth) <= 21;
+  return isSeniorSquadPlayer(player) && player.youth_age_eligible === true;
 }
 
 /**

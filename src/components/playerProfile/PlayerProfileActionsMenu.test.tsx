@@ -425,20 +425,51 @@ describe("PlayerProfileActionsMenu", () => {
     expect(props.onGameUpdate).not.toHaveBeenCalled();
   });
 
+  // The profile's player carries no age verdict; the backend's squad row does.
+  const answerSquad = (game: GameStateData, youthAgeEligible: boolean) => {
+    vi.mocked(getSquad).mockResolvedValue(
+      knownPlayers(game.players).map((row) => ({
+        ...row,
+        match_day_eligible: true,
+        youth_age_eligible: youthAgeEligible,
+      })),
+    );
+  };
+
   it("delegates eligible under-21 players to the youth academy", async () => {
     const player = buildPlayer({ date_of_birth: "2007-01-01" });
-    const props = baseProps(player, buildGameState([player]));
+    const game = buildGameState([player]);
+    answerSquad(game, true);
+    const props = baseProps(player, game);
     const updated = { updated: true } as unknown as GameStateData;
     vi.mocked(setPlayerSquadRole).mockResolvedValue(updated);
 
     render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
     openMenu();
-    fireEvent.click(screen.getByText("youthAcademy.delegateToYouthAcademy"));
+    fireEvent.click(await screen.findByText("youthAcademy.delegateToYouthAcademy"));
 
     await waitFor(() => {
       expect(setPlayerSquadRole).toHaveBeenCalledWith("p1", "Youth");
       expect(props.onGameUpdate).toHaveBeenCalledWith(updated);
     });
+  });
+
+  /**
+   * Given a player born in 2007 whom the backend's squad says is too old for the academy
+   * When his profile menu is opened and the squad has answered
+   * Then it does not offer to delegate him.
+   */
+  it("does not offer the academy when the backend says he is too old", async () => {
+    const player = buildPlayer({ date_of_birth: "2007-01-01" });
+    const game = buildGameState([player]);
+    answerSquad(game, false);
+
+    render(<PlayerProfileActionsMenu {...baseProps(player, game)} isManagerOwnedProfile />);
+    await act(async () => {});
+    openMenu();
+
+    expect(screen.getByRole("menuitem", { name: "squad.addToTransferList" })).toBeInTheDocument();
+    expect(screen.queryByText("youthAcademy.delegateToYouthAcademy")).not.toBeInTheDocument();
   });
 
   it("offers a transfer bid for another club's player", () => {
