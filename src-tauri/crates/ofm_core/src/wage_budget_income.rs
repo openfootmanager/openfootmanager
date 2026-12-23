@@ -145,7 +145,7 @@ pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
         .filter_map(|team| {
             let mut entered = tables
                 .iter()
-                .filter(|table| table.participant_ids.contains(&team.id))
+                .filter(|table| Game::club_takes_part_in(table, &team.id))
                 .peekable();
             let season = if entered.peek().is_none() {
                 year
