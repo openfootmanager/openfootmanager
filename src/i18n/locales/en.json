@@ -4797,6 +4797,20 @@
     "settingsBody": "These careers from the nightly build can be copied into this version. The nightly build's own saves stay exactly where they are.",
     "nothingToCopy": "The nightly build has no careers this version can take."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Careers further along in the nightly",
+    "labelStable": "Careers further along in the stable version",
+    "descNightly": "Since these careers were copied between the two versions, you have played them on in the nightly and not here, so the ones here are behind. You can delete one here; the nightly keeps its own.",
+    "descStable": "Since these careers were copied between the two versions, you have played them on in the stable version and not here, so the ones here are behind. You can delete one here; the stable version keeps its own.",
+    "playedOn": "Last played here on {{here}}, there on {{there}}",
+    "delete": "Delete here",
+    "deleteLabel": "Delete {{name}} here",
+    "confirm": "Delete {{name}} from this version? The copy in the other version stays, and this cannot be undone.",
+    "confirmDelete": "Delete",
+    "deleted": "{{name}} was deleted here.",
+    "stillOpen": "{{name}} is open, so it stays. Leave the career first.",
+    "notPlayedOnThere": "{{name}} stays: it is no longer behind the other version."
+  },
   "clubRating": {
     "label": "Club OVR"
   },

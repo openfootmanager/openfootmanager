@@ -4797,6 +4797,20 @@
     "settingsBody": "Karier dari versi nightly ini bisa disalin ke versi ini. Simpanan versi nightly tetap berada di tempatnya.",
     "nothingToCopy": "Versi nightly tidak punya karier yang bisa diambil versi ini."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Karier yang lebih maju di versi nightly",
+    "labelStable": "Karier yang lebih maju di versi stabil",
+    "descNightly": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi nightly dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi nightly menyimpan miliknya sendiri.",
+    "descStable": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi stabil dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi stabil menyimpan miliknya sendiri.",
+    "playedOn": "Terakhir dimainkan di sini pada {{here}}, di sana pada {{there}}",
+    "delete": "Hapus di sini",
+    "deleteLabel": "Hapus {{name}} di sini",
+    "confirm": "Hapus {{name}} dari versi ini? Salinan di versi lain tetap ada, dan ini tidak bisa dibatalkan.",
+    "confirmDelete": "Hapus",
+    "deleted": "{{name}} telah dihapus di sini.",
+    "stillOpen": "{{name}} sedang terbuka, jadi tetap ada. Keluar dari karier terlebih dahulu.",
+    "notPlayedOnThere": "{{name}} tetap ada: tidak lagi tertinggal dari versi lain."
+  },
   "clubRating": {
     "label": "OVR klub"
   },

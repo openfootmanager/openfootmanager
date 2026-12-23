@@ -4797,6 +4797,20 @@
     "settingsBody": "Estas carreras de la versión nightly se pueden copiar a esta versión. Las partidas de la versión nightly se quedan exactamente donde están.",
     "nothingToCopy": "La versión nightly no tiene carreras que esta versión pueda usar."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Carreras más avanzadas en la versión nightly",
+    "labelStable": "Carreras más avanzadas en la versión estable",
+    "descNightly": "Desde que estas carreras se copiaron entre las dos versiones, las has seguido jugando en la versión nightly y no aquí, así que las de aquí están atrasadas. Puedes borrar una aquí; la versión nightly conserva la suya.",
+    "descStable": "Desde que estas carreras se copiaron entre las dos versiones, las has seguido jugando en la versión estable y no aquí, así que las de aquí están atrasadas. Puedes borrar una aquí; la versión estable conserva la suya.",
+    "playedOn": "Jugada aquí por última vez el {{here}}, allí el {{there}}",
+    "delete": "Borrar aquí",
+    "deleteLabel": "Borrar {{name}} aquí",
+    "confirm": "¿Borrar {{name}} de esta versión? La copia de la otra versión se conserva, y esto no se puede deshacer.",
+    "confirmDelete": "Borrar",
+    "deleted": "{{name}} se ha borrado aquí.",
+    "stillOpen": "{{name}} está abierta, así que se queda. Sal primero de la carrera.",
+    "notPlayedOnThere": "{{name}} se queda: ya no va por detrás de la otra versión."
+  },
   "clubRating": {
     "label": "OVR del club"
   },

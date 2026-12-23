@@ -466,7 +466,7 @@ impl SaveManager {
     }
 
     /// The folder this manager keeps its save files in.
-    pub(crate) fn saves_dir(&self) -> &Path {
+    pub fn saves_dir(&self) -> &Path {
         &self.saves_dir
     }
 
@@ -474,6 +474,8 @@ impl SaveManager {
     /// written it since this one loaded it. Called before files are added to the folder from
     /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
     /// rebuild that ran after the files landed would list them beside the entries they duplicate.
+    /// Called, under the import lock, before deleting a career for being behind the other build,
+    /// so the delete writes the index from what is on disk (#583).
     /// With no index on disk it rebuilds one and writes it, so call it only where this build's
     /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {

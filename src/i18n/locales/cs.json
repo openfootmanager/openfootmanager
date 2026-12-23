@@ -4797,6 +4797,20 @@
     "settingsBody": "Tyto kariéry z nočního sestavení lze zkopírovat do této verze. Uložené pozice nočního sestavení zůstanou přesně tam, kde jsou.",
     "nothingToCopy": "Noční sestavení nemá žádné kariéry, které tato verze dokáže převzít."
   },
+  "channelSaveDelete": {
+    "labelNightly": "Kariéry, které jsou v nightly verzi dál",
+    "labelStable": "Kariéry, které jsou ve stabilní verzi dál",
+    "descNightly": "Od chvíle, kdy se tyto kariéry zkopírovaly mezi oběma verzemi, jste je hráli dál v nightly verzi a ne zde, takže ty zdejší jsou pozadu. Kteroukoli z nich zde můžete smazat; nightly verze si ponechá svou.",
+    "descStable": "Od chvíle, kdy se tyto kariéry zkopírovaly mezi oběma verzemi, jste je hráli dál ve stabilní verzi a ne zde, takže ty zdejší jsou pozadu. Kteroukoli z nich zde můžete smazat; stabilní verze si ponechá svou.",
+    "playedOn": "Zde naposledy hráno {{here}}, tam {{there}}",
+    "delete": "Smazat zde",
+    "deleteLabel": "Smazat {{name}} zde",
+    "confirm": "Smazat {{name}} z této verze? Kopie v druhé verzi zůstane a tuto akci nelze vrátit.",
+    "confirmDelete": "Smazat",
+    "deleted": "{{name}} byla zde smazána.",
+    "stillOpen": "{{name}} je otevřená, proto zůstává. Nejprve kariéru opusťte.",
+    "notPlayedOnThere": "{{name}} zůstává: už není pozadu za druhou verzí."
+  },
   "clubRating": {
     "label": "Hodnocení klubu"
   },

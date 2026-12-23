@@ -234,7 +234,7 @@ fn played_on_since_copied(there: &SaveCopyCandidate, own: &SaveEntry) -> bool {
 
 /// Whether `there` is a later time than `here`. A time that does not parse is never later:
 /// with no telling whether a career was played on, a duplicate is worse than none.
-fn played_later(there: &str, here: &str) -> bool {
+pub(crate) fn played_later(there: &str, here: &str) -> bool {
     let parse = |at: &str| chrono::DateTime::parse_from_rfc3339(at).ok();
     matches!((parse(there), parse(here)), (Some(there), Some(here)) if there > here)
 }
@@ -585,7 +585,7 @@ fn copied_cleanly(before: Fingerprint, source: &Path) -> bool {
 }
 
 /// The file SQLite keeps beside `db_path` under `suffix` (`-journal`, `-wal`).
-fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
     let mut path = db_path.as_os_str().to_owned();
     path.push(suffix);
     PathBuf::from(path)
@@ -595,7 +595,7 @@ fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
 /// is empty, or starts with a zero is not hot: a finished write in PERSIST mode zeroes the
 /// header, and in TRUNCATE mode empties the file. A journal that cannot be read is an error,
 /// never "not hot": the save copied without it could hold half a write.
-fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
+pub(crate) fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
     let mut file = match fs::File::open(journal) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -903,7 +903,7 @@ fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
 }
 
 /// What the planner reads of a save's SQLite header.
-struct SqliteHeader {
+pub(crate) struct SqliteHeader {
     /// The number of migrations the save has had.
     user_version: i64,
     /// Zero for a file with no tables.
@@ -916,12 +916,17 @@ impl SqliteHeader {
     fn is_legacy_development_format(&self) -> bool {
         self.user_version == 0 && self.schema_cookie != 0
     }
+
+    /// Whether the file has any tables: zero is a file SQLite made but nothing was written to.
+    pub(crate) fn has_tables(&self) -> bool {
+        self.schema_cookie != 0
+    }
 }
 
 /// The save's header, read from the file without opening it as a database. `Ok(None)` when the
 /// file is not an SQLite database (or too short to have a header); an error when it could not be
 /// read at all.
-fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
+pub(crate) fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
     let mut header = [0u8; SQLITE_HEADER_LEN];
     match fs::File::open(path)?.read_exact(&mut header) {
         Ok(()) => {}
@@ -943,7 +948,7 @@ fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::migrations::all_migrations;
     use chrono::{TimeZone, Utc};
@@ -953,7 +958,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::SystemTime;
 
-    fn career() -> Game {
+    pub(crate) fn career() -> Game {
         let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1190,7 +1195,7 @@ mod tests {
 
     /// The player carries on with `db_filename` in the build that owns `dir`: its last-played
     /// time moves on, in the save and in that build's index, as a save there would move it.
-    fn play_on(dir: &Path, db_filename: &str, at: &str) {
+    pub(crate) fn play_on(dir: &Path, db_filename: &str, at: &str) {
         let conn = Connection::open(dir.join(db_filename)).unwrap();
         let changed = conn
             .execute("UPDATE game_meta SET last_played_at = ?1", [at])
@@ -1198,6 +1203,24 @@ mod tests {
         assert_eq!(changed, 1);
         drop(conn);
         stamp_index(dir, db_filename, at);
+        refresh_checksum(dir, db_filename);
+    }
+
+    /// Record the file's checksum in `dir`'s index, as saving does once it has written the file.
+    fn refresh_checksum(dir: &Path, db_filename: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        let entry = index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["db_filename"] == db_filename)
+            .unwrap();
+        entry["checksum"] = crate::save_index::compute_checksum(&dir.join(db_filename))
+            .unwrap()
+            .into();
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
     }
 
     /// Set the play time `dir`'s index gives `db_filename`, and nothing else: saving stamps the
