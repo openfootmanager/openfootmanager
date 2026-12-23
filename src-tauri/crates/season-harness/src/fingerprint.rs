@@ -1219,14 +1219,14 @@ mod tests {
     }
 
     /// Two bids that are gone, announced twice each: the first two announcements name `first`, the
-    /// others `second`.
+    /// others `second`. The id comes first in each, so it decides the order they are kept in.
     fn with_only_announcements(first: [&str; 2], second: [&str; 2]) -> String {
         let mut game = built();
         for (kind, id) in ["opened", "answered"].into_iter().zip(first) {
-            game.emitted_events.insert(format!("{kind}_{id}"));
+            game.emitted_events.insert(format!("bid_{id}_{kind}"));
         }
         for (kind, id) in ["closed", "filed"].into_iter().zip(second) {
-            game.emitted_events.insert(format!("{kind}_{id}"));
+            game.emitted_events.insert(format!("bid_{id}_{kind}"));
         }
         fingerprint(&game)
     }
