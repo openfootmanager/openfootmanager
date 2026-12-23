@@ -334,6 +334,8 @@ export interface ConditionStatus {
 export interface PlayerData {
   /** Computed by the backend squad projection; never stored in a save. */
   match_day_eligible?: boolean;
+  /** Young enough for the youth academy: the backend's rule, from the squad projection. */
+  youth_age_eligible?: boolean;
   /** Computed by the backend squad projection; never stored in a save. */
   condition_status?: ConditionStatus;
   birth_country?: string | null;

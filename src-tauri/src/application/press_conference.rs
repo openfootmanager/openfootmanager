@@ -1,16 +1,267 @@
-//! The checks a press conference has to pass, shared by the two callers that hold one.
+//! A press conference, held by the screen's command and by the MCP tool.
 //!
-//! The UI command and the MCP tool each apply a press conference their own way — different morale
-//! ranges, different article wording, different error rendering — and those differences are real,
-//! so this module deliberately holds none of them. What it holds is the part that was accidentally
-//! duplicated: which match the conference is about, whose players may be named, and whether one
-//! has already been held today. All three were fixed in the MCP tool first and stayed broken in the
-//! command for as long as there were two copies to fix.
-//!
-//! Every function here returns data, never a message. The MCP tool renders prose for an agent and
-//! the command renders `be.error.*` keys for the UI; neither wording belongs in a shared check.
+//! Both used to apply one their own way, and the MCP copy drifted: fixed morale steps where the
+//! screen draws from a range, one headline where the screen has two, and only the first quote kept.
+//! There is one rule now. Its draws come from the career's seed, so the same answers on the same
+//! day of the same career do the same thing whoever gives them.
+
+use std::collections::HashMap;
+
+use ofm_core::morale::apply_morale_change;
+use rand::{Rng, RngExt};
+use serde::{Deserialize, Serialize};
 
 use ofm_core::game::Game;
+use ofm_core::state::{Career, StateManager};
+
+/// One answer the manager gave. The screen also sends the question's text and the answer's tone,
+/// which nothing here reads.
+#[derive(Debug, Deserialize)]
+pub struct PressConferenceAnswer {
+    pub question_id: String,
+    pub response_id: String,
+    pub response_text: String,
+    #[serde(default)]
+    pub response_text_key: String,
+    #[serde(default)]
+    pub response_text_params: HashMap<String, String>,
+    /// The player the question was about; empty when it named none.
+    #[serde(default)]
+    pub player_id: String,
+}
+
+#[derive(Debug, Serialize)]
+struct LocalizedPressQuote {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    key: String,
+    fallback: String,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    params: HashMap<String, String>,
+}
+
+/// What a press conference did, and the match it was about.
+#[derive(Debug)]
+#[cfg_attr(
+    not(feature = "mcp"),
+    expect(
+        dead_code,
+        reason = "only the MCP tool reports who moved and the match; owner=#592"
+    )
+)]
+pub struct PressConferenceOutcome {
+    /// The change asked of the whole squad. Morale is clamped, so it may not all have landed.
+    pub morale_delta: i16,
+    /// How many of the squad ended on a different morale.
+    pub squad_players_moved: usize,
+    pub squad_size: usize,
+    pub home_team_name: String,
+    pub away_team_name: String,
+    pub home_score: u8,
+    pub away_score: u8,
+}
+
+/// Holds a press conference in the career `career` names, and reads `project` from the game it
+/// left, under one lock; refused if another career is active.
+pub fn hold_press_conference<R>(
+    state: &StateManager,
+    career: Career,
+    answers: &[PressConferenceAnswer],
+    project: impl FnOnce(&Game, PressConferenceOutcome) -> R,
+) -> Result<R, String> {
+    state.update_game_for(career, |game| {
+        let outcome = apply_press_conference(game, answers)?;
+        Ok(project(game, outcome))
+    })?
+}
+
+/// Applies a press conference to the game: individual morale, squad morale, and the news article.
+///
+/// Every failure is resolved before the first mutation. `update_game` cannot roll back a closure
+/// that returns `Err`, so a check placed after a morale change would leave the squad's mood moved
+/// with no article to explain it.
+pub fn apply_press_conference(
+    game: &mut Game,
+    answers: &[PressConferenceAnswer],
+) -> Result<PressConferenceOutcome, String> {
+    // One conference per game day. See `todays_article_id` for what a second one costs.
+    let (article_id, already_held) = todays_article_id(game);
+    if already_held {
+        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
+    }
+
+    // Who is speaking, and about which match, both come from the game. When the caller sent them,
+    // the article reported whatever it was handed: a result that never happened, or a club the
+    // manager does not manage.
+    let user_team_id = game
+        .manager
+        .team_id
+        .clone()
+        .ok_or("be.error.noTeamAssigned")?;
+
+    // Every named player must be one the user actually manages, checked before anything moves.
+    if names_player_outside_squad(game, &user_team_id, answers) {
+        return Err("be.error.playerNotInSquad".to_string());
+    }
+
+    let (home_team_id, away_team_id, home_score, away_score) =
+        last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
+
+    // Past this point nothing returns `Err` (see the note above).
+    let home_team_name = game.team_name_or_id(&home_team_id);
+    let away_team_name = game.team_name_or_id(&away_team_id);
+    let squad_before: Vec<(usize, u8)> = game
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| player.team_id.as_deref() == Some(&user_team_id))
+        .map(|(index, player)| (index, player.morale))
+        .collect();
+
+    let mut rng = game.rng_today("press-conference");
+    let morale_delta = apply_morale_effects(game, &user_team_id, answers, &mut rng);
+    let result = format!("{home_team_name} {home_score} - {away_score} {away_team_name}");
+    let article = conference_article(game, article_id, user_team_id, result, answers, &mut rng);
+    game.news.push(article);
+
+    Ok(PressConferenceOutcome {
+        morale_delta,
+        squad_players_moved: squad_before
+            .iter()
+            .filter(|(index, before)| game.players[*index].morale != *before)
+            .count(),
+        squad_size: squad_before.len(),
+        home_team_name,
+        away_team_name,
+        home_score,
+        away_score,
+    })
+}
+
+/// Moves the players the answers name, then the whole squad; returns the squad's change.
+fn apply_morale_effects(
+    game: &mut Game,
+    user_team_id: &str,
+    answers: &[PressConferenceAnswer],
+    rng: &mut impl Rng,
+) -> i16 {
+    let mut morale_delta: i16 = 0;
+    for answer in answers {
+        let response = answer.response_id.as_str();
+        // Saturating: this runs with the game mutex held, and an overflow panic on an absurdly
+        // long list would poison it.
+        morale_delta = morale_delta.saturating_add(squad_morale_draw(response, rng));
+
+        if answer.question_id == "player_focus" && !answer.player_id.is_empty() {
+            let player_delta = named_player_morale_draw(response, rng);
+            if let Some(player) = game
+                .players
+                .iter_mut()
+                .find(|player| player.id == answer.player_id)
+            {
+                player.morale = apply_morale_change(player.morale, player_delta);
+            }
+        }
+    }
+
+    let morale_delta = morale_delta.clamp(-8, 8);
+    if morale_delta != 0 {
+        for player in game.players.iter_mut() {
+            if player.team_id.as_deref() == Some(user_team_id) {
+                player.morale = apply_morale_change(player.morale, morale_delta);
+            }
+        }
+    }
+    morale_delta
+}
+
+/// What a response does to the whole squad, by its stable identifier.
+fn squad_morale_draw(response_id: &str, rng: &mut impl Rng) -> i16 {
+    match response_id {
+        "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
+        | "understand" => rng.random_range(1..=3),
+        "confident" | "ambitious" | "shared" => rng.random_range(2..=5),
+        "defiant" | "frustrated" => rng.random_range(-2..=2),
+        "curt" | "evasive" => rng.random_range(-3..=0),
+        "accept" | "detailed" | "apologize" => rng.random_range(0..=2),
+        "deflect" => rng.random_range(-1..=1),
+        "praise" => rng.random_range(3..=6),
+        "demanding" => rng.random_range(-2..=3),
+        _ => 0,
+    }
+}
+
+/// What a response to a question about one player does to that player, besides the squad's change.
+fn named_player_morale_draw(response_id: &str, rng: &mut impl Rng) -> i16 {
+    match response_id {
+        "praise" => rng.random_range(4..=8),
+        "demanding" => rng.random_range(-3..=4),
+        "deflect" => rng.random_range(-2..=1),
+        _ => rng.random_range(0..=3),
+    }
+}
+
+/// The news article the conference files.
+fn conference_article(
+    game: &Game,
+    article_id: String,
+    user_team_id: String,
+    result: String,
+    answers: &[PressConferenceAnswer],
+    rng: &mut impl Rng,
+) -> domain::news::NewsArticle {
+    let quotes: Vec<LocalizedPressQuote> = answers
+        .iter()
+        .filter(|answer| !answer.response_text.is_empty())
+        .map(|answer| LocalizedPressQuote {
+            key: answer.response_text_key.clone(),
+            fallback: answer.response_text.clone(),
+            params: answer.response_text_params.clone(),
+        })
+        .collect();
+    let mentioned_player_ids = answers
+        .iter()
+        .filter(|answer| !answer.player_id.is_empty())
+        .map(|answer| answer.player_id.clone())
+        .collect();
+
+    let headline_key = if quotes.is_empty() {
+        "be.news.pressConference.headlinePostMatch"
+    } else if rng.random::<bool>() {
+        "be.news.pressConference.headlineManagerQuote"
+    } else {
+        "be.news.pressConference.headlinePressConf"
+    };
+    let body_key = match quotes.len() {
+        0 => "be.news.pressConference.bodyNone",
+        1 => "be.news.pressConference.bodySingle",
+        _ => "be.news.pressConference.bodyMultiple",
+    };
+
+    let mut i18n_params = HashMap::new();
+    i18n_params.insert("team".to_string(), game.team_name_or_id(&user_team_id));
+    i18n_params.insert("result".to_string(), result);
+    if let Some(first) = quotes.first() {
+        i18n_params.insert(
+            "quote".to_string(),
+            first.fallback.trim_matches('"').to_string(),
+        );
+        if let Ok(quotes_data) = serde_json::to_string(&quotes) {
+            i18n_params.insert("quotesData".to_string(), quotes_data);
+        }
+    }
+
+    domain::news::NewsArticle::new(
+        article_id,
+        String::new(),
+        String::new(),
+        String::new(),
+        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        domain::news::NewsCategory::MatchReport,
+    )
+    .with_teams(vec![user_team_id])
+    .with_players(mentioned_player_ids)
+    .with_i18n(headline_key, body_key, "be.source.sportsDaily", i18n_params)
+}
 
 /// The match a press conference held today is about: the most recent fixture that has a result,
 /// involving the team, across every competition it plays in.
@@ -28,7 +279,7 @@ use ofm_core::game::Game;
 ///
 /// Returns `(home_team_id, away_team_id, home_goals, away_goals)`, owned so the caller can go on to
 /// borrow `game` mutably.
-pub fn last_completed_match(game: &Game, team_id: &str) -> Option<(String, String, u8, u8)> {
+fn last_completed_match(game: &Game, team_id: &str) -> Option<(String, String, u8, u8)> {
     let fixture = game
         .competitions
         .iter()
@@ -47,29 +298,26 @@ pub fn last_completed_match(game: &Game, team_id: &str) -> Option<(String, Strin
     ))
 }
 
-/// The first named player who is not in the team's squad, if there is one.
+/// Whether an answer names a player who is not in the team's squad.
 ///
-/// Both callers resolve a named player against the whole world before moving their morale, so
-/// without this an opposition striker could be praised into a better mood — a morale boost handed
-/// to a rival. The UI only ever offers the user's own squad; this is the backend saying so too.
-///
-/// Empty ids mean "no player named" and are skipped. Takes the ids as an iterator so the two
-/// callers' different answer types both fit.
-pub fn first_player_outside_squad<'a>(
+/// A named player is found among the whole world's, so without this an opposition striker could be
+/// praised into a better mood. The UI only ever offers the user's own squad; this is the backend
+/// saying so too. An empty id names nobody.
+fn names_player_outside_squad(
     game: &Game,
     team_id: &str,
-    player_ids: impl Iterator<Item = &'a str>,
-) -> Option<String> {
+    answers: &[PressConferenceAnswer],
+) -> bool {
     let squad: std::collections::HashSet<&str> = game
         .players
         .iter()
-        .filter(|p| p.team_id.as_deref() == Some(team_id))
-        .map(|p| p.id.as_str())
+        .filter(|player| player.team_id.as_deref() == Some(team_id))
+        .map(|player| player.id.as_str())
         .collect();
-    player_ids
-        .filter(|id| !id.is_empty())
-        .find(|id| !squad.contains(id))
-        .map(str::to_string)
+    answers
+        .iter()
+        .map(|answer| answer.player_id.as_str())
+        .any(|id| !id.is_empty() && !squad.contains(id))
 }
 
 /// The id the conference's news article will carry, and whether one already exists.
@@ -79,7 +327,7 @@ pub fn first_player_outside_squad<'a>(
 /// article unreachable — and re-applies the whole squad delta, walking every player towards maximum
 /// morale. This is the guard every other generator of a date-derived article id already uses; see
 /// `turn/news.rs`.
-pub fn todays_article_id(game: &Game) -> (String, bool) {
+fn todays_article_id(game: &Game) -> (String, bool) {
     let article_id = format!("press_conf_{}", game.clock.current_date.format("%Y-%m-%d"));
     let already_held = game.news.iter().any(|article| article.id == article_id);
     (article_id, already_held)
