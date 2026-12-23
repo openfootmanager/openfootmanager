@@ -124,12 +124,20 @@ fn of(competition: &League, game: &Game) -> String {
 }
 
 /// The English text the career's packages give `key`. The screens read it only for a key the game
-/// has no text for (`src/lib/extraTranslations.ts`), and so does [`display_name`].
+/// has no text for (`src/lib/extraTranslations.ts`), and so does [`display_name`]. A regional
+/// English (`en-us`) is English there, and here; plain `en` is read first.
 fn package_text<'a>(game: &'a Game, key: &str) -> Option<&'a str> {
-    let bundle = game.extra_translations.get("en")?;
-    key.split('.')
-        .try_fold(bundle, |texts, part| texts.get(part))?
-        .as_str()
+    let mut bundles: Vec<_> = game
+        .extra_translations
+        .iter()
+        .filter(|(locale, _)| locale.split(['-', '_']).next() == Some("en"))
+        .collect();
+    bundles.sort_by(|a, b| a.0.cmp(b.0));
+    bundles.into_iter().find_map(|(_, bundle)| {
+        key.split('.')
+            .try_fold(bundle, |texts, part| texts.get(part))?
+            .as_str()
+    })
 }
 
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the

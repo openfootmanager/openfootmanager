@@ -884,6 +884,31 @@ mod competition_mirror_tests {
         assert_eq!(names, ["The Open Cup", "Friendly"]);
     }
 
+    /// Given a cup named by a key its package has text for in `en-us`, as `translations.en-US.json`
+    ///       is kept, and in German
+    /// When an agent asks for its fixtures, before and after the package also has plain English
+    /// Then it reads the American text, and then the plain one
+    #[test]
+    fn a_packages_regional_english_is_english() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].name_key = Some("myPack.open".to_string());
+        let text = |name: &str| serde_json::json!({ "myPack": { "open": name } });
+        let cup_name = |game: &Game| {
+            let fixtures = fixtures_from(game).expect("a club in a cup");
+            fixtures.upcoming[0].competition.clone()
+        };
+        game.extra_translations
+            .insert("de".to_string(), text("Der Pokal"));
+        game.extra_translations
+            .insert("en-us".to_string(), text("The US Open Cup"));
+
+        assert_eq!(cup_name(&game), "The US Open Cup");
+
+        game.extra_translations
+            .insert("en".to_string(), text("The Open Cup"));
+        assert_eq!(cup_name(&game), "The Open Cup");
+    }
+
     /// Given a club that plays in a cup and in no league
     /// When an agent asks for its fixtures
     /// Then the cup tie is listed, as on the schedule screen, not refused for want of a table
