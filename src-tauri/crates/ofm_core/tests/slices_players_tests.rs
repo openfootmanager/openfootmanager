@@ -1589,3 +1589,25 @@ fn a_group_filter_takes_an_alternate_position_too() {
 
     assert!(ids.contains(&"reserve".to_string()));
 }
+
+/// Given a youth academy player at the user's club,
+/// When the own-squad list is searched for him
+/// Then he is found: the youth screen filters its prospects with this same question.
+#[test]
+fn the_own_squad_includes_the_youth_academy() {
+    let mut game = own_squad_game();
+    let reserve = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == "reserve")
+        .expect("the fixture's reserve");
+    reserve.squad_role = domain::player::SquadRole::Youth;
+    let mut query = baseline_query();
+    query.scope = PlayerScope::Own;
+    query.search = Some("reserve".to_string());
+
+    let page = query_page(&game, &query);
+
+    let ids: Vec<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, ["reserve"]);
+}
