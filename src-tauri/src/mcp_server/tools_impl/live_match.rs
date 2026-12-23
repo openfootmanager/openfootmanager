@@ -752,6 +752,17 @@ mod tests {
         }
     }
 
+    /// One answer to each of as many questions, with these texts.
+    fn quotes(texts: &[&str]) -> Vec<PressConferenceAnswer> {
+        (0..)
+            .zip(texts)
+            .map(|(question, text)| PressConferenceAnswer {
+                question_id: format!("q{question}"),
+                ..quoted(text)
+            })
+            .collect()
+    }
+
     fn body_key_of(game: &ofm_core::game::Game) -> String {
         game.news[0]
             .body_key
@@ -855,11 +866,7 @@ mod tests {
     fn the_article_keeps_every_quote_given() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(
-            &mut game,
-            &[quoted("First."), quoted(""), quoted("Second.")],
-        )
-        .unwrap();
+        apply_press_conference(&mut game, &quotes(&["First.", "", "Second."])).unwrap();
 
         let stored = &game.news[0].i18n_params["quotesData"];
         let quotes: serde_json::Value = serde_json::from_str(stored).expect("a list of quotes");
@@ -881,7 +888,7 @@ mod tests {
         assert_eq!(body_key_of(&one), "be.news.pressConference.bodySingle");
 
         let mut many = game_after_a_match();
-        apply_press_conference(&mut many, &[quoted("First."), quoted("Second.")]).unwrap();
+        apply_press_conference(&mut many, &quotes(&["First.", "Second."])).unwrap();
         assert_eq!(body_key_of(&many), "be.news.pressConference.bodyMultiple");
     }
 
@@ -889,7 +896,7 @@ mod tests {
     fn the_article_quotes_the_first_answer_given() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(&mut game, &[quoted("First."), quoted("Second.")]).unwrap();
+        apply_press_conference(&mut game, &quotes(&["First.", "Second."])).unwrap();
 
         assert_eq!(
             game.news[0].i18n_params.get("quote").map(String::as_str),
