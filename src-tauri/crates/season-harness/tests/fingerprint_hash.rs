@@ -5,8 +5,9 @@
 //!
 //! The hash is `DefaultHasher` with its fixed keys, so it is stable for one toolchain; compare runs from the same one.
 //!
-//! It covers the whole game, so a change that only adds or renames a field moves every line too: compare such a change
-//! with that field left out on both sides.
+//! It covers the whole game, so a change that adds a field moves every line. Compare such a change with
+//! `OFM_FINGERPRINT_WITHOUT=the_field` (names separated by commas) set on both sides. It leaves the field out of that run
+//! only, and each line says what was left out and how often: never on the base, and never at all if the name is misspelt.
 //!
 //! Set `OFM_FINGERPRINT_TRAILS` to a folder to also write each run's trail there. When two hashes differ, `diff` the two
 //! trails: the first line that differs names the day, and its hashes name the part of the game.
@@ -27,7 +28,8 @@ fn hash_of(text: &str) -> u64 {
 fn play(name: &str, spec: &WorldSpec, seasons: u32, cadence: Cadence) {
     let mut game = spec.build().expect("the world builds");
     let mut invariants = Invariants::new(&game);
-    let mut trail = Trail::new(cadence);
+    let without = fields_to_leave_out();
+    let mut trail = Trail::new(cadence).without(without.clone());
     run_seasons(
         &mut game,
         RunOptions::seasons(seasons),
@@ -39,7 +41,23 @@ fn play(name: &str, spec: &WorldSpec, seasons: u32, cadence: Cadence) {
         let file = std::path::Path::new(&folder).join(format!("{}.txt", name.replace(' ', "-")));
         std::fs::write(file, &text).expect("the trail is written");
     }
-    eprintln!("FINGERPRINT {name} {:016x}", hash_of(&text));
+    let note = if without.is_empty() {
+        String::new()
+    } else {
+        format!(" without {without:?}: {} left out", trail.left_out())
+    };
+    eprintln!("FINGERPRINT {name} {:016x}{note}", hash_of(&text));
+}
+
+/// The fields this run is to be blind to, from `OFM_FINGERPRINT_WITHOUT`.
+fn fields_to_leave_out() -> Vec<String> {
+    std::env::var("OFM_FINGERPRINT_WITHOUT")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// Given fixed seeds,

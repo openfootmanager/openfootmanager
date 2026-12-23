@@ -14,6 +14,9 @@
 //! * Hash maps and sets are written in key order. One that is not (a new field) makes two runs of
 //!   one seed disagree, so it is noticed rather than missed.
 //!
+//! A change that adds a field moves every hash. To compare it with its base, name the field for that
+//! one run ([`Trail::without`]); do not add it to the list above, which is for good.
+//!
 //! [`fingerprint`] is one moment. A rollover clears the season's stats and its news, so comparing
 //! only how two runs end misses them: [`Trail`] fingerprints the world as the season is played.
 
@@ -354,6 +357,79 @@ fn is_uuid(text: &str) -> bool {
         })
 }
 
+/// A `Debug` line without the fields in `names`, as it would read had they never been declared, and
+/// how many were removed. Text inside quotes is never taken for a field.
+fn without_fields(line: String, names: &[String]) -> (String, usize) {
+    if names.is_empty() {
+        return (line, 0);
+    }
+    let mut kept = String::with_capacity(line.len());
+    let mut removed = 0;
+    let mut rest = line.as_str();
+    while let Some(first) = rest.chars().next() {
+        if first == '"' {
+            let end = end_of_quoted(rest);
+            kept.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        let at_a_field = kept.ends_with("{ ") || kept.ends_with(", ");
+        let value = names
+            .iter()
+            .filter(|_| at_a_field)
+            .find_map(|name| rest.strip_prefix(name.as_str())?.strip_prefix(": "));
+        let Some(value) = value else {
+            kept.push(first);
+            rest = &rest[first.len_utf8()..];
+            continue;
+        };
+        removed += 1;
+        rest = &value[end_of_value(value)..];
+        if let Some(next) = rest.strip_prefix(", ") {
+            rest = next;
+        } else if kept.ends_with(", ") {
+            kept.truncate(kept.len() - ", ".len());
+        }
+    }
+    (kept, removed)
+}
+
+/// Where the quoted text `text` starts with ends, its closing quote included.
+fn end_of_quoted(text: &str) -> usize {
+    let mut escaped = false;
+    for (at, character) in text.char_indices().skip(1) {
+        match character {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return at + 1,
+            _ => {}
+        }
+    }
+    text.len()
+}
+
+/// Where the value of a field ends: at the comma before the next one, or before the space and
+/// bracket that close the record.
+fn end_of_value(text: &str) -> usize {
+    let mut depth = 0;
+    let mut at = 0;
+    while let Some(character) = text[at..].chars().next() {
+        match character {
+            '"' => {
+                at += end_of_quoted(&text[at..]);
+                continue;
+            }
+            '{' | '[' | '(' => depth += 1,
+            '}' if depth == 0 => return text[..at].trim_end().len(),
+            '}' | ']' | ')' => depth -= 1,
+            ',' if depth == 0 => return at,
+            _ => {}
+        }
+        at += character.len_utf8();
+    }
+    text.len()
+}
+
 /// How often a [`Trail`] looks at the world. Every match's records and both sides of each rollover
 /// are in it either way; a weekly one can miss a difference that comes and goes between two looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -371,6 +447,8 @@ pub struct Trail {
     cadence: Cadence,
     stats: StatsLog,
     lines: Vec<String>,
+    without: Vec<String>,
+    left_out: usize,
 }
 
 impl Trail {
@@ -379,7 +457,24 @@ impl Trail {
             cadence,
             stats: StatsLog::default(),
             lines: Vec::new(),
+            without: Vec::new(),
+            left_out: 0,
         }
+    }
+
+    /// The same trail blind to every field with one of these names, and to any part of the game
+    /// written under one: how a run with a new field is compared with one from before it. A new
+    /// field of `Game` itself is written as a part of its own name in [`write_world`] for this to
+    /// find it.
+    pub fn without(mut self, fields: Vec<String>) -> Self {
+        self.without = fields;
+        self
+    }
+
+    /// How many values [`Trail::without`] has left out, so a misspelt name can be told from one
+    /// that worked.
+    pub fn left_out(&self) -> usize {
+        self.left_out
     }
 
     /// How many matches have been captured.
@@ -394,7 +489,14 @@ impl Trail {
 
     fn look(&mut self, when: &str, game: &Game, summary: Option<&EndOfSeasonSummary>) {
         let mut hashes: BTreeMap<&'static str, DefaultHasher> = BTreeMap::new();
+        let (without, left_out) = (&self.without, &mut self.left_out);
         let mut add = |section: &'static str, line: String| {
+            if without.iter().any(|name| name == section) {
+                *left_out += 1;
+                return;
+            }
+            let (line, removed) = without_fields(line, without);
+            *left_out += removed;
             line.hash(hashes.entry(section).or_default());
         };
         write_world(game, &mut add);
@@ -1244,5 +1346,121 @@ mod tests {
             trail.text()
         };
         assert_ne!(run("second"), run("third"));
+    }
+
+    /// Records as they were before a field and as they are with it: first, between two others, and
+    /// last, with a value that holds commas, brackets and quotes of its own.
+    mod before {
+        #[derive(Debug)]
+        pub struct Record {
+            pub name: &'static str,
+            pub goals: u8,
+        }
+    }
+    mod with_first {
+        #[derive(Debug)]
+        pub struct Record {
+            pub added: Vec<Option<&'static str>>,
+            pub name: &'static str,
+            pub goals: u8,
+        }
+    }
+    mod with_middle {
+        #[derive(Debug)]
+        pub struct Record {
+            pub name: &'static str,
+            pub added: (u8, &'static str),
+            pub goals: u8,
+        }
+    }
+    mod with_last {
+        #[derive(Debug)]
+        pub struct Record {
+            pub name: &'static str,
+            pub goals: u8,
+            pub added: Option<super::before::Record>,
+        }
+    }
+
+    fn without_added(record: impl std::fmt::Debug) -> (String, usize) {
+        super::without_fields(format!("{:?}", [Some(record)]), &["added".to_string()])
+    }
+
+    /// Given a record whose text mentions the field's name
+    /// When a field is added to it first, in the middle or last, and that name is left out
+    /// Then it reads exactly as it did before the field existed, and one value is counted
+    #[test]
+    fn a_field_left_out_reads_as_if_it_had_never_been_added() {
+        const NAME: &str = "O'Neil, added: 3, \"x\" }";
+        let base = before::Record {
+            name: NAME,
+            goals: 2,
+        };
+        let expected = format!("{:?}", [Some(&base)]);
+        assert_eq!(without_added(&base), (expected.clone(), 0));
+
+        let first = with_first::Record {
+            added: vec![Some("a, }"), None],
+            name: NAME,
+            goals: 2,
+        };
+        let middle = with_middle::Record {
+            name: NAME,
+            added: (1, "]\""),
+            goals: 2,
+        };
+        let last = with_last::Record {
+            name: NAME,
+            goals: 2,
+            added: Some(before::Record {
+                name: "}",
+                goals: 1,
+            }),
+        };
+        assert_eq!(without_added(first), (expected.clone(), 1));
+        assert_eq!(without_added(middle), (expected.clone(), 1));
+        assert_eq!(without_added(last), (expected, 1));
+    }
+
+    /// Given two worlds that differ in one field of a player, and a trail told to leave it out
+    /// When each is followed
+    /// Then the trails agree and say something was left out; a difference in any other field, or
+    ///      a trail told nothing, still shows
+    #[test]
+    fn a_trail_told_to_leave_a_field_out_is_blind_to_that_field_only() {
+        let run = |without: &[&str], change: fn(&mut ofm_core::game::Game)| {
+            let mut game = built();
+            change(&mut game);
+            let names = without.iter().map(|name| name.to_string()).collect();
+            let mut trail = super::Trail::new(super::Cadence::Daily).without(names);
+            trail.on_day_end(&game, 1, 1);
+            (trail.text(), trail.left_out())
+        };
+        let left_out = ["league_stats_by_competition"];
+
+        assert_eq!(run(&left_out, |_| {}), run(&left_out, give_a_league_goal));
+        assert!(run(&left_out, |_| {}).1 > 0);
+        assert_ne!(
+            run(&left_out, |_| {}),
+            run(&left_out, |game| game.players[0].potential += 1)
+        );
+        assert_ne!(run(&[], |_| {}), run(&[], give_a_league_goal));
+        assert_eq!(run(&["squad_floor_top_ups"], |_| {}).1, 0, "nothing there");
+    }
+
+    /// Given a trail told to leave out a part of the game by its name
+    /// When that part differs
+    /// Then the trails agree: this is how a new field of the game itself is left out
+    #[test]
+    fn a_trail_can_leave_out_a_whole_part_of_the_game() {
+        let run = |approval: u8| {
+            let mut game = built();
+            game.manager.fan_approval = approval;
+            let mut trail =
+                super::Trail::new(super::Cadence::Daily).without(vec!["managers".to_string()]);
+            trail.on_day_end(&game, 1, 1);
+            trail.text()
+        };
+        assert_eq!(run(40), run(50));
     }
 }
