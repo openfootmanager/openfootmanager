@@ -1612,6 +1612,9 @@
     "filterAgeMax": "Макс. возраст",
     "filterOvrMin": "Мин. рейтинг",
     "filterOvrMax": "Макс. рейтинг",
+    "filterValueMin": "Мин. стоимость",
+    "filterValueMax": "Макс. стоимость",
+    "hiddenByGame": "Скрыты, потому что фильтруемое значение определяет игра: {{count}}",
     "allTeams": "Все команды",
     "nPlayersFound": "{{count}} игроков найдено",
     "noMatch": "Нет игроков, подходящих под фильтры.",
@@ -4327,16 +4330,6 @@
       "competition": "Новый турнир"
     },
     "estimatedRating": "оцен.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Все вратари",
-      "Defender": "Все защитники",
-      "Midfielder": "Все полузащитники",
-      "Forward": "Все нападающие"
-    },
-    "filterByPosition": "Фильтр по позиции",
-    "allPositions": "Все позиции",
-    "positionFilterByGroup": "По линии",
-    "positionFilterBySpecific": "Точная позиция",
     "showingEntries": "Показано {{shown}} из {{total}}",
     "title": "Редактор мира",
     "home": {

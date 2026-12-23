@@ -3,6 +3,8 @@ interface WorldEditorLayoutProps {
   sidebar: React.ReactNode;
   /** null = hidden (Metadata spans full content width) */
   listPanel: React.ReactNode | null;
+  /** The list is a table with more columns to show where the window has room for them. */
+  wideList?: boolean;
   formPanel: React.ReactNode;
 }
 
@@ -10,13 +12,14 @@ export function WorldEditorLayout({
   topBar,
   sidebar,
   listPanel,
+  wideList = false,
   formPanel,
 }: WorldEditorLayoutProps) {
   return (
     <div className="flex flex-col h-screen bg-gray-50 dark:bg-navy-900 overflow-hidden">
       {topBar}
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="@container flex flex-1 overflow-hidden">
         {/* Col 1: sidebar nav */}
         <div className="w-52 flex-shrink-0 border-r border-gray-200 dark:border-navy-700 bg-white dark:bg-navy-800 overflow-hidden flex flex-col">
           {sidebar}
@@ -24,7 +27,10 @@ export function WorldEditorLayout({
 
         {/* Col 2: entity list (hidden for Metadata) */}
         {listPanel !== null && (
-          <div className="w-72 flex-shrink-0 border-r border-gray-200 dark:border-navy-700 bg-white dark:bg-navy-800 overflow-hidden flex flex-col">
+          // 77rem keeps the form at 34rem or more beside the sidebar and a 30rem table.
+          <div
+            className={`w-72 ${wideList ? "@min-[77rem]:w-[30rem]" : ""} flex-shrink-0 border-r border-gray-200 dark:border-navy-700 bg-white dark:bg-navy-800 overflow-hidden flex flex-col`}
+          >
             {listPanel}
           </div>
         )}

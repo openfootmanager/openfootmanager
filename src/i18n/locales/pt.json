@@ -1612,6 +1612,9 @@
     "filterAgeMax": "Idade máx.",
     "filterOvrMin": "Média mín.",
     "filterOvrMax": "Média máx.",
+    "filterValueMin": "Valor mín.",
+    "filterValueMax": "Valor máx.",
+    "hiddenByGame": "Ocultos porque o jogo decide um valor filtrado: {{count}}",
     "allTeams": "Todas as Equipas",
     "nPlayersFound": "{{count}} jogador(es) encontrado(s)",
     "noMatch": "Nenhum jogador corresponde aos filtros.",
@@ -4327,16 +4330,6 @@
       "competition": "Nova competição"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Todos os guarda-redes",
-      "Defender": "Todos os defesas",
-      "Midfielder": "Todos os médios",
-      "Forward": "Todos os avançados"
-    },
-    "filterByPosition": "Filtrar por posição",
-    "allPositions": "Todas as posições",
-    "positionFilterByGroup": "Por setor",
-    "positionFilterBySpecific": "Posição específica",
     "showingEntries": "A mostrar {{shown}} de {{total}}",
     "title": "Editor de Mundo",
     "home": {

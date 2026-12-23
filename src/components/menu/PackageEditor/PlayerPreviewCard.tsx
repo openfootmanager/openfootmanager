@@ -1,6 +1,7 @@
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
-import { calcAgeOnDate, localDateIso } from "../../../lib/valueFormatting";
+import { localDateIso } from "../../../lib/valueFormatting";
+import { authoredAge } from "./PlayersTab.helpers";
 import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
@@ -44,13 +45,6 @@ function estimateAttributesFromOvr(overall: number, position: Position): PlayerA
   };
 }
 
-/** The editor has no game clock, so the age is as of the real date: "age today". */
-function ageToday(dob: string | null): number | null {
-  if (!dob || Number.isNaN(new Date(dob).getTime())) return null;
-  const age = calcAgeOnDate(dob, localDateIso());
-  return age < 0 ? null : age;
-}
-
 interface PlayerPreviewCardProps {
   editing: PlayerDef;
   photoDataUrl: string | null;
@@ -75,7 +69,7 @@ export function PlayerPreviewCard({
   });
   const posColor = POSITION_COLOR[editing.position] ?? "bg-gray-500";
 
-  const age = ageToday(editing.dateOfBirth);
+  const age = editing.dateOfBirth ? authoredAge(editing, localDateIso()) : null;
   const initials = displayName ? displayName.slice(0, 2).toUpperCase() : "?";
 
   const club = teams?.find((t) => t.id === editing.club);

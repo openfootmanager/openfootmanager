@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PlayersTab } from "./PlayersTab";
@@ -30,11 +30,10 @@ vi.mock("react-i18next", () => ({
 describe("PlayersTab position filter before the position table loads", () => {
   /**
    * Given a package's players and a position table that has not arrived
-   * When the position filter is opened
-   * Then no "all <group>" option is offered (a group would match no one), while "All" and the
-   *      exact positions are.
+   * When the list is read
+   * Then the player is listed, and no line chip is offered: a line would match no one.
    */
-  it("offers no group options and keeps All and the exact positions", () => {
+  it("lists the players and offers no line chips", () => {
     render(
       <PlayersTab
         players={[{ ...emptyPlayer(), id: "cb", name: "Ben", position: "CenterBack" }]}
@@ -44,12 +43,8 @@ describe("PlayersTab position filter before the position table loads", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("combobox", { name: "worldEditor.filterByPosition" }));
-
-    expect(
-      screen.queryByRole("option", { name: "worldEditor.positionGroupFilter.Defender" }),
-    ).toBeNull();
-    expect(screen.getByRole("option", { name: "worldEditor.allPositions" })).toBeEnabled();
-    expect(screen.getByRole("option", { name: "common.positions.CenterBack" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "transfers.allPositions" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /common\.positionGroups/ })).toBeNull();
+    expect(screen.getByTitle("worldEditor.editPlayer")).toBeInTheDocument();
   });
 });

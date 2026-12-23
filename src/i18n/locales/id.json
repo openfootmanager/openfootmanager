@@ -1612,6 +1612,9 @@
     "filterAgeMax": "Usia maks.",
     "filterOvrMin": "OVR min.",
     "filterOvrMax": "OVR maks.",
+    "filterValueMin": "Nilai min.",
+    "filterValueMax": "Nilai maks.",
+    "hiddenByGame": "Disembunyikan karena game menentukan angka yang difilter: {{count}}",
     "allTeams": "Semua Tim",
     "nPlayersFound": "{{count}} pemain ditemukan",
     "noMatch": "Tidak ada pemain yang cocok dengan filter.",
@@ -4327,16 +4330,6 @@
       "competition": "Kompetisi baru"
     },
     "estimatedRating": "perk.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Semua penjaga gawang",
-      "Defender": "Semua bek",
-      "Midfielder": "Semua gelandang",
-      "Forward": "Semua penyerang"
-    },
-    "filterByPosition": "Saring menurut posisi",
-    "allPositions": "Semua posisi",
-    "positionFilterByGroup": "Menurut lini",
-    "positionFilterBySpecific": "Posisi tertentu",
     "showingEntries": "Menampilkan {{shown}} dari {{total}}",
     "title": "Editor Dunia",
     "home": {

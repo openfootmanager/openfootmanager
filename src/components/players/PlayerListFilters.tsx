@@ -266,7 +266,7 @@ export default function PlayerListFilters({
         />
       </div>
 
-      <div ref={positionsRef} className="flex gap-1.5">
+      <div ref={positionsRef} className="flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={() => {

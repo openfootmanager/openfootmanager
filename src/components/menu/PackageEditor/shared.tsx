@@ -62,6 +62,8 @@ interface EntityListFooterProps {
   matches: number;
   /** Whether this section holds any records at all. */
   hasRecords: boolean;
+  /** Rows a range left out because the game decides the figure it asks about. */
+  leftOut?: number;
 }
 
 /**
@@ -69,7 +71,7 @@ interface EntityListFooterProps {
  * reported: without it the panel just went blank, since the shell's empty message only covers a
  * section with no records in it at all. A live region, so a search into nothing is announced.
  */
-export function EntityListFooter({ matches, hasRecords }: EntityListFooterProps) {
+export function EntityListFooter({ matches, hasRecords, leftOut = 0 }: EntityListFooterProps) {
   const { t } = useTranslation();
 
   if (!hasRecords) {
@@ -77,12 +79,13 @@ export function EntityListFooter({ matches, hasRecords }: EntityListFooterProps)
   }
 
   return (
-    <p
+    <div
       role="status"
       className={`text-xs text-gray-500 dark:text-gray-400 ${matches === 0 ? "text-center py-4" : "text-right"}`}
     >
-      {matches === 0 ? t("common.noResults") : t("common.nResults", { count: matches })}
-    </p>
+      <p>{matches === 0 ? t("common.noResults") : t("common.nResults", { count: matches })}</p>
+      {leftOut > 0 && <p>{t("players.hiddenByGame", { count: leftOut })}</p>}
+    </div>
   );
 }
 
@@ -188,69 +191,54 @@ interface EntityRowProps {
   onClick?: () => void;
 }
 
-export function EntityRow({
-  title,
-  subtitle,
-  badge,
+/**
+ * Shows a truncated line in full while its row, or a control in it, has keyboard focus: a panel
+ * drawn from `data-full`. It is a pseudo-element so the text is in the page once, and a screen
+ * reader reads the line itself.
+ */
+export const FOCUS_PANEL =
+  "after:hidden group-focus-within:after:block after:content-[attr(data-full)] after:absolute after:left-3 after:right-3 after:top-full after:z-20 after:mt-1 after:rounded-lg after:border after:border-gray-200 dark:after:border-navy-600 after:bg-white dark:after:bg-navy-700 after:px-3 after:py-2 after:text-caption after:text-gray-700 dark:after:text-gray-200 after:shadow-lg";
+
+interface EntityRowActionsProps
+  extends Pick<
+    EntityRowProps,
+    "onEdit" | "onDelete" | "onDuplicate" | "editLabel" | "deleteLabel" | "duplicateLabel"
+  > {
+  confirming: boolean;
+  onConfirmingChange: (confirming: boolean) => void;
+}
+
+/** A row's edit, duplicate and delete buttons; delete asks to be confirmed in their place. */
+export function EntityRowActions({
+  confirming,
+  onConfirmingChange,
   onEdit,
   onDelete,
   onDuplicate,
   editLabel,
   deleteLabel,
   duplicateLabel,
-  isSelected,
-  onClick,
-}: EntityRowProps) {
+}: EntityRowActionsProps) {
   const { t } = useTranslation();
-  const [confirming, setConfirming] = useState(false);
 
   function handleDeleteClick(e: React.MouseEvent) {
     e.stopPropagation();
-    setConfirming(true);
+    onConfirmingChange(true);
   }
 
   function handleConfirmDelete(e: React.MouseEvent) {
     e.stopPropagation();
-    setConfirming(false);
+    onConfirmingChange(false);
     onDelete();
   }
 
   function handleCancelDelete(e: React.MouseEvent) {
     e.stopPropagation();
-    setConfirming(false);
+    onConfirmingChange(false);
   }
 
-  return (
-    <div
-      className={`group relative flex items-center gap-3 p-3 rounded-xl border transition-colors ${
-        isSelected
-          ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
-          : "border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 hover:border-gray-300 dark:hover:border-navy-500"
-      } ${onClick ? "cursor-pointer" : ""}`}
-      onClick={confirming ? undefined : onClick}
-    >
-      {badge}
-      <div className="flex-1 min-w-0">
-        <p className="font-heading font-bold text-sm uppercase tracking-wide text-gray-800 dark:text-gray-200 truncate">
-          {title}
-        </p>
-        {subtitle && (
-          // One line at every text scale: a wrapped subtitle would be taller than the row a virtual
-          // list gives it (4rem = 1.5rem padding + 1.25rem title + 1rem caption + borders, so it fits
-          // at any scale). The whole text is the title for a pointer, and a panel drawn from
-          // `data-full` shows it while the row or a control in it has keyboard focus. The panel is a
-          // pseudo-element so the text is in the page once: a screen reader reads the paragraph.
-          <div
-            data-full={subtitle}
-            className="after:hidden group-focus-within:after:block after:content-[attr(data-full)] after:absolute after:left-3 after:right-3 after:top-full after:z-20 after:mt-1 after:rounded-lg after:border after:border-gray-200 dark:after:border-navy-600 after:bg-white dark:after:bg-navy-700 after:px-3 after:py-2 after:text-caption after:text-gray-700 dark:after:text-gray-200 after:shadow-lg"
-          >
-            <p className="text-caption text-gray-400 dark:text-gray-500 truncate" title={subtitle}>
-              {subtitle}
-            </p>
-          </div>
-        )}
-      </div>
-      {confirming ? (
+  if (confirming) {
+    return (
         <div className="flex items-center gap-1 flex-shrink-0">
           <button
             type="button"
@@ -269,7 +257,9 @@ export function EntityRow({
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
-      ) : (
+    );
+  }
+  return (
         <>
           <button
             type="button"
@@ -305,7 +295,64 @@ export function EntityRow({
             <Trash2 className="w-4 h-4" />
           </button>
         </>
-      )}
+  );
+}
+
+export function EntityRow({
+  title,
+  subtitle,
+  badge,
+  onEdit,
+  onDelete,
+  onDuplicate,
+  editLabel,
+  deleteLabel,
+  duplicateLabel,
+  isSelected,
+  onClick,
+}: EntityRowProps) {
+  const [confirming, setConfirming] = useState(false);
+
+  return (
+    <div
+      className={`group relative flex items-center gap-3 p-3 rounded-xl border transition-colors ${
+        isSelected
+          ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
+          : "border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 hover:border-gray-300 dark:hover:border-navy-500"
+      } ${onClick ? "cursor-pointer" : ""}`}
+      onClick={confirming ? undefined : onClick}
+    >
+      {badge}
+      <div className="flex-1 min-w-0">
+        <p className="font-heading font-bold text-sm uppercase tracking-wide text-gray-800 dark:text-gray-200 truncate">
+          {title}
+        </p>
+        {subtitle && (
+          // One line at every text scale: a wrapped subtitle would be taller than the row a virtual
+          // list gives it (4rem = 1.5rem padding + 1.25rem title + 1rem caption + borders, so it fits
+          // at any scale). The whole text is the title for a pointer, and a panel drawn from
+          // `data-full` shows it while the row or a control in it has keyboard focus. The panel is a
+          // pseudo-element so the text is in the page once: a screen reader reads the paragraph.
+          <div
+            data-full={subtitle}
+            className={FOCUS_PANEL}
+          >
+            <p className="text-caption text-gray-400 dark:text-gray-500 truncate" title={subtitle}>
+              {subtitle}
+            </p>
+          </div>
+        )}
+      </div>
+      <EntityRowActions
+        confirming={confirming}
+        onConfirmingChange={setConfirming}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onDuplicate={onDuplicate}
+        editLabel={editLabel}
+        deleteLabel={deleteLabel}
+        duplicateLabel={duplicateLabel}
+      />
     </div>
   );
 }

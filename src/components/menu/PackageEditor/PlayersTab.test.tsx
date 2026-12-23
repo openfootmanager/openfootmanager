@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
 
+import { useSettingsStore } from "../../../store/settingsStore";
 import { PlayersTab } from "./PlayersTab";
 import { emptyPlayer, emptyTeam } from "./helpers";
 import type { PlayerDef, Position, TeamDef } from "./types";
@@ -286,18 +287,9 @@ describe("PlayersTab position column", () => {
 });
 
 describe("PlayersTab position filter", () => {
-  // Select is a portal-backed combobox, not a native <select>, so an option is
-  // reached by opening the list and clicking it.
-  //
-  // The trigger is named `aria-labelledby="<caption> <self>"`, so a browser
-  // reads it as "Filter by position, All positions". jsdom's accessible-name
-  // computation drops the self-reference and returns the caption alone, which
-  // is why the exact-string query below works — if a library upgrade starts
-  // honouring it, this query needs a substring matcher, not a fix to the app.
-  function choosePosition(optionName: string) {
-    fireEvent.click(screen.getByRole("combobox", { name: "worldEditor.filterByPosition" }));
-    fireEvent.click(screen.getByRole("option", { name: optionName }));
-  }
+  /** The shared filters' position chip for a line, or the detailed position in its panel. */
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const defenders = () => press("common.positionGroups.Defender");
 
   const mixedSquad = () => [
     { ...emptyPlayer(), id: "gk", name: "Ana", position: "Goalkeeper" as Position },
@@ -306,11 +298,11 @@ describe("PlayersTab position filter", () => {
     { ...emptyPlayer(), id: "st", name: "Dee", position: "Striker" as Position },
   ];
 
-  it("narrows the list to one exact position", () => {
+  it("narrows the list to the goalkeepers", () => {
     // The reported use: how many goalkeepers does this package have?
     renderTab({ players: mixedSquad() });
 
-    choosePosition("common.positions.Goalkeeper");
+    press("common.positionGroups.Goalkeeper");
 
     expect(editButtons()).toHaveLength(1);
     expect(screen.getByText("common.nResults count=1")).toBeInTheDocument();
@@ -319,15 +311,25 @@ describe("PlayersTab position filter", () => {
   it("narrows the list to a whole group", () => {
     renderTab({ players: mixedSquad() });
 
-    choosePosition("worldEditor.positionGroupFilter.Defender");
+    defenders();
 
     expect(editButtons()).toHaveLength(2);
+  });
+
+  it("narrows a chosen group to exact positions", () => {
+    renderTab({ players: mixedSquad() });
+
+    defenders();
+    press("common.positions.CenterBack");
+
+    expect(editButtons()).toHaveLength(1);
+    expect(screen.getByText("Cyd")).toBeInTheDocument();
   });
 
   it("still addresses a filtered row by its index in the whole list", () => {
     const { onEdit } = renderTab({ players: mixedSquad() });
 
-    choosePosition("common.positions.Striker");
+    press("common.positionGroups.Forward");
     fireEvent.click(editButtons()[0]);
 
     expect(onEdit).toHaveBeenCalledWith(3);
@@ -336,7 +338,7 @@ describe("PlayersTab position filter", () => {
   it("applies the position and the search together", () => {
     renderTab({ players: mixedSquad() });
 
-    choosePosition("worldEditor.positionGroupFilter.Defender");
+    defenders();
     fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.searchPlayers" }), {
       target: { value: "cyd" },
     });
@@ -348,7 +350,7 @@ describe("PlayersTab position filter", () => {
     renderTab({ players: players(500, () => ({ position: "Striker" as Position })) });
     await scrollToPlayer(300);
 
-    choosePosition("common.positions.Striker");
+    press("common.positionGroups.Forward");
 
     await waitFor(() => expect(screen.getByText("Player 0")).toBeInTheDocument());
     expect(screen.getByTestId("scroller").scrollTop).toBe(LIST_OFFSET);
@@ -357,9 +359,104 @@ describe("PlayersTab position filter", () => {
   it("goes back to the whole list when the filter is cleared", () => {
     renderTab({ players: mixedSquad() });
 
-    choosePosition("common.positions.Goalkeeper");
-    choosePosition("worldEditor.allPositions");
+    press("common.positionGroups.Goalkeeper");
+    press("transfers.allPositions");
 
     expect(editButtons()).toHaveLength(4);
+  });
+});
+
+describe("PlayersTab as a table", () => {
+  const written = {
+    ...emptyPlayer(),
+    id: "a",
+    name: "Ana",
+    age: 26,
+    nationality: "BRA",
+    overall: 72,
+    value: 1_500_000,
+  };
+  const rowOf = (name: string) => screen.getByText(name).closest('[role="listitem"]') as HTMLElement;
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByRole("spinbutton", { name: label }), { target: { value } });
+
+  afterEach(() =>
+    useSettingsStore.setState({ currency: { code: "EUR", symbol: "€", exchange_rate: 1 } }),
+  );
+
+  /**
+   * Given a player with an age, a nationality, an overall and a value
+   * When the list is read
+   * Then his row shows each, named for a screen reader.
+   */
+  it("shows a player's figures in his row", () => {
+    renderTab({ players: [written] });
+
+    const row = rowOf("Ana");
+    expect(row).toHaveTextContent("common.age: 26");
+    expect(row).toHaveTextContent("common.ovr: 72");
+    expect(row).toHaveTextContent("common.value: €1.5M");
+    expect(within(row).getByRole("img", { name: "Brazil" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given a player whose package writes no age, overall or value
+   * When the list is read
+   * Then each is a dash: the game will decide them.
+   */
+  it("shows a dash for what the package leaves to the game", () => {
+    renderTab({ players: [{ ...emptyPlayer(), id: "a", name: "Ana" }] });
+
+    const row = rowOf("Ana");
+    expect(row).toHaveTextContent("common.age: —");
+    expect(row).toHaveTextContent("common.ovr: —");
+    expect(row).toHaveTextContent("common.value: —");
+  });
+
+  /**
+   * Given a range that one player's missing figure cannot answer
+   * When it is typed
+   * Then he is not listed, and the list says how many were left out for that.
+   */
+  it("says how many a range left out because the game decides the figure", () => {
+    renderTab({ players: [written, { ...emptyPlayer(), id: "b", name: "Bo" }] });
+    expect(screen.queryByText(/players\.hiddenByGame/)).not.toBeInTheDocument();
+
+    type("players.filterOvrMin", "50");
+
+    expect(editButtons()).toHaveLength(1);
+    expect(screen.getByText("players.hiddenByGame count=1")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a currency worth two to the base unit
+   * When a value bound is typed
+   * Then it is read in that currency, as the rows show it.
+   */
+  it("reads a value bound in the player's currency", () => {
+    useSettingsStore.setState({ currency: { code: "GBP", symbol: "£", exchange_rate: 2 } });
+    renderTab({ players: [written] });
+
+    type("players.filterValueMin", "2000000");
+    expect(editButtons()).toHaveLength(1);
+
+    type("players.filterValueMin", "4000000");
+    expect(editButtons()).toHaveLength(0);
+  });
+
+  /**
+   * Given a row
+   * When its delete button is pressed
+   * Then it asks first, and only the confirmation deletes.
+   */
+  it("asks before deleting from a row", () => {
+    const onDelete = vi.fn();
+    renderTab({ players: [written], onDelete });
+
+    fireEvent.click(screen.getByTitle("worldEditor.deletePlayer"));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTitle("common.confirmDelete"));
+
+    expect(onDelete).toHaveBeenCalledWith(0);
   });
 });

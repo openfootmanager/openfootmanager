@@ -1612,6 +1612,9 @@
     "filterAgeMax": "Max age",
     "filterOvrMin": "Min OVR",
     "filterOvrMax": "Max OVR",
+    "filterValueMin": "Min value",
+    "filterValueMax": "Max value",
+    "hiddenByGame": "Hidden because the game decides a filtered figure: {{count}}",
     "allTeams": "All Teams",
     "nPlayersFound": "{{count}} player(s) found",
     "noMatch": "No players match your filters.",
@@ -4327,16 +4330,6 @@
       "competition": "New Competition"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "All goalkeepers",
-      "Defender": "All defenders",
-      "Midfielder": "All midfielders",
-      "Forward": "All forwards"
-    },
-    "filterByPosition": "Filter by position",
-    "allPositions": "All positions",
-    "positionFilterByGroup": "By group",
-    "positionFilterBySpecific": "Specific position",
     "showingEntries": "Showing {{shown}} of {{total}}",
     "title": "World Editor",
     "home": {
