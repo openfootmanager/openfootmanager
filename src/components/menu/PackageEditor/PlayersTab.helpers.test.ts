@@ -124,9 +124,7 @@ describe("filterPlayerRows", () => {
   it("falls back to the first and last name when there is no display name", () => {
     const players = [player({ id: "a", firstName: "Ana", lastName: "Reyes" })];
 
-    expect(
-      rows(players, { search: "reyes" }).filtered,
-    ).toHaveLength(1);
+    expect(rows(players, { search: "reyes" }).filtered).toHaveLength(1);
   });
 });
 

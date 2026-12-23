@@ -376,7 +376,8 @@ describe("PlayersTab as a table", () => {
     overall: 72,
     value: 1_500_000,
   };
-  const rowOf = (name: string) => screen.getByText(name).closest('[role="listitem"]') as HTMLElement;
+  const rowOf = (name: string) =>
+    screen.getByText(name).closest('[role="listitem"]') as HTMLElement;
   const type = (label: string, value: string) =>
     fireEvent.change(screen.getByRole("spinbutton", { name: label }), { target: { value } });
 

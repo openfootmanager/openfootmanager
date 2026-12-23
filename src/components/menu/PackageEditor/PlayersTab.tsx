@@ -119,7 +119,10 @@ function PlayerRow({
         <div className={WIDE_ONLY}>
           <PlayerAvatarCell player={player} posAbbr={posAbbr} projectDir={projectDir} />
         </div>
-        <div className={`min-w-0 ${FOCUS_PANEL}`} data-full={[name, club].filter(Boolean).join(" · ")}>
+        <div
+          className={`min-w-0 ${FOCUS_PANEL}`}
+          data-full={[name, club].filter(Boolean).join(" · ")}
+        >
           <p
             className="truncate font-heading text-sm font-bold uppercase tracking-wide text-gray-800 dark:text-gray-200"
             title={name}

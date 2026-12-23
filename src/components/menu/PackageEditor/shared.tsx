@@ -239,62 +239,62 @@ export function EntityRowActions({
 
   if (confirming) {
     return (
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            type="button"
-            onClick={handleConfirmDelete}
-            className="p-1 rounded-md bg-red-500 text-white hover:bg-red-600 transition-colors"
-            title={t("common.confirmDelete")}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleCancelDelete}
-            className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
-            title={t("common.cancel")}
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      <div className="flex items-center gap-1 flex-shrink-0">
+        <button
+          type="button"
+          onClick={handleConfirmDelete}
+          className="p-1 rounded-md bg-red-500 text-white hover:bg-red-600 transition-colors"
+          title={t("common.confirmDelete")}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleCancelDelete}
+          className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+          title={t("common.cancel")}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
     );
   }
   return (
-        <>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
-            className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
-            title={editLabel}
-          >
-            <Edit2 className="w-4 h-4" />
-          </button>
-          {onDuplicate && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDuplicate();
-              }}
-              className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
-              title={duplicateLabel}
-              aria-label={duplicateLabel}
-            >
-              <Copy className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleDeleteClick}
-            className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
-            title={deleteLabel}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </>
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit();
+        }}
+        className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
+        title={editLabel}
+      >
+        <Edit2 className="w-4 h-4" />
+      </button>
+      {onDuplicate && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDuplicate();
+          }}
+          className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
+          title={duplicateLabel}
+          aria-label={duplicateLabel}
+        >
+          <Copy className="w-4 h-4" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={handleDeleteClick}
+        className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
+        title={deleteLabel}
+      >
+        <Trash2 className="w-4 h-4" />
+      </button>
+    </>
   );
 }
 
@@ -333,10 +333,7 @@ export function EntityRow({
           // at any scale). The whole text is the title for a pointer, and a panel drawn from
           // `data-full` shows it while the row or a control in it has keyboard focus. The panel is a
           // pseudo-element so the text is in the page once: a screen reader reads the paragraph.
-          <div
-            data-full={subtitle}
-            className={FOCUS_PANEL}
-          >
+          <div data-full={subtitle} className={FOCUS_PANEL}>
             <p className="text-caption text-gray-400 dark:text-gray-500 truncate" title={subtitle}>
               {subtitle}
             </p>

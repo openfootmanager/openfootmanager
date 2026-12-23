@@ -6,14 +6,7 @@ import type { PlayerDef } from "./types";
 /** The shared list filters the editor offers; the rest of a players query has no meaning here. */
 export type EditorPlayerQuery = Pick<
   PlayersPageQuery,
-  | "search"
-  | "positions"
-  | "age_min"
-  | "age_max"
-  | "ovr_min"
-  | "ovr_max"
-  | "value_min"
-  | "value_max"
+  "search" | "positions" | "age_min" | "age_max" | "ovr_min" | "ovr_max" | "value_min" | "value_max"
 >;
 
 /**
