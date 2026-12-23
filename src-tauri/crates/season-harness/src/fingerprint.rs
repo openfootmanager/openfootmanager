@@ -14,8 +14,9 @@
 //! * Hash maps and sets are written in key order. One that is not (a new field) makes two runs of
 //!   one seed disagree, so it is noticed rather than missed.
 //!
-//! A change that adds a field moves every hash. To compare it with its base, name the field for that
-//! one run ([`Trail::without`]); do not add it to the list above, which is for good.
+//! A change that adds a field moves every hash. To compare it with its base, name the field as
+//! `Type.field` for the run that has it ([`Trail::without`]); do not add it to the list above, which
+//! is for good.
 //!
 //! [`fingerprint`] is one moment. A rollover clears the season's stats and its news, so comparing
 //! only how two runs end misses them: [`Trail`] fingerprints the world as the season is played.
@@ -44,7 +45,9 @@ pub fn fingerprint(game: &Game) -> String {
     lines.join("\n")
 }
 
-/// Hands `write` every line of the world with the part of the game it belongs to.
+/// Hands `write` every line of the world with the field of `Game` it comes from. Each field is
+/// written under its own name and at least once, even when it is empty: that is how
+/// [`Trail::without`] leaves out one and not its neighbour, and knows a name that is none.
 ///
 /// `Game` is taken apart with no `..`, so a new field is a compile error here.
 fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
@@ -97,78 +100,77 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
     } = game;
     let mut ids = Ids::of(game);
 
-    write("clock", format!("{clock:?}"));
-    let scope = (manager_id, active_region_ids, active_competition_ids);
-    write("settings", format!("{scope:?} {season_context:?}"));
-    let dates = (
+    macro_rules! whole {
+        ($($field:ident),* $(,)?) => {
+            $(write(stringify!($field), format!("{:?}", $field));)*
+        };
+    }
+    macro_rules! listed {
+        ($($field:ident),* $(,)?) => {
+            $(each(stringify!($field), $field, write);)*
+        };
+    }
+
+    let vacant_team_days = in_key_order(vacant_team_days);
+    let extra_translations = in_key_order(extra_translations);
+    whole!(
+        clock,
+        manager_id,
+        active_region_ids,
+        active_competition_ids,
+        season_context,
         days_since_last_job_offer,
         available_staff_market_last_activity_date,
-        in_key_order(vacant_team_days),
+        vacant_team_days,
         calendar_fingerprint,
         gate_settled_from,
         last_season_rollover_on,
-    );
-    write("settings", format!("{dates:?}"));
-    let world = (
-        in_key_order(extra_translations),
+        extra_translations,
         package_lockfile,
         seed,
         legacy_tactics_imported,
         legacy_world_cup_draw,
+        manager,
+        board,
+        world_history,
     );
-    write("settings", format!("{world:?}"));
     write_day_start(day_start, write);
-    write("managers", format!("user {manager:?}"));
-    each("managers", managers, write);
-    each("competitions", competitions, write);
-    each("competitions", league, write);
-    each("national_teams", national_teams, write);
-    for player in players {
-        write("players", player_line(player, &mut ids));
-    }
-    for team in teams {
-        write("teams", team_line(team));
-    }
-    each("staff", staff, write);
-    write_mail_and_news([messages, archived_messages], news, &mut ids, write);
-    each("scouting", scouting_assignments, write);
-    each("scouting", youth_scouting_assignments, write);
-    each("scouting", scouted_players, write);
-    each("board", board_objectives, write);
-    write("board", format!("{board:?}"));
-    write("world_history", format!("{world_history:?}"));
+    listed!(managers, competitions, league, national_teams);
+    let players = players.iter().map(|player| player_line(player, &mut ids));
+    each_line("players", players, write);
+    each_line("teams", teams.iter().map(team_line), write);
+    let messages = messages
+        .iter()
+        .map(|message| message_line(message, &mut ids));
+    each_line("messages", messages, write);
+    let archived = archived_messages
+        .iter()
+        .map(|message| message_line(message, &mut ids));
+    each_line("archived_messages", archived, write);
+    each_line("news", news.iter().map(news_line), write);
+    listed!(
+        staff,
+        scouting_assignments,
+        youth_scouting_assignments,
+        scouted_players,
+        board_objectives,
+        retired_players,
+        retired_managers,
+        custom_tactics,
+        squad_floor_top_ups,
+    );
     each("edition_archive", edition_archive.iter(), write);
-    each("retired", retired_players, write);
-    each("retired", retired_managers, write);
-    each("custom_tactics", custom_tactics, write);
     write_cash_journal(cash_journal, cash_journal_dirty_ids, &mut ids, write);
-    each("squad_floor_top_ups", squad_floor_top_ups, write);
-    write_events(emitted_events, &ids, write);
-}
-
-fn write_mail_and_news(
-    [inbox, archived]: [&[InboxMessage]; 2],
-    news: &[NewsArticle],
-    ids: &mut Ids,
-    write: &mut dyn FnMut(&'static str, String),
-) {
-    for message in inbox {
-        write("messages", message_line(message, ids));
-    }
-    for message in archived {
-        write("archived_messages", message_line(message, ids));
-    }
-    for article in news {
-        write("news", news_line(article));
-    }
+    write_events(emitted_events, &mut ids, write);
 }
 
 fn write_day_start(day: &Option<DayStart>, write: &mut dyn FnMut(&'static str, String)) {
-    if let Some(day) = day {
+    let shown = day.as_ref().map(|day| {
         let mut shown: Vec<_> = day.bracket_fixtures.iter().collect();
         shown.sort_unstable();
-        write("settings", format!("day_start {:?} {shown:?}", day.date));
-    }
+        (&day.date, shown)
+    });
+    write("day_start", format!("{shown:?}"));
 }
 
 /// The journal's posts are all of it: its set of clubs is an index of them.
@@ -178,39 +180,49 @@ fn write_cash_journal(
     ids: &mut Ids,
     write: &mut dyn FnMut(&'static str, String),
 ) {
-    for post in posts {
+    let posts = posts.iter().map(|post| {
         let id = ids.rewrite(&post.id);
-        let post = CashPost { id, ..post.clone() };
-        write("cash_journal", format!("{post:?}"));
-    }
-    for id in unsaved {
-        write("cash_journal", format!("unsaved {:?}", ids.rewrite(id)));
-    }
+        format!("{:?}", CashPost { id, ..post.clone() })
+    });
+    each_line("cash_journal", posts, write);
+    let unsaved = unsaved.iter().map(|id| ids.rewrite(id));
+    each_line("cash_journal_dirty_ids", unsaved, write);
 }
 
 /// The game keeps these in the order of their text, random ids included, so they are put in order
-/// again once those are numbers. An id no record still holds has nothing to be numbered by.
+/// again once those are numbers.
 fn write_events(
     announced: &BTreeSet<String>,
-    ids: &Ids,
+    ids: &mut Ids,
     write: &mut dyn FnMut(&'static str, String),
 ) {
-    let mut events: Vec<String> = announced
-        .iter()
-        .map(|event| ids.rewrite_known(event))
-        .collect();
+    ids.number_orphans(announced);
+    let mut events: Vec<String> = announced.iter().map(|event| ids.rewrite(event)).collect();
     events.sort_unstable();
     each("emitted_events", &events, write);
 }
 
 fn each<T: Debug>(
-    section: &'static str,
+    field: &'static str,
     records: impl IntoIterator<Item = T>,
     write: &mut dyn FnMut(&'static str, String),
 ) {
-    for record in records {
-        write(section, format!("{record:?}"));
+    let lines = records.into_iter().map(|record| format!("{record:?}"));
+    each_line(field, lines, write);
+}
+
+/// Every line, then how many there were, so an empty list is written too.
+fn each_line(
+    field: &'static str,
+    lines: impl Iterator<Item = String>,
+    write: &mut dyn FnMut(&'static str, String),
+) {
+    let mut count = 0;
+    for line in lines {
+        write(field, line);
+        count += 1;
     }
+    write(field, format!("{count} in all"));
 }
 
 fn in_key_order<V>(map: &HashMap<String, V>) -> BTreeMap<&String, &V> {
@@ -310,21 +322,54 @@ impl<'a> Ids<'a> {
         let Self { seeded, numbers } = self;
         replace_random(text, seeded, |id| {
             let next = numbers.len();
-            Some(*numbers.entry(id.to_string()).or_insert(next))
+            let number = *numbers.entry(id.to_string()).or_insert(next);
+            format!("<random {number}>")
         })
     }
 
-    /// The same, but an id that has no number yet does not get one.
-    fn rewrite_known(&self, text: &str) -> String {
-        replace_random(text, &self.seeded, |id| self.numbers.get(id).copied())
+    /// Numbers the ids that only `events` still hold, their bid or letter being gone.
+    ///
+    /// The events are in the order of their text, so by first appearance the numbers would follow
+    /// the random ids. They go by what each id is in instead. Two ids found in the same places can
+    /// change numbers without changing what is written, and which events share an id always counts.
+    fn number_orphans(&mut self, events: &BTreeSet<String>) {
+        let mut found_in: HashMap<String, Vec<String>> = HashMap::new();
+        for event in events {
+            let mut orphans = BTreeSet::new();
+            replace_random(event, &self.seeded, |id| {
+                if !self.numbers.contains_key(id) {
+                    orphans.insert(id.to_string());
+                }
+                String::new()
+            });
+            for orphan in orphans {
+                let place = replace_random(event, &self.seeded, |id| match self.numbers.get(id) {
+                    Some(number) => format!("<random {number}>"),
+                    None if id == orphan => "<this>".to_string(),
+                    None => "<another>".to_string(),
+                });
+                found_in.entry(orphan).or_default().push(place);
+            }
+        }
+        let mut orphans: Vec<(Vec<String>, String)> = found_in
+            .into_iter()
+            .map(|(orphan, mut places)| {
+                places.sort_unstable();
+                (places, orphan)
+            })
+            .collect();
+        orphans.sort_unstable();
+        for (_, orphan) in orphans {
+            self.numbers.insert(orphan, self.numbers.len());
+        }
     }
 }
 
-/// `text` with each UUID in it that is not `seeded` as the number `number` gives it.
+/// `text` with each UUID in it that is not `seeded` as what `written_as` makes of it.
 fn replace_random(
     text: &str,
     seeded: &HashSet<&str>,
-    mut number: impl FnMut(&str) -> Option<usize>,
+    mut written_as: impl FnMut(&str) -> String,
 ) -> String {
     let mut written = String::with_capacity(text.len());
     let mut rest = text;
@@ -337,10 +382,7 @@ fn replace_random(
         if seeded.contains(id) {
             written.push_str(id);
         } else {
-            match number(id) {
-                Some(number) => written.push_str(&format!("<random {number}>")),
-                None => written.push_str("<random>"),
-            }
+            written.push_str(&written_as(id));
         }
         rest = &rest[UUID_LENGTH..];
     }
@@ -357,14 +399,38 @@ fn is_uuid(text: &str) -> bool {
         })
 }
 
-/// A `Debug` line without the fields in `names`, as it would read had they never been declared, and
-/// how many were removed. Text inside quotes is never taken for a field.
-fn without_fields(line: String, names: &[String]) -> (String, usize) {
-    if names.is_empty() {
-        return (line, 0);
+/// A field [`Trail::without`] is to leave out, and how often it has been.
+#[derive(Debug)]
+struct LeftOut {
+    /// As it was asked for: `Type.field`.
+    name: String,
+    count: usize,
+}
+
+impl LeftOut {
+    fn is(&self, of: &str, field: &str) -> bool {
+        self.name.split_once('.') == Some((of, field))
+    }
+
+    /// What follows the field's name and colon, if `text`, inside a record of type `of`, starts
+    /// with it.
+    fn value_in<'t>(&self, of: &str, text: &'t str) -> Option<&'t str> {
+        let (wanted, field) = self.name.split_once('.')?;
+        (wanted == of)
+            .then(|| text.strip_prefix(field)?.strip_prefix(": "))
+            .flatten()
+    }
+}
+
+/// A `Debug` line without the fields in `left_out`, as it would read had they never been declared,
+/// each removal counted. Text inside quotes is never taken for a field.
+fn without_fields(line: String, left_out: &mut [LeftOut]) -> String {
+    if left_out.is_empty() {
+        return line;
     }
     let mut kept = String::with_capacity(line.len());
-    let mut removed = 0;
+    // The type of each record, list or map that is open, a list or map having none.
+    let mut inside: Vec<String> = Vec::new();
     let mut rest = line.as_str();
     while let Some(first) = rest.chars().next() {
         if first == '"' {
@@ -374,16 +440,26 @@ fn without_fields(line: String, names: &[String]) -> (String, usize) {
             continue;
         }
         let at_a_field = kept.ends_with("{ ") || kept.ends_with(", ");
-        let value = names
-            .iter()
-            .filter(|_| at_a_field)
-            .find_map(|name| rest.strip_prefix(name.as_str())?.strip_prefix(": "));
-        let Some(value) = value else {
+        let of = inside.last().filter(|_| at_a_field);
+        let found = match of {
+            Some(of) => left_out
+                .iter_mut()
+                .find_map(|field| field.value_in(of, rest).map(|value| (field, value))),
+            None => None,
+        };
+        let Some((field, value)) = found else {
+            match first {
+                '{' | '[' | '(' => inside.push(type_before(&kept).to_string()),
+                '}' | ']' | ')' => {
+                    inside.pop();
+                }
+                _ => {}
+            }
             kept.push(first);
             rest = &rest[first.len_utf8()..];
             continue;
         };
-        removed += 1;
+        field.count += 1;
         rest = &value[end_of_value(value)..];
         if let Some(next) = rest.strip_prefix(", ") {
             rest = next;
@@ -391,7 +467,17 @@ fn without_fields(line: String, names: &[String]) -> (String, usize) {
             kept.truncate(kept.len() - ", ".len());
         }
     }
-    (kept, removed)
+    kept
+}
+
+/// The type a bracket that comes next opens a record of: the word `text` ends with, before a space.
+fn type_before(text: &str) -> &str {
+    text.strip_suffix(' ')
+        .and_then(|text| {
+            text.rsplit(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+        })
+        .unwrap_or_default()
 }
 
 /// Where the quoted text `text` starts with ends, its closing quote included.
@@ -447,8 +533,7 @@ pub struct Trail {
     cadence: Cadence,
     stats: StatsLog,
     lines: Vec<String>,
-    without: Vec<String>,
-    left_out: usize,
+    left_out: Vec<LeftOut>,
 }
 
 impl Trail {
@@ -457,24 +542,27 @@ impl Trail {
             cadence,
             stats: StatsLog::default(),
             lines: Vec::new(),
-            without: Vec::new(),
-            left_out: 0,
+            left_out: Vec::new(),
         }
     }
 
-    /// The same trail blind to every field with one of these names, and to any part of the game
-    /// written under one: how a run with a new field is compared with one from before it. A new
-    /// field of `Game` itself is written as a part of its own name in [`write_world`] for this to
-    /// find it.
+    /// The same trail blind to these fields, each named as `Type.field`: how a run with a new field
+    /// is compared with one from before it. `Game.board` is that field of the game; its other
+    /// fields, and a field called `board` anywhere else, still count.
     pub fn without(mut self, fields: Vec<String>) -> Self {
-        self.without = fields;
+        self.left_out = fields
+            .into_iter()
+            .map(|name| LeftOut { name, count: 0 })
+            .collect();
         self
     }
 
-    /// How many values [`Trail::without`] has left out, so a misspelt name can be told from one
-    /// that worked.
-    pub fn left_out(&self) -> usize {
+    /// How often each field given to [`Trail::without`] was left out, in that order. None for one
+    /// that is misspelt, or that nothing in this world has.
+    pub fn left_out(&self) -> impl Iterator<Item = (&str, usize)> {
         self.left_out
+            .iter()
+            .map(|field| (field.name.as_str(), field.count))
     }
 
     /// How many matches have been captured.
@@ -489,15 +577,14 @@ impl Trail {
 
     fn look(&mut self, when: &str, game: &Game, summary: Option<&EndOfSeasonSummary>) {
         let mut hashes: BTreeMap<&'static str, DefaultHasher> = BTreeMap::new();
-        let (without, left_out) = (&self.without, &mut self.left_out);
-        let mut add = |section: &'static str, line: String| {
-            if without.iter().any(|name| name == section) {
-                *left_out += 1;
+        let left_out = &mut self.left_out;
+        let mut add = |part: &'static str, line: String| {
+            if let Some(field) = left_out.iter_mut().find(|field| field.is("Game", part)) {
+                field.count += 1;
                 return;
             }
-            let (line, removed) = without_fields(line, without);
-            *left_out += removed;
-            line.hash(hashes.entry(section).or_default());
+            let line = without_fields(line, left_out);
+            line.hash(hashes.entry(part).or_default());
         };
         write_world(game, &mut add);
         for line in self.stats.take_lines() {
@@ -1131,6 +1218,41 @@ mod tests {
         assert_ne!(world, with_two_bids([RANDOM_A, RANDOM_B], [5, 6], RANDOM_B));
     }
 
+    /// Two bids that are gone, announced twice each: the first two announcements name `first`, the
+    /// others `second`.
+    fn with_only_announcements(first: [&str; 2], second: [&str; 2]) -> String {
+        let mut game = built();
+        for (kind, id) in ["opened", "answered"].into_iter().zip(first) {
+            game.emitted_events.insert(format!("{kind}_{id}"));
+        }
+        for (kind, id) in ["closed", "filed"].into_iter().zip(second) {
+            game.emitted_events.insert(format!("{kind}_{id}"));
+        }
+        fingerprint(&game)
+    }
+
+    /// Given announcements about bids nothing else in the world still holds
+    /// When two of them are about one bid in one world, and about two bids in the other
+    /// Then the worlds differ: what was announced decides what is announced again
+    #[test]
+    fn announcements_that_share_a_bid_that_is_gone_are_not_those_that_do_not() {
+        assert_ne!(
+            with_only_announcements([RANDOM_A, RANDOM_A], [RANDOM_B, RANDOM_B]),
+            with_only_announcements([RANDOM_A, RANDOM_B], [RANDOM_B, RANDOM_A])
+        );
+    }
+
+    /// Given announcements about bids nothing else in the world still holds
+    /// When the same career is played again and the bids' ids come out the other way round
+    /// Then it is the same world
+    #[test]
+    fn the_random_ids_of_bids_that_are_gone_are_not_a_difference() {
+        assert_eq!(
+            with_only_announcements([RANDOM_A, RANDOM_A], [RANDOM_B, RANDOM_B]),
+            with_only_announcements([RANDOM_B, RANDOM_B], [RANDOM_A, RANDOM_A])
+        );
+    }
+
     /// Given a message whose id names a player, his own id being drawn from the seed
     /// When it names another player instead
     /// Then the worlds differ: an id that belongs to someone is not taken for a random one
@@ -1387,7 +1509,12 @@ mod tests {
     }
 
     fn without_added(record: impl std::fmt::Debug) -> (String, usize) {
-        super::without_fields(format!("{:?}", [Some(record)]), &["added".to_string()])
+        let mut added = [super::LeftOut {
+            name: "Record.added".to_string(),
+            count: 0,
+        }];
+        let line = super::without_fields(format!("{:?}", [Some(record)]), &mut added);
+        (line, added[0].count)
     }
 
     /// Given a record whose text mentions the field's name
@@ -1426,45 +1553,112 @@ mod tests {
         assert_eq!(without_added(last), (expected, 1));
     }
 
-    /// Given two worlds that differ in one field of a player, and a trail told to leave it out
-    /// When each is followed
-    /// Then the trails agree and say something was left out; a difference in any other field, or
-    ///      a trail told nothing, still shows
-    #[test]
-    fn a_trail_told_to_leave_a_field_out_is_blind_to_that_field_only() {
-        let run = |without: &[&str], change: fn(&mut ofm_core::game::Game)| {
-            let mut game = built();
-            change(&mut game);
-            let names = without.iter().map(|name| name.to_string()).collect();
-            let mut trail = super::Trail::new(super::Cadence::Daily).without(names);
-            trail.on_day_end(&game, 1, 1);
-            (trail.text(), trail.left_out())
-        };
-        let left_out = ["league_stats_by_competition"];
-
-        assert_eq!(run(&left_out, |_| {}), run(&left_out, give_a_league_goal));
-        assert!(run(&left_out, |_| {}).1 > 0);
-        assert_ne!(
-            run(&left_out, |_| {}),
-            run(&left_out, |game| game.players[0].potential += 1)
-        );
-        assert_ne!(run(&[], |_| {}), run(&[], give_a_league_goal));
-        assert_eq!(run(&["squad_floor_top_ups"], |_| {}).1, 0, "nothing there");
+    /// The trail of one look at a world with `change` made to it, told to leave out `without`, and
+    /// how often each of those was.
+    fn one_look(
+        without: &[&str],
+        change: fn(&mut ofm_core::game::Game),
+    ) -> (String, Vec<(String, usize)>) {
+        let mut game = built();
+        change(&mut game);
+        let names = without.iter().map(|name| name.to_string()).collect();
+        let mut trail = super::Trail::new(super::Cadence::Daily).without(names);
+        trail.on_day_end(&game, 1, 1);
+        let left_out = trail
+            .left_out()
+            .map(|(name, count)| (name.to_string(), count))
+            .collect();
+        (trail.text(), left_out)
     }
 
-    /// Given a trail told to leave out a part of the game by its name
-    /// When that part differs
-    /// Then the trails agree: this is how a new field of the game itself is left out
+    /// Given two worlds that differ in one field of a player, and a trail told to leave it out
+    /// When each is followed
+    /// Then the trails agree; a difference in any other field, or a trail told nothing, still shows
     #[test]
-    fn a_trail_can_leave_out_a_whole_part_of_the_game() {
-        let run = |approval: u8| {
-            let mut game = built();
-            game.manager.fan_approval = approval;
-            let mut trail =
-                super::Trail::new(super::Cadence::Daily).without(vec!["managers".to_string()]);
-            trail.on_day_end(&game, 1, 1);
-            trail.text()
-        };
-        assert_eq!(run(40), run(50));
+    fn a_trail_told_to_leave_a_field_out_is_blind_to_that_field_only() {
+        let left_out = ["Player.league_stats_by_competition"];
+        let base = one_look(&left_out, |_| {}).0;
+
+        assert_eq!(base, one_look(&left_out, give_a_league_goal).0);
+        assert_ne!(
+            base,
+            one_look(&left_out, |game| game.players[0].potential += 1).0
+        );
+        assert_ne!(one_look(&[], |_| {}).0, one_look(&[], give_a_league_goal).0);
+    }
+
+    /// Given a trail told to leave out the managers, and one told to leave out the boards
+    /// When those differ, and when the user's own manager and his objectives do, which are fields
+    ///      beside them
+    /// Then only the first are hidden: leaving one field of the game out keeps its neighbours
+    #[test]
+    fn leaving_out_one_field_of_the_game_keeps_the_one_beside_it() {
+        type Change = fn(&mut ofm_core::game::Game);
+        let managers = |change: Change| one_look(&["Game.managers"], change).0;
+        assert_eq!(
+            managers(|_| {}),
+            managers(|game| {
+                let another = game.manager.clone();
+                game.managers.push(another);
+            })
+        );
+        assert_ne!(
+            managers(|_| {}),
+            managers(|game| game.manager.fan_approval += 1)
+        );
+
+        let board = |change: Change| one_look(&["Game.board"], change).0;
+        assert_eq!(
+            board(|_| {}),
+            board(|game| game.board.adoption_version += 1)
+        );
+        assert_ne!(
+            board(|_| {}),
+            board(|game| {
+                let objective = ofm_core::game::BoardObjective {
+                    id: "a".to_string(),
+                    description: "b".to_string(),
+                    target: 1,
+                    objective_type: ofm_core::game::ObjectiveType::Wins,
+                    met: false,
+                };
+                game.board_objectives.push(objective);
+            })
+        );
+    }
+
+    /// Given a club and a manager, who both have a reputation
+    /// When a trail is told to leave out the club's
+    /// Then a difference in the manager's still shows
+    #[test]
+    fn a_field_of_the_same_name_on_another_type_is_not_left_out() {
+        type Change = fn(&mut ofm_core::game::Game);
+        let look = |change: Change| one_look(&["Team.reputation"], change).0;
+        assert_eq!(look(|_| {}), look(|game| game.teams[0].reputation += 1));
+        assert_ne!(look(|_| {}), look(|game| game.manager.reputation += 1));
+    }
+
+    /// Given a trail told to leave out a player's field, a field of the game that is empty, and a
+    ///       misspelt name
+    /// When it looks at the world
+    /// Then each has its own count: only the misspelt one was never left out
+    #[test]
+    fn each_name_left_out_is_counted_on_its_own() {
+        let names = [
+            "Player.potential",
+            "Game.squad_floor_top_ups",
+            "Player.potentail",
+        ];
+
+        let counts = one_look(&names, |_| {}).1;
+
+        let found: Vec<(&str, bool)> = counts
+            .iter()
+            .map(|(name, count)| (name.as_str(), *count > 0))
+            .collect();
+        assert_eq!(
+            found,
+            [(names[0], true), (names[1], true), (names[2], false)]
+        );
     }
 }
