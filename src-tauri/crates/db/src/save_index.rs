@@ -248,10 +248,12 @@ fn check_without_writing(
     let copy = folder.path().join(file_name);
     fs::rename(&staged, &copy).map_err(|_| rebuild_unavailable_error())?;
     let checksum = compute_checksum(path).map_err(|_| rebuild_unavailable_error())?;
+    // Before `validate_db_file`, whose plain migration would let a save whose tables contradict
+    // its version pass for loadable: `check_loadable` judges the save as it is on disk.
+    let loads_here = crate::save_manager::check_loadable(&copy).is_ok();
     match validate_db_file(&copy) {
         Ok(mut entry) => {
             entry.checksum = checksum;
-            let loads_here = crate::save_manager::check_loadable(&copy).is_ok();
             Ok(Checked::Listed(entry, loads_here))
         }
         Err(reason) => Ok(Checked::NotASave(reason)),
