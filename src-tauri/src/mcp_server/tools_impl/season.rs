@@ -309,11 +309,9 @@ mod tests {
         assert_eq!(award_team_label("Alpha FC"), "Alpha FC");
     }
 
-    /// Given a league whose finished season has been rolled over
-    /// When the agent asks for its awards, and then for a league that has none that season
-    /// Then the first gives the recorded winner, and the second names the league it can ask for.
-    #[test]
-    fn a_leagues_recorded_awards_are_read_and_a_miss_names_the_leagues_that_have_some() {
+    /// A career whose league has been rolled over with a nine-goal top scorer, and that league as
+    /// it finished.
+    fn with_a_leagues_awards_recorded() -> (StateManager, domain::league::League) {
         let mut game = completed_checkpoint();
         let league = game.competitions[0].clone();
         game.players[0].league_stats_by_competition.insert(
@@ -327,12 +325,31 @@ mod tests {
         let state = StateManager::new();
         state.set_game(game);
         advance_to_next_season_internal(&state, ofm_core::state::Career::Active).unwrap();
+        (state, league)
+    }
+
+    /// Given a league whose finished season has been rolled over
+    /// When the agent asks for its awards that season
+    /// Then it reads the recorded top scorer.
+    #[test]
+    fn a_leagues_recorded_awards_are_read() {
+        let (state, league) = with_a_leagues_awards_recorded();
 
         let awards = league_awards_for_state(&state, &league.id, league.season).unwrap();
+
         assert_eq!(awards.golden_boot.len(), 1);
         assert_eq!(awards.golden_boot[0].value, 9.0);
+    }
+
+    /// Given a season for which one league has awards
+    /// When the agent asks for a league that has none
+    /// Then the error names the league it can ask for.
+    #[test]
+    fn a_miss_names_the_leagues_that_have_awards() {
+        let (state, league) = with_a_leagues_awards_recorded();
 
         let miss = league_awards_for_state(&state, "nowhere", league.season).unwrap_err();
+
         assert!(miss.contains(&league.id), "{miss}");
     }
 

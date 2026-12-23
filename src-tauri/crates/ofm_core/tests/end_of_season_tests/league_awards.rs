@@ -275,6 +275,46 @@ fn a_retiree_is_kept_only_until_his_league_is_recorded() {
     assert!(game.world_history.departed_contenders.is_empty());
 }
 
+/// Given two leagues still being played, one of them led by a veteran the rollover retires
+/// When both finish
+/// Then the other league's top scorer is its own, not the retiree, who never played in it.
+#[test]
+fn a_retiree_wins_nothing_in_a_league_he_did_not_play_in() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut other = game
+        .competitions
+        .iter()
+        .find(|competition| competition.id == "bra-1")
+        .unwrap()
+        .clone();
+    other.id = "arg-1".into();
+    other.country_id = Some("AR".into());
+    other.participant_ids = vec!["arg-a".into(), "arg-b".into()];
+    for entry in &mut other.standings {
+        entry.team_id = entry.team_id.replace("bra", "arg");
+    }
+    for fixture in &mut other.fixtures {
+        fixture.id = format!("arg-{}", fixture.id);
+        fixture.home_team_id = fixture.home_team_id.replace("bra", "arg");
+        fixture.away_team_id = fixture.away_team_id.replace("bra", "arg");
+    }
+    game.competitions.push(other);
+    game.teams
+        .extend([make_club("arg-a", "AR", 500), make_club("arg-b", "AR", 500)]);
+    game.players.push(veteran("veteran", "bra-a", "bra-1", 30));
+    game.players
+        .push(scorer("arg-star", "arg-a", "arg-1", 11, 7.4));
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "veteran");
+    play_out(&mut game, "bra-1");
+    play_out(&mut game, "arg-1");
+    process_end_of_season(&mut game);
+
+    assert_eq!(top_scorer(recorded(&game, "arg-1", 1)), ("arg-star", 11.0));
+    assert_eq!(top_scorer(recorded(&game, "bra-1", 1)), ("veteran", 30.0));
+}
+
 /// Given a player who moved between divisions mid-season: 10 goals in the first, 6 in the second
 /// When the season rolls over
 /// Then he counts in the second for his 6 there, not his 16 in all.
