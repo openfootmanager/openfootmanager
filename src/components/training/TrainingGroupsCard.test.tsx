@@ -180,7 +180,10 @@ describe("TrainingGroupsCard", () => {
   it("paints a player's condition in its backend band", () => {
     render(
       <TrainingGroupsCard
-        team={createTeam()}
+        // The player rows are drawn once there is a group.
+        team={createTeam({
+          training_groups: [{ id: "grp-1", name: "Group 1", focus: "Physical", player_ids: [] }],
+        })}
         onGameUpdate={vi.fn()}
         roster={[createPlayer({ condition: 72 })]}
         isSaving={false}

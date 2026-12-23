@@ -324,7 +324,7 @@ import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
 import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
-import type { GameStateData, PlayerData } from \"../../store/types\";
+import type { ConditionStatus, GameStateData, PlayerData } from \"../../store/types\";
 ";
 
 /// Appends `export const name = <value as JSON> satisfies ty;`. A JSON object or array is a
