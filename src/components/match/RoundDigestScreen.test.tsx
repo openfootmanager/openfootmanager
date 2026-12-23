@@ -526,8 +526,8 @@ describe("RoundDigestScreen", () => {
   /**
    * Given a cup tie the manager played, which the backend's cup summary lists
    * When the digest is shown
-   * Then the cup section is the list of that day's ties: no second "other matches" panel, and
-   *      nothing calls them unavailable.
+   * Then the cup section is the list of that day's ties: no second "other matches" panel, nothing
+   *      calls them unavailable, and the page is titled as a round summary.
    */
   it("leaves a cup day to the backend's cup summary", () => {
     const cupTie = {
@@ -569,6 +569,7 @@ describe("RoundDigestScreen", () => {
     );
 
     expect(screen.getByRole("heading", { name: "National Cup" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("match.roundSummary");
     expect(
       screen.queryByRole("heading", { level: 2, name: "match.otherMatches" }),
     ).not.toBeInTheDocument();
