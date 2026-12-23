@@ -598,6 +598,7 @@ describe("resolveMessage", () => {
     }
     expect(result.body).toMatch(/€\s?200/);
     expect(result.body).toMatch(/€\s?180/);
+    expect(result.body).toMatch(/€\s?55/);
   });
 
   it("resolves all translatable fields when keys exist", () => {

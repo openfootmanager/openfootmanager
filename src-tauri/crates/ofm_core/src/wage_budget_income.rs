@@ -326,9 +326,10 @@ mod tests {
         assert_eq!(income["ai"], 13_500 + standing_per_week());
     }
 
-    /// Given a gate posted on the last day before the window and one on its first day
+    /// Given a gate posted exactly 364 days before the rollover and one the day after that
     /// When the weekly income is read
-    /// Then only the second counts: the window is the 364 days up to the rollover
+    /// Then only the second counts: the window is the 364 days up to and including the rollover,
+    ///      so a weekly post on the rollover's weekday is counted 52 times, not 53
     #[test]
     fn the_window_is_the_year_up_to_the_rollover() {
         let mut game = a_year_in();
@@ -337,10 +338,25 @@ mod tests {
             "ai",
             5_200_000,
             CashKind::Matchday,
-            day(2025, 6, 30),
+            day(2025, 7, 1),
         )
         .unwrap();
-        post(&mut game, "ai", 5_200, CashKind::Matchday, day(2025, 7, 1)).unwrap();
+        post(&mut game, "ai", 5_200, CashKind::Matchday, day(2025, 7, 2)).unwrap();
+
+        let income = weekly_income_by_club(&game);
+
+        assert_eq!(income["ai"], 100 + standing_per_week());
+    }
+
+    /// Given a journal where another club's old post comes after this club's recent gate, as a
+    ///       journal backfilled from a legacy save's ledgers is ordered club by club
+    /// When the weekly income is read
+    /// Then the recent gate still counts
+    #[test]
+    fn an_old_post_after_a_recent_one_does_not_hide_it() {
+        let mut game = a_year_in();
+        post(&mut game, "ai", 5_200, CashKind::Matchday, day(2026, 3, 1)).unwrap();
+        post(&mut game, "user", 1, CashKind::Matchday, day(2024, 1, 1)).unwrap();
 
         let income = weekly_income_by_club(&game);
 
