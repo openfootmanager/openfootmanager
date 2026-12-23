@@ -229,4 +229,23 @@ describe("useStagedConfirm when the engine's admitted roles change", () => {
 
     expect(result.current.plan).toEqual([]);
   });
+
+  /**
+   * Given a staged role the first of two formation changes refuses
+   * When the second request fails, so nothing is pending and the admitted roles are the same
+   *      object as before
+   * Then the role stays while a request is pending and goes once nothing is: ending the wait is
+   *      itself enough to reconcile.
+   */
+  it("reconciles when the wait ends with the same admitted roles", () => {
+    const refusing: Record<string, PlayerRole[]> = { c: ["Standard"] };
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    rerender({ admitted: refusing, pending: true });
+    expect(result.current.plan).toHaveLength(1);
+
+    rerender({ admitted: refusing, pending: false });
+
+    expect(result.current.plan).toEqual([]);
+  });
 });
