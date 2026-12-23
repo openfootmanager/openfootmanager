@@ -26,7 +26,7 @@ pub fn apply_for_job(
 }
 
 /// What an application came to, with the game after it.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
 pub struct JobApplicationResponse {
     pub result: JobApplicationResult,
     pub game: Game,
