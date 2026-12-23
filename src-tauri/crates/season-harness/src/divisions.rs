@@ -64,12 +64,15 @@ fn squares_about_the_mean(ratings: &[f64]) -> (f64, usize) {
 
 /// How far apart the clubs of a division are in `worlds`, as the standard deviation of their
 /// full-strength Club OVR about their own division's mean: in the nations with one division, and
-/// in the nations with more. `None` for a kind of nation the worlds do not have.
-pub fn spread_by_division_count(worlds: &[Game]) -> (Option<f64>, Option<f64>) {
+/// in the nations with more. One world at a time, so many can be read without holding them all.
+/// `None` for a kind of nation the worlds do not have.
+pub fn spread_by_division_count(
+    worlds: impl IntoIterator<Item = Game>,
+) -> (Option<f64>, Option<f64>) {
     // One division, more than one: the squares about each division's mean and their freedom.
     let mut sums = [(0.0, 0_usize); 2];
     for game in worlds {
-        let divisions = divisions(game);
+        let divisions = divisions(&game);
         let mut counts: HashMap<&str, usize> = HashMap::new();
         for division in &divisions {
             *counts.entry(division.nation.as_str()).or_default() += 1;
@@ -78,7 +81,7 @@ pub fn spread_by_division_count(worlds: &[Game]) -> (Option<f64>, Option<f64>) {
             let ratings: Vec<f64> = division
                 .clubs
                 .iter()
-                .filter_map(|club| club_ovr(game, &club.id, Availability::FullStrength))
+                .filter_map(|club| club_ovr(&game, &club.id, Availability::FullStrength))
                 .collect();
             let (squares, freedom) = squares_about_the_mean(&ratings);
             let sum = &mut sums[usize::from(counts[division.nation.as_str()] > 1)];

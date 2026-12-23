@@ -4,8 +4,13 @@
 use season_harness::divisions::spread_by_division_count;
 use season_harness::worlds::WorldSpec;
 
-/// The least a two-division nation's spread may be of a one-division nation's. Half of a nation's
-/// reputations in each division opened these worlds at about 0.83 of it.
+/// Enough worlds for the comparison to be about the rule. A one-division nation's spread swings
+/// from 2.0 to 3.5 between seeds, and on seeds 1 and 2 alone those nations open unusually far apart
+/// (2.75 against 2.59 over all twelve).
+const SEEDS: std::ops::RangeInclusive<u64> = 1..=12;
+
+/// The least a two-division nation's spread may be of a one-division nation's. The rule opens these
+/// worlds at 0.94 of it; half of a nation's reputations in each division opened them at 0.79.
 const LEAST_SHARE_OF_THE_SPREAD: f64 = 0.90;
 const MOST_SHARE_OF_THE_SPREAD: f64 = 1.10;
 
@@ -14,12 +19,9 @@ const MOST_SHARE_OF_THE_SPREAD: f64 = 1.10;
 /// Then the clubs of one division are as far apart in the nations with two as in those with one.
 #[test]
 fn a_division_is_as_spread_in_a_two_division_nation_as_in_a_one_division_nation() {
-    let worlds: Vec<_> = [1, 2]
-        .into_iter()
-        .map(|seed| WorldSpec::shipped(seed).build().expect("the world builds"))
-        .collect();
+    let worlds = SEEDS.map(|seed| WorldSpec::shipped(seed).build().expect("the world builds"));
 
-    let (one, two) = spread_by_division_count(&worlds);
+    let (one, two) = spread_by_division_count(worlds);
     let one = one.expect("the shipped world has nations with one division");
     let two = two.expect("the shipped world has nations with two divisions");
 
