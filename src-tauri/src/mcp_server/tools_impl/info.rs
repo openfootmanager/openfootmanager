@@ -29,17 +29,19 @@ fn result_letter(our_goals: u8, their_goals: u8) -> &'static str {
     }
 }
 
-/// `team_id`'s completed fixtures, as (goals for, goals against), oldest first.
-fn completed_results<'a>(
-    league: &'a League,
-    team_id: &'a str,
-) -> impl Iterator<Item = (u8, u8)> + 'a {
-    league
+/// `team_id`'s completed fixtures, as (goals for, goals against), oldest first. By date, because a
+/// moved match keeps its place in the fixture list.
+fn completed_results(league: &League, team_id: &str) -> Vec<(u8, u8)> {
+    let mut played: Vec<&Fixture> = league
         .fixtures
         .iter()
         .filter(|f| f.status == FixtureStatus::Completed)
-        .filter(move |f| f.home_team_id == team_id || f.away_team_id == team_id)
-        .filter_map(move |f| {
+        .filter(|f| f.home_team_id == team_id || f.away_team_id == team_id)
+        .collect();
+    played.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
+    played
+        .into_iter()
+        .filter_map(|f| {
             let result = f.result.as_ref()?;
             Some(if f.home_team_id == team_id {
                 (result.home_goals, result.away_goals)
@@ -47,12 +49,12 @@ fn completed_results<'a>(
                 (result.away_goals, result.home_goals)
             })
         })
+        .collect()
 }
 
 /// `team_id`'s last five results in `league`, newest first.
 fn recent_form(league: &League, team_id: &str) -> Vec<&'static str> {
-    let results: Vec<(u8, u8)> = completed_results(league, team_id).collect();
-    results
+    completed_results(league, team_id)
         .into_iter()
         .rev()
         .take(5)
@@ -662,6 +664,28 @@ mod competition_mirror_tests {
         assert_eq!(profile.recent_form.as_deref(), Some("W L W D W"));
         let league = profile.league.expect("its table");
         assert_eq!((league.position, league.points), (1, 10));
+    }
+
+    /// Given a club whose first match was moved and played last, keeping its place in the list
+    /// When an agent reads the summary and the profile
+    /// Then the form has it as the latest result
+    #[test]
+    fn a_moved_match_counts_in_the_form_from_the_day_it_was_played() {
+        let mut game = game_with_six_results();
+        let moved = game.competitions[0]
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == "played-1")
+            .expect("the first result, a defeat");
+        moved.date = "2025-06-09".to_string();
+
+        let summary = game_summary_from(&game).expect("a club");
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game);
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(summary.league.expect("the table").form, "D-W-L-W-L");
+        assert_eq!(profile.recent_form.as_deref(), Some("L W L W D"));
     }
 
     /// Given a club that has played nothing
