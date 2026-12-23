@@ -25,6 +25,7 @@ function hook(
         onClose,
         onSettled: () => undefined,
         admittedRoles: admitted,
+        formationPending: false,
       }),
     { initialProps: { admitted: admittedRoles } },
   );

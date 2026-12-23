@@ -28,17 +28,32 @@ interface Args {
    * confirming does not send a role the engine will refuse and stop the plan behind it.
    */
   admittedRoles: Readonly<Record<string, readonly PlayerRole[]>>;
+  /**
+   * A formation change is not answered yet. Commands are served in order, so a plan confirmed now
+   * would reach the engine after it, checked against slots the screen has not seen.
+   */
+  formationPending: boolean;
 }
 
-export function useStagedConfirm({ side, onSnapshot, onClose, onSettled, admittedRoles }: Args) {
+export function useStagedConfirm({
+  side,
+  onSnapshot,
+  onClose,
+  onSettled,
+  admittedRoles,
+  formationPending,
+}: Args) {
   const [plan, setPlan] = useState<StagedPlan>(EMPTY_PLAN);
   const [outcome, setOutcome] = useState<ConfirmOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   async function confirm() {
-    if (busy) return;
-    if (plan.length === 0) {
+    if (busy || formationPending) return;
+    // Reconciled here as well as in the effect below: the effect runs after the render that
+    // ends the wait, and a confirmation must not slip in between the two.
+    const sending = withoutRefusedRoles(plan, admittedRoles);
+    if (sending.length === 0) {
       // "Confirm and close" on a prompt whose last change was taken back: there is nothing to
       // send, and leaving was what was asked. The Ctrl+Enter shortcut with nothing staged is a
       // no-op, since the manager did not ask to leave.
@@ -49,7 +64,7 @@ export function useStagedConfirm({ side, onSnapshot, onClose, onSettled, admitte
       return;
     }
     setBusy(true);
-    const result = await confirmChanges(side, plan, onSnapshot);
+    const result = await confirmChanges(side, sending, onSnapshot);
     setBusy(false);
     setLeaving(false);
     onSettled();

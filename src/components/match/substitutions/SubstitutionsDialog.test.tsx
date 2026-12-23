@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../../i18n";
 import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import { sendMatchCommand } from "../matchCommands";
 import type { EnginePlayerData, MatchSnapshot } from "../types";
+import { useShapeChanges } from "../useShapeChanges";
 import { SubstitutionsDialog } from "./SubstitutionsDialog";
 
 vi.mock("react-i18next", () => ({
@@ -96,6 +97,25 @@ const status = (band: string, tone: ConditionStatus["tone"]): ConditionStatus =>
   tone,
 });
 
+/**
+ * The dialog as a match screen drives it: its own snapshot, and formation changes sent through
+ * `useShapeChanges`, so a request can be left unanswered while the manager carries on.
+ */
+function MatchHost(props: ComponentProps<typeof SubstitutionsDialog>) {
+  const [current, setCurrent] = useState(props.snapshot);
+  const shape = useShapeChanges("Home", setCurrent);
+  return (
+    <SubstitutionsDialog
+      {...props}
+      snapshot={current}
+      onSnapshot={setCurrent}
+      onFormationChange={shape.changeFormation}
+      shapeFailure={shape.failure}
+      formationPending={shape.formationPending}
+    />
+  );
+}
+
 /** The snapshot as it comes back when a formation change has moved `id` to a slot with `roles`. */
 function withSlotRoles(id: string, roles: PlayerRole[]): MatchSnapshot {
   const moved = snapshot();
@@ -110,6 +130,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     conditionOf: (id) => (id === "m1" ? status("Exhausted", "low") : status("Fresh", "good")),
     moraleOf: (id) => (id === "m1" ? 41 : 70),
     shapeFailure: null,
+    formationPending: false,
     numberOf: (id) => {
       const index = [...ELEVEN, ...BENCH].findIndex((p) => p.id === id);
       return index < 0 ? null : index + 1;
@@ -493,6 +514,44 @@ describe("SubstitutionsDialog", () => {
 
     await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(1));
     expect(mockedSend).toHaveBeenCalledWith({
+      Substitute: { side: "Home", player_off_id: "d2", player_on_id: "b3" },
+    });
+  });
+
+  /**
+   * Given a role staged for the full-back and a formation change that has not been answered yet
+   * When the manager stages a swap and tries to confirm, with the button and the shortcut
+   * Then nothing is sent behind the formation; once the engine answers that the full-back's new
+   *      slot refuses the role, confirming sends the swap alone.
+   */
+  it("holds confirmation until a pending formation change is answered", async () => {
+    let answerFormation: (next: MatchSnapshot) => void = () => undefined;
+    mockedSend.mockImplementationOnce(
+      () => new Promise<MatchSnapshot>((resolve) => (answerFormation = resolve)),
+    );
+    mockedSend.mockResolvedValue(snapshot(1));
+    const { props, unmount } = dialog();
+    unmount();
+    render(<MatchHost {...props} />);
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.AttackingFB" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.formation" }));
+    fireEvent.click(screen.getByRole("option", { name: "5-3-2" }));
+    await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabPlayers" }));
+    stageStopperForStevens();
+    const confirm = () => screen.getByRole("button", { name: /substitutions\.confirmCount/ });
+
+    expect(confirm()).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(mockedSend).toHaveBeenCalledTimes(1);
+
+    await act(async () => answerFormation(withSlotRoles("d1", ["Standard", "Stopper"])));
+    fireEvent.click(confirm());
+
+    await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(2));
+    expect(mockedSend).toHaveBeenLastCalledWith({
       Substitute: { side: "Home", player_off_id: "d2", player_on_id: "b3" },
     });
   });
