@@ -64,7 +64,8 @@ pub(super) fn current_date_for_phase(
     })
 }
 
-/// The longest first or last name a manager may have, as the create-manager form allows.
+/// The longest first or last name a manager may have, in characters, as the create-manager form
+/// allows.
 const MANAGER_NAME_MAX_LENGTH: usize = 30;
 
 /// Who a new career's manager is, as it is stored: trimmed and checked.
@@ -87,7 +88,8 @@ pub(crate) fn manager_identity(
     if first_name.is_empty() || last_name.is_empty() {
         return Err("be.error.createManager.nameRequired".to_string());
     }
-    if first_name.len() > MANAGER_NAME_MAX_LENGTH || last_name.len() > MANAGER_NAME_MAX_LENGTH {
+    let too_long = |name: &str| name.chars().count() > MANAGER_NAME_MAX_LENGTH;
+    if too_long(&first_name) || too_long(&last_name) {
         return Err("be.error.createManager.nameMaxLength".to_string());
     }
     if nationality.is_empty() {
@@ -266,6 +268,23 @@ mod tests {
             world_source: None,
             package_ids: None,
         }
+    }
+
+    /// Given a name of 30 Cyrillic letters, which is 60 bytes, and one of 31
+    /// When the manager is named
+    /// Then the first is accepted, as the form accepts it, and the second refused
+    #[test]
+    fn the_name_limit_counts_letters_not_bytes() {
+        let longest = "ж".repeat(30);
+        let too_long = "ж".repeat(31);
+
+        let named = manager_identity(&longest, "Иванов", "Bulgaria").expect("30 letters fit");
+
+        assert_eq!(named.first_name, longest);
+        assert_eq!(
+            manager_identity(&too_long, "Иванов", "Bulgaria"),
+            Err("be.error.createManager.nameMaxLength".to_string())
+        );
     }
 
     #[test]
