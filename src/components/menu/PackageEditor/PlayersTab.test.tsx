@@ -460,6 +460,17 @@ describe("PlayersTab as a table", () => {
   });
 
   /**
+   * Given a player open in the form
+   * When the list is read
+   * Then his row is announced as the current one.
+   */
+  it("announces the open player's row as current", () => {
+    renderTab({ players: [written], selectedIndex: 0 });
+
+    expect(rowOf("Ana")).toHaveAttribute("aria-current", "true");
+  });
+
+  /**
    * Given a row
    * When delete is pressed and then cancelled
    * Then focus moves to Cancel and back to Delete, never to nowhere.

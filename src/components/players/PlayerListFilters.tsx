@@ -67,7 +67,9 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
   const label = t(`common.positionGroups.${group}`, { defaultValue: group });
 
   return (
-    <div>
+    // The panel opens under its chip. In a narrow container that would cut it off, so there it is
+    // placed against the whole row of chips.
+    <div className="relative @max-[40rem]:static">
       <button
         type="button"
         onClick={onPress}
@@ -98,7 +100,6 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
         <div
           role="group"
           aria-label={t("transfers.refinePositionGroup", { group: label })}
-          // Placed against the whole row of chips, so a narrow column cannot cut it off.
           className="absolute left-0 top-full mt-1 z-20 w-max max-w-full min-w-[180px] p-2 rounded-lg bg-panel border border-line shadow-lg"
         >
           <div className="flex flex-wrap gap-1.5">

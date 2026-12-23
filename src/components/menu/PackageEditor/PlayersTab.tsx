@@ -113,7 +113,6 @@ function PlayerRow({
           ? "border-selected border-l-4 bg-selected-tint"
           : "border-line bg-panel hover:border-line-strong"
       } ${onSelect ? "cursor-pointer" : ""}`}
-      aria-current={isSelected || undefined}
       onClick={confirming ? undefined : onSelect}
     >
       <div className="flex min-w-0 items-center gap-2">

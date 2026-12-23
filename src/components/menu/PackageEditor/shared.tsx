@@ -146,6 +146,7 @@ export function EntityRowList<R extends { i: number }>({
       renderItem={renderRow}
       aria-label={label}
       revealIndex={revealIndex}
+      currentIndex={revealIndex}
       resetKey={resetKey}
       onActivate={onSelect ? (at) => onSelect(rows[at].i) : undefined}
     />
