@@ -2001,7 +2001,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_fixtures",
-            "Upcoming fixtures and recent results for your team",
+            "Upcoming fixtures and last five results for your team, league and cups",
             "Information",
         ),
         (

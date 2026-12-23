@@ -13,7 +13,7 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, require_league, serde_label, user_team,
 };
-use domain::league::{FixtureStatus, League};
+use domain::league::{Fixture, FixtureStatus, League};
 use domain::player::PlayerAttributes;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{player_knowledge, PlayerKnowledge};
@@ -440,7 +440,7 @@ mod game_status_tests {
 
 #[cfg(test)]
 mod competition_mirror_tests {
-    use super::{game_summary_from, match_preview_from, season_context_from};
+    use super::{fixtures_from, game_summary_from, match_preview_from, season_context_from};
     use crate::mcp_server::tools_impl::helpers::require_league;
     use chrono::TimeZone;
     use domain::league::{
@@ -604,6 +604,126 @@ mod competition_mirror_tests {
         }
     }
 
+    /// Given a league match next week and a cup tie tomorrow, in two competitions
+    /// When an agent asks for its fixtures
+    /// Then both are listed by date, each naming its competition
+    #[test]
+    fn the_fixtures_list_the_cup_tie_and_the_league_match_by_date() {
+        let fixtures = fixtures_from(&game_with_cup_tomorrow()).expect("a club in a league");
+
+        let listed: Vec<(&str, &str, &str)> = fixtures
+            .upcoming
+            .iter()
+            .map(|row| {
+                (
+                    row.date.as_str(),
+                    row.competition.as_str(),
+                    row.matchup.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("2025-06-16", "Cup", "Gamma FC vs Alpha FC"),
+                ("2025-06-22", "First Division", "Alpha FC vs Beta FC"),
+            ]
+        );
+        assert!(fixtures.recent.is_empty());
+    }
+
+    /// Given five league results and a cup result between the last two of them
+    /// When an agent asks for its fixtures
+    /// Then the last five results are listed newest first, the cup result in its place, and the
+    ///      oldest is left out
+    #[test]
+    fn the_recent_results_are_the_last_five_across_competitions() {
+        let mut game = game_with_cup_tomorrow();
+        for day in ["01", "03", "05", "07", "11"] {
+            game.competitions[0].fixtures.push(completed(
+                &format!("league-{day}"),
+                &format!("2025-06-{day}"),
+                "alpha",
+                "beta",
+                1,
+                0,
+            ));
+        }
+        game.competitions[1].fixtures.push(completed(
+            "cup-09",
+            "2025-06-09",
+            "gamma",
+            "alpha",
+            0,
+            3,
+        ));
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let listed: Vec<(&str, &str)> = fixtures
+            .recent
+            .iter()
+            .map(|row| (row.date.as_str(), row.competition.as_str()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("2025-06-11", "First Division"),
+                ("2025-06-09", "Cup"),
+                ("2025-06-07", "First Division"),
+                ("2025-06-05", "First Division"),
+                ("2025-06-03", "First Division"),
+            ]
+        );
+        assert_eq!(fixtures.recent[1].score.as_deref(), Some("0 - 3"));
+    }
+
+    /// Given a career that follows only its league, and a competition outside that scope
+    /// When an agent asks for its fixtures
+    /// Then only the league's are listed, as on the schedule screen
+    #[test]
+    fn the_fixtures_leave_out_a_competition_the_screen_does_not_show() {
+        let mut game = game_with_cup_tomorrow();
+        game.active_competition_ids = vec!["league1".to_string()];
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let listed: Vec<&str> = fixtures
+            .upcoming
+            .iter()
+            .map(|row| row.competition.as_str())
+            .collect();
+        assert_eq!(listed, ["First Division"]);
+    }
+
+    /// Given a cup tie between two other clubs
+    /// When an agent asks for its fixtures
+    /// Then it is not listed: the reply holds the club's own matches only
+    #[test]
+    fn the_fixtures_leave_out_other_clubs_matches() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].fixtures = vec![scheduled("others", "2025-06-16", "gamma", "beta")];
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        assert_eq!(fixtures.upcoming.len(), 1);
+        assert_eq!(fixtures.upcoming[0].date, "2025-06-22");
+    }
+
+    /// Given a generated second division, whose stored name is a template
+    /// When an agent asks for its fixtures
+    /// Then the row names it with its country, as the screen does
+    #[test]
+    fn a_generated_division_is_named_with_its_country() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[0].name_key = Some("tournaments.competitions.secondDivision".to_string());
+        game.competitions[0].country_id = Some("DE".to_string());
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        assert_eq!(fixtures.upcoming[1].competition, "Germany Second Division");
+    }
+
     /// Given a sacked manager whose last club still contests a 2036 league in competitions
     /// When the season context is asked
     /// Then the season is 2036, the followed division, not 0 from user_league with no club
@@ -689,40 +809,44 @@ mod competition_mirror_tests {
 
 // ─── info_fixtures ─────────────────────────────────────────────────────────
 
+/// How many results `info_fixtures` lists; the matches to come are the club's own season.
+const RECENT_RESULTS: usize = 5;
+
 pub fn info_fixtures(ctx: Arc<McpContext>) -> Result<Fixtures, String> {
     let game = require_game(&ctx.state_manager)?;
-    let league = require_league(&game)?;
-    let team_id = game
-        .manager
-        .team_id
-        .as_deref()
-        .ok_or("be.error.noTeamAssigned")?;
+    fixtures_from(&game)
+}
+
+/// The club's matches in every competition it plays in, as the schedule screen has them.
+fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
+    require_league(game)?;
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
 
-    let mut upcoming = Vec::new();
-    let mut past = Vec::new();
-    for f in &league.fixtures {
-        if f.home_team_id != team_id && f.away_team_id != team_id {
-            continue;
-        }
-        let completed = f.status == FixtureStatus::Completed;
-        let row = fixture_row(&game, f);
-        if completed {
-            past.push(row);
-        } else if f.date >= today {
-            upcoming.push(row);
-        }
-    }
+    let (past, to_come): (Vec<_>, Vec<_>) = game
+        .user_fixtures()
+        .into_iter()
+        .partition(|(_, fixture)| fixture.status == FixtureStatus::Completed);
+    let row = |(competition, fixture): (&League, &Fixture)| fixture_row(game, competition, fixture);
 
     Ok(Fixtures {
-        upcoming,
-        recent: past.into_iter().rev().take(5).collect(),
+        upcoming: to_come
+            .into_iter()
+            .filter(|(_, fixture)| fixture.date >= today)
+            .map(row)
+            .collect(),
+        recent: past
+            .into_iter()
+            .rev()
+            .take(RECENT_RESULTS)
+            .map(row)
+            .collect(),
     })
 }
 
-fn fixture_row(game: &ofm_core::game::Game, f: &domain::league::Fixture) -> FixtureRow {
+fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
     FixtureRow {
         date: f.date.clone(),
+        competition: backend_text::competition_name(competition),
         score: f
             .result
             .as_ref()
@@ -745,7 +869,7 @@ fn fixture_row(game: &ofm_core::game::Game, f: &domain::league::Fixture) -> Fixt
 mod fixture_row_tests {
     use super::*;
     use chrono::TimeZone;
-    use domain::league::{Fixture, Postponement, RescheduleReason};
+    use domain::league::{Postponement, RescheduleReason};
 
     fn game() -> ofm_core::game::Game {
         let clock = ofm_core::clock::GameClock::new(
@@ -773,11 +897,13 @@ mod fixture_row_tests {
             ..Default::default()
         };
         assert_eq!(
-            fixture_row(&game(), &moved).rescheduled_from.as_deref(),
+            fixture_row(&game(), &League::default(), &moved)
+                .rescheduled_from
+                .as_deref(),
             Some("2033-03-01")
         );
         assert_eq!(
-            fixture_row(&game(), &Fixture::default()).rescheduled_from,
+            fixture_row(&game(), &League::default(), &Fixture::default()).rescheduled_from,
             None
         );
     }

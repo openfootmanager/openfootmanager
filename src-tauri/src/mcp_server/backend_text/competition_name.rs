@@ -6,6 +6,10 @@
 //! names it. `src/utils/backendTextGolden.json` holds the two sides to the same text.
 
 use super::{english, interpolate, resolve, Params};
+use domain::league::League;
+use ofm_core::end_of_season::{
+    division_phase as division_phase_of, division_tier as division_tier_of,
+};
 
 const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
@@ -86,6 +90,18 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
         );
         params.insert("competition".to_string(), league);
     }
+}
+
+/// A competition's name as the screens show it (`competitionDisplayName`), in English.
+pub(super) fn of(competition: &League) -> String {
+    display_name(&NamedCompetition {
+        stored: &competition.name,
+        name_key: competition.name_key.as_deref().unwrap_or_default(),
+        country_id: competition.country_id.as_deref(),
+        season: Some(competition.season.to_string()),
+        tier: division_tier_of(competition).map(i64::from),
+        phase: division_phase_of(competition),
+    })
 }
 
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the

@@ -73,6 +73,12 @@ pub fn resolve_error(key: &str, params: &HashMap<String, String>) -> Option<Stri
     template_of(Some(key)).map(|template| interpolate(template, &resolve_params(params), false))
 }
 
+/// A competition's name as the player's screens show it, in English: the stored name of a generated
+/// one is a template, and two countries' second divisions would read alike.
+pub fn competition_name(competition: &domain::league::League) -> String {
+    competition_name::of(competition)
+}
+
 pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     // A promotion or relegation names its division first, then every param value is resolved, as
     // the screen does.
