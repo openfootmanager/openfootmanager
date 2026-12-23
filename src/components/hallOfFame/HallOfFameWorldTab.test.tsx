@@ -51,7 +51,8 @@ vi.mock("react-i18next", () => ({
       if (key === "hallOfFameWorld.seasonLabel") return `Season ${params?.season}`;
       if (key === "hallOfFameWorld.worldCupChampions") return "World Cup Champions";
       if (key === "hallOfFameWorld.worldCupEdition") return `${params?.year} World Cup`;
-      if (key === "players.showingRange") return `${params?.from}-${params?.to} of ${params?.total}`;
+      if (key === "players.showingRange")
+        return `${params?.from}-${params?.to} of ${params?.total}`;
       return key;
     },
     i18n: { language: "en" },
