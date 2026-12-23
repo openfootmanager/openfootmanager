@@ -408,6 +408,97 @@ mod tests {
         game
     }
 
+    fn nation(id: &str, squad: &[&str]) -> NationalTeam {
+        let mut nation = NationalTeam::new(id.into(), id.into(), id.into(), None);
+        nation.squad_player_ids = squad.iter().map(|player| player.to_string()).collect();
+        nation
+    }
+
+    /// Given two nations playing on the 5th, one of whose players a third nation has called up too
+    /// When the dates the third cannot play on are asked for
+    /// Then the 5th is one of them, though that nation itself has no match
+    #[test]
+    fn a_player_who_is_playing_blocks_every_nation_that_called_him_up() {
+        let teams = [
+            nation("a", &["shared"]),
+            nation("b", &["b-1"]),
+            nation("c", &["shared"]),
+            nation("d", &["d-1"]),
+        ];
+        let mut bookings = Bookings::new(&teams);
+
+        bookings.book("a", "b", day(5));
+
+        assert_eq!(bookings.blocked("c", "d"), BTreeSet::from([day(5)]));
+        assert_eq!(bookings.blocked("d", "d"), BTreeSet::new());
+    }
+
+    /// Given two nations that have called nobody up, playing on the 5th
+    /// When each is asked about in turn, at home and away
+    /// Then both are blocked that day, whichever side they are on
+    #[test]
+    fn a_nation_is_blocked_by_its_own_match_at_home_and_away() {
+        let teams = ["a", "b", "c"].map(|id| nation(id, &[]));
+        let mut bookings = Bookings::new(&teams);
+
+        bookings.book("a", "b", day(5));
+
+        for (home, away) in [("a", "c"), ("c", "a"), ("b", "c"), ("c", "b")] {
+            assert_eq!(
+                bookings.blocked(home, away),
+                BTreeSet::from([day(5)]),
+                "{home} v {away}"
+            );
+        }
+    }
+
+    /// Given two entries for one nation, each with its own player
+    /// When the nation plays on the 5th
+    /// Then the players of both entries are booked
+    #[test]
+    fn a_nation_listed_twice_books_both_squads() {
+        let teams = [
+            nation("a", &["first"]),
+            nation("a", &["second"]),
+            nation("c", &["first"]),
+            nation("d", &["second"]),
+        ];
+        let mut bookings = Bookings::new(&teams);
+
+        bookings.book("a", "elsewhere", day(5));
+
+        assert_eq!(bookings.blocked("c", "c"), BTreeSet::from([day(5)]));
+        assert_eq!(bookings.blocked("d", "d"), BTreeSet::from([day(5)]));
+    }
+
+    /// Given a World Cup whose drawn matches are on the 12th and the 15th, and a nation taking part
+    ///      with no match drawn yet
+    /// When a friendly for that nation is looked for
+    /// Then every day from the 12th to the 15th is taken, and none after
+    #[test]
+    fn a_nation_at_the_finals_is_booked_on_every_day_of_them() {
+        let mut game = game();
+        game.national_teams.push(nation("waiting", &["reserve"]));
+        let mut finals = League::new("finals".into(), "Finals".into(), 2031, &[]);
+        finals.kind = CompetitionType::InternationalNation;
+        finals.scope = CompetitionScope::International;
+        finals.participant_ids = ["nt-a", "nt-b", "waiting"].map(String::from).into();
+        finals.fixtures = vec![
+            fixture("opening", "2031-06-12", FixtureStatus::Scheduled),
+            fixture("closing", "2031-06-15", FixtureStatus::Scheduled),
+        ];
+        assert_eq!(
+            crate::world_cup::finals_period(&finals),
+            Some((day(12), day(15)))
+        );
+        game.competitions.push(finals);
+
+        let bookings = tournament_bookings(&game, day(11));
+
+        let finals_days = BTreeSet::from([12, 13, 14, 15].map(day));
+        assert_eq!(bookings.blocked("waiting", "waiting"), finals_days);
+    }
+
     /// Given retained historical friendlies and no Scheduled friendly,
     /// When a live match day finishes, then no national booking map is constructed.
     #[test]
