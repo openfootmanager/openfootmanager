@@ -499,6 +499,7 @@ describe("YouthAcademyTab", () => {
       id: "player-older",
       full_name: "Senior Pro",
       date_of_birth: "1998-01-01",
+      youth_age_eligible: false,
     });
     const state = createGameState([youthPlayer, seniorPlayer]);
     mockedInvoke.mockImplementation(async (command: string) => {
@@ -807,9 +808,10 @@ describe("YouthAcademyTab", () => {
     it("shows the prospects as cards, with the row's actions on each", async () => {
       open("cards");
 
-      fireEvent.click(
-        await screen.findByRole("button", { name: "common.playerActions", expanded: false }),
-      );
+      const [firstMenuButton] = await screen.findAllByRole("button", {
+        name: "common.playerActions",
+      });
+      fireEvent.click(firstMenuButton);
 
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       expect(screen.getByRole("menuitem", { name: "Promote to senior squad" })).toBeInTheDocument();

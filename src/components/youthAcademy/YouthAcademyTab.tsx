@@ -37,7 +37,7 @@ export default function YouthAcademyTab({
   onGameUpdate,
   onNavigate,
 }: YouthAcademyTabProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { sessionState } = useGameStore();
   const [fetchedStaff, setFetchedStaff] = useState<StaffSlice | null>(null);
   const [selectedYouthScoutId, setSelectedYouthScoutId] = useState("");
