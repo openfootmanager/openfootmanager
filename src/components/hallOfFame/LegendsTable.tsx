@@ -1,0 +1,89 @@
+import { useTranslation } from "react-i18next";
+
+import { countryName } from "../../lib/countries";
+import type { HallOfFameLegendData } from "../../store/types";
+import { translatePositionLabel } from "../squad/SquadTab.helpers";
+import { CountryFlag, DataTable, type DataTableColumn } from "../ui";
+import type { LegendSort, LegendSortKey } from "./useLegendList";
+
+export default function LegendsTable({
+  rows,
+  sort,
+  onSort,
+  onSelectPlayer,
+}: {
+  rows: HallOfFameLegendData[];
+  sort: LegendSort | null;
+  onSort: (key: LegendSortKey) => void;
+  onSelectPlayer?: (id: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const figure = (
+    key: LegendSortKey,
+    header: string,
+    value: (legend: HallOfFameLegendData) => number | null,
+    drawer = false,
+  ): DataTableColumn<HallOfFameLegendData> => ({
+    key,
+    header,
+    cell: (legend) => value(legend) ?? "-",
+    numeric: true,
+    sortable: true,
+    drawer,
+  });
+  const columns: DataTableColumn<HallOfFameLegendData>[] = [
+    {
+      key: "name",
+      header: t("common.player"),
+      cell: (legend) => legend.full_name,
+      primary: true,
+      sortable: true,
+    },
+    {
+      key: "position",
+      header: t("common.position"),
+      cell: (legend) => translatePositionLabel(t, legend.position),
+    },
+    {
+      key: "lastClub",
+      header: t("hallOfFameWorld.lastClub"),
+      cell: (legend) => legend.last_club_name ?? "-",
+      drawer: true,
+      wrap: true,
+    },
+    figure("titles", t("hallOfFameWorld.titles"), (legend) => legend.titles),
+    figure("appearances", t("hallOfFameWorld.appearances"), (legend) => legend.appearances),
+    figure("goals", t("hallOfFameWorld.goals"), (legend) => legend.goals),
+    figure("assists", t("hallOfFameWorld.assists"), (legend) => legend.assists, true),
+    figure(
+      "finalSeason",
+      t("hallOfFameWorld.finalSeason"),
+      (legend) => legend.final_season,
+      true,
+    ),
+  ];
+
+  return (
+    <DataTable
+      label={t("hallOfFameWorld.legends")}
+      columns={columns}
+      rows={rows}
+      rowKey={(legend) => legend.player_id}
+      rowName={(legend) => legend.full_name}
+      sort={sort ?? undefined}
+      onSortChange={(key) => onSort(key as LegendSortKey)}
+      onOpen={onSelectPlayer ? (legend) => onSelectPlayer(legend.player_id) : undefined}
+      primaryAside={(legend) => {
+        const nation = legend.football_nation || legend.nationality;
+        return (
+          <CountryFlag
+            code={nation}
+            locale={i18n.language}
+            title={countryName(nation, i18n.language) ?? nation}
+            className="text-body leading-none"
+          />
+        );
+      }}
+    />
+  );
+}

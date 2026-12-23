@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchHallOfFameChampions, fetchHallOfFameLegends } from "../../services/retireesService";
 import type { GameStateData, TeamData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import type { HallOfFameLegendData, PastChampionData } from "../../store/types";
 import HallOfFameWorldTab from "./HallOfFameWorldTab";
 import { createSeasonContext } from "../../test-utils/factories";
@@ -14,6 +15,17 @@ vi.mock("../../services/retireesService", () => ({
 
 const mockedFetchLegends = vi.mocked(fetchHallOfFameLegends);
 const mockedFetchChampions = vi.mocked(fetchHallOfFameChampions);
+
+vi.mock("../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../test-utils/positionTable");
+  return cannedPositionsModule();
+});
+
+function showAs(view: "cards" | "table") {
+  useSettingsStore.setState({
+    settings: { ...useSettingsStore.getState().settings, list_view: view },
+  });
+}
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -187,6 +199,7 @@ function createGameState(): GameStateData {
 
 describe("HallOfFameWorldTab", () => {
   beforeEach(() => {
+    showAs("cards");
     mockedFetchLegends.mockReset();
     mockedFetchLegends.mockResolvedValue([]);
     mockedFetchChampions.mockReset();
@@ -312,5 +325,125 @@ describe("HallOfFameWorldTab", () => {
 
     expect(await screen.findByText("common.positions.LeftBack")).toBeInTheDocument();
     expect(screen.queryByText("LeftBack")).not.toBeInTheDocument();
+  });
+
+  describe("legends list", () => {
+    const vale = createLegend({ goals: 10, position: "Striker" });
+    const north = createLegend({
+      player_id: "player-2",
+      full_name: "Nico North",
+      goals: 200,
+      position: "LeftBack",
+    });
+    const named = () =>
+      screen
+        .getAllByRole("button", { name: /^(Victor Vale|Nico North)$/ })
+        .map((button) => button.textContent);
+
+    beforeEach(() => {
+      showAs("table");
+      mockedFetchLegends.mockResolvedValue([vale, north]);
+    });
+
+    const open = async (onSelectPlayer = vi.fn()) => {
+      render(
+        <HallOfFameWorldTab gameState={createGameState()} onSelectPlayer={onSelectPlayer} />,
+      );
+      await screen.findByRole("table", { name: "Retired Legends" });
+    };
+
+    /**
+     * Given table as the saved list view
+     * When the Hall of Fame opens
+     * Then the legends are rows in the backend's order, and a name opens the player.
+     */
+    it("lists the legends as a table in the backend's order", async () => {
+      const onSelectPlayer = vi.fn();
+      await open(onSelectPlayer);
+
+      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+      fireEvent.click(screen.getByRole("button", { name: "Nico North" }));
+      expect(onSelectPlayer).toHaveBeenCalledWith("player-2");
+    });
+
+    /**
+     * Given the table
+     * When the goals header is pressed, and pressed again
+     * Then the top scorer comes first, then last.
+     */
+    it("sorts by a figure's header, best first and then reversed", async () => {
+      await open();
+
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+      expect(named()).toEqual(["Nico North", "Victor Vale"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+    });
+
+    /**
+     * Given two legends
+     * When a name is searched for
+     * Then only the matching legend stays.
+     */
+    it("searches the legends by name", async () => {
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nico" },
+      });
+
+      expect(named()).toEqual(["Nico North"]);
+    });
+
+    /**
+     * Given a striker and a left back
+     * When the defenders are picked
+     * Then only the left back stays: the group is the backend's.
+     */
+    it("narrows the legends to a position group", async () => {
+      await open();
+
+      fireEvent.click(screen.getByRole("combobox", { name: "common.position" }));
+      fireEvent.click(screen.getByRole("option", { name: "common.positionGroups.Defender" }));
+
+      expect(named()).toEqual(["Nico North"]);
+    });
+
+    /**
+     * Given two legends
+     * When the search matches neither
+     * Then the list says so.
+     */
+    it("says so when no legend passes the filters", async () => {
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nobody" },
+      });
+
+      expect(screen.getByText("players.noMatch")).toHaveAttribute("role", "status");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+
+    /**
+     * Given more legends than one page holds
+     * When the next page is asked for
+     * Then the rest are shown.
+     */
+    it("pages a long list", async () => {
+      mockedFetchLegends.mockResolvedValue(
+        Array.from({ length: 21 }, (_, index) =>
+          createLegend({ player_id: `p${index}`, full_name: `Legend ${index}` }),
+        ),
+      );
+      await open();
+      expect(screen.queryByRole("button", { name: "Legend 20" })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "common.nextPage" }));
+
+      expect(screen.getByRole("button", { name: "Legend 20" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Legend 0" })).not.toBeInTheDocument();
+    });
   });
 });
