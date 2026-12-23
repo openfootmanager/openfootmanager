@@ -1691,14 +1691,23 @@ mod tests {
     }
 
     fn generate_from_json(value: serde_json::Value, opening_year: u32) -> Player {
+        generate_from_json_drawing_from(value, opening_year, &mut crate::seed::rng_from_u64(597))
+    }
+
+    /// [`generate_from_json`] drawing from `rng`, for a test that generates the same player many
+    /// times and needs each to roll different dice.
+    fn generate_from_json_drawing_from(
+        value: serde_json::Value,
+        opening_year: u32,
+        rng: &mut impl rand::Rng,
+    ) -> Player {
         let names_def = super::super::definitions::default_names_definition();
-        let mut rng = rand::rng();
         generate_player_from_def(
             &player_def_from_json(value),
             "club-id",
             opening_year,
             &names_def,
-            &mut rng,
+            rng,
         )
     }
 
@@ -2333,7 +2342,7 @@ mod tests {
                 Some("club-id"),
                 2026,
                 &names_def,
-                &mut rand::rng(),
+                &mut crate::seed::rng_from_u64(597),
                 UNATTACHED_STAFF_REPUTATION,
             )
         };
@@ -2860,8 +2869,10 @@ mod tests {
     /// abilities, and every single time below the attribute clamp floor.
     #[test]
     fn an_authored_ceiling_is_never_raised_by_attribute_jitter() {
+        // One generator through every round, so each of the 200 players rolls its own jitter.
+        let mut rng = crate::seed::rng_from_u64(597);
         for _ in 0..200 {
-            let player = generate_from_json(
+            let player = generate_from_json_drawing_from(
                 serde_json::json!({
                     "id": "veteran",
                     "firstName": "Fin", "lastName": "Ished",
@@ -2871,6 +2882,7 @@ mod tests {
                     "potential": 70,
                 }),
                 2026,
+                &mut rng,
             );
             assert_eq!(
                 player.potential, 70,
@@ -3069,7 +3081,7 @@ mod tests {
 
     #[test]
     fn an_unresolvable_club_country_never_produces_an_english_squad() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let pool = nationality_distribution();
 
         let drawn: Vec<String> = (0..400)
@@ -3093,7 +3105,7 @@ mod tests {
     /// distribution alone leaves a Zedlandian club with no Zedlandians at all.
     #[test]
     fn a_package_declared_country_supplies_its_own_clubs() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let pool = nationality_distribution_including(["ZZ"].into_iter());
 
         assert!(

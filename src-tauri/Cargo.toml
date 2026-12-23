@@ -130,6 +130,9 @@ syn = { version = "2", features = ["full", "visit"] }
 # `release_channel` reads the nightly workflow as YAML, so a commented-out `--config` is not
 # mistaken for one tauri-action receives. Already in the lock through ofm_core and ofm-cli.
 serde_yaml = "0.9"
+# `tests/seeded_randomness.rs` reads clippy.toml as TOML, so a commented-out ban is not mistaken
+# for a live one. Already in the lock at 1.1.4 through tauri-utils, with the same features.
+toml = "1"
 
 # Dev builds (`tauri dev`) otherwise run the whole simulation unoptimized, which
 # is the dominant cause of the in-app sluggishness. Lightly optimizing our own
