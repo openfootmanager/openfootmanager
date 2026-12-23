@@ -250,8 +250,11 @@ pub async fn select_team(
         &state,
         &mut sm,
         &team_id,
-        active_region_ids,
-        active_competition_ids,
+        CareerScope {
+            regions: active_region_ids,
+            competitions: active_competition_ids,
+        },
+        |_| Ok(()),
     )
     .map(|(game, _)| game)
 }
@@ -260,24 +263,23 @@ pub async fn select_team(
 /// and the id of its save.
 ///
 /// The caller holds the save manager throughout, so two choices cannot both start from the same
-/// clubless career.
+/// clubless career. `check` is a caller's own reason to refuse. It is asked about the very copy
+/// the club goes into: a job application needs only the game, so one can land at any moment before
+/// that copy is taken, whoever holds the save manager.
 pub(crate) fn select_team_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
     team_id: &str,
-    active_region_ids: Option<Vec<String>>,
-    active_competition_ids: Option<Vec<String>>,
+    scope: CareerScope,
+    check: impl FnOnce(&Game) -> Result<(), String>,
 ) -> Result<(Game, String), String> {
     let (mut game, loaded_save_id) = crate::application::career::snapshot_career(state)
         .ok_or("be.error.noActiveGameSession".to_string())?;
+    check(&game)?;
     let current_stats_state = state
         .get_stats_state(|stats| stats.clone())
         .unwrap_or_default();
     // `game` is a copy of the active game, so a refusal leaves the session untouched.
-    let scope = CareerScope {
-        regions: active_region_ids,
-        competitions: active_competition_ids,
-    };
     let stats_state = begin_career(&mut game, team_id, scope, current_stats_state)?;
 
     let save_id = persist_chosen_club(loaded_save_id.as_deref(), sm, &game, &stats_state)?;
