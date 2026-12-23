@@ -11,6 +11,10 @@ import { describeBuild, describeMachine, formatBytes } from "./ReportBugModal.he
 interface ReportPreviewStepProps {
   diagnostics: DiagnosticsReport | null;
   careerLine: string;
+  /** `report.md` as the bundle packs it: the player's text, redacted, in UTF-8 bytes. */
+  reportBytes: number | null;
+  /** The screen size the GitHub form is told about; empty when the window cannot say. */
+  resolution: string;
   logBytes: number | null;
   canAttachSave: boolean;
   includeSave: boolean;
@@ -33,6 +37,8 @@ interface ReportPreviewStepProps {
 export function ReportPreviewStep({
   diagnostics,
   careerLine,
+  reportBytes,
+  resolution,
   logBytes,
   canAttachSave,
   includeSave,
@@ -54,6 +60,23 @@ export function ReportPreviewStep({
   useEffect(() => {
     if (canUpload && focusConsentOnArrival) consentRow.current?.querySelector("input")?.focus();
   }, [canUpload, focusConsentOnArrival]);
+  const sized = (bytes: number | null | undefined) =>
+    bytes === null || bytes === undefined ? undefined : formatBytes(bytes, i18n.language);
+  const setupFacts = [
+    ...(resolution === "" ? [] : [{ label: t("reportBug.detailScreen"), value: resolution }]),
+    ...(diagnostics !== null && diagnostics.unreadable_records.length > 0
+      ? [
+          {
+            label: t("reportBug.detailUnreadableRecords"),
+            value: String(diagnostics.unreadable_records.length),
+          },
+        ]
+      : []),
+  ];
+  const logFacts =
+    diagnostics !== null && diagnostics.log_directory !== ""
+      ? [{ label: t("reportBug.detailLogFolder"), value: diagnostics.log_directory }]
+      : [];
   const saveSize =
     canAttachSave && diagnostics !== null && diagnostics.save_bytes !== null ? (
       <span className="text-[11px] font-mono text-gray-600 dark:text-gray-400 shrink-0">
@@ -67,6 +90,7 @@ export function ReportPreviewStep({
         icon={<FileText className="w-4 h-4" />}
         name={t("reportBug.itemWhatYouWrote")}
         detail={t("reportBug.itemWhatYouWroteDesc")}
+        size={sized(reportBytes)}
       />
       <PreviewRow
         icon={<Package className="w-4 h-4" />}
@@ -74,19 +98,23 @@ export function ReportPreviewStep({
         detail={[describeBuild(diagnostics), describeMachine(diagnostics), careerLine]
           .filter((part) => part !== "")
           .join(" · ")}
+        size={sized(diagnostics?.diagnostics_bytes)}
+        facts={setupFacts}
       />
       <PreviewRow
         icon={<FileText className="w-4 h-4" />}
         name={t("reportBug.itemLogs")}
         detail={t("reportBug.itemLogsDesc")}
-        size={logBytes === null ? undefined : formatBytes(logBytes, i18n.language)}
+        size={sized(logBytes)}
         files={diagnostics?.log_files}
+        facts={logFacts}
       />
       {diagnostics?.crash_on_previous_run && (
         <PreviewRow
           icon={<AlertTriangle className="w-4 h-4" />}
           name={t("reportBug.itemCrash")}
           detail={t("reportBug.itemCrashDesc")}
+          size={sized(diagnostics.crash_record_bytes)}
         />
       )}
 

@@ -90,15 +90,23 @@ pub struct ReportPreview {
     pub crash_record_bytes: Option<u64>,
 }
 
+/// The preview's sizes, counted from what the bundle would write: the same formatting of the
+/// diagnostics, and the same redaction of them and of the crash record.
+///
+/// `None` for the diagnostics only if they cannot be serialised, which the export then reports as
+/// a failure of its own; a number the preview only displays is not worth failing over.
 fn preview_of(
-    _redactor: &Redactor,
+    redactor: &Redactor,
     diagnostics: DiagnosticsReport,
-    _crash_json: Option<&str>,
+    crash_json: Option<&str>,
 ) -> ReportPreview {
+    let packed_len = |text: &str| bundle::packed_text(redactor, text).len() as u64;
     ReportPreview {
+        diagnostics_bytes: diagnostics_json(&diagnostics)
+            .ok()
+            .map(|json| packed_len(&json)),
+        crash_record_bytes: crash_json.map(packed_len),
         diagnostics,
-        diagnostics_bytes: None,
-        crash_record_bytes: None,
     }
 }
 
