@@ -35,6 +35,8 @@ export interface SubstitutionsDialogProps {
   onPlayStyleChange: (playStyle: string) => void;
   /** The engine's refusal of the last formation or play style change, if it refused. */
   shapeFailure: string | null;
+  /** A formation change is not answered yet: the plan cannot be confirmed until it is. */
+  formationPending: boolean;
   onClose: () => void;
 }
 
@@ -57,6 +59,7 @@ export function SubstitutionsDialog({
   onFormationChange,
   onPlayStyleChange,
   shapeFailure,
+  formationPending,
   onClose,
 }: SubstitutionsDialogProps) {
   const { t } = useTranslation();
@@ -76,6 +79,8 @@ export function SubstitutionsDialog({
       setSelectedId(null);
       setPreviewId(null);
     },
+    admittedRoles: view.admittedRoles,
+    formationPending,
   });
   const { plan } = staged;
 
@@ -222,6 +227,7 @@ export function SubstitutionsDialog({
             side={side}
             players={view.team.players}
             plan={plan}
+            admittedRoles={view.admittedRoles}
             locked={staged.busy}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
@@ -234,6 +240,7 @@ export function SubstitutionsDialog({
           substitutionsLeft={Math.max(0, subsLeft - swapsStaged(plan))}
           outcome={staged.outcome}
           busy={staged.busy}
+          confirmBlocked={formationPending}
           leaving={staged.leaving}
           onUnstage={staged.unstage}
           onConfirm={staged.confirm}

@@ -1,14 +1,19 @@
 import { useTranslation } from "react-i18next";
 
-import { getRoleOptions } from "../../../lib/playerRoles";
+import { withCurrentRole } from "../../../lib/playerRoles";
 import type { PlayerRole } from "../../../store/types";
 import { Select } from "../../ui";
 import type { EnginePlayerData } from "../types";
 
-/** A player's role as a select: the roles his position takes, the one he has among them. */
+/**
+ * A starter's role as a select: the roles the slot he stands in admits, as the engine says them,
+ * with the one he has among them. Nothing here knows which roles a position takes.
+ */
 export function RoleSelect({
   id,
   player,
+  admitted,
+  engineRole,
   role,
   disabled,
   disabledReason,
@@ -16,6 +21,11 @@ export function RoleSelect({
 }: {
   id?: string;
   player: EnginePlayerData;
+  /** The roles his slot admits. */
+  admitted: readonly PlayerRole[];
+  /** The role the engine has him on: kept among the options even if his slot does not admit it. */
+  engineRole: string;
+  /** The role shown: the staged pick, else his own. A staged pick is not added to the options. */
   role: string;
   disabled: boolean;
   /** Said as a tooltip when the select is disabled, if there is something to say. */
@@ -23,7 +33,7 @@ export function RoleSelect({
   onRole: (role: PlayerRole) => void;
 }) {
   const { t } = useTranslation();
-  const options = getRoleOptions(player.position, role);
+  const options = withCurrentRole(admitted, engineRole);
   return (
     <Select
       id={id}
