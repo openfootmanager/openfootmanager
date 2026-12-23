@@ -4022,8 +4022,8 @@ mod tests {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
             // The version before the board migration, wherever it sits now: a migration added
             // after it (the competition logo) must not make this fixture claim a layout it does
-            // not have. Every column such a migration adds is dropped, so the file's tables match
-            // the version it is given; a later migration that adds a table needs its own handling.
+            // not have. Every table and column such a migration adds is dropped, and every table it
+            // removes is put back empty, so the file's tables match the version it is given.
             let version_before_the_board = crate::migrations::MIGRATIONS
                 .iter()
                 .position(|(name, _)| *name == "v069_board_state.sql")
@@ -4032,9 +4032,13 @@ mod tests {
             let latest =
                 crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
             for (table, columns) in &latest {
-                let kept = before.get(table);
+                let Some(kept) = before.get(table) else {
+                    old.execute(&format!(r#"DROP TABLE "{table}""#), [])
+                        .unwrap();
+                    continue;
+                };
                 for column in columns {
-                    if !kept.is_some_and(|names| names.contains(column)) {
+                    if !kept.contains(column) {
                         old.execute(
                             &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
                             [],
@@ -4043,6 +4047,21 @@ mod tests {
                     }
                 }
             }
+            let mut reference = rusqlite::Connection::open_in_memory().unwrap();
+            crate::migrations::all_migrations()
+                .to_version(&mut reference, version_before_the_board)
+                .unwrap();
+            for table in before.keys().filter(|table| !latest.contains_key(*table)) {
+                let sql: String = reference
+                    .query_row(
+                        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                        [table],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                old.execute(&sql, []).unwrap();
+            }
+            assert_eq!(crate::migrations::layout_of(&old).unwrap(), before);
             old.pragma_update(None, "user_version", version_before_the_board as i64)
                 .unwrap();
         }
