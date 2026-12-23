@@ -351,7 +351,10 @@ mod tests {
 
         let refused = scout_youth_cancel(Arc::clone(&app.ctx), "search-9".to_string());
 
-        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.scouting.youthAssignmentNotFound")
+        );
         assert_eq!(app.game().youth_scouting_assignments.len(), 1);
         assert_eq!(app.changes_announced(), 0);
     }
@@ -393,7 +396,10 @@ mod tests {
             "scout-a".to_string(),
         );
 
-        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.scouting.scoutAlreadyAssignedToSearch")
+        );
         assert_eq!(app.game().youth_scouting_assignments[0].scout_id, "scout-a");
         assert_eq!(app.changes_announced(), 0);
     }

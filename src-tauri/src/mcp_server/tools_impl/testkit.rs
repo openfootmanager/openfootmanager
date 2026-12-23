@@ -90,6 +90,26 @@ impl McpTestApp {
             .expect("an active game")
     }
 
+    /// The match statistics of the active career, as JSON: `StatsState` has no equality.
+    pub fn stats(&self) -> serde_json::Value {
+        self.ctx
+            .state_manager
+            .get_stats_state(stats_json)
+            .expect("the active career's statistics")
+    }
+
+    pub fn saved_stats(&self, save_id: &str) -> serde_json::Value {
+        let stats = self
+            .ctx
+            .save_manager_state
+            .0
+            .lock()
+            .expect("save manager lock")
+            .load_stats_state(save_id)
+            .expect("the save's statistics");
+        stats_json(&stats)
+    }
+
     pub fn saved_game(&self, save_id: &str) -> Game {
         self.ctx
             .save_manager_state
@@ -99,4 +119,8 @@ impl McpTestApp {
             .load_game(save_id)
             .expect("the save")
     }
+}
+
+pub(crate) fn stats_json(stats: &StatsState) -> serde_json::Value {
+    serde_json::to_value(stats).expect("statistics serialize")
 }

@@ -269,7 +269,7 @@ pub fn game_list_world_databases(ctx: Arc<McpContext>) -> Result<WorldDatabases,
 mod tests {
     use super::*;
     use crate::commands::game::testkit::{make_bootstrap_test_game, sample_stats_state};
-    use crate::mcp_server::tools_impl::testkit::{context, McpTestApp};
+    use crate::mcp_server::tools_impl::testkit::{context, stats_json, McpTestApp};
     use chrono::DateTime;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
@@ -382,8 +382,8 @@ mod tests {
 
     /// Given a clubless career that was never saved
     /// When an agent takes a club
-    /// Then the reply names the new save, which is the active one and holds the club on disk, and
-    ///      the screens are told once.
+    /// Then the reply names the new save, which is the active one and holds the club on disk, the
+    ///      career's statistics are kept in memory and on disk, and the screens are told once.
     #[test]
     fn taking_a_club_saves_the_career_and_names_its_save() {
         let app = app_choosing_a_club(None);
@@ -397,6 +397,11 @@ mod tests {
         assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
         let saved = app.saved_game(&chosen.save_id);
         assert_eq!(saved.manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(app.stats(), stats_json(&sample_stats_state()));
+        assert_eq!(
+            app.saved_stats(&chosen.save_id),
+            stats_json(&sample_stats_state())
+        );
         assert_eq!(app.changes_announced(), 1);
     }
 
@@ -484,20 +489,22 @@ mod tests {
     /// Given a save on disk and another career in memory
     /// When an agent loads the save
     /// Then the reply names the save, its manager and its date, that career is the active one with
-    ///      its save id, and the screens are told once.
+    ///      its save id and its own statistics, and the screens are told once.
     #[test]
     fn loading_a_save_makes_it_the_active_career() {
         let app = app_choosing_a_club(Some("another-save".to_string()));
         let mut game = make_bootstrap_test_game();
         game.manager.first_name = "Robin".to_string();
         game.manager.hire("team2".to_string());
+        let mut robins_stats = sample_stats_state();
+        robins_stats.player_matches[0].goals = 3;
         let save_id = app
             .ctx
             .save_manager_state
             .0
             .lock()
             .expect("save manager lock")
-            .create_save(&game, "Robin's career")
+            .create_save_with_stats(&game, &robins_stats, "Robin's career")
             .expect("create save");
 
         let loaded = game_load_save(Arc::clone(&app.ctx), save_id.clone()).expect("loads");
@@ -512,6 +519,7 @@ mod tests {
         );
         assert_eq!(app.game().manager.team_id.as_deref(), Some("team2"));
         assert_eq!(app.ctx.state_manager.get_save_id(), Some(save_id));
+        assert_eq!(app.stats(), stats_json(&robins_stats));
         assert_eq!(app.changes_announced(), 1);
     }
 
@@ -525,7 +533,10 @@ mod tests {
 
         let refused = game_load_save(Arc::clone(&app.ctx), "missing".to_string());
 
-        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.saveNotFound?saveId=missing")
+        );
         assert_eq!(app.game().career_token, token);
         assert_eq!(
             app.ctx.state_manager.get_save_id().as_deref(),
