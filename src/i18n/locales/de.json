@@ -742,7 +742,6 @@
     "dragHint": "Ziehe Ersatzspieler aufs Feld oder tausche Stammspieler zwischen den Positionen.",
     "benchDragHint": "Nutze die Ersatzbankliste, um Spieler direkt aufs Feld zu ziehen.",
     "dragToPitch": "Aufs Feld ziehen",
-    "filterPlayers": "Nach Spielername oder Position filtern",
     "noBenchMatches": "Keine Ersatzspieler entsprechen den aktuellen Filtern.",
     "noLineupMatches": "Keine Stammspieler entsprechen den aktuellen Filtern.",
     "playStyleImpactTitle": "Was sich dadurch ändert",
