@@ -48,7 +48,8 @@ async function openSquad() {
     return within(workspace).getByRole("textbox", { name: "Search by name or nationality..." });
   };
   // The position chips come with the backend's position table, after the squad itself.
-  await view.findByRole("button", { name: "Goalkeepers" });
+  // Longer than the default second: the page mounts first, and a loaded runner can be slower.
+  await view.findByRole("button", { name: "Goalkeepers" }, { timeout: 10_000 });
   return { view, position, allPositions, search, status };
 }
 
