@@ -7,6 +7,8 @@
 //! `set_game` and `clear_game` are `pub` (the `ofm_core` crate and the other workspace crates need
 //! them), so visibility cannot hide them from this crate. These tests read the root crate's
 //! production source and fail on a direct call outside the places that install or close a career.
+//!
+//! The same search keeps an MCP tool from changing a career with code of its own.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,6 +35,26 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
 /// separate state (`set_live_match`, `take_live_match`, `append_stats_state`, ...) and are not
 /// covered here.
 const WRITES: &[&str] = &["update_game", "set_game", "clear_game"];
+
+/// Every way to reach the active career's state for writing: the game, the live match (whose reader
+/// hands out `&mut`), the statistics and the save id. An MCP tool uses none of them.
+const STATE_ACCESS: &[&str] = &[
+    "update_game",
+    "update_game_for",
+    "mutate_active_game_for",
+    "set_game",
+    "clear_game",
+    "install_career",
+    "install_career_for_screen",
+    "with_live_match",
+    "set_live_match",
+    "take_live_match",
+    "set_stats_state",
+    "append_stats_state",
+    "clear_stats_state",
+    "set_save_id",
+    "clear_save_id",
+];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("read source dir") {
@@ -288,6 +310,76 @@ fn no_production_code_writes_the_active_game_without_naming_a_career() {
         offenders.is_empty(),
         "direct writes of the active game, bypassing the career check: {offenders:#?}"
     );
+}
+
+/// Every use of a `STATE_ACCESS` function in `code`, called or passed as a value, as
+/// `file: name (in fn)`. Whole names only, so `try_update_game` is not `update_game`.
+fn state_access(file: &str, code: &str) -> Vec<String> {
+    let is_name = |c: char| c.is_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    for name in STATE_ACCESS {
+        for (at, _) in code.match_indices(name) {
+            let starts = !code[..at].chars().next_back().is_some_and(is_name);
+            let ends = !code[at + name.len()..].chars().next().is_some_and(is_name);
+            if starts && ends {
+                let function = enclosing_fn(code, at).unwrap_or_default();
+                found.push(format!("{file}: {name} (in fn {function})"));
+            }
+        }
+    }
+    found
+}
+
+/// Given the MCP server's production code
+/// When it is searched for every way to write the active career's state
+/// Then there is none: a tool changes a career only through the function the screen's command runs,
+///      in `commands` or `application`, so the two cannot come to do different things (#592).
+#[test]
+fn no_mcp_tool_changes_a_career_with_code_of_its_own() {
+    let tools: Vec<(String, String)> = production_sources()
+        .into_iter()
+        .filter(|(file, _)| file.starts_with("src/mcp_server/"))
+        .collect();
+    assert!(
+        tools
+            .iter()
+            .any(|(file, _)| file == "src/mcp_server/tools_impl/live_match.rs"),
+        "the search must reach the tools: {:?}",
+        tools.iter().map(|(file, _)| file).collect::<Vec<_>>()
+    );
+
+    let offenders: Vec<String> = tools
+        .iter()
+        .flat_map(|(file, code)| state_access(file, code))
+        .collect();
+
+    assert!(
+        offenders.is_empty(),
+        "move the change into the command's `_internal` function and call that: {offenders:#?}"
+    );
+}
+
+/// Given a tool that writes by method, by free function, through the live match or by passing the
+///       writer along, and one that only reads or runs a command's function
+/// When the MCP search reads them
+/// Then each write is found and the readers are not.
+#[test]
+fn the_mcp_search_finds_every_write_and_no_read() {
+    let scan = |source: &str| state_access("t.rs", &production_code(source));
+
+    for source in [
+        "fn t(c: C) { c.state_manager.update_game_for(Career::Active, |g| g.day += 1); }",
+        "fn t(c: C) { mutate_active_game_for(&c.state_manager, Career::Active, f); }",
+        "fn t(c: C) { c.state_manager.with_live_match(|m| m.step()); }",
+        "fn t(c: C) { run(StateManager::take_live_match); }",
+    ] {
+        assert_eq!(scan(source).len(), 1, "{source}");
+    }
+    assert!(scan(
+        "fn t(c: C) { c.state_manager.get_game(|g| g.day); send_scout_internal(&c.state_manager); }\n\
+         #[cfg(test)]\nmod tests { fn u(s: S) { s.set_game(g); } }"
+    )
+    .is_empty());
 }
 
 /// Given the commands a screen calls
