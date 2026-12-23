@@ -1351,6 +1351,7 @@ mod tests {
     /// Records as they were before a field and as they are with it: first, between two others, and
     /// last, with a value that holds commas, brackets and quotes of its own.
     mod before {
+        #[expect(dead_code, reason = "read through Debug only; owner=#849")]
         #[derive(Debug)]
         pub struct Record {
             pub name: &'static str,
@@ -1358,6 +1359,7 @@ mod tests {
         }
     }
     mod with_first {
+        #[expect(dead_code, reason = "read through Debug only; owner=#849")]
         #[derive(Debug)]
         pub struct Record {
             pub added: Vec<Option<&'static str>>,
@@ -1366,6 +1368,7 @@ mod tests {
         }
     }
     mod with_middle {
+        #[expect(dead_code, reason = "read through Debug only; owner=#849")]
         #[derive(Debug)]
         pub struct Record {
             pub name: &'static str,
@@ -1374,6 +1377,7 @@ mod tests {
         }
     }
     mod with_last {
+        #[expect(dead_code, reason = "read through Debug only; owner=#849")]
         #[derive(Debug)]
         pub struct Record {
             pub name: &'static str,
