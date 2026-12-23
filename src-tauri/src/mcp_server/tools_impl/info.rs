@@ -795,6 +795,31 @@ mod competition_mirror_tests {
         assert_eq!(fixtures.recent[1].score.as_deref(), Some("0 - 3"));
     }
 
+    /// Given a club that plays in a cup and in no league
+    /// When an agent asks for its fixtures
+    /// Then the cup tie is listed, as on the schedule screen, not refused for want of a table
+    #[test]
+    fn a_club_with_no_league_is_told_its_cup_ties() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions.remove(0);
+
+        let fixtures = fixtures_from(&game).expect("a club in a cup");
+
+        assert_eq!(fixtures.upcoming.len(), 1);
+        assert_eq!(fixtures.upcoming[0].competition, "Cup");
+    }
+
+    /// Given a manager with no club
+    /// When an agent asks for its fixtures
+    /// Then it is told so, rather than given an empty list
+    #[test]
+    fn an_unemployed_manager_has_no_fixtures_to_list() {
+        let mut game = game_with_cup_tomorrow();
+        game.manager.team_id = None;
+
+        assert_eq!(fixtures_from(&game).unwrap_err(), "be.error.noTeamAssigned");
+    }
+
     /// Given a career that follows only its league, and a competition outside that scope
     /// When an agent asks for its fixtures
     /// Then only the league's are listed, as on the schedule screen
@@ -936,7 +961,7 @@ pub fn info_fixtures(ctx: Arc<McpContext>) -> Result<Fixtures, String> {
 
 /// The club's matches in every competition it plays in, as the schedule screen has them.
 fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
-    require_league(game)?;
+    user_team(game)?;
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
 
     let (past, to_come): (Vec<_>, Vec<_>) = game
