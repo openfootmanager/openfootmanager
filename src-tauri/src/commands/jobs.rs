@@ -41,7 +41,7 @@ pub fn apply_for_job_internal(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::apply_for_job_internal;
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
@@ -50,7 +50,7 @@ mod tests {
     use ofm_core::game::Game;
     use ofm_core::state::{Career, StateManager};
 
-    fn state_in_career(token: u64) -> StateManager {
+    pub(crate) fn state_in_career(token: u64) -> StateManager {
         let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
         let manager = Manager::new(
             "m".into(),

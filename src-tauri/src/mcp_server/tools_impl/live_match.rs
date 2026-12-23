@@ -139,8 +139,8 @@ pub fn match_snapshot(ctx: Arc<McpContext>) -> Result<MatchSnapshot, String> {
 
 /// Set the order the agent's own side takes its shootout kicks in. The agent never names a
 /// side, so it can only ever set its own.
-pub fn match_set_shootout_order(
-    ctx: Arc<McpContext>,
+pub fn match_set_shootout_order<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     player_ids: Vec<String>,
 ) -> Result<MatchSnapshot, String> {
     let snapshot = ctx
@@ -538,6 +538,7 @@ pub fn match_press_conference(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use chrono::TimeZone;
 
     fn attributes() -> domain::player::PlayerAttributes {
@@ -1181,6 +1182,13 @@ mod tests {
 
     /// The match as the user sees it at the start of its shootout, before the first kick.
     fn snapshot_at_the_shootout(user_team: Option<&str>) -> engine::MatchSnapshot {
+        session_at_the_shootout(user_team).snapshot()
+    }
+
+    /// The match itself at the start of its shootout, before the first kick.
+    fn session_at_the_shootout(
+        user_team: Option<&str>,
+    ) -> ofm_core::live_match_manager::LiveMatchSession {
         let game = game_before_a_match(user_team);
         let mut session = ofm_core::live_match_manager::create_live_match(
             &game,
@@ -1198,7 +1206,7 @@ mod tests {
             }
             session.step();
         }
-        session.snapshot()
+        session
     }
 
     /// Given the agent's club at the start of a shootout,
@@ -1264,5 +1272,96 @@ mod tests {
     fn an_agent_watching_two_other_clubs_sees_no_shootout_order() {
         let snapshot = snapshot_at_the_shootout(None);
         assert_eq!(snapshot_view(&snapshot).shootout_order, None);
+    }
+
+    /// A server whose agent manages `user_team` in a match at the start of its shootout.
+    fn app_at_the_shootout(user_team: Option<&str>) -> McpTestApp {
+        let app = McpTestApp::with_game(game_before_a_match(user_team));
+        app.ctx
+            .state_manager
+            .set_live_match(session_at_the_shootout(user_team));
+        app
+    }
+
+    fn own_order_in_play(app: &McpTestApp) -> Vec<String> {
+        app.ctx
+            .state_manager
+            .with_live_match(|session| own_shootout_order(&session.snapshot()))
+            .expect("a live match")
+            .expect("the agent's own order")
+            .players
+            .into_iter()
+            .map(|kicker| kicker.player_id)
+            .collect()
+    }
+
+    /// Given the agent's club at the start of a shootout
+    /// When the agent sends its order reversed
+    /// Then the reply and the match in play both hold the reversed order, and the screens are told
+    ///      once.
+    #[test]
+    fn an_agent_sets_its_own_shootout_order() {
+        let app = app_at_the_shootout(Some("team1"));
+        let mut reversed = own_order_in_play(&app);
+        reversed.reverse();
+
+        let snapshot = match_set_shootout_order(Arc::clone(&app.ctx), reversed.clone())
+            .expect("the order is taken");
+
+        let replied: Vec<String> = snapshot
+            .shootout_order
+            .expect("the agent's own order")
+            .players
+            .into_iter()
+            .map(|kicker| kicker.player_id)
+            .collect();
+        assert_eq!(replied, reversed);
+        assert_eq!(own_order_in_play(&app), reversed);
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given the agent's club at the start of a shootout
+    /// When the agent sends an order that leaves a player out
+    /// Then it is refused, the order in play stays and the screens are not told.
+    #[test]
+    fn a_shootout_order_missing_a_player_is_refused() {
+        let app = app_at_the_shootout(Some("team1"));
+        let before = own_order_in_play(&app);
+
+        let refused = match_set_shootout_order(Arc::clone(&app.ctx), before[1..].to_vec());
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.liveMatch.shootoutOrderNotEligible")
+        );
+        assert_eq!(own_order_in_play(&app), before);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given an agent watching two other clubs' shootout
+    /// When it sends an order
+    /// Then it is refused: no side is its own.
+    #[test]
+    fn an_agent_watching_cannot_set_a_shootout_order() {
+        let app = app_at_the_shootout(None);
+
+        let refused = match_set_shootout_order(Arc::clone(&app.ctx), vec!["team1_p0".to_string()]);
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.liveMatch.shootoutOrderNotYourSide")
+        );
+    }
+
+    /// Given no live match
+    /// When an agent sends a shootout order
+    /// Then it is told no match is in progress.
+    #[test]
+    fn a_shootout_order_needs_a_live_match() {
+        let app = McpTestApp::with_game(game_before_a_match(Some("team1")));
+
+        let refused = match_set_shootout_order(Arc::clone(&app.ctx), vec![]);
+
+        assert_eq!(refused.err().as_deref(), Some("be.error.noActiveLiveMatch"));
     }
 }

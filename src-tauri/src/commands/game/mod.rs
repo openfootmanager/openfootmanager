@@ -391,7 +391,7 @@ pub async fn exit_to_menu(
 /// module. Kept apart so each peel of `game.rs` can take its own tests with it
 /// without duplicating a fixture or reaching into a sibling.
 #[cfg(test)]
-mod testkit;
+pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests;

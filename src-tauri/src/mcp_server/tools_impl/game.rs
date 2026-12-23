@@ -104,7 +104,10 @@ fn create_career(
 
 // ─── game_select_team ───────────────────────────────────────────────────────
 
-pub fn game_select_team(ctx: Arc<McpContext>, team_id: String) -> Result<TeamSelected, String> {
+pub fn game_select_team<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+) -> Result<TeamSelected, String> {
     let (mut game, loaded_save_id) =
         crate::application::career::snapshot_career(&ctx.state_manager)
             .ok_or_else(|| "be.error.noActiveGameSession".to_string())?;
@@ -162,7 +165,10 @@ pub fn game_select_team(ctx: Arc<McpContext>, team_id: String) -> Result<TeamSel
 
 // ─── game_load_save ─────────────────────────────────────────────────────────
 
-pub fn game_load_save(ctx: Arc<McpContext>, save_id: String) -> Result<SaveLoaded, String> {
+pub fn game_load_save<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    save_id: String,
+) -> Result<SaveLoaded, String> {
     let mut sm = ctx
         .save_manager_state
         .0
@@ -298,39 +304,14 @@ pub fn game_list_world_databases(ctx: Arc<McpContext>) -> Result<WorldDatabases,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mcp_server::config::{McpConfig, McpMode};
+    use crate::commands::game::testkit::{make_bootstrap_test_game, sample_stats_state};
+    use crate::mcp_server::tools_impl::testkit::{context, McpTestApp};
     use chrono::DateTime;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
+    use ofm_core::state::StateManager;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tauri::Listener;
-
-    fn context(
-        app: &tauri::App<tauri::test::MockRuntime>,
-        save_manager: db::save_manager::SaveManager,
-    ) -> Arc<McpContext<tauri::test::MockRuntime>> {
-        Arc::new(McpContext {
-            state_manager: Arc::new(ofm_core::state::StateManager::new()),
-            save_manager_state: Arc::new(crate::SaveManagerState(std::sync::Mutex::new(
-                save_manager,
-            ))),
-            app_handle: app.handle().clone(),
-            config: McpConfig {
-                port: 0,
-                mode: McpMode::Sandbox,
-                disabled_tools: Vec::new(),
-                auto_start: None,
-                no_gui: true,
-                min_tick_delay_ms: 0,
-                auto_save_interval_days: 0,
-                manager_name: None,
-                manager_last_name: None,
-                manager_nationality: None,
-                allowed_hosts: Vec::new(),
-                dev_full_state: false,
-            },
-        })
-    }
 
     fn save_manager_in(directory: &std::path::Path) -> db::save_manager::SaveManager {
         db::save_manager::SaveManager::init(directory).expect("save manager")
@@ -371,7 +352,10 @@ mod tests {
         let listener = app.handle().listen("game-state-changed", move |_| {
             observed_count.fetch_add(1, Ordering::SeqCst);
         });
-        let result = game_delete_save(context(&app, save_manager), "missing".to_string());
+        let result = game_delete_save(
+            context(&app, StateManager::new(), save_manager),
+            "missing".to_string(),
+        );
         app.handle().unlisten(listener);
 
         assert!(matches!(result, Err(error) if error == "be.error.saveNotFound"));
@@ -390,7 +374,7 @@ mod tests {
         let listener = app.handle().listen("game-state-changed", move |_| {
             observed_count.fetch_add(1, Ordering::SeqCst);
         });
-        let context = context(&app, save_manager);
+        let context = context(&app, StateManager::new(), save_manager);
 
         let result = game_delete_save(Arc::clone(&context), save_id.clone());
         app.handle().unlisten(listener);
@@ -405,5 +389,184 @@ mod tests {
             .expect("load saves")
             .is_empty());
         assert_eq!(event_count.load(Ordering::SeqCst), 1);
+    }
+
+    /// A generated career whose manager has not chosen a club, installed as the active game.
+    fn app_choosing_a_club(save_id: Option<String>) -> McpTestApp {
+        let app = McpTestApp::new(StateManager::new());
+        let mut game = make_bootstrap_test_game();
+        game.manager.team_id = None;
+        crate::application::career::install_career(
+            &app.ctx.state_manager,
+            game,
+            sample_stats_state(),
+            save_id,
+        );
+        app
+    }
+
+    fn save_count(app: &McpTestApp) -> usize {
+        app.ctx
+            .save_manager_state
+            .0
+            .lock()
+            .expect("save manager lock")
+            .load_saves()
+            .expect("load saves")
+            .len()
+    }
+
+    /// Given a clubless career that was never saved
+    /// When an agent takes a club
+    /// Then the reply names the new save, which is the active one and holds the club on disk, and
+    ///      the screens are told once.
+    #[test]
+    fn taking_a_club_saves_the_career_and_names_its_save() {
+        let app = app_choosing_a_club(None);
+
+        let chosen = game_select_team(Arc::clone(&app.ctx), "team1".to_string()).expect("a club");
+
+        assert_eq!(
+            app.ctx.state_manager.get_save_id().as_deref(),
+            Some(chosen.save_id.as_str())
+        );
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        let saved = app.saved_game(&chosen.save_id);
+        assert_eq!(saved.manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given a clubless career loaded from a save
+    /// When an agent takes a club
+    /// Then the club goes into that save, and no second save is made.
+    #[test]
+    fn taking_a_club_in_a_loaded_career_keeps_its_save() {
+        let app = McpTestApp::new(StateManager::new());
+        let mut game = make_bootstrap_test_game();
+        game.manager.team_id = None;
+        let save_id = app
+            .ctx
+            .save_manager_state
+            .0
+            .lock()
+            .expect("save manager lock")
+            .create_save(&game, "Clubless")
+            .expect("create save");
+        crate::application::career::install_career(
+            &app.ctx.state_manager,
+            game,
+            sample_stats_state(),
+            Some(save_id.clone()),
+        );
+
+        let chosen = game_select_team(Arc::clone(&app.ctx), "team1".to_string()).expect("a club");
+
+        assert_eq!(chosen.save_id, save_id);
+        assert_eq!(save_count(&app), 1);
+        let saved = app.saved_game(&save_id);
+        assert_eq!(saved.manager.team_id.as_deref(), Some("team1"));
+    }
+
+    /// Given an agent that already manages a club
+    /// When it takes another through this tool
+    /// Then it is refused, keeps its club, nothing is saved and the screens are not told.
+    #[test]
+    fn a_manager_with_a_club_cannot_take_another() {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team1".to_string());
+        let app = McpTestApp::with_game(game);
+
+        let refused = game_select_team(Arc::clone(&app.ctx), "team2".to_string());
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.mcp.teamAlreadyAssigned")
+        );
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(save_count(&app), 0);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a clubless career
+    /// When an agent takes a club that does not exist
+    /// Then it is refused, the career stays clubless and nothing is saved.
+    #[test]
+    fn taking_an_unknown_club_leaves_the_career_clubless() {
+        let app = app_choosing_a_club(None);
+
+        let refused = game_select_team(Arc::clone(&app.ctx), "nowhere".to_string());
+
+        assert_eq!(refused.err().as_deref(), Some("be.error.teamNotFound"));
+        assert_eq!(app.game().manager.team_id, None);
+        assert_eq!(save_count(&app), 0);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given no active game
+    /// When an agent takes a club
+    /// Then it is told there is no session.
+    #[test]
+    fn taking_a_club_needs_an_active_game() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let refused = game_select_team(Arc::clone(&app.ctx), "team1".to_string());
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.noActiveGameSession")
+        );
+    }
+
+    /// Given a save on disk and another career in memory
+    /// When an agent loads the save
+    /// Then the reply names the save, its manager and its date, that career is the active one with
+    ///      its save id, and the screens are told once.
+    #[test]
+    fn loading_a_save_makes_it_the_active_career() {
+        let app = app_choosing_a_club(Some("another-save".to_string()));
+        let mut game = make_bootstrap_test_game();
+        game.manager.first_name = "Robin".to_string();
+        game.manager.hire("team2".to_string());
+        let save_id = app
+            .ctx
+            .save_manager_state
+            .0
+            .lock()
+            .expect("save manager lock")
+            .create_save(&game, "Robin's career")
+            .expect("create save");
+
+        let loaded = game_load_save(Arc::clone(&app.ctx), save_id.clone()).expect("loads");
+
+        assert_eq!(
+            loaded,
+            SaveLoaded {
+                save_id: save_id.clone(),
+                manager_name: "Robin Manager".to_string(),
+                date: "01 July 2032".to_string(),
+            }
+        );
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team2"));
+        assert_eq!(app.ctx.state_manager.get_save_id(), Some(save_id));
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given an active career
+    /// When an agent loads a save that does not exist
+    /// Then it is refused, and the active career and its save id stay as they were.
+    #[test]
+    fn loading_a_missing_save_keeps_the_active_career() {
+        let app = app_choosing_a_club(Some("own-save".to_string()));
+        let token = app.game().career_token;
+
+        let refused = game_load_save(Arc::clone(&app.ctx), "missing".to_string());
+
+        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(app.game().career_token, token);
+        assert_eq!(
+            app.ctx.state_manager.get_save_id().as_deref(),
+            Some("own-save")
+        );
+        assert_eq!(app.changes_announced(), 0);
     }
 }
