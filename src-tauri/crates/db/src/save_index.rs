@@ -152,8 +152,13 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         .map_err(|_| save_index_load_error())?;
     paths.sort();
 
+    // Whether this build can load each listed file, as its check on the copy found.
+    let mut loadable = std::collections::HashMap::new();
     for path in paths {
-        if !path.is_file() {
+        // Only the files the folder holds. A link, which the game never makes, is not listed and
+        // what it points at is not opened: a link to the other build's save would otherwise be
+        // migrated by a listing, and become unreadable to that build (#1617, item 8).
+        if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
             continue;
         }
         let filename = match path.file_name().and_then(|n| n.to_str()) {
@@ -161,9 +166,10 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
             _ => continue,
         };
 
-        match validate_db_file(&path) {
-            Ok(save_entry) => {
-                list_most_recent_copy(&mut index, saves_dir, &save_entry, &path);
+        match validate_without_writing(&path) {
+            Ok((save_entry, loads_here)) => {
+                loadable.insert(save_entry.db_filename.clone(), loads_here);
+                list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
                 validations.push(DbValidation::Valid(save_entry));
             }
             Err(reason) => {
@@ -178,11 +184,43 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
     Ok((index, validations))
 }
 
+/// The save in the regular file `path`, validated without writing to it, and whether this build
+/// can load it (`save_manager::check_loadable`).
+///
+/// Opening a save migrates it, and reading one can set aside cells it cannot parse, so the checks
+/// run on a copy in a temporary folder: a rebuild lists an older save as it is, and loading it is
+/// what upgrades it (#1617, item 8). A journal beside the save goes with it, so the copy reads as
+/// the save would. The checksum is the file's own.
+fn validate_without_writing(path: &Path) -> Result<(SaveEntry, bool), String> {
+    let scratch = tempfile::tempdir().map_err(|_| save_index_load_error())?;
+    let file_name = path.file_name().ok_or_else(save_index_load_error)?;
+    let copy = scratch.path().join(file_name);
+    fs::copy(path, &copy).map_err(|_| save_index_load_error())?;
+    for sidecar in ["-journal", "-wal"] {
+        let mut name = file_name.to_os_string();
+        name.push(sidecar);
+        let beside = path.with_file_name(&name);
+        if fs::symlink_metadata(&beside).is_ok_and(|metadata| metadata.is_file()) {
+            fs::copy(&beside, scratch.path().join(&name)).map_err(|_| save_index_load_error())?;
+        }
+    }
+    let mut entry = validate_db_file(&copy)?;
+    entry.checksum = compute_checksum(path)?;
+    let loads_here = crate::save_manager::check_loadable(&copy).is_ok();
+    Ok((entry, loads_here))
+}
+
 /// List `entry`, unless the index already holds the same save from another file. Two files can
 /// hold one save when an interrupted import leaves a copy beside it; the copy saved most recently
 /// is the one with the player's progress, so it is the one listed. The other is logged and left
-/// on disk, never deleted.
-fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEntry, path: &Path) {
+/// on disk, never deleted. `loadable` says, by file name, whether this build can load each.
+fn list_most_recent_copy(
+    index: &mut SaveIndex,
+    loadable: &std::collections::HashMap<String, bool>,
+    entry: &SaveEntry,
+    path: &Path,
+    saves_dir: &Path,
+) {
     let Some(at) = index.saves.iter().position(|listed| listed.id == entry.id) else {
         index.add(entry.clone());
         return;
@@ -192,7 +230,8 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
     // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
     // left by a newer build must not hide a playable one (#1492). Between two copies alike in
     // that, the one saved more recently has the player's progress.
-    let preference = |entry: &SaveEntry, path: &Path| (loads_here(path), last_saved(entry, path));
+    let loads_here = |entry: &SaveEntry| loadable.get(&entry.db_filename).copied().unwrap_or(false);
+    let preference = |entry: &SaveEntry, path: &Path| (loads_here(entry), last_saved(entry, path));
     let (kept, skipped) = if preference(entry, path) > preference(listed, &listed_path) {
         let skipped = listed.db_filename.clone();
         index.saves[at] = entry.clone();
@@ -205,11 +244,6 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
          load or was saved more recently",
         entry.id
     );
-}
-
-/// Whether `load_game` could open the save in this file (`save_manager::check_loadable`).
-fn loads_here(path: &Path) -> bool {
-    crate::save_manager::check_loadable(path).is_ok()
 }
 
 /// When a copy was last saved: the career's own `last_played_at`, then the file's modification

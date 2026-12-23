@@ -483,8 +483,11 @@ is skipped on the IPC payload because it only grows.
 
 - **On save**: compute SHA-256 of the `.db` file, update index.
 - **On load (list)**: read `save_index.json` — no DB opens needed.
-- **If index missing**: scan `saves/` directory, open each `.db`, validate schema
-  via migration version check, rebuild index.
+- **If index missing**: scan `saves/` directory and rebuild the index from each `.db` that is a
+  regular file. A link is skipped: the game never makes one, and a player's link to the other
+  build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
+  temporary folder, since opening a save migrates it: the rebuild changes no file, and an older
+  save is listed as it is, to be upgraded when it is loaded.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
 
 ### 3a. Query Safety and Atomicity
