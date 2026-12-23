@@ -285,7 +285,8 @@ mod tests {
         );
     }
 
-    /// Given fields written in another style than the format's
+    /// Given fields written in another style than the format's, one of them too many letters away to
+    ///       pass for a typo
     /// When the warnings are listed
     /// Then each names the format's own spelling, in its own place
     #[test]
@@ -294,12 +295,15 @@ mod tests {
             unknown_in(
                 "comp.json",
                 r#"{"schema":"competition","id":"l","name":"L","type":"League","scope":"Domestic",
-                    "format":{"kind":"LeagueTable","group_size":4},
+                    "format":{"kind":"LeagueTable","best_third_qualifiers":4},
                     "participants":{"explicit":["a","b"]},"country_id":"ENG"}"#
             ),
             [
                 found("country_id", Some("countryId")),
-                found("format.group_size", Some("format.groupSize")),
+                found(
+                    "format.best_third_qualifiers",
+                    Some("format.bestThirdQualifiers")
+                ),
             ]
         );
     }
