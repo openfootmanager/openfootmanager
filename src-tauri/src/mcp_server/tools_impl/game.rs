@@ -122,11 +122,13 @@ pub fn game_select_team<R: tauri::Runtime>(
     if has_a_club {
         return Err("be.error.mcp.teamAlreadyAssigned".to_string());
     }
-    crate::commands::game::select_team_internal(&ctx.state_manager, &mut sm, &team_id, None, None)?;
-    let save_id = ctx
-        .state_manager
-        .get_save_id()
-        .ok_or("be.error.noActiveSaveSession")?;
+    let (_, save_id) = crate::commands::game::select_team_internal(
+        &ctx.state_manager,
+        &mut sm,
+        &team_id,
+        None,
+        None,
+    )?;
     drop(sm);
 
     {

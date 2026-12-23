@@ -260,9 +260,11 @@ pub async fn select_team(
         active_region_ids,
         active_competition_ids,
     )
+    .map(|(game, _)| game)
 }
 
-/// Takes the club, saves the career and installs it; returns the game as the screen must hold it.
+/// Takes the club, saves the career and installs it; returns the game as the screen must hold it,
+/// and the id of its save.
 ///
 /// The caller holds the save manager throughout, so two choices cannot both start from the same
 /// clubless career.
@@ -272,7 +274,7 @@ pub(crate) fn select_team_internal(
     team_id: &str,
     active_region_ids: Option<Vec<String>>,
     active_competition_ids: Option<Vec<String>>,
-) -> Result<Game, String> {
+) -> Result<(Game, String), String> {
     let (mut game, loaded_save_id) = crate::application::career::snapshot_career(state)
         .ok_or("be.error.noActiveGameSession".to_string())?;
     let current_stats_state = state
@@ -286,12 +288,13 @@ pub(crate) fn select_team_internal(
     let stats_state = begin_career(&mut game, team_id, scope, current_stats_state)?;
 
     let save_id = persist_chosen_club(loaded_save_id.as_deref(), sm, &game, &stats_state)?;
-    Ok(crate::application::career::install_career_for_screen(
+    let shown = crate::application::career::install_career_for_screen(
         state,
         game,
         stats_state,
-        Some(save_id),
-    ))
+        Some(save_id.clone()),
+    );
+    Ok((shown, save_id))
 }
 
 #[tauri::command]

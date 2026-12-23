@@ -795,7 +795,7 @@ fn select_team_hands_the_screen_the_installed_careers_token() {
     game.manager.team_id = None;
     install_career(&state, game, sample_stats_state(), None);
 
-    let shown =
+    let (shown, _) =
         super::select_team_internal(&state, &mut save_manager, "team1", None, None).unwrap();
 
     let installed = state.get_game(|game| game.career_token).unwrap();
