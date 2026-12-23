@@ -5,8 +5,8 @@
 //! had no idea the previous one had died. A player whose game vanished could only report that it
 //! vanished, and the logs they attached ended at the last thing that went *right*.
 //!
-//! Two pieces. The hook writes `last-crash.json` next to the logs and mirrors the panic into the
-//! log file; the next launch reports and clears it. Keeping the crash in its own file rather than
+//! Two pieces. The hook writes `last-crash.json` into the app's data directory ([`crash_file_in`])
+//! and mirrors the panic into the log file; the next launch reports and clears it. Keeping the crash in its own file rather than
 //! relying on the log alone means the next launch can *find* it without parsing 5 MB of text.
 
 use std::panic::PanicHookInfo;
