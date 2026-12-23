@@ -49,6 +49,28 @@ fn completed_results<'a>(
         })
 }
 
+/// `team_id`'s last five results in `league`, newest first.
+fn recent_form(league: &League, team_id: &str) -> Vec<&'static str> {
+    let results: Vec<(u8, u8)> = completed_results(league, team_id).collect();
+    results
+        .into_iter()
+        .rev()
+        .take(5)
+        .map(|(ours, theirs)| result_letter(ours, theirs))
+        .collect()
+}
+
+/// The league table `team_id` plays in; a save from before `competitions` holds its only one in
+/// the legacy copy.
+fn club_table<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
+    ofm_core::end_of_season::club_league_table(game, team_id).or_else(|| {
+        game.competitions
+            .is_empty()
+            .then_some(game.league.as_ref())
+            .flatten()
+    })
+}
+
 fn team_name_of(game: &ofm_core::game::Game, team_id: &str) -> String {
     game.teams
         .iter()
@@ -258,15 +280,8 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
     let league = game.user_league().map(|league| {
         let standings = league.sorted_standings();
         let standing = standings.iter().find(|s| s.team_id == team_id);
-        // Newest five results, shown oldest first.
-        let mut recent: Vec<&str> = completed_results(league, team_id)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .take(5)
-            .map(|(ours, theirs)| result_letter(ours, theirs))
-            .collect();
-        recent.reverse();
+        let mut form = recent_form(league, team_id);
+        form.reverse();
         LeagueSnapshot {
             position: standings
                 .iter()
@@ -274,7 +289,7 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
                 .map_or(0, |i| i + 1),
             points: standing.map_or(0, |s| s.points),
             goal_difference: standing.map_or(0, |s| i64::from(s.goal_difference())),
-            form: recent.join("-"),
+            form: form.join("-"),
         }
     });
 
@@ -1193,23 +1208,10 @@ fn match_preview_from(game: &Game) -> Result<MatchPreview, String> {
         &fixture.home_team_id
     };
 
-    let opponent_league =
-        ofm_core::end_of_season::club_league_table(game, opponent_id).or_else(|| {
-            game.competitions
-                .is_empty()
-                .then_some(game.league.as_ref())
-                .flatten()
-        });
-    let results: Vec<(u8, u8)> = opponent_league
-        .map(|league| completed_results(league, opponent_id).collect())
+    let opponent_league = club_table(game, opponent_id);
+    let opponent_form = opponent_league
+        .map(|league| recent_form(league, opponent_id).join(" "))
         .unwrap_or_default();
-    let opponent_form = results
-        .iter()
-        .rev()
-        .take(5)
-        .map(|(ours, theirs)| result_letter(*ours, *theirs))
-        .collect::<Vec<_>>()
-        .join(" ");
 
     Ok(MatchPreview::Upcoming {
         opponent: team_name_of(game, opponent_id),
@@ -1291,12 +1293,7 @@ fn team_profile_in(state: &StateManager, team_id: String) -> Result<TeamProfile,
         .filter(|p| p.team_id.as_deref() == Some(team_id.as_str()))
         .count();
 
-    let table = ofm_core::end_of_season::club_league_table(&game, &team_id).or_else(|| {
-        game.competitions
-            .is_empty()
-            .then_some(game.league.as_ref())
-            .flatten()
-    });
+    let table = club_table(&game, &team_id);
     let league = table.and_then(|league| {
         let standings = league.sorted_standings();
         let position = standings.iter().position(|st| st.team_id == team_id)?;
@@ -1311,17 +1308,9 @@ fn team_profile_in(state: &StateManager, team_id: String) -> Result<TeamProfile,
         })
     });
 
-    let recent_form = table.and_then(|league| {
-        let results: Vec<(u8, u8)> = completed_results(league, &team_id).collect();
-        let form = results
-            .iter()
-            .rev()
-            .take(5)
-            .map(|(ours, theirs)| result_letter(*ours, *theirs))
-            .collect::<Vec<_>>()
-            .join(" ");
-        (!form.is_empty()).then_some(form)
-    });
+    let recent_form = table
+        .map(|league| recent_form(league, &team_id).join(" "))
+        .filter(|form| !form.is_empty());
 
     let finances = (game.manager.team_id.as_deref() == Some(team_id.as_str()))
         .then(|| {
