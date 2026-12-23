@@ -295,6 +295,42 @@ mod tests {
         (archive, project, legacy)
     }
 
+    /// Given a project whose club has a misspelt optional field
+    /// When it is opened and when it is validated
+    /// Then it opens with no issue, and both warn about the field and name the one that was meant.
+    #[test]
+    fn opening_and_validating_a_project_report_an_unknown_field_as_a_warning() {
+        let dir = temp_project(
+            "warns-unknown-field",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"typo","name":"Typo","version":"1.0.0","license":"CC0-1.0"}"#,
+                ),
+                (
+                    "teams/a.json",
+                    r##"{"schema":"team","id":"a","name":"A FC","city":"X","country":"ENG","stadiumNmae":"Park","colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+                ),
+            ],
+        );
+
+        let opened = read_package_project(dir.to_string_lossy().to_string()).unwrap();
+        let validated = validate_package_project(dir.to_string_lossy().to_string()).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(opened.teams.len(), 1, "the package still opens");
+        assert!(opened.issues.is_empty() && validated.issues.is_empty());
+        for warnings in [&opened.warnings, &validated.warnings] {
+            assert_eq!(warnings.len(), 1);
+            let warning = &warnings[0];
+            let param = |name: &str| warning.params.get(name).map(String::as_str);
+            assert_eq!(warning.code, "be.warning.package.unknownFieldSuggestion");
+            assert_eq!(warning.file, "teams/a.json");
+            assert_eq!(param("field"), Some("stadiumNmae"));
+            assert_eq!(param("suggestion"), Some("stadiumName"));
+        }
+    }
+
     /// Given a package with a country outside the catalog and in no confederation (#830)
     /// When it is opened in the editor
     /// Then it opens, and a warning names the file, the country and its code.

@@ -22,6 +22,7 @@ use super::authored_player::{
     authored_player_errors, invalid_date_of_birth_error, is_valid_date_of_birth,
 };
 use super::competition_def::UNKNOWN_TEAM as COMPETITION_UNKNOWN_TEAM;
+use super::unknown_fields::UnknownFields;
 use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 
 // ---------------------------------------------------------------------------
@@ -320,6 +321,8 @@ pub struct WorldPackage {
     name_pool_files: std::collections::HashMap<String, String>,
     /// Each pool a later file of this package replaced.
     pub(super) repeated_name_pools: Vec<RepeatedNamePool>,
+    /// What the files carry that no definition has.
+    pub(super) unknown_fields: UnknownFields,
     /// Per-locale translation bundles supplied by the package, keyed by locale
     /// code (e.g. `"de"`, `"fr"`). Loaded from `translations.{locale}.json`
     /// files found anywhere in the package directory tree.
@@ -551,9 +554,10 @@ fn parse_entity<T: serde::de::DeserializeOwned>(
     value: Value,
     file: &str,
     schema: &str,
+    unknown_fields: &mut UnknownFields,
     errors: &mut Vec<PackageError>,
 ) -> Option<T> {
-    match serde_yaml::from_value::<T>(value) {
+    match unknown_fields.parse::<T>(value, file, schema) {
         Ok(parsed) => Some(parsed),
         // `detail` is serde's own diagnostic (the field, the unexpected value, a location), shown
         // verbatim after the translated message: it names what the author has to fix.
@@ -609,43 +613,69 @@ fn classify_entity(
 ) {
     match schema {
         "confederation" => {
-            if let Some(def) = parse_entity::<ConfederationDef>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<ConfederationDef>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.remember(schema, file);
                 package.confederations.push(def);
             }
         }
         "country" => {
-            if let Some(def) = parse_entity::<CountryDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<CountryDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.countries.push(def);
             }
         }
         "team" => {
-            if let Some(def) = parse_entity::<TeamDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<TeamDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.teams.push(def);
             }
         }
         "player" => {
-            if let Some(def) = parse_entity::<PlayerDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<PlayerDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.players.push(def);
             }
         }
         "staff" => {
-            if let Some(def) = parse_entity::<StaffDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<StaffDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.staff.push(def);
             }
         }
         "competition" => {
-            if let Some(def) = parse_entity::<CompetitionDefinition>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<CompetitionDefinition>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.remember(schema, file);
                 package.competitions.push(def);
             }
         }
         "names" => {
-            if let Some(def) = parse_entity::<NamesDefinition>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<NamesDefinition>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 add_name_pools(package, def, file);
             }
         }
@@ -657,7 +687,13 @@ fn classify_entity(
                     PackageError::new(DUPLICATE_WORLD, file)
                         .with("first", package.manifest_file.clone()),
                 );
-            } else if let Some(def) = parse_entity::<WorldMetaDef>(value, file, schema, errors) {
+            } else if let Some(def) = parse_entity::<WorldMetaDef>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.meta = Some(def);
                 package.manifest_file = file.to_string();
             }
@@ -704,6 +740,10 @@ fn classify_file(
         if both_name_halves {
             // `map` no longer holds `items`: what is left is the file's own pools.
             entities.push(Value::Mapping(map));
+        } else {
+            package
+                .unknown_fields
+                .note_beside_items(&map, file, &schema);
         }
         entities
     } else if both_name_halves {
@@ -1840,6 +1880,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
         merged
             .repeated_name_pools
             .extend(package.repeated_name_pools);
+        merged.unknown_fields.absorb(package.unknown_fields);
         for (locale, bundle) in package.extra_translations {
             merged.extra_translations.insert(locale, bundle);
         }

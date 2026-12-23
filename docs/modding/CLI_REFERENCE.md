@@ -127,6 +127,8 @@ Validate a package directory or a `.ofm` archive. Reports all errors with file l
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
 
+A field the format does not have is a warning too: the game ignores it, and the package still loads, validates and packs. The warning names the file, the field, how many entities of the file carry it and, for a likely typo, the field that was probably meant.
+
 ```bash
 ofm-cli validate my-league
 ofm-cli validate my-league.ofm
