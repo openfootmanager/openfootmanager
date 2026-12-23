@@ -29,7 +29,7 @@ export function toneTextClass(status: { tone: RatedTone } | undefined): string {
 
 /** A fill in the step a backend status carries; neutral until the status is known. */
 export function toneFillClass(status: { tone: RatedTone } | undefined): string {
-  return status ? TONE_FILL[status.tone] : "bg-line-strong";
+  return status ? TONE_FILL[status.tone] : "bg-fg-subtle";
 }
 
 /** A ring or outline in a step of the scale. */

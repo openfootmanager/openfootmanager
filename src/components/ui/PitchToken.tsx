@@ -322,7 +322,7 @@ export function PitchToken({
             {summary}
           </span>
         )}
-        <div className="h-1.5 overflow-hidden rounded-full bg-on-brand/10">
+        <div className="h-1.5 overflow-hidden rounded-full bg-chrome">
           <div
             data-testid="pitch-token-condition-fill"
             className={`h-full rounded-full ${toneFillClass(conditionOf(condition))}`}

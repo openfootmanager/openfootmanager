@@ -1,8 +1,7 @@
 import { useId, type ReactNode } from "react";
-import { useConditionBands } from "../../hooks/useConditionBands";
 import { buildPitchRows } from "../squad/SquadTab.helpers";
 import type { EnginePlayerData } from "./types";
-import { TONE_RING, usePitchTokenFocus } from "../ui";
+import { usePitchTokenFocus } from "../ui";
 
 interface FormationSlot {
   player: EnginePlayerData;
@@ -137,12 +136,10 @@ interface FormationPitchProps {
   onPlayerClick?: (id: string) => void;
   className?: string;
   /**
-   * Optional custom token renderer. When provided it replaces the default
-   * initials token, letting callers (e.g. the pre-match screen) render a richer
-   * token while reusing this pitch's SVG and slot layout. The pitch still owns
-   * positioning, selection state, and click wiring.
+   * Draws each player's token. The pitch owns the SVG, the slot layout,
+   * positioning, selection state and click wiring.
    */
-  renderToken?: (
+  renderToken: (
     player: EnginePlayerData,
     state: {
       isSelected: boolean;
@@ -170,7 +167,6 @@ export function FormationPitch({
   const surfaceId = `pitch-surface-${uid}`;
   const stripesId = `pitch-stripes-${uid}`;
   const slots = layoutFormationSlots(formation, players, sentOff);
-  const conditionOf = useConditionBands();
 
   return (
     <div
@@ -269,52 +265,15 @@ export function FormationPitch({
         const isSelected = selectedId === p.id;
         const isSubOn = subbedOnIds?.has(p.id) ?? false;
         const isQueuedOff = queuedOffIds?.has(p.id) ?? false;
-        const initials = p.name
-          .split(" ")
-          .map((n) => n[0])
-          .slice(0, 2)
-          .join("")
-          .toUpperCase();
         const sharedClass = `absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 transition-all ${onPlayerClick ? "cursor-pointer hover:scale-110" : ""} ${isSelected ? "scale-110" : ""}`;
         const sharedStyle = { left: `${x}%`, top: `${y}%` };
-        // The token is ringed for a player the staff would call exhausted, or worse.
-        const condition = conditionOf(p.condition);
-        const tiredRing =
-          condition?.band === "Exhausted" || condition?.band === "Critical"
-            ? TONE_RING[condition.tone]
-            : null;
-        const tokenContent = renderToken ? (
-          renderToken(p, {
-            isSelected,
-            isSubOn,
-            slotPosition,
-            descriptionId,
-            focused: focusedPlayerId === p.id,
-          })
-        ) : (
-          <>
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-full border-2 font-heading text-[9px] font-bold text-white shadow-md transition-all ${
-                isSelected
-                  ? "border-red-300 bg-red-500/80 ring-2 ring-red-500/50"
-                  : `${tiredRing ?? "border-white/30"} bg-navy-800/80`
-              }`}
-            >
-              {isSubOn ? (
-                <span aria-hidden="true">▲</span>
-              ) : isQueuedOff ? (
-                <span aria-hidden="true">▼</span>
-              ) : (
-                initials
-              )}
-            </div>
-            <span
-              className={`max-w-[44px] truncate text-center font-heading text-[8px] font-bold drop-shadow ${isSelected ? "text-red-300" : "text-white/80"}`}
-            >
-              {p.name.split(" ").pop()}
-            </span>
-          </>
-        );
+        const tokenContent = renderToken(p, {
+          isSelected,
+          isSubOn,
+          slotPosition,
+          descriptionId,
+          focused: focusedPlayerId === p.id,
+        });
 
         if (onPlayerClick) {
           // div-with-button-role rather than <button>: rich tokens can embed
@@ -327,7 +286,7 @@ export function FormationPitch({
               tabIndex={0}
               aria-label={p.name}
               aria-disabled={isQueuedOff || undefined}
-              aria-describedby={renderToken ? descriptionId : undefined}
+              aria-describedby={descriptionId}
               onFocus={() => focusToken(p.id)}
               onBlur={blurToken}
               className={`${sharedClass} rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300/70 ${isQueuedOff ? "opacity-50" : ""}`}
