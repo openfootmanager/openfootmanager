@@ -3864,7 +3864,7 @@ mod tests {
     fn a_board_nothing_like_the_default() -> domain::board::BoardState {
         use domain::board::{
             AmbitionContribution, AmbitionFactor, BoardState, ClubEditionForecast, MandateKind,
-            SeasonMandate, Stint,
+            RequestBasis, SeasonMandate, Stint,
         };
         let forecast = |club: &str, season: u32, actual: Option<(u32, u32)>| ClubEditionForecast {
             club_id: club.into(),
@@ -3950,6 +3950,10 @@ mod tests {
                             points: 0.5,
                         },
                     ],
+                    request_basis: Some(RequestBasis {
+                        squad_points: 50.25,
+                        form_points: 1.25,
+                    }),
                 },
                 SeasonMandate {
                     club_id: "team-002".into(),
@@ -3965,6 +3969,7 @@ mod tests {
                     requested_points: 27.75,
                     expected_wins: 7,
                     ambition: Vec::new(),
+                    request_basis: None,
                 },
             ],
         }

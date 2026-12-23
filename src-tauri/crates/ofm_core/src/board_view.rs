@@ -1,13 +1,13 @@
 //! What the board expects of the user's league season, and where the user stands against it
-//! (#1512, epic #1526 design §5): one projection for the Home card, the objectives panel, the
-//! team-selection preview and the MCP agent, so none of them works a board rule out again.
+//! (#1512, epic #1526 design §5): one projection for the Home card and the MCP agent, so neither
+//! works a board rule out again.
 //!
 //! Every number is the board's own: the mandate as it was issued, the club's place and points as
 //! the table has them, the off-course guard's reading of the judged matches
 //! (`board_judgement::course_reading`), the forecast the mandate was set from, and the record of
 //! what has moved the board since it was last satisfied, with the cause its letters name.
 
-use domain::board::{AmbitionFactor, MandateKind, SeasonMandate, Stint};
+use domain::board::{AmbitionFactor, MandateKind, RequestBasis, SeasonMandate, Stint};
 use domain::league::League;
 use serde::Serialize;
 use ts_rs::TS;
@@ -89,9 +89,9 @@ pub struct ExpectationBasis {
     pub ovr_rank: u32,
     /// Rated clubs in the edition.
     pub clubs: u32,
-    /// The league points the squad's rating is worth over the club's fixtures.
+    /// The league points the squad's rating is worth over the matches the mandate covers.
     pub squad_points: f64,
-    /// Last season's points beyond, or short of, the rating, carried over.
+    /// Last season's points beyond, or short of, the rating, carried over to those matches.
     pub last_season_points: f64,
     /// The board's ambition, factor by factor, in points over the mandate's matches.
     pub ambition: Vec<AmbitionView>,
@@ -151,7 +151,7 @@ pub fn board_expectation(game: &Game) -> Option<BoardExpectationView> {
         requested_points: mandate.requested_points,
         games: mandate.games,
         expected_wins: mandate.expected_wins,
-        progress: progress(league, stint, mandate, reading.judged),
+        progress: progress(league, stint, mandate),
         pace: MandatePace {
             judged: reading.judged,
             earned: reading.earned,
@@ -170,14 +170,10 @@ pub fn board_expectation(game: &Game) -> Option<BoardExpectationView> {
     })
 }
 
-/// The season so far as `mandate` counts it. A contract for the matches left counts the points of
-/// the matches the stint was judged on, `judged` of them.
-fn progress(
-    league: &League,
-    stint: &Stint,
-    mandate: &SeasonMandate,
-    judged: u32,
-) -> MandateProgress {
+/// The season so far as `mandate` counts it. A contract for the matches left counts the results of
+/// the matches the stint answers for, judged or not; the guard's pace keeps its own count of the
+/// judged ones.
+fn progress(league: &League, stint: &Stint, mandate: &SeasonMandate) -> MandateProgress {
     let table = league.sorted_standings();
     let index = table
         .iter()
@@ -185,10 +181,10 @@ fn progress(
     let entry = index.map(|index| &table[index]);
     let (points, played) = match mandate.kind {
         MandateKind::FullEdition => entry.map_or((0, 0), |entry| (entry.points, entry.played)),
-        MandateKind::Remaining => (
-            crate::board_expectations::points_answered_for(league, stint),
-            judged,
-        ),
+        MandateKind::Remaining => {
+            let answered = crate::board_expectations::results_answered_for(league, stint);
+            (answered.points, answered.played)
+        }
     };
     MandateProgress {
         place: index.map(|index| index as u32 + 1),
@@ -199,18 +195,29 @@ fn progress(
     }
 }
 
-/// What the board built its request for `mandate` from, from its forecast of the club's edition.
+/// What the board built its request for `mandate` from, as it was at issue, with the club's rank
+/// from its forecast of the edition. A mandate for the edition saved before the basis was kept was
+/// built from that forecast whole; a contract for the matches left from its share of the matches,
+/// which cannot be told after the fact, so it is explained not at all rather than wrongly.
 fn basis(game: &Game, league: &League, mandate: &SeasonMandate) -> Option<ExpectationBasis> {
     let forecast = game.board.forecasts.iter().find(|forecast| {
         forecast.club_id == mandate.club_id
             && forecast.competition_id == league.id
             && forecast.season == league.season
     })?;
+    let built_from = match (mandate.request_basis, mandate.kind) {
+        (Some(built_from), _) => built_from,
+        (None, MandateKind::FullEdition) => RequestBasis {
+            squad_points: forecast.ovr_points,
+            form_points: forecast.residual_points,
+        },
+        (None, MandateKind::Remaining) => return None,
+    };
     Some(ExpectationBasis {
         ovr_rank: forecast.ovr_rank,
         clubs: forecast.clubs,
-        squad_points: forecast.ovr_points,
-        last_season_points: forecast.residual_points,
+        squad_points: built_from.squad_points,
+        last_season_points: built_from.form_points,
         ambition: mandate
             .ambition
             .iter()
@@ -238,7 +245,8 @@ mod tests {
     use crate::test_support::{club_in_442, game_with_user_at_user};
     use chrono::{TimeZone, Utc};
     use domain::board::{
-        AmbitionContribution, BoardPressure, ClubEditionForecast, MandateKind, SeasonMandate,
+        AmbitionContribution, BoardPressure, ClubEditionForecast, MandateKind, RequestBasis,
+        SeasonMandate,
     };
     use domain::league::{ExpectedPoints, FixtureStatus, MatchResult};
 
@@ -412,6 +420,91 @@ mod tests {
         assert_eq!(view.progress.place, Some(2));
     }
 
+    /// The user's club "a" in a league of "a", "b" and "c" (four league matches each), taken over
+    /// on the day of its first match after the predecessor lost it, on a contract for the 3 left
+    /// asking for 4.5 points. Returns the game and the indices of "a"'s fixtures, by date.
+    fn taken_over_after_a_loss() -> (Game, Vec<usize>) {
+        let teams = ["user", "a", "b", "c"]
+            .into_iter()
+            .map(club_in_442)
+            .collect();
+        let mut game = game_with_user_at_user(teams, Vec::new());
+        game.manager.hire("a".to_string());
+        let user_id = game.manager.id.clone();
+        crate::board_state::open_stint(&mut game, &user_id, "a", "2026-07-01");
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let mut league = crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &["a".to_string(), "b".to_string(), "c".to_string()],
+            start,
+        );
+        let mut of_a: Vec<usize> = (0..league.fixtures.len())
+            .filter(|&index| {
+                let fixture = &league.fixtures[index];
+                fixture.home_team_id == "a" || fixture.away_team_id == "a"
+            })
+            .collect();
+        of_a.sort_by(|&left, &right| league.fixtures[left].date.cmp(&league.fixtures[right].date));
+        let lost = &mut league.fixtures[of_a[0]];
+        lost.status = FixtureStatus::Completed;
+        lost.result = Some(MatchResult {
+            home_goals: u8::from(lost.home_team_id != "a"),
+            away_goals: u8::from(lost.home_team_id == "a"),
+            ..MatchResult::default()
+        });
+        let first_match = lost.date.get(..10).unwrap_or(&lost.date).to_string();
+        let stint = &mut game.board.stints[0];
+        stint.started_on = first_match;
+        stint.opened_after_the_days_matches = true;
+        let stint_id = stint.id;
+        game.board.mandates.push(SeasonMandate {
+            club_id: "a".into(),
+            competition_id: league.id.clone(),
+            season: 2026,
+            kind: MandateKind::Remaining,
+            stint_id: Some(stint_id),
+            points_floor: 4,
+            requested_points: 4.5,
+            games: 3,
+            ..SeasonMandate::default()
+        });
+        game.competitions.push(league);
+        (game, of_a)
+    }
+
+    /// Given a contract for the 3 matches left, and the first of them won 1-0 with no kick-off
+    ///       expectation (a club could not field eleven, so the board judged nothing)
+    /// When the board's expectation is read
+    /// Then the progress counts the win as played (3 points from 1, 2 to play), while the guard's
+    ///      pace still has nothing judged
+    #[test]
+    fn a_takeovers_unjudged_result_still_counts_as_played() {
+        let (mut game, of_a) = taken_over_after_a_loss();
+        let league = game.competitions.last_mut().unwrap();
+        let won = &mut league.fixtures[of_a[1]];
+        won.status = FixtureStatus::Completed;
+        won.result = Some(MatchResult {
+            home_goals: u8::from(won.home_team_id == "a"),
+            away_goals: u8::from(won.home_team_id != "a"),
+            expected_points: None,
+            ..MatchResult::default()
+        });
+
+        let view = board_expectation(&game).expect("the user has a contract");
+
+        assert_eq!(view.scope, MandateScope::MatchesLeft);
+        assert_eq!(
+            (
+                view.progress.points,
+                view.progress.played,
+                view.progress.remaining
+            ),
+            (3, 1, 2)
+        );
+        assert_eq!(view.pace.judged, 0);
+    }
+
     /// Given the same edition, the forecast and the ambition the mandate was set from
     /// When the board's expectation is read
     /// Then the basis is the forecast's rank, squad points and last season's, and each ambition
@@ -431,6 +524,73 @@ mod tests {
                 points: 0.5,
             }]
         );
+    }
+
+    /// Given a contract for the 3 matches left, built from 2.25 squad points and 0.25 of last
+    ///       season's form over those matches and 0.5 of ambition, while the club's forecast for
+    ///       the whole edition is worth 7 and 1
+    /// When the board's expectation is read
+    /// Then the basis is what built the contract's request, not the edition's forecast, with the
+    ///      forecast's rank
+    #[test]
+    fn a_takeover_contracts_basis_is_what_built_its_request() {
+        let (mut game, _) = taken_over_after_a_loss();
+        let competition_id = game.competitions.last().unwrap().id.clone();
+        let contract = game.board.mandates.last_mut().unwrap();
+        contract.request_basis = Some(RequestBasis {
+            squad_points: 2.25,
+            form_points: 0.25,
+        });
+        contract.ambition = vec![AmbitionContribution {
+            factor: domain::board::AmbitionFactor::Staff,
+            points: 0.5,
+        }];
+        game.board.forecasts.push(ClubEditionForecast {
+            club_id: "a".into(),
+            competition_id,
+            season: 2026,
+            ovr_rank: 2,
+            clubs: 3,
+            games: 4,
+            ovr_points: 7.0,
+            residual_points: 1.0,
+            ..ClubEditionForecast::default()
+        });
+
+        let basis = board_expectation(&game).unwrap().basis.expect("a forecast");
+
+        assert_eq!((basis.ovr_rank, basis.clubs), (2, 3));
+        assert_eq!((basis.squad_points, basis.last_season_points), (2.25, 0.25));
+        assert_eq!(
+            basis.ambition,
+            vec![AmbitionView {
+                factor: AmbitionFactorView::Staff,
+                points: 0.5,
+            }]
+        );
+    }
+
+    /// Given a contract for the matches left saved before the board kept what built its request,
+    ///       and the club's forecast for the whole edition
+    /// When the board's expectation is read
+    /// Then there is no basis: the edition's forecast would not add up to the contract's request
+    #[test]
+    fn an_older_takeover_contract_without_its_basis_explains_nothing() {
+        let (mut game, _) = taken_over_after_a_loss();
+        let competition_id = game.competitions.last().unwrap().id.clone();
+        game.board.forecasts.push(ClubEditionForecast {
+            club_id: "a".into(),
+            competition_id,
+            season: 2026,
+            ovr_rank: 2,
+            clubs: 3,
+            games: 4,
+            ovr_points: 7.0,
+            residual_points: 1.0,
+            ..ClubEditionForecast::default()
+        });
+
+        assert_eq!(board_expectation(&game).unwrap().basis, None);
     }
 
     /// Given a stint whose board fell 12 from results and 12 from finances since it was last

@@ -201,6 +201,22 @@ pub struct SeasonMandate {
     /// The board's ambition, factor by factor, in league points over the matches covered.
     #[serde(default)]
     pub ambition: Vec<AmbitionContribution>,
+    /// The rest of what the request was built from, over the matches covered, as it was at issue:
+    /// the board's explanation reads it, so it adds up to what was asked. `None` for a mandate
+    /// issued before it was kept (#1512).
+    #[serde(default)]
+    pub request_basis: Option<RequestBasis>,
+}
+
+/// What a mandate's request was built from before the board's ambition, over the matches covered.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct RequestBasis {
+    /// The league points the squad's Club OVR is worth over those matches.
+    #[serde(default)]
+    pub squad_points: f64,
+    /// Last season's points beyond, or short of, the rating, carried over to those matches.
+    #[serde(default)]
+    pub form_points: f64,
 }
 
 /// Which league matches a mandate covers.
@@ -431,6 +447,10 @@ mod tests {
                     factor: AmbitionFactor::Honours,
                     points: 0.75,
                 }],
+                request_basis: Some(RequestBasis {
+                    squad_points: 22.25,
+                    form_points: 1.5,
+                }),
             }],
         };
 
@@ -438,6 +458,21 @@ mod tests {
         let back: BoardState = serde_json::from_str(&json).unwrap();
 
         assert_eq!(back, state);
+    }
+
+    /// Given a mandate saved before the board kept what its request was built from
+    /// When it is read back
+    /// Then it has no request basis, and the rest of it reads as saved
+    #[test]
+    fn a_mandate_saved_without_its_request_basis_reads_as_none() {
+        let json = r#"{"mandates":[{"club_id":"c1","competition_id":"league-1","season":2026,
+            "kind":"Remaining","stint_id":8,"games":15,"requested_points":24.5}]}"#;
+
+        let state: BoardState = serde_json::from_str(json).unwrap();
+
+        let mandate = &state.mandates[0];
+        assert_eq!(mandate.request_basis, None);
+        assert_eq!((mandate.games, mandate.requested_points), (15, 24.5));
     }
 
     /// Given a forecast saved before the board recorded how its league was settled
