@@ -27,41 +27,42 @@ export function squadPageQuery(query: SquadListQuery): PlayersPageQuery {
 }
 
 /**
- * `ids`: the club's players the query lets through, or `null` when nothing narrows the squad or no
- * answer has come yet (the roster shows everyone). It is asked again when the query or `revision`
- * changes, and a late answer to an older question is dropped.
+ * `ids`: the club's players the query lets through, or `null` when nothing narrows the squad or the
+ * answer to this question has not come (the roster shows everyone). It is asked again when the query
+ * or `revision` changes; an answer, or a failure, counts only for the question it was asked for.
  */
 export function useSquadMatches(
   query: SquadListQuery,
   revision: string,
 ): { ids: ReadonlySet<string> | null; error: string | null } {
   const active = isSquadQueryActive(query);
-  const key = JSON.stringify(query);
-  const [answer, setAnswer] = useState<ReadonlySet<string> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // What is being asked now: the query and the state of the game it is asked about.
+  const question = JSON.stringify([query, revision]);
+  const [answer, setAnswer] = useState<{
+    question: string;
+    ids: ReadonlySet<string> | null;
+    error: string | null;
+  } | null>(null);
 
-  // `key` and `revision` are the triggers: the query is read as it is when they change.
+  // `question` is the trigger: the query is read as it is when it changes.
   useEffect(() => {
-    if (!active) {
-      setAnswer(null);
-      setError(null);
-      return;
-    }
+    if (!active) return;
     let current = true;
     fetchPlayersPage(squadPageQuery(query))
       .then((page) => {
         if (!current) return;
-        setAnswer(new Set(page.items.map((item) => item.id)));
-        setError(null);
+        setAnswer({ question, ids: new Set(page.items.map((item) => item.id)), error: null });
       })
       .catch((failure) => {
         if (!current) return;
-        setError(resolveTranslatedErrorMessage(getErrorMessage(failure)));
+        const error = resolveTranslatedErrorMessage(getErrorMessage(failure));
+        setAnswer({ question, ids: null, error });
       });
     return () => {
       current = false;
     };
-  }, [key, revision, active]);
+  }, [question, active]);
 
-  return { ids: active ? answer : null, error: active ? error : null };
+  const current = active && answer?.question === question ? answer : null;
+  return { ids: current?.ids ?? null, error: current?.error ?? null };
 }

@@ -52,7 +52,14 @@ function forQuery(query: unknown, generatedFor: unknown, answer: () => unknown):
 function ownSquadPage(query: {
   search: string | null;
   positions: Array<{ group?: string; exact?: string }>;
+  age_min: number | null;
+  age_max: number | null;
+  ovr_min: number | null;
+  ovr_max: number | null;
 }) {
+  // Age and rating bounds are the backend's rules: rather than answer as if none were set, decline.
+  const bounds = [query.age_min, query.age_max, query.ovr_min, query.ovr_max];
+  if (bounds.some((bound) => bound !== null)) return UNANSWERED;
   const needle = query.search?.trim().toLowerCase() ?? "";
   const items = fixture.squad.filter(
     (player) =>
