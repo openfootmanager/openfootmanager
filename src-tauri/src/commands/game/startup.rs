@@ -64,6 +64,42 @@ pub(super) fn current_date_for_phase(
     })
 }
 
+/// The longest first or last name a manager may have, as the create-manager form allows.
+const MANAGER_NAME_MAX_LENGTH: usize = 30;
+
+/// Who a new career's manager is, as it is stored: trimmed and checked.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ManagerIdentity {
+    pub first_name: String,
+    pub last_name: String,
+    pub nationality: String,
+}
+
+/// The one rule on naming a manager: the create-manager form and an agent's new career both pass
+/// through it.
+pub(crate) fn manager_identity(
+    first_name: &str,
+    last_name: &str,
+    nationality: &str,
+) -> Result<ManagerIdentity, String> {
+    let [first_name, last_name, nationality] =
+        [first_name, last_name, nationality].map(|text| text.trim().to_string());
+    if first_name.is_empty() || last_name.is_empty() {
+        return Err("be.error.createManager.nameRequired".to_string());
+    }
+    if first_name.len() > MANAGER_NAME_MAX_LENGTH || last_name.len() > MANAGER_NAME_MAX_LENGTH {
+        return Err("be.error.createManager.nameMaxLength".to_string());
+    }
+    if nationality.is_empty() {
+        return Err("be.error.createManager.nationalityRequired".to_string());
+    }
+    Ok(ManagerIdentity {
+        first_name,
+        last_name,
+        nationality,
+    })
+}
+
 /// The translation key of what is wrong with a manager's date of birth on the day a career opens,
 /// or `None` when it will do. The one rule: `start_new_game` and the create-manager form both ask it.
 pub(super) fn manager_age_error(

@@ -33,6 +33,8 @@ pub(crate) use helpers::{
 };
 pub(crate) use ofm_core::career::{begin_career, CareerScope};
 use ofm_core::world::*;
+#[cfg(feature = "mcp")]
+pub(crate) use startup::manager_identity;
 use startup::*;
 use world_build::*;
 use world_load::*;
@@ -140,18 +142,11 @@ pub(crate) fn start_new_game_internal(
     );
 
     // Validate inputs
-    let first_name = first_name.trim().to_string();
-    let last_name = last_name.trim().to_string();
-    if first_name.is_empty() || last_name.is_empty() {
-        return Err("be.error.createManager.nameRequired".to_string());
-    }
-    if first_name.len() > 30 || last_name.len() > 30 {
-        return Err("be.error.createManager.nameMaxLength".to_string());
-    }
-    let nationality = nationality.trim().to_string();
-    if nationality.is_empty() {
-        return Err("be.error.createManager.nationalityRequired".to_string());
-    }
+    let ManagerIdentity {
+        first_name,
+        last_name,
+        nationality,
+    } = manager_identity(&first_name, &last_name, &nationality)?;
 
     // Validate DOB against the selected career start date.
     let birth_date = chrono::NaiveDate::parse_from_str(&dob, "%Y-%m-%d")
