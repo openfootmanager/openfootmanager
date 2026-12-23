@@ -29,7 +29,7 @@ use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 // ---------------------------------------------------------------------------
 
 /// A confederation / region. Its `id` is the region id used throughout the game.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfederationDef {
     #[serde(default)]
@@ -38,7 +38,7 @@ pub struct ConfederationDef {
 }
 
 /// A country, tied to a confederation. `id` is the ISO/football code.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CountryDef {
     #[serde(default)]
@@ -52,7 +52,7 @@ pub struct CountryDef {
 /// engine generates a realistic attribute spread) or as an explicit
 /// `attributes` block. `club` references a [`TeamDef`] id, `nationality` a
 /// country id.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerDef {
     #[serde(default)]
@@ -89,6 +89,7 @@ pub struct PlayerDef {
     pub photo: Option<String>,
     /// Preferred foot ("Left", "Right", "Both"). Defaults to "Right" if omitted.
     #[serde(default)]
+    #[ts(as = "Option<domain::player::Footedness>")]
     pub footedness: Option<String>,
     /// If true, the player belongs to the club's youth / academy squad rather than the first team.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -137,7 +138,7 @@ pub struct PlayerDef {
 }
 
 /// One spell in a player's authored career history.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerCareerEntryDef {
     /// The calendar year the season began in.
@@ -167,7 +168,7 @@ fn default_staff_role() -> StaffRole {
 }
 
 /// A coaching staff member defined in a world package.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StaffDef {
     #[serde(default)]
@@ -198,7 +199,7 @@ pub struct StaffDef {
 }
 
 /// Package-level metadata (at most one per package).
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldMetaDef {
     /// Stable slug used as the install key (e.g. `"premier-league-2026"`).
@@ -243,7 +244,7 @@ pub struct WorldMetaDef {
 
 /// Author-supplied shape for the auto-generated fallback league. Every field is
 /// optional and falls back to the built-in default when unset.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FallbackLeagueConfig {
     /// Display name. When set, it is used verbatim instead of the localized

@@ -63,6 +63,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::SwitchOutcome>();
+    // `read_package_project` returns it, and the saves take its entities back: the package format.
+    visitor.visit::<openfootmanager_lib::PackageProjectData>();
 }
 
 /// `u64` would otherwise be `bigint`, but `JSON.parse` hands the screen a `number`.

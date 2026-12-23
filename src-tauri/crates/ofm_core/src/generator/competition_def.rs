@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, League, StandingEntry,
@@ -38,7 +39,7 @@ fn default_format_version() -> u32 {
 /// The highest schema version this build understands.
 pub const SUPPORTED_DEFINITION_FORMAT_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CompetitionDefinition {
     pub id: String,
@@ -82,7 +83,7 @@ pub struct CompetitionDefinition {
 /// Format-specific configuration. `kind` selects the shape; the other fields
 /// apply only to the relevant kinds and otherwise fall back to sensible
 /// defaults.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FormatDef {
     pub kind: CompetitionFormat,
@@ -125,7 +126,7 @@ impl FormatDef {
 
 /// How a competition's participants are chosen. Exactly one variant must be
 /// supplied.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ParticipantSpec {
     /// Explicit team ids.
@@ -136,7 +137,7 @@ pub struct ParticipantSpec {
     pub selector: Option<SelectorSpec>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SelectorSpec {
     pub kind: SelectorKind,
@@ -159,7 +160,7 @@ pub struct SelectorSpec {
     pub source_competition: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum SelectorKind {
     /// Strongest `count` clubs of a country by reputation.

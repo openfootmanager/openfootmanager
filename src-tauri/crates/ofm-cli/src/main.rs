@@ -214,7 +214,14 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "potential": null,          // optional: 1-99 career ceiling. Omit and the engine rolls one
                               //   from the player's ability and age. Cannot be below current
                               //   ability, and a player who has reached it stops improving.
-  "attributes": null,         // optional: detailed attribute object
+  "attributes": null,         // optional: replaces "overall", each 1-99:
+                              //   { "pace": 60, "stamina": 60, "strength": 60, "passing": 60,
+                              //     "shooting": 60, "tackling": 60, "dribbling": 60,
+                              //     "defending": 60, "positioning": 60, "vision": 60,
+                              //     "decisions": 60 } are required;
+                              //   "agility", "composure", "aggression", "teamwork",
+                              //   "leadership", "handling", "reflexes" and "aerial" are 50
+                              //   when left out
   "contractStart": null,      // optional: ISO date (YYYY-MM-DD) the current contract began. Omit and
                               //   it is given when a career opens, from the club's season.
   "contractEnd": null,        // optional: ISO date the contract ends. Right for the period it was
@@ -300,6 +307,7 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
       "country": "ENG",          // required for topByReputation / allInCountry
       "count": 20                // number of teams to select
       // "region": "europe",     // required for allInRegion
+      // "excludeCompetitions": ["eng-premier-league"], // leaves out clubs already in these
       // "sourceCompetition": "eng-championship" // required for ChampionsOf
     }
     // OR fixed list:
@@ -821,6 +829,7 @@ fn cmd_info(file: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ofm_core::generator::schema_field_paths;
 
     /// The #457 reproduction at the command boundary.
     ///
@@ -1372,61 +1381,72 @@ mod tests {
         assert_eq!(tpl["youth"], false);
     }
 
+    /// The last name of a field path: `format.groupSize` is documented by its `groupSize`.
+    fn field_name(path: &str) -> &str {
+        path.rsplit('.').next().unwrap_or(path)
+    }
+
+    /// The section of SCHEMA_REFERENCE.md about `kind`, from its heading to the next entity's.
+    ///
+    /// Resolved from CARGO_MANIFEST_DIR so the test does not depend on the working directory a
+    /// runner happens to use.
+    fn reference_section(kind: CoreEntityKind) -> String {
+        let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../docs/modding/SCHEMA_REFERENCE.md");
+        let text = std::fs::read_to_string(&docs)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", docs.display()));
+        let heading = format!("\n## `{}`", kind.schema_name());
+        let start = text
+            .find(&heading)
+            .unwrap_or_else(|| panic!("no section {heading:?} in {}", docs.display()));
+        let section = &text[start + heading.len()..];
+        let end = section.find("\n## ").unwrap_or(section.len());
+        section[..end].to_string()
+    }
+
+    /// Given every field a package file may carry, nested ones included
+    /// When `ofm-cli schema <entity>` prints its annotated block
+    /// Then the block names each: it is written by hand because it says what a definition cannot
+    ///      (what is required, which play styles exist), and by hand is how it falls behind
     #[test]
-    fn the_annotated_schema_documents_every_field_the_template_scaffolds() {
-        // `ofm-cli schema <entity>` prints a hand-written annotated block. It says
-        // things the struct cannot — which fields are required, what the allowed
-        // play styles are — so it is worth keeping by hand. What it must not do is
-        // fall behind: a modder reading `ofm-cli schema team` and a modder running
-        // `ofm-cli add team` have to see the same fields.
-        //
-        // The template is already tied to the definition struct by the parity
-        // tests in `ofm_core::generator::scaffold`, so tying the prose to the
-        // template transitively ties all three together.
+    fn the_annotated_schema_documents_every_field_of_the_definition() {
         let mut drift: Vec<String> = Vec::new();
-        // Every kind, World and Names included. Excluding them is what let the
-        // manifest and the names pools drift in the first place.
         for entity in ALL_ENTITIES {
             let kind = CoreEntityKind::from(entity);
             let text = entity_schema_text(entity);
-            let template = entity_template(kind, Some("Sample Name"));
-            for key in template.as_object().expect("an object").keys() {
-                if !text.contains(&format!("\"{key}\"")) {
-                    drift.push(format!("{}: {key}", kind.schema_name()));
+            for path in schema_field_paths(kind) {
+                if !text.contains(&format!("\"{}\"", field_name(&path))) {
+                    drift.push(format!("{}: {path}", kind.schema_name()));
                 }
             }
         }
         assert!(
             drift.is_empty(),
-            "`ofm-cli schema` does not document {drift:?} — a modder reading the \
-             annotated reference never learns those fields exist"
+            "`ofm-cli schema` does not document {drift:?}"
         );
     }
 
+    /// Given every field a package file may carry, nested ones included
+    /// When a modder looks it up in its entity's section of SCHEMA_REFERENCE.md
+    /// Then it is there, in backticks: on its own, inside a dotted path (`colors.primary` covers
+    ///      `colors` too), or quoted in an example
     #[test]
-    fn the_schema_reference_documents_every_field_the_template_scaffolds() {
-        // `docs/modding/SCHEMA_REFERENCE.md` is what a modder reads before they
-        // ever run the CLI, and it was the copy furthest behind — `kitPattern`
-        // was absent from it entirely while being a real, loadable TeamDef field.
-        //
-        // Resolved from CARGO_MANIFEST_DIR so the test does not depend on the
-        // working directory a runner happens to use.
-        let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../docs/modding/SCHEMA_REFERENCE.md");
-        let text = std::fs::read_to_string(&docs)
-            .unwrap_or_else(|e| panic!("cannot read {}: {e}", docs.display()));
-
+    fn the_schema_reference_documents_every_field_of_the_definition() {
         let mut undocumented: Vec<String> = Vec::new();
         for entity in ALL_ENTITIES {
             let kind = CoreEntityKind::from(entity);
-            let template = entity_template(kind, Some("Sample Name"));
-            for key in template.as_object().expect("an object").keys() {
-                // The reference lists fields as `\`name\`` table cells, and
-                // documents a nested object by its leaves instead — `colors` is
-                // covered by `colors.primary` / `colors.secondary`, which is more
-                // precise, not less. Accept either spelling.
-                if !text.contains(&format!("`{key}`")) && !text.contains(&format!("`{key}.")) {
-                    undocumented.push(format!("{}: {key}", kind.schema_name()));
+            let section = reference_section(kind);
+            for path in schema_field_paths(kind) {
+                let name = field_name(&path);
+                let spellings = [
+                    format!("`{name}`"),
+                    format!("`{name}."),
+                    format!(".{name}`"),
+                    format!(".{name}."),
+                    format!("\"{name}\""),
+                ];
+                if !spellings.iter().any(|spelling| section.contains(spelling)) {
+                    undocumented.push(format!("{}: {path}", kind.schema_name()));
                 }
             }
         }
@@ -1434,53 +1454,6 @@ mod tests {
             undocumented.is_empty(),
             "SCHEMA_REFERENCE.md does not document {undocumented:?}"
         );
-    }
-
-    #[test]
-    fn the_staff_docs_name_every_field_a_staff_member_can_author() {
-        // The scaffold template omits optional fields that are `None`, so the parity tests above
-        // cannot see them: `knownAs` was a real, loadable `StaffDef` field (#557) that neither
-        // `ofm-cli schema staff` nor SCHEMA_REFERENCE.md mentioned. A staff member with every
-        // optional field filled in serializes every key a modder can write.
-        let everything: ofm_core::generator::StaffDef = serde_json::from_value(json!({
-            "id": "sample", "firstName": "Sample", "lastName": "Staffer", "club": "club-id",
-            "nationality": "ENG", "role": "Coach",
-            "attributes": {
-                "coaching": 10, "judgingAbility": 10, "judgingPotential": 10, "physiotherapy": 10
-            },
-            "specialization": "Fitness", "dateOfBirth": "1975-01-01", "age": 50,
-            "knownAs": "Sam Staffer"
-        }))
-        .expect("a fully populated staff member");
-        let keys: Vec<String> = serde_json::to_value(&everything)
-            .expect("serializes")
-            .as_object()
-            .expect("an object")
-            .keys()
-            .cloned()
-            .collect();
-
-        let schema = entity_schema_text(&EntityKind::Staff);
-        let reference = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../docs/modding/SCHEMA_REFERENCE.md"),
-        )
-        .expect("the schema reference");
-
-        let missing: Vec<String> = keys
-            .iter()
-            .flat_map(|key| {
-                let mut gaps = Vec::new();
-                if !schema.contains(&format!("\"{key}\"")) {
-                    gaps.push(format!("schema: {key}"));
-                }
-                if !reference.contains(&format!("`{key}`")) {
-                    gaps.push(format!("reference: {key}"));
-                }
-                gaps
-            })
-            .collect();
-        assert!(missing.is_empty(), "staff fields undocumented: {missing:?}");
     }
 
     #[test]

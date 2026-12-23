@@ -8,35 +8,34 @@ All field names use **camelCase** in JSON/YAML (e.g. `shortName`, `playStyle`, `
 
 ## Adding a field to a schema
 
-The package format is described in six places, and they used to drift apart
-silently — `kitPattern` was a real, loadable field that no document mentioned,
-and `fallbackLeague` reached the World Editor without ever reaching `ofm-cli`.
-They are now chained together, each link enforced by a test:
+The Rust `*Def` structs are the format. Everything else that describes it is
+generated from them or checked against them, nested fields included, so a field
+cannot be added in one place only (`kitPattern` was once a real, loadable field
+that no document mentioned):
 
 ```text
 Rust  *Def struct                                  ← the format
-  └─ scaffold::entity_template                     ← ofm-cli add / the skeleton
-       ├─ ofm-cli schema <entity> annotated text
-       ├─ this document
-       └─ schemaFields.generated.json               ← the frontend handshake
-            └─ the editor's types.ts interfaces
+  ├─ src/store/generated/*.ts                      ← the World Editor's types, generated
+  └─ generator::schema_field_paths                 ← every field, by path
+       ├─ scaffold::entity_template                ← ofm-cli add / the skeleton
+       ├─ ofm-cli schema <entity>                  ← the annotated text
+       └─ this document
 ```
 
-So adding a field is a checklist that mostly writes itself — each step fails
-until you do the next:
+Each step fails until you do the next:
 
 1. Add it to the `*Def` struct with `#[serde(default)]` (old packages must keep
-   loading). `populated_definitions` in `generator/scaffold.rs` stops compiling,
-   because its struct literals are deliberately exhaustive.
-2. Add it there, and to `entity_template`, until the parity tests pass.
-3. Document it in `ofm-cli`'s annotated `SCHEMA_*` text and in the table below —
+   loading). `generator/schema_fields.rs` stops compiling, because its struct
+   literals are deliberately exhaustive.
+2. Add it there, and a top-level field to `entity_template`, until the parity
+   tests pass.
+3. Document it in `ofm-cli`'s annotated `SCHEMA_*` text and in the table below:
    `the_annotated_schema_...` and `the_schema_reference_...` in the CLI's tests
    name whatever is still missing.
-4. Regenerate the frontend fixture:
-   `OFM_UPDATE_SCHEMA_FIXTURE=1 cargo test -p ofm_core --lib the_frontend_fixture`
-5. Declare it on the matching interface in
-   `src/components/menu/PackageEditor/types.ts`, until `schemaParity.test.ts`
-   passes. The editor can only show what it can name.
+4. Regenerate the World Editor's types:
+   `OFM_UPDATE_TS_TYPES=1 cargo test --manifest-path src-tauri/Cargo.toml --test wire_types`.
+   `npm run build` then fails wherever the editor builds an entity without a
+   field the format always writes, or sets one to a value it does not take.
 
 ## File Format Rules
 
@@ -82,6 +81,7 @@ The package manifest. Place this in `package.json` (or any file with `"schema": 
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
 | `defaultActiveRegions` | array of strings | no | `[]` | Region ids that are enabled by default when starting a new game with this package. |
 | `defaultActiveCompetitions` | array of strings | no | `[]` | Competition ids that are enabled by default when starting a new game with this package. |
+| `logo` | string or null | no | `null` | Relative path to a package logo image bundled in the package. |
 | `fallbackLeague` | object or null | no | `null` | Overrides for the league auto-generated when a `database` package declares teams but **no** competitions. See below. |
 
 ### `fallbackLeague` overrides
@@ -191,7 +191,7 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `photo` | string or null | no | `null` | Relative path to a player photo asset bundled in the package. |
 | `overall` | integer (1–99) or null | no | `null` | Overall ability rating. The engine generates a realistic attribute spread from this value. |
 | `potential` | integer (1–99) or null | no | `null` | Career ceiling. Omit it and the engine rolls one from the player's ability and age. See below. |
-| `attributes` | object or null | no | `null` | Explicit attribute block. Replaces `overall`-based generation entirely — this is not a partial override, so any of the 19 attributes you omit takes its serde default (8 are optional; the other 11 are required). |
+| `attributes` | object or null | no | `null` | Explicit attribute block. Replaces `overall`-based generation entirely — this is not a partial override, so any of the 19 attributes you omit takes its default (8 are optional; the other 11 are required). See [Attributes](#attributes). |
 | `contractStart` | string or null | no | `null` | ISO date (`"YYYY-MM-DD"`) the current contract began. Omit it and the start is given when a career opens. See [Contracts](#contracts). |
 | `contractEnd` | string or null | no | `null` | ISO date the contract ends. Give this **or** `contractLength`, not both. |
 | `contractLength` | integer (1–5) or null | no | `null` | Contract length in years, as an alternative to `contractEnd`; ends on 30 June. |
@@ -202,6 +202,15 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `condition` | integer (0–100) or null | no | `null` | Match sharpness. Omit it and it is rolled in a realistic band. |
 | `morale` | integer (0–100) or null | no | `null` | Morale. Omit it and it is rolled in a realistic band. |
 | `careerHistory` | array of career entries | no | `[]` | Earlier clubs. See [Career history](#career-history). |
+
+### Attributes
+
+Each is an integer from 1 to 99.
+
+| Attributes | Required |
+|------------|----------|
+| `pace`, `stamina`, `strength`, `passing`, `shooting`, `tackling`, `dribbling`, `defending`, `positioning`, `vision`, `decisions` | yes |
+| `agility`, `composure`, `aggression`, `teamwork`, `leadership`, `handling`, `reflexes`, `aerial` | no, `50` when left out |
 
 > **Tip**: You only need to specify `overall` *or* `attributes` — not both. For most authored players, `overall` is sufficient. Use `attributes` for precise control.
 
