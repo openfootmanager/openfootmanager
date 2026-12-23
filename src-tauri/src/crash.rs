@@ -129,13 +129,24 @@ fn write_record(path: &Path, record: &CrashRecord) -> std::io::Result<()> {
 
 /// Install the hook. Safe to call once, early, before anything else can panic.
 pub fn install_panic_hook() {
+    install_panic_hook_logging_to(log_crash);
+}
+
+/// The log file's copy of the panic: what a player attaches when they have nothing else.
+fn log_crash(line: &str) {
+    log::error!("{line}");
+}
+
+/// [`install_panic_hook`], with the log line handed to `log_line`: the `log` crate takes one logger
+/// per process, so a test cannot install its own beside the app's to see the line written.
+fn install_panic_hook_logging_to(log_line: fn(&str)) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let record = record_from(info);
 
         // The file first, the log second, and the order is load-bearing. The logger formats its
         // arguments *inside* its own stream lock, so a panic raised while a log line is being
-        // formatted arrives here with that lock already held by this thread — and the `log::error!`
+        // formatted arrives here with that lock already held by this thread — and the log line
         // below then blocks on it forever. Writing the record first means the evidence survives
         // even in that case; a crash that hangs is bad, a crash that hangs having recorded nothing
         // is the failure this module exists to prevent.
@@ -149,11 +160,15 @@ pub fn install_panic_hook() {
 
         // Chain rather than replace, and do it here rather than last: the default hook's stderr
         // output is what a developer running `cargo tauri dev` actually reads. Leaving it until
-        // after the `log::error!` below meant that in the deadlock this comment describes — the
+        // after the log line below meant that in the deadlock this comment describes — the
         // one case where the ordering matters at all — stderr never printed a thing.
         previous(info);
 
-        log::error!("[crash] {}\n{}", record.summary(), record.backtrace);
+        log_line(&format!(
+            "[crash] {}\n{}",
+            record.summary(),
+            record.backtrace
+        ));
     }));
 }
 
@@ -479,7 +494,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = crash_file_in(dir.path());
         set_crash_file(path.clone());
-        install_panic_hook();
+        installing_hooks(install_panic_hook);
 
         let result = std::panic::catch_unwind(|| panic!("deliberate test panic"));
         assert!(result.is_err(), "the panic should still propagate");
@@ -495,5 +510,50 @@ mod tests {
         );
         assert!(!record.location.is_empty(), "expected a panic location");
         assert_eq!(record.app_version, env!("CARGO_PKG_VERSION"));
+    }
+
+    /// Held while a test installs a hook. `take_hook` then `set_hook` is two steps, so two tests
+    /// installing at once can each chain to the default hook and the later one drops the other's.
+    static HOOK_INSTALL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn installing_hooks(install: impl FnOnce()) {
+        let _held = HOOK_INSTALL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        install();
+    }
+
+    /// The lines the hook under test sent to the log.
+    static LOGGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+    fn capture(line: &str) {
+        LOGGED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(line.to_owned());
+    }
+
+    /// Given the installed hook, when the backend panics, then the log file gets a `[crash]` line
+    /// naming the panic: the log is what a player attaches when the crash record is lost, and it
+    /// used to end at the last thing that went right.
+    #[test]
+    fn an_installed_hook_writes_the_panic_to_the_log() {
+        installing_hooks(|| install_panic_hook_logging_to(capture));
+
+        let result = std::panic::catch_unwind(|| panic!("deliberate panic for the log line"));
+        assert!(result.is_err(), "the panic should still propagate");
+
+        // Other tests' panics land here too, through the chain: look for this one. Copied out
+        // before asserting, because a failing assert panics into this same hook, which would then
+        // wait forever on a lock this thread still held.
+        let logged = LOGGED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        assert!(
+            logged.iter().any(|line| line.starts_with("[crash] ")
+                && line.contains("deliberate panic for the log line")),
+            "expected a [crash] line naming the panic, got {logged:?}"
+        );
     }
 }

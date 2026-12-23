@@ -730,8 +730,17 @@ describe("ReportBugModal with a server to send to", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpenInstead" }));
     await screen.findByRole("heading", { name: "reportBug.doneTitle" });
-    expect(exportReportBundle).toHaveBeenCalled();
-    expect(openUrl).toHaveBeenCalled();
+    // The failed upload must not cost the player what they typed: the fallback carries it to the
+    // file and the form both.
+    expect(exportReportBundle).toHaveBeenCalledWith(
+      "/home/x/ofm-report.zip",
+      expect.stringContaining("It froze"),
+      false,
+    );
+    expect(openUrl).toHaveBeenCalledTimes(1);
+    const form = new URL(String(openUrl.mock.calls[0]?.[0])).searchParams;
+    expect(form.get("what-happened")).toBe("It froze");
+    expect(form.get("expected-behavior")).toBe("It should start");
   });
 
   /**
