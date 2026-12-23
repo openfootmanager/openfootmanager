@@ -20,7 +20,7 @@ use domain::{
     national_team::NationalTeam,
 };
 use rand::Rng;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[cfg(test)]
 std::thread_local! {
@@ -28,72 +28,65 @@ std::thread_local! {
     static BOOKED_DATES: std::cell::RefCell<BTreeSet<NaiveDate>> = const { std::cell::RefCell::new(BTreeSet::new()) };
 }
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Participant {
-    Nation(String),
-    Player(String),
-}
-
+/// The dates each nation and each called-up player is already playing. A calendar is settled
+/// several times a day with hundreds of matches on it, so this borrows every id from the game and
+/// finds a squad by its nation's id. The maps are only looked things up in, never walked.
 struct Bookings<'a> {
-    teams: &'a [NationalTeam],
-    dates: BTreeMap<Participant, BTreeSet<NaiveDate>>,
+    squads: HashMap<&'a str, Vec<&'a str>>,
+    nations: HashMap<&'a str, BTreeSet<NaiveDate>>,
+    players: HashMap<&'a str, BTreeSet<NaiveDate>>,
 }
 
 impl<'a> Bookings<'a> {
     fn new(teams: &'a [NationalTeam]) -> Self {
         #[cfg(test)]
         BOOKINGS_BUILT.with(|count| count.set(count.get() + 1));
+        let mut squads: HashMap<&str, Vec<&str>> = HashMap::new();
+        for team in teams {
+            squads
+                .entry(&team.id)
+                .or_default()
+                .extend(team.squad_player_ids.iter().map(String::as_str));
+        }
         Self {
-            teams,
-            dates: BTreeMap::new(),
+            squads,
+            nations: HashMap::new(),
+            players: HashMap::new(),
         }
     }
 
-    fn participants(&self, nation: &str) -> Vec<Participant> {
-        std::iter::once(Participant::Nation(nation.to_string()))
-            .chain(
-                self.teams
-                    .iter()
-                    .filter(|team| team.id == nation)
-                    .flat_map(|team| &team.squad_player_ids)
-                    .cloned()
-                    .map(Participant::Player),
-            )
-            .collect()
+    fn book(&mut self, home: &'a str, away: &'a str, date: NaiveDate) {
+        self.book_days(home, &[date]);
+        self.book_days(away, &[date]);
     }
 
-    fn book(&mut self, home: &str, away: &str, date: NaiveDate) {
+    /// Books a nation and everyone it has called up on each of `days`.
+    fn book_days(&mut self, nation: &'a str, days: &[NaiveDate]) {
+        #[cfg(test)]
+        BOOKED_DATES.with(|dates| dates.borrow_mut().extend(days));
+        self.nations.entry(nation).or_default().extend(days);
+        for &player in self.squads.get(nation).into_iter().flatten() {
+            self.players.entry(player).or_default().extend(days);
+        }
+    }
+
+    fn book_player(&mut self, player_id: &'a str, date: NaiveDate) {
         #[cfg(test)]
         BOOKED_DATES.with(|dates| {
             dates.borrow_mut().insert(date);
         });
-        for participant in self
-            .participants(home)
-            .into_iter()
-            .chain(self.participants(away))
-        {
-            self.dates.entry(participant).or_default().insert(date);
-        }
-    }
-
-    fn book_player(&mut self, player_id: &str, date: NaiveDate) {
-        #[cfg(test)]
-        BOOKED_DATES.with(|dates| {
-            dates.borrow_mut().insert(date);
-        });
-        self.dates
-            .entry(Participant::Player(player_id.to_string()))
-            .or_default()
-            .insert(date);
+        self.players.entry(player_id).or_default().insert(date);
     }
 
     fn blocked(&self, home: &str, away: &str) -> BTreeSet<NaiveDate> {
-        self.participants(home)
-            .into_iter()
-            .chain(self.participants(away))
-            .filter_map(|participant| self.dates.get(&participant))
-            .flat_map(|dates| dates.iter().copied())
-            .collect()
+        let mut blocked = BTreeSet::new();
+        for nation in [home, away] {
+            blocked.extend(self.nations.get(nation).into_iter().flatten());
+            for player in self.squads.get(nation).into_iter().flatten() {
+                blocked.extend(self.players.get(player).into_iter().flatten());
+            }
+        }
+        blocked
     }
 
     fn is_free(&self, nation: &str, date: NaiveDate) -> bool {
@@ -198,10 +191,11 @@ fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
         // Reserve the finals' undrawn rounds too; a friendly must not claim their future dates.
         if let Some((first, last)) = crate::world_cup::finals_period(competition) {
             let first = first.max(horizon);
-            for offset in 0..=(last - first).num_days() {
-                for nation in &competition.participant_ids {
-                    bookings.book(nation, nation, first + chrono::Duration::days(offset));
-                }
+            let days: Vec<NaiveDate> = (0..=(last - first).num_days())
+                .map(|offset| first + chrono::Duration::days(offset))
+                .collect();
+            for nation in &competition.participant_ids {
+                bookings.book_days(nation, &days);
             }
         }
     }
@@ -234,7 +228,11 @@ fn immutable_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
 /// Club fixtures are immutable once started. Without full XI snapshots here, reserve the
 /// called-up clubmates conservatively, including clubs from recent recorded moves. Unplayed
 /// club fixtures still yield to international duty.
-fn book_immutable_club_appearances(game: &Game, first_day: NaiveDate, bookings: &mut Bookings<'_>) {
+fn book_immutable_club_appearances<'a>(
+    game: &'a Game,
+    first_day: NaiveDate,
+    bookings: &mut Bookings<'a>,
+) {
     let horizon = first_day
         .checked_sub_days(chrono::Days::new(MIN_GAP_DAYS as u64))
         .unwrap_or(first_day);
