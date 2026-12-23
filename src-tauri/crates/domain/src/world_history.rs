@@ -39,6 +39,13 @@ pub struct DepartedContender {
     pub former_team_ids: Vec<String>,
     /// His matches in this league alone.
     pub stats: PlayerSeasonStats,
+    /// The league's season those were in.
+    pub season: u32,
+    /// The date he left, YYYY-MM-DD.
+    pub left_on: String,
+    /// How many of the players still in the game come before him in the roster. Two level on an
+    /// award are separated by that order, which leaving must not change.
+    pub players_ahead: u32,
 }
 
 /// The host nation awarded a future World Cup.

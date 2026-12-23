@@ -1,4 +1,5 @@
 use super::*;
+use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use domain::world_history::HistoricalSeasonAwardsRecord;
 
 /// A striker of `team_id` with these goals in `competition_id` over 20 rated matches.
@@ -272,6 +273,118 @@ fn a_retiree_is_kept_only_until_his_league_is_recorded() {
     play_out(&mut game, "bra-1");
     process_end_of_season(&mut game);
     assert_eq!(top_scorer(recorded(&game, "bra-1", 1)), ("waiting", 30.0));
+    assert!(game.world_history.departed_contenders.is_empty());
+}
+
+/// The top scorer of a league that finishes after the user's rollover, its scorers level on 20
+/// goals and in the roster in this order, behind a player who retires without having played in it.
+/// The veteran retires at that rollover.
+fn top_of_a_tie(roster: [&str; 2]) -> String {
+    let mut game = game_with_a_league_still_being_played();
+    let mut idle = veteran("idle", "bra-a", "bra-1", 0);
+    idle.league_stats_by_competition.clear();
+    game.players.insert(0, idle);
+    for (index, id) in roster.into_iter().enumerate() {
+        let player = match id {
+            "veteran" => veteran(id, "bra-a", "bra-1", 20),
+            _ => scorer(id, "bra-b", "bra-1", 20, 7.0),
+        };
+        game.players.insert(index + 1, player);
+    }
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "idle");
+    assert_retired(&game, "veteran");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    top_scorer(recorded(&game, "bra-1", 1)).0.to_string()
+}
+
+/// Given a veteran level with another scorer and ahead of him in the roster, which settles a tie
+/// When he retires before their league ends
+/// Then he still wins it.
+#[test]
+fn retiring_does_not_cost_a_player_a_tie_he_was_winning() {
+    assert_eq!(top_of_a_tie(["veteran", "rival"]), "veteran");
+}
+
+/// Given a veteran level with another scorer and behind him in the roster, which settles a tie
+/// When he retires before their league ends
+/// Then the other still wins it.
+#[test]
+fn retiring_does_not_win_a_player_a_tie_he_was_losing() {
+    assert_eq!(top_of_a_tie(["rival", "veteran"]), "rival");
+}
+
+/// Given a veteran released by his club while its league is still being played, its top scorer
+/// When he retires without a club, and the league then finishes
+/// Then his award names the club he scored for.
+#[test]
+fn a_top_scorer_released_before_he_retired_is_credited_to_the_club_he_left() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut released = veteran("released", "bra-a", "bra-1", 30);
+    released
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            ..PlayerMovementEntry::new("2026-05-01".into(), PlayerMovementKind::Released)
+        })
+        .unwrap();
+    released.team_id = None;
+    game.players.push(released);
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "released");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.clone().unwrap();
+    assert_eq!(winner.player_id, "released");
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a retiree kept for a league that never finishes
+/// When the user's seasons go on rolling over
+/// Then he is still kept within a year of leaving, and no longer after it.
+#[test]
+fn a_retiree_of_a_league_that_never_finishes_is_kept_for_a_year() {
+    let mut game = game_with_a_league_still_being_played();
+    game.players.push(veteran("waiting", "bra-a", "bra-1", 30));
+    process_end_of_season(&mut game);
+    let left_on = game.world_history.departed_contenders[0].left_on.clone();
+    let left_on = chrono::NaiveDate::parse_from_str(&left_on, "%Y-%m-%d").unwrap();
+    let mut kept_after = |days: i64| {
+        let days_so_far = game.clock.current_date.date_naive() - left_on;
+        game.clock.current_date += chrono::Duration::days(days) - days_so_far;
+        process_end_of_season(&mut game);
+        game.world_history.departed_contenders.len()
+    };
+
+    assert_eq!(kept_after(360), 1);
+    assert_eq!(kept_after(366), 0);
+}
+
+/// Given a retiree kept for a league's season that was never finished
+/// When the league has gone on to another season
+/// Then he is dropped, and not counted in the season he took no part in.
+#[test]
+fn a_retiree_is_not_kept_for_his_leagues_next_season() {
+    let mut game = game_with_a_league_still_being_played();
+    game.players.push(veteran("veteran", "bra-a", "bra-1", 30));
+    process_end_of_season(&mut game);
+    assert_eq!(game.world_history.departed_contenders.len(), 1);
+
+    let league = game
+        .competitions
+        .iter_mut()
+        .find(|competition| competition.id == "bra-1")
+        .unwrap();
+    league.season += 1;
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    assert_eq!(recorded(&game, "bra-1", 2).golden_boot, None);
     assert!(game.world_history.departed_contenders.is_empty());
 }
 

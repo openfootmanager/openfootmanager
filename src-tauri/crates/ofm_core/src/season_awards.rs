@@ -1,9 +1,10 @@
 use crate::game::Game;
 use domain::league::League;
 use domain::manager::Manager;
-use domain::player::{PlayerSeasonStats, Position};
+use domain::player::{Player, PlayerSeasonStats, Position};
 use domain::world_history::{
-    HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord,
+    DepartedContender, HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner,
+    HistoricalSeasonAwardsRecord,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -139,7 +140,7 @@ fn resolve_team_info(game: &Game, team_id: Option<&str>) -> (String, String) {
 
 /// Team ids contesting a division, falling back to the standings for legacy
 /// leagues that never recorded a participant list.
-fn division_team_ids(division: &League) -> HashSet<String> {
+pub(crate) fn division_team_ids(division: &League) -> HashSet<String> {
     if !division.participant_ids.is_empty() {
         division.participant_ids.iter().cloned().collect()
     } else {
@@ -214,7 +215,7 @@ fn build_player_award_contexts<'a>(
 
     // A division's awards count its own matches, as its tables do; the world's count every
     // competitive match (#1212).
-    let players = game.players.iter().filter_map(|player| {
+    let active = |player: &'a Player| {
         let stats = match division {
             Some(division) => player.division_stats(&division.id)?,
             None => &player.stats,
@@ -237,27 +238,44 @@ fn build_player_award_contexts<'a>(
             club,
             player_club_matches(club, former_clubs, division, &matches_played_by_club),
         ))
-    });
-    // Those who left the game while this division was being played compete by the same rule.
-    let departed = game
+    };
+    let departed = |departed: &'a DepartedContender| {
+        let club = departed.team_id.as_deref();
+        let former_clubs = departed.former_team_ids.iter().map(String::as_str);
+        context(
+            &departed.player_id,
+            &departed.player_name,
+            &departed.position,
+            &departed.date_of_birth,
+            &departed.stats,
+            club,
+            player_club_matches(club, former_clubs, division, &matches_played_by_club),
+        )
+    };
+
+    // Those who left the game while this division was being played compete by the same rule, each
+    // from the place he had in the roster: it is what separates two who are level.
+    let mut departures = game
         .world_history
         .departed_contenders
         .iter()
-        .filter(|departed| division.is_some_and(|division| division.id == departed.competition_id))
-        .map(|departed| {
-            let club = departed.team_id.as_deref();
-            let former_clubs = departed.former_team_ids.iter().map(String::as_str);
-            context(
-                &departed.player_id,
-                &departed.player_name,
-                &departed.position,
-                &departed.date_of_birth,
-                &departed.stats,
-                club,
-                player_club_matches(club, former_clubs, division, &matches_played_by_club),
-            )
-        });
-    players.chain(departed).collect()
+        .filter(|contender| {
+            division.is_some_and(|division| {
+                (&division.id, division.season) == (&contender.competition_id, contender.season)
+            })
+        })
+        .peekable();
+    let mut contexts = Vec::new();
+    for (index, player) in game.players.iter().enumerate() {
+        while let Some(contender) =
+            departures.next_if(|contender| contender.players_ahead as usize <= index)
+        {
+            contexts.push(departed(contender));
+        }
+        contexts.extend(active(player));
+    }
+    contexts.extend(departures.map(departed));
+    contexts
 }
 
 fn award_entry<'a>(context: &PlayerAwardContext<'a>, value: f64) -> AwardEntry {

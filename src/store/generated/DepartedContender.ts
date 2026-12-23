@@ -17,4 +17,17 @@ former_team_ids: Array<string>,
 /**
  * His matches in this league alone.
  */
-stats: PlayerSeasonStats, };
+stats: PlayerSeasonStats, 
+/**
+ * The league's season those were in.
+ */
+season: number, 
+/**
+ * The date he left, YYYY-MM-DD.
+ */
+left_on: string, 
+/**
+ * How many of the players still in the game come before him in the roster. Two level on an
+ * award are separated by that order, which leaving must not change.
+ */
+players_ahead: number, };

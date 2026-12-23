@@ -652,6 +652,9 @@ mod tests {
                     clean_sheets: 14,
                     ..Default::default()
                 },
+                season: 2031,
+                left_on: "2032-05-20".to_string(),
+                players_ahead: 7,
             });
         archive
     }

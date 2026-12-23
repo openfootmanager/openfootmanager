@@ -163,6 +163,51 @@ fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
     assert!(reloaded.world_history.departed_contenders.is_empty());
 }
 
+/// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in
+/// this order, after a save and reload between the rollover that retires the veteran and the
+/// league's end.
+fn top_of_a_tie_after_reloading(roster: [(&str, &str, &str); 2]) -> String {
+    let mut game = spring_career();
+    game.players = roster
+        .map(|(id, club, born)| scorer(id, club, born, 20))
+        .into();
+    process_end_of_season(&mut game);
+    assert!(game.players.iter().all(|player| player.id != "veteran"));
+
+    let mut loaded = saved_and_loaded(&game);
+    for competition in &mut loaded.competitions {
+        if competition.id == "bra" {
+            for fixture in &mut competition.fixtures {
+                fixture.status = FixtureStatus::Completed;
+            }
+        }
+    }
+    process_end_of_season(&mut loaded);
+
+    let record = loaded.world_history.league_season_awards("bra", 2030);
+    let winner = record.and_then(|record| record.golden_boot.as_ref());
+    winner.expect("a top scorer").player_id.clone()
+}
+
+const VETERAN: (&str, &str, &str) = ("veteran", "bra-a", "1980-01-01");
+const RIVAL: (&str, &str, &str) = ("rival", "bra-b", "2005-01-01");
+
+/// Given a veteran level with a rival and ahead of him in the roster
+/// When he retires before their league ends, and the career is saved and loaded in between
+/// Then he still wins the tie.
+#[test]
+fn a_tie_a_retiree_was_winning_survives_a_reload() {
+    assert_eq!(top_of_a_tie_after_reloading([VETERAN, RIVAL]), "veteran");
+}
+
+/// Given a veteran level with a rival and behind him in the roster
+/// When he retires before their league ends, and the career is saved and loaded in between
+/// Then the rival still wins the tie.
+#[test]
+fn a_tie_a_retiree_was_losing_survives_a_reload() {
+    assert_eq!(top_of_a_tie_after_reloading([RIVAL, VETERAN]), "rival");
+}
+
 /// `game` written to a new save and read back by a fresh `SaveManager`, as quitting and loading do.
 fn saved_and_loaded(game: &Game) -> Game {
     let saves = tempfile::tempdir().unwrap();
