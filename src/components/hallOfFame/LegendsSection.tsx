@@ -85,7 +85,11 @@ export default function LegendsSection({
           {list.total === 0 ? null : view === "cards" ? (
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
               {list.rows.map((legend) => (
-                <LegendCard key={legend.player_id} legend={legend} onSelectPlayer={onSelectPlayer} />
+                <LegendCard
+                  key={legend.player_id}
+                  legend={legend}
+                  onSelectPlayer={onSelectPlayer}
+                />
               ))}
             </div>
           ) : (

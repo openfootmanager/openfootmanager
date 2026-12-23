@@ -10,7 +10,9 @@ export default function StatTile({ label, value }: StatTileProps) {
       <p className="text-[11px] font-heading font-bold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">
         {label}
       </p>
-      <p className="mt-2 text-lg font-heading font-bold text-gray-800 dark:text-gray-100">{value}</p>
+      <p className="mt-2 text-lg font-heading font-bold text-gray-800 dark:text-gray-100">
+        {value}
+      </p>
     </div>
   );
 }

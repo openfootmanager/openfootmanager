@@ -55,12 +55,7 @@ export default function LegendsTable({
     figure("appearances", t("hallOfFameWorld.appearances"), (legend) => legend.appearances),
     figure("goals", t("hallOfFameWorld.goals"), (legend) => legend.goals),
     figure("assists", t("hallOfFameWorld.assists"), (legend) => legend.assists, true),
-    figure(
-      "finalSeason",
-      t("hallOfFameWorld.finalSeason"),
-      (legend) => legend.final_season,
-      true,
-    ),
+    figure("finalSeason", t("hallOfFameWorld.finalSeason"), (legend) => legend.final_season, true),
   ];
 
   return (

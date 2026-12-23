@@ -7,13 +7,7 @@ import type { SortDirection } from "../ui";
 
 export const LEGENDS_PER_PAGE = 20;
 
-export type LegendSortKey =
-  | "name"
-  | "titles"
-  | "appearances"
-  | "goals"
-  | "assists"
-  | "finalSeason";
+export type LegendSortKey = "name" | "titles" | "appearances" | "goals" | "assists" | "finalSeason";
 
 export interface LegendSort {
   key: LegendSortKey;

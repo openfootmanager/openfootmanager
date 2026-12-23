@@ -346,9 +346,7 @@ describe("HallOfFameWorldTab", () => {
     });
 
     const open = async (onSelectPlayer = vi.fn()) => {
-      render(
-        <HallOfFameWorldTab gameState={createGameState()} onSelectPlayer={onSelectPlayer} />,
-      );
+      render(<HallOfFameWorldTab gameState={createGameState()} onSelectPlayer={onSelectPlayer} />);
       await screen.findByRole("table", { name: "Retired Legends" });
     };
 
