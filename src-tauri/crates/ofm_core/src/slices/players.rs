@@ -263,7 +263,11 @@ impl<'a> ListContext<'a> {
                         .collect()
                 })
                 .unwrap_or_default(),
-            _ => HashMap::new(),
+            PlayerScope::All
+            | PlayerScope::Market
+            | PlayerScope::Scoutable
+            | PlayerScope::UserListed
+            | PlayerScope::WithOffers => HashMap::new(),
         };
         Self {
             fielded,
@@ -351,7 +355,11 @@ fn preferred_positions(player: &Player, scope: PlayerScope) -> Vec<&Position> {
         PlayerScope::Own => std::iter::once(&player.natural_position)
             .chain(&player.alternate_positions)
             .collect(),
-        _ => Vec::new(),
+        PlayerScope::All
+        | PlayerScope::Market
+        | PlayerScope::Scoutable
+        | PlayerScope::UserListed
+        | PlayerScope::WithOffers => Vec::new(),
     }
 }
 
