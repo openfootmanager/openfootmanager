@@ -604,8 +604,9 @@ mod tests {
         assert!(fresh.saves.is_empty());
     }
 
-    /// Given an index with a restricted mode, when another is written over it, then the
-    /// replacement keeps that mode (#1617).
+    /// Given an index with a group-writable mode that differs from the temporary file's
+    /// default, when another is written over it, then the intact replacement keeps that mode so
+    /// a test without the permission copy cannot pass by accident (#1617).
     #[cfg(unix)]
     #[test]
     fn write_index_keeps_an_existing_indexes_permissions() {
@@ -614,13 +615,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let index_path = dir.path().join("save_index.json");
         write_index(&index_path, &SaveIndex::new()).unwrap();
-        fs::set_permissions(&index_path, fs::Permissions::from_mode(0o600)).unwrap();
+        fs::set_permissions(&index_path, fs::Permissions::from_mode(0o660)).unwrap();
 
         write_index(&index_path, &SaveIndex::new()).unwrap();
 
         assert_eq!(
             fs::metadata(&index_path).unwrap().permissions().mode() & 0o777,
-            0o600
+            0o660
         );
     }
 
