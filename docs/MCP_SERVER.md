@@ -124,7 +124,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0; see `ofm_core::wire`); not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
-| `info_fixtures` | Upcoming fixtures and recent results for your team |
+| `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |
 | `info_match_preview` | Next opponent details, form, and standings comparison |
 | `info_season_context` | Current season phase and transfer window status |
 | `info_player_profile` | Player card, limited to what the club knows (`ofm_core::player_knowledge`): own players in full; a player at a club in the manager's own division by rating and attributes; a scouted player by the scout's report (attributes and date); anyone else by identity only. Condition, morale, fitness, injury and contract are shown for own players only; potential never |

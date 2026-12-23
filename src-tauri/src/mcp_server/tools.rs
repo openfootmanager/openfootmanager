@@ -2001,7 +2001,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_fixtures",
-            "Upcoming fixtures and recent results for your team",
+            "Upcoming fixtures and recent results (the last five) for your team, league and cups",
             "Information",
         ),
         (
@@ -2384,6 +2384,17 @@ mod tests {
             .unwrap();
 
         assert!(description.contains("seed") && description.contains("clubless"));
+    }
+
+    /// Given an agent looking for "recent results"
+    /// When it searches the catalog, which matches a phrase of the description
+    /// Then `info_fixtures` is described by it
+    #[test]
+    fn the_fixtures_tool_is_found_by_recent_results() {
+        assert!(tool_catalog()
+            .iter()
+            .any(|(name, description, _)| *name == "info_fixtures"
+                && description.contains("recent results")));
     }
 
     /// Given each required-parameter helper
