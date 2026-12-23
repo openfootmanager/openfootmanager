@@ -1,0 +1,39 @@
+# One file for the whole workspace: clippy reads the nearest clippy.toml above a crate's manifest
+# and does not merge, so a second file in a member crate would silently drop these settings there.
+
+# Randomness comes from a seed that is kept (#597, `tests/seeded_randomness.rs`). Each of these draws
+# from the operating system, and nothing can replay what it chose: a save would not play the same
+# days twice. Use `Game::rng_for` on the day path, a seeded generator in a test, and
+# `ofm_core::seed::fresh_seed` (the one sanctioned draw) to start a new world or game.
+disallowed-methods = [
+    { path = "rand::rng", reason = "an anonymous OS stream: derive one from a kept seed (Game::rng_for, seed::rng_from_u64)" },
+    { path = "rand::random", reason = "an anonymous OS draw: draw from a seeded generator, or seed::fresh_seed for a new seed" },
+    { path = "rand::random_iter", reason = "an anonymous OS stream: derive one from a kept seed" },
+    { path = "rand::random_range", reason = "an anonymous OS draw: draw from a seeded generator" },
+    { path = "rand::random_bool", reason = "an anonymous OS draw: draw from a seeded generator" },
+    { path = "rand::random_ratio", reason = "an anonymous OS draw: draw from a seeded generator" },
+    { path = "rand::fill", reason = "an anonymous OS draw: fill from a seeded generator" },
+    { path = "rand::make_rng", reason = "an anonymous OS seed: seed from a kept seed" },
+    # getrandom is no workspace crate's dependency today; these close the route if one is added.
+    # Its functions differ between the locked versions (0.2 has `getrandom`, 0.3 and 0.4 `fill`),
+    # so each entry tolerates a version that lacks it.
+    { path = "getrandom::fill", reason = "an anonymous OS draw: draw from a seeded generator", allow-invalid = true },
+    { path = "getrandom::fill_uninit", reason = "an anonymous OS draw: draw from a seeded generator", allow-invalid = true },
+    { path = "getrandom::u32", reason = "an anonymous OS draw: draw from a seeded generator", allow-invalid = true },
+    { path = "getrandom::u64", reason = "an anonymous OS draw: draw from a seeded generator", allow-invalid = true },
+    { path = "getrandom::getrandom", reason = "an anonymous OS draw: draw from a seeded generator", allow-invalid = true },
+    { path = "getrandom::getrandom_uninit", reason = "an anonymous OS draw: draw from a seeded generator", allow-invalid = true },
+]
+
+# The generators themselves, however they are made: `ThreadRng::default()` and `SysRng` handed to
+# `SeedableRng::from_rng` reach the operating system without calling any function above.
+disallowed-types = [
+    { path = "rand::rngs::ThreadRng", reason = "an anonymous OS stream: derive one from a kept seed (Game::rng_for, seed::rng_from_u64)" },
+    { path = "rand::rngs::SysRng", reason = "the operating system's generator: seed from a kept seed, or seed::fresh_seed for a new one" },
+]
+
+# `uuid::Uuid::new_v4` is not banned. It also draws from the operating system, but only to name
+# things (saves, worlds, temporary folders, bids, loans, journal entries, messages), and a name
+# should decide no result. It is called at 31 sites, so banning it would mean an `#[expect]` at
+# each. Should an id ever order or pick something in the simulation, derive it from the game's
+# seed instead.
