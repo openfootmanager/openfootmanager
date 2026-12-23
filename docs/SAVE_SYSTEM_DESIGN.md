@@ -132,12 +132,13 @@ here as a career of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied
   `copied_from_played_at`: the play time the other build's index gave the save when it was
   copied. It is `serde(default)`, lives in the JSON index only, and needs no SQLite column and
   no migration. Saving keeps it. The copy is listed with that time too.
-- "Played on since" is read from that record, never from the two builds' last-played times
-  alone. A career there was played on since the copy when its index time is later than the
-  time the copy here was copied from. For a career that began here, the copy there carries the
-  record, and the test is its time against that record. Both times come from the source build's
-  own index. The save's own `game_meta` time, which saving stamps a moment before the index,
-  never enters the comparison.
+- "Played on since" is read from the copy records, never from the two builds' last-played times
+  alone. A career there was played on since the copies off both sides last shared it when its
+  index time is later than the later copy record carried on either side: a career that went to
+  the other build and came back can hold a record both here and there. When only one side holds
+  a record, that one is the baseline. Both times come from the source builds' own indexes. The
+  save's own `game_meta` time, which saving stamps a moment before the index, never enters the
+  comparison.
 - With no record on either side, a career is never a second career. That covers a copy made
   before copies were recorded, and an index rebuilt from the files, which reads only
   `game_meta`. Both stay "already here".
