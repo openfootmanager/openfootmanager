@@ -648,16 +648,30 @@
       "input": {
         "id": "contract_review_takeover_team-2",
         "subject": "Assistant Manager - Contract Review",
-        "body": "Your assistant has reviewed the squad contracts after your arrival. 7 player(s) are due to come up for renewal this season, 4 need attention inside the next six months, and 2 are already in the final month.\n\nStabilize the urgent cases first, then work through the wider renewal list in stages.",
+        "body": "Your assistant has reviewed the squad contracts after your arrival. 7 player(s) are due to come up for renewal this season, 4 need attention inside the next six months, and 2 are already in the final month.\r\n\r\nStabilize the urgent cases first, then work through the wider renewal list in stages.",
         "sender": "Assistant Manager",
-        "sender_role": "Assistant Manager"
+        "sender_role": "Assistant Manager",
+        "actions": [
+          {
+            "id": "ack",
+            "label": "Acknowledge",
+            "action_type": "Acknowledge",
+            "resolved": false
+          }
+        ]
       },
       "expected": {
         "subject": "Assistant Manager - Contract Review",
         "body": "Your assistant has reviewed the squad contracts after your arrival. 7 player(s) are due to come up for renewal this season, 4 need attention inside the next six months, and 2 are already in the final month.\n\nStabilize the urgent cases first, then work through the wider renewal list in stages.",
         "sender": "Assistant Manager",
         "sender_role": "Assistant Manager",
-        "actions": []
+        "actions": [
+          {
+            "id": "ack",
+            "label": "Understood",
+            "options": []
+          }
+        ]
       }
     },
     {
@@ -665,7 +679,7 @@
       "kind": "article",
       "input": {
         "id": "weekly_legacy_1",
-        "headline": "Weekly Digest — Week of 2026-07-27",
+        "headline": "Weekly Digest — Week of 2026-08-03",
         "headline_key": "be.news.weeklyDigest.headline",
         "i18n_params": {
           "weekLabel": "Week of 2026-07-27"
