@@ -447,17 +447,11 @@ fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
     game.teams[0].finance = -25_000;
     game.teams[0].transfer_budget = 300_000;
     game.manager.satisfaction = 30;
-    game.board.stints.push(domain::board::Stint {
-        id: 1,
-        manager_id: "mgr1".into(),
-        club_id: "team1".into(),
-        started_on: "2025-01-01".into(),
-        pressure: domain::board::BoardPressure {
-            results: -4,
-            ..domain::board::BoardPressure::default()
-        },
-        ..domain::board::Stint::default()
-    });
+    // The manager's own open stint, the one the fixture opened in January.
+    game.board.stints[0].pressure = domain::board::BoardPressure {
+        results: -4,
+        ..domain::board::BoardPressure::default()
+    };
 
     let result = finances::request_board_support(&mut game, "team1").expect("support");
 
