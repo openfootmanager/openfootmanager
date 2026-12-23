@@ -69,6 +69,21 @@ describe("SavesList", () => {
    * When the list is shown
    * Then the files are named, and the list does not say there are no saves (#1640)
    */
+  /**
+   * Given a listing that could not read files with long names
+   * When the notice is shown
+   * Then the instruction comes before the names, so a long list can never push it out of view,
+   *      and the text may break anywhere rather than overflow the box (#1640)
+   */
+  it("puts the instruction before the unread file names, which may wrap", () => {
+    renderList([], null, { unreadFiles: ["a".repeat(80) + ".db"] });
+
+    const notice = screen.getByText(/couldn't be read/);
+    const text = notice.textContent ?? "";
+    expect(text.indexOf("open this list again")).toBeLessThan(text.indexOf("aaaa"));
+    expect(notice).toHaveClass("min-w-0", "wrap-anywhere");
+  });
+
   it("names the unread files instead of saying there are no saves", () => {
     renderList([], null, { unreadFiles: ["alpha.db", "bravo.db"] });
 

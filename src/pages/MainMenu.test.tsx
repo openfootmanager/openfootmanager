@@ -1349,6 +1349,54 @@ describe("MainMenu routing of an active career", () => {
   });
 
   /**
+   * Given a listing that could not read some save files just now
+   * When the list has loaded
+   * Then the persistent live region announces the notice: it appears only after loading, too
+   *      late for a status role of its own to be announced (#1640)
+   */
+  it("the_load_list_announces_the_unread_files", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [];
+      if (command === "get_unread_save_files") return ["charlie.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    const { container } = render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    await waitFor(() =>
+      expect(container.querySelector("#saves-loading-status")).toHaveTextContent(
+        "menu.unreadSaves",
+      ),
+    );
+  });
+
+  /**
+   * Given careers that list, and a failure asking which files could not be read
+   * When the player opens Load Game
+   * Then the careers are listed and no error is shown: the names are extra, not the list
+   */
+  it("a_failed_unread_query_keeps_the_careers_listed", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return [{ id: "save-1", name: "Kept Career", db_filename: "save-1.db" }];
+      }
+      if (command === "get_unread_save_files") throw "be.error.saveManagerUnavailable";
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    expect(await screen.findByText("Kept Career")).toBeVisible();
+    expect(showErrorMock).not.toHaveBeenCalled();
+  });
+
+  /**
    * Given saves that cannot be listed at all (the folder itself cannot be read)
    * When the player opens Load Game
    * Then the menu says so, and does not show an empty list as if there were no careers (#1640)
