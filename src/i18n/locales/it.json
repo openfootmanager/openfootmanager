@@ -3410,8 +3410,8 @@
         "bodyCritical": "Il consiglio ha riesaminato il peggioramento della situazione finanziaria del club e la fiducia nel tuo operato è scesa di {{penalty}} punti questa settimana.\n\nLiquidità e impegni salariali sono ormai in stato critico. Ci si aspetta un intervento immediato."
       },
       "wageBudgetTrimmed": {
-        "subject": "Consiglio — Budget salariale rivisto",
-        "body": "Gli incassi della scorsa stagione sostengono un budget salariale di {{incomeSupports}} a settimana. Il consiglio ha quindi rivisto il budget salariale del club da {{previousWageBudget}} a {{wageBudget}} a settimana e lo ridurrà al massimo di un decimo a stagione, finché gli stipendi del club non saranno in linea con le sue entrate."
+        "subject": "Consiglio — Budget stipendi rivisto",
+        "body": "Le entrate della scorsa stagione sostengono un budget stipendi di {{incomeSupports}} a settimana. Il consiglio ha quindi rivisto il budget stipendi del club da {{previousWageBudget}} a {{wageBudget}} a settimana e lo ridurrà al massimo di un decimo a stagione, finché gli stipendi del club non saranno in linea con le sue entrate."
       },
       "financeLevers": {
         "subject": "Si aprono opzioni di recupero per il club",
