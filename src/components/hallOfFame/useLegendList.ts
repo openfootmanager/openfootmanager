@@ -69,7 +69,8 @@ export function useLegendList(legends: HallOfFameLegendData[], locale: string) {
   const sorted = useMemo(() => {
     const matching = ranked.filter(
       (legend) =>
-        legend.searched.includes(needle) && (!group || positions.groupOf(legend.position) === group),
+        legend.searched.includes(needle) &&
+        (!group || positions.groupOf(legend.position) === group),
     );
     return sortRows(matching, SORT_VALUES[sort.key], sort.direction, locale);
   }, [ranked, needle, group, positions, sort, locale]);
