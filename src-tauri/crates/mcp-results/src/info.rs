@@ -208,7 +208,7 @@ impl fmt::Display for GameStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FixtureRow {
     pub date: String,
-    /// The league, cup or continental competition the match belongs to.
+    /// The league, cup or continental competition the match belongs to, or "Friendly".
     #[serde(default)]
     pub competition: String,
     /// "<home> - <away>" goals, or `None` for a fixture not yet played.

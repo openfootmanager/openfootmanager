@@ -73,10 +73,15 @@ pub fn resolve_error(key: &str, params: &HashMap<String, String>) -> Option<Stri
     template_of(Some(key)).map(|template| interpolate(template, &resolve_params(params), false))
 }
 
-/// A competition's name as the player's screens show it, in English: the stored name of a generated
-/// one is a template, and two countries' second divisions would read alike.
-pub fn competition_name(competition: &domain::league::League) -> String {
-    competition_name::of(competition)
+/// What the schedule screen says a match is part of, in English: "Friendly" for a friendly, and
+/// otherwise the name of `competition`, the one that holds the fixture. A preseason friendly is
+/// held by the club's league and is no match of it.
+pub fn fixture_competition(
+    game: &ofm_core::game::Game,
+    competition: &domain::league::League,
+    fixture: &domain::league::Fixture,
+) -> String {
+    competition_name::of_fixture(game, competition, fixture)
 }
 
 pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {

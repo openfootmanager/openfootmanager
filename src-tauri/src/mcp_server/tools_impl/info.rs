@@ -461,11 +461,12 @@ mod competition_mirror_tests {
     use crate::mcp_server::tools_impl::helpers::require_league;
     use chrono::TimeZone;
     use domain::league::{
-        CompetitionType, Fixture, FixtureStatus, League, MatchResult, StandingEntry,
+        CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
+        StandingEntry,
     };
     use domain::manager::{Manager, ManagerCareerEntry};
     use domain::team::Team;
-    use mcp_results::info::{MatchPreview, NextMatch};
+    use mcp_results::info::{FixtureRow, MatchPreview, NextMatch};
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
@@ -795,6 +796,70 @@ mod competition_mirror_tests {
         assert_eq!(fixtures.recent[1].score.as_deref(), Some("0 - 3"));
     }
 
+    /// Given a preseason friendly to come and one already played, both held by the club's league,
+    ///       which is where the game keeps them
+    /// When an agent asks for its fixtures
+    /// Then both read "Friendly", and the league match beside them keeps the league's name
+    #[test]
+    fn a_preseason_friendly_is_not_called_a_league_match() {
+        let mut game = game_with_cup_tomorrow();
+        let friendly = |fixture: Fixture| Fixture {
+            competition: FixtureCompetition::Friendly,
+            competition_id: String::new(),
+            matchday: 0,
+            ..fixture
+        };
+        game.competitions[0].fixtures.extend([
+            friendly(completed("f1", "2025-06-10", "alpha", "beta", 2, 1)),
+            friendly(scheduled("f2", "2025-06-18", "beta", "alpha")),
+        ]);
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let named = |rows: &[FixtureRow]| -> Vec<(String, String)> {
+            rows.iter()
+                .map(|row| (row.date.clone(), row.competition.clone()))
+                .collect()
+        };
+        let row = |date: &str, competition: &str| (date.to_string(), competition.to_string());
+        assert_eq!(named(&fixtures.recent), [row("2025-06-10", "Friendly")]);
+        assert_eq!(
+            named(&fixtures.upcoming),
+            [
+                row("2025-06-16", "Cup"),
+                row("2025-06-18", "Friendly"),
+                row("2025-06-22", "First Division"),
+            ]
+        );
+    }
+
+    /// Given a cup named by a key only the career's package has English text for, and a league
+    ///       named by one of the game's own keys that the package also gives a text
+    /// When an agent asks for its fixtures
+    /// Then the cup reads as the package names it, and the league as the game does
+    #[test]
+    fn a_cup_is_named_by_its_packages_own_translation() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[0].name_key = Some("season.friendly".to_string());
+        game.competitions[1].name_key = Some("myPack.cups.open".to_string());
+        game.extra_translations.insert(
+            "en".to_string(),
+            serde_json::json!({
+                "myPack": { "cups": { "open": "The Open Cup" } },
+                "season": { "friendly": "The package's text" }
+            }),
+        );
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let names: Vec<&str> = fixtures
+            .upcoming
+            .iter()
+            .map(|row| row.competition.as_str())
+            .collect();
+        assert_eq!(names, ["The Open Cup", "Friendly"]);
+    }
+
     /// Given a club that plays in a cup and in no league
     /// When an agent asks for its fixtures
     /// Then the cup tie is listed, as on the schedule screen, not refused for want of a table
@@ -988,7 +1053,7 @@ fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
 fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
     FixtureRow {
         date: f.date.clone(),
-        competition: backend_text::competition_name(competition),
+        competition: backend_text::fixture_competition(game, competition, f),
         score: f
             .result
             .as_ref()
