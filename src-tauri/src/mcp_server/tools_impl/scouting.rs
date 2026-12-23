@@ -117,6 +117,7 @@ pub fn scout_youth_start<R: tauri::Runtime>(
         region.as_deref(),
         objective.as_deref(),
         target_position.as_deref(),
+        |_| (),
     )?;
 
     {
@@ -139,6 +140,7 @@ pub fn scout_youth_cancel<R: tauri::Runtime>(
         &ctx.state_manager,
         Career::Active,
         &assignment_id,
+        |_| (),
     )?;
 
     {
@@ -163,6 +165,7 @@ pub fn scout_youth_reassign<R: tauri::Runtime>(
         Career::Active,
         &assignment_id,
         &scout_id,
+        |_| (),
     )?;
 
     {

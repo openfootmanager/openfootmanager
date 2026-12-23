@@ -482,26 +482,36 @@ pub fn start_youth_scouting(
         region.as_deref(),
         objective.as_deref(),
         target_position.as_deref(),
+        Game::clone,
     )
 }
 
 /// Sends a scout on a youth search in the career `career` names; refused if another career is
 /// active. An option left out, or empty, is the screen's default: a domestic, balanced search for
-/// any position.
-pub fn start_youth_scouting_internal(
+/// any position. `project` takes what the caller answers with, before the lock is
+/// released: the screen a copy of the game, a tool nothing.
+pub fn start_youth_scouting_internal<R>(
     state: &StateManager,
     career: Career,
     scout_id: &str,
     region: Option<&str>,
     objective: Option<&str>,
     target_position: Option<&str>,
-) -> Result<Game, String> {
+    project: impl FnOnce(&Game) -> R,
+) -> Result<R, String> {
     let region = parse_youth_region(region)?;
     let objective = parse_youth_objective(objective)?;
     let target_position = parse_youth_target_position(target_position)?;
-    mutate_active_game_for(state, career, |game| {
-        ofm_core::scouting::start_youth_scouting(game, scout_id, region, objective, target_position)
-    })
+    state.update_game_for(career, |game| {
+        ofm_core::scouting::start_youth_scouting(
+            game,
+            scout_id,
+            region,
+            objective,
+            target_position,
+        )?;
+        Ok(project(game))
+    })?
 }
 
 #[tauri::command]
@@ -514,19 +524,26 @@ pub fn cancel_youth_scouting(
         "[cmd] cancel_youth_scouting: assignment_id={}",
         assignment_id
     );
-    cancel_youth_scouting_internal(&state, Career::Token(career_token), &assignment_id)
+    cancel_youth_scouting_internal(
+        &state,
+        Career::Token(career_token),
+        &assignment_id,
+        Game::clone,
+    )
 }
 
 /// Ends a youth search in the career `career` names; refused if another career is active. An
 /// unknown search removes nothing before it is refused.
-pub fn cancel_youth_scouting_internal(
+pub fn cancel_youth_scouting_internal<R>(
     state: &StateManager,
     career: Career,
     assignment_id: &str,
-) -> Result<Game, String> {
-    mutate_active_game_for(state, career, |game| {
-        ofm_core::scouting::cancel_youth_scouting(game, assignment_id)
-    })
+    project: impl FnOnce(&Game) -> R,
+) -> Result<R, String> {
+    state.update_game_for(career, |game| {
+        ofm_core::scouting::cancel_youth_scouting(game, assignment_id)?;
+        Ok(project(game))
+    })?
 }
 
 #[tauri::command]
@@ -545,20 +562,23 @@ pub fn reassign_youth_scouting(
         Career::Token(career_token),
         &assignment_id,
         &scout_id,
+        Game::clone,
     )
 }
 
 /// Hands a youth search to another scout in the career `career` names; refused if another career
 /// is active. Everything is checked before the one field it writes.
-pub fn reassign_youth_scouting_internal(
+pub fn reassign_youth_scouting_internal<R>(
     state: &StateManager,
     career: Career,
     assignment_id: &str,
     scout_id: &str,
-) -> Result<Game, String> {
-    mutate_active_game_for(state, career, |game| {
-        ofm_core::scouting::reassign_youth_scouting(game, assignment_id, scout_id)
-    })
+    project: impl FnOnce(&Game) -> R,
+) -> Result<R, String> {
+    state.update_game_for(career, |game| {
+        ofm_core::scouting::reassign_youth_scouting(game, assignment_id, scout_id)?;
+        Ok(project(game))
+    })?
 }
 
 fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
