@@ -15,6 +15,11 @@ export const EMPTY_PLAN: StagedPlan = [];
 const isSwap = (change: StagedChange): change is Extract<StagedChange, { kind: "swap" }> =>
   change.kind === "swap";
 
+/** The swaps of a plan, in the order they would be sent. */
+export function stagedSwaps(plan: StagedPlan): Extract<StagedChange, { kind: "swap" }>[] {
+  return plan.filter(isSwap);
+}
+
 function sameChange(left: StagedChange, right: StagedChange): boolean {
   if (left.kind === "swap" && right.kind === "swap") {
     return left.offId === right.offId && left.onId === right.onId;
