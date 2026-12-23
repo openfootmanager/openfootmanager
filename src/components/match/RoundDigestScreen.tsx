@@ -109,9 +109,23 @@ export default function RoundDigestScreen({
         : [];
     });
 
+  // The backend's cup summary is the day's list for a cup tie the user played; a panel of this
+  // screen's own would repeat it, or call it unavailable.
+  const cupSummaryHasMatch = cupRoundSummaries.some((summary) =>
+    summary.results.some((r) => r.fixture_id === currentFixture?.id),
+  );
+
+  // Otherwise the day's other matches come from the competition that holds this one. The legacy
+  // `league` mirror is only the manager's league, so a friendly cup is not in it.
+  const matchCompetitionFixtures =
+    gameState.competitions?.find((c) => c.fixtures.some((f) => f.id === currentFixture?.id))
+      ?.fixtures ??
+    gameState.league?.fixtures ??
+    [];
+
   const competitionEntries: OtherMatchEntry[] = userPlayedInLeagueRound
     ? []
-    : (gameState.league?.fixtures || [])
+    : matchCompetitionFixtures
         .filter(
           (f) =>
             f.id !== currentFixture?.id &&
@@ -427,7 +441,8 @@ export default function RoundDigestScreen({
           </div>
 
           {/* Main content grid */}
-          <div className="grid grid-cols-3 gap-6">
+          {(userPlayedInLeagueRound || !cupSummaryHasMatch) && (
+            <div className="grid grid-cols-3 gap-6">
             {userPlayedInLeagueRound ? (
               <>
                 {/* The league round the user played in: its other results, with the table beside them */}
@@ -447,7 +462,8 @@ export default function RoundDigestScreen({
                 {renderMatchCards(competitionEntries, "match.otherMatchesUnavailable")}
               </div>
             )}
-          </div>
+            </div>
+          )}
 
           {cupRoundSummaries.map((summary) => (
             <CupRoundSection
