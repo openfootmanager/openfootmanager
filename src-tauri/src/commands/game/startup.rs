@@ -270,24 +270,26 @@ mod tests {
         }
     }
 
-    /// Given names of 16 and 30 Cyrillic letters, which are 32 and 60 bytes, and one of 31
+    /// Given names of 16 and 30 letters, in Cyrillic (two bytes a letter) and in Deseret (four, and
+    ///       two of JavaScript's units), and one of 31
     /// When the manager is named
     /// Then the first two are accepted, as the form accepts them, and the third refused
     #[test]
     fn the_name_limit_counts_letters_not_bytes() {
-        for letters in [16, 30] {
-            let name = "ж".repeat(letters);
+        for letter in ["ж", "𐐀"] {
+            for letters in [16, 30] {
+                let name = letter.repeat(letters);
 
-            let named = manager_identity(&name, &name, "Bulgaria").expect("the name fits");
+                let named = manager_identity(&name, &name, "Bulgaria").expect("the name fits");
 
-            assert_eq!((&named.first_name, &named.last_name), (&name, &name));
+                assert_eq!((&named.first_name, &named.last_name), (&name, &name));
+            }
+
+            assert_eq!(
+                manager_identity(&letter.repeat(31), "Иванов", "Bulgaria"),
+                Err("be.error.createManager.nameMaxLength".to_string())
+            );
         }
-
-        let too_long = "ж".repeat(31);
-        assert_eq!(
-            manager_identity(&too_long, "Иванов", "Bulgaria"),
-            Err("be.error.createManager.nameMaxLength".to_string())
-        );
     }
 
     #[test]
