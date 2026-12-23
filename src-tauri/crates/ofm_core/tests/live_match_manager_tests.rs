@@ -1347,6 +1347,51 @@ fn the_second_role_of_a_plan_is_the_one_confirmation_gives() {
     );
 }
 
+/// Given a match at 4-4-2, with a left-back in the second slot and a centre-back in the third,
+/// When the snapshot is taken,
+/// Then each starter is offered the roles of his slot: the left-back is not offered the
+/// centre-back's Stopper that the defender line he plays in would suggest, the centre-back is.
+#[test]
+fn a_starter_is_offered_the_roles_of_his_slot_not_of_his_line() {
+    let game = make_game_with_fixture();
+    let session = waiting_session(&game);
+    let team = session.match_state.team(engine::Side::Home);
+    let (left_back, centre_back) = (team.players[1].id.clone(), team.players[2].id.clone());
+
+    let snapshot = session.snapshot();
+
+    let admitted = &snapshot.home_admitted_roles;
+    assert!(!admitted[&left_back].contains(&engine::PlayerRole::Stopper));
+    assert!(admitted[&left_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(admitted[&centre_back].contains(&engine::PlayerRole::Stopper));
+}
+
+/// Given a right-back in a 4-4-2,
+/// When the formation changes to 5-3-2, which puts him at centre-back, and a snapshot is taken,
+/// Then he is offered the roles of his new slot: Stopper and no longer Attacking Full-Back.
+#[test]
+fn the_roles_offered_follow_the_slot_after_a_formation_change() {
+    let game = make_game_with_fixture();
+    let mut session = waiting_session(&game);
+    let right_back = session.match_state.team(engine::Side::Home).players[4]
+        .id
+        .clone();
+    let before = session.snapshot().home_admitted_roles;
+    assert!(before[&right_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(!before[&right_back].contains(&engine::PlayerRole::Stopper));
+
+    session
+        .apply_command(engine::MatchCommand::ChangeFormation {
+            side: engine::Side::Home,
+            formation: "5-3-2".into(),
+        })
+        .unwrap();
+
+    let after = session.snapshot().home_admitted_roles;
+    assert!(after[&right_back].contains(&engine::PlayerRole::Stopper));
+    assert!(!after[&right_back].contains(&engine::PlayerRole::AttackingFB));
+}
+
 /// Given a benched forward who already carried a saved Poacher role when the match was built,
 /// When the manager swaps him in for the left-back,
 /// Then he plays the left-back slot on the Standard role: a Poacher is not a full-back's role.

@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { PlayerRole } from "../../../store/types";
 import type { MatchSnapshot } from "../types";
 import { type ConfirmOutcome, confirmChanges } from "./confirmChanges";
 import { useStagedConfirm } from "./useStagedConfirm";
@@ -10,14 +11,23 @@ const mockedConfirm = vi.mocked(confirmChanges);
 
 const swap = (offId: string, onId: string) => ({ kind: "swap", offId, onId }) as const;
 
-function hook(onClose: () => void = () => undefined) {
-  return renderHook(() =>
-    useStagedConfirm({
-      side: "Home",
-      onSnapshot: (_snapshot: MatchSnapshot) => undefined,
-      onClose,
-      onSettled: () => undefined,
-    }),
+const NO_ROLES: Record<string, PlayerRole[]> = {};
+
+function hook(
+  onClose: () => void = () => undefined,
+  admittedRoles: Record<string, PlayerRole[]> = NO_ROLES,
+) {
+  return renderHook(
+    ({ admitted }) =>
+      useStagedConfirm({
+        side: "Home",
+        onSnapshot: (_snapshot: MatchSnapshot) => undefined,
+        onClose,
+        onSettled: () => undefined,
+        admittedRoles: admitted,
+        formationPending: false,
+      }),
+    { initialProps: { admitted: admittedRoles } },
   );
 }
 
@@ -129,5 +139,55 @@ describe("useStagedConfirm leaving with nothing left to send", () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(mockedConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("useStagedConfirm when the engine's admitted roles change", () => {
+  /**
+   * Given a role staged for a starter his slot admitted
+   * When a new answer no longer admits it (a formation change moved him)
+   * Then the staged role is dropped, so confirming does not send what the engine will refuse.
+   */
+  it("drops a staged role the refreshed admitted roles refuse", () => {
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    expect(result.current.plan).toHaveLength(1);
+
+    rerender({ admitted: { c: ["Standard", "Stopper"] } });
+
+    expect(result.current.plan).toEqual([]);
+  });
+
+  /**
+   * Given a staged role and a swap
+   * When a new answer still admits the role
+   * Then the plan is untouched.
+   */
+  it("keeps a staged role the refreshed admitted roles still admit", () => {
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    act(() => result.current.stageSwap("a", "x", 3));
+    const before = result.current.plan;
+
+    rerender({ admitted: { c: ["Standard", "AttackingFB", "DefensiveFB"] } });
+
+    expect(result.current.plan).toBe(before);
+  });
+
+  /**
+   * Given a confirmation in flight
+   * When a new answer refuses a role of the plan it is sending
+   * Then the plan is not touched until the engine has answered: the answer replaces it.
+   */
+  it("leaves the plan alone while a confirmation is in flight", () => {
+    pendingConfirmation();
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    act(() => result.current.confirm());
+    expect(result.current.busy).toBe(true);
+
+    rerender({ admitted: { c: ["Standard"] } });
+
+    expect(result.current.plan).toHaveLength(1);
   });
 });
