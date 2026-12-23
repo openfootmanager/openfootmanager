@@ -458,14 +458,24 @@ export default function MainMenu() {
     }
   };
 
+  // Asked after get_saves, which tries those files again (#1640). The names add to the list; a
+  // failure to fetch them must not cost the careers that did load.
+  const unreadSaveFileNames = async (): Promise<string[]> => {
+    try {
+      return (await invoke<string[] | null>("get_unread_save_files")) ?? [];
+    } catch (error) {
+      console.error("Failed to fetch the unread save files:", error);
+      return [];
+    }
+  };
+
   const handleOpenLoadMenu = async () => {
     setMenuState("load");
     setIsLoadingSaves(true);
     try {
       const dbSaves = await invoke<SaveEntry[]>("get_saves");
       setSaves(dbSaves);
-      // After get_saves, which tries them again (#1640).
-      setUnreadSaveFiles((await invoke<string[] | null>("get_unread_save_files")) ?? []);
+      setUnreadSaveFiles(await unreadSaveFileNames());
     } catch (error) {
       console.error("Failed to load saves:", error);
       // An empty list would read as "no careers"; the saves are still there (#1640). Only from
@@ -632,7 +642,13 @@ export default function MainMenu() {
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
           {/* Mounted before the load request starts, so the initial list load is announced. */}
           <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {isLoadingSaves ? t("menu.loadingSaves") : ""}
+            {isLoadingSaves
+              ? t("menu.loadingSaves")
+              : // The notice appears only once loading ends, too late for a role of its own to
+                // be announced (ARIA22), so this region, there from the start, reads it (#1640).
+                menuState === "load" && unreadSaveFiles.length > 0
+                ? t("menu.unreadSaves", { files: unreadSaveFiles.join(", ") })
+                : ""}
           </div>
 
           {/* Logo */}

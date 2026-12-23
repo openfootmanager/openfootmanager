@@ -20,7 +20,7 @@
     "importedPackageDescription": "Pacote de mundo importado",
     "loadGameFailed": "Não foi possível carregar a gravação: {{error}}",
     "loadSavesFailed": "Não foi possível listar as tuas gravações: {{error}}",
-    "unreadSaves": "Estes ficheiros de gravação não puderam ser lidos neste momento, por isso as suas carreiras não aparecem: {{files}}. Nada foi alterado. Fecha qualquer outro programa que os esteja a usar, ou liberta espaço no disco, e volta a abrir esta lista.",
+    "unreadSaves": "Não foi possível ler estes ficheiros de gravação neste momento, por isso as suas carreiras não aparecem. Nada foi alterado. Fecha qualquer outro programa que os esteja a usar, ou liberta espaço no disco, e volta a abrir esta lista. Ficheiros: {{files}}",
     "invalidWorldDb": "Ficheiro de base de dados de mundo inválido: {{error}}",
     "failedStartGame": "Falha ao iniciar o jogo: {{error}}",
     "openDiscord": "Abrir comunidade Discord",

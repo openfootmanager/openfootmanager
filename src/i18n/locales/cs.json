@@ -20,7 +20,7 @@
     "importedPackageDescription": "Importovaný balíček světa",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
     "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
-    "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto jejich kariéry nejsou v seznamu: {{files}}. Nic nebylo změněno. Zavřete vše ostatní, co je používá, nebo uvolněte místo na disku a pak tento seznam otevřete znovu.",
+    "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto jejich kariéry nejsou v seznamu. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
     "invalidWorldDb": "Neplatný soubor databáze světa: {{error}}",
     "failedStartGame": "Nepodařilo se spustit hru: {{error}}",
     "openDiscord": "Otevřít Discord",

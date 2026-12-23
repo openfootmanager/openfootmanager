@@ -20,7 +20,7 @@
     "importedPackageDescription": "已导入的世界包",
     "loadGameFailed": "无法加载存档：{{error}}",
     "loadSavesFailed": "无法列出你的存档：{{error}}",
-    "unreadSaves": "暂时无法读取以下存档文件，因此其中的生涯未列出：{{files}}。没有任何内容被更改。请关闭正在使用这些文件的其他程序，或释放一些磁盘空间，然后重新打开此列表。",
+    "unreadSaves": "暂时无法读取这些存档文件，因此其中的生涯未列出。没有任何内容被更改。请关闭正在使用这些文件的其他程序，或释放一些磁盘空间，然后重新打开此列表。文件：{{files}}",
     "invalidWorldDb": "无效的世界数据库文件：{{error}}",
     "failedStartGame": "启动游戏失败：{{error}}",
     "openDiscord": "打开 Discord 社区",

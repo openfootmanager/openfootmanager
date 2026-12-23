@@ -67,7 +67,7 @@ export default function SavesList({
         {!isLoading && unreadFiles.length > 0 && (
           <div className="flex items-start gap-3 rounded-lg border border-line bg-warning-tint px-4 py-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
-            <p className="text-body text-warning">
+            <p className="min-w-0 text-body text-warning wrap-anywhere">
               {t("menu.unreadSaves", { files: unreadFiles.join(", ") })}
             </p>
           </div>
