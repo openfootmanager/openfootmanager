@@ -96,6 +96,19 @@ describe("filterPlayerRows", () => {
     expect(filtered.map(({ player: p }) => p.id)).toEqual(["a"]);
   });
 
+  /**
+   * Given a name written with a dotted capital İ and a club written with ß
+   * When each is typed in plain letters
+   * Then the player is found, as on the Players list.
+   */
+  it("folds names and clubs as the backend's searches do", () => {
+    const players = [player({ id: "a", name: "İlkay", club: "gss" })];
+    const teamNames = new Map([["gss", "Großstadt"]]);
+
+    expect(rows(players, { search: "ilkay" }, { teamNames }).filtered).toHaveLength(1);
+    expect(rows(players, { search: "grossstadt" }, { teamNames }).filtered).toHaveLength(1);
+  });
+
   it("still matches the raw id, position and nationality", () => {
     const players = [
       player({

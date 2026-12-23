@@ -1,5 +1,6 @@
 import { calcAgeOnDate } from "../../../lib/valueFormatting";
 import type { PositionTable } from "../../../lib/positionTable";
+import { foldForSearch } from "../../../lib/searchText";
 import type { PlayersPageQuery, PositionFilter } from "../../../services/playersService";
 import type { PlayerDef } from "./types";
 
@@ -84,7 +85,7 @@ function matchesSearch(player: PlayerDef, needle: string, teamNames: Map<string,
     clubName ?? "",
     player.position,
     player.nationality,
-  ].some((text) => text.toLowerCase().includes(needle));
+  ].some((text) => foldForSearch(text).includes(needle));
 }
 
 /**
@@ -100,7 +101,7 @@ export function filterPlayerRows({
   positions,
   today,
 }: FilterPlayerRowsParams): FilteredPlayerRows {
-  const needle = (query.search ?? "").trim().toLowerCase();
+  const needle = foldForSearch((query.search ?? "").trim());
   const scoped: IndexedPlayer[] = [];
   const filtered: IndexedPlayer[] = [];
   let leftOut = 0;
