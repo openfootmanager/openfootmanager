@@ -14,6 +14,28 @@ pub struct SaveIndexManager {
     index_needs_rebuild: bool,
     /// Where a rebuild makes the copies it checks (see [`rebuild_index_using`]).
     scratch: ScratchFolder,
+    /// The lock a copy from the other build holds while it writes the index, when this folder
+    /// has one (see [`try_lock_import`]).
+    import_lock: Option<PathBuf>,
+}
+
+/// Take the lock a copy from the other build holds while it changes the saves folder and its
+/// index, without waiting: `None` while another window or process holds it. Shared by that copy
+/// and by any other write of the index made from a fresh read of it, so the two never interleave.
+pub fn try_lock_import(lock_path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    if let Some(folder) = lock_path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock_path)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
 }
 
 impl SaveIndexManager {
@@ -30,7 +52,13 @@ impl SaveIndexManager {
             index,
             index_needs_rebuild,
             scratch: tempfile::tempdir,
+            import_lock: None,
         })
+    }
+
+    /// Guard the writes made from a fresh read of the index with the import lock at `lock_path`.
+    pub fn guard_writes_with(&mut self, lock_path: PathBuf) {
+        self.import_lock = Some(lock_path);
     }
 
     pub fn ensure_loaded(&mut self) -> Result<(), String> {
@@ -166,6 +194,12 @@ mod tests {
 
     use crate::save_index::load_index;
     use crate::save_manager::SaveManager;
+
+    /// The v0.2.0 save committed as a fixture: schema 26.
+    const V020_SAVE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/v0.2.0-save/saves/9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4.db"
+    );
 
     /// Careers saved under `names`, one file each, and no index beside them: where a rebuild
     /// starts. Returns their files, in the order of `names`.
@@ -380,14 +414,7 @@ mod tests {
         let saves_dir = dir.path().join("saves");
         std::fs::create_dir_all(&saves_dir).unwrap();
         let save = saves_dir.join("journal-blocked.db");
-        std::fs::copy(
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/fixtures/v0.2.0-save/saves/9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4.db"
-            ),
-            &save,
-        )
-        .unwrap();
+        std::fs::copy(V020_SAVE, &save).unwrap();
         let before = std::fs::read(&save).unwrap();
         let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
         manager.scratch = scratch_where_the_copy_cannot_be_written;
@@ -481,6 +508,159 @@ mod tests {
         writer.execute_batch("ROLLBACK").unwrap();
         manager.retry_unread().unwrap();
         assert_eq!(listed_names(&manager), vec!["Kept Career".to_string()]);
+    }
+
+    /// Sets the time a save file says it was last played, as a save from that time would.
+    fn played_at(save: &Path, when: &str) {
+        rusqlite::Connection::open(save)
+            .unwrap()
+            .execute("UPDATE game_meta SET last_played_at = ?1", [when])
+            .unwrap();
+    }
+
+    /// Given two windows on one saves folder, the first holding an index that names an unread
+    ///      save, and the second starting a new career after the first loaded it
+    /// When the unread save can be read again and the first window lists the saves
+    /// Then the index on disk keeps the new career: the retry writes the index as it is on disk
+    ///      now, not the first window's older copy of it (#1640)
+    #[test]
+    fn listing_again_keeps_a_career_another_window_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let files = careers_and_no_index(&saves_dir, &["Alpha", "Charlie"]);
+        block_reading(&files[1]);
+        let mut first = SaveManager::init(&saves_dir).unwrap();
+        first.load_saves().unwrap();
+        SaveManager::init(&saves_dir)
+            .unwrap()
+            .create_save(&crate::save_copy::tests::career(), "Delta")
+            .unwrap();
+        unblock_reading(&files[1]);
+
+        let listed = first.load_saves().unwrap();
+
+        assert_eq!(sorted_names(listed), vec!["Alpha", "Charlie", "Delta"]);
+        assert_eq!(
+            sorted_names(index_on_disk(&saves_dir).saves),
+            vec!["Alpha", "Charlie", "Delta"]
+        );
+    }
+
+    /// Given two windows on one saves folder, a career listed from one file, and an unread copy of
+    ///      it played later than the first window's listing says but earlier than the second
+    ///      window then saved the career
+    /// When the copy can be read again and the first window lists the saves
+    /// Then the career is still listed from the file with the latest progress: the copy read again
+    ///      is weighed against the listed copy as saved now, not as the first window last saw it
+    #[test]
+    fn a_copy_read_again_is_weighed_against_the_latest_save_of_the_listed_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let listed_file = a_career_and_no_index(&saves_dir);
+        played_at(&listed_file, "2000-01-01T00:00:00+00:00");
+        let copy = saves_dir.join("a-copy.db");
+        std::fs::copy(&listed_file, &copy).unwrap();
+        played_at(&copy, "2010-01-01T00:00:00+00:00");
+        block_reading(&copy);
+        let mut first = SaveManager::init(&saves_dir).unwrap();
+        let id = first.load_saves().unwrap()[0].id.clone();
+        SaveManager::init(&saves_dir)
+            .unwrap()
+            .save_game(&crate::save_copy::tests::career(), &id)
+            .unwrap();
+        unblock_reading(&copy);
+
+        let listed = first.load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].db_filename, file_name(&listed_file));
+        assert_eq!(
+            index_on_disk(&saves_dir).saves[0].db_filename,
+            file_name(&listed_file)
+        );
+    }
+
+    /// Given a window whose index names an unread save, and a copy from the other build holding
+    ///      the import lock
+    /// When the save can be read again and the window lists the saves meanwhile
+    /// Then the listing works and leaves the index alone, still naming the save; once the copy has
+    ///      finished, the next listing lists it (#1640)
+    #[test]
+    fn listing_during_a_copy_from_the_other_build_leaves_the_index_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let lock_path = dir.path().join("save-copy.lock");
+        let files = careers_and_no_index(&saves_dir, &["Alpha", "Charlie"]);
+        block_reading(&files[1]);
+        let mut saves = SaveManager::init(&saves_dir).unwrap();
+        saves.guard_index_writes_with(lock_path.clone());
+        saves.load_saves().unwrap();
+        unblock_reading(&files[1]);
+        let copy_in_progress = try_lock_import(&lock_path)
+            .unwrap()
+            .expect("the lock is free");
+
+        let during = saves.load_saves().expect("the main menu lists the saves");
+
+        assert_eq!(sorted_names(during), vec!["Alpha"]);
+        assert_eq!(
+            index_on_disk(&saves_dir).unread_files,
+            [file_name(&files[1])]
+        );
+        drop(copy_in_progress);
+        let after = saves.load_saves().unwrap();
+        assert_eq!(sorted_names(after), vec!["Alpha", "Charlie"]);
+    }
+
+    /// Given a v0.2.0 save whose tables run ahead of its version, so this build refuses to load
+    ///      it, and a temporary folder where its copy fits but cannot be written
+    /// When the index is rebuilt
+    /// Then it is named as not read, not dropped: its refusal is a verdict on loading it, but the
+    ///      failed migration that would list it was the disk's (#1640)
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_save_whose_migration_cannot_write_is_named_not_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        std::fs::create_dir_all(&saves_dir).unwrap();
+        let save = saves_dir.join("journal-blocked.db");
+        std::fs::copy(V020_SAVE, &save).unwrap();
+        rusqlite::Connection::open(&save)
+            .unwrap()
+            .execute_batch(include_str!("sql/v049_competition_edition_archive.sql"))
+            .unwrap();
+        let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
+        manager.scratch = scratch_where_the_copy_cannot_be_written;
+
+        manager.ensure_loaded().unwrap();
+
+        assert!(manager.list_saves().is_empty());
+        assert_eq!(manager.unread_files(), ["journal-blocked.db".to_string()]);
+        manager.scratch = tempfile::tempdir;
+        manager.retry_unread().unwrap();
+        assert_eq!(manager.list_saves().len(), 1);
+    }
+
+    /// Given a career whose file claims a schema newer than this build's
+    /// When the index is rebuilt
+    /// Then it is left out, as before, and not named as unread: a newer schema is a verdict
+    ///      this build cannot list, and nothing about it will change by trying again
+    #[test]
+    fn a_save_from_a_newer_schema_is_left_out_not_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let career = a_career_and_no_index(&saves_dir);
+        let ahead = crate::migrations::MIGRATION_COUNT + 1;
+        rusqlite::Connection::open(&career)
+            .unwrap()
+            .pragma_update(None, "user_version", ahead)
+            .unwrap();
+        let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
+
+        manager.ensure_loaded().unwrap();
+
+        assert!(manager.list_saves().is_empty());
+        assert!(manager.unread_files().is_empty());
     }
 
     #[test]

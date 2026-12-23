@@ -228,7 +228,7 @@ pub(crate) fn check_unread_files_again(
     let mut changed = false;
     for file_name in std::mem::take(&mut index.unread_files) {
         let path = saves_dir.join(&file_name);
-        let still_there = fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file());
+        let still_there = presence(fs::symlink_metadata(&path)) == Presence::RegularFile;
         let listed = index
             .saves
             .iter()
@@ -256,6 +256,24 @@ pub(crate) fn check_unread_files_again(
     changed
 }
 
+/// What stands at a save file's path, from its `symlink_metadata`.
+#[derive(Debug, PartialEq, Eq)]
+enum Presence {
+    /// A regular file: a save file the game may have written.
+    RegularFile,
+    /// Nothing, or something the game never writes there (a link, a folder).
+    Gone,
+    /// Not known: the path could not be examined just now.
+    Unknown,
+}
+
+fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
+    match metadata {
+        Ok(metadata) if metadata.is_file() => Presence::RegularFile,
+        _ => Presence::Gone,
+    }
+}
+
 /// List `entry`, just read again, weighing it against a copy of the same career already listed
 /// as a rebuild would weigh the two: the rebuild that named `entry` never checked that copy
 /// against it. False, listing nothing, when that copy cannot be read just now either, so the two
@@ -271,8 +289,7 @@ fn list_beside_the_listed_copy(
     let mut loadable = std::collections::HashMap::from([(entry.db_filename.clone(), loads_here)]);
     if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
         let listed_path = saves_dir.join(&listed.db_filename);
-        let listed_is_there =
-            fs::symlink_metadata(&listed_path).is_ok_and(|metadata| metadata.is_file());
+        let listed_is_there = presence(fs::symlink_metadata(&listed_path)) == Presence::RegularFile;
         let listed_loads = if listed_is_there {
             match check_without_writing(&listed_path, &listed.db_filename, scratch) {
                 Checked::Listed(_, loads) => loads,
@@ -527,6 +544,46 @@ pub fn load_or_rebuild_index(
 mod tests {
     use super::*;
     use crate::repositories::meta_repo::{GameMeta, upsert_meta};
+
+    /// Given a save file's path that could not be examined (permission refused), one that is not
+    ///      there, and one where a folder stands
+    /// When the retry asks what stands there
+    /// Then only the missing path and the folder count as gone: a path it could not examine says
+    ///      nothing about the save, whose name is kept (#1640)
+    #[test]
+    fn only_a_confirmed_absence_counts_as_gone() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let refused = presence(Err(std::io::Error::from(
+            std::io::ErrorKind::PermissionDenied,
+        )));
+        let missing = presence(fs::symlink_metadata(dir.path().join("missing.db")));
+        let folder = presence(fs::symlink_metadata(dir.path()));
+
+        assert_eq!(refused, Presence::Unknown);
+        assert_eq!(missing, Presence::Gone);
+        assert_eq!(folder, Presence::Gone);
+    }
+
+    /// Given the reasons `check_loadable` can give for refusing a save
+    /// When the rebuild asks which are verdicts on the save
+    /// Then a newer format and a layout against its version are, but "missing data" is not: that
+    ///      reason also stands for any failure to read the game, a full disk included (#1640)
+    #[test]
+    fn missing_data_is_not_a_verdict_on_the_save() {
+        use crate::save_load_error::SaveLoadError;
+        let newer = SaveLoadError::IncompatibleVersion {
+            save_version: 99,
+            supported: 1,
+        };
+        let layout = SaveLoadError::IncompatibleLayout {
+            first_difference: "a table".to_string(),
+        };
+
+        assert!(refuses_to_load(&newer.i18n_key()));
+        assert!(refuses_to_load(&layout.i18n_key()));
+        assert!(!refuses_to_load(&SaveLoadError::MissingData.i18n_key()));
+    }
 
     /// Given an index written before unread files were recorded
     /// When this build reads it

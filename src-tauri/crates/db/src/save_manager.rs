@@ -447,6 +447,12 @@ impl SaveManager {
         Ok(self.save_index.read_on_disk()?.saves)
     }
 
+    /// Guard the index writes this manager makes from a fresh read of the index (trying unread
+    /// saves again) with the import lock a copy from the other build takes (#1640).
+    pub fn guard_index_writes_with(&mut self, lock_path: PathBuf) {
+        self.save_index.guard_writes_with(lock_path);
+    }
+
     /// The save files that could not be read when the saves were last listed, by file name: the
     /// menu names them rather than leaving them out without a word (#1640).
     pub fn unread_save_files(&self) -> Vec<String> {
