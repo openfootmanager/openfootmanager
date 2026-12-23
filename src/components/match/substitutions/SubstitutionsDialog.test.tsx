@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../../i18n";
-import type { ConditionStatus } from "../../../store/types";
+import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import { sendMatchCommand } from "../matchCommands";
 import type { EnginePlayerData, MatchSnapshot } from "../types";
+import { useShapeChanges } from "../useShapeChanges";
 import { SubstitutionsDialog } from "./SubstitutionsDialog";
 
 vi.mock("react-i18next", () => ({
@@ -21,12 +22,23 @@ vi.mock("../../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 vi.mock("../matchCommands", () => ({ sendMatchCommand: vi.fn() }));
-// A plain double: the engine's answer for the role a substitute would have on coming on.
-const engine = vi.hoisted(() => ({ roleAfter: "Standard", asked: [] as [string, string][] }));
+// A plain double: the engine's answer for each swap of the chain it is asked about. By the chain
+// itself when `byChain` has it ("d2>b3|f2>b2"), else the roles in `chainRoles` by position in the
+// chain when set, else `roleAfter` for every swap.
+const engine = vi.hoisted(() => ({
+  roleAfter: "Standard",
+  chainRoles: undefined as string[] | undefined,
+  byChain: {} as Record<string, string[]>,
+  asked: [] as [string, string][][],
+}));
 vi.mock("../../../services/liveMatchService", () => ({
-  getRoleAfterSubstitution: (offId: string, onId: string) => {
-    engine.asked.push([offId, onId]);
-    return Promise.resolve(engine.roleAfter);
+  getRolesAfterSubstitutions: (swaps: { offId: string; onId: string }[]) => {
+    engine.asked.push(swaps.map((swap) => [swap.offId, swap.onId]));
+    const chain = swaps.map((swap) => `${swap.offId}>${swap.onId}`).join("|");
+    return Promise.resolve(
+      engine.byChain[chain] ??
+        swaps.map((_, index) => engine.chainRoles?.[index] ?? engine.roleAfter),
+    );
   },
 }));
 
@@ -58,6 +70,11 @@ const BENCH = [
   player("b3", "Stevens", "Midfielder", 74, 100),
 ];
 
+const ADMITTED: Record<string, string[]> = {
+  d1: ["Standard", "AttackingFB"],
+  d2: ["Standard", "Stopper", "CoverCB"],
+};
+
 function snapshot(subsMade = 0): MatchSnapshot {
   return {
     phase: "SecondHalf",
@@ -70,6 +87,11 @@ function snapshot(subsMade = 0): MatchSnapshot {
       players: ELEVEN,
     },
     home_bench: BENCH,
+    // The engine's word for what each starter's slot admits: the Fullback's slot takes the
+    // full-back's roles, the Stopper's the centre-back's, the rest Standard only.
+    home_admitted_roles: Object.fromEntries(
+      ELEVEN.map((starter) => [starter.id, ADMITTED[starter.id] ?? ["Standard"]]),
+    ),
     home_subs_made: subsMade,
     max_subs: 5,
     home_yellows: { d3: 1 },
@@ -86,6 +108,31 @@ const status = (band: string, tone: ConditionStatus["tone"]): ConditionStatus =>
   tone,
 });
 
+/**
+ * The dialog as a match screen drives it: its own snapshot, and formation changes sent through
+ * `useShapeChanges`, so a request can be left unanswered while the manager carries on.
+ */
+function MatchHost(props: ComponentProps<typeof SubstitutionsDialog>) {
+  const [current, setCurrent] = useState(props.snapshot);
+  const shape = useShapeChanges("Home", setCurrent);
+  return (
+    <SubstitutionsDialog
+      {...props}
+      snapshot={current}
+      onSnapshot={setCurrent}
+      onFormationChange={shape.changeFormation}
+      shapeFailure={shape.failure}
+      formationPending={shape.formationPending}
+    />
+  );
+}
+
+/** The snapshot as it comes back when a formation change has moved `id` to a slot with `roles`. */
+function withSlotRoles(id: string, roles: PlayerRole[]): MatchSnapshot {
+  const moved = snapshot();
+  return { ...moved, home_admitted_roles: { ...moved.home_admitted_roles, [id]: roles } };
+}
+
 function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> = {}) {
   const props: ComponentProps<typeof SubstitutionsDialog> = {
     snapshot: snapshot(),
@@ -94,6 +141,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     conditionOf: (id) => (id === "m1" ? status("Exhausted", "low") : status("Fresh", "good")),
     moraleOf: (id) => (id === "m1" ? 41 : 70),
     shapeFailure: null,
+    formationPending: false,
     numberOf: (id) => {
       const index = [...ELEVEN, ...BENCH].findIndex((p) => p.id === id);
       return index < 0 ? null : index + 1;
@@ -104,7 +152,7 @@ function dialog(overrides: Partial<ComponentProps<typeof SubstitutionsDialog>> =
     onClose: () => undefined,
     ...overrides,
   };
-  return render(<SubstitutionsDialog {...props} />);
+  return { ...render(<SubstitutionsDialog {...props} />), props };
 }
 
 const xi = () => screen.getByRole("group", { name: "substitutions.onThePitch" });
@@ -117,6 +165,8 @@ function stageStopperForStevens() {
 
 beforeEach(() => {
   engine.roleAfter = "Standard";
+  engine.chainRoles = undefined;
+  engine.byChain = {};
   engine.asked = [];
   mockedSend.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -288,6 +338,63 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given a swap staged, and another starter chosen with a bench player under the pointer
+   * When the engine is asked what the substitutes would have
+   * Then it is asked once, for the staged swap and the previewed one in that order, so the second
+   *      meets the state the first leaves; and each line shows the role of its own place in the chain.
+   */
+  it("asks for the staged swaps and the previewed one as one ordered chain", async () => {
+    engine.chainRoles = ["SweeperKeeper", "Stopper"];
+    dialog();
+    stageStopperForStevens();
+    fireEvent.click(within(xi()).getByRole("button", { name: /Nkosi/ }));
+
+    fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Maes/ }));
+
+    const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
+    await waitFor(() => expect(preview).toHaveTextContent(/tactics\.playerRoles\.Stopper/));
+    expect(engine.asked[engine.asked.length - 1]).toEqual([
+      ["d2", "b3"],
+      ["f2", "b2"],
+    ]);
+    expect(screen.getByText(/Stopper.*→.*Stevens/).closest("li")).toHaveTextContent(
+      /tactics\.playerRoles\.SweeperKeeper/,
+    );
+  });
+
+  /**
+   * Given two swaps staged, and the first starter chosen again with another bench player under
+   * the pointer (a replacement for the first swap)
+   * When the engine answers the staged plan and the hypothetical one differently
+   * Then the tray keeps the roles of the plan as staged, and only the preview shows the
+   *      hypothetical one: a preview never changes a line of the tray.
+   */
+  it("keeps the tray on the staged plan while a replacement of an earlier swap is previewed", async () => {
+    engine.byChain = {
+      "d2>b3|f2>b2": ["SweeperKeeper", "Standard"],
+      "d2>b1|f2>b2": ["BallPlayingKeeper", "Stopper"],
+    };
+    dialog();
+    stageStopperForStevens();
+    fireEvent.click(within(xi()).getByRole("button", { name: /Nkosi/ }));
+    fireEvent.click(within(bench()).getByRole("button", { name: /Maes/ }));
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+
+    fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Barbosa/ }));
+
+    const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
+    await waitFor(() =>
+      expect(preview).toHaveTextContent(/tactics\.playerRoles\.BallPlayingKeeper/),
+    );
+    const first = screen.getByText(/Stopper.*→.*Stevens/).closest("li");
+    const second = screen.getByText(/Nkosi.*→.*Maes/).closest("li");
+    expect(first).toHaveTextContent(/tactics\.playerRoles\.SweeperKeeper/);
+    expect(first).not.toHaveTextContent(/BallPlayingKeeper/);
+    expect(second).toHaveTextContent(/tactics\.playerRoles\.Standard/);
+    expect(second).not.toHaveTextContent(/tactics\.playerRoles\.Stopper/);
+  });
+
+  /**
    * Given a midfielder chosen to come off and the engine saying a bench player would keep Standard
    * When the player is looked at on the bench
    * Then the preview says the engine's role, and that a goalkeeper is on another line; a
@@ -303,7 +410,7 @@ describe("SubstitutionsDialog", () => {
     await waitFor(() =>
       expect(preview).toHaveTextContent(/substitutions\.otherLine.*substitutions\.roleOnComingOn/),
     );
-    expect(engine.asked).toContainEqual(["m1", "b1"]);
+    expect(engine.asked.flat()).toContainEqual(["m1", "b1"]);
     fireEvent.mouseEnter(within(bench()).getByRole("button", { name: /Stevens/ }));
     await waitFor(() => expect(preview).toHaveTextContent(/Stevens/));
     expect(preview).not.toHaveTextContent("substitutions.otherLine");
@@ -378,6 +485,142 @@ describe("SubstitutionsDialog", () => {
     fireEvent.click(screen.getByRole("option", { name: "4-3-3" }));
 
     expect(onFormationChange).toHaveBeenCalledWith("4-3-3");
+  });
+
+  /**
+   * Given a full-back and a centre-back whose slots admit different roles
+   * When the Shape tab's role selects are opened
+   * Then each offers the roles of his own slot: the full-back is not offered the centre-back's
+   *      Stopper that the defender line he plays in would suggest.
+   */
+  it("offers each starter on the Shape tab only the roles his slot admits", () => {
+    dialog();
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.AttackingFB",
+    ]);
+  });
+
+  /**
+   * Given the full-back chosen on the Players tab
+   * When the preview's role select is opened
+   * Then it offers the same roles of his slot.
+   */
+  it("offers the chosen starter in the preview only the roles his slot admits", () => {
+    dialog();
+    fireEvent.click(within(xi()).getByRole("button", { name: /Fullback/ }));
+
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.AttackingFB",
+    ]);
+  });
+
+  /**
+   * Given the full-back chosen, with the preview's role select offering his slot's roles
+   * When a formation change moves him to a slot that admits others (the engine's new snapshot)
+   * Then the preview and the Shape tab both offer the new slot's roles.
+   */
+  it("offers the new slot's roles after a formation change, in the preview and the Shape tab", () => {
+    const { rerender, props } = dialog();
+    const fullback = () => screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ });
+    const offered = () => {
+      fireEvent.click(fullback());
+      const names = screen.getAllByRole("option").map((option) => option.textContent);
+      fireEvent.click(fullback());
+      return names;
+    };
+    fireEvent.click(within(xi()).getByRole("button", { name: /Fullback/ }));
+    expect(offered()).toEqual(["tactics.playerRoles.Standard", "tactics.playerRoles.AttackingFB"]);
+
+    rerender(
+      <SubstitutionsDialog {...props} snapshot={withSlotRoles("d1", ["Standard", "Stopper"])} />,
+    );
+
+    const moved = ["tactics.playerRoles.Standard", "tactics.playerRoles.Stopper"];
+    expect(offered()).toEqual(moved);
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    expect(offered()).toEqual(moved);
+  });
+
+  /**
+   * Given a role staged for the full-back, and a formation change that moves him to a slot that
+   * does not admit it (the engine's answer fed back as the new snapshot)
+   * When another swap is staged and everything confirmed
+   * Then the stale role is gone from the tray and the select, and only the swap is sent: a role
+   *      the engine would refuse cannot stop the plan behind it.
+   */
+  it("drops a staged role a formation change made invalid, and sends the rest", async () => {
+    mockedSend.mockResolvedValue(snapshot(1));
+    const { rerender, props } = dialog();
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.AttackingFB" }));
+    expect(screen.getByText(/Fullback:.*→/)).toBeInTheDocument();
+
+    rerender(
+      <SubstitutionsDialog {...props} snapshot={withSlotRoles("d1", ["Standard", "Stopper"])} />,
+    );
+
+    expect(screen.queryByText(/Fullback:.*→/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "tactics.playerRoles.Standard",
+      "tactics.playerRoles.Stopper",
+    ]);
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabPlayers" }));
+    stageStopperForStevens();
+    fireEvent.click(screen.getByRole("button", { name: /substitutions\.confirmCount/ }));
+
+    await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(1));
+    expect(mockedSend).toHaveBeenCalledWith({
+      Substitute: { side: "Home", player_off_id: "d2", player_on_id: "b3" },
+    });
+  });
+
+  /**
+   * Given a role staged for the full-back and a formation change that has not been answered yet
+   * When the manager stages a swap and tries to confirm, with the button and the shortcut
+   * Then nothing is sent behind the formation; once the engine answers that the full-back's new
+   *      slot refuses the role, confirming sends the swap alone.
+   */
+  it("holds confirmation until a pending formation change is answered", async () => {
+    let answerFormation: (next: MatchSnapshot) => void = () => undefined;
+    mockedSend.mockImplementationOnce(
+      () => new Promise<MatchSnapshot>((resolve) => (answerFormation = resolve)),
+    );
+    mockedSend.mockResolvedValue(snapshot(1));
+    const { props, unmount } = dialog();
+    unmount();
+    render(<MatchHost {...props} />);
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabShape" }));
+    fireEvent.click(screen.getByRole("combobox", { name: /match\.roleFor.*Fullback/ }));
+    fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.AttackingFB" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "tactics.formation" }));
+    fireEvent.click(screen.getByRole("option", { name: "5-3-2" }));
+    await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("tab", { name: "substitutions.tabPlayers" }));
+    stageStopperForStevens();
+    const confirm = () => screen.getByRole("button", { name: /substitutions\.confirmCount/ });
+
+    expect(confirm()).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(mockedSend).toHaveBeenCalledTimes(1);
+
+    await act(async () => answerFormation(withSlotRoles("d1", ["Standard", "Stopper"])));
+    fireEvent.click(confirm());
+
+    await waitFor(() => expect(mockedSend).toHaveBeenCalledTimes(2));
+    expect(mockedSend).toHaveBeenLastCalledWith({
+      Substitute: { side: "Home", player_off_id: "d2", player_on_id: "b3" },
+    });
   });
 
   /**

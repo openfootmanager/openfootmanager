@@ -218,13 +218,15 @@ fn becomes_second_career(save: &SaveCopyCandidate, here: &[SaveEntry], channel: 
 }
 
 /// Whether the career there was played on since the two builds last shared it, by what the
-/// copy recorded (#583): the time the copy here was copied from or, for a career that began
-/// here, the time its copy there was. Both times come from the source build's own index, so a
-/// copy neither build has played compares equal. With neither recorded (a copy made before
-/// copies were recorded, or an index rebuilt since), never: with no telling whether a career
-/// was played on, a duplicate is worse than none.
+/// copy recorded (#583): the later record of where each copy came from, since a career that went
+/// to the other build and came back can carry a record on both sides. Both times come from the
+/// source build's own index, so a copy neither build has played compares equal. With neither
+/// recorded (a copy made before copies were recorded, or an index rebuilt since), never: with no
+/// telling whether a career was played on, a duplicate is worse than none.
 fn played_on_since_copied(there: &SaveCopyCandidate, own: &SaveEntry) -> bool {
-    let copied_at = if own.copied_from_played_at.is_empty() {
+    let copied_at = if own.copied_from_played_at.is_empty()
+        || played_later(&there.copied_from_played_at, &own.copied_from_played_at)
+    {
         &there.copied_from_played_at
     } else {
         &own.copied_from_played_at
@@ -2792,6 +2794,39 @@ pub(crate) mod tests {
 
         assert_eq!(names(&again.already_present), vec!["Treble"]);
         assert!(again.copied_as_new.is_empty());
+        assert_eq!(listed(here.path()).len(), 1);
+    }
+
+    /// Given a career copied here at one time, played here, and then copied to the other build
+    ///       and back with no play since (so both sides carry a copy record, the one here older)
+    /// When the copies run back here
+    /// Then it is already here, not offered again as a second career: the later of the two
+    ///      records is the latest time the builds shared it (#1617)
+    #[test]
+    fn a_round_trip_with_copy_records_on_both_sides_is_already_here() {
+        let source = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let file = stable_saves(source.path(), &["Treble"]).remove(0);
+        play_on(source.path(), &file, LATER);
+        let mut here_manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut here_manager, from_stable(source.path()));
+        play_on(here.path(), &file, LATER_STILL);
+
+        let mut other_manager = SaveManager::init(other.path()).unwrap();
+        let out = copy_saves_into(&mut other_manager, from_stable(here.path()));
+        assert_eq!(names(&out.copied), vec!["Treble"], "{out:?}");
+        let own = entry_for(here.path(), &file);
+        let there = entry_for(other.path(), &file);
+        assert_eq!(own.copied_from_played_at, LATER);
+        assert_eq!(there.copied_from_played_at, LATER_STILL);
+        assert_eq!(own.last_played_at, LATER_STILL);
+        assert_eq!(there.last_played_at, LATER_STILL);
+
+        let back = copy_saves_into(&mut here_manager, from_stable(other.path()));
+
+        assert!(back.copied_as_new.is_empty(), "{back:?}");
+        assert_eq!(names(&back.already_present), vec!["Treble"], "{back:?}");
         assert_eq!(listed(here.path()).len(), 1);
     }
 
