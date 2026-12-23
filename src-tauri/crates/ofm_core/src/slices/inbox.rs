@@ -23,6 +23,15 @@ pub fn message_is_visible(date: &str, today: &str) -> bool {
     crate::slices::news::article_day(date) <= today
 }
 
+/// How many messages in the inbox are unread. A message dated ahead of the clock is not in it yet.
+pub fn unread_count(game: &Game) -> usize {
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    game.messages
+        .iter()
+        .filter(|message| !message.read && message_is_visible(&message.date, &today))
+        .count()
+}
+
 pub fn query_messages(game: &Game, _query: &MessagesQuery) -> Vec<InboxMessage> {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     game.messages

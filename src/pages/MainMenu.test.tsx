@@ -610,6 +610,37 @@ describe("MainMenu", () => {
     expect(screen.queryByTestId("world-select")).not.toBeInTheDocument();
   });
 
+  /**
+   * Given a first and last name of 30 letters that JavaScript stores as two units each
+   * When the manager is submitted, and then again with one letter more in each name
+   * Then the first goes on to the packages, and the second stays with an error under both names.
+   */
+  it.each([
+    { letters: 30, errors: 0 },
+    { letters: 31, errors: 2 },
+  ])("shows $errors length errors for names of $letters letters", async ({ letters, errors }) => {
+    render(<MainMenu />);
+
+    await openCreateManagerForm();
+    fillManagerDetails();
+    fillCareerStartDetails("2028", "midSeason");
+    await selectNationality("en", "ES");
+    for (const field of ["createManager.placeholderFirst", "createManager.placeholderLast"]) {
+      const input = screen.getByPlaceholderText(field);
+      // fireEvent types past a maxLength, which a browser does not.
+      expect(input).not.toHaveAttribute("maxlength");
+      fireEvent.change(input, { target: { value: "𐐀".repeat(letters) } });
+    }
+
+    fireEvent.click(screen.getByText("createManager.chooseWorld"));
+
+    if (errors === 0) {
+      await advanceThroughPackages();
+      expect(await screen.findByTestId("world-select")).toBeInTheDocument();
+    }
+    expect(screen.queryAllByText("validation.maxLength")).toHaveLength(errors);
+  });
+
   it("allows a manager who is 30 by the selected start year to continue", async () => {
     render(<MainMenu />);
 
