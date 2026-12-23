@@ -8,10 +8,11 @@
 //!   what it chose.
 //!
 //! `clippy.toml` enforces the third part: `clippy::disallowed_methods` fails the build on each of
-//! rand's and getrandom's entropy entry points, and `clippy::disallowed_types` on the generators
-//! that draw from the operating system, so a new `rand::rng()` or `ThreadRng::default()` cannot
-//! land quietly. These tests keep that ban in place, since deleting a line of configuration fails
-//! nothing else.
+//! rand's and getrandom's entropy entry points, and `clippy::disallowed_types` on the types of
+//! the generators that draw from the operating system, so a new `rand::rng()` or
+//! `ThreadRng::default()` cannot land quietly. The type ban covers a type where it is written:
+//! `SysRng`, a unit struct, passed only as a value (`&mut SysRng`) gets through. These tests
+//! keep that ban in place, since deleting a line of configuration fails nothing else.
 
 use std::path::Path;
 
@@ -34,8 +35,9 @@ const ENTROPY_ENTRY_POINTS: &[&str] = &[
     "getrandom::getrandom_uninit",
 ];
 
-/// rand's generators that draw from the operating system, however they are made
-/// (`ThreadRng::default()`, `SysRng` passed to `from_rng`).
+/// The types of rand's generators that draw from the operating system. Banned where the type is
+/// written (`ThreadRng::default()`, a `SysRng` in a signature); `SysRng` passed only as a value
+/// is not caught by clippy.
 const ENTROPY_GENERATORS: &[&str] = &["rand::rngs::ThreadRng", "rand::rngs::SysRng"];
 
 fn clippy_config() -> String {
