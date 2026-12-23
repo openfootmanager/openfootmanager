@@ -742,7 +742,6 @@
     "dragHint": "将替补球员拖到球场上,或在位置间互换首发。",
     "benchDragHint": "使用替补列表将球员直接拖到球场上。",
     "dragToPitch": "拖到球场",
-    "filterPlayers": "按球员姓名或位置筛选",
     "noBenchMatches": "没有替补球员符合当前筛选。",
     "noLineupMatches": "没有首发球员符合当前筛选。",
     "playStyleImpactTitle": "本次调整的影响",
