@@ -92,24 +92,33 @@ pub fn game_new<R: tauri::Runtime>(
 
 // ─── game_select_team ───────────────────────────────────────────────────────
 
-pub fn game_select_team<R: tauri::Runtime>(
-    ctx: Arc<McpContext<R>>,
-    team_id: String,
-) -> Result<TeamSelected, String> {
-    let mut sm = ctx
-        .save_manager_state
-        .0
-        .lock()
-        .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    // Only this tool refuses a manager who has a club: the screen never offers him the choice.
-    // Asked with the save manager held, as `select_team_internal` needs it to be.
-    let has_a_club = ctx
-        .state_manager
+/// Only this tool refuses a manager who has a club: the screen never offers them the choice.
+fn check_the_manager_has_no_club(
+    state_manager: &ofm_core::state::StateManager,
+) -> Result<(), String> {
+    let has_a_club = state_manager
         .get_game(|game| game.manager.team_id.is_some())
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())?;
     if has_a_club {
         return Err("be.error.mcp.teamAlreadyAssigned".to_string());
     }
+    Ok(())
+}
+
+pub fn game_select_team<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+) -> Result<TeamSelected, String> {
+    // Asked before the save manager is waited for, so a refusal neither waits for a save in
+    // progress nor reads as a save problem.
+    check_the_manager_has_no_club(&ctx.state_manager)?;
+    let mut sm = ctx
+        .save_manager_state
+        .0
+        .lock()
+        .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
+    // And again with it held: another call may have taken a club while this one waited.
+    check_the_manager_has_no_club(&ctx.state_manager)?;
     let (_, save_id) = crate::commands::game::select_team_internal(
         &ctx.state_manager,
         &mut sm,
@@ -481,6 +490,42 @@ mod tests {
             save_id,
         );
         app
+    }
+
+    /// Leaves the save manager's lock poisoned, as a panic while saving would.
+    fn break_the_save_manager(app: &McpTestApp) {
+        let saves = Arc::clone(&app.ctx.save_manager_state);
+        let panicked = std::thread::spawn(move || {
+            let _held = saves.0.lock().expect("save manager lock");
+            panic!("a panic while saving, on purpose");
+        })
+        .join();
+        assert!(panicked.is_err());
+    }
+
+    /// Given a save manager that cannot be used, and no game or a manager who has a club
+    /// When the agent chooses a club
+    /// Then the reason is the one that is about the request, not the save manager's
+    #[test]
+    fn a_club_choice_is_refused_before_the_save_manager_is_asked() {
+        let mut managed = make_bootstrap_test_game();
+        managed.manager.hire("team1".to_string());
+        for (app, reason) in [
+            (
+                McpTestApp::new(StateManager::new()),
+                "be.error.noActiveGameSession",
+            ),
+            (
+                McpTestApp::with_game(managed),
+                "be.error.mcp.teamAlreadyAssigned",
+            ),
+        ] {
+            break_the_save_manager(&app);
+
+            let refused = game_select_team(Arc::clone(&app.ctx), "team2".to_string());
+
+            assert_eq!(refused.err().as_deref(), Some(reason));
+        }
     }
 
     fn save_count(app: &McpTestApp) -> usize {
