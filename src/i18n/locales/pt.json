@@ -742,7 +742,6 @@
     "dragHint": "Arrasta jogadores do banco para o campo ou troca titulares entre vagas.",
     "benchDragHint": "Usa a lista do banco para arrastar jogadores diretamente para o campo.",
     "dragToPitch": "Arrastar para o campo",
-    "filterPlayers": "Filtrar por nome do jogador ou posição",
     "noBenchMatches": "Nenhum jogador do banco corresponde aos filtros atuais.",
     "noLineupMatches": "Nenhum titular corresponde aos filtros atuais.",
     "playStyleImpactTitle": "O que isto muda",

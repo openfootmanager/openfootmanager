@@ -217,15 +217,15 @@ pub fn jobs_available(ctx: Arc<McpContext>) -> Result<AvailableJobs, String> {
 
 // ─── jobs_apply ──────────────────────────────────────────────────────────────
 
-pub fn jobs_apply(ctx: Arc<McpContext>, team_id: String) -> Result<JobApplication, String> {
-    // `apply_for_job` reports its outcome as a value rather than an error, and
-    // the old code committed unconditionally — so running it in place changes
-    // nothing except closing the window between the read and the write.
-    let result = ctx
-        .state_manager
-        .update_game_for(ofm_core::state::Career::Active, |game| {
-            ofm_core::job_offers::apply_for_job(game, &team_id)
-        })?;
+pub fn jobs_apply<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+) -> Result<JobApplication, String> {
+    let response = crate::commands::jobs::apply_for_job_internal(
+        &ctx.state_manager,
+        Career::Active,
+        &team_id,
+    )?;
 
     {
         use tauri::Emitter;
@@ -233,7 +233,7 @@ pub fn jobs_apply(ctx: Arc<McpContext>, team_id: String) -> Result<JobApplicatio
     }
 
     use ofm_core::job_offers::JobApplicationResult as Applied;
-    let outcome = match result {
+    let outcome = match response.result {
         Applied::Hired => JobApplicationOutcome::Hired,
         Applied::Rejected => JobApplicationOutcome::Rejected,
         Applied::InvalidTeam => JobApplicationOutcome::InvalidTeam,
@@ -250,13 +250,16 @@ pub fn jobs_apply(ctx: Arc<McpContext>, team_id: String) -> Result<JobApplicatio
 #[cfg(test)]
 mod tests {
     use super::{
-        award_team_label, board_expectation_result, season_advance_for_state, season_status,
+        award_team_label, board_expectation_result, jobs_apply, season_advance_for_state,
+        season_status,
     };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use domain::league::FixtureStatus;
-    use mcp_results::season::SeasonStatus;
+    use mcp_results::season::{JobApplication, JobApplicationOutcome, SeasonStatus};
     use ofm_core::game::{BoardObjective, ObjectiveType};
     use ofm_core::state::StateManager;
+    use std::sync::Arc;
 
     /// Given the board's view of a contract for the matches left, off course, blamed on both
     /// When the agent's result is built from it
@@ -585,6 +588,77 @@ mod tests {
         assert_eq!(
             command_game, tool_game,
             "same checkpoint must produce an identical game"
+        );
+    }
+
+    /// Given an agent out of work and a vacant club of his standing
+    /// When he applies for the job
+    /// Then the reply says hired, he manages the club and the screens are told once.
+    #[test]
+    fn a_successful_job_application_reads_hired() {
+        let app = McpTestApp::new(crate::commands::jobs::tests::state_in_career(2));
+
+        let applied = jobs_apply(Arc::clone(&app.ctx), "team-9".to_string());
+
+        assert_eq!(
+            applied,
+            Ok(JobApplication {
+                outcome: JobApplicationOutcome::Hired
+            })
+        );
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team-9"));
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given an agent out of work
+    /// When he applies to a club that does not exist
+    /// Then the reply is an outcome, not an error: invalid team, and he is still out of work.
+    #[test]
+    fn a_job_application_to_no_club_reads_invalid_team() {
+        let app = McpTestApp::new(crate::commands::jobs::tests::state_in_career(2));
+
+        let applied = jobs_apply(Arc::clone(&app.ctx), "nowhere".to_string());
+
+        assert_eq!(
+            applied,
+            Ok(JobApplication {
+                outcome: JobApplicationOutcome::InvalidTeam
+            })
+        );
+        assert_eq!(app.game().manager.team_id, None);
+    }
+
+    /// Given the manager of a club
+    /// When he applies for the job he holds
+    /// Then the reply says it is the same team.
+    #[test]
+    fn a_job_application_to_his_own_club_reads_same_team() {
+        let state = crate::commands::jobs::tests::state_in_career(2);
+        state.update_game(|game| game.manager.hire("team-9".to_string()));
+        let app = McpTestApp::new(state);
+
+        let applied = jobs_apply(Arc::clone(&app.ctx), "team-9".to_string());
+
+        assert_eq!(
+            applied,
+            Ok(JobApplication {
+                outcome: JobApplicationOutcome::SameTeam
+            })
+        );
+    }
+
+    /// Given no active game
+    /// When an agent applies for a job
+    /// Then it is told there is no session.
+    #[test]
+    fn a_job_application_needs_an_active_game() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let refused = jobs_apply(Arc::clone(&app.ctx), "team-9".to_string());
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.noActiveGameSession")
         );
     }
 }

@@ -6,7 +6,7 @@ import {
   getLiveMatchUserSide,
   getLivePlayerStatus,
   getMatchSnapshot,
-  getRoleAfterSubstitution,
+  getRolesAfterSubstitutions,
   stepLiveMatch,
 } from "./liveMatchService";
 
@@ -96,17 +96,26 @@ describe("liveMatchService", () => {
   });
 
   /**
-   * Given a starter and a substitute on the user's bench
-   * When the screen asks what role the substitute would have on coming on
-   * Then the backend's role command answers, asked with both ids.
+   * Given two swaps lined up on the user's bench
+   * When the screen asks what role each substitute would have on coming on
+   * Then the backend's roles command answers for both in order, asked with the swaps in its own field names, and
+   *      a swap it would refuse comes back as null.
    */
-  it("asks the backend what role a substitute would have on coming on", async () => {
-    mockedInvoke.mockResolvedValueOnce("Standard");
+  it("asks the backend what role each lined-up substitute would have, in order", async () => {
+    mockedInvoke.mockResolvedValueOnce(["Standard", null]);
+    const swaps = [
+      { offId: "off1", onId: "on1" },
+      { offId: "off2", onId: "on2" },
+    ];
 
-    await expect(getRoleAfterSubstitution("off", "on")).resolves.toBe("Standard");
-    expect(mockedInvoke).toHaveBeenCalledWith("get_role_after_substitution", {
-      playerOffId: "off",
-      playerOnId: "on",
+    await expect(getRolesAfterSubstitutions(swaps)).resolves.toEqual(["Standard", null]);
+    // The wire shape the backend's `StagedSwap` reads (see `the_swaps_arrive_as_the_screen_sends_them`
+    // in src-tauri/src/commands/live_match.rs, which deserializes this same payload).
+    expect(mockedInvoke).toHaveBeenCalledWith("get_roles_after_substitutions", {
+      swaps: [
+        { playerOffId: "off1", playerOnId: "on1" },
+        { playerOffId: "off2", playerOnId: "on2" },
+      ],
     });
   });
 });

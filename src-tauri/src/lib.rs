@@ -21,6 +21,7 @@ pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
+pub use commands::jobs::JobApplicationResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use release_channel::ReleaseChannel;
@@ -376,7 +377,7 @@ pub fn run() {
             get_match_snapshot,
             get_live_player_status,
             get_live_match_user_side,
-            get_role_after_substitution,
+            get_roles_after_substitutions,
             finish_live_match,
             generate_player_portrait,
             prewarm_player_portraits,

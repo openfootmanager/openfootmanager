@@ -1433,3 +1433,159 @@ fn the_market_scope_leaves_out_retired_players() {
     q.scope = PlayerScope::All;
     assert_eq!(ids(&game, &q), vec!["free", "retired"]);
 }
+
+/// The user's club `t1` with more than eleven players, and another club's player.
+fn own_squad_game() -> Game {
+    let mut players = Vec::new();
+    for (id, position) in [
+        ("gk", Position::Goalkeeper),
+        ("d1", Position::LeftBack),
+        ("d2", Position::CenterBack),
+        ("d3", Position::CenterBack),
+        ("d4", Position::RightBack),
+        ("m1", Position::LeftMidfielder),
+        ("m2", Position::CentralMidfielder),
+        ("m3", Position::CentralMidfielder),
+        ("m4", Position::RightMidfielder),
+        ("f1", Position::Striker),
+        ("f2", Position::Striker),
+        ("reserve", Position::CentralMidfielder),
+    ] {
+        let mut spec = PlayerSpec::new(id, id, Some("t1"));
+        spec.position = position;
+        players.push(spec.build());
+    }
+    players.push(PlayerSpec::new("other", "Other", Some("t2")).build());
+    let mut game = make_game(
+        vec![make_team("t1", "Alpha FC"), make_team("t2", "Beta FC")],
+        players,
+    );
+    game.manager.team_id = Some("t1".to_string());
+    game.teams[0].formation = "4-4-2".to_string();
+    // The striker `f2` is fielded at left-back (slot 1) and the left-back `d1` up front.
+    game.teams[0].starting_xi_ids = [
+        "gk", "f2", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "d1",
+    ]
+    .map(String::from)
+    .to_vec();
+    game
+}
+
+fn own_ids(game: &Game, positions: Vec<PositionFilter>) -> Vec<String> {
+    let mut query = baseline_query();
+    query.scope = PlayerScope::Own;
+    query.positions = positions;
+    let mut ids: Vec<String> = query_page(game, &query)
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Given the user's club and another club's player,
+/// When the own-squad list is asked with no position filter,
+/// Then it holds the club's players and nobody else's.
+#[test]
+fn the_own_scope_lists_only_the_clubs_players() {
+    let ids = own_ids(&own_squad_game(), vec![]);
+
+    assert_eq!(ids.len(), 12);
+    assert!(!ids.contains(&"other".to_string()));
+}
+
+/// Given a striker fielded at left-back and the left-back fielded up front,
+/// When the own-squad list is filtered to left-backs,
+/// Then it is the striker who plays there now, not the natural left-back.
+#[test]
+fn a_position_filter_on_the_own_squad_is_about_where_each_plays_now() {
+    let ids = own_ids(
+        &own_squad_game(),
+        vec![PositionFilter::Exact(Position::LeftBack)],
+    );
+
+    assert_eq!(ids, vec!["f2".to_string()]);
+}
+
+/// Given a player outside the eleven,
+/// When the own-squad list is filtered to his natural position,
+/// Then he is found by it.
+#[test]
+fn a_player_outside_the_eleven_is_found_by_his_natural_position() {
+    let ids = own_ids(
+        &own_squad_game(),
+        vec![PositionFilter::Exact(Position::CentralMidfielder)],
+    );
+
+    assert!(ids.contains(&"reserve".to_string()));
+}
+
+/// Given the same club and the whole-world list,
+/// When it is filtered to left-backs,
+/// Then natural position decides, as before.
+#[test]
+fn the_world_list_still_filters_by_natural_position() {
+    let mut query = baseline_query();
+    query.positions = vec![PositionFilter::Exact(Position::LeftBack)];
+
+    let page = query_page(&own_squad_game(), &query);
+
+    let ids: Vec<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, vec!["d1"]);
+}
+
+/// `own_squad_game` with the goalkeeper and a striker swapped in the saved eleven.
+fn keeper_and_striker_swapped() -> Game {
+    let mut game = own_squad_game();
+    game.teams[0].starting_xi_ids = [
+        "f1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "gk", "f2",
+    ]
+    .map(String::from)
+    .to_vec();
+    game
+}
+
+/// Given a goalkeeper fielded up front and a striker in goal,
+/// When the own-squad list is filtered to the goalkeepers' group,
+/// Then both are listed: the one who plays there now and the one who prefers it.
+#[test]
+fn a_group_filter_takes_who_plays_there_now_and_who_prefers_it() {
+    let ids = own_ids(
+        &keeper_and_striker_swapped(),
+        vec![PositionFilter::Group(Position::Goalkeeper)],
+    );
+
+    assert_eq!(ids, vec!["f1".to_string(), "gk".to_string()]);
+}
+
+/// Given the same swap,
+/// When the own-squad list is filtered to the exact position of goalkeeper,
+/// Then only the striker in goal is listed: an exact position is where each plays now.
+#[test]
+fn an_exact_position_filter_takes_only_who_plays_there_now() {
+    let ids = own_ids(
+        &keeper_and_striker_swapped(),
+        vec![PositionFilter::Exact(Position::Goalkeeper)],
+    );
+
+    assert_eq!(ids, vec!["f1".to_string()]);
+}
+
+/// Given a midfielder who can also play in defence,
+/// When the own-squad list is filtered to the defenders' group,
+/// Then his alternate position counts as a preferred one.
+#[test]
+fn a_group_filter_takes_an_alternate_position_too() {
+    let mut game = own_squad_game();
+    let reserve = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == "reserve")
+        .expect("the reserve is in the squad");
+    reserve.alternate_positions = vec![Position::CenterBack];
+
+    let ids = own_ids(&game, vec![PositionFilter::Group(Position::Defender)]);
+
+    assert!(ids.contains(&"reserve".to_string()));
+}

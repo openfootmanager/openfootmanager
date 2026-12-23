@@ -47,7 +47,7 @@ pub(super) fn default_player_attributes() -> domain::player::PlayerAttributes {
     }
 }
 
-pub(super) fn make_bootstrap_test_game() -> Game {
+pub(crate) fn make_bootstrap_test_game() -> Game {
     let clock = GameClock::new(start_date_for_year(2032).unwrap());
     let manager = domain::manager::Manager::new(
         "mgr-user".to_string(),
@@ -158,7 +158,7 @@ pub(super) fn temp_pkg_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-pub(super) fn sample_stats_state() -> domain::stats::StatsState {
+pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
     domain::stats::StatsState {
         player_matches: vec![PlayerMatchStatsRecord {
             fixture_id: "fixture-1".to_string(),
