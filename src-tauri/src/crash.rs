@@ -16,6 +16,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::report::redact::Redactor;
+
 /// What a panic left behind.
 ///
 /// Every field carries `#[serde(default)]` for the same reason save files do: a crash file written
@@ -190,14 +192,18 @@ impl PreviousCrash {
     }
 }
 
-/// What the launch prompt needs to say that the last session crashed — and nothing else.
+/// What the launch prompt needs to say that the last session crashed, and what the report it
+/// opens is prefilled with (#569).
 ///
-/// No message, location or backtrace: those carry paths, and the prompt has no use for them. The
-/// full record still goes into the report bundle, redacted, if the player chooses to report.
+/// The panic message comes through the same redactor the report bundle uses, because the prefill
+/// reaches the GitHub form: no home folder, account name or computer name. The prompt itself shows
+/// only the date and the version. No location and no backtrace: the full record still goes into
+/// the report bundle, redacted, if the player chooses to report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CrashNotice {
     pub occurred_at: String,
     pub app_version: String,
+    pub message: String,
 }
 
 /// Read and dismissed as two separate
@@ -216,6 +222,7 @@ impl CrashPromptDismissed {
 pub fn pending_notice(
     previous: &PreviousCrash,
     dismissed: &CrashPromptDismissed,
+    _redactor: &Redactor,
 ) -> Option<CrashNotice> {
     if dismissed.0.load(Ordering::SeqCst) {
         return None;
@@ -223,6 +230,7 @@ pub fn pending_notice(
     previous.0.as_ref().map(|record| CrashNotice {
         occurred_at: record.occurred_at.clone(),
         app_version: record.app_version.clone(),
+        message: String::new(),
     })
 }
 
@@ -435,12 +443,71 @@ mod tests {
         let held = PreviousCrash(Some(record.clone()));
         let dismissed = CrashPromptDismissed::default();
 
+        let redactor = Redactor::new(None, None, None);
+
         let expected = Some(CrashNotice {
             occurred_at: record.occurred_at.clone(),
             app_version: record.app_version.clone(),
+            message: "something exploded".to_owned(),
         });
-        assert_eq!(pending_notice(&held, &dismissed), expected);
-        assert_eq!(pending_notice(&held, &dismissed), expected);
+        assert_eq!(pending_notice(&held, &dismissed, &redactor), expected);
+        assert_eq!(pending_notice(&held, &dismissed, &redactor), expected);
+    }
+
+    /// Given a panic whose message names the player's home folder, account and computer,
+    /// when the frontend asks for the notice it prefills the report with,
+    /// then the message keeps what went wrong and carries none of the three (#569).
+    #[test]
+    fn the_notice_carries_the_panic_message_redacted() {
+        let record = build_record(
+            "index out of bounds reading /home/alice/.local/share/ofm/saves/a.db as alice on thinkpad-x1"
+                .to_owned(),
+            "src/lib.rs:10:5".to_owned(),
+            "main".to_owned(),
+            "0: frame".to_owned(),
+        );
+        let redactor = Redactor::new(Some("/home/alice"), Some("alice"), Some("thinkpad-x1"));
+
+        let notice = pending_notice(
+            &PreviousCrash(Some(record)),
+            &CrashPromptDismissed::default(),
+            &redactor,
+        )
+        .expect("a held crash is offered");
+
+        assert!(
+            notice.message.contains("index out of bounds"),
+            "{}",
+            notice.message
+        );
+        assert!(
+            notice.message.contains("~/.local/share/ofm"),
+            "{}",
+            notice.message
+        );
+        for identity in ["/home/alice", "alice", "thinkpad-x1"] {
+            assert!(
+                !notice.message.contains(identity),
+                "{identity} leaked: {}",
+                notice.message
+            );
+        }
+    }
+
+    /// Given a crash record with a location and a backtrace,
+    /// when the notice is built,
+    /// then neither reaches it: they stay in the bundle, which the player sees file by file.
+    #[test]
+    fn the_notice_carries_no_location_or_backtrace() {
+        let notice = pending_notice(
+            &PreviousCrash(Some(sample())),
+            &CrashPromptDismissed::default(),
+            &Redactor::new(None, None, None),
+        )
+        .expect("a held crash is offered");
+
+        assert!(!notice.message.contains("src/lib.rs"), "{}", notice.message);
+        assert!(!notice.message.contains("0: frame"), "{}", notice.message);
     }
 
     /// Given a previous launch that ended cleanly,
@@ -449,7 +516,11 @@ mod tests {
     #[test]
     fn a_clean_previous_run_offers_nothing() {
         assert_eq!(
-            pending_notice(&PreviousCrash(None), &CrashPromptDismissed::default()),
+            pending_notice(
+                &PreviousCrash(None),
+                &CrashPromptDismissed::default(),
+                &Redactor::new(None, None, None)
+            ),
             None
         );
     }
@@ -464,7 +535,10 @@ mod tests {
 
         dismissed.dismiss();
 
-        assert_eq!(pending_notice(&held, &dismissed), None);
+        assert_eq!(
+            pending_notice(&held, &dismissed, &Redactor::new(None, None, None)),
+            None
+        );
         assert!(
             held.as_json().is_some(),
             "the bundle still needs the record"

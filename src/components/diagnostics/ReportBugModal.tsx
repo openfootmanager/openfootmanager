@@ -32,6 +32,8 @@ type Step = "describe" | "preview" | "done" | "sent";
 
 interface ReportBugModalProps {
   onClose: () => void;
+  /** What the form opens with: empty, or prefilled after a crash (#569). */
+  initialDraft?: ReportDraft;
   /** Called when a report is accepted, even if the dialog was closed while it was being sent. */
   onUploaded?: () => void;
 }

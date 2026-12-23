@@ -771,10 +771,12 @@ pub fn list_submitted_reports(app_handle: tauri::AppHandle) -> Vec<SubmittedRepo
 
 #[tauri::command]
 pub fn crash_notice(
+    app_handle: tauri::AppHandle,
     previous_crash: State<'_, crash::PreviousCrash>,
     dismissed: State<'_, crash::CrashPromptDismissed>,
 ) -> Option<crash::CrashNotice> {
-    crash::pending_notice(&previous_crash, &dismissed)
+    // The bundle's own redactor: the notice's message prefills a report that reaches GitHub.
+    crash::pending_notice(&previous_crash, &dismissed, &redactor_for(&app_handle))
 }
 
 #[tauri::command]

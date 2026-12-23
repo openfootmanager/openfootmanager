@@ -14,12 +14,22 @@ vi.mock("../../lib/logger", () => ({
 }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+  // Interpolations are written out after the key, so a test can see what a sentence was given.
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+      options === undefined ? key : `${key} ${JSON.stringify(options)}`,
+    i18n: { language: "en" },
+  }),
 }));
 
 import { CrashReportPrompt } from "./CrashReportPrompt";
 
-const NOTICE = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
+const NOTICE = {
+  occurred_at: "2026-10-02T21:14:00+00:00",
+  app_version: "0.3.0",
+  // As the backend sends it: already through the bundle's redactor.
+  message: "index out of bounds reading ~/.local/share/ofm/saves/a.db",
+};
 
 describe("CrashReportPrompt", () => {
   beforeEach(() => {
@@ -91,6 +101,45 @@ describe("CrashReportPrompt", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(dismissCrashNotice).toHaveBeenCalledTimes(1);
     expect(onReport).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a crash whose panic message the backend has already redacted,
+   * when the player chooses to report it,
+   * then the report opens with "what happened" filled in: when, which version, and what the game
+   * said, in the player's language and editable like anything they type (#569).
+   */
+  it("fills the report with when, which version and what the game said", async () => {
+    const onReport = vi.fn();
+    render(<CrashReportPrompt onReport={onReport} />);
+    await screen.findByRole("dialog");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
+    });
+
+    expect(onReport).toHaveBeenCalledTimes(1);
+    const draft = onReport.mock.calls[0]?.[0] as
+      | { whatHappened?: string; expected?: string }
+      | undefined;
+    expect(draft?.whatHappened).toContain("crashPrompt.prefill");
+    expect(draft?.whatHappened).toContain("2 October 2026");
+    expect(draft?.whatHappened).toContain("0.3.0");
+    expect(draft?.whatHappened).toContain(NOTICE.message);
+    expect(draft?.expected).toBe("");
+  });
+
+  /**
+   * Given a crash notice that carries the panic message,
+   * when the launch prompt shows,
+   * then it says when and which version, and not what the game said: the message is for the
+   * report, where the player sees it in a field they can edit before anything leaves.
+   */
+  it("keeps the panic message off the launch prompt", async () => {
+    render(<CrashReportPrompt onReport={vi.fn()} />);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).not.toHaveTextContent("index out of bounds");
   });
 
   /**

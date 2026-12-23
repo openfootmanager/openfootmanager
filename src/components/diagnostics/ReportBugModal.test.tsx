@@ -46,7 +46,7 @@ vi.mock("react-i18next", () => ({
 import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import { ReportBugModal } from "./ReportBugModal";
-import { formatBytes } from "./ReportBugModal.helpers";
+import { EMPTY_DRAFT, formatBytes } from "./ReportBugModal.helpers";
 
 const DIAGNOSTICS = {
   app_version: "0.3.0",
@@ -466,6 +466,47 @@ describe("ReportBugModal", () => {
     expect(sent).toContain("/home/alice/saves/División.db");
     const packed = new TextEncoder().encode(sent.replace("/home/alice", "~")).length;
     expect(await screen.findByText(formatBytes(packed, "en"))).toBeInTheDocument();
+  });
+
+  /**
+   * Given a report opened after a crash, prefilled with what the game said, and a message that
+   * still names a home folder, an account and a computer (the backend redacts it first; this is
+   * the second line)
+   * When the player sends it through the GitHub form
+   * Then the field shows the prefill, and the form gets it through the same redaction as typed
+   *      text: none of the three reaches the URL (#569)
+   */
+  it("keeps the player's home, account and computer out of the form a crash report opens", async () => {
+    redactReportFields.mockImplementation((values: string[]) =>
+      Promise.resolve(
+        values.map((value) =>
+          value
+            .replace(/\/home\/alice/g, "~")
+            .replace(/thinkpad-x1/g, "<redacted>")
+            .replace(/\balice\b/g, "<redacted>"),
+        ),
+      ),
+    );
+    const prefill = "Crashed reading /home/alice/saves/a.db as alice on thinkpad-x1";
+    render(
+      <ReportBugModal onClose={vi.fn()} initialDraft={{ ...EMPTY_DRAFT, whatHappened: prefill }} />,
+    );
+
+    expect(screen.getByLabelText(/reportBug\.whatHappened/)).toHaveValue(prefill);
+    fireEvent.change(screen.getByLabelText(/reportBug\.expected/), {
+      target: { value: "It should start" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.review" }));
+    await screen.findByRole("heading", { name: "reportBug.previewTitle" });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpen" }));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+
+    const url = String(openUrl.mock.calls[0]?.[0]);
+    const whatHappened = new URL(url).searchParams.get("what-happened");
+    expect(whatHappened).toBe("Crashed reading ~/saves/a.db as <redacted> on <redacted>");
+    for (const identity of ["/home/alice", "alice", "thinkpad-x1"]) {
+      expect(decodeURIComponent(url)).not.toContain(identity);
+    }
   });
 
   it("shows no save size when there is no career to attach", async () => {

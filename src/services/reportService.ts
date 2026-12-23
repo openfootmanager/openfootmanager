@@ -176,6 +176,8 @@ export function listSubmittedReports(): Promise<SubmittedReport[]> {
 export interface CrashNotice {
   occurred_at: string;
   app_version: string;
+  /** The panic message, through the report bundle's redactor: it prefills the report (#569). */
+  message: string;
 }
 
 export function crashNotice(): Promise<CrashNotice | null> {
