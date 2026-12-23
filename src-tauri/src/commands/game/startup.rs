@@ -270,17 +270,20 @@ mod tests {
         }
     }
 
-    /// Given a name of 30 Cyrillic letters, which is 60 bytes, and one of 31
+    /// Given names of 16 and 30 Cyrillic letters, which are 32 and 60 bytes, and one of 31
     /// When the manager is named
-    /// Then the first is accepted, as the form accepts it, and the second refused
+    /// Then the first two are accepted, as the form accepts them, and the third refused
     #[test]
     fn the_name_limit_counts_letters_not_bytes() {
-        let longest = "ж".repeat(30);
+        for letters in [16, 30] {
+            let name = "ж".repeat(letters);
+
+            let named = manager_identity(&name, &name, "Bulgaria").expect("the name fits");
+
+            assert_eq!((&named.first_name, &named.last_name), (&name, &name));
+        }
+
         let too_long = "ж".repeat(31);
-
-        let named = manager_identity(&longest, "Иванов", "Bulgaria").expect("30 letters fit");
-
-        assert_eq!(named.first_name, longest);
         assert_eq!(
             manager_identity(&too_long, "Иванов", "Bulgaria"),
             Err("be.error.createManager.nameMaxLength".to_string())
