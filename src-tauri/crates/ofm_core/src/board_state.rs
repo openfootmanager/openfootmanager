@@ -814,7 +814,8 @@ mod tests {
     /// Then no later start is recorded for its income history
     #[test]
     fn a_new_games_income_history_is_its_whole_career() {
-        let mut game = game_with_clubs(&["club-a"]);
+        // Not `game_with_clubs`: that resets the board to an old save's.
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
 
         adopt(&mut game);
 
