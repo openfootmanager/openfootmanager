@@ -79,11 +79,13 @@ export function useStagedConfirm({
   }
 
   // Not while a confirmation is in flight: the answer replaces the plan, and a change made now
-  // would be lost with it (`edit`).
+  // would be lost with it (`edit`). Not while a formation request is pending either: the answer
+  // to the first of two quick changes may refuse a role the second admits again, and a dropped
+  // pick does not come back. Nothing is sent meanwhile (`confirm`).
   useEffect(() => {
-    if (busy) return;
+    if (busy || formationPending) return;
     setPlan((current) => withoutRefusedRoles(current, admittedRoles));
-  }, [admittedRoles, busy]);
+  }, [admittedRoles, busy, formationPending]);
 
   // Ctrl+Enter confirms from anywhere in the dialog; the latest closure is kept in a ref so the
   // listener binds once.
