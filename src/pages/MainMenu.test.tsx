@@ -151,12 +151,17 @@ vi.mock("../components/menu/SavesList", () => ({
     saves,
     unreadFiles,
     onLoad,
+    onClose,
   }: {
     saves?: Array<{ id: string; name: string }>;
     unreadFiles?: string[];
     onLoad?: (id: string) => void;
+    onClose?: () => void;
   }) => (
     <div data-testid="saves-list">
+      <button type="button" onClick={() => onClose?.()}>
+        saves-list-close
+      </button>
       {(saves ?? []).map((save) => (
         <button key={save.id} type="button" onClick={() => onLoad?.(save.id)}>
           {save.name}
@@ -1357,12 +1362,44 @@ describe("MainMenu routing of an active career", () => {
       return null;
     });
     render(<MainMenu />);
-    fireEvent.click(screen.getByText("menu.loadGame"));
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
 
     await waitFor(() =>
       expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed"),
     );
-    expect(screen.queryByText("menu.noSaves")).toBeNull();
+    expect(screen.getByRole("button", { name: "menu.loadGame" })).toBeVisible();
+    expect(screen.queryByTestId("saves-list")).toBeNull();
+  });
+
+  /**
+   * Given a Load Game listing still pending when the player closes the list and opens New Game
+   * When that stale listing then fails
+   * Then the error is shown, and the player stays on New Game rather than being sent back
+   */
+  it("a_stale_listing_failure_leaves_the_new_game_form_open", async () => {
+    let failListing: (reason: string) => void = () => {};
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return new Promise((_, reject) => {
+          failListing = reject;
+        });
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    fireEvent.click(await screen.findByText("saves-list-close"));
+    await openCreateManagerForm();
+
+    await act(async () => {
+      failListing("be.error.saveIndex.loadFailed");
+    });
+
+    expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
+    expect(screen.getByPlaceholderText("createManager.placeholderFirst")).toBeVisible();
   });
 
   /**

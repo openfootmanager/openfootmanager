@@ -192,3 +192,28 @@ fn a_rebuild_judges_whether_a_copy_loads_before_migrating_it() {
         .collect();
     assert_eq!(files, vec![format!("{SAVE_ID}.db").as_str()]);
 }
+
+/// Given the v0.2.0 save, whose journal's place holds a link to a file outside the saves folder
+/// When a rebuild lists the folder
+/// Then the link is not followed: the save is named as not read, not listed from whatever the
+///      link points at, and the linked file is left as it was. The game never makes a journal
+///      link, so a save beside one cannot be trusted either way (#1640)
+#[cfg(unix)]
+#[test]
+fn a_rebuild_neither_follows_nor_trusts_a_linked_journal() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    let save = v020_save_in(&saves);
+    let outside = dir.path().join("outside-journal");
+    fs::write(&outside, [0u8; 512]).expect("a file outside the saves folder");
+    let mut journal = save.clone().into_os_string();
+    journal.push("-journal");
+    std::os::unix::fs::symlink(&outside, &journal).expect("a linked journal");
+
+    let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+    let listed = manager.load_saves().expect("the main menu lists the saves");
+
+    assert!(listed.is_empty());
+    assert_eq!(manager.unread_save_files(), vec![format!("{SAVE_ID}.db")]);
+    assert_eq!(fs::read(&outside).unwrap(), vec![0u8; 512]);
+}
