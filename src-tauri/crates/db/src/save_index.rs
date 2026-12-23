@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use ofm_core::game::Game;
@@ -96,11 +97,26 @@ impl Default for SaveIndex {
     }
 }
 
+/// How much of a save is in memory at once while its checksum is computed. A long career's file is
+/// hundreds of megabytes.
+const CHECKSUM_PIECE_BYTES: u64 = 1024 * 1024;
+
 /// Compute SHA-256 checksum of a file. Returns hex string.
 pub fn compute_checksum(path: &Path) -> Result<String, String> {
-    let data = fs::read(path).map_err(|_| save_index_checksum_error())?;
+    let mut file = fs::File::open(path).map_err(|_| save_index_checksum_error())?;
     let mut hasher = Sha256::new();
-    hasher.update(&data);
+    let mut piece = Vec::with_capacity(CHECKSUM_PIECE_BYTES as usize);
+    loop {
+        piece.clear();
+        file.by_ref()
+            .take(CHECKSUM_PIECE_BYTES)
+            .read_to_end(&mut piece)
+            .map_err(|_| save_index_checksum_error())?;
+        if piece.is_empty() {
+            break;
+        }
+        hasher.update(&piece);
+    }
     let result = hasher.finalize();
     Ok(result.iter().map(|byte| format!("{:02x}", byte)).collect())
 }
@@ -461,6 +477,26 @@ mod tests {
         // Same content should produce same checksum
         let checksum2 = compute_checksum(&file_path).unwrap();
         assert_eq!(checksum, checksum2);
+    }
+
+    /// Given a file longer than two pieces, ending partway through the third
+    /// When its checksum is computed
+    /// Then it is the checksum of the whole file, as saves written before it was read in pieces
+    ///      have it recorded.
+    #[test]
+    fn a_checksum_read_in_pieces_is_the_checksum_of_the_whole_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.db");
+        let bytes: Vec<u8> = (0..CHECKSUM_PIECE_BYTES * 2 + 12_345)
+            .map(|index| (index % 251) as u8)
+            .collect();
+        fs::write(&path, &bytes).unwrap();
+        let whole: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+
+        assert_eq!(compute_checksum(&path).unwrap(), whole);
     }
 
     #[test]
