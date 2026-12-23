@@ -574,11 +574,7 @@ export default function PostMatchScreen({
                 />
               </div>
               <QuickStat label={t("match.shots")} home={homeStats.shots} away={awayStats.shots} />
-              <QuickStat
-                label={t("match.fouls")}
-                home={homeStats.fouls}
-                away={awayStats.fouls}
-              />
+              <QuickStat label={t("match.fouls")} home={homeStats.fouls} away={awayStats.fouls} />
               <QuickStat
                 label={t("match.corners")}
                 home={homeStats.corners}
