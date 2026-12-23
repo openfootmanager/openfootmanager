@@ -43,17 +43,30 @@ fn clippy_config() -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-/// The paths a `disallowed-*` list names, read from each `path = "…"` entry.
+/// The paths a `disallowed-*` list names. The configuration is parsed as TOML, as clippy reads it,
+/// so a commented-out entry bans nothing here either. Clippy accepts an entry as a bare path or as
+/// a table with a `path`.
 fn disallowed_paths(config: &str, list_key: &str) -> Vec<String> {
-    let Some((_, list)) = config.split_once(list_key) else {
+    let config: toml::Table = config
+        .parse()
+        .unwrap_or_else(|error| panic!("clippy.toml is not valid TOML: {error}"));
+    let Some(list) = config.get(list_key) else {
         return Vec::new();
     };
-    let list = list.split_once(']').map_or(list, |(entries, _)| entries);
-    // Split on the key and its opening quote, not the bare word: a reason may say "path".
-    list.split("path = \"")
-        .skip(1)
-        .filter_map(|entry| entry.split('"').next())
-        .map(str::to_string)
+    let entries = list
+        .as_array()
+        .unwrap_or_else(|| panic!("{list_key} is not a list"));
+    entries
+        .iter()
+        .map(|entry| match entry {
+            toml::Value::String(path) => path.clone(),
+            toml::Value::Table(fields) => fields
+                .get("path")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_else(|| panic!("a {list_key} entry has no path: {entry}"))
+                .to_string(),
+            other => panic!("a {list_key} entry is neither a path nor a table: {other}"),
+        })
         .collect()
 }
 
