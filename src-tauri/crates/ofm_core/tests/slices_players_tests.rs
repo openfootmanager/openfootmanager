@@ -1534,3 +1534,58 @@ fn the_world_list_still_filters_by_natural_position() {
     let ids: Vec<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, vec!["d1"]);
 }
+
+/// `own_squad_game` with the goalkeeper and a striker swapped in the saved eleven.
+fn keeper_and_striker_swapped() -> Game {
+    let mut game = own_squad_game();
+    game.teams[0].starting_xi_ids = [
+        "f1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "gk", "f2",
+    ]
+    .map(String::from)
+    .to_vec();
+    game
+}
+
+/// Given a goalkeeper fielded up front and a striker in goal,
+/// When the own-squad list is filtered to the goalkeepers' group,
+/// Then both are listed: the one who plays there now and the one who prefers it.
+#[test]
+fn a_group_filter_takes_who_plays_there_now_and_who_prefers_it() {
+    let ids = own_ids(
+        &keeper_and_striker_swapped(),
+        vec![PositionFilter::Group(Position::Goalkeeper)],
+    );
+
+    assert_eq!(ids, vec!["f1".to_string(), "gk".to_string()]);
+}
+
+/// Given the same swap,
+/// When the own-squad list is filtered to the exact position of goalkeeper,
+/// Then only the striker in goal is listed: an exact position is where each plays now.
+#[test]
+fn an_exact_position_filter_takes_only_who_plays_there_now() {
+    let ids = own_ids(
+        &keeper_and_striker_swapped(),
+        vec![PositionFilter::Exact(Position::Goalkeeper)],
+    );
+
+    assert_eq!(ids, vec!["f1".to_string()]);
+}
+
+/// Given a midfielder who can also play in defence,
+/// When the own-squad list is filtered to the defenders' group,
+/// Then his alternate position counts as a preferred one.
+#[test]
+fn a_group_filter_takes_an_alternate_position_too() {
+    let mut game = own_squad_game();
+    let reserve = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == "reserve")
+        .expect("the reserve is in the squad");
+    reserve.alternate_positions = vec![Position::CenterBack];
+
+    let ids = own_ids(&game, vec![PositionFilter::Group(Position::Defender)]);
+
+    assert!(ids.contains(&"reserve".to_string()));
+}

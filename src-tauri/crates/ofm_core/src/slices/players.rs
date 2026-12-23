@@ -56,8 +56,11 @@ pub enum PlayerScope {
     /// Players the user's club has dealings over: offers on its own players, and offers its club
     /// has made for others'.
     WithOffers,
-    /// The user's own club's players. A position filter here is about the position each one plays
-    /// now: the slot he holds in the eleven the club would field, else his natural position.
+    /// The user's own club's players. Position filters here follow the squad screen's rule. An
+    /// exact position is about where each one plays now: the slot he holds in the eleven the club
+    /// would field, else his natural position. A group also takes anyone who prefers a position of
+    /// that group (his natural or an alternate one), so a keeper fielded up front is still found
+    /// among the goalkeepers.
     Own,
 }
 
@@ -322,14 +325,34 @@ fn has_offer_involving(player: &Player, club_id: &str) -> bool {
             .any(|offer| offer.involves(club_id))
 }
 
-fn matches_position(position: &Position, filters: &[PositionFilter]) -> bool {
+/// `played` is what an exact position is tested against; a group is also met by any of
+/// `preferred` (empty outside the `Own` scope, where natural position alone decides).
+fn matches_position(
+    played: &Position,
+    preferred: &[&Position],
+    filters: &[PositionFilter],
+) -> bool {
     filters.is_empty()
         || filters.iter().any(|filter| match filter {
-            PositionFilter::Exact(exact) => position == exact,
+            PositionFilter::Exact(exact) => played == exact,
             PositionFilter::Group(group) => {
-                position.to_group_position() == group.to_group_position()
+                let line = group.to_group_position();
+                played.to_group_position() == line
+                    || preferred
+                        .iter()
+                        .any(|position| position.to_group_position() == line)
             }
         })
+}
+
+/// The positions a group filter also accepts: see [`PlayerScope::Own`].
+fn preferred_positions(player: &Player, scope: PlayerScope) -> Vec<&Position> {
+    match scope {
+        PlayerScope::Own => std::iter::once(&player.natural_position)
+            .chain(&player.alternate_positions)
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// A free agent costs no fee and a loan-only player is not bought, so neither is held to the
@@ -359,7 +382,9 @@ fn matches_all_but_status(
     }
 
     let position = context.position_of(player);
-    if !matches_scope(player, query.scope, context) || !matches_position(position, &query.positions)
+    let preferred = preferred_positions(player, query.scope);
+    if !matches_scope(player, query.scope, context)
+        || !matches_position(position, &preferred, &query.positions)
     {
         return false;
     }
@@ -379,7 +404,11 @@ fn matches_all_but_status(
     }
 
     if let Some(filter_pos) = &query.position
-        && position.to_group_position() != filter_pos.to_group_position()
+        && !matches_position(
+            position,
+            &preferred,
+            &[PositionFilter::Group(filter_pos.clone())],
+        )
     {
         return false;
     }
