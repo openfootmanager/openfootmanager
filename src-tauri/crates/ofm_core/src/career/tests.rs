@@ -347,6 +347,37 @@ fn brazilian_world_with_rated_clubs() -> Game {
     game
 }
 
+/// Given a world whose board was never opened (no forecasts, no mandates), as a game put together
+///       from a world without the world build's last steps holds it
+/// When a career opens at eng-a
+/// Then the board has set both English clubs their mandates for the edition before the first day
+///      is played: the career's opening is the board's opening too
+#[test]
+fn a_career_opening_sets_the_boards_mandates() {
+    let mut game = world_awaiting_a_manager();
+    for club in ["eng-a", "eng-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    assert!(game.board.mandates.is_empty());
+
+    begin(&mut game, "eng-a").expect("the career opens");
+
+    for club in ["eng-a", "eng-b"] {
+        assert!(
+            game.board
+                .mandates
+                .iter()
+                .any(|mandate| mandate.club_id == club
+                    && mandate.kind == domain::board::MandateKind::FullEdition),
+            "{club} has its mandate"
+        );
+    }
+}
+
 /// Given a Brazilian club whose AI manager's board stint opened on the provisional date,
 ///       1 July 2032
 /// When a career at the other Brazilian club opens, setting the clock back to 15 December 2031
@@ -412,4 +443,80 @@ fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
             .count(),
         1
     );
+}
+
+/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league is caught up to
+///       half way: its 2032 edition is still being played
+/// When the player looks at a Brazilian club, then opens a career there (the clock set back to
+///      15 December 2031 and the edition rebuilt unplayed)
+/// Then the club showed what its board asks before the career opened, and the board then asks the
+///      same place of the new manager
+#[test]
+fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() {
+    let mut game = world_awaiting_a_manager();
+    // Two Brazilian clubs play their whole edition in January; twenty play into the autumn.
+    for index in 3..=20 {
+        game.teams
+            .push(nation_team(&format!("br-{index}"), "BR", 300));
+    }
+    for club in ["br-a", "br-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    ensure_multi_competition_foundations(&mut game);
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
+    let league = game
+        .competitions
+        .iter()
+        .find(|league| league.id == "br-d1")
+        .expect("Brazil's top flight");
+    assert!(
+        crate::end_of_season::season_has_started(league)
+            && !crate::end_of_season::is_league_complete(league),
+        "the edition is under way on the world's opening day"
+    );
+    // Staged, so a failure names the step that lost the mandate.
+    assert!(
+        game.board
+            .forecasts
+            .iter()
+            .any(|forecast| forecast.club_id == "br-a"),
+        "br-a has a forecast"
+    );
+    let mandate = game
+        .board
+        .mandates
+        .iter()
+        .find(|mandate| mandate.club_id == "br-a")
+        .expect("br-a has a mandate");
+    assert!(
+        mandate.position_target.is_some(),
+        "br-a is asked for a place"
+    );
+    let preview = crate::slices::team_selection::query_team_selection(&game)
+        .clubs
+        .into_iter()
+        .find(|club| club.team_id == "br-a")
+        .and_then(|club| club.opening_expectation)
+        .expect("br-a shows what its board asks");
+
+    begin_career(
+        &mut game,
+        "br-a",
+        CareerScope::default(),
+        StatsState::default(),
+    )
+    .expect("the career opens");
+    crate::board_objectives::generate_objectives(&mut game);
+
+    let place = game
+        .board_objectives
+        .iter()
+        .find(|objective| objective.objective_type == crate::game::ObjectiveType::LeaguePosition)
+        .map(|objective| objective.target);
+    assert_eq!(place, preview.target_position);
 }

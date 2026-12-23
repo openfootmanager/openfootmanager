@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ThemeProvider } from "../../context/ThemeContext";
 import HalfTimeBreak from "./HalfTimeBreak";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
 
@@ -68,6 +69,64 @@ describe("HalfTimeBreak", () => {
     // The score header also shows the short name (in the crest), so read the first-half card alone.
     const eventsCard = screen.getByText("match.firstHalfEvents").parentElement as HTMLElement;
     expect(within(eventsCard).getByText("BTA")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a first half in which the home side had 7 shots (3 on target) and the away side 2
+   * When the half-time break is drawn
+   * Then a first-half summary card shows each side's figures from the engine, without penalties.
+   */
+  it("shows the first half's figures from the engine in a summary card", () => {
+    const snapshot = makeSnapshot();
+    snapshot.home_stats = { ...emptyTeamStats(), shots: 7, shots_on_target: 3, corners: 4 };
+    snapshot.away_stats = { ...emptyTeamStats(), shots: 2, shots_on_target: 1, penalties: 2 };
+
+    render(
+      <ThemeProvider>
+        <HalfTimeBreak
+          snapshot={snapshot}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator
+          importantEvents={[]}
+          onResume={() => {}}
+          onUpdateSnapshot={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    const card = screen.getByText("match.firstHalfSummary").parentElement as HTMLElement;
+    const row = (label: string) => within(card).getByText(label).parentElement as HTMLElement;
+    expect(row("match.shots")).toHaveTextContent(/7.*match\.shots.*2/);
+    expect(row("match.shotsOnTarget")).toHaveTextContent(/3.*match\.shotsOnTarget.*1/);
+    expect(row("match.corners")).toHaveTextContent(/4.*match\.corners.*0/);
+    expect(within(card).queryByText(/penalt/i)).toBeNull();
+  });
+
+  /**
+   * Given the interval of extra time, where the figures are the match's running totals
+   * When the half-time page is drawn
+   * Then the card is not called "First half": it says the match so far.
+   */
+  it("calls the summary the match so far at the extra-time interval", () => {
+    const snapshot = { ...makeSnapshot(), phase: "ExtraTimeHalfTime" };
+
+    render(
+      <ThemeProvider>
+        <HalfTimeBreak
+          snapshot={snapshot}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator
+          importantEvents={[]}
+          onResume={() => {}}
+          onUpdateSnapshot={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("match.matchSoFar")).toBeInTheDocument();
+    expect(screen.queryByText("match.firstHalfSummary")).not.toBeInTheDocument();
   });
 
   describe("the substitutions", () => {

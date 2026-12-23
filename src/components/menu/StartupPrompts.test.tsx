@@ -62,6 +62,7 @@ const OFFER = {
       },
     ],
     newer: [],
+    played_since: [],
     unreadable: [],
   },
 };
@@ -182,7 +183,13 @@ describe("StartupPrompts", () => {
    */
   it("offers the update after the copy offer is answered", async () => {
     checkForUpdate.mockResolvedValue(UPDATE);
-    answerChannelSaveCopyOffer.mockResolvedValue({ copied: [], already_present: [], failed: [] });
+    answerChannelSaveCopyOffer.mockResolvedValue({
+      copied: [],
+      copied_as_new: [],
+      already_present: [],
+      newer: [],
+      failed: [],
+    });
     render(<StartupPrompts onReport={vi.fn()} suspended={false} />);
 
     await screen.findByRole("dialog", { name: "stableSaveCopy.title" });

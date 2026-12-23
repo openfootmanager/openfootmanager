@@ -220,7 +220,9 @@ fn every_platform_uploads_to_the_one_draft() {
 /// Given a run whose release did not finish (a platform failed, the run was cancelled, or the
 /// published set was found incomplete)
 /// When the workflow ends
-/// Then its draft is discarded by id through the tested script, and only then.
+/// Then its draft is discarded by id through the tested script, and only then. The job itself
+///      runs whatever became of the jobs before it, and logs the results it decides on (#1602):
+///      the condition is on the delete step, not the job.
 #[test]
 fn an_unfinished_nightly_discards_its_draft() {
     let workflow = parsed(NIGHTLY);
@@ -234,9 +236,10 @@ fn an_unfinished_nightly_discards_its_draft() {
             "finalize-nightly"
         ]
     );
-    let condition = text(&job["if"]);
+    assert_eq!(text(&job["if"]), "${{ always() }}");
+    let step = releases_command(&workflow, "discard-unfinished-nightly", "discard");
+    let condition = text(&step["if"]);
     for part in [
-        "always()",
         "needs.create-nightly-draft.result == 'success'",
         "needs.publish-tauri-nightly.result == 'failure'",
         "needs.publish-tauri-nightly.result == 'cancelled'",
@@ -245,7 +248,6 @@ fn an_unfinished_nightly_discards_its_draft() {
     ] {
         assert!(condition.contains(part), "missing `{part}` in: {condition}");
     }
-    let step = releases_command(&workflow, "discard-unfinished-nightly", "discard");
     assert!(text(&step["run"]).contains("needs.create-nightly-draft.outputs.release_id"));
 }
 

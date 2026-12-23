@@ -301,6 +301,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `channel_save_copy_offer` | — | `Option<ChannelSaveCopyOffer>` | Once: the other build's saves this build can open, plus those left behind (newer or unreadable), and which build they are in. `None` once answered, when there is nothing to offer, or on a nightly that already has saves (#583) |
 | `channel_save_copy_plan` | — | `Option<ChannelSaveCopyOffer>` | Settings: the other build's saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable until a nightly has run here |
 | `copy_other_channel_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
+| `careers_played_on_there` | — | `Option<CareersPlayedOnThere>` | Settings: careers here whose save in the other build, by the copy's record, holds everything here and was saved there since; the file there whole (#583, E2-2). `None` when the other build has no saves folder |
+| `delete_career_played_on_there` | `save_id` | `DeleteHereOutcome` | Settings: delete one such career here after re-reading this build's index and checking it again under the save manager and import locks; the open career and one no longer behind stay |
 | `answer_channel_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into this build's own folder (or decline) and record the answer; never writes to the other build's folder |
 | `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
 | `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |
@@ -653,6 +655,12 @@ permission for the webview, so the frontend cannot start a check; checks run fro
   identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
   then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
   MSI bundler refuses a pre-release version. Stable releases keep both.
+- **After a stable release, bump develop.** A nightly ranks below the stable release of its own
+  base, so a base that is not above the newest stable release would make every later nightly
+  rank below older code, and offer its players a "switch to stable" that moves them back to it.
+  `prepare-nightly` therefore refuses to build until the version in `tauri.conf.json`, the one
+  it checks, is above the newest published stable release (#1570). Bump it on develop as soon as
+  a release is out, with `src-tauri/Cargo.toml` and `package.json` moved to the same version.
 - **Signatures.** `requireSignedVersion` is on: an update must be signed by the committed public
   key *for the version it announces*, so an older signed installer cannot be replayed as a newer
   one. The release workflows decide signing with `.github/scripts/updater-release.mjs prepare`,

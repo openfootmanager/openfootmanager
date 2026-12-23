@@ -439,6 +439,14 @@ impl SaveManager {
         self.save_index.ensure_loaded()
     }
 
+    /// The saves this build's index lists on disk now, with nothing written: with no index, the
+    /// files are listed as a rebuild would list them, and no missing names are filled in. For
+    /// reading outside the import lock, where writing this window's copy of the index could drop
+    /// what another window wrote since, or a rebuild could be written over it (#583).
+    pub fn saves_on_disk(&self) -> Result<Vec<SaveEntry>, String> {
+        Ok(self.save_index.read_on_disk()?.saves)
+    }
+
     /// List all save entries.
     pub fn list_saves(&self) -> &[SaveEntry] {
         self.save_index.list_saves()
@@ -458,15 +466,19 @@ impl SaveManager {
     }
 
     /// The folder this manager keeps its save files in.
-    pub(crate) fn saves_dir(&self) -> &Path {
+    pub fn saves_dir(&self) -> &Path {
         &self.saves_dir
     }
 
-    /// Read the index from disk now, before files are added to the folder from elsewhere. Read
-    /// afresh because another nightly window may have imported since this one loaded it, and
-    /// writing back a stale copy would drop that import; read before the files land because a
-    /// rebuild that ran after would list them beside the entries they duplicate.
-    pub(crate) fn reread_index_before_adopting(&mut self) -> Result<(), String> {
+    /// Read the index from disk now. Another window of this build (or an MCP agent) may have
+    /// written it since this one loaded it. Called before files are added to the folder from
+    /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
+    /// rebuild that ran after the files landed would list them beside the entries they duplicate.
+    /// Called, under the import lock, before deleting a career for being behind the other build,
+    /// so the delete writes the index from what is on disk (#583).
+    /// With no index on disk it rebuilds one and writes it, so call it only where this build's
+    /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
+    pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }
 
@@ -484,11 +496,25 @@ impl SaveManager {
     ///
     /// `Ok(true)` when the index now lists the save under this file. `Ok(false)` when it already
     /// lists the same save under another file, which the caller should keep instead.
-    pub(crate) fn adopt_save_file(&mut self, db_path: &Path) -> Result<bool, String> {
+    ///
+    /// `copied_from` is the play time the other build's index gives the save, once checked
+    /// against the copied file; `None` when nothing could be checked. The entry records it as the
+    /// time the copy was copied from, and takes it over the save's own game_meta time, which
+    /// saving stamps a moment earlier: a copy neither build has played since compares equal
+    /// (#583).
+    pub(crate) fn adopt_save_file(
+        &mut self,
+        db_path: &Path,
+        copied_from: Option<&str>,
+    ) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
         // First what an index rebuild asks of a file, so its more specific reasons (no game_meta
         // row, a schema that does not validate) are the ones reported.
-        let entry = crate::save_index::validate_db_file(db_path)?;
+        let mut entry = crate::save_index::validate_db_file(db_path)?;
+        if let Some(copied_from) = copied_from {
+            entry.last_played_at = copied_from.to_string();
+            entry.copied_from_played_at = copied_from.to_string();
+        }
         // Then what load_game asks: the same format gate, since a save's schema can match this
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
@@ -569,6 +595,7 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         };
 
         if let Err(error) = self.save_index.record_new_save(entry) {
@@ -629,6 +656,7 @@ impl SaveManager {
             checksum,
             created_at: now.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         };
         if let Err(error) = self.save_index.record_new_save(entry) {
             let _ = fs::remove_file(&db_path);
@@ -683,6 +711,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at.clone(),
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
         Ok(())
     }
@@ -713,6 +742,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
 
         Ok(())
@@ -774,6 +804,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
+            copied_from_played_at: String::new(),
         })?;
         let index_ms = index_timer.elapsed().as_millis();
 
@@ -854,6 +885,7 @@ impl SaveManager {
                 checksum,
                 created_at: entry.created_at.clone(),
                 last_played_at: now,
+                copied_from_played_at: String::new(),
             })?;
         }
 
@@ -3829,9 +3861,13 @@ mod tests {
     }
 
     /// A board state with nothing at its default: a closed and an open stint, a forecast closed
-    /// with its real points and one still open, the next id and the adoption step moved on.
+    /// with its real points and one still open, a club's mandate for the edition and a newcomer's
+    /// contract for its remaining matches, the next id and the adoption step moved on.
     fn a_board_nothing_like_the_default() -> domain::board::BoardState {
-        use domain::board::{BoardState, ClubEditionForecast, Stint};
+        use domain::board::{
+            AmbitionContribution, AmbitionFactor, BoardState, ClubEditionForecast, MandateKind,
+            SeasonMandate, Stint,
+        };
         let forecast = |club: &str, season: u32, actual: Option<(u32, u32)>| ClubEditionForecast {
             club_id: club.into(),
             competition_id: "league-1".into(),
@@ -3861,7 +3897,17 @@ mod tests {
                     ended_on: Some("2026-03-09".into()),
                     finance_used: 2,
                     finance_last_applied: Some("2026-01-05".into()),
+                    // Non-default, so the round trip proves the field is stored.
+                    opened_after_the_days_matches: true,
                     league_matches_judged: Some(23),
+                    reviews: vec![domain::board::EditionReview {
+                        competition_id: "league-1".into(),
+                        season: 2026,
+                        verdict: domain::board::ReviewVerdict::NearMiss,
+                        points_short: 2,
+                        change: 0,
+                        reviewed_on: "2026-05-30".into(),
+                    }],
                 },
                 Stint {
                     id: 6,
@@ -3875,6 +3921,47 @@ mod tests {
             forecasts: vec![
                 forecast("team-001", 2025, Some((58, 34))),
                 forecast("team-001", 2026, None),
+            ],
+            mandates: vec![
+                SeasonMandate {
+                    club_id: "team-001".into(),
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    kind: MandateKind::FullEdition,
+                    stint_id: None,
+                    issued_on: "2026-07-01".into(),
+                    model_version: 2,
+                    position_target: Some(5),
+                    points_floor: 49,
+                    games: 34,
+                    requested_points: 53.25,
+                    expected_wins: 14,
+                    ambition: vec![
+                        AmbitionContribution {
+                            factor: AmbitionFactor::RecentFinishes,
+                            points: 1.25,
+                        },
+                        AmbitionContribution {
+                            factor: AmbitionFactor::Reputation,
+                            points: 0.5,
+                        },
+                    ],
+                },
+                SeasonMandate {
+                    club_id: "team-002".into(),
+                    competition_id: "league-1".into(),
+                    season: 2026,
+                    kind: MandateKind::Remaining,
+                    stint_id: Some(5),
+                    issued_on: "2026-11-02".into(),
+                    model_version: 2,
+                    position_target: None,
+                    points_floor: 23,
+                    games: 20,
+                    requested_points: 27.75,
+                    expected_wins: 7,
+                    ambition: Vec::new(),
+                },
             ],
         }
     }
@@ -4865,18 +4952,19 @@ mod tests {
         assert_eq!(fixture_count, 1);
     }
 
-    /// Given a manager whose old club expected the title
-    /// When he moves to a weaker club mid-season and the game is saved and loaded
-    /// Then the loaded game keeps the new club's pro-rated objectives
+    /// Given a manager whose old club's board asked for the title, and a weaker club whose board
+    ///       has a contract ready for whoever takes over its last match
+    /// When the manager moves there mid-season and the game is saved and loaded
+    /// Then the loaded game keeps the new club's contract: points and wins over the match left,
+    ///      and no place in the table the manager inherited
     #[test]
     fn board_objectives_follow_a_mid_season_move_through_save_and_load() {
+        use domain::board::{MandateKind, SeasonMandate};
         let dir = tempfile::tempdir().unwrap();
         let saves_dir = dir.path().join("saves");
         let mut sm = SaveManager::init(&saves_dir).unwrap();
 
         let mut game = sample_game_with_league();
-        game.teams[0].reputation = 900;
-        game.teams[1].reputation = 300;
         let mut league = game.league.take().expect("the sample has a league");
         league.fixtures = vec![
             Fixture {
@@ -4900,6 +4988,27 @@ mod tests {
                 ..Default::default()
             },
         ];
+        let edition = |club_id: &str, place: u32| SeasonMandate {
+            club_id: club_id.to_string(),
+            competition_id: league.id.clone(),
+            season: league.season,
+            kind: MandateKind::FullEdition,
+            position_target: Some(place),
+            points_floor: 4,
+            games: 2,
+            expected_wins: 1,
+            ..SeasonMandate::default()
+        };
+        game.board.mandates = vec![edition("team-001", 1), edition("team-002", 2)];
+        game.board.mandates.push(SeasonMandate {
+            kind: MandateKind::Remaining,
+            stint_id: Some(game.board.next_stint_id),
+            position_target: None,
+            points_floor: 2,
+            games: 1,
+            expected_wins: 1,
+            ..edition("team-002", 2)
+        });
         game.league = Some(league);
 
         ofm_core::board_objectives::generate_objectives(&mut game);
@@ -4907,25 +5016,24 @@ mod tests {
             game.board_objectives
                 .iter()
                 .find(|objective| objective.objective_type == objective_type)
-                .expect("an objective")
-                .target
+                .map(|objective| objective.target)
         };
-        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 1);
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), Some(1));
 
         ofm_core::job_offers::switch_manager_team(&mut game, "team-002", "2026-12-01")
             .expect("a vacant club");
 
-        assert_eq!(target(&game, ObjectiveType::LeaguePosition), 2);
-        assert_eq!(target(&game, ObjectiveType::Wins), 1);
-        assert_eq!(target(&game, ObjectiveType::GoalsScored), 5);
+        assert_eq!(target(&game, ObjectiveType::LeaguePosition), None);
+        assert_eq!(target(&game, ObjectiveType::LeaguePoints), Some(2));
+        assert_eq!(target(&game, ObjectiveType::Wins), Some(1));
 
         let save_id = sm.create_save(&game, "Mid-season move").unwrap();
         let loaded = sm.load_game(&save_id).unwrap();
 
-        assert_eq!(loaded.board_objectives.len(), 4);
-        assert_eq!(target(&loaded, ObjectiveType::LeaguePosition), 2);
-        assert_eq!(target(&loaded, ObjectiveType::Wins), 1);
-        assert_eq!(target(&loaded, ObjectiveType::GoalsScored), 5);
+        assert_eq!(loaded.board_objectives.len(), 3);
+        assert_eq!(target(&loaded, ObjectiveType::LeaguePosition), None);
+        assert_eq!(target(&loaded, ObjectiveType::LeaguePoints), Some(2));
+        assert_eq!(target(&loaded, ObjectiveType::Wins), Some(1));
     }
 
     #[test]

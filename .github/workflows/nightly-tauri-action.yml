@@ -53,9 +53,13 @@ jobs:
       # `<base>-nightly.<run>`: the app version the updater compares, so each run's build ranks
       # above the one before (#583, C3). Every leg gets this one value; a leg reading the run
       # number itself would agree, but a version decided once cannot differ between platforms.
+      # Refused when <base> is not above the newest stable release (#1570): such a nightly would
+      # rank below older code, and offer its players a "switch" back to it.
       - name: Resolve the nightly's app version
         if: github.event_name != 'schedule' || steps.should_build.outputs.build == 'true'
         id: app_version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/updater-release.mjs nightly-version
 
       - name: Resolve nightly release metadata
@@ -146,6 +150,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Drafts earlier runs left, when their own discard job did not run (#1602, run 852). Only
+      # nightly drafts older than a running build could be, and never one whose tag exists.
+      - name: Remove drafts earlier runs left
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/nightly-releases.mjs sweep-drafts
 
       - name: Create the draft release
         id: draft
@@ -396,9 +407,13 @@ jobs:
   # those at the top of the Releases page (98 on 2 Dec 2026), so this removes it, by id. Only a
   # nightly draft is deleted (.github/scripts/nightly-releases.mjs, tested beside it): a
   # published release and a stable tag are left alone. Re-run all jobs to build it again.
+  #
+  # The job always runs and the condition sits on the step, so its log shows the results it
+  # was decided on: on run 852 a job-level condition skipped it with no trace of why (#1602).
+  # The next nightly's draft step sweeps any draft this misses.
   discard-unfinished-nightly:
     needs: [create-nightly-draft, publish-tauri-nightly, finalize-nightly]
-    if: ${{ always() && needs.create-nightly-draft.result == 'success' && (needs.publish-tauri-nightly.result == 'failure' || needs.publish-tauri-nightly.result == 'cancelled' || needs.finalize-nightly.result == 'failure' || needs.finalize-nightly.result == 'cancelled') }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -408,7 +423,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Show the results this job decides on
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: printf '%s\n' "$NEEDS"
+
       - name: Delete this run's draft release
+        if: ${{ needs.create-nightly-draft.result == 'success' && (needs.publish-tauri-nightly.result == 'failure' || needs.publish-tauri-nightly.result == 'cancelled' || needs.finalize-nightly.result == 'failure' || needs.finalize-nightly.result == 'cancelled') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/nightly-releases.mjs discard "${{ needs.create-nightly-draft.outputs.release_id }}"

@@ -279,7 +279,8 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
         ));
         let manager_id = manager.id.clone();
         game.managers.push(manager);
-        crate::board_state::open_stint(game, &manager_id, &team_id, &today);
+        // The day's tail runs after its matches: the new manager answers from tomorrow's.
+        crate::board_state::open_stint_after_the_days_matches(game, &manager_id, &team_id, &today);
         game.vacant_team_days.remove(&team_id);
     }
 
@@ -797,6 +798,14 @@ mod tests {
                     && manager.team_id.as_deref() == Some("team2"))
         );
         assert!(!game.vacant_team_days.contains_key("team2"));
+        // Hired in the day's tail, after its matches: the stint answers from the next day.
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == replacement_manager_id && stint.ended_on.is_none())
+            .expect("the replacement's stint");
+        assert!(stint.opened_after_the_days_matches);
     }
 
     #[test]

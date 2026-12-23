@@ -89,7 +89,34 @@ test("stable release state gates verification and the upload matrix", () => {
   assert.match(guard, /bash scripts\/check-release-state\.sh/);
   const verify = workflow.split("\n  verify:")[1]?.split("\n  publish-tauri:")[0];
   assert.match(verify, /needs: check-release-state/);
-  assert.match(workflow.split("\n  publish-tauri:")[1], /needs: verify/);
+  const draft = workflow.split("\n  create-stable-draft:")[1]?.split("\n  publish-tauri:")[0];
+  assert.ok(draft, "a job must create the stable draft before the matrix (#1551)");
+  assert.match(draft, /needs: verify/);
+  assert.match(workflow.split("\n  publish-tauri:")[1], /needs: \[verify, create-stable-draft\]/);
+});
+
+// Given legs that start together, when each uploads, then all fill the one draft made before them
+// (#1551): with a releaseId and no tagName, tauri-action never creates a release.
+test("every stable leg uploads to the draft made before the matrix", () => {
+  const draft = workflow.split("\n  create-stable-draft:")[1]?.split("\n  publish-tauri:")[0];
+  assert.match(draft, /contents: write/);
+  assert.match(draft, /release_id: \$\{\{ steps\.draft\.outputs\.release_id \}\}/);
+  assert.match(draft, /run: node \.github\/scripts\/updater-release\.mjs create-stable-draft/);
+  const legs = workflow.split("\n  publish-tauri:")[1]?.split("\n  finalize-stable:")[0];
+  assert.match(legs, /releaseId: \$\{\{ needs\.create-stable-draft\.outputs\.release_id \}\}/);
+  assert.doesNotMatch(legs, /tagName:/);
+});
+
+// Given a later run that took the draft over, when an earlier run's leg or finalize is retried,
+// then each checks the draft is still for its own commit before uploading or publishing (#1551).
+test("every stable upload and the publish check the draft is for this run's commit", () => {
+  const legs = workflow.split("\n  publish-tauri:")[1]?.split("\n  finalize-stable:")[0];
+  assert.match(
+    legs,
+    /run: node \.github\/scripts\/updater-release\.mjs assert-stable-draft "\$\{\{ needs\.create-stable-draft\.outputs\.release_id \}\}"/,
+  );
+  const finalize = workflow.split("\n  finalize-stable:")[1];
+  assert.match(finalize, /run: node \.github\/scripts\/updater-release\.mjs feed stable/);
 });
 
 // Given overlapping stable runs, when both target a draft, then one shared workflow group queues them.
@@ -357,9 +384,11 @@ test("an invalid Tauri version stops before the release lookup", () => {
 });
 
 // Given platform uploads precede the AppImage check, when a new build uploads, then it stays private.
+// (The draft itself is made with draft=true; updater-release.test.mjs pins that.)
 test("new stable releases stay drafts until AppImage validation finishes", () => {
-  assert.match(workflow, /releaseDraft: true/);
   assert.doesNotMatch(workflow, /releaseDraft: false/);
+  assert.doesNotMatch(workflow.split("\n  finalize-stable:")[0], /draft=false/);
+  assert.match(workflow.split("\n  finalize-stable:")[1], /--draft=false/);
 });
 
 // Given any matrix build or AppImage check fails, when jobs finish, then publication is skipped.
@@ -378,4 +407,28 @@ test("stable finalization publishes the app version without a prerelease flag", 
   assert.match(finalize, /require\('\.\/src-tauri\/tauri\.conf\.json'\)\.version/);
   assert.match(finalize, /gh release edit "v\$release_version" --draft=false --prerelease=false/);
 });
+
+// Given drafts an earlier nightly left (#1602), when the next nightly makes its draft, then it
+// sweeps them first, with a token that may delete them.
+test("the next nightly sweeps drafts earlier runs left before making its own", () => {
+  const job = nightly.split("\n  create-nightly-draft:")[1]?.split("\n  publish-tauri-nightly:")[0];
+  assert.ok(job, "the draft job must exist");
+  const sweep = job.indexOf("run: node .github/scripts/nightly-releases.mjs sweep-drafts");
+  const create = job.indexOf("run: node .github/scripts/nightly-releases.mjs create-draft");
+  assert.ok(sweep > 0, "the draft job must sweep");
+  assert.ok(sweep < create, "the sweep must come before the draft is made");
+  const step = job.slice(job.lastIndexOf("- name:", sweep), sweep);
+  assert.match(step, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+});
+
+// Given a run whose draft job or legs failed or were skipped, when the run ends, then the discard
+// job still runs, and logs every result its delete step decides on (#1602).
+test("the discard job runs whatever became of the jobs before it", () => {
+  const job = nightly.split("\n  discard-unfinished-nightly:")[1]?.split("\n  nightly-retention:")[0];
+  assert.ok(job, "the discard job must exist");
+  assert.match(job.split("\n    steps:")[0], /\n    if: \$\{\{ always\(\) \}\}/);
+  assert.match(job, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  assert.match(job, /run: node \.github\/scripts\/nightly-releases\.mjs discard /);
+});
+
 NODE

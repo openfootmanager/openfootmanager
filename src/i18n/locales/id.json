@@ -347,6 +347,8 @@
       "emptyTitle": "Belum ada klub terpilih",
       "emptyHint": "Pilih klub dari daftar untuk melihat skuad, anggaran, dan target manajemen.",
       "boardExpects": "Target manajemen",
+      "boardExpectsDetail": "{{position}} teratas, atau {{points}} poin liga",
+      "boardExpectsPointsDetail": "{{points}} poin liga",
       "transferBudget": "Anggaran transfer",
       "wageBudget": "Anggaran gaji",
       "balance": "Saldo",
@@ -365,7 +367,8 @@
       "continental": "Mengejar kompetisi antarklub benua",
       "topHalf": "Separuh atas klasemen",
       "midTable": "Papan tengah",
-      "survival": "Hindari degradasi"
+      "survival": "Hindari degradasi",
+      "points": "Target poin"
     },
     "failedToSelectTeam": "Gagal memilih tim: {{error}}",
     "homeRegion": "Wilayah Asal",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Selesaikan di posisi {{target}} teratas",
+      "LeaguePoints": "Raih setidaknya {{target}} poin liga",
       "Wins": "Menangkan setidaknya {{target}} pertandingan",
+      "WinsMilestone": "Tonggak: {{target}} kemenangan liga",
       "GoalsScored": "Cetak setidaknya {{target}} gol",
       "FinancialStability": "Pertahankan pengeluaran gaji pada atau di bawah {{target}}% dari anggaran"
     }
@@ -2880,7 +2885,9 @@
     "pausedResumesAt": "Dijeda · lanjut dengan {{speed}}",
     "playingAt": "Berjalan dengan {{speed}}",
     "spaceKey": "Spasi",
-    "shapeNotChanged": "Tidak diubah: {{reason}}"
+    "shapeNotChanged": "Tidak diubah: {{reason}}",
+    "firstHalfSummary": "Babak pertama",
+    "matchSoFar": "Pertandingan sejauh ini"
   },
   "endOfSeason": {
     "seasonComplete": "Musim Selesai",
@@ -3358,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Musim {{season}} — Sasaran Manajemen",
-        "body": "Manajemen telah menetapkan sasaran berikut untuk musim ini:\n\n1. Finis di {{expectedPos}} besar\n2. Memenangkan setidaknya {{winTarget}} pertandingan\n3. Mencetak setidaknya {{goalsTarget}} gol\n4. Menjaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen terhadap kepemimpinan kamu. Kegagalan memenuhi ekspektasi dapat menyebabkan pemotongan anggaran atau konsekuensi lainnya."
+        "body": "Manajemen telah menetapkan sasaran berikut untuk musim ini:\n\n1. Finis di {{expectedPos}} besar\n2. Memenangkan setidaknya {{winTarget}} pertandingan\n3. Mencetak setidaknya {{goalsTarget}} gol\n4. Menjaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen terhadap kepemimpinan kamu. Kegagalan memenuhi ekspektasi dapat menyebabkan pemotongan anggaran atau konsekuensi lainnya.",
+        "mandateBody": "Manajemen telah menetapkan harapannya untuk musim ini:\n\n1. Selesaikan di posisi {{expectedPos}} teratas, atau raih setidaknya {{pointsTarget}} poin liga. Salah satunya sudah memenuhi harapan manajemen.\n2. Jaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran.\n\nManajemen juga ingin melihat sekitar {{winTarget}} kemenangan liga. Itu tonggak pencapaian, bukan tuntutan.\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen pada kepemimpinanmu. Gagal memenuhi harapan dapat berujung pada pemotongan anggaran atau konsekuensi lain.",
+        "pointsBody": "Manajemen telah menetapkan harapannya untuk musim ini:\n\n1. Raih setidaknya {{pointsTarget}} poin liga.\n2. Jaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran.\n\nManajemen juga ingin melihat sekitar {{winTarget}} kemenangan liga. Itu tonggak pencapaian, bukan tuntutan.\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen pada kepemimpinanmu. Gagal memenuhi harapan dapat berujung pada pemotongan anggaran atau konsekuensi lain.",
+        "remainingBody": "Kamu mengambil alih dengan {{games}} pertandingan liga tersisa musim ini. Manajemen tidak akan menuntutmu atas klasemen yang kamu warisi. Manajemen memintamu membawa klub meraih setidaknya {{pointsTarget}} poin liga, dari {{pointsSoFar}} poin yang dimiliki sekarang.\n\nJaga juga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran. Sekitar {{winTarget}} kemenangan liga hingga akhir musim akan menyenangkan manajemen, sebagai tonggak pencapaian dan bukan tuntutan."
       },
       "financeCritical": {
         "subject": "MENDESAK: Klub dalam Utang",
@@ -4084,7 +4094,9 @@
       "fallbackLeagueName": "Liga Default"
     },
     "save": {
-      "defaultName": "Karier {{manager}}"
+      "defaultName": "Karier {{manager}}",
+      "copiedFromNightly": "{{name}} (versi nightly, {{played}})",
+      "copiedFromStable": "{{name}} (versi stabil, {{played}})"
     },
     "warning": {
       "package": {
@@ -4750,32 +4762,49 @@
     "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
     "copyableHeading": "Karier yang akan disalin",
     "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "playedSinceHeading": "Salinan lebih baru dari karier yang sudah disalin: masing-masing masuk sebagai karier baru, dan yang di sini tetap seperti adanya",
     "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
     "copy": "Salin karier",
     "decline": "Jangan salin",
     "copying": "Menyalin…",
     "doneTitle": "Penyalinan selesai",
     "copiedHeading": "Tersalin",
+    "copiedAsNewHeading": "Disalin sebagai karier baru",
     "alreadyHereHeading": "Sudah ada di sini",
     "failedHeading": "Tidak tersalin",
     "failedTitle": "Karier tidak dapat disalin",
     "done": "Selesai",
     "settingLabel": "Salin karier dari versi stabil",
-    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil. Karier yang sudah ada di sini hanya disalin lagi jika sejak itu dimainkan di versi stabil, lalu masuk sebagai karier baru di samping yang di sini.",
     "settingAction": "Tinjau",
     "settingsTitle": "Salin karier dari versi stabil",
     "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
-    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini.",
+    "lastPlayed": "Terakhir dimainkan di sana pada {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Bawa kariermu dari versi nightly?",
     "body": "Versi nightly menyimpan data simpanan terpisah dari versi ini. Versi nightly punya karier yang bisa dibuka versi ini, dan karier itu bisa disalin ke sini agar kamu bisa melanjutkannya. Simpanan versi nightly tetap berada di tempatnya.",
     "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi nightly punya karier yang bisa diambil versi ini.",
     "settingLabel": "Salin karier dari versi nightly",
-    "settingDesc": "Salin karier dari versi nightly ke versi ini. Tidak ada yang berubah di versi nightly, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingDesc": "Salin karier dari versi nightly ke versi ini. Tidak ada yang berubah di versi nightly. Karier yang sudah ada di sini hanya disalin lagi jika sejak itu dimainkan di versi nightly, lalu masuk sebagai karier baru di samping yang di sini.",
     "settingsTitle": "Salin karier dari versi nightly",
     "settingsBody": "Karier dari versi nightly ini bisa disalin ke versi ini. Simpanan versi nightly tetap berada di tempatnya.",
     "nothingToCopy": "Versi nightly tidak punya karier yang bisa diambil versi ini."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Karier yang lebih maju di versi nightly",
+    "labelStable": "Karier yang lebih maju di versi stabil",
+    "descNightly": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi nightly dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi nightly menyimpan miliknya sendiri.",
+    "descStable": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi stabil dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi stabil menyimpan miliknya sendiri.",
+    "playedOn": "Terakhir dimainkan di sini pada {{here}}, di sana pada {{there}}",
+    "delete": "Hapus di sini",
+    "deleteLabel": "Hapus {{name}} di sini",
+    "confirm": "Hapus {{name}} dari versi ini? Salinan di versi lain tetap ada, dan ini tidak bisa dibatalkan.",
+    "confirmDelete": "Hapus",
+    "deleted": "{{name}} telah dihapus di sini.",
+    "stillOpen": "{{name}} sedang terbuka, jadi tetap ada. Keluar dari karier terlebih dahulu.",
+    "notPlayedOnThere": "{{name}} tetap ada: tidak lagi tertinggal dari versi lain."
   },
   "clubRating": {
     "label": "OVR klub"

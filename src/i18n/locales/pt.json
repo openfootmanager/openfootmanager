@@ -347,6 +347,8 @@
       "emptyTitle": "Ainda não escolheste um clube",
       "emptyHint": "Escolhe um clube da lista para veres o plantel, os orçamentos e o que a direção espera.",
       "boardExpects": "A direção espera",
+      "boardExpectsDetail": "Top {{position}} ou {{points}} pontos no campeonato",
+      "boardExpectsPointsDetail": "{{points}} pontos no campeonato",
       "transferBudget": "Orçamento de transferências",
       "wageBudget": "Orçamento salarial",
       "balance": "Saldo",
@@ -365,7 +367,8 @@
       "continental": "Lutar pelas competições continentais",
       "topHalf": "Metade superior da tabela",
       "midTable": "Meio da tabela",
-      "survival": "Evitar a despromoção"
+      "survival": "Evitar a despromoção",
+      "points": "Objetivo de pontos"
     },
     "failedToSelectTeam": "Falha ao selecionar a equipa: {{error}}",
     "homeRegion": "Região de origem",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Termina entre os primeiros {{target}}",
+      "LeaguePoints": "Chega a pelo menos {{target}} pontos no campeonato",
       "Wins": "Ganha pelo menos {{target}} jogos",
+      "WinsMilestone": "Meta: {{target}} vitórias no campeonato",
       "GoalsScored": "Marca pelo menos {{target}} golos",
       "FinancialStability": "Mantém a despesa salarial em ou abaixo de {{target}}% do orçamento"
     }
@@ -2880,7 +2885,9 @@
     "pausedResumesAt": "Em pausa · retoma a {{speed}}",
     "playingAt": "A jogar a {{speed}}",
     "spaceKey": "Espaço",
-    "shapeNotChanged": "Não foi alterado: {{reason}}"
+    "shapeNotChanged": "Não foi alterado: {{reason}}",
+    "firstHalfSummary": "Primeira parte",
+    "matchSoFar": "O jogo até agora"
   },
   "endOfSeason": {
     "seasonComplete": "Época Completa",
@@ -3358,7 +3365,10 @@
       },
       "boardObjectives": {
         "subject": "Época {{season}} — Objectivos da Direção",
-        "body": "A direção definiu os seguintes objectivos para esta época:\n\n1. Terminar entre os primeiros {{expectedPos}}\n2. Ganhar pelo menos {{winTarget}} jogos\n3. Marcar pelo menos {{goalsTarget}} golos\n4. Manter a massa salarial em, no máximo, {{financeTarget}}% do orçamento\n\nCumprir estes objectivos irá melhorar a confiança da direção na sua gestão. O incumprimento das expectativas pode resultar em orçamentos mais baixos ou noutras consequências."
+        "body": "A direção definiu os seguintes objectivos para esta época:\n\n1. Terminar entre os primeiros {{expectedPos}}\n2. Ganhar pelo menos {{winTarget}} jogos\n3. Marcar pelo menos {{goalsTarget}} golos\n4. Manter a massa salarial em, no máximo, {{financeTarget}}% do orçamento\n\nCumprir estes objectivos irá melhorar a confiança da direção na sua gestão. O incumprimento das expectativas pode resultar em orçamentos mais baixos ou noutras consequências.",
+        "mandateBody": "A direção definiu as suas expectativas para esta época:\n\n1. Termina entre os primeiros {{expectedPos}} ou chega a pelo menos {{pointsTarget}} pontos no campeonato. Qualquer uma das duas cumpre as expectativas da direção.\n2. Mantém os gastos com salários iguais ou abaixo de {{financeTarget}}% do orçamento.\n\nA direção também gostaria de ver cerca de {{winTarget}} vitórias no campeonato. É uma meta, não uma exigência.\n\nCumprir estes objetivos vai aumentar a confiança da direção no teu trabalho. Não cumprir as expectativas pode levar a cortes no orçamento ou a outras consequências.",
+        "pointsBody": "A direção definiu as suas expectativas para esta época:\n\n1. Chega a pelo menos {{pointsTarget}} pontos no campeonato.\n2. Mantém os gastos com salários iguais ou abaixo de {{financeTarget}}% do orçamento.\n\nA direção também gostaria de ver cerca de {{winTarget}} vitórias no campeonato. É uma meta, não uma exigência.\n\nCumprir estes objetivos vai aumentar a confiança da direção no teu trabalho. Não cumprir as expectativas pode levar a cortes no orçamento ou a outras consequências.",
+        "remainingBody": "Assumes o cargo com {{games}} jogos do campeonato por disputar esta época. A direção não te vai responsabilizar pela classificação que herdas. Pede-te que leves o clube a pelo menos {{pointsTarget}} pontos no campeonato, a partir dos {{pointsSoFar}} que tem agora.\n\nMantém também os gastos com salários iguais ou abaixo de {{financeTarget}}% do orçamento. Cerca de {{winTarget}} vitórias no campeonato até ao fim da época agradariam à direção, como meta e não como exigência."
       },
       "financeCritical": {
         "subject": "URGENTE: Clube endividado",
@@ -4084,7 +4094,9 @@
       "fallbackLeagueName": "Liga predefinida"
     },
     "save": {
-      "defaultName": "Carreira de {{manager}}"
+      "defaultName": "Carreira de {{manager}}",
+      "copiedFromNightly": "{{name}} (versão nightly, {{played}})",
+      "copiedFromStable": "{{name}} (versão estável, {{played}})"
     },
     "warning": {
       "package": {
@@ -4750,32 +4762,49 @@
     "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Até lá, esta proposta pode voltar enquanto a versão estável tiver carreiras que esta versão consiga usar.",
     "copyableHeading": "Carreiras a copiar",
     "newerHeading": "Criadas por uma versão mais recente, ficam onde estão",
+    "playedSinceHeading": "Cópias mais recentes de carreiras já copiadas: cada uma chega como uma carreira nova, e a daqui fica como está",
     "unreadableHeading": "Não foi possível lê-las, ficam onde estão",
     "copy": "Copiar carreiras",
     "decline": "Não copiar",
     "copying": "A copiar…",
     "doneTitle": "Cópia concluída",
     "copiedHeading": "Copiadas",
+    "copiedAsNewHeading": "Copiadas como carreiras novas",
     "alreadyHereHeading": "Já cá estavam",
     "failedHeading": "Não copiadas",
     "failedTitle": "Não foi possível copiar as carreiras",
     "done": "Concluído",
     "settingLabel": "Copiar carreiras da versão estável",
-    "settingDesc": "Copia carreiras da versão estável para esta versão nightly. Nada muda na versão estável, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingDesc": "Copia carreiras da versão estável para esta versão nightly. Nada muda na versão estável. Uma carreira que já está aqui só é copiada de novo se tiver sido jogada desde então na versão estável, e nesse caso chega como uma carreira nova ao lado da daqui.",
     "settingAction": "Rever",
     "settingsTitle": "Copiar carreiras da versão estável",
     "settingsBody": "Estas carreiras da versão estável podem ser copiadas para esta versão nightly. Os jogos guardados da versão estável ficam exatamente onde estão.",
-    "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar."
+    "nothingToCopy": "A versão estável não tem carreiras que esta versão consiga usar.",
+    "lastPlayed": "Jogada lá pela última vez a {{date}}"
   },
   "nightlySaveCopy": {
     "title": "Trazer as tuas carreiras da versão nightly?",
     "body": "A versão nightly guarda os jogos guardados à parte dos desta versão. Tem carreiras que esta versão consegue abrir, e podem ser copiadas para aqui para as continuares. Os jogos guardados da versão nightly ficam exatamente onde estão.",
     "onceOnly": "Se recusares, ou assim que uma carreira for copiada, não voltas a ver esta pergunta. Até lá, esta proposta pode voltar enquanto a versão nightly tiver carreiras que esta versão consiga usar.",
     "settingLabel": "Copiar carreiras da versão nightly",
-    "settingDesc": "Copia carreiras da versão nightly para esta versão. Nada muda na versão nightly, e as carreiras que já estão aqui não são copiadas de novo.",
+    "settingDesc": "Copia carreiras da versão nightly para esta versão. Nada muda na versão nightly. Uma carreira que já está aqui só é copiada de novo se tiver sido jogada desde então na versão nightly, e nesse caso chega como uma carreira nova ao lado da daqui.",
     "settingsTitle": "Copiar carreiras da versão nightly",
     "settingsBody": "Estas carreiras da versão nightly podem ser copiadas para esta versão. Os jogos guardados da versão nightly ficam exatamente onde estão.",
     "nothingToCopy": "A versão nightly não tem carreiras que esta versão consiga usar."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Carreiras mais avançadas na versão nightly",
+    "labelStable": "Carreiras mais avançadas na versão estável",
+    "descNightly": "Desde que estas carreiras foram copiadas entre as duas versões, continuaste a jogá-las na versão nightly e não aqui, por isso as daqui estão atrasadas. Podes apagar uma aqui; a versão nightly mantém a sua.",
+    "descStable": "Desde que estas carreiras foram copiadas entre as duas versões, continuaste a jogá-las na versão estável e não aqui, por isso as daqui estão atrasadas. Podes apagar uma aqui; a versão estável mantém a sua.",
+    "playedOn": "Jogada aqui pela última vez a {{here}}, lá a {{there}}",
+    "delete": "Apagar aqui",
+    "deleteLabel": "Apagar {{name}} aqui",
+    "confirm": "Apagar {{name}} desta versão? A cópia na outra versão mantém-se, e isto não pode ser desfeito.",
+    "confirmDelete": "Apagar",
+    "deleted": "{{name}} foi apagada aqui.",
+    "stillOpen": "{{name}} está aberta, por isso fica. Sai primeiro da carreira.",
+    "notPlayedOnThere": "{{name}} fica: já não está atrás da outra versão."
   },
   "clubRating": {
     "label": "OVR do clube"

@@ -45,6 +45,25 @@ pub(crate) fn open_stint(game: &mut Game, manager_id: &str, club_id: &str, on: &
     id
 }
 
+/// As [`open_stint`], for an appointment made in the day's tail, after that day's matches: the
+/// new stint answers for its club's fixtures from the next day. An open stint already there is
+/// returned as it is.
+pub(crate) fn open_stint_after_the_days_matches(
+    game: &mut Game,
+    manager_id: &str,
+    club_id: &str,
+    on: &str,
+) -> u64 {
+    let first_new_id = game.board.next_stint_id;
+    let id = open_stint(game, manager_id, club_id, on);
+    if id >= first_new_id
+        && let Some(stint) = game.board.stints.iter_mut().find(|stint| stint.id == id)
+    {
+        stint.opened_after_the_days_matches = true;
+    }
+    id
+}
+
 /// The id of the open stint of `manager_id` at `club_id`, if there is one.
 pub(crate) fn open_stint_id(board: &BoardState, manager_id: &str, club_id: &str) -> Option<u64> {
     board
