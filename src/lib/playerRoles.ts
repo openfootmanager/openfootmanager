@@ -113,9 +113,16 @@ export function getRolesForPosition(position: string): PlayerRole[] {
  * displaying — and on edit, overwriting with — the wrong role.
  */
 export function getRoleOptions(position: string, currentRole?: string | null): PlayerRole[] {
-  const base = getRolesForPosition(position);
-  if (currentRole && !base.includes(currentRole as PlayerRole)) {
-    return [currentRole as PlayerRole, ...base];
+  return withCurrentRole(getRolesForPosition(position), currentRole);
+}
+
+/** `roles` with `currentRole` among them, first if it was not: see `getRoleOptions`. */
+export function withCurrentRole(
+  roles: readonly PlayerRole[],
+  currentRole?: string | null,
+): PlayerRole[] {
+  if (currentRole && !roles.includes(currentRole as PlayerRole)) {
+    return [currentRole as PlayerRole, ...roles];
   }
-  return base;
+  return [...roles];
 }

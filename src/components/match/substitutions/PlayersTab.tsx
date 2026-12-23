@@ -85,6 +85,7 @@ export function PlayersTab(props: PlayersTabProps) {
       {props.selected ? (
         <SwapPreview
           selected={props.selected}
+          admittedRoles={view.admittedRoles[props.selected.id] ?? []}
           incoming={props.incoming}
           sources={{ view, conditionOf, moraleOf, numberOf }}
           roleAfter={props.roleAfter}
