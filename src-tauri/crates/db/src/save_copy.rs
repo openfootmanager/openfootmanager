@@ -1312,6 +1312,7 @@ pub(crate) mod tests {
     }
 
     const LATER: &str = "2099-03-01T18:00:00+00:00";
+    const LATER_INDEX: &str = "2099-03-01T18:00:01+00:00";
     const LATER_STILL: &str = "2099-04-12T21:30:00+00:00";
     const LATER_AGAIN: &str = "2099-05-20T10:15:00+00:00";
 
@@ -2829,13 +2830,26 @@ pub(crate) mod tests {
         assert_eq!(listed(here.path()).len(), 2);
     }
 
-    /// Given a career played on there, whose second career a stopped run published here but never
-    /// indexed, and then played on there again,
+    /// Given a career played on there, whose index is stamped a moment after the save's own
+    /// game_meta, whose second career a stopped run published here but never indexed, and then
+    /// played on there again,
     /// when the saves are copied again,
-    /// then the earlier second career is indexed and listed beside the newer one.
+    /// then the earlier second career is indexed and listed beside the newer one, keeping the
+    /// index time its derived filename came from.
     #[test]
     fn an_unindexed_second_career_is_adopted_after_the_source_moved_on() {
         let (stable, here, file) = copied_then_played_on(LATER);
+        // Saving stamps game_meta before the source index, as a real save does.
+        stamp_index(stable.path(), &file, LATER_INDEX);
+        assert_eq!(
+            Connection::open(stable.path().join(&file))
+                .unwrap()
+                .query_row("SELECT last_played_at FROM game_meta", [], |row| {
+                    row.get::<_, String>(0)
+                })
+                .unwrap(),
+            LATER
+        );
         let mut manager = SaveManager::init(here.path()).unwrap();
         let first = copy_saves_into(&mut manager, from_stable(stable.path()));
         assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
@@ -2844,6 +2858,15 @@ pub(crate) mod tests {
             .map(|(filename, _)| filename)
             .find(|filename| filename != &file)
             .unwrap();
+        assert_eq!(
+            Connection::open(here.path().join(&older_second_file))
+                .unwrap()
+                .query_row("SELECT last_played_at FROM game_meta", [], |row| {
+                    row.get::<_, String>(0)
+                })
+                .unwrap(),
+            LATER_INDEX
+        );
         unlist_all_but(here.path(), &file);
         play_on(stable.path(), &file, LATER_STILL);
         let mut restarted = SaveManager::init(here.path()).unwrap();
@@ -2862,7 +2885,7 @@ pub(crate) mod tests {
             .collect();
         reported.sort();
         let mut expected = vec![
-            (older_second_file.as_str(), LATER),
+            (older_second_file.as_str(), LATER_INDEX),
             (file.as_str(), LATER_STILL),
         ];
         expected.sort();
@@ -2873,7 +2896,7 @@ pub(crate) mod tests {
             names_here,
             vec![
                 "Treble".to_string(),
-                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_INDEX}]"),
                 format!("Treble [stable {LATER_STILL}]"),
             ]
         );
