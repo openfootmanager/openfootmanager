@@ -33,6 +33,10 @@ pub struct SeasonContext {
     pub phase: SeasonPhase,
     pub season_start: Option<String>,
     pub season_end: Option<String>,
+    /// The end date of a loan that runs to the end of the season: the day after the last league
+    /// match, because a loan's return is handled before that day's matches.
+    #[serde(default)]
+    pub season_loan_end: Option<String>,
     pub days_until_season_start: Option<i64>,
     pub transfer_window: TransferWindowContext,
     /// Whether the rollover to next season is available *now*.

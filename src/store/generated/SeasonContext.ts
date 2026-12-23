@@ -2,7 +2,7 @@
 import type { SeasonPhase } from "./SeasonPhase";
 import type { TransferWindowContext } from "./TransferWindowContext";
 
-export type SeasonContext = { phase: SeasonPhase, season_start: string | null, season_end: string | null, days_until_season_start: number | null, transfer_window: TransferWindowContext, 
+export type SeasonContext = { phase: SeasonPhase, season_start: string | null, season_end: string | null, season_loan_end: string | null, days_until_season_start: number | null, transfer_window: TransferWindowContext, 
 /**
  * Whether the rollover to next season is available *now*.
  *

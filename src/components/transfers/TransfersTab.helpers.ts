@@ -106,13 +106,6 @@ function nextJanuaryWindow(currentDate: Date): Date {
   return new Date(Date.UTC(currentDate.getUTCFullYear() + 1, 0, 1));
 }
 
-function nextSeasonEnd(currentDate: Date): Date {
-  const seasonEnd = new Date(Date.UTC(currentDate.getUTCFullYear(), 5, 30));
-  return seasonEnd > currentDate
-    ? seasonEnd
-    : new Date(Date.UTC(currentDate.getUTCFullYear() + 1, 5, 30));
-}
-
 function buildLoanPeriodOption(
   id: LoanPeriodOptionId,
   labelKey: string,
@@ -137,9 +130,17 @@ function buildLoanPeriodOption(
   };
 }
 
+/** The dates a loan's length is chosen against. */
+export interface LoanDates {
+  /** The day the loan would start. */
+  today: string;
+  contractEnd: string | null | undefined;
+  /** The backend's end date for a season-long loan; none when it names no season. */
+  seasonEnd: string | null | undefined;
+}
+
 export function buildLoanPeriodOptions(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  { today: currentDateValue, contractEnd: contractEndValue, seasonEnd }: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOption[] {
   const currentDate = parseUtcDate(currentDateValue);
@@ -148,6 +149,7 @@ export function buildLoanPeriodOptions(
   }
 
   const contractEnd = parseUtcDate(contractEndValue);
+  const seasonEndDate = parseUtcDate(seasonEnd);
   const presets: { id: LoanPeriodPresetId; labelKey: string; date: Date }[] = [
     {
       id: "three_months",
@@ -159,11 +161,15 @@ export function buildLoanPeriodOptions(
       labelKey: "transfers.loanPeriodJanuaryWindow",
       date: nextJanuaryWindow(currentDate),
     },
-    {
-      id: "end_of_season",
-      labelKey: "transfers.loanPeriodEndOfSeason",
-      date: nextSeasonEnd(currentDate),
-    },
+    ...(seasonEndDate
+      ? [
+          {
+            id: "end_of_season" as const,
+            labelKey: "transfers.loanPeriodEndOfSeason",
+            date: seasonEndDate,
+          },
+        ]
+      : []),
     {
       id: "twelve_months",
       labelKey: "transfers.loanPeriodTwelveMonths",
@@ -197,16 +203,11 @@ export function buildLoanPeriodOptions(
 }
 
 export function getDefaultLoanPeriodId(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  dates: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOptionId | "" {
-  const loanStartDate = parseUtcDate(currentDateValue);
-  const options = buildLoanPeriodOptions(
-    currentDateValue,
-    contractEndValue,
-    currentOfferEndDateValue,
-  );
+  const loanStartDate = parseUtcDate(dates.today);
+  const options = buildLoanPeriodOptions(dates, currentOfferEndDateValue);
   const currentOfferOption = options.find(
     (option) => option.id === "current_offer" && !option.disabled,
   );
@@ -224,24 +225,19 @@ export function getDefaultLoanPeriodId(
 }
 
 export function getLoanPeriodIdForEndDate(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  dates: LoanDates,
   endDateValue: string | null | undefined,
 ): LoanPeriodOptionId | "" {
   const normalizedEndDate = parseUtcDate(endDateValue);
   const normalizedEndDateValue = normalizedEndDate
     ? formatUtcDate(normalizedEndDate)
     : endDateValue;
-  const options = buildLoanPeriodOptions(
-    currentDateValue,
-    contractEndValue,
-    normalizedEndDateValue,
-  );
+  const options = buildLoanPeriodOptions(dates, normalizedEndDateValue);
   const matchingOption = options.find(
     (option) => !option.disabled && option.endDate === normalizedEndDateValue,
   );
 
-  return matchingOption?.id ?? getDefaultLoanPeriodId(currentDateValue, contractEndValue);
+  return matchingOption?.id ?? getDefaultLoanPeriodId(dates);
 }
 
 export function parseTransferFeeInput(value: string): number | null {

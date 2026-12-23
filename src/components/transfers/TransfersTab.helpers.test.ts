@@ -41,6 +41,13 @@ function translateEnglishOfferLabel(key: string): string {
   return en.transfers[name] ?? key;
 }
 
+/** Loan dates with the backend naming the season's last day of loan, unless a test says other. */
+const dates = (today: string, contractEnd: string, seasonEnd: string | null = "2027-05-24") => ({
+  today,
+  contractEnd,
+  seasonEnd,
+});
+
 describe("TransfersTab.helpers", () => {
   // Given a funds-related registration void, when displaying it, then its label explains the funds failure.
   it("labels an unaffordable registration with its funds reason", () => {
@@ -139,20 +146,22 @@ describe("TransfersTab.helpers", () => {
   });
 
   it("builds loan period presets from the current game date", () => {
-    const options = buildLoanPeriodOptions("2026-08-01T12:00:00Z", "2028-06-30");
+    const options = buildLoanPeriodOptions(dates("2026-08-01T12:00:00Z", "2028-06-30"));
 
     expect(options.map((option) => [option.id, option.endDate])).toEqual([
       ["three_months", "2026-10-30"],
       ["january_window", "2027-01-01"],
-      ["end_of_season", "2027-06-30"],
+      ["end_of_season", "2027-05-24"],
       ["twelve_months", "2027-08-01"],
     ]);
     expect(options.every((option) => !option.disabled)).toBe(true);
-    expect(getDefaultLoanPeriodId("2026-08-01T12:00:00Z", "2028-06-30")).toBe("january_window");
+    expect(getDefaultLoanPeriodId(dates("2026-08-01T12:00:00Z", "2028-06-30"))).toBe(
+      "january_window",
+    );
   });
 
   it("disables loan period presets that outlive the player contract", () => {
-    const options = buildLoanPeriodOptions("2026-08-01T12:00:00Z", "2026-11-15");
+    const options = buildLoanPeriodOptions(dates("2026-08-01T12:00:00Z", "2026-11-15"));
 
     expect(options.find((option) => option.id === "three_months")).toMatchObject({
       disabled: false,
@@ -161,13 +170,15 @@ describe("TransfersTab.helpers", () => {
       disabled: true,
       disabledReasonKey: "transfers.loanPeriodUnavailableContract",
     });
-    expect(getDefaultLoanPeriodId("2026-08-01T12:00:00Z", "2026-11-15")).toBe("three_months");
+    expect(getDefaultLoanPeriodId(dates("2026-08-01T12:00:00Z", "2026-11-15"))).toBe(
+      "three_months",
+    );
   });
 
   // Given one year left on a contract, when choosing a year-long loan,
   // then the preset ending on the contract date remains available.
   it("allows a twelve month loan ending on the contract date", () => {
-    const options = buildLoanPeriodOptions("2026-08-01", "2027-08-01");
+    const options = buildLoanPeriodOptions(dates("2026-08-01", "2027-08-01"));
 
     expect(options.find((option) => option.id === "twelve_months")).toMatchObject({
       endDate: "2027-08-01",
@@ -176,22 +187,38 @@ describe("TransfersTab.helpers", () => {
     });
   });
 
+  // Given a season the backend says ends for loans on 24 May, or names no end at all,
+  // or one already past, then the season-end preset follows it: that day, absent, or disabled.
+  it("takes the season-end loan's date from the backend", () => {
+    const seasonEnd = (today: string, named: string | null) =>
+      buildLoanPeriodOptions(dates(today, "2029-06-30", named)).find(
+        (option) => option.id === "end_of_season",
+      );
+
+    expect(seasonEnd("2026-08-01", "2027-05-24")).toMatchObject({
+      endDate: "2027-05-24",
+      disabled: false,
+    });
+    expect(seasonEnd("2026-08-01", null)).toBeUndefined();
+    expect(seasonEnd("2027-06-01", "2027-05-24")).toMatchObject({ disabled: true });
+  });
+
   // Given a contract ending this season, when choosing the season-end loan,
   // then the matching preset is available and becomes the default in January.
   it("allows a season end loan ending on the contract date", () => {
-    const options = buildLoanPeriodOptions("2027-01-01", "2027-06-30");
+    const options = buildLoanPeriodOptions(dates("2027-01-01", "2027-06-30"));
 
     expect(options.find((option) => option.id === "end_of_season")).toMatchObject({
       disabled: false,
       disabledReasonKey: null,
     });
-    expect(getDefaultLoanPeriodId("2027-01-01", "2027-06-30")).toBe("end_of_season");
+    expect(getDefaultLoanPeriodId(dates("2027-01-01", "2027-06-30"))).toBe("end_of_season");
   });
 
   // Given an incoming offer ending with the contract, when resuming its counter,
   // then its unmatched current period remains selectable.
   it("allows an incoming loan period ending on the contract date", () => {
-    const options = buildLoanPeriodOptions("2026-08-01", "2027-01-28", "2027-01-28");
+    const options = buildLoanPeriodOptions(dates("2026-08-01", "2027-01-28"), "2027-01-28");
 
     expect(options[0]).toMatchObject({
       id: "current_offer",
@@ -204,7 +231,7 @@ describe("TransfersTab.helpers", () => {
   // when presenting the current offer, then duration rules still block it.
   it("keeps duration limits for loans ending on the contract date", () => {
     for (const endDate of ["2026-08-30", "2027-08-07"]) {
-      const options = buildLoanPeriodOptions("2026-08-01", endDate, endDate);
+      const options = buildLoanPeriodOptions(dates("2026-08-01", endDate), endDate);
       expect(options[0]).toMatchObject({
         id: "current_offer",
         disabled: true,
@@ -214,7 +241,10 @@ describe("TransfersTab.helpers", () => {
   });
 
   it("preserves unmatched incoming loan offer dates as counter periods", () => {
-    const options = buildLoanPeriodOptions("2026-08-01T12:00:00Z", "2028-06-30", "2027-01-28");
+    const options = buildLoanPeriodOptions(
+      dates("2026-08-01T12:00:00Z", "2028-06-30"),
+      "2027-01-28",
+    );
 
     expect(options[0]).toMatchObject({
       id: "current_offer",
@@ -222,9 +252,9 @@ describe("TransfersTab.helpers", () => {
       endDate: "2027-01-28",
       disabled: false,
     });
-    expect(getLoanPeriodIdForEndDate("2026-08-01T12:00:00Z", "2028-06-30", "2027-01-28")).toBe(
-      "current_offer",
-    );
+    expect(
+      getLoanPeriodIdForEndDate(dates("2026-08-01T12:00:00Z", "2028-06-30"), "2027-01-28"),
+    ).toBe("current_offer");
   });
 
   it("normalizes transfer feedback fee params for display", () => {

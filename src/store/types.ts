@@ -847,6 +847,8 @@ export interface SeasonContextData {
   phase: SeasonPhase;
   season_start: string | null;
   season_end: string | null;
+  /** The end date of a loan that runs to the end of the season. */
+  season_loan_end?: string | null;
   days_until_season_start: number | null;
   transfer_window: TransferWindowContextData;
   /** Whether the rollover to next season is available now. Decided by the
