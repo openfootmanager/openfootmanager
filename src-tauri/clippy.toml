@@ -1,0 +1,17 @@
+# One file for the whole workspace: clippy reads the nearest clippy.toml above a crate's manifest
+# and does not merge, so a second file in a member crate would silently drop these settings there.
+
+# Randomness comes from a seed that is kept (#597, `tests/seeded_randomness.rs`). Each of these draws
+# from the operating system, and nothing can replay what it chose: a save would not play the same
+# days twice. Use `Game::rng_for` on the day path, a seeded generator in a test, and
+# `ofm_core::seed::fresh_seed` (the one sanctioned draw) to start a new world or game.
+disallowed-methods = [
+    { path = "rand::rng", reason = "an anonymous OS stream: derive one from a kept seed (Game::rng_for, seed::rng_from_u64)" },
+    { path = "rand::random", reason = "an anonymous OS draw: draw from a seeded generator, or seed::fresh_seed for a new seed" },
+    { path = "rand::random_iter", reason = "an anonymous OS stream: derive one from a kept seed" },
+    { path = "rand::random_range", reason = "an anonymous OS draw: draw from a seeded generator" },
+    { path = "rand::random_bool", reason = "an anonymous OS draw: draw from a seeded generator" },
+    { path = "rand::random_ratio", reason = "an anonymous OS draw: draw from a seeded generator" },
+    { path = "rand::fill", reason = "an anonymous OS draw: fill from a seeded generator" },
+    { path = "rand::make_rng", reason = "an anonymous OS seed: seed from a kept seed" },
+]

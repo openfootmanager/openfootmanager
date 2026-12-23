@@ -542,7 +542,7 @@ mod tests {
         let config = WorldGenConfig::standard();
         for nation in &config.nations {
             let expected = config.clubs_per_division * nation.tiers;
-            let mut rng = rand::rng();
+            let mut rng = crate::seed::rng_from_u64(597);
             let defs = generate_club_defs(
                 &WorldGenConfig {
                     nations: vec![nation.clone()],
@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn club_names_are_unique_within_a_nation() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let defs = generate_club_defs(&WorldGenConfig::standard(), &mut rng);
         for nation in WorldGenConfig::standard().nations {
             let names: Vec<&str> = defs
@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn short_codes_are_three_uppercase_letters() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let defs = generate_club_defs(&WorldGenConfig::compact(), &mut rng);
         for def in &defs {
             assert_eq!(def.short_name.chars().count(), 3, "{}", def.name);
@@ -653,7 +653,7 @@ mod tests {
             .find(|nation| nation.code == "BR")
             .expect("BR is a generation nation")
             .clone();
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let defs = generate_club_defs(
             &WorldGenConfig {
                 clubs_per_division: 20,
