@@ -19,6 +19,7 @@
     "importedDescription": "Database dunia yang diimpor",
     "importedPackageDescription": "Paket dunia yang diimpor",
     "loadGameFailed": "Tidak dapat memuat simpanan: {{error}}",
+    "loadSavesFailed": "Tidak dapat menampilkan daftar simpanan: {{error}}",
     "invalidWorldDb": "File database dunia tidak valid: {{error}}",
     "failedStartGame": "Gagal memulai permainan: {{error}}",
     "openDiscord": "Buka komunitas Discord",
@@ -3164,6 +3165,7 @@
       "saveIndex": {
         "checksumReadFailed": "Gagal membaca data penyimpanan untuk validasi checksum.",
         "loadFailed": "Gagal memuat indeks penyimpanan.",
+        "rebuildUnavailable": "Simpananmu tidak dapat dibaca saat ini, dan tidak ada yang diubah. Tutup program lain yang sedang memakainya, atau kosongkan ruang disk, lalu coba lagi.",
         "writeFailed": "Gagal memperbarui indeks penyimpanan."
       },
       "saveCopy": {

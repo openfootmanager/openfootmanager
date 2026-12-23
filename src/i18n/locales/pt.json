@@ -19,6 +19,7 @@
     "importedDescription": "Base de dados de mundo importada",
     "importedPackageDescription": "Pacote de mundo importado",
     "loadGameFailed": "Não foi possível carregar a gravação: {{error}}",
+    "loadSavesFailed": "Não foi possível listar as tuas gravações: {{error}}",
     "invalidWorldDb": "Ficheiro de base de dados de mundo inválido: {{error}}",
     "failedStartGame": "Falha ao iniciar o jogo: {{error}}",
     "openDiscord": "Abrir comunidade Discord",
@@ -3121,6 +3122,7 @@
       "saveIndex": {
         "checksumReadFailed": "Não foi possível ler os dados guardados para validar a soma de controlo.",
         "loadFailed": "Não foi possível carregar o índice de gravações.",
+        "rebuildUnavailable": "Não foi possível ler as tuas gravações neste momento e nada foi alterado. Fecha qualquer outro programa que as esteja a usar, ou liberta espaço no disco, e tenta novamente.",
         "writeFailed": "Não foi possível atualizar o índice de gravações."
       },
       "saveCopy": {

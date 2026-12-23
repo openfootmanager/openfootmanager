@@ -465,6 +465,12 @@ export default function MainMenu() {
       setSaves(dbSaves);
     } catch (error) {
       console.error("Failed to load saves:", error);
+      // An empty list would read as "no careers"; the saves are still there (#1640).
+      setMenuState("main");
+      await showError(
+        t("errors.title"),
+        t("menu.loadSavesFailed", { error: resolveBackendError(error) }),
+      );
     } finally {
       setIsLoadingSaves(false);
     }

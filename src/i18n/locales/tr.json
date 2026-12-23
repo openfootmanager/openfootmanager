@@ -19,6 +19,7 @@
     "importedDescription": "İçe aktarılan dünya veritabanı",
     "importedPackageDescription": "İçe aktarılmış dünya paketi",
     "loadGameFailed": "Kayıt yüklenemedi: {{error}}",
+    "loadSavesFailed": "Kayıtların listelenemedi: {{error}}",
     "invalidWorldDb": "Geçersiz dünya veritabanı dosyası: {{error}}",
     "failedStartGame": "Oyun başlatılamadı: {{error}}",
     "openDiscord": "Discord topluluğunu aç",
@@ -3164,6 +3165,7 @@
       "saveIndex": {
         "checksumReadFailed": "Sağlama doğrulaması için kayıt verileri okunamadı.",
         "loadFailed": "Kayıt dizini yüklenemedi.",
+        "rebuildUnavailable": "Kayıtların şu anda okunamadı ve hiçbir şey değiştirilmedi. Onları kullanan diğer programları kapat veya diskte yer aç, sonra tekrar dene.",
         "writeFailed": "Kayıt dizini güncellenemedi."
       },
       "saveCopy": {

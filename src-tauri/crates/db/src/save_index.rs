@@ -45,6 +45,13 @@ fn save_index_load_error() -> String {
     "be.error.saveIndex.loadFailed".to_string()
 }
 
+/// A rebuild that could not read the saves just now: a temporary folder it could not use, or a
+/// save another connection is writing. Not a verdict on any save, so nothing is published and the
+/// next look at the saves rebuilds again (#1640).
+fn rebuild_unavailable_error() -> String {
+    "be.error.saveIndex.rebuildUnavailable".to_string()
+}
+
 fn save_index_write_error() -> String {
     "be.error.saveIndex.writeFailed".to_string()
 }
@@ -178,13 +185,15 @@ pub(crate) fn rebuild_index_using(
             _ => continue,
         };
 
-        match validate_without_writing(&path, scratch) {
-            Ok((save_entry, loads_here)) => {
+        // `?`: a save that could not be read just now ends the rebuild with nothing published,
+        // rather than leaving that career out of an index that would then be kept (#1640).
+        match check_without_writing(&path, &filename, scratch)? {
+            Checked::Listed(save_entry, loads_here) => {
                 loadable.insert(save_entry.db_filename.clone(), loads_here);
                 list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
                 validations.push(DbValidation::Valid(save_entry));
             }
-            Err(reason) => {
+            Checked::NotASave(reason) => {
                 validations.push(DbValidation::Invalid {
                     filename: filename.clone(),
                     reason,
@@ -196,33 +205,57 @@ pub(crate) fn rebuild_index_using(
     Ok((index, validations))
 }
 
-/// The save in the regular file `path`, validated without writing to it, and whether this build
-/// can load it (`save_manager::check_loadable`).
+/// What a rebuild found in one file.
+enum Checked {
+    /// A save, and whether this build can load it (`save_manager::check_loadable`).
+    Listed(SaveEntry, bool),
+    /// Not a save this build lists, and why.
+    NotASave(String),
+}
+
+/// The save in the regular file `path`, checked without writing to it. `Err` when it could not
+/// be read just now, which says nothing about the save.
 ///
 /// Opening a save migrates it, and reading one can set aside cells it cannot parse, so the checks
-/// run on a copy in a temporary folder: a rebuild lists an older save as it is, and loading it is
-/// what upgrades it (#1617, item 8). A journal beside the save goes with it, so the copy reads as
-/// the save would. The checksum is the file's own.
-fn validate_without_writing(
+/// run on a copy in a folder from `scratch`: a rebuild lists an older save as it is, and loading it
+/// is what upgrades it (#1617, item 8). The copy is one committed state, taken the way a copy from
+/// the other build is (`save_copy::consistent_copy`): a save another connection is writing is
+/// waited out or reported unavailable, never copied half-written (#1640). The checksum is the
+/// file's own.
+fn check_without_writing(
     path: &Path,
+    file_name: &str,
     scratch: ScratchFolder,
-) -> Result<(SaveEntry, bool), String> {
-    let scratch = scratch().map_err(|_| save_index_load_error())?;
-    let file_name = path.file_name().ok_or_else(save_index_load_error)?;
-    let copy = scratch.path().join(file_name);
-    fs::copy(path, &copy).map_err(|_| save_index_load_error())?;
-    for sidecar in ["-journal", "-wal"] {
-        let mut name = file_name.to_os_string();
-        name.push(sidecar);
-        let beside = path.with_file_name(&name);
-        if fs::symlink_metadata(&beside).is_ok_and(|metadata| metadata.is_file()) {
-            fs::copy(&beside, scratch.path().join(&name)).map_err(|_| save_index_load_error())?;
-        }
+) -> Result<Checked, String> {
+    // This build never writes a write-ahead log, and opening one would create its sidecars in the
+    // saves folder; it is not listed rather than ending every rebuild.
+    if crate::save_copy::uses_write_ahead_log(path) {
+        log::warn!(
+            "[save_index] {} uses a write-ahead log, which this build never writes; not listed",
+            path.display()
+        );
+        return Ok(Checked::NotASave(save_index_load_error()));
     }
-    let mut entry = validate_db_file(&copy)?;
-    entry.checksum = compute_checksum(path)?;
-    let loads_here = crate::save_manager::check_loadable(&copy).is_ok();
-    Ok((entry, loads_here))
+    let folder = scratch().map_err(|_| rebuild_unavailable_error())?;
+    let staged = match crate::save_copy::consistent_copy(path, folder.path(), file_name) {
+        Ok(staged) => staged,
+        Err(crate::save_copy::SnapshotFailure::NotADatabase) => {
+            return Ok(Checked::NotASave(save_index_load_error()));
+        }
+        Err(_) => return Err(rebuild_unavailable_error()),
+    };
+    // Under the save's own name, which the entry records as its file.
+    let copy = folder.path().join(file_name);
+    fs::rename(&staged, &copy).map_err(|_| rebuild_unavailable_error())?;
+    let checksum = compute_checksum(path).map_err(|_| rebuild_unavailable_error())?;
+    match validate_db_file(&copy) {
+        Ok(mut entry) => {
+            entry.checksum = checksum;
+            let loads_here = crate::save_manager::check_loadable(&copy).is_ok();
+            Ok(Checked::Listed(entry, loads_here))
+        }
+        Err(reason) => Ok(Checked::NotASave(reason)),
+    }
 }
 
 /// List `entry`, unless the index already holds the same save from another file. Two files can

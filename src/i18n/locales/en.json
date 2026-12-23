@@ -19,6 +19,7 @@
     "importedDescription": "Imported world database",
     "importedPackageDescription": "Imported world package",
     "loadGameFailed": "Couldn't load the save: {{error}}",
+    "loadSavesFailed": "Couldn't list your saves: {{error}}",
     "invalidWorldDb": "Invalid world database file: {{error}}",
     "failedStartGame": "Failed to start game: {{error}}",
     "openDiscord": "Open Discord community",
@@ -3164,6 +3165,7 @@
       "saveIndex": {
         "checksumReadFailed": "Failed to read save data for checksum validation.",
         "loadFailed": "Failed to load the save index.",
+        "rebuildUnavailable": "Your saves could not be read just now, and nothing was changed. Close anything else using them, or free some disk space, then try again.",
         "writeFailed": "Failed to update the save index."
       },
       "saveCopy": {

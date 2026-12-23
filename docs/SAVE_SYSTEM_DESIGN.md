@@ -487,7 +487,13 @@ is skipped on the IPC payload because it only grows.
   regular file. A link is skipped: the game never makes one, and a player's link to the other
   build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
   temporary folder, since opening a save migrates it: the rebuild changes no file, and an older
-  save is listed as it is, to be upgraded when it is loaded.
+  save is listed as it is, to be upgraded when it is loaded. The copy is one committed state,
+  taken as a copy from the stable build is (`save_copy::consistent_copy`). When a save cannot be
+  read just now (no usable temporary folder, or another connection writing it), the rebuild
+  publishes no index and the next look at the saves tries again; the Load Game menu says the saves
+  could not be listed rather than showing none (#1640). A file that is not a database, or not a
+  save, is a verdict and is left out as before. A save in write-ahead-log mode, which the game
+  never writes, is left out with a warning in the log.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
 
 ### 3a. Query Safety and Atomicity
