@@ -186,6 +186,9 @@ fn a_rebuild_judges_whether_a_copy_loads_before_migrating_it() {
     let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
     let listed = manager.load_saves().expect("the main menu lists the saves");
 
-    let files: Vec<_> = listed.iter().map(|entry| entry.db_filename.as_str()).collect();
+    let files: Vec<_> = listed
+        .iter()
+        .map(|entry| entry.db_filename.as_str())
+        .collect();
     assert_eq!(files, vec![format!("{SAVE_ID}.db").as_str()]);
 }
