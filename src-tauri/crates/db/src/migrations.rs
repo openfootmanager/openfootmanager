@@ -15,7 +15,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 70;
+const EXPECTED_MIGRATION_COUNT: usize = 71;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -219,6 +219,10 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v070_competition_logo.sql",
         include_str!("sql/v070_competition_logo.sql"),
+    ),
+    (
+        "v071_compact_match_stats.sql",
+        include_str!("sql/v071_compact_match_stats.sql"),
     ),
 ];
 
@@ -507,13 +511,13 @@ mod tests {
         assert!(tables.contains(&"teams".to_string()), "missing teams");
         assert!(tables.contains(&"players".to_string()), "missing players");
         assert!(
-            tables.contains(&"player_match_stats".to_string()),
-            "missing player_match_stats"
+            tables.contains(&"match_stat_players".to_string()),
+            "missing match_stat_players"
         );
         assert!(tables.contains(&"staff".to_string()), "missing staff");
         assert!(
-            tables.contains(&"team_match_stats".to_string()),
-            "missing team_match_stats"
+            tables.contains(&"match_stat_teams".to_string()),
+            "missing match_stat_teams"
         );
         assert!(tables.contains(&"league".to_string()), "missing league");
         assert!(tables.contains(&"fixtures".to_string()), "missing fixtures");
@@ -1197,6 +1201,7 @@ mod tests {
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
     ("v069_board_state.sql", 0x8264e88debde2f44),
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
+    ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
     ];
 
     /// Given the migrations already shipped

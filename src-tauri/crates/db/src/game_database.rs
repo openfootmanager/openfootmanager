@@ -30,6 +30,42 @@ pub(crate) fn clear_weak_foot_backfill(conn: &Connection) -> rusqlite::Result<()
     conn.execute_batch("DROP TABLE IF EXISTS ofm_pending_weak_foot_backfill")
 }
 
+/// Why a save could not be migrated. The migration runs in one transaction, so either way the file
+/// is as it was.
+fn migration_failure(error: &rusqlite_migration::Error) -> SaveLoadError {
+    match error {
+        rusqlite_migration::Error::RusqliteError { err, .. }
+            if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) =>
+        {
+            SaveLoadError::DiskFull
+        }
+        _ => SaveLoadError::Corrupted,
+    }
+}
+
+/// Free pages below this many (4 MB) are left for the next saves to fill.
+const FREE_PAGES_WORTH_RECLAIMING: i64 = 1_024;
+
+/// Shrink a file that is at least a quarter free space, as a migration that rewrites a large table
+/// leaves it: every save reads the whole file for its checksum, free space included.
+///
+/// It cannot be part of the migration, since SQLite only does this outside a transaction. A file
+/// that could not be shrunk (it needs disk space of its own) is whole and stays usable, so the
+/// failure is logged and the next open tries again.
+fn reclaim_free_space(conn: &Connection) {
+    let pages = |pragma: &str| conn.pragma_query_value(None, pragma, |row| row.get::<_, i64>(0));
+    let (Ok(free), Ok(all)) = (pages("freelist_count"), pages("page_count")) else {
+        return;
+    };
+    if free < FREE_PAGES_WORTH_RECLAIMING || free < all / 4 {
+        return;
+    }
+    match conn.execute_batch("VACUUM") {
+        Ok(()) => info!("[game_db] reclaimed {free} free pages of {all}"),
+        Err(e) => error!("[game_db] could not reclaim {free} free pages of {all}: {e}"),
+    }
+}
+
 fn verify_layout_matches_version(
     conn: &Connection,
     save_version: usize,
@@ -119,6 +155,7 @@ impl GameDatabase {
         })?;
 
         crate::league_stats_upgrade::backfill(&conn)?;
+        reclaim_free_space(&conn);
         info!("[game_db] database ready at {:?}", path);
         Ok(Self {
             conn,
@@ -138,10 +175,11 @@ impl GameDatabase {
         let migrations = all_migrations();
         migrations.to_latest(&mut conn).map_err(|e| {
             error!("[game_db] migration failed for save {:?}: {}", path, e);
-            SaveLoadError::Corrupted
+            migration_failure(&e)
         })?;
 
         crate::league_stats_upgrade::backfill(&conn).map_err(|_| SaveLoadError::Corrupted)?;
+        reclaim_free_space(&conn);
         info!("[game_db] save ready at {:?}", path);
         Ok(Self {
             conn,
@@ -349,6 +387,25 @@ mod tests {
         all_migrations().to_version(&mut conn, claimed).unwrap();
         conn.execute_batch(extra_sql).unwrap();
         path
+    }
+
+    /// Given an older save and a disk with no room for its migration
+    /// When it is migrated
+    /// Then the player is told the disk is full, not that the save is corrupted.
+    #[test]
+    fn a_full_disk_is_not_a_corrupted_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(dir.path(), MIGRATION_COUNT - 1, "");
+        let mut conn = Connection::open(&path).unwrap();
+        conn.execute_batch("VACUUM").unwrap();
+        let pages: i64 = conn
+            .pragma_query_value(None, "page_count", |row| row.get(0))
+            .unwrap();
+        conn.pragma_update(None, "max_page_count", pages).unwrap();
+
+        let error = all_migrations().to_latest(&mut conn).unwrap_err();
+
+        assert_eq!(migration_failure(&error), SaveLoadError::DiskFull);
     }
 
     /// Given a save whose tables are exactly what its version says
