@@ -443,25 +443,25 @@ export default function RoundDigestScreen({
           {/* Main content grid */}
           {(userPlayedInLeagueRound || !cupSummaryHasMatch) && (
             <div className="grid grid-cols-3 gap-6">
-            {userPlayedInLeagueRound ? (
-              <>
-                {/* The league round the user played in: its other results, with the table beside them */}
-                <div className="flex flex-col gap-3 col-span-2">
+              {userPlayedInLeagueRound ? (
+                <>
+                  {/* The league round the user played in: its other results, with the table beside them */}
+                  <div className="flex flex-col gap-3 col-span-2">
+                    <h2 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
+                      {t("match.otherMatchesToday")}
+                    </h2>
+                    {renderMatchCards(leagueRoundEntries, "match.roundSummaryUnavailable")}
+                  </div>
+                  {leagueSideColumn}
+                </>
+              ) : (
+                <div className="flex flex-col gap-3 col-span-3">
                   <h2 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-                    {t("match.otherMatchesToday")}
+                    {t("match.otherMatches")}
                   </h2>
-                  {renderMatchCards(leagueRoundEntries, "match.roundSummaryUnavailable")}
+                  {renderMatchCards(competitionEntries, "match.otherMatchesUnavailable")}
                 </div>
-                {leagueSideColumn}
-              </>
-            ) : (
-              <div className="flex flex-col gap-3 col-span-3">
-                <h2 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-                  {t("match.otherMatches")}
-                </h2>
-                {renderMatchCards(competitionEntries, "match.otherMatchesUnavailable")}
-              </div>
-            )}
+              )}
             </div>
           )}
 
