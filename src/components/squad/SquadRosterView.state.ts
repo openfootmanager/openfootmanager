@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import type { PlayersPageQuery } from "../../services/playersService";
+
 export const SQUAD_FIT_STATUS_OPTIONS = [
   ["naturalFit", "squad.naturalFit"],
   ["needsCover", "squad.needsCover"],
@@ -13,17 +15,40 @@ export type FilterScope =
   | "injured"
   | (typeof SQUAD_FIT_STATUS_OPTIONS)[number][0];
 
+/** What the shared player filters set; the backend answers who of the squad passes them. */
+export type SquadListQuery = Pick<
+  PlayersPageQuery,
+  "search" | "positions" | "age_min" | "age_max" | "ovr_min" | "ovr_max"
+>;
+
 export interface SquadRosterFilters {
-  playerSearch: string;
-  positionFilter: string;
+  query: SquadListQuery;
+  /** The squad's own views (the eleven, the bench, fit, injured), applied on top of the query. */
   statusFilter: FilterScope;
 }
 
+export const EMPTY_SQUAD_LIST_QUERY: SquadListQuery = {
+  search: null,
+  positions: [],
+  age_min: null,
+  age_max: null,
+  ovr_min: null,
+  ovr_max: null,
+};
+
 export const DEFAULT_SQUAD_ROSTER_FILTERS: SquadRosterFilters = {
-  playerSearch: "",
-  positionFilter: "All",
+  query: EMPTY_SQUAD_LIST_QUERY,
   statusFilter: "all",
 };
+
+/** Whether the query narrows the squad at all: if not, there is nothing to ask the backend. */
+export function isSquadQueryActive(query: SquadListQuery): boolean {
+  return (
+    Boolean(query.search?.trim()) ||
+    query.positions.length > 0 ||
+    [query.age_min, query.age_max, query.ovr_min, query.ovr_max].some((bound) => bound !== null)
+  );
+}
 
 export interface SquadRosterFilterControl {
   value: SquadRosterFilters;
@@ -37,8 +62,8 @@ export function useSquadRosterFilters(control?: SquadRosterFilterControl) {
   const update = control?.onChange ?? setLocalFilters;
   return {
     ...filters,
-    setPlayerSearch: (playerSearch: string) => update({ ...filters, playerSearch }),
-    setPositionFilter: (positionFilter: string) => update({ ...filters, positionFilter }),
+    patchQuery: (patch: Partial<SquadListQuery>) =>
+      update({ ...filters, query: { ...filters.query, ...patch } }),
     setStatusFilter: (statusFilter: FilterScope) => update({ ...filters, statusFilter }),
     clearFilters: () => update(DEFAULT_SQUAD_ROSTER_FILTERS),
   };
