@@ -1,36 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import { getStaff, type StaffSlice } from "../../services/staffService";
-import { Card, CardHeader, CardBody, Badge, CountryFlag, Button, PlayerAvatar } from "../ui";
+import { Card, CardHeader, CardBody, Badge, Button, PlayerAvatar } from "../ui";
 import { calcAge } from "../../lib/helpers";
 import { canDelegateToYouthAcademy, isYouthAcademyPlayer } from "../../lib/playerSquad";
-import { traitsForLists } from "../../lib/playerKnowledge";
-import { TraitList } from "../TraitBadge";
 import { useTranslation } from "react-i18next";
-import { countryName } from "../../lib/countries";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
-import ContextMenu, { type ContextMenuHandle } from "../ContextMenu";
-import {
-  buildPromoteToSeniorSquadMenuItem,
-  buildViewProfileMenuItem,
-} from "../playerActions/playerContextMenuItems";
 import { setPlayerSquadRole } from "../../services/squadService";
 import {
   cancelYouthScouting,
   reassignYouthScouting,
   startYouthScouting,
 } from "../../services/scoutingService";
-import { GraduationCap, ScanSearch, Star, Users, MoreVertical } from "lucide-react";
+import { GraduationCap, ScanSearch, Star, Users } from "lucide-react";
 import type { DashboardNavigateContext } from "../dashboard/dashboardProfileNavigation";
 import type { PlayerSquadRole } from "../../store/types";
 import { calculateAvailableScouts } from "../scouting/ScoutingTab.helpers";
 import ScoutingYouthRecruitmentCard from "../scouting/ScoutingYouthRecruitmentCard";
 import { naturalPositionOf } from "../../lib/positions";
-import PlayerPositionBadge from "../PlayerPositionBadge";
+import YouthProspects from "./YouthProspects";
 
 interface YouthAcademyTabProps {
   gameState: GameStateData | null;
@@ -54,8 +46,6 @@ export default function YouthAcademyTab({
   const [youthTargetPosition, setYouthTargetPosition] = useState("");
   const [startingYouthSearch, setStartingYouthSearch] = useState(false);
   const [youthSearchError, setYouthSearchError] = useState<string | null>(null);
-  const menuRefs = useRef<Map<string, ContextMenuHandle>>(new Map());
-  const [openMenuPlayerId, setOpenMenuPlayerId] = useState<string | null>(null);
 
   const teamId = sessionState?.manager?.team_id ?? gameState?.manager?.team_id ?? null;
   const clockDate = sessionState?.clock.current_date ?? gameState?.clock.current_date ?? "";
@@ -356,144 +346,15 @@ export default function YouthAcademyTab({
         </Card>
       )}
 
-      {/* Youth Players Table */}
-      <Card>
-        <CardHeader>{t("youthAcademy.youthProspects")}</CardHeader>
-        <CardBody className="p-0">
-          {youthPlayers.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-12">
-              <GraduationCap className="w-10 h-10 text-gray-300 dark:text-navy-600" />
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                {t("youthAcademy.noYouthPlayers")}
-              </p>
-            </div>
-          ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50 dark:bg-navy-800 border-b border-gray-200 dark:border-navy-600 text-xs">
-                  <th className="py-3 px-4 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {t("youthAcademy.player")}
-                  </th>
-                  <th className="py-3 px-4 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {t("youthAcademy.pos")}
-                  </th>
-                  <th className="py-3 px-4 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 text-center">
-                    {t("youthAcademy.age")}
-                  </th>
-                  <th className="py-3 px-4 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 text-center">
-                    {t("youthAcademy.ovr")}
-                  </th>
-                  <th className="py-3 px-4 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {t("youthAcademy.traits")}
-                  </th>
-                  <th className="py-3 px-4 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 text-center">
-                    {t("youthAcademy.condition")}
-                  </th>
-                  <th className="py-3 px-4 w-10">
-                    <span className="sr-only">{t("common.actions")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-navy-600">
-                {youthPlayers.map((player) => {
-                  const contextItems = [
-                    buildViewProfileMenuItem(t, () => onSelectPlayer?.(player.id)),
-                    buildPromoteToSeniorSquadMenuItem(t, () => {
-                      void handleSetSquadRole(player.id, "Senior");
-                    }),
-                  ];
-
-                  return (
-                    <ContextMenu
-                      items={contextItems}
-                      key={player.id}
-                      ref={(handle) => {
-                        if (handle) menuRefs.current.set(player.id, handle);
-                        else menuRefs.current.delete(player.id);
-                      }}
-                      onOpenChange={(open) => {
-                        setOpenMenuPlayerId((prev) => {
-                          if (open) return player.id;
-                          return prev === player.id ? null : prev;
-                        });
-                      }}
-                    >
-                      <tr
-                        onClick={() => onSelectPlayer?.(player.id)}
-                        className="hover:bg-gray-50 dark:hover:bg-navy-700/50 cursor-pointer transition-colors"
-                      >
-                        <td className="py-2.5 px-4">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <PlayerAvatar player={player} />
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-                                {player.full_name}
-                              </p>
-                              <div className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1 mt-0.5">
-                                <CountryFlag
-                                  code={player.nationality}
-                                  locale={i18n.language}
-                                  className="text-xs leading-none"
-                                />
-                                <span>{countryName(player.nationality, i18n.language)}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <PlayerPositionBadge position={naturalPositionOf(player)} />
-                        </td>
-                        <td className="py-2.5 px-4 text-center">
-                          <span className="text-sm font-heading font-bold text-gray-700 dark:text-gray-300 tabular-nums">
-                            {player.age}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-center">
-                          <span className="text-sm font-heading font-bold text-gray-800 dark:text-gray-100 tabular-nums">
-                            {player.ovr}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <TraitList traits={traitsForLists(player.traits || [])} max={2} />
-                        </td>
-                        <td className="py-2.5 px-4 text-center">
-                          <span
-                            className={`text-xs font-heading font-bold tabular-nums ${
-                              player.condition >= 70
-                                ? "text-green-500"
-                                : player.condition >= 40
-                                  ? "text-yellow-500"
-                                  : "text-red-500"
-                            }`}
-                          >
-                            {player.condition}%
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              menuRefs.current.get(player.id)?.open(rect.left, rect.bottom + 4);
-                            }}
-                            aria-label={t("common.playerActions", { name: player.match_name })}
-                            aria-haspopup="menu"
-                            aria-expanded={openMenuPlayerId === player.id}
-                            className="rounded-md p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    </ContextMenu>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </CardBody>
-      </Card>
+      <YouthProspects
+        gameState={gameState}
+        team={team}
+        prospects={youthPlayers}
+        onSelectPlayer={onSelectPlayer}
+        onPromote={(playerId) => {
+          void handleSetSquadRole(playerId, "Senior");
+        }}
+      />
     </div>
   );
 }

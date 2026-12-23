@@ -38,24 +38,12 @@ describe("playerSquad", () => {
     expect(isSeniorSquadPlayer({ squad_role: "Youth" })).toBe(false);
   });
 
-  it("only allows under-21 senior players to be delegated", () => {
-    expect(
-      canDelegateToYouthAcademy({
-        date_of_birth: "2008-01-01",
-        squad_role: "Senior",
-      }),
-    ).toBe(true);
-    expect(
-      canDelegateToYouthAcademy({
-        date_of_birth: "1998-01-01",
-        squad_role: "Senior",
-      }),
-    ).toBe(false);
-    expect(
-      canDelegateToYouthAcademy({
-        date_of_birth: "2008-01-01",
-        squad_role: "Youth",
-      }),
-    ).toBe(false);
+  it("only offers the academy to a senior player the backend says is young enough", () => {
+    expect(canDelegateToYouthAcademy({ youth_age_eligible: true, squad_role: "Senior" })).toBe(true);
+    expect(canDelegateToYouthAcademy({ youth_age_eligible: false, squad_role: "Senior" })).toBe(
+      false,
+    );
+    expect(canDelegateToYouthAcademy({ youth_age_eligible: true, squad_role: "Youth" })).toBe(false);
+    expect(canDelegateToYouthAcademy({ squad_role: "Senior" })).toBe(false);
   });
 });
