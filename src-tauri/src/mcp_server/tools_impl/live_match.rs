@@ -806,7 +806,54 @@ mod tests {
         assert!(check_answer_limits(&[quoted(&accented)]).is_ok());
     }
 
-    /// Only the first quote reaches the article, but the number of them picks the wording.
+    /// Given one confident answer, in a hundred careers that differ only by their seed
+    /// When the conference is held in each
+    /// Then the squad's change is drawn from 2 to 5, every value of it, not one fixed step, and
+    ///      both headlines a quote can have are used
+    #[test]
+    fn a_confident_answer_draws_its_effect_and_its_headline() {
+        let mut deltas = std::collections::BTreeSet::new();
+        let mut headlines = std::collections::BTreeSet::new();
+        for seed in 0..100 {
+            let mut game = game_after_a_match();
+            game.seed = seed;
+            let outcome = apply_press_conference(&mut game, &[quoted("We go again.")]).unwrap();
+            deltas.insert(outcome.morale_delta);
+            headlines.insert(game.news[0].headline_key.clone().expect("a headline key"));
+        }
+
+        assert_eq!(deltas.into_iter().collect::<Vec<_>>(), [2, 3, 4, 5]);
+        assert_eq!(
+            headlines.into_iter().collect::<Vec<_>>(),
+            [
+                "be.news.pressConference.headlineManagerQuote",
+                "be.news.pressConference.headlinePressConf"
+            ]
+        );
+    }
+
+    /// Given two answers with a quote and one without
+    /// When the conference is held
+    /// Then the article keeps both quotes, in the order given: the screen lists them all
+    #[test]
+    fn the_article_keeps_every_quote_given() {
+        let mut game = game_after_a_match();
+
+        apply_press_conference(
+            &mut game,
+            &[quoted("First."), quoted(""), quoted("Second.")],
+        )
+        .unwrap();
+
+        let stored = &game.news[0].i18n_params["quotesData"];
+        let quotes: serde_json::Value = serde_json::from_str(stored).expect("a list of quotes");
+        assert_eq!(
+            quotes,
+            serde_json::json!([{ "fallback": "First." }, { "fallback": "Second." }])
+        );
+    }
+
+    /// The first quote alone is the article's `quote`; the number of them picks the wording.
     #[test]
     fn the_article_wording_follows_the_number_of_quotes() {
         let mut none = game_after_a_match();
