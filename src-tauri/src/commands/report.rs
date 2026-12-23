@@ -1432,7 +1432,7 @@ mod tests {
         (0..zip.len())
             .map(|index| {
                 let entry = zip.by_index(index).expect("entry");
-                (entry.name().to_owned(), entry.size())
+                (entry.name().expect("entry name").into_owned(), entry.size())
             })
             .collect()
     }
