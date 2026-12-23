@@ -36,7 +36,9 @@ describe("QuickStat", () => {
    * Then the bar follows that share.
    */
   it("follows a share it is given", () => {
-    const { container } = render(<QuickStat label="Possession" home="0%" away="100%" homePct={0} />);
+    const { container } = render(
+      <QuickStat label="Possession" home="0%" away="100%" homePct={0} />,
+    );
 
     expect(segments(container)).toEqual(["0%", "100%"]);
   });
