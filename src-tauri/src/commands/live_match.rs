@@ -8,6 +8,7 @@ use tauri::State;
 
 pub use crate::application::live_match::FinishLiveMatchResponse;
 use crate::application::live_match::ObservedMatch;
+use crate::application::live_match::StagedSwap;
 use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
@@ -15,7 +16,7 @@ use crate::application::live_match::{
     get_match_snapshot as get_match_snapshot_service,
     live_match_user_side as live_match_user_side_service,
     live_player_status as live_player_status_service,
-    live_role_after_substitution as live_role_after_substitution_service,
+    live_roles_after_substitutions as live_roles_after_substitutions_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
@@ -180,15 +181,15 @@ pub fn get_live_player_status(
     live_player_status_service(&state)
 }
 
-/// The role a substitute on the user's bench would have on coming on for one of the user's
-/// starters, as the engine's substitution would leave him. Asks; makes no change.
+/// The role each lined-up substitution of the user's would leave its substitute with, in the
+/// order they would be made. Asks; makes no change. A later swap meets the state the earlier
+/// ones leave; `null` for a swap that would be refused and for each after it.
 #[tauri::command]
-pub fn get_role_after_substitution(
+pub fn get_roles_after_substitutions(
     state: State<'_, Arc<StateManager>>,
-    player_off_id: String,
-    player_on_id: String,
-) -> Result<engine::PlayerRole, String> {
-    live_role_after_substitution_service(&state, &player_off_id, &player_on_id)
+    swaps: Vec<StagedSwap>,
+) -> Result<Vec<Option<engine::PlayerRole>>, String> {
+    live_roles_after_substitutions_service(&state, &swaps)
 }
 
 /// The side the user manages in the match in progress (`"Home"` or `"Away"`), or `null` when the
@@ -4266,32 +4267,81 @@ mod live_session_tests {
         );
     }
 
+    fn swap(off: &str, on: &str) -> crate::application::live_match::StagedSwap {
+        crate::application::live_match::StagedSwap {
+            player_off_id: off.to_string(),
+            player_on_id: on.to_string(),
+        }
+    }
+
+    /// Given the payload the screen sends (the same literal its service test asserts),
+    /// When it is read as the command's swaps,
+    /// Then both ids arrive: a field the command did not read would fail every request.
+    #[test]
+    fn the_swaps_arrive_as_the_screen_sends_them() {
+        let sent = r#"[{"playerOffId":"off1","playerOnId":"on1"},{"playerOffId":"off2","playerOnId":"on2"}]"#;
+
+        let swaps: Vec<crate::application::live_match::StagedSwap> =
+            serde_json::from_str(sent).expect("the screen's payload is the command's swaps");
+
+        assert_eq!(swaps.len(), 2);
+        assert_eq!(
+            (
+                swaps[1].player_off_id.as_str(),
+                swaps[1].player_on_id.as_str()
+            ),
+            ("off2", "on2")
+        );
+    }
+
+    /// Given a swap whose bench player is missing from the payload,
+    /// When it is read and the roles are asked,
+    /// Then it reaches the command as an empty id and gets the substitution's own refusal (no
+    /// role), not a request that fails to deserialize.
+    #[test]
+    fn a_swap_missing_a_field_gets_the_substitutions_own_refusal() {
+        let swaps: Vec<crate::application::live_match::StagedSwap> =
+            serde_json::from_str(r#"[{"playerOffId":"p2"}]"#).expect("a missing field defaults");
+        let state = state_with_live_match("live", true);
+
+        let roles = crate::application::live_match::live_roles_after_substitutions(&state, &swaps);
+
+        assert_eq!(swaps[0].player_on_id, "");
+        assert_eq!(roles, Ok(vec![None]));
+    }
+
     /// Given the user's starter and a substitute on his bench,
     /// When the role after the swap is asked,
-    /// Then the engine answers a role and the match is left as it was.
+    /// Then the session answers a role and the match is left as it was.
     #[test]
-    fn the_role_after_a_swap_is_asked_of_the_engine_and_changes_nothing() {
+    fn the_role_after_a_swap_is_asked_of_the_session_and_changes_nothing() {
         let state = state_with_live_match("live", true);
         let (side, before) = users_players_in_match(&state);
 
-        let role =
-            crate::application::live_match::live_role_after_substitution(&state, "p2", "p23");
+        let roles = crate::application::live_match::live_roles_after_substitutions(
+            &state,
+            &[swap("p2", "p23")],
+        );
 
-        assert_eq!(role, Ok(engine::PlayerRole::Standard));
+        assert_eq!(roles, Ok(vec![Some(engine::PlayerRole::Standard)]));
         let (_, after) = users_players_in_match(&state);
         assert_eq!(after, before, "nothing was substituted on {side:?}");
     }
 
-    /// Given a starter the user does not have,
-    /// When the role after a swap is asked,
-    /// Then the answer is the substitution's own refusal key.
+    /// Given a plan whose first swap names a starter the user does not have and whose second is
+    /// fine,
+    /// When the roles after the plan are asked,
+    /// Then neither has a role: the first would be refused, and a plan stops at its refusal.
     #[test]
-    fn a_swap_of_a_player_not_on_the_pitch_has_no_role() {
+    fn a_plan_with_a_refused_swap_has_no_role_from_it_on() {
         let state = state_with_live_match("live", true);
 
         assert_eq!(
-            crate::application::live_match::live_role_after_substitution(&state, "nobody", "p23"),
-            Err("be.error.liveMatch.playerNotOnPitch".to_string())
+            crate::application::live_match::live_roles_after_substitutions(
+                &state,
+                &[swap("nobody", "p23"), swap("p2", "p23")]
+            ),
+            Ok(vec![None, None])
         );
     }
 
@@ -4303,7 +4353,10 @@ mod live_session_tests {
         let state = state_with_live_match("spectator", true);
 
         assert_eq!(
-            crate::application::live_match::live_role_after_substitution(&state, "p2", "p23"),
+            crate::application::live_match::live_roles_after_substitutions(
+                &state,
+                &[swap("p2", "p23")]
+            ),
             Err("be.error.noActiveLiveMatch".to_string())
         );
     }
