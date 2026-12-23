@@ -72,6 +72,19 @@ describe("SavesList", () => {
     expect(screen.getByText("My 1997 run")).toBeInTheDocument();
   });
 
+  /**
+   * Given a long save name carrying a second career's time to the second
+   * When the list renders it
+   * Then the name wraps instead of truncating the suffix that tells copies apart
+   */
+  it("lets a long saved name wrap rather than truncating its timestamp", () => {
+    const name = "Treble (stable, 1 March 2099 at 12:00:01)";
+    renderList([save({ name })]);
+
+    expect(screen.getByText(name)).toHaveClass("break-words");
+    expect(screen.getByText(name)).not.toHaveClass("truncate");
+  });
+
   // `menu.deleteConfirm` carries its own <strong> markup, so it is rendered
   // through dangerouslySetInnerHTML. The save name inside it is player text.
   it("escapes markup in a save name instead of rendering it", () => {
