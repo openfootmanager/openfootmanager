@@ -39,11 +39,15 @@ describe("playerSquad", () => {
   });
 
   it("only offers the academy to a senior player the backend says is young enough", () => {
-    expect(canDelegateToYouthAcademy({ youth_age_eligible: true, squad_role: "Senior" })).toBe(true);
+    expect(canDelegateToYouthAcademy({ youth_age_eligible: true, squad_role: "Senior" })).toBe(
+      true,
+    );
     expect(canDelegateToYouthAcademy({ youth_age_eligible: false, squad_role: "Senior" })).toBe(
       false,
     );
-    expect(canDelegateToYouthAcademy({ youth_age_eligible: true, squad_role: "Youth" })).toBe(false);
+    expect(canDelegateToYouthAcademy({ youth_age_eligible: true, squad_role: "Youth" })).toBe(
+      false,
+    );
     expect(canDelegateToYouthAcademy({ squad_role: "Senior" })).toBe(false);
   });
 });

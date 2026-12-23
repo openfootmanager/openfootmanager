@@ -812,9 +812,7 @@ describe("YouthAcademyTab", () => {
       );
 
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
-      expect(
-        screen.getByRole("menuitem", { name: "Promote to senior squad" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Promote to senior squad" })).toBeInTheDocument();
     });
 
     /**

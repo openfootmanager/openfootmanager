@@ -19,14 +19,7 @@ import PlayerListFilters from "../players/PlayerListFilters";
 import { EMPTY_SQUAD_LIST_QUERY, type SquadListQuery } from "../squad/SquadRosterView.state";
 import { squadPageQuery, useSquadMatches } from "../squad/useSquadMatches";
 import { TraitList } from "../TraitBadge";
-import {
-  Card,
-  CardBody,
-  CardGrid,
-  CardHeader,
-  ConditionMeter,
-  ViewSwitch,
-} from "../ui";
+import { Card, CardBody, CardGrid, CardHeader, ConditionMeter, ViewSwitch } from "../ui";
 import YouthProspectsTable from "./YouthProspectsTable";
 
 export type YouthProspect = Omit<GamePlayerData, "ovr"> & { age: number; ovr: number };
