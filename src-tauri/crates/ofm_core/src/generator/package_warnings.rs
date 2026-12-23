@@ -62,48 +62,60 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
         .as_ref()
         .map(|meta| meta.id.as_str())
         .unwrap_or_default();
-    let mut referenced: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    let mut reference = |path: &Option<String>| {
-        let Some(value) = path.as_deref().map(str::trim) else {
-            return;
+    // A reference's path as the filesystem resolves it: on a case-insensitive volume
+    // `assets/images/Logo.png` names the same file the walk found as `logo.png`. Matched only
+    // when the referenced path exists; an exact-case match still covers a file the walk saw
+    // but canonicalize cannot read.
+    let (referenced, referenced_identities) = {
+        let mut referenced: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut referenced_identities: std::collections::HashSet<std::path::PathBuf> =
+            std::collections::HashSet::new();
+        let mut reference = |path: &Option<String>| {
+            let Some(value) = path.as_deref().map(str::trim) else {
+                return;
+            };
+            // A rooted or backslash reference is dropped when the game loads the package, so
+            // it uses nothing: never normalise one into a valid relative path (#1281). Checked
+            // on the original, before the package prefix comes off: `pkg//assets/...` is a
+            // relative reference whose separator repeats, not a rooted one.
+            if value.starts_with('/') || value.contains('\\') {
+                return;
+            }
+            let value = if !package_id.is_empty() {
+                value
+                    .strip_prefix(&format!("{package_id}/"))
+                    .unwrap_or(value)
+            } else {
+                value
+            };
+            // The same file named with `.` or empty components (`assets/./images/a.png`,
+            // which containment allows) is the file the walk finds as `assets/images/a.png`.
+            let normalized = value
+                .split('/')
+                .filter(|part| !part.is_empty() && *part != ".")
+                .collect::<Vec<_>>()
+                .join("/");
+            if !normalized.is_empty() {
+                if let Ok(identity) = std::fs::canonicalize(dir.join(&normalized)) {
+                    referenced_identities.insert(identity);
+                }
+                referenced.insert(normalized);
+            }
         };
-        // A rooted or backslash reference is dropped when the game loads the package, so it
-        // uses nothing: never normalise one into a valid relative path (#1281). Checked on the
-        // original, before the package prefix comes off: `pkg//assets/...` is a relative
-        // reference whose separator repeats, not a rooted one.
-        if value.starts_with('/') || value.contains('\\') {
-            return;
+        for team in &package.teams {
+            reference(&team.logo);
         }
-        let value = if !package_id.is_empty() {
-            value
-                .strip_prefix(&format!("{package_id}/"))
-                .unwrap_or(value)
-        } else {
-            value
-        };
-        // The same file named with `.` or empty components (`assets/./images/a.png`, which
-        // containment allows) is the file the walk finds as `assets/images/a.png`.
-        let normalized = value
-            .split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .collect::<Vec<_>>()
-            .join("/");
-        if !normalized.is_empty() {
-            referenced.insert(normalized);
+        for player in &package.players {
+            reference(&player.photo);
         }
+        for competition in &package.competitions {
+            reference(&competition.logo);
+        }
+        if let Some(meta) = &package.meta {
+            reference(&meta.logo);
+        }
+        (referenced, referenced_identities)
     };
-    for team in &package.teams {
-        reference(&team.logo);
-    }
-    for player in &package.players {
-        reference(&player.photo);
-    }
-    for competition in &package.competitions {
-        reference(&competition.logo);
-    }
-    if let Some(meta) = &package.meta {
-        reference(&meta.logo);
-    }
 
     let mut files: Vec<String> = Vec::new();
     let mut visited = std::collections::HashSet::new();
@@ -111,7 +123,12 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
     files.sort();
     let mut warnings: Vec<PackageError> = files
         .into_iter()
-        .filter(|file| !is_package_data_file(file) && !referenced.contains(file))
+        .filter(|file| {
+            !is_package_data_file(file)
+                && !referenced.contains(file)
+                && !std::fs::canonicalize(dir.join(file))
+                    .is_ok_and(|identity| referenced_identities.contains(&identity))
+        })
         .map(|file| PackageError::new(UNUSED_ASSET, &file).with("asset", file))
         .collect();
     if !complete {
@@ -849,6 +866,34 @@ mod tests {
                 ("assets/images/logo.png", "package logo"),
             ],
         );
+
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// Given a case-insensitive filesystem and a club logo referenced with different casing
+    ///       from the file on disk
+    /// When the package's assets are checked
+    /// Then the file the filesystem resolves to is used, not warned about as unused (#1281)
+    #[test]
+    fn an_asset_referenced_in_another_case_is_not_warned_about() {
+        let dir = package_dir("case-insensitive");
+        write(&dir, "case-probe", "probe");
+        let case_insensitive = dir.join("CASE-PROBE").exists();
+        std::fs::remove_file(dir.join("case-probe")).ok();
+        if !case_insensitive {
+            std::fs::remove_dir_all(&dir).ok();
+            return;
+        }
+        write(
+            &dir,
+            "teams/a.json",
+            r##"{"schema":"team","id":"fc-a","name":"A FC","city":"X","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"},"logo":"assets/images/team/FC-A.PNG"}"##,
+        );
+        write(&dir, "assets/images/team/fc-a.png", "club logo");
+        let (package, _errors) = load_world_package(&dir);
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::remove_dir_all(&dir).ok();
 
         assert!(warnings.is_empty(), "{warnings:?}");
     }
