@@ -1,5 +1,6 @@
 mod career_history;
 mod club_league;
+mod league_awards;
 mod player_statistics;
 mod season_preview;
 use crate::game::Game;
@@ -93,6 +94,15 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
             is_cup_edition_finished(competition)
         }
     }
+}
+
+/// The competitions a rollover now would leave running, with everything still counted for them.
+pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .map(|competition| competition.id.clone())
+        .collect()
 }
 
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
@@ -1027,6 +1037,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         total_teams: final_standings.len() as u32,
         season_awards: awards.clone(),
     };
+
+    // 3b. Keep every finished league's award winners while their stats are still there.
+    league_awards::record_finished_leagues(game);
 
     // 4. Record team season history, pay prize money, and update reputation for
     //    every league division — not just the user's competition — so the whole

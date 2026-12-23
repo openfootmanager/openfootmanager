@@ -101,7 +101,7 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-92 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+93 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
 > **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
 
@@ -228,13 +228,14 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `scout_youth_cancel` | Cancel an active youth scouting assignment |
 | `scout_youth_reassign` | Reassign a youth scouting assignment to a different scout |
 
-### Season (3 tools)
+### Season (4 tools)
 
 | Tool | Description |
 |------|-------------|
 | `season_check_complete` | Check if the current season is finished, by the rule `season_advance` follows (`end_of_season::is_season_complete`): `complete`, `in_progress` with the league fixtures left in the user's tables, `other_divisions_still_playing` (his tables are played out but another division of his country is not), or `no_league` |
 | `season_advance` | Roll over a completed season through the same command as the UI, returning its summary and any dismissal. Refuses an incomplete season; use `time_advance` for a day. |
 | `season_get_awards` | View end-of-season awards (Golden Boot, Player of the Year, etc.) |
+| `season_get_league_awards` | The winners recorded for one league's finished season, by `competition_id` and `season`. When that league has none, the error lists the leagues that have awards that season, or the seasons that have any |
 
 ### Game Lifecycle (10 tools)
 

@@ -215,6 +215,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `advance_time` | — | `Game` | Advance one day |
 | `advance_time_with_mode` | mode | `{action, game?, snapshot?}` | Advance with match mode preference |
 | `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
+| `get_league_season_awards` | career_token, competition_id, season | `HistoricalSeasonAwardsRecord` or null | The award winners recorded for one league's finished season, by the league's own season number. Every league's are kept when its season rolls over (`end_of_season::league_awards`); null when none are recorded |
 | `save_game` | — | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `exit_to_menu` | — | — | Save and clear active game |

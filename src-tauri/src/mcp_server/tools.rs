@@ -579,6 +579,41 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "Get end-of-season awards",
         tools_impl::season::season_get_awards
     );
+    custom_tool!(
+        "season_get_league_awards",
+        "Get the award winners recorded for one league's finished season",
+        build_schema(
+            &[
+                (
+                    "competition_id",
+                    "string",
+                    "The league's id. An id with no awards that season is answered with the ids that have some"
+                ),
+                (
+                    "season",
+                    "integer",
+                    "The league's own season, as recorded when it finished"
+                )
+            ],
+            &["competition_id", "season"]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let season = match require_u32_param(args, "season") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::season::season_get_league_awards(ctx, competition_id, season) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
+    );
     real_tool!("jobs_available", "List available job openings. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
     real_tool!(
         "game_exit",
@@ -2271,6 +2306,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         ("season_get_awards", "Get end-of-season awards", "Season"),
+        (
+            "season_get_league_awards",
+            "Get the award winners recorded for one league's finished season",
+            "Season",
+        ),
         // Game Lifecycle
         (
             "game_new",

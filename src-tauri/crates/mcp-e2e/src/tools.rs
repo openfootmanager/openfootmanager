@@ -241,6 +241,11 @@ pub const CATALOG: &[CatalogEntry] = &[
     ("season_advance", &[], &[]),
     ("season_check_complete", &[], &[]),
     ("season_get_awards", &[], &[]),
+    (
+        "season_get_league_awards",
+        &[("competition_id", "string"), ("season", "integer")],
+        &["competition_id", "season"],
+    ),
     ("squad_auto_set_pieces", &[], &[]),
     ("squad_get", &[], &[]),
     (
@@ -871,6 +876,20 @@ impl Client {
 
     pub fn season_get_awards(&self) -> Reply<season::SeasonAwards> {
         self.call("season_get_awards", object([]))
+    }
+
+    pub fn season_get_league_awards(
+        &self,
+        competition_id: &str,
+        season: u32,
+    ) -> Reply<season::SeasonAwards> {
+        self.call(
+            "season_get_league_awards",
+            object([
+                ("competition_id", Some(json!(competition_id))),
+                ("season", Some(json!(season))),
+            ]),
+        )
     }
 
     pub fn squad_auto_set_pieces(&self) -> Reply<squad::SetPiecesAssigned> {
