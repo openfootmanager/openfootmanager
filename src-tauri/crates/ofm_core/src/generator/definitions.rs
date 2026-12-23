@@ -335,7 +335,6 @@ pub struct TeamDef {
     pub logo: Option<String>,
     /// Kit jersey pattern (Solid, Stripes, Hoops, HalfAndHalf, Diagonal).
     #[serde(default, alias = "kit_pattern")]
-    #[ts(as = "Option<domain::team::KitPattern>")]
     pub kit_pattern: Option<String>,
     /// Year the team was founded. If not provided, will be randomly generated.
     #[serde(default)]

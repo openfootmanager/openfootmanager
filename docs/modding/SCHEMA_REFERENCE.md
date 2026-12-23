@@ -202,9 +202,9 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `alternatePositions` | array of positions | no | `[]` | Other positions the player can cover. Same restriction as `weakFoot`. |
 | `condition` | integer (0–100) or null | no | `null` | Match sharpness. Omit it and it is rolled in a realistic band. |
 | `morale` | integer (0–100) or null | no | `null` | Morale. Omit it and it is rolled in a realistic band. |
-| `careerHistory` | array of career entries | no | `[]` | Earlier clubs. See [Career history](#career-history). |
+| `careerHistory` | array of career entries | no | `[]` | Earlier clubs. See [Career history](#careerhistory--career-history). |
 
-### Attributes
+### `attributes`
 
 Each is an integer from 1 to 99.
 
@@ -252,7 +252,7 @@ wrote. Package validation reports this rather than letting the values be silentl
 a specific position such as `CentralMidfielder` or `Striker`. `alternatePositions` must also be specific, must not repeat the player's own position,
 and must not list a position twice.
 
-### Career history
+### `careerHistory` — career history
 
 `careerHistory` records the clubs a player has already played for. Each entry is:
 
@@ -349,7 +349,8 @@ Defines a non-playing staff member (manager assistant, coach, scout, or physio).
 | `dateOfBirth` | string or null | no | `null` | ISO 8601 date: `"YYYY-MM-DD"`. |
 | `age` | integer or null | no | `null` | Age at world generation start. Used if `dateOfBirth` is absent. |
 | `knownAs` | string or null | no | `null` | What they are called when it differs from their name, for example `"Cafu"` for Marcos Evangelista. `firstName` and `lastName` stay the real name; the game shows `knownAs` wherever a staff name is drawn. |
-| `attributes` | object or null | no | `null` | Explicit attribute overrides: `coaching`, `judgingAbility`, `judgingPotential`, `physiotherapy` (each 1–99). |
+| `attributes` | object or null | no | `null` | Explicit attribute overrides. |
+| `attributes.coaching`, `attributes.judgingAbility`, `attributes.judgingPotential`, `attributes.physiotherapy` | integer (1–99) | with `attributes` | — | Coaching, judging a player's ability and their potential, and physiotherapy. |
 
 **Example:**
 ```json
@@ -486,6 +487,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `calendar.division.tier` | positive integer | absent | Explicit tier within that family. Names and participant overlap never supply this identity. |
 | `calendar.division.phase` | enum | `"annual"` | `"annual"`, `"opening"` or `"closing"`. Opening/closing declarations require `windowEnd`. |
 | `calendar.windowEnd` | object | absent | Optional valid `{ "month": 6, "day": 30 }` end date. An end before the opener belongs to the following year. |
+| `calendar.windowEnd.month`, `calendar.windowEnd.day` | integer | absent | The end date's month (1–12) and day of the month. |
 | `nameKey` | string or null | `null` | i18n key for a translated competition name. |
 | `logo` | string or null | `null` | Relative path to the competition's badge image inside the package. |
 
@@ -509,7 +511,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `"Continental"` | Continent-wide; set `regionId` |
 | `"International"` | Global tournament |
 
-### Format
+### `format`
 
 ```json
 "format": {
@@ -526,9 +528,20 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `qualifiersPerGroup` | integer | `2` | _(GroupAndKnockout only)_ Clubs advancing from each group. |
 | `bestThirdQualifiers` | integer | `0` | _(GroupAndKnockout only)_ Best third-placed teams that also advance (like the 2026 World Cup format). |
 
-### Participants
+### `participants`
 
 Exactly one of `explicit` or `selector` must be set.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `explicit` | array of strings | The team ids that take part. |
+| `selector` | object | A rule that picks the teams. |
+| `selector.kind` | string | Which rule; see the table of selector kinds below. |
+| `selector.country` | string | Country id the clubs come from. |
+| `selector.region` | string | Region id the clubs come from. |
+| `selector.count` | integer | How many teams to take. |
+| `selector.sourceCompetition` | string | Competition id whose top finishers take part. |
+| `selector.excludeCompetitions` | array of strings | Competition ids whose participants are left out (e.g. to fill a second division without repeating first division clubs). |
 
 **Explicit list:**
 ```json
@@ -556,15 +569,17 @@ All team ids must exist in the package. Minimum 2 teams.
 | `"allInRegion"` | All clubs from a region | `region` |
 | `"championsOf"` | Top N finishers of another competition | `sourceCompetition`, optionally `count` |
 
-Additional selector fields:
-
-| Field | Description |
-|-------|-------------|
-| `excludeCompetitions` | Array of competition ids whose participants are excluded (e.g. to fill a second division without repeating first division clubs) |
-
-### Berths
+### `berths`
 
 Berths define automatic qualification spots that a competition awards to other competitions. For example, a league's top two finishers qualify for a continental cup.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `target` | string | Competition id the place is in. |
+| `rule` | object | Who earns the place. |
+| `rule.kind` | string | `"positionRange"`, `"cupWinner"` or `"playoffWinner"`; see the table of rule kinds below. |
+| `rule.from`, `rule.to` | integer | First and last league position (1-based, inclusive). Not for `"cupWinner"`. |
+| `fallbackTo` | string or null | Competition id that takes a club its `target` cannot. |
 
 When the target is a domestic `LeagueTable`, a primary `positionRange` berth also drives promotion: those place-getters replace the target's bottom finishers (the league keeps its authored size) and the dropouts return to the feeders quota-first — each feeder receives as many dropouts as it promoted, which accounts for all of them. A club only moves while it is still registered with the competition it is leaving, so a club the ordinary ladder has already moved is never promoted a second time.
 

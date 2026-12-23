@@ -218,10 +218,11 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
                               //   { "pace": 60, "stamina": 60, "strength": 60, "passing": 60,
                               //     "shooting": 60, "tackling": 60, "dribbling": 60,
                               //     "defending": 60, "positioning": 60, "vision": 60,
-                              //     "decisions": 60 } are required;
-                              //   "agility", "composure", "aggression", "teamwork",
-                              //   "leadership", "handling", "reflexes" and "aerial" are 50
-                              //   when left out
+                              //     "decisions": 60,
+                              //     "agility": 50, "composure": 50, "aggression": 50,
+                              //     "teamwork": 50, "leadership": 50, "handling": 50,
+                              //     "reflexes": 50, "aerial": 50 }
+                              //   the first eleven are required; the last eight are 50 when left out
   "contractStart": null,      // optional: ISO date (YYYY-MM-DD) the current contract began. Omit and
                               //   it is given when a career opens, from the club's season.
   "contractEnd": null,        // optional: ISO date the contract ends. Right for the period it was
@@ -325,9 +326,10 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   },
   // Berths - qualification spots this competition awards into others:
   // rule.kind: "positionRange" (+ from, to) | "cupWinner" | "playoffWinner" (+ from, to);
-  // optional "fallbackTo": a competition id for a place a club cannot take.
+  // optional fallbackTo: a competition id for a place a club cannot take.
   "berths": [
-    // { "target": "ucl", "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
+    // { "target": "ucl", "fallbackTo": "uel",
+    //   "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
   ],
   "nameKey": null,        // optional: i18n key; translated via t(nameKey, { year }) instead of "name"
   "logo": null            // optional: relative path to a badge image asset
@@ -830,6 +832,7 @@ fn cmd_info(file: &Path) -> i32 {
 mod tests {
     use super::*;
     use ofm_core::generator::schema_field_paths;
+    use std::collections::BTreeSet;
 
     /// The #457 reproduction at the command boundary.
     ///
@@ -1381,9 +1384,89 @@ mod tests {
         assert_eq!(tpl["youth"], false);
     }
 
-    /// The last name of a field path: `format.groupSize` is documented by its `groupSize`.
-    fn field_name(path: &str) -> &str {
-        path.rsplit('.').next().unwrap_or(path)
+    /// Every path in `documented`, and what each is inside: a documented `colors.primary`
+    /// documents `colors` too.
+    fn with_parents(documented: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+        let mut paths = BTreeSet::new();
+        for path in documented {
+            for (dot, _) in path.match_indices('.') {
+                paths.insert(path[..dot].to_string());
+            }
+            paths.insert(path);
+        }
+        paths
+    }
+
+    /// The fields an annotated block of `ofm-cli schema` shows, by path, those in its comments
+    /// included: a quoted name before a colon is a field of the object whose braces it is in. The
+    /// keys of `pools` are country codes, so each reads as `*`.
+    fn fields_in_annotated_schema(text: &str) -> BTreeSet<String> {
+        let mut paths = BTreeSet::new();
+        let mut objects: Vec<Option<String>> = Vec::new();
+        let mut field: Option<String> = None;
+        let mut rest = text;
+        while let Some(at) = rest.find(['"', '{', '}']) {
+            let mark = rest.as_bytes()[at];
+            rest = &rest[at + 1..];
+            match mark {
+                b'{' => objects.push(field.take()),
+                b'}' => {
+                    objects.pop();
+                }
+                _ => {
+                    let Some(end) = rest.find('"') else { break };
+                    let name = &rest[..end];
+                    rest = &rest[end + 1..];
+                    if !rest.trim_start().starts_with(':') {
+                        continue;
+                    }
+                    let parent = objects.iter().flatten().next_back();
+                    let path = match parent {
+                        Some(parent) if parent == "pools" => "pools.*".to_string(),
+                        Some(parent) => format!("{parent}.{name}"),
+                        None => name.to_string(),
+                    };
+                    paths.insert(path.clone());
+                    field = Some(path);
+                }
+            }
+        }
+        with_parents(paths)
+    }
+
+    /// What is in backticks in `text`.
+    fn code_spans(text: &str) -> impl Iterator<Item = &str> {
+        text.split('`').skip(1).step_by(2)
+    }
+
+    /// The fields a section of SCHEMA_REFERENCE.md lists, by path: the names in backticks in the
+    /// first column of its tables. Under a heading that names a field, such as
+    /// "### `fallbackLeague` overrides", they are fields of that one.
+    fn fields_in_reference(section: &str) -> BTreeSet<String> {
+        let mut parent: Option<&str> = None;
+        let mut paths = Vec::new();
+        for line in section.lines() {
+            if line.starts_with("###") {
+                parent = code_spans(line).next();
+            } else if let Some(row) = line.strip_prefix('|') {
+                let first_column = row.split('|').next().unwrap_or_default();
+                paths.extend(code_spans(first_column).map(|name| {
+                    let name = name.replace("<code>", "*");
+                    parent.map_or(name.clone(), |parent| format!("{parent}.{name}"))
+                }));
+            }
+        }
+        with_parents(paths)
+    }
+
+    /// The fields of `kind` that are not in `documented`, each by its whole path: the world's own
+    /// `name` does not document `fallbackLeague.name`.
+    fn undocumented(kind: CoreEntityKind, documented: &BTreeSet<String>) -> Vec<String> {
+        schema_field_paths(kind)
+            .into_iter()
+            .filter(|path| !documented.contains(path))
+            .map(|path| format!("{}: {path}", kind.schema_name()))
+            .collect()
     }
 
     /// The section of SCHEMA_REFERENCE.md about `kind`, from its heading to the next entity's.
@@ -1410,16 +1493,15 @@ mod tests {
     ///      (what is required, which play styles exist), and by hand is how it falls behind
     #[test]
     fn the_annotated_schema_documents_every_field_of_the_definition() {
-        let mut drift: Vec<String> = Vec::new();
-        for entity in ALL_ENTITIES {
-            let kind = CoreEntityKind::from(entity);
-            let text = entity_schema_text(entity);
-            for path in schema_field_paths(kind) {
-                if !text.contains(&format!("\"{}\"", field_name(&path))) {
-                    drift.push(format!("{}: {path}", kind.schema_name()));
-                }
-            }
-        }
+        let drift: Vec<String> = ALL_ENTITIES
+            .iter()
+            .flat_map(|entity| {
+                undocumented(
+                    CoreEntityKind::from(entity),
+                    &fields_in_annotated_schema(entity_schema_text(entity)),
+                )
+            })
+            .collect();
         assert!(
             drift.is_empty(),
             "`ofm-cli schema` does not document {drift:?}"
@@ -1428,32 +1510,81 @@ mod tests {
 
     /// Given every field a package file may carry, nested ones included
     /// When a modder looks it up in its entity's section of SCHEMA_REFERENCE.md
-    /// Then it is there, in backticks: on its own, inside a dotted path (`colors.primary` covers
-    ///      `colors` too), or quoted in an example
+    /// Then a table of that section lists it, under its whole path or under its parent's heading
     #[test]
     fn the_schema_reference_documents_every_field_of_the_definition() {
-        let mut undocumented: Vec<String> = Vec::new();
-        for entity in ALL_ENTITIES {
-            let kind = CoreEntityKind::from(entity);
-            let section = reference_section(kind);
-            for path in schema_field_paths(kind) {
-                let name = field_name(&path);
-                let spellings = [
-                    format!("`{name}`"),
-                    format!("`{name}."),
-                    format!(".{name}`"),
-                    format!(".{name}."),
-                    format!("\"{name}\""),
-                ];
-                if !spellings.iter().any(|spelling| section.contains(spelling)) {
-                    undocumented.push(format!("{}: {path}", kind.schema_name()));
-                }
-            }
-        }
+        let drift: Vec<String> = ALL_ENTITIES
+            .iter()
+            .flat_map(|entity| {
+                let kind = CoreEntityKind::from(entity);
+                undocumented(kind, &fields_in_reference(&reference_section(kind)))
+            })
+            .collect();
         assert!(
-            undocumented.is_empty(),
-            "SCHEMA_REFERENCE.md does not document {undocumented:?}"
+            drift.is_empty(),
+            "SCHEMA_REFERENCE.md does not document {drift:?}"
         );
+    }
+
+    /// Given the annotated blocks without the name of a fallback league, and without the kind of a
+    ///       berth's rule, while the world still has a `name` and a format still has a `kind`
+    /// When they are checked against the definitions
+    /// Then each missing field is reported, by its whole path
+    #[test]
+    fn a_name_found_elsewhere_in_the_annotated_schema_does_not_document_a_nested_field() {
+        for (entity, shown, missing) in [
+            (
+                EntityKind::World,
+                r#""name": "My League", "#,
+                "world: fallbackLeague.name",
+            ),
+            (
+                EntityKind::Competition,
+                r#""kind": "positionRange", "#,
+                "competition: berths.rule.kind",
+            ),
+        ] {
+            let text = entity_schema_text(&entity);
+            assert_eq!(text.matches(shown).count(), 1, "{shown}");
+
+            let fields = fields_in_annotated_schema(&text.replace(shown, ""));
+
+            assert_eq!(
+                undocumented(CoreEntityKind::from(&entity), &fields),
+                [missing]
+            );
+        }
+    }
+
+    /// Given SCHEMA_REFERENCE.md without the row for the name of a fallback league, and without the
+    ///       one for the kind of a berth's rule, while other tables still list a `name` and a `kind`
+    /// When it is checked against the definitions
+    /// Then each missing field is reported, by its whole path
+    #[test]
+    fn a_name_listed_elsewhere_in_the_reference_does_not_document_a_nested_field() {
+        for (kind, row, missing) in [
+            (
+                CoreEntityKind::World,
+                "| `name` | string or null |",
+                "world: fallbackLeague.name",
+            ),
+            (
+                CoreEntityKind::Competition,
+                "| `rule.kind` |",
+                "competition: berths.rule.kind",
+            ),
+        ] {
+            let section = reference_section(kind);
+            assert_eq!(section.matches(row).count(), 1, "{row}");
+            let kept: Vec<&str> = section
+                .lines()
+                .filter(|line| !line.starts_with(row))
+                .collect();
+
+            let fields = fields_in_reference(&kept.join("\n"));
+
+            assert_eq!(undocumented(kind, &fields), [missing]);
+        }
     }
 
     #[test]
