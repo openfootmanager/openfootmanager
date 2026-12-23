@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use ofm_core::game::Game;
@@ -115,13 +116,53 @@ pub fn load_index(index_path: &Path) -> Result<Option<SaveIndex>, String> {
     Ok(Some(index))
 }
 
-/// Write save index to a JSON file.
+/// Write save index to a JSON file atomically: the JSON goes to a temporary file in the same
+/// folder and is renamed over the index, so a reader never sees a partially written file (#1617).
 pub fn write_index(index_path: &Path, index: &SaveIndex) -> Result<(), String> {
     let data = serde_json::to_string_pretty(index).map_err(|_| save_index_write_error())?;
-    if let Some(parent) = index_path.parent() {
-        fs::create_dir_all(parent).map_err(|_| save_index_write_error())?;
+    let parent = index_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|_| save_index_write_error())?;
+    let name = index_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("save_index.json");
+    let temporary = parent.join(format!(".{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    fs::write(index_path, data).map_err(|_| save_index_write_error())?;
+    let written = options.open(&temporary).and_then(|mut file| {
+        #[cfg(unix)]
+        preserve_existing_permissions(&temporary, index_path)?;
+        file.write_all(data.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, index_path)
+    });
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+        return Err(save_index_write_error());
+    }
+    Ok(())
+}
+
+/// Keep an existing index file's mode when a fresh temporary file replaces it. A new index is
+/// created 0600 above; an existing index keeps its own permissions, such as a restricted 0600
+/// or an intentionally group-writable mode (#1617).
+#[cfg(unix)]
+fn preserve_existing_permissions(staging: &Path, index_path: &Path) -> std::io::Result<()> {
+    let Ok(metadata) = fs::metadata(index_path) else {
+        return Ok(());
+    };
+    if metadata.is_file() {
+        fs::set_permissions(staging, metadata.permissions())?;
+    }
     Ok(())
 }
 
@@ -496,6 +537,111 @@ mod tests {
         let result = write_index(&index_path, &index);
 
         assert_eq!(result.unwrap_err(), "be.error.saveIndex.writeFailed");
+    }
+
+    /// Given an index already written, when another is written over it, then the new one is
+    /// readable and no temporary file is left in the folder (#1617).
+    #[test]
+    fn write_index_replaces_existing_index_without_leaving_temporary_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("save_index.json");
+        let mut first = SaveIndex::new();
+        first.add(SaveEntry {
+            id: "save-1".to_string(),
+            name: "First".to_string(),
+            manager_name: "John".to_string(),
+            team_name: String::new(),
+            db_filename: "save-1.db".to_string(),
+            checksum: "a".to_string(),
+            created_at: "2026-01-01".to_string(),
+            last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
+        });
+        write_index(&index_path, &first).unwrap();
+
+        write_index(&index_path, &SaveIndex::new()).unwrap();
+
+        assert!(load_index(&index_path).unwrap().unwrap().saves.is_empty());
+        let entries: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["save_index.json"]);
+    }
+
+    /// Given an index already open in a reader, when another is written over the path, then
+    /// the open reader still reads the complete original index while a fresh read sees the new
+    /// one: the file is replaced, never truncated and rewritten in place (#1617).
+    #[test]
+    fn write_index_replaces_path_while_an_open_reader_keeps_the_old_index() {
+        use std::io::Read;
+
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("save_index.json");
+        let mut first = SaveIndex::new();
+        first.add(SaveEntry {
+            id: "save-1".to_string(),
+            name: "First".to_string(),
+            manager_name: "John".to_string(),
+            team_name: String::new(),
+            db_filename: "save-1.db".to_string(),
+            checksum: "a".to_string(),
+            created_at: "2026-01-01".to_string(),
+            last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
+        });
+        write_index(&index_path, &first).unwrap();
+        let mut open = fs::File::open(&index_path).unwrap();
+
+        write_index(&index_path, &SaveIndex::new()).unwrap();
+
+        let mut old = Vec::new();
+        open.read_to_end(&mut old).unwrap();
+        let old: SaveIndex = serde_json::from_slice(&old).unwrap();
+        assert_eq!(old.saves.len(), 1);
+        assert_eq!(old.saves[0].id, "save-1");
+        let fresh = load_index(&index_path).unwrap().unwrap();
+        assert!(fresh.saves.is_empty());
+    }
+
+    /// Given an index with a group-writable mode that differs from the temporary file's
+    /// default, when another is written over it, then the intact replacement keeps that mode so
+    /// a test without the permission copy cannot pass by accident (#1617).
+    #[cfg(unix)]
+    #[test]
+    fn write_index_keeps_an_existing_indexes_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("save_index.json");
+        write_index(&index_path, &SaveIndex::new()).unwrap();
+        fs::set_permissions(&index_path, fs::Permissions::from_mode(0o660)).unwrap();
+
+        write_index(&index_path, &SaveIndex::new()).unwrap();
+
+        assert_eq!(
+            fs::metadata(&index_path).unwrap().permissions().mode() & 0o777,
+            0o660
+        );
+    }
+
+    /// Given a path that cannot be replaced by the index file, when the write fails, then the
+    /// error key comes back and the temporary file is cleaned up (#1617).
+    #[test]
+    fn write_index_that_cannot_be_renamed_cleans_up_its_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("save_index.json");
+        fs::create_dir(&index_path).unwrap();
+
+        let result = write_index(&index_path, &SaveIndex::new());
+
+        assert_eq!(result.unwrap_err(), "be.error.saveIndex.writeFailed");
+        assert!(index_path.is_dir());
+        let entries: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["save_index.json"]);
     }
 
     #[test]
