@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Tinjauan Manajemen — Anggaran Gaji Direvisi",
-        "body": "Pendapatan musim lalu hanya mendukung anggaran gaji sebesar {{incomeSupports}} per pekan. Manajemen merevisi anggaran gaji klub dari {{previousWageBudget}} menjadi {{wageBudget}} per pekan, dan akan menurunkannya paling banyak sepersepuluh setiap musim sampai anggaran gaji sesuai dengan pendapatan klub."
+        "body": "Pendapatan klub selama setahun terakhir hanya mendukung anggaran gaji sebesar {{incomeSupports}} per pekan. Manajemen merevisi anggaran gaji klub dari {{previousWageBudget}} menjadi {{wageBudget}} per pekan, dan akan menurunkannya paling banyak sepersepuluh setiap musim sampai anggaran gaji sesuai dengan pendapatan klub."
       },
       "financeLevers": {
         "subject": "Opsi pemulihan terbuka untuk klub",

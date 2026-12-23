@@ -94,7 +94,18 @@ fn earned_amount(kind: CashKind, amount: i64) -> Option<i64> {
             Some(amount.max(0))
         }
         CashKind::CommercialCampaign => Some(amount),
-        _ => None,
+        // Named one by one: a new kind of account is an earnings decision, not a silent no.
+        CashKind::OpeningBalance
+        | CashKind::PlayerWages
+        | CashKind::StaffWages
+        | CashKind::CommercialIncome
+        | CashKind::TransferFeeOut
+        | CashKind::TransferFeeIn
+        | CashKind::LoanFee
+        | CashKind::ContractTermination
+        | CashKind::BoardSupport
+        | CashKind::Facilities
+        | CashKind::Upkeep => None,
     }
 }
 

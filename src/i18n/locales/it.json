@@ -3411,7 +3411,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Consiglio — Budget stipendi rivisto",
-        "body": "Le entrate della scorsa stagione sostengono un budget stipendi di {{incomeSupports}} a settimana. Il consiglio ha quindi rivisto il budget stipendi del club da {{previousWageBudget}} a {{wageBudget}} a settimana e lo ridurrà al massimo di un decimo a stagione, finché il budget stipendi non sarà in linea con le entrate del club."
+        "body": "Le entrate del club nell'ultimo anno sostengono un budget stipendi di {{incomeSupports}} a settimana. Il consiglio ha quindi rivisto il budget stipendi del club da {{previousWageBudget}} a {{wageBudget}} a settimana e lo ridurrà al massimo di un decimo a stagione, finché il budget stipendi non sarà in linea con le entrate del club."
       },
       "financeLevers": {
         "subject": "Si aprono opzioni di recupero per il club",

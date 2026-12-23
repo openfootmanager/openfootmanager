@@ -578,6 +578,9 @@ describe("resolveMessage", () => {
     }
   });
 
+  // Given the board's budget message with its old budget, new budget and supported income as raw amounts
+  // When the message is resolved
+  // Then the body shows the three as money and no raw digits
   it("writes the board's wage budget revision with its three amounts as money, not as digits", () => {
     const result = resolveMessage(
       makeMessage({

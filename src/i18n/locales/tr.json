@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Yönetim Değerlendirmesi — Maaş Bütçesi Güncellendi",
-        "body": "Geçen sezonki gelirler haftada {{incomeSupports}} tutarında bir maaş bütçesini destekliyor. Bu yüzden yönetim, kulübün maaş bütçesini haftada {{previousWageBudget}} tutarından {{wageBudget}} tutarına çekti. Maaş bütçesi kulübün gelirleriyle uyumlu hale gelene kadar bütçeyi her sezon en fazla onda bir oranında düşürecek."
+        "body": "Kulübün son bir yıldaki gelirleri haftada {{incomeSupports}} tutarında bir maaş bütçesini destekliyor. Bu yüzden yönetim, kulübün maaş bütçesini haftada {{previousWageBudget}} tutarından {{wageBudget}} tutarına çekti. Maaş bütçesi kulübün gelirleriyle uyumlu hale gelene kadar bütçeyi her sezon en fazla onda bir oranında düşürecek."
       },
       "financeLevers": {
         "subject": "Kulüp için toparlanma seçenekleri açıldı",

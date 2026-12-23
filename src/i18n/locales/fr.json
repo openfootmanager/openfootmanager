@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Conseil — Budget salarial révisé",
-        "body": "Les revenus de la saison dernière permettent un budget salarial de {{incomeSupports}} par semaine. Le conseil a donc révisé le budget salarial du club, de {{previousWageBudget}} à {{wageBudget}} par semaine. Il le réduira d'un dixième au plus chaque saison, jusqu'à ce que le budget salarial soit en phase avec les revenus du club."
+        "body": "Les revenus du club sur les douze derniers mois permettent un budget salarial de {{incomeSupports}} par semaine. Le conseil a donc révisé le budget salarial du club, de {{previousWageBudget}} à {{wageBudget}} par semaine. Il le réduira d'un dixième au plus chaque saison, jusqu'à ce que le budget salarial soit en phase avec les revenus du club."
       },
       "financeLevers": {
         "subject": "Des options de redressement s'ouvrent au club",

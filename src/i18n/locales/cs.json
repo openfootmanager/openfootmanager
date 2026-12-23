@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Hodnocení představenstva — Upravený mzdový rozpočet",
-        "body": "Příjmy klubu z minulé sezóny odpovídají mzdovému rozpočtu {{incomeSupports}} týdně. Představenstvo proto upravilo mzdový rozpočet klubu z {{previousWageBudget}} na {{wageBudget}} týdně. Bude ho snižovat nejvýše o desetinu za sezónu, dokud nebude mzdový rozpočet odpovídat příjmům klubu."
+        "body": "Příjmy klubu za poslední rok odpovídají mzdovému rozpočtu {{incomeSupports}} týdně. Představenstvo proto upravilo mzdový rozpočet klubu z {{previousWageBudget}} na {{wageBudget}} týdně. Bude ho snižovat nejvýše o desetinu za sezónu, dokud nebude mzdový rozpočet odpovídat příjmům klubu."
       },
       "financeLevers": {
         "subject": "Klubu se otevřely možnosti záchrany",

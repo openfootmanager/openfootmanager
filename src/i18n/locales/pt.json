@@ -3389,7 +3389,7 @@
       },
       "wageBudgetTrimmed": {
         "subject": "Direção — Orçamento salarial revisto",
-        "body": "As receitas da época passada suportam um orçamento salarial de {{incomeSupports}} por semana. A direção reviu por isso o orçamento salarial do clube, de {{previousWageBudget}} para {{wageBudget}} por semana, e reduzi-lo-á no máximo um décimo por época até que o orçamento salarial esteja em linha com as receitas do clube."
+        "body": "As receitas do clube no último ano suportam um orçamento salarial de {{incomeSupports}} por semana. A direção reviu por isso o orçamento salarial do clube, de {{previousWageBudget}} para {{wageBudget}} por semana, e reduzi-lo-á no máximo um décimo por época até que o orçamento salarial esteja em linha com as receitas do clube."
       },
       "financeLevers": {
         "subject": "Há opções de recuperação disponíveis para o clube",

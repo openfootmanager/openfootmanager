@@ -187,6 +187,10 @@ struct Printing {
 }
 
 impl SeasonObserver for Printing {
+    fn on_before_rollover(&mut self, game: &Game, season: u32) {
+        self.log.on_before_rollover(game, season);
+    }
+
     fn on_season_end(&mut self, game: &Game, summary: &EndOfSeasonSummary, season: u32) {
         self.log.on_season_end(game, summary, season);
         if let Some(rows) = self.log.after_each_season.last() {
