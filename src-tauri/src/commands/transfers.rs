@@ -446,8 +446,19 @@ pub fn send_scout(
         "[cmd] send_scout: scout_id={}, player_id={}",
         scout_id, player_id
     );
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
-        ofm_core::scouting::send_scout(game, &scout_id, &player_id)
+    send_scout_internal(&state, Career::Token(career_token), &scout_id, &player_id)
+}
+
+/// Sends a scout to watch a player in the career `career` names; refused if another career is
+/// active. `send_scout` checks everything before its one write, so a refusal changes nothing.
+pub fn send_scout_internal(
+    state: &StateManager,
+    career: Career,
+    scout_id: &str,
+    player_id: &str,
+) -> Result<Game, String> {
+    mutate_active_game_for(state, career, |game| {
+        ofm_core::scouting::send_scout(game, scout_id, player_id)
     })
 }
 
@@ -489,8 +500,18 @@ pub fn cancel_youth_scouting(
         "[cmd] cancel_youth_scouting: assignment_id={}",
         assignment_id
     );
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
-        ofm_core::scouting::cancel_youth_scouting(game, &assignment_id)
+    cancel_youth_scouting_internal(&state, Career::Token(career_token), &assignment_id)
+}
+
+/// Ends a youth search in the career `career` names; refused if another career is active. An
+/// unknown search removes nothing before it is refused.
+pub fn cancel_youth_scouting_internal(
+    state: &StateManager,
+    career: Career,
+    assignment_id: &str,
+) -> Result<Game, String> {
+    mutate_active_game_for(state, career, |game| {
+        ofm_core::scouting::cancel_youth_scouting(game, assignment_id)
     })
 }
 
@@ -505,8 +526,24 @@ pub fn reassign_youth_scouting(
         "[cmd] reassign_youth_scouting: assignment_id={}, scout_id={}",
         assignment_id, scout_id
     );
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
-        ofm_core::scouting::reassign_youth_scouting(game, &assignment_id, &scout_id)
+    reassign_youth_scouting_internal(
+        &state,
+        Career::Token(career_token),
+        &assignment_id,
+        &scout_id,
+    )
+}
+
+/// Hands a youth search to another scout in the career `career` names; refused if another career
+/// is active. Everything is checked before the one field it writes.
+pub fn reassign_youth_scouting_internal(
+    state: &StateManager,
+    career: Career,
+    assignment_id: &str,
+    scout_id: &str,
+) -> Result<Game, String> {
+    mutate_active_game_for(state, career, |game| {
+        ofm_core::scouting::reassign_youth_scouting(game, assignment_id, scout_id)
     })
 }
 
