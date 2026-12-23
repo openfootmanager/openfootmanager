@@ -49,7 +49,8 @@ pub struct InboxMessage {
     #[serde(default)]
     pub actions: Vec<InboxAction>,
     /// The structured params of a message whose text carries a list the game builds as data (a
-    /// roundup's results, a standings table). The sentence does not repeat them.
+    /// roundup's results, a standings table), or a saved delegated-renewals report's cases laid
+    /// out beside its summary. The sentence does not repeat them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub details: BTreeMap<String, Value>,
 }

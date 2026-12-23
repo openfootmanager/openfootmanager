@@ -86,14 +86,24 @@ pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     }
     competition_name::apply_message(message.subject_key.as_deref(), &mut named);
     let params = resolve_params(&named);
-    let details = structured_details(&message.i18n_params);
+    let mut details = structured_details(&message.i18n_params);
+    let drop_unfilled = !details.is_empty();
+    // A saved delegated-renewals report's cases are laid out beside the summary on the screen;
+    // an agent has no context field, so hand the same report over in details.
+    if let Some(report) = &message.context.delegated_renewal_report {
+        if !report.cases.is_empty() {
+            if let Ok(report) = serde_json::to_value(report) {
+                details.insert("delegated_renewal_report".to_string(), report);
+            }
+        }
+    }
     let mut resolved = ResolvedMessage {
         subject: resolve(message.subject_key.as_deref(), &message.subject, &params),
         body: resolve_body(
             message.body_key.as_deref(),
             &message.body,
             &params,
-            !details.is_empty(),
+            drop_unfilled,
         ),
         sender: resolve(message.sender_key.as_deref(), &message.sender, &params),
         sender_role: resolve(
@@ -630,5 +640,34 @@ mod tests {
             mismatches.len(),
             mismatches.join("\n")
         );
+    }
+
+    /// Given the golden legacy delegated-renewals report whose cases the screen lays out from
+    /// its context,
+    /// When this resolver reads it for an agent,
+    /// Then the cases travel in `details`, since an agent has no context field to read them from.
+    #[test]
+    fn a_legacy_delegated_renewals_report_hands_its_cases_over_in_details() {
+        let golden: Value = serde_json::from_str(GOLDEN).expect("the golden file is JSON");
+        let case = golden["cases"]
+            .as_array()
+            .expect("a list of cases")
+            .iter()
+            .find(|case| {
+                case["name"].as_str()
+                    == Some(
+                        "a legacy delegated renewals message with a stored report shows its summary sentence",
+                    )
+            })
+            .expect("the report case is in the golden file");
+
+        let resolved = resolve_message(&message_from(&case["input"]));
+
+        let report = &resolved.details["delegated_renewal_report"];
+        assert_eq!(report["success_count"].as_u64(), Some(2));
+        assert_eq!(report["failure_count"].as_u64(), Some(1));
+        assert_eq!(report["stalled_count"].as_u64(), Some(1));
+        assert_eq!(report["cases"][0]["player_name"].as_str(), Some("Jo"));
+        assert_eq!(report["cases"][0]["status"].as_str(), Some("Completed"));
     }
 }
