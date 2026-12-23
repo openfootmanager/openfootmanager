@@ -337,14 +337,22 @@ describe("HallOfFameWorldTab", () => {
       goals: 200,
       position: "LeftBack",
     });
+    // The backend ranks them in this order, which is no figure's order in either direction.
+    const west = createLegend({
+      player_id: "player-3",
+      full_name: "Walt West",
+      goals: 5,
+      position: "Striker",
+    });
+    const ranking = ["Victor Vale", "Nico North", "Walt West"];
     const named = () =>
       screen
-        .getAllByRole("button", { name: /^(Victor Vale|Nico North)$/ })
+        .getAllByRole("button", { name: /^(Victor Vale|Nico North|Walt West)$/ })
         .map((button) => button.textContent);
 
     beforeEach(() => {
       showAs("table");
-      mockedFetchLegends.mockResolvedValue([vale, north]);
+      mockedFetchLegends.mockResolvedValue([vale, north, west]);
     });
 
     const open = async (onSelectPlayer = vi.fn()) => {
@@ -361,7 +369,7 @@ describe("HallOfFameWorldTab", () => {
       const onSelectPlayer = vi.fn();
       await open(onSelectPlayer);
 
-      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+      expect(named()).toEqual(ranking);
       fireEvent.click(screen.getByRole("button", { name: "Nico North" }));
       expect(onSelectPlayer).toHaveBeenCalledWith("player-2");
     });
@@ -375,10 +383,10 @@ describe("HallOfFameWorldTab", () => {
       await open();
 
       fireEvent.click(screen.getByRole("button", { name: "Goals" }));
-      expect(named()).toEqual(["Nico North", "Victor Vale"]);
+      expect(named()).toEqual(["Nico North", "Victor Vale", "Walt West"]);
 
       fireEvent.click(screen.getByRole("button", { name: "Goals" }));
-      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+      expect(named()).toEqual(["Walt West", "Victor Vale", "Nico North"]);
     });
 
     /**
@@ -389,11 +397,11 @@ describe("HallOfFameWorldTab", () => {
     it("returns to the backend's ranking from the # header", async () => {
       await open();
       fireEvent.click(screen.getByRole("button", { name: "Goals" }));
-      expect(named()).toEqual(["Nico North", "Victor Vale"]);
+      expect(named()).toEqual(["Nico North", "Victor Vale", "Walt West"]);
 
       fireEvent.click(screen.getByRole("button", { name: "hallOfFameWorld.ranking" }));
 
-      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+      expect(named()).toEqual(ranking);
     });
 
     /**
@@ -411,10 +419,10 @@ describe("HallOfFameWorldTab", () => {
       };
 
       sortBy("Goals");
-      expect(named()).toEqual(["Nico North", "Victor Vale"]);
+      expect(named()).toEqual(["Nico North", "Victor Vale", "Walt West"]);
 
       sortBy("hallOfFameWorld.ranking");
-      expect(named()).toEqual(["Victor Vale", "Nico North"]);
+      expect(named()).toEqual(ranking);
     });
 
     /**
