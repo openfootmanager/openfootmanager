@@ -1,7 +1,7 @@
 use crate::game::Game;
 use domain::league::League;
 use domain::manager::Manager;
-use domain::player::{Player, PlayerSeasonStats, Position};
+use domain::player::{PlayerSeasonStats, Position};
 use domain::world_history::{
     HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord,
 };
@@ -99,7 +99,9 @@ const PLAYER_OF_YEAR_MIN_RATED_MATCHES: u32 = 5;
 const YOUNG_PLAYER_MIN_RATED_MATCHES: u32 = 3;
 
 struct PlayerAwardContext<'a> {
-    player: &'a Player,
+    player_id: &'a str,
+    player_name: &'a str,
+    position: &'a Position,
     /// The stats the awards rank him by: a division's league matches, or every competitive
     /// match for the whole world (`compute_season_awards`).
     stats: &'a PlayerSeasonStats,
@@ -126,16 +128,13 @@ struct ManagerAwardContext<'a> {
     win_rate: f64,
 }
 
-fn resolve_team_info(game: &Game, player: &Player) -> (String, String) {
-    let team_name = player
-        .team_id
-        .as_ref()
-        .and_then(|team_id| game.teams.iter().find(|team| &team.id == team_id))
+fn resolve_team_info(game: &Game, team_id: Option<&str>) -> (String, String) {
+    let team_name = team_id
+        .and_then(|team_id| game.teams.iter().find(|team| team.id == team_id))
         .map(|team| team.name.clone())
         .unwrap_or_default();
-    let team_id = player.team_id.clone().unwrap_or_default();
 
-    (team_id, team_name)
+    (team_id.unwrap_or_default().to_string(), team_name)
 }
 
 /// Team ids contesting a division, falling back to the standings for legacy
@@ -173,26 +172,16 @@ fn matches_played_by_club<'a>(
 
 /// A departure does not change the share of his former club's season he played. The saved
 /// movement ledger covers transfers, loans and releases; only legacy records without that
-/// membership evidence fall back to the division's longest season.
-fn player_club_matches(
-    player: &Player,
+/// membership evidence fall back to the division's longest season. `former_clubs` are the clubs he
+/// moved from, the latest first.
+fn player_club_matches<'a>(
+    club: Option<&str>,
+    mut former_clubs: impl Iterator<Item = &'a str>,
     division: Option<&League>,
     played: &std::collections::HashMap<&str, u32>,
 ) -> u32 {
-    player
-        .team_id
-        .as_deref()
-        .and_then(|club| played.get(club).copied())
-        .or_else(|| {
-            division.and_then(|_| {
-                player
-                    .movement_history
-                    .iter()
-                    .rev()
-                    .filter_map(|movement| movement.from_team_id.as_deref())
-                    .find_map(|club| played.get(club).copied())
-            })
-        })
+    club.and_then(|club| played.get(club).copied())
+        .or_else(|| division.and_then(|_| former_clubs.find_map(|club| played.get(club).copied())))
         .or_else(|| division.and_then(|_| played.values().copied().max()))
         .unwrap_or(0)
 }
@@ -203,39 +192,78 @@ fn build_player_award_contexts<'a>(
 ) -> Vec<PlayerAwardContext<'a>> {
     let today = game.clock.current_date.date_naive();
     let matches_played_by_club = matches_played_by_club(game, division);
+    let context = |player_id: &'a str,
+                   player_name: &'a str,
+                   position: &'a Position,
+                   date_of_birth: &str,
+                   stats: &'a PlayerSeasonStats,
+                   club: Option<&str>,
+                   club_matches_played: u32| {
+        let (team_id, team_name) = resolve_team_info(game, club);
+        PlayerAwardContext {
+            player_id,
+            player_name,
+            position,
+            stats,
+            team_id,
+            team_name,
+            age: domain::age::age_on_or_unknown(today, date_of_birth),
+            club_matches_played,
+        }
+    };
 
     // A division's awards count its own matches, as its tables do; the world's count every
     // competitive match (#1212).
-    game.players
+    let players = game.players.iter().filter_map(|player| {
+        let stats = match division {
+            Some(division) => player.division_stats(&division.id)?,
+            None => &player.stats,
+        };
+        if stats.appearances == 0 {
+            return None;
+        }
+        let club = player.team_id.as_deref();
+        let former_clubs = player
+            .movement_history
+            .iter()
+            .rev()
+            .filter_map(|movement| movement.from_team_id.as_deref());
+        Some(context(
+            &player.id,
+            &player.match_name,
+            &player.position,
+            &player.date_of_birth,
+            stats,
+            club,
+            player_club_matches(club, former_clubs, division, &matches_played_by_club),
+        ))
+    });
+    // Those who left the game while this division was being played compete by the same rule.
+    let departed = game
+        .world_history
+        .departed_contenders
         .iter()
-        .filter_map(|player| {
-            let stats = match division {
-                Some(division) => player.division_stats(&division.id)?,
-                None => &player.stats,
-            };
-            if stats.appearances == 0 {
-                return None;
-            }
-            let (team_id, team_name) = resolve_team_info(game, player);
-            let club_matches_played =
-                player_club_matches(player, division, &matches_played_by_club);
-
-            Some(PlayerAwardContext {
-                player,
-                stats,
-                team_id,
-                team_name,
-                age: domain::age::age_on_or_unknown(today, &player.date_of_birth),
-                club_matches_played,
-            })
-        })
-        .collect()
+        .filter(|departed| division.is_some_and(|division| division.id == departed.competition_id))
+        .map(|departed| {
+            let club = departed.team_id.as_deref();
+            let former_clubs = departed.former_team_ids.iter().map(String::as_str);
+            context(
+                &departed.player_id,
+                &departed.player_name,
+                &departed.position,
+                &departed.date_of_birth,
+                &departed.stats,
+                club,
+                player_club_matches(club, former_clubs, division, &matches_played_by_club),
+            )
+        });
+    players.chain(departed).collect()
 }
 
 fn award_entry<'a>(context: &PlayerAwardContext<'a>, value: f64) -> AwardEntry {
     AwardEntry {
-        player_id: context.player.id.clone(),
-        player_name: context.player.match_name.clone(),
+        player_id: context.player_id.to_string(),
+        player_name: context.player_name.to_string(),
         team_id: context.team_id.clone(),
         team_name: context.team_name.clone(),
         value,
@@ -426,7 +454,7 @@ fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {
     // Clean Sheet King — GKs only
     let clean_sheet_king = top_awards(
         &contexts,
-        |context| context.player.position == Position::Goalkeeper && context.stats.clean_sheets > 0,
+        |context| *context.position == Position::Goalkeeper && context.stats.clean_sheets > 0,
         |context| context.stats.clean_sheets as f64,
     );
 

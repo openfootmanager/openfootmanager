@@ -1,4 +1,4 @@
-use super::is_regenerated_at_rollover;
+use super::{competitions_still_in_play, is_regenerated_at_rollover};
 use crate::game::Game;
 use crate::season_awards::compute_division_season_awards;
 
@@ -23,4 +23,9 @@ pub(super) fn record_finished_leagues(game: &mut Game) {
     for record in records {
         game.world_history.record_season_awards(record);
     }
+    // A league just recorded has no more use for those who left while it was being played.
+    let still_in_play = competitions_still_in_play(game);
+    game.world_history
+        .departed_contenders
+        .retain(|contender| still_in_play.contains(&contender.competition_id));
 }

@@ -1,14 +1,71 @@
 //! Who has stopped playing: moving them into the archive, and looking them up there.
 
-use domain::player::{Player, PlayerMovementKind};
-use domain::retired_player::RetiredPlayer;
+use std::collections::HashSet;
 
+use domain::player::{Player, PlayerMovementKind, PlayerSeasonStats};
+use domain::retired_player::RetiredPlayer;
+use domain::world_history::DepartedContender;
+
+use crate::end_of_season::competitions_still_in_play;
 use crate::game::Game;
 
 /// Moves everyone the roster flags as retired into the archive, dated `retired_on` in
 /// `retired_season`. Used when the season's retirements have just been decided.
 pub fn archive_retired_players(game: &mut Game, retired_on: &str, retired_season: u32) {
+    keep_award_contenders(game);
     archive_retirees_dated_by(game, |_| (retired_on.to_string(), retired_season));
+}
+
+/// The archive keeps no season stats, and the user's rollover retires players in leagues that are
+/// still being played. What those leagues' awards need of them is kept until they are recorded
+/// (`end_of_season::league_awards`), or the runner-up would be named in a retiree's place.
+fn keep_award_contenders(game: &mut Game) {
+    let still_in_play = competitions_still_in_play(game);
+    let leagues: HashSet<&str> = game
+        .competitions_in_play()
+        .iter()
+        .filter(|competition| crate::world::ladder::is_ladder_table(competition))
+        .filter(|league| still_in_play.contains(&league.id))
+        .map(|league| league.id.as_str())
+        .collect();
+    let mut contenders = Vec::new();
+    for player in game.players.iter().filter(|player| player.retired) {
+        for (competition_id, stats) in &player.league_stats_by_competition {
+            if leagues.contains(competition_id.as_str()) && stats.appearances > 0 {
+                contenders.push(award_contender(player, competition_id, stats));
+            }
+        }
+    }
+    game.world_history.departed_contenders.extend(contenders);
+}
+
+/// Retiring has already taken him off his club. The movement it left names the club he was under
+/// contract to; a player on loan was playing for the club that had borrowed him.
+fn award_contender(
+    player: &Player,
+    competition_id: &str,
+    stats: &PlayerSeasonStats,
+) -> DepartedContender {
+    let mut movements = player.movement_history.into_iter().rev();
+    let contract_club = movements
+        .next()
+        .and_then(|retirement| retirement.from_team_id.clone());
+    DepartedContender {
+        competition_id: competition_id.to_string(),
+        player_id: player.id.clone(),
+        player_name: player.match_name.clone(),
+        date_of_birth: player.date_of_birth.clone(),
+        position: player.position.clone(),
+        team_id: player
+            .active_loan
+            .as_ref()
+            .map(|loan| loan.loan_team_id.clone())
+            .or(contract_club),
+        former_team_ids: movements
+            .filter_map(|movement| movement.from_team_id.clone())
+            .collect(),
+        stats: stats.clone(),
+    }
 }
 
 /// Moves retirees found on the roster of a loaded save (one that predates the archive). Each

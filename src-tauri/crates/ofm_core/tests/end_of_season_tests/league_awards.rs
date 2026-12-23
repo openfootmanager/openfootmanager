@@ -128,11 +128,8 @@ fn both_halves_of_a_split_season_record_their_winners() {
     );
 }
 
-/// Given another country's league with a match still to play when the user's season ends
-/// When the user's season rolls over, and that league finishes before the next rollover
-/// Then nothing is recorded for it at the first, and its whole season is at the second.
-#[test]
-fn a_league_still_being_played_is_recorded_when_it_finishes() {
+/// The two English divisions, finished, and a Brazilian league with a match still to play.
+fn game_with_a_league_still_being_played() -> Game {
     let mut game = make_two_division_game("team1");
     game.teams
         .extend([make_club("bra-a", "BR", 500), make_club("bra-b", "BR", 500)]);
@@ -146,23 +143,136 @@ fn a_league_still_being_played_is_recorded_when_it_finishes() {
         to_come,
     ];
     game.competitions.push(foreign);
+    game
+}
+
+fn play_out(game: &mut Game, competition_id: &str) {
+    let league = game
+        .competitions
+        .iter_mut()
+        .find(|competition| competition.id == competition_id)
+        .unwrap();
+    for fixture in &mut league.fixtures {
+        fixture.status = FixtureStatus::Completed;
+    }
+}
+
+/// A scorer old enough that the next rollover certainly retires him.
+fn veteran(id: &str, team_id: &str, competition_id: &str, goals: u32) -> Player {
+    let mut player = scorer(id, team_id, competition_id, goals, 7.0);
+    player.date_of_birth = "1980-01-01".into();
+    player
+}
+
+fn assert_retired(game: &Game, id: &str) {
+    assert!(game.players.iter().all(|player| player.id != id));
+    assert!(game.retired_players.iter().any(|player| player.id == id));
+}
+
+/// Given another country's league with a match still to play when the user's season ends
+/// When the user's season rolls over, and that league finishes before the next rollover
+/// Then nothing is recorded for it at the first, and its whole season is at the second.
+#[test]
+fn a_league_still_being_played_is_recorded_when_it_finishes() {
+    let mut game = game_with_a_league_still_being_played();
     game.players
         .push(scorer("bra-star", "bra-a", "bra-1", 11, 7.4));
 
     process_end_of_season(&mut game);
     assert_eq!(game.world_history.league_season_awards("bra-1", 1), None);
 
-    let foreign = game
-        .competitions
-        .iter_mut()
-        .find(|competition| competition.id == "bra-1")
-        .unwrap();
-    for fixture in &mut foreign.fixtures {
-        fixture.status = FixtureStatus::Completed;
-    }
+    play_out(&mut game, "bra-1");
     process_end_of_season(&mut game);
 
     assert_eq!(top_scorer(recorded(&game, "bra-1", 1)), ("bra-star", 11.0));
+}
+
+/// Given a veteran leading a league that is still being played, ahead of a younger scorer
+/// When the user's rollover retires him, and the league then finishes
+/// Then he is its top scorer, with his name and the club he played for, though he is no longer
+///      among the players.
+#[test]
+fn a_top_scorer_retired_before_his_league_ends_still_wins() {
+    let mut game = game_with_a_league_still_being_played();
+    game.players.push(veteran("veteran", "bra-a", "bra-1", 30));
+    game.players
+        .push(scorer("runner-up", "bra-b", "bra-1", 11, 6.8));
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "veteran");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let record = recorded(&game, "bra-1", 1);
+    let winner = record.golden_boot.as_ref().unwrap();
+    assert_eq!(top_scorer(record), ("veteran", 30.0));
+    assert_eq!(winner.player_name, "veteran");
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+    assert_eq!(record.player_of_year.as_ref().unwrap().player_id, "veteran");
+}
+
+fn club_name(game: &Game, id: &str) -> String {
+    let club = game.teams.iter().find(|team| team.id == id);
+    club.expect("the club").name.clone()
+}
+
+/// Given a veteran on loan at a club whose league is still being played
+/// When he retires and the league then finishes
+/// Then his award names the club that had borrowed him, where he played, not his own.
+#[test]
+fn a_retired_loanees_award_names_the_club_he_played_for() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
+    loanee.active_loan = Some(domain::player::ActiveLoan {
+        parent_team_id: "team3".into(),
+        loan_team_id: "bra-a".into(),
+        start_date: "2026-01-10".into(),
+        end_date: "2026-12-31".into(),
+        wage_contribution_pct: 100,
+        buy_option_fee: None,
+        loan_start_minutes: 0,
+        loan_start_appearances: 0,
+        development_reported_minutes: 0,
+        development_reported_appearances: 0,
+    });
+    game.players.push(loanee);
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "loanee");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.clone().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.team_id.as_str()),
+        ("loanee", "bra-a")
+    );
+}
+
+/// Given one veteran in a league that finished and one in a league still being played
+/// When the rollover retires both, and the second league then finishes
+/// Then only the second is kept for his league's awards, and no one is once they are recorded.
+#[test]
+fn a_retiree_is_kept_only_until_his_league_is_recorded() {
+    let mut game = game_with_a_league_still_being_played();
+    game.players.push(veteran("done", "team3", "eng-2", 30));
+    game.players.push(veteran("waiting", "bra-a", "bra-1", 30));
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "done");
+    let kept: Vec<&str> = game
+        .world_history
+        .departed_contenders
+        .iter()
+        .map(|contender| contender.player_id.as_str())
+        .collect();
+    assert_eq!(kept, ["waiting"]);
+
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+    assert_eq!(top_scorer(recorded(&game, "bra-1", 1)), ("waiting", 30.0));
+    assert!(game.world_history.departed_contenders.is_empty());
 }
 
 /// Given a player who moved between divisions mid-season: 10 goals in the first, 6 in the second

@@ -96,6 +96,15 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
     }
 }
 
+/// The competitions a rollover now would leave running, with everything still counted for them.
+pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .map(|competition| competition.id.clone())
+        .collect()
+}
+
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
 /// The round bookkeeping is not asked: a round closes, and the next one is drawn, in the same step
 /// that records its last result.

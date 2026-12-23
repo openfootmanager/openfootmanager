@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::player::{PlayerSeasonStats, Position};
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct WorldHistoryArchive {
     #[serde(default)]
@@ -17,6 +19,26 @@ pub struct WorldHistoryArchive {
     /// awarded). The host auto-qualifies and is seeded into Pot 1.
     #[serde(default)]
     pub world_cup_hosts: Vec<WorldCupHostRecord>,
+    /// Players who left the game while a league they had played in was still going, kept only
+    /// until that league's awards are recorded.
+    #[serde(default)]
+    pub departed_contenders: Vec<DepartedContender>,
+}
+
+/// What one league's awards need of a player who is no longer in the game when it ends.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+pub struct DepartedContender {
+    pub competition_id: String,
+    pub player_id: String,
+    pub player_name: String,
+    pub date_of_birth: String,
+    pub position: Position,
+    /// The club he was playing for when he left.
+    pub team_id: Option<String>,
+    /// The clubs he had moved from before that, the latest first.
+    pub former_team_ids: Vec<String>,
+    /// His matches in this league alone.
+    pub stats: PlayerSeasonStats,
 }
 
 /// The host nation awarded a future World Cup.

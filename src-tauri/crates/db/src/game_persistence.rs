@@ -638,6 +638,22 @@ mod tests {
             }),
         });
         archive
+            .departed_contenders
+            .push(domain::world_history::DepartedContender {
+                competition_id: "league-8".to_string(),
+                player_id: "player-10".to_string(),
+                player_name: "Old Timer".to_string(),
+                date_of_birth: "1990-02-03".to_string(),
+                position: domain::player::Position::Goalkeeper,
+                team_id: Some("team-2".to_string()),
+                former_team_ids: vec!["team-1".to_string()],
+                stats: domain::player::PlayerSeasonStats {
+                    appearances: 31,
+                    clean_sheets: 14,
+                    ..Default::default()
+                },
+            });
+        archive
     }
 
     fn sample_game_with_clock(start_year: i32, current_day: u32) -> Game {
