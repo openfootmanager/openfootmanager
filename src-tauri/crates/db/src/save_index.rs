@@ -35,6 +35,13 @@ pub struct SaveEntry {
 pub struct SaveIndex {
     pub version: u32,
     pub saves: Vec<SaveEntry>,
+    /// The save files a rebuild found but could not read just now: no usable temporary folder,
+    /// another connection writing the file, a disk that filled while the copy was checked. Kept
+    /// in the index so that the omission is never silent and never final: each listing of the
+    /// saves tries them again, lists the ones it can now read, and forgets the ones gone from
+    /// disk (#1640). An older build ignores the field, and drops it if it writes the index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_files: Vec<String>,
 }
 
 fn save_index_checksum_error() -> String {
@@ -62,6 +69,7 @@ impl SaveIndex {
         Self {
             version: 1,
             saves: Vec::new(),
+            unread_files: Vec::new(),
         }
     }
 
@@ -381,6 +389,45 @@ pub fn load_or_rebuild_index(
 mod tests {
     use super::*;
     use crate::repositories::meta_repo::{GameMeta, upsert_meta};
+
+    /// Given an index written before unread files were recorded
+    /// When this build reads it
+    /// Then it loads, naming no unread file
+    #[test]
+    fn an_index_from_before_unread_files_were_recorded_loads() {
+        let index: SaveIndex = serde_json::from_str(r#"{"version":1,"saves":[]}"#).unwrap();
+
+        assert!(index.unread_files.is_empty());
+    }
+
+    /// Given an index naming an unread file
+    /// When it is written and read back
+    /// Then the name survives, and an index naming none writes no field an older build would
+    ///      have to skip
+    #[test]
+    fn unread_files_survive_a_write_and_are_left_out_when_there_are_none() {
+        let mut index = SaveIndex::new();
+        let none = serde_json::to_string(&index).unwrap();
+        index.unread_files.push("unread.db".to_string());
+
+        let back: SaveIndex =
+            serde_json::from_str(&serde_json::to_string(&index).unwrap()).unwrap();
+
+        assert_eq!(back.unread_files, ["unread.db".to_string()]);
+        assert!(!none.contains("unread_files"));
+    }
+
+    /// Given an index carrying a field this build does not know, as a later build may write
+    /// When this build reads it
+    /// Then it loads: an index from a newer build does not hide every career from an older one,
+    ///      which is how a build without `unread_files` reads an index that has it
+    #[test]
+    fn an_index_with_a_field_this_build_does_not_know_loads() {
+        let index: SaveIndex =
+            serde_json::from_str(r#"{"version":1,"saves":[],"a_later_field":["x"]}"#).unwrap();
+
+        assert!(index.saves.is_empty());
+    }
 
     #[test]
     fn test_save_index_new() {

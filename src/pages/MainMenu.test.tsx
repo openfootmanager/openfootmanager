@@ -149,9 +149,11 @@ vi.mock("../components/menu/StartupPrompts", () => ({
 vi.mock("../components/menu/SavesList", () => ({
   default: ({
     saves,
+    unreadFiles,
     onLoad,
   }: {
     saves?: Array<{ id: string; name: string }>;
+    unreadFiles?: string[];
     onLoad?: (id: string) => void;
   }) => (
     <div data-testid="saves-list">
@@ -159,6 +161,9 @@ vi.mock("../components/menu/SavesList", () => ({
         <button key={save.id} type="button" onClick={() => onLoad?.(save.id)}>
           {save.name}
         </button>
+      ))}
+      {(unreadFiles ?? []).map((file) => (
+        <span key={file}>{file}</span>
       ))}
     </div>
   ),
@@ -1319,7 +1324,27 @@ describe("MainMenu routing of an active career", () => {
   });
 
   /**
-   * Given saves that cannot be listed just now (the index rebuild could not copy them)
+   * Given a listing that could read no save file just now, and names the files it could not
+   * When the player opens Load Game
+   * Then the list is handed those names to show (SavesList's own tests cover how) (#1640)
+   */
+  it("a_listing_that_read_nothing_names_the_unread_files", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [];
+      if (command === "get_unread_save_files") return ["charlie.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    expect(await screen.findByText("charlie.db")).toBeVisible();
+  });
+
+  /**
+   * Given saves that cannot be listed at all (the folder itself cannot be read)
    * When the player opens Load Game
    * Then the menu says so, and does not show an empty list as if there were no careers (#1640)
    */
@@ -1327,7 +1352,7 @@ describe("MainMenu routing of an active career", () => {
     mockedInvoke.mockReset();
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === "get_active_game") throw "be.error.noActiveGameSession";
-      if (command === "get_saves") throw "be.error.saveIndex.rebuildUnavailable";
+      if (command === "get_saves") throw "be.error.saveIndex.loadFailed";
       if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
       return null;
     });

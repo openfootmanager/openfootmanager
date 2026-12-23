@@ -447,6 +447,12 @@ impl SaveManager {
         Ok(self.save_index.read_on_disk()?.saves)
     }
 
+    /// The save files that could not be read when the saves were last listed, by file name: the
+    /// menu names them rather than leaving them out without a word (#1640).
+    pub fn unread_save_files(&self) -> Vec<String> {
+        self.save_index.unread_files().to_vec()
+    }
+
     /// List all save entries.
     pub fn list_saves(&self) -> &[SaveEntry] {
         self.save_index.list_saves()
