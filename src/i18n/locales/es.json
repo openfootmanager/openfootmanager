@@ -4754,7 +4754,8 @@
     "title": "El juego se cerró inesperadamente",
     "body": "Tu última sesión terminó con un fallo. Informar de ello nos ayuda a arreglarlo: verás todo lo que se enviaría antes de que nada salga de tu ordenador.",
     "report": "Informar",
-    "notNow": "Ahora no"
+    "notNow": "Ahora no",
+    "prefill": "El juego se cerró inesperadamente el {{date}} (versión {{version}}). El error fue: {{message}}"
   },
   "stableSaveCopy": {
     "title": "¿Traer tus carreras desde la versión estable?",

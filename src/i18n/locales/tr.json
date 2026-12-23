@@ -4754,7 +4754,8 @@
     "title": "Oyun beklenmedik şekilde kapandı",
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
-    "notNow": "Şimdi değil"
+    "notNow": "Şimdi değil",
+    "prefill": "Oyun {{date}} tarihinde beklenmedik şekilde kapandı (sürüm {{version}}). Hata: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",

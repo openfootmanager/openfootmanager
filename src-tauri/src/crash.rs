@@ -222,7 +222,7 @@ impl CrashPromptDismissed {
 pub fn pending_notice(
     previous: &PreviousCrash,
     dismissed: &CrashPromptDismissed,
-    _redactor: &Redactor,
+    redactor: &Redactor,
 ) -> Option<CrashNotice> {
     if dismissed.0.load(Ordering::SeqCst) {
         return None;
@@ -230,7 +230,7 @@ pub fn pending_notice(
     previous.0.as_ref().map(|record| CrashNotice {
         occurred_at: record.occurred_at.clone(),
         app_version: record.app_version.clone(),
-        message: String::new(),
+        message: redactor.apply(record.message.trim()),
     })
 }
 

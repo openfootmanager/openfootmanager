@@ -92,10 +92,14 @@ function useReportEnvironment(onlineFeatures: boolean) {
  * fallback whenever an upload fails.
  */
 
-export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
+export function ReportBugModal({
+  onClose,
+  onUploaded,
+  initialDraft = EMPTY_DRAFT,
+}: ReportBugModalProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>("describe");
-  const [draft, setDraft] = useState<ReportDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<ReportDraft>(initialDraft);
   const [showErrors, setShowErrors] = useState(false);
   const [includeSave, setIncludeSave] = useState(false);
   const [consent, setConsent] = useState(false);
