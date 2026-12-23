@@ -5,8 +5,9 @@
 //! There is one rule now. Its draws come from the career's seed, so the same answers on the same
 //! day of the same career do the same thing whoever gives them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use domain::league::{Fixture, MatchResult};
 use ofm_core::morale::apply_morale_change;
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
@@ -83,10 +84,8 @@ pub fn apply_press_conference(
     game: &mut Game,
     answers: &[PressConferenceAnswer],
 ) -> Result<PressConferenceOutcome, String> {
-    // One conference per game day. See `todays_article_id` for what a second one costs.
-    let (article_id, already_held) = todays_article_id(game);
-    if already_held {
-        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
+    if answers_a_question_twice(answers) {
+        return Err("be.error.liveMatch.pressQuestionAnsweredTwice".to_string());
     }
 
     // Who is speaking, and about which match, both come from the game. When the caller sent them,
@@ -103,12 +102,17 @@ pub fn apply_press_conference(
         return Err("be.error.playerNotInSquad".to_string());
     }
 
-    let (home_team_id, away_team_id, home_score, away_score) =
+    let (fixture, played) =
         last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
+    let article_id = conference_article_id(&user_team_id, fixture);
+    if already_held(game, &user_team_id, fixture, &article_id) {
+        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
+    }
 
     // Past this point nothing returns `Err` (see the note above).
-    let home_team_name = game.team_name_or_id(&home_team_id);
-    let away_team_name = game.team_name_or_id(&away_team_id);
+    let (home_score, away_score) = (played.home_goals, played.away_goals);
+    let home_team_name = game.team_name_or_id(&fixture.home_team_id);
+    let away_team_name = game.team_name_or_id(&fixture.away_team_id);
     let squad_before: Vec<(usize, u8)> = game
         .players
         .iter()
@@ -277,25 +281,26 @@ fn conference_article(
 /// disagree in practice anyway: every write of `result` sets the status first (`turn/post_match.rs`,
 /// `catchup.rs`), and `InProgress` is never assigned outside tests.
 ///
-/// Returns `(home_team_id, away_team_id, home_goals, away_goals)`, owned so the caller can go on to
-/// borrow `game` mutably.
-fn last_completed_match(game: &Game, team_id: &str) -> Option<(String, String, u8, u8)> {
-    let fixture = game
-        .competitions
+/// Returns the fixture with its result.
+fn last_completed_match<'a>(
+    game: &'a Game,
+    team_id: &str,
+) -> Option<(&'a Fixture, &'a MatchResult)> {
+    game.competitions
         .iter()
         .flat_map(|competition| competition.fixtures.iter())
-        .filter(|f| f.result.is_some() && (f.home_team_id == team_id || f.away_team_id == team_id))
-        .max_by(|a, b| a.date.cmp(&b.date))?;
-    let result = fixture
-        .result
-        .as_ref()
-        .expect("filtered to fixtures with a result");
-    Some((
-        fixture.home_team_id.clone(),
-        fixture.away_team_id.clone(),
-        result.home_goals,
-        result.away_goals,
-    ))
+        .filter(|f| f.home_team_id == team_id || f.away_team_id == team_id)
+        .filter_map(|f| Some((f, f.result.as_ref()?)))
+        .max_by(|(a, _), (b, _)| a.date.cmp(&b.date))
+}
+
+/// Whether two answers are to the same question. The screen asks each once, and every answer moves
+/// the squad's morale.
+fn answers_a_question_twice(answers: &[PressConferenceAnswer]) -> bool {
+    let mut asked = HashSet::new();
+    answers
+        .iter()
+        .any(|answer| !asked.insert(answer.question_id.as_str()))
 }
 
 /// Whether an answer names a player who is not in the team's squad.
@@ -308,7 +313,7 @@ fn names_player_outside_squad(
     team_id: &str,
     answers: &[PressConferenceAnswer],
 ) -> bool {
-    let squad: std::collections::HashSet<&str> = game
+    let squad: HashSet<&str> = game
         .players
         .iter()
         .filter(|player| player.team_id.as_deref() == Some(team_id))
@@ -320,15 +325,30 @@ fn names_player_outside_squad(
         .any(|id| !id.is_empty() && !squad.contains(id))
 }
 
-/// The id the conference's news article will carry, and whether one already exists.
+const ARTICLE_ID_PREFIX: &str = "press_conf_";
+
+/// The id of the article about `team_id`'s conference after `fixture`. The club is in it because a
+/// manager who moves to the club they last played speaks for another squad.
+fn conference_article_id(team_id: &str, fixture: &Fixture) -> String {
+    format!("{ARTICLE_ID_PREFIX}{team_id}_{}", fixture.id)
+}
+
+/// Whether the club has already spoken about `fixture`: each match is worth one conference, or
+/// repeating it day after day would walk every player towards maximum morale (#1656).
 ///
-/// The id is derived from the date alone, so a second conference on the same day files an article
-/// sharing the first one's id — the id the news list keys on and selects by, which makes the later
-/// article unreachable — and re-applies the whole squad delta, walking every player towards maximum
-/// morale. This is the guard every other generator of a date-derived article id already uses; see
-/// `turn/news.rs`.
-fn todays_article_id(game: &Game) -> (String, bool) {
-    let article_id = format!("press_conf_{}", game.clock.current_date.format("%Y-%m-%d"));
-    let already_held = game.news.iter().any(|article| article.id == article_id);
-    (article_id, already_held)
+/// The article is the only record of a conference, so this holds only while the news is never
+/// pruned. Whoever starts deleting old articles must keep each club's last conference, or record
+/// it elsewhere.
+///
+/// Until #1656 the id was the day's date and named no match. Such an article counts when it is not
+/// older than the match, since the conference was about the latest match of its day.
+fn already_held(game: &Game, team_id: &str, fixture: &Fixture, article_id: &str) -> bool {
+    game.news.iter().any(|article| {
+        let named_by_its_day =
+            article.id.strip_prefix(ARTICLE_ID_PREFIX) == Some(article.date.as_str());
+        article.id == article_id
+            || (named_by_its_day
+                && article.date >= fixture.date
+                && article.team_ids.iter().any(|id| id == team_id))
+    })
 }

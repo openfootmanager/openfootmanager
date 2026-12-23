@@ -3032,7 +3032,8 @@
         "playerAlreadySubstitutedOff": "Oyuncu zaten oyundan alınmış",
         "playerNotOnBench": "Oyuncu yedek kulübesinde değil",
         "playerNotInStartingXi": "Oyuncu ilk 11'de değil",
-        "pressConferenceAlreadyHeld": "Bugün zaten bir basın toplantısı düzenlediniz",
+        "pressConferenceAlreadyHeld": "Bu maç hakkında zaten bir basın toplantısı düzenlediniz",
+        "pressQuestionAnsweredTwice": "Basın toplantısındaki her soru yalnızca bir kez yanıtlanabilir",
         "noCompletedMatch": "Takımınız için tamamlanmış bir maç bulunamadı"
       },
       "teamTalk": {

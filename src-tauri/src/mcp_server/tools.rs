@@ -1926,9 +1926,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_press_conference — derives team/score from game state to prevent fabrication
-    custom_tool!("match_press_conference", "Submit press conference answers after a match (team and score derived from game state)",
+    custom_tool!("match_press_conference", "Submit press conference answers after a match, once per match (team and score derived from game state)",
         build_schema(&[
-            ("answers_json", "string", "JSON array of answer objects with question_id, response_id, response_text, and optionally player_id"),
+            ("answers_json", "string", "JSON array of answer objects, one per question, with question_id, response_id, response_text, and optionally player_id"),
         ], &["answers_json"]),
         ctx, args, {
             let answers_json = match require_string_param(args, "answers_json") { Ok(v) => v, Err(e) => return Ok(e) };

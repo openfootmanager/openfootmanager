@@ -2997,7 +2997,8 @@
         "playerAlreadySubstitutedOff": "Quel giocatore è già stato sostituito",
         "playerNotOnBench": "Il giocatore non è in panchina",
         "playerNotInStartingXi": "Il giocatore non è nell'undici titolare",
-        "pressConferenceAlreadyHeld": "Hai già tenuto una conferenza stampa oggi",
+        "pressConferenceAlreadyHeld": "Hai già tenuto una conferenza stampa su questa partita",
+        "pressQuestionAnsweredTwice": "A ogni domanda della conferenza stampa si può rispondere una sola volta",
         "noCompletedMatch": "Nessuna partita disputata trovata per la tua squadra"
       },
       "teamTalk": {
