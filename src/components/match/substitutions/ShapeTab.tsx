@@ -16,6 +16,8 @@ export interface ShapeTabProps {
   side: "Home" | "Away";
   players: EnginePlayerData[];
   plan: StagedPlan;
+  /** The roles the slot each starter stands in admits, by player id. */
+  admittedRoles: Record<string, PlayerRole[]>;
   /**
    * A confirmation is in flight: no role can be staged and the shape cannot change until the
    * engine has answered, since a formation that moved a starter would refuse a role staged for him.
@@ -32,6 +34,7 @@ export function ShapeTab({
   side,
   players,
   plan,
+  admittedRoles,
   locked,
   onFormationChange,
   onPlayStyleChange,
@@ -88,6 +91,8 @@ export function ShapeTab({
               </span>
               <RoleSelect
                 player={player}
+                admitted={admittedRoles[player.id] ?? []}
+                engineRole={player.role}
                 role={role}
                 disabled={comingOff || locked}
                 disabledReason={comingOff ? t("substitutions.roleComingOff") : undefined}
