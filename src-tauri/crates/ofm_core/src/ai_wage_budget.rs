@@ -343,4 +343,76 @@ mod tests {
 
         assert_eq!(budget_of(&game, "user"), 77_777);
     }
+
+    /// A league season of the one club `club_id`: finished, or with a match still to play.
+    fn league_of(club_id: &str, season: u32, under_way: bool) -> domain::league::League {
+        use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
+        let id = format!("league-{club_id}");
+        let mut league = League::new(id.clone(), id.clone(), season, &[club_id.to_string()]);
+        league.standings[0].played = 1;
+        if under_way {
+            league.fixtures.push(Fixture {
+                id: format!("{id}-next"),
+                competition_id: id,
+                matchday: 2,
+                date: "2026-09-01".to_string(),
+                home_team_id: club_id.to_string(),
+                away_team_id: "other".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                result: None,
+                postponement: None,
+            });
+        }
+        league
+    }
+
+    fn join_the_ai_club(game: &mut Game) {
+        game.manager.hire("ai".to_string());
+        crate::wage_budget_income::trim_users_wage_budget(game);
+    }
+
+    /// Given an AI club above what its income supports, its own league season still under way
+    /// When another league's rollover sets the budgets
+    /// Then its budget is untouched: its season has not been played yet
+    #[test]
+    fn a_club_whose_season_is_under_way_keeps_its_budget() {
+        let mut game = ai_club_a_year_in(200_000);
+        game.competitions = vec![league_of("user", 2026, false), league_of("ai", 2027, true)];
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 200_000);
+    }
+
+    /// Given an AI club trimmed at the end of its season, which the manager then joins
+    /// When the player's rule runs for the same season
+    /// Then the budget is not cut again and the board says nothing
+    #[test]
+    fn a_manager_who_joins_a_club_does_not_have_its_season_cut_twice() {
+        let mut game = ai_club_a_year_in(200_000);
+        game.competitions = vec![league_of("user", 2026, false), league_of("ai", 2026, false)];
+        restamp_ai_wage_budgets(&mut game);
+
+        join_the_ai_club(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 180_000);
+        assert!(game.messages.is_empty());
+    }
+
+    /// Given the same club after it has finished its next season
+    /// When the player's rule runs
+    /// Then that season is judged: a tenth off again
+    #[test]
+    fn the_clubs_next_finished_season_is_judged_again() {
+        let mut game = ai_club_a_year_in(200_000);
+        game.competitions = vec![league_of("user", 2026, false), league_of("ai", 2026, false)];
+        restamp_ai_wage_budgets(&mut game);
+        join_the_ai_club(&mut game);
+
+        game.competitions[1].season = 2027;
+        crate::wage_budget_income::trim_users_wage_budget(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 162_000);
+    }
 }

@@ -334,26 +334,83 @@ mod tests {
         assert_eq!(income["ai"], 13_500 + standing_per_week());
     }
 
-    /// Given a gate posted exactly 364 days before the rollover and one the day after that
-    /// When the weekly income is read
-    /// Then only the second counts: the window is the 364 days up to and including the rollover,
-    ///      so a weekly post on the rollover's weekday is counted 52 times, not 53
-    #[test]
-    fn the_window_is_the_year_up_to_the_rollover() {
+    /// "user" with a sponsor paying 52,000 every Monday, played day by day from the career's
+    /// first day until the clock reads `until`, a day not yet processed.
+    fn played_until(until: NaiveDate) -> Game {
         let mut game = a_year_in();
-        post(
-            &mut game,
-            "ai",
-            5_200_000,
-            CashKind::Matchday,
-            day(2025, 7, 1),
-        )
-        .unwrap();
-        post(&mut game, "ai", 5_200, CashKind::Matchday, day(2025, 7, 2)).unwrap();
+        game.clock.current_date = game.clock.start_date;
+        game.teams[0].sponsorship = Some(domain::team::Sponsorship {
+            sponsor_name: "Sponsor".to_string(),
+            base_value: 52_000,
+            remaining_weeks: 100,
+            bonus_criteria: Vec::new(),
+        });
+        while game.clock.current_date.date_naive() < until {
+            crate::turn::process_day(&mut game);
+        }
+        game
+    }
+
+    fn sponsor_income(game: &Game) -> i64 {
+        let standing = crate::finances::commercial::weekly_commercial_by_club(game)["user"];
+        weekly_income_by_club(game)["user"] - standing
+    }
+
+    /// Given a sponsor paid every Monday for more than a year, the last day processed a Sunday
+    /// When the weekly income is read on the Monday, before that day's payments
+    /// Then the 52 paydays behind it are all counted
+    #[test]
+    fn a_monday_rollover_reads_52_paydays() {
+        let game = played_until(day(2026, 7, 6));
+
+        assert_eq!(sponsor_income(&game), 52_000);
+    }
+
+    /// Given the same sponsor, the last day processed a Monday
+    /// When the weekly income is read on the Tuesday
+    /// Then it is still 52 paydays, not 53
+    #[test]
+    fn a_tuesday_rollover_reads_52_paydays() {
+        let game = played_until(day(2026, 7, 7));
+
+        assert_eq!(sponsor_income(&game), 52_000);
+    }
+
+    /// Given a home gate the rollover itself settles, dated the day it runs
+    /// When the weekly income is read
+    /// Then it counts
+    #[test]
+    fn the_gate_settled_at_the_rollover_counts() {
+        let mut game = a_year_in();
+        post(&mut game, "ai", 5_200, CashKind::Matchday, day(2026, 6, 30)).unwrap();
 
         let income = weekly_income_by_club(&game);
 
         assert_eq!(income["ai"], 100 + standing_per_week());
+    }
+
+    // --- How far back the journal can be trusted -----------------------------------------------
+
+    /// Given a career a year old whose journal is only known to be complete for 363 days
+    /// When the weekly income is read
+    /// Then there is none to read: a partial year would read low and cut a budget for nothing
+    #[test]
+    fn under_a_year_of_reliable_journal_is_no_income_to_follow() {
+        let mut game = a_year_in();
+        game.board.income_history_from = Some("2025-07-02".to_string());
+
+        assert!(weekly_income_by_club(&game).is_empty());
+    }
+
+    /// Given the same career with 364 days of reliable journal
+    /// When the weekly income is read
+    /// Then it is read
+    #[test]
+    fn a_year_of_reliable_journal_is_enough() {
+        let mut game = a_year_in();
+        game.board.income_history_from = Some("2025-07-01".to_string());
+
+        assert_eq!(weekly_income_by_club(&game)["ai"], standing_per_week());
     }
 
     /// Given a journal where another club's old post comes after this club's recent gate, as a

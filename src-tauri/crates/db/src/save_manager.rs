@@ -3887,6 +3887,8 @@ mod tests {
         };
         BoardState {
             adoption_version: 1,
+            income_history_from: Some("2027-05-24".into()),
+            wage_budgets_judged: [("team-002".to_string(), 2027)].into(),
             next_stint_id: 7,
             stints: vec![
                 Stint {

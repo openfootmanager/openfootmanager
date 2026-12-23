@@ -267,3 +267,65 @@ fn a_v020_career_survives_a_save_in_this_build() {
         db::migrations::MIGRATION_COUNT as i64
     );
 }
+
+/// Move the career's first day a year back, so the loaded career is over a year old while its
+/// journal still starts at the load.
+fn age_the_career_a_year(dir: &Path) {
+    let conn = rusqlite::Connection::open(dir.join(format!("{SAVE_ID}.db"))).expect("the save");
+    let changed = conn
+        .execute(
+            "UPDATE game_meta SET start_date = '2025' || substr(start_date, 5)",
+            [],
+        )
+        .expect("the career start moves back");
+    assert_eq!(changed, 1);
+    drop(conn);
+    // The index carries the file's checksum.
+    play_on(dir, &format!("{SAVE_ID}.db"), V020_PLAYED_AT);
+}
+
+/// Given a v0.2.0 career over a year old, whose journal cannot hold the gates and sponsor money it
+///       earned before this build loaded it, with a wage budget far above its income
+/// When the season is played out and rolls over
+/// Then the player's budget is not cut: the journal does not yet hold a year to judge it by
+#[test]
+fn an_old_careers_first_rollover_does_not_cut_on_a_journal_it_does_not_have() {
+    let saves = copied_saves();
+    age_the_career_a_year(saves.path());
+    let mut game = load_as_the_game_does(saves.path());
+    assert_eq!(game.board.income_history_from.as_deref(), Some(DATE));
+    let budget = |game: &Game| {
+        game.teams
+            .iter()
+            .find(|team| team.id == CLUB_ID)
+            .expect("the club")
+            .wage_budget
+    };
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == CLUB_ID)
+        .expect("the club")
+        .wage_budget = 5_000_000;
+
+    for _ in 0..600 {
+        if ofm_core::end_of_season::is_season_complete(&game) {
+            break;
+        }
+        ofm_core::turn::process_day(&mut game);
+    }
+    assert!(ofm_core::end_of_season::is_season_complete(&game));
+    assert_eq!(
+        game.manager.team_id.as_deref(),
+        Some(CLUB_ID),
+        "still in post"
+    );
+    ofm_core::end_of_season::process_end_of_season(&mut game);
+
+    assert_eq!(budget(&game), 5_000_000);
+    assert!(
+        !game
+            .messages
+            .iter()
+            .any(|message| message.id.starts_with("wage_budget_trim_"))
+    );
+}

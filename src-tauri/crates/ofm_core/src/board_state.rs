@@ -782,4 +782,32 @@ mod tests {
         let kept: Vec<u64> = game.board.stints.iter().map(|stint| stint.id).collect();
         assert_eq!(kept, vec![1, 2]);
     }
+
+    /// Given a career saved before the start of its income history was recorded
+    /// When it is loaded and adopted
+    /// Then the history is reliable from the day of that load, and the game is saved again
+    #[test]
+    fn adoption_marks_where_a_loaded_saves_income_history_starts() {
+        let mut game = game_with_clubs(&["club-a"]);
+        game.board.adoption_version = ADOPTION_STEP_STINTS;
+
+        let changed = adopt(&mut game);
+
+        assert!(changed);
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        assert_eq!(game.board.income_history_from, Some(today));
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
+    }
+
+    /// Given a game made now, whose journal holds everything from its first day
+    /// When it is adopted
+    /// Then no later start is recorded for its income history
+    #[test]
+    fn a_new_games_income_history_is_its_whole_career() {
+        let mut game = game_with_clubs(&["club-a"]);
+
+        adopt(&mut game);
+
+        assert_eq!(game.board.income_history_from, None);
+    }
 }
