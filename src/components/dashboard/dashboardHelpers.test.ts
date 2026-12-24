@@ -296,6 +296,21 @@ describe("dashboardHelpers", (): void => {
     expect(results.matchedTeams[0].id).toBe("team-2");
   });
 
+  it("folds player and team names in dashboard search without removing accents", (): void => {
+    const gameState = createGameState({
+      players: [createPlayer({ full_name: "İlkay", match_name: "I. Şahin" })],
+      teams: [
+        createTeam({ name: "Strauß", short_name: "STR" }),
+        createTeam({ id: "cafe", name: "Café", short_name: "CAF" }),
+      ],
+    });
+
+    expect(getDashboardSearchResults(gameState, "ilkay").matchedPlayers).toHaveLength(1);
+    expect(getDashboardSearchResults(gameState, "strauss").matchedTeams).toHaveLength(1);
+    expect(getDashboardSearchResults(gameState, "cafe").matchedTeams).toHaveLength(0);
+    expect(getDashboardSearchResults(gameState, "café").matchedTeams).toHaveLength(1);
+  });
+
   it("builds dashboard alerts for critical squad issues", (): void => {
     const roster = [
       createPlayer({ id: "p1", condition: 20, injury: { name: "Hamstring", days_remaining: 5 } }),
