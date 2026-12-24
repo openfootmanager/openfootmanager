@@ -118,8 +118,10 @@ export default function SavesList({
                     onClick={() => {
                       if (!loadingSaveId) onLoad(save.id);
                     }}
-                    aria-disabled={Boolean(loadingSaveId)}
-                    className="flex flex-col gap-2 flex-1 text-left min-w-0"
+                    // The row being loaded keeps the focus, which `disabled` would drop.
+                    aria-disabled={loadingSaveId === save.id}
+                    disabled={Boolean(loadingSaveId) && loadingSaveId !== save.id}
+                    className="flex flex-col gap-2 flex-1 text-left min-w-0 disabled:opacity-50"
                   >
                     <div className="flex justify-between items-center w-full">
                       <span className="font-heading font-bold text-gray-900 dark:text-white text-lg uppercase tracking-wide truncate">
@@ -128,7 +130,7 @@ export default function SavesList({
                       {loadingSaveId === save.id ? (
                         // An old save is converted the first time it is opened, which can take ten
                         // seconds: a spinner this small does not say so on its own.
-                        <span className="flex items-center gap-2 flex-shrink-0 text-sm text-gray-600 dark:text-gray-300">
+                        <span className="flex items-center gap-2 flex-shrink-0 text-sm text-fg-muted">
                           {t("common.loading")}
                           <Spinner decorative className="w-4 h-4 border-2 border-primary-500" />
                         </span>
@@ -151,7 +153,7 @@ export default function SavesList({
                       onConfirmDelete(save.id);
                     }}
                     disabled={Boolean(loadingSaveId)}
-                    className="p-1.5 rounded-lg text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
+                    className="p-1.5 rounded-lg text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 opacity-0 enabled:group-hover:opacity-100 disabled:group-hover:opacity-50 transition-all flex-shrink-0"
                     title={t("menu.deleteSave")}
                   >
                     <Trash2 className="w-4 h-4" />

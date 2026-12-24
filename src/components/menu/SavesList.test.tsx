@@ -189,7 +189,9 @@ describe("SavesList", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Old Save/ }));
     fireEvent.click(screen.getByRole("button", { name: /Other Save/ }));
-    for (const button of screen.getAllByTitle("Delete save")) fireEvent.click(button);
+    for (const button of screen.getAllByRole("button", { name: "Delete save" })) {
+      fireEvent.click(button);
+    }
 
     expect(onLoad).not.toHaveBeenCalled();
     expect(onConfirmDelete).not.toHaveBeenCalled();
