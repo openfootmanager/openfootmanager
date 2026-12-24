@@ -3434,7 +3434,12 @@
           "champion": "Congratulazioni! {{team}} è campione della lega! Un risultato incredibile.\n\nIl consiglio è assolutamente soddisfatto delle tue prestazioni. Hai terminato con {{points}} punti.\n\nNon vediamo l'ora di difendere il titolo la prossima stagione.",
           "topFour": "Una stagione solida per {{team}}. Hai terminato al {{position}}º posto con {{points}} punti.\n\nIl consiglio è soddisfatto della campagna. Puntiamo al titolo la prossima stagione.",
           "midTable": "{{team}} ha terminato la stagione al {{position}}º posto con {{points}} punti.\n\nUn piazzamento a metà classifica. Il consiglio si aspetta miglioramenti la prossima stagione. Dobbiamo essere più competitivi.",
-          "lowerHalf": "Una stagione deludente per {{team}}. Terminare al {{position}}º posto con soli {{points}} punti è al di sotto delle aspettative.\n\nIl consiglio è preoccupato. Saranno necessari miglioramenti significativi nella prossima stagione, altrimenti la tua posizione potrebbe essere messa in discussione."
+          "lowerHalf": "Una stagione deludente per {{team}}. Terminare al {{position}}º posto con soli {{points}} punti è al di sotto delle aspettative.\n\nIl consiglio è preoccupato. Saranno necessari miglioramenti significativi nella prossima stagione, altrimenti la tua posizione potrebbe essere messa in discussione.",
+          "met": "{{team}} ha terminato la stagione al {{position}}º posto con {{points}} punti.\n\nHai raggiunto l'obiettivo fissato dal consiglio per la stagione. Il consiglio è soddisfatto del tuo lavoro e guarda con fiducia alla prossima stagione.",
+          "metSinceTakeover": "{{team}} ha terminato la stagione al {{position}}º posto con {{points}} punti.\n\nDa quando hai assunto la guida del club, hai ottenuto i punti che il consiglio ti aveva chiesto. Il consiglio è soddisfatto e guarda con fiducia alla prossima stagione.",
+          "nearMiss": "{{team}} ha terminato la stagione al {{position}}º posto con {{points}} punti.\n\nL'obiettivo fissato dal consiglio è stato mancato di poco. Il consiglio non te ne farà una colpa, ma si aspetta che l'obiettivo venga raggiunto la prossima stagione.",
+          "missed": "Una stagione deludente per il {{team}}. Chiudere al {{position}}º posto con {{points}} punti è al di sotto dell'obiettivo fissato dal consiglio.\n\nIl consiglio è preoccupato. Servirà un netto miglioramento la prossima stagione, altrimenti la tua posizione potrebbe essere rivalutata.",
+          "missedSinceTakeover": "{{team}} ha terminato la stagione al {{position}}º posto con {{points}} punti.\n\nDa quando hai assunto la guida del club, la squadra non ha ottenuto i punti chiesti dal consiglio. Il consiglio è preoccupato e si aspetta un netto miglioramento la prossima stagione."
         }
       },
       "promotion": {
@@ -3812,11 +3817,15 @@
       },
       "boardWarning": {
         "subject": "Preoccupazione del Consiglio — Revisione delle Prestazioni",
-        "body": "Il consiglio è sempre più preoccupato per i recenti risultati al {{team}}. La tua posizione sarà seriamente rivista se non ci sarà un miglioramento nel prossimo futuro."
+        "body": "Il consiglio è sempre più preoccupato per i recenti risultati al {{team}}. La tua posizione sarà seriamente rivista se non ci sarà un miglioramento nel prossimo futuro.",
+        "bodyFinances": "Il consiglio è sempre più preoccupato per la situazione finanziaria del {{team}}. La tua posizione sarà seriamente rivalutata se le finanze del club non miglioreranno a breve.",
+        "bodyBoth": "Il consiglio è sempre più preoccupato per i risultati recenti del {{team}} e per la situazione finanziaria del club. La tua posizione sarà seriamente rivalutata se non ci saranno miglioramenti a breve."
       },
       "boardFinalWarning": {
         "subject": "Ultimo Avvertimento — Miglioramento Immediato Richiesto",
-        "body": "Questo è il tuo ultimo avvertimento. Il consiglio del {{team}} ha perso la pazienza con l'attuale serie di risultati. Senza un miglioramento immediato e significativo, non avremo altra scelta che riconsiderare la tua posizione."
+        "body": "Questo è il tuo ultimo avvertimento. Il consiglio del {{team}} ha perso la pazienza con l'attuale serie di risultati. Senza un miglioramento immediato e significativo, non avremo altra scelta che riconsiderare la tua posizione.",
+        "bodyFinances": "Questo è il tuo ultimo avvertimento. Il consiglio del {{team}} ha perso la pazienza con la situazione finanziaria del club. Se non migliorerà in modo immediato e significativo, non avremo altra scelta che riconsiderare la tua posizione.",
+        "bodyBoth": "Questo è il tuo ultimo avvertimento. Il consiglio del {{team}} ha perso la pazienza sia con l'attuale serie di risultati sia con la situazione finanziaria del club. Senza un miglioramento immediato e significativo, non avremo altra scelta che riconsiderare la tua posizione."
       },
       "boardFired": {
         "subject": "Avviso di Esonero — {{team}}",

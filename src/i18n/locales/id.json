@@ -3412,7 +3412,12 @@
           "champion": "Selamat! {{team}} menjadi juara liga! Prestasi yang luar biasa.\n\nManajemen sangat senang dengan performa kamu. Kamu finis dengan {{points}} poin.\n\nKami menantikan pembelaan gelar di musim depan.",
           "topFour": "Musim yang solid bagi {{team}}. Kamu finis di peringkat {{position}} dengan {{points}} poin.\n\nManajemen puas dengan kampanye ini. Mari dorong untuk gelar di musim depan.",
           "midTable": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nFinis di papan tengah. Manajemen mengharapkan perbaikan musim depan. Kita perlu lebih kompetitif.",
-          "lowerHalf": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan hanya {{points}} poin berada di bawah ekspektasi.\n\nManajemen khawatir. Perbaikan signifikan akan dibutuhkan musim depan, atau posisi kamu dapat ditinjau ulang."
+          "lowerHalf": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan hanya {{points}} poin berada di bawah ekspektasi.\n\nManajemen khawatir. Perbaikan signifikan akan dibutuhkan musim depan, atau posisi kamu dapat ditinjau ulang.",
+          "met": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nKamu telah memenuhi target yang ditetapkan manajemen untuk musim ini. Manajemen puas dengan kerja kamu dan menantikan musim depan.",
+          "metSinceTakeover": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nSejak kamu mengambil alih, kamu telah meraih poin yang diminta manajemen. Manajemen puas dan menantikan musim depan.",
+          "nearMiss": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nItu sedikit di bawah target manajemen. Manajemen tidak akan mempermasalahkannya, tetapi mengharapkan target tercapai musim depan.",
+          "missed": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan {{points}} poin berada di bawah target yang ditetapkan manajemen.\n\nManajemen khawatir. Perbaikan signifikan dibutuhkan musim depan, atau posisi kamu bisa ditinjau ulang.",
+          "missedSinceTakeover": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nSejak kamu mengambil alih, tim belum meraih poin yang diminta manajemen. Manajemen khawatir dan mengharapkan perbaikan signifikan musim depan."
         }
       },
       "promotion": {
@@ -3812,11 +3817,15 @@
       },
       "boardWarning": {
         "subject": "Kekhawatiran Manajemen — Tinjauan Performa",
-        "body": "Manajemen semakin khawatir dengan hasil terkini di {{team}}. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat."
+        "body": "Manajemen semakin khawatir dengan hasil terkini di {{team}}. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat.",
+        "bodyFinances": "Manajemen semakin khawatir dengan kondisi keuangan {{team}}. Posisi kamu akan ditinjau secara serius jika keuangan klub tidak membaik dalam waktu dekat.",
+        "bodyBoth": "Manajemen semakin khawatir dengan hasil-hasil terakhir {{team}} dan dengan kondisi keuangan klub. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat."
       },
       "boardFinalWarning": {
         "subject": "Peringatan Terakhir — Perbaikan Segera Diperlukan",
-        "body": "Ini adalah peringatan terakhir kamu. Manajemen di {{team}} sudah kehilangan kesabaran dengan rangkaian hasil saat ini. Kecuali ada perbaikan yang segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu."
+        "body": "Ini adalah peringatan terakhir kamu. Manajemen di {{team}} sudah kehilangan kesabaran dengan rangkaian hasil saat ini. Kecuali ada perbaikan yang segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu.",
+        "bodyFinances": "Ini adalah peringatan terakhir kamu. Manajemen {{team}} telah kehilangan kesabaran dengan kondisi keuangan klub. Kecuali ada perbaikan segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu.",
+        "bodyBoth": "Ini adalah peringatan terakhir kamu. Manajemen {{team}} telah kehilangan kesabaran dengan rangkaian hasil saat ini maupun kondisi keuangan klub. Kecuali ada perbaikan segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu."
       },
       "boardFired": {
         "subject": "Pemberitahuan Pemecatan — {{team}}",

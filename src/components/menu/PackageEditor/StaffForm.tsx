@@ -171,7 +171,7 @@ export function StaffForm({
             "": t("worldEditor.staffSpecialization.none", { defaultValue: "None" }),
             ...specLabels,
           }}
-          onChange={(v) => updateField("specialization", v || null)}
+          onChange={(v) => updateField("specialization", (v || null) as StaffDef["specialization"])}
         />
       </div>
 

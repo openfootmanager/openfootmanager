@@ -2,6 +2,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
@@ -230,7 +231,7 @@ fn find_definition_file(dir: &Path, stem: &str) -> Option<PathBuf> {
 // ---------------------------------------------------------------------------
 
 /// Name pools definition file format.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct NamesDefinition {
     #[serde(default)]
     pub version: u32,
@@ -254,7 +255,7 @@ impl NamesDefinition {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct NamePool {
     pub first_names: Vec<String>,
     pub last_names: Vec<String>,
@@ -306,7 +307,7 @@ pub struct ColorPairDef {
     pub secondary: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamDef {
     /// Stable id used to reference this club (e.g. from player or competition
@@ -344,7 +345,7 @@ fn default_play_style() -> String {
     "Balanced".to_string()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct TeamColorsDef {
     pub primary: String,
     pub secondary: String,

@@ -22,6 +22,7 @@ pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::jobs::JobApplicationResponse;
+pub use commands::package_editor::PackageProjectData;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use release_channel::ReleaseChannel;
@@ -281,6 +282,7 @@ pub fn run() {
             get_familiarity,
             get_tactics_lineup,
             get_manager_standing,
+            get_board_expectation,
             get_managers_page,
             get_squad,
             get_staff,
