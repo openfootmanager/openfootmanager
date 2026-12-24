@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use domain::league::{Fixture, MatchResult};
 use ofm_core::morale::apply_morale_change;
+use ofm_core::news::press_conference;
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
 
@@ -104,12 +105,18 @@ pub fn apply_press_conference(
 
     let (fixture, played) =
         last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
-    let article_id = conference_article_id(&user_team_id, fixture);
-    if already_held(game, &user_team_id, fixture, &article_id) {
+    // One conference about a match, or repeating it day after day would walk every player towards
+    // maximum morale.
+    if game
+        .news
+        .iter()
+        .any(|article| press_conference::is_about(article, &user_team_id, fixture))
+    {
         return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
     }
 
     // Past this point nothing returns `Err` (see the note above).
+    let article_id = press_conference::article_id(&user_team_id, fixture);
     let (home_score, away_score) = (played.home_goals, played.away_goals);
     let home_team_name = game.team_name_or_id(&fixture.home_team_id);
     let away_team_name = game.team_name_or_id(&fixture.away_team_id);
@@ -323,32 +330,4 @@ fn names_player_outside_squad(
         .iter()
         .map(|answer| answer.player_id.as_str())
         .any(|id| !id.is_empty() && !squad.contains(id))
-}
-
-const ARTICLE_ID_PREFIX: &str = "press_conf_";
-
-/// The id of the article about `team_id`'s conference after `fixture`. The club is in it because a
-/// manager who moves to the club they last played speaks for another squad.
-fn conference_article_id(team_id: &str, fixture: &Fixture) -> String {
-    format!("{ARTICLE_ID_PREFIX}{team_id}_{}", fixture.id)
-}
-
-/// Whether the club has already spoken about `fixture`: each match is worth one conference, or
-/// repeating it day after day would walk every player towards maximum morale (#1656).
-///
-/// The article is the only record of a conference, so this holds only while the news is never
-/// pruned. Whoever starts deleting old articles must keep each club's last conference, or record
-/// it elsewhere.
-///
-/// Until #1656 the id was the day's date and named no match. Such an article counts when it is not
-/// older than the match, since the conference was about the latest match of its day.
-fn already_held(game: &Game, team_id: &str, fixture: &Fixture, article_id: &str) -> bool {
-    game.news.iter().any(|article| {
-        let named_by_its_day =
-            article.id.strip_prefix(ARTICLE_ID_PREFIX) == Some(article.date.as_str());
-        article.id == article_id
-            || (named_by_its_day
-                && article.date >= fixture.date
-                && article.team_ids.iter().any(|id| id == team_id))
-    })
 }

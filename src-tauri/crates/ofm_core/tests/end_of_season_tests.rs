@@ -2352,6 +2352,61 @@ fn board_objectives_cleared() {
     );
 }
 
+/// Given a season that ends with a cup final still to play, and conferences about its semi-final,
+///       about a league match, and two from an older save that only carry their day: one after the
+///       semi-final and one before it
+/// When the season rolls over
+/// Then only those about the semi-final are kept, since it is the one match still in the game
+#[test]
+fn a_conference_outlives_the_season_while_its_match_does() {
+    let mut game = make_completed_season_game();
+    let mut semi_final = make_completed_fixture("semi", "team1", "team2", 1, 0);
+    semi_final.date = "2026-04-10".to_string();
+    semi_final.competition = FixtureCompetition::Cup;
+    let mut final_tie = semi_final.clone();
+    final_tie.id = "final".to_string();
+    final_tie.date = "2026-07-20".to_string();
+    final_tie.status = FixtureStatus::Scheduled;
+    final_tie.result = None;
+    let mut cup = League {
+        id: "cup".to_string(),
+        name: "Cup".to_string(),
+        season: 1,
+        kind: CompetitionType::Cup,
+        fixtures: vec![semi_final, final_tie],
+        ..Default::default()
+    };
+    cup.rules.format = CompetitionFormat::Knockout;
+    game.competitions.push(cup);
+    let conference = |id: &str, date: &str| {
+        domain::news::NewsArticle::new(
+            id.to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
+            date.to_string(),
+            domain::news::NewsCategory::MatchReport,
+        )
+        .with_teams(vec!["team1".to_string()])
+    };
+    game.news = vec![
+        conference("press_conf_team1_semi", "2026-04-10"),
+        conference("press_conf_team1_f2", "2026-05-18"),
+        conference("press_conf_2026-04-11", "2026-04-11"),
+        conference("press_conf_2026-04-09", "2026-04-09"),
+    ];
+
+    process_end_of_season(&mut game);
+
+    let kept: Vec<&str> = game
+        .news
+        .iter()
+        .map(|article| article.id.as_str())
+        .filter(|id| id.starts_with("press_conf_"))
+        .collect();
+    assert_eq!(kept, ["press_conf_team1_semi", "press_conf_2026-04-11"]);
+}
+
 #[test]
 fn news_cleared() {
     let mut game = make_completed_season_game();
