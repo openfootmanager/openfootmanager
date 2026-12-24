@@ -3,6 +3,7 @@ use crate::game::Game;
 use crate::player_knowledge::{
     KnowledgeView, PlayerVisibility, VisibleWage, compare_visible_ovr, passes_ovr_filter,
 };
+use crate::tactics_lineup::tactics_lineup;
 use crate::transfers::{
     can_afford_fee, has_pending_transfer_registration, player_has_active_or_pending_loan,
 };
@@ -55,6 +56,12 @@ pub enum PlayerScope {
     /// Players the user's club has dealings over: offers on its own players, and offers its club
     /// has made for others'.
     WithOffers,
+    /// The user's own club's players. Position filters here follow the squad screen's rule. An
+    /// exact position is about where each one plays now: the slot he holds in the eleven the club
+    /// would field, else his natural position. A group also takes anyone who prefers a position of
+    /// that group (his natural or an alternate one), so a keeper fielded up front is still found
+    /// among the goalkeepers.
+    Own,
 }
 
 /// One position test: an exact position, or every position in a group (a defender of any kind).
@@ -190,7 +197,7 @@ pub fn query_page(game: &Game, query: &PlayersPageQuery) -> PlayersPage {
         .filter(|s| !s.is_empty())
         .map(fold_needle);
 
-    let context = ListContext::new(game);
+    let context = ListContext::new(game, query.scope);
     let view = KnowledgeView::of(game);
     // The rating filter reads what the club may see: an unknown rating fails any set bound
     // (maintainer, 29 Oct), so the filter tells nothing the club does not know.
@@ -234,22 +241,49 @@ struct ListContext<'a> {
     today: NaiveDate,
     user_team: Option<&'a Team>,
     committed_transfer_fees: i64,
+    /// For the `Own` scope only: the slot position of each of the eleven the club would field, by
+    /// player id. Empty for every other scope, where a position filter is about natural position.
+    fielded: HashMap<String, Position>,
 }
 
 impl<'a> ListContext<'a> {
-    fn new(game: &'a Game) -> Self {
+    fn new(game: &'a Game, scope: PlayerScope) -> Self {
         let user_team = game
             .manager
             .team_id
             .as_deref()
             .and_then(|id| game.teams.iter().find(|team| team.id == id));
+        let fielded = match scope {
+            PlayerScope::Own => tactics_lineup(game)
+                .map(|lineup| {
+                    lineup
+                        .eleven
+                        .into_iter()
+                        .map(|slot| (slot.player_id, slot.position))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            PlayerScope::All
+            | PlayerScope::Market
+            | PlayerScope::Scoutable
+            | PlayerScope::UserListed
+            | PlayerScope::WithOffers => HashMap::new(),
+        };
         Self {
+            fielded,
             today: game.clock.current_date.date_naive(),
             user_team,
             committed_transfer_fees: user_team.map_or(0, |team| {
                 crate::transfers::committed_transfer_fees(game, &team.id)
             }),
         }
+    }
+
+    /// The position a position filter is about: see [`PlayerScope::Own`].
+    fn position_of<'p>(&'p self, player: &'p Player) -> &'p Position {
+        self.fielded
+            .get(&player.id)
+            .unwrap_or(&player.natural_position)
     }
 
     fn is_users_own(&self, player: &Player) -> bool {
@@ -277,6 +311,7 @@ fn matches_scope(player: &Player, scope: PlayerScope, context: &ListContext) -> 
         PlayerScope::WithOffers => context
             .user_team
             .is_some_and(|team| has_offer_involving(player, &team.id)),
+        PlayerScope::Own => context.is_users_own(player),
     }
 }
 
@@ -294,14 +329,38 @@ fn has_offer_involving(player: &Player, club_id: &str) -> bool {
             .any(|offer| offer.involves(club_id))
 }
 
-fn matches_position(player: &Player, filters: &[PositionFilter]) -> bool {
+/// `played` is what an exact position is tested against; a group is also met by any of
+/// `preferred` (empty outside the `Own` scope, where natural position alone decides).
+fn matches_position(
+    played: &Position,
+    preferred: &[&Position],
+    filters: &[PositionFilter],
+) -> bool {
     filters.is_empty()
         || filters.iter().any(|filter| match filter {
-            PositionFilter::Exact(position) => player.natural_position == *position,
+            PositionFilter::Exact(exact) => played == exact,
             PositionFilter::Group(group) => {
-                player.natural_position.to_group_position() == group.to_group_position()
+                let line = group.to_group_position();
+                played.to_group_position() == line
+                    || preferred
+                        .iter()
+                        .any(|position| position.to_group_position() == line)
             }
         })
+}
+
+/// The positions a group filter also accepts: see [`PlayerScope::Own`].
+fn preferred_positions(player: &Player, scope: PlayerScope) -> Vec<&Position> {
+    match scope {
+        PlayerScope::Own => std::iter::once(&player.natural_position)
+            .chain(&player.alternate_positions)
+            .collect(),
+        PlayerScope::All
+        | PlayerScope::Market
+        | PlayerScope::Scoutable
+        | PlayerScope::UserListed
+        | PlayerScope::WithOffers => Vec::new(),
+    }
 }
 
 /// A free agent costs no fee and a loan-only player is not bought, so neither is held to the
@@ -330,7 +389,11 @@ fn matches_all_but_status(
         return false;
     }
 
-    if !matches_scope(player, query.scope, context) || !matches_position(player, &query.positions) {
+    let position = context.position_of(player);
+    let preferred = preferred_positions(player, query.scope);
+    if !matches_scope(player, query.scope, context)
+        || !matches_position(position, &preferred, &query.positions)
+    {
         return false;
     }
 
@@ -349,7 +412,11 @@ fn matches_all_but_status(
     }
 
     if let Some(filter_pos) = &query.position
-        && player.natural_position.to_group_position() != filter_pos.to_group_position()
+        && !matches_position(
+            position,
+            &preferred,
+            &[PositionFilter::Group(filter_pos.clone())],
+        )
     {
         return false;
     }

@@ -235,7 +235,14 @@ export default function PlayerProfileActionsMenu({
       },
     );
 
-    if (canDelegateToYouthAcademy(player)) {
+    // The age verdict is on the squad projection; the profile's player carries none.
+    const squadRow = fetchedSquad?.find((candidate) => candidate.id === player.id);
+    if (
+      canDelegateToYouthAcademy({
+        squad_role: player.squad_role,
+        youth_age_eligible: squadRow?.youth_age_eligible,
+      })
+    ) {
       items.push({
         ...buildDelegateToYouthAcademyMenuItem(t, () => {
           void runMutation(() => setPlayerSquadRole(player.id, "Youth"));

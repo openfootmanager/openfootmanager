@@ -140,18 +140,11 @@ pub(crate) fn start_new_game_internal(
     );
 
     // Validate inputs
-    let first_name = first_name.trim().to_string();
-    let last_name = last_name.trim().to_string();
-    if first_name.is_empty() || last_name.is_empty() {
-        return Err("be.error.createManager.nameRequired".to_string());
-    }
-    if first_name.len() > 30 || last_name.len() > 30 {
-        return Err("be.error.createManager.nameMaxLength".to_string());
-    }
-    let nationality = nationality.trim().to_string();
-    if nationality.is_empty() {
-        return Err("be.error.createManager.nationalityRequired".to_string());
-    }
+    let ManagerIdentity {
+        first_name,
+        last_name,
+        nationality,
+    } = manager_identity(&first_name, &last_name, &nationality)?;
 
     // Validate DOB against the selected career start date.
     let birth_date = chrono::NaiveDate::parse_from_str(&dob, "%Y-%m-%d")
@@ -257,38 +250,46 @@ pub async fn select_team(
         &state,
         &mut sm,
         &team_id,
-        active_region_ids,
-        active_competition_ids,
+        CareerScope {
+            regions: active_region_ids,
+            competitions: active_competition_ids,
+        },
+        |_| Ok(()),
     )
+    .map(|(game, _)| game)
 }
 
-/// Takes the club, saves the career and installs it; returns the game as the screen must hold it.
-fn select_team_internal(
+/// Takes the club, saves the career and installs it; returns the game as the screen must hold it,
+/// and the id of its save.
+///
+/// The caller holds the save manager throughout, so two choices cannot both start from the same
+/// clubless career. `check` is a caller's own reason to refuse. It is asked about the very copy
+/// the club goes into: a job application needs only the game, so one can land at any moment before
+/// that copy is taken, whoever holds the save manager.
+pub(crate) fn select_team_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
     team_id: &str,
-    active_region_ids: Option<Vec<String>>,
-    active_competition_ids: Option<Vec<String>>,
-) -> Result<Game, String> {
+    scope: CareerScope,
+    check: impl FnOnce(&Game) -> Result<(), String>,
+) -> Result<(Game, String), String> {
     let (mut game, loaded_save_id) = crate::application::career::snapshot_career(state)
         .ok_or("be.error.noActiveGameSession".to_string())?;
+    check(&game)?;
     let current_stats_state = state
         .get_stats_state(|stats| stats.clone())
         .unwrap_or_default();
     // `game` is a copy of the active game, so a refusal leaves the session untouched.
-    let scope = CareerScope {
-        regions: active_region_ids,
-        competitions: active_competition_ids,
-    };
     let stats_state = begin_career(&mut game, team_id, scope, current_stats_state)?;
 
     let save_id = persist_chosen_club(loaded_save_id.as_deref(), sm, &game, &stats_state)?;
-    Ok(crate::application::career::install_career_for_screen(
+    let shown = crate::application::career::install_career_for_screen(
         state,
         game,
         stats_state,
-        Some(save_id),
-    ))
+        Some(save_id.clone()),
+    );
+    Ok((shown, save_id))
 }
 
 #[tauri::command]
@@ -319,6 +320,15 @@ pub async fn load_game(
 ) -> Result<String, String> {
     info!("[cmd] load_game: save_id={}", save_id);
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
+    load_game_internal(&state, &mut sm, save_id)
+}
+
+/// Loads a save as the active career, and returns its manager's name.
+pub(crate) fn load_game_internal(
+    state: &StateManager,
+    sm: &mut db::save_manager::SaveManager,
+    save_id: String,
+) -> Result<String, String> {
     let mut game = sm.load_game(&save_id)?;
     let stats_state = sm.load_stats_state(&save_id)?;
     ofm_core::ai_hiring::seed_ai_managers(&mut game);
@@ -326,7 +336,8 @@ pub async fn load_game(
 
     let mgr_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
 
-    crate::application::career::install_career(&state, game, stats_state, Some(save_id));
+    // A loaded career must not inherit the previous career's transient session.
+    crate::application::career::install_career(state, game, stats_state, Some(save_id));
     Ok(mgr_name)
 }
 
@@ -391,7 +402,7 @@ pub async fn exit_to_menu(
 /// module. Kept apart so each peel of `game.rs` can take its own tests with it
 /// without duplicating a fixture or reaching into a sibling.
 #[cfg(test)]
-mod testkit;
+pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests;

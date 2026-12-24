@@ -2,11 +2,7 @@
 
 use std::sync::Arc;
 
-use ofm_core::morale::apply_morale_change;
-
-use crate::application::press_conference::{
-    first_player_outside_squad, last_completed_match, todays_article_id,
-};
+use crate::application::press_conference::{hold_press_conference, PressConferenceAnswer};
 use mcp_results::live_match::{
     CommandApplied, LiveMatchStarted, MatchAdvanced, MatchEventLine, MatchFinished, MatchSnapshot,
     MoraleChange, PressConferenceComplete, RoundScore, ShootoutKicker, ShootoutOrder,
@@ -139,17 +135,15 @@ pub fn match_snapshot(ctx: Arc<McpContext>) -> Result<MatchSnapshot, String> {
 
 /// Set the order the agent's own side takes its shootout kicks in. The agent never names a
 /// side, so it can only ever set its own.
-pub fn match_set_shootout_order(
-    ctx: Arc<McpContext>,
+pub fn match_set_shootout_order<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     player_ids: Vec<String>,
 ) -> Result<MatchSnapshot, String> {
-    let snapshot = ctx
-        .state_manager
-        .with_live_match(|session| {
-            session.set_own_shootout_order(player_ids)?;
-            Ok::<engine::MatchSnapshot, String>(session.snapshot())
-        })
-        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())??;
+    let snapshot = crate::application::live_match::set_own_shootout_order(
+        &ctx.state_manager,
+        ofm_core::state::Career::Active,
+        player_ids,
+    )?;
 
     {
         use tauri::Emitter;
@@ -279,200 +273,11 @@ const MAX_PRESS_CONFERENCE_ANSWERS: usize = 32;
 /// The longest quote that can be attributed to the manager. Real responses are a sentence.
 const MAX_RESPONSE_TEXT_CHARS: usize = 500;
 
-/// One press conference answer, as the agent submits it.
-#[derive(serde::Deserialize)]
-struct PressAnswer {
-    question_id: String,
-    response_id: String,
-    response_text: String,
-    #[serde(default)]
-    player_id: String,
-}
-
-/// Applies a press conference to the game — individual morale, squad morale, and the news article.
-///
-/// Every failure is resolved before the first mutation. `update_game` cannot roll back a closure
-/// that returns `Err`, so a check placed after a morale change would leave the squad's mood moved
-/// with no article to explain it.
-fn apply_press_conference(
-    game: &mut ofm_core::game::Game,
-    answers: &[PressAnswer],
-) -> Result<PressConferenceComplete, String> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-
-    // One conference per game day.
-    let (article_id, already_held) = todays_article_id(game);
-    if already_held {
-        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
-    }
-
-    // Derive user team and last match result from game state
-    let user_team_id = game
-        .manager
-        .team_id
-        .clone()
-        .ok_or("No team assigned to manager")?;
-    let user_team_name = game
-        .teams
-        .iter()
-        .find(|t| t.id == user_team_id)
-        .map(|t| t.name.clone())
-        .unwrap_or_else(|| user_team_id.clone());
-
-    // Every named player must be one the user actually manages, checked before anything moves.
-    let outsider = first_player_outside_squad(
-        game,
-        &user_team_id,
-        answers.iter().map(|answer| answer.player_id.as_str()),
-    );
-    if let Some(id) = outsider {
-        return Err(format!("Player {} is not in your squad.", id));
-    }
-
-    // The match the conference is about — the last one played in any competition, not the last
-    // league match. Copied out of the borrow so the morale loops below can take `game` mutably.
-    let (home_team_id, away_team_id, home_score, away_score) =
-        last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
-
-    let team_name = |id: &str| {
-        game.teams
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| id.to_string())
-    };
-    let home_team_name = team_name(&home_team_id);
-    let away_team_name = team_name(&away_team_id);
-
-    // The squad's morale before anything moves, so the outcome can report what changed rather
-    // than what was asked for. Both effects below clamp to 10..=100, so a squad already at the
-    // ceiling absorbs a "+3" whole — reporting the nominal delta would tell the caller its praise
-    // landed when not one player moved. Indices are stable: nothing here adds or removes players.
-    let squad_before: Vec<(usize, u8)> = game
-        .players
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.team_id.as_deref() == Some(&user_team_id))
-        .map(|(index, p)| (index, p.morale))
-        .collect();
-
-    let mut morale_delta: i16 = 0;
-    let mut mentioned_player_ids: Vec<String> = Vec::new();
-    // Only the first quote is ever rendered; the rest only decide singular vs plural wording.
-    let mut first_quote: Option<String> = None;
-    let mut quote_count: usize = 0;
-
-    // Past this point nothing returns `Err` — see the note above.
-    for answer in answers {
-        if !answer.response_text.is_empty() {
-            quote_count += 1;
-            first_quote.get_or_insert_with(|| answer.response_text.clone());
-        }
-        if !answer.player_id.is_empty() {
-            mentioned_player_ids.push(answer.player_id.clone());
-        }
-
-        let rid = answer.response_id.as_str();
-        // Saturating, because the answer list is agent-supplied and unbounded. Plain `+=` on an
-        // i16 overflows after roughly 10,900 positive answers, and this loop runs while the game
-        // mutex is held — a panic here would poison it and take the session down, after some
-        // morale had already moved. The final clamp to ±8 puts the saturation point out of reach
-        // for any input that is not already nonsense.
-        match rid {
-            "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
-            | "understand" => morale_delta = morale_delta.saturating_add(2),
-            "confident" | "ambitious" | "shared" => morale_delta = morale_delta.saturating_add(3),
-            // Deliberately neutral rather than unhandled.
-            "defiant" | "frustrated" => {}
-            "curt" | "evasive" => morale_delta = morale_delta.saturating_sub(1),
-            "accept" | "detailed" | "apologize" => morale_delta = morale_delta.saturating_add(1),
-            "deflect" => {}
-            "praise" => morale_delta = morale_delta.saturating_add(4),
-            "demanding" => morale_delta = morale_delta.saturating_add(1),
-            _ => {}
-        }
-
-        if answer.question_id == "player_focus" && !answer.player_id.is_empty() {
-            let player_delta: i16 = match rid {
-                "praise" => 5,
-                "demanding" => 0,
-                "deflect" => -1,
-                _ => 2,
-            };
-            if let Some(p) = game.players.iter_mut().find(|p| p.id == answer.player_id) {
-                p.morale = apply_morale_change(p.morale, player_delta);
-            }
-        }
-    }
-
-    morale_delta = morale_delta.clamp(-8, 8);
-    if morale_delta != 0 {
-        for p in game.players.iter_mut() {
-            if p.team_id.as_deref() == Some(&user_team_id) {
-                p.morale = apply_morale_change(p.morale, morale_delta);
-            }
-        }
-    }
-
-    let squad_players_moved = squad_before
-        .iter()
-        .filter(|(index, before)| game.players[*index].morale != *before)
-        .count();
-
-    let result_str = format!(
-        "{} {} - {} {}",
-        home_team_name, home_score, away_score, away_team_name
-    );
-    let headline_key = if quote_count == 0 {
-        "be.news.pressConference.headlinePostMatch"
-    } else {
-        "be.news.pressConference.headlineManagerQuote"
-    };
-    let body_key = if quote_count > 1 {
-        "be.news.pressConference.bodyMultiple"
-    } else if quote_count == 1 {
-        "be.news.pressConference.bodySingle"
-    } else {
-        "be.news.pressConference.bodyNone"
-    };
-
-    let mut i18n_params = std::collections::HashMap::new();
-    i18n_params.insert("team".to_string(), user_team_name);
-    i18n_params.insert("result".to_string(), result_str);
-    if let Some(quote) = first_quote {
-        i18n_params.insert("quote".to_string(), quote.trim_matches('"').to_string());
-    }
-
-    let article = domain::news::NewsArticle::new(
-        article_id,
-        String::new(),
-        String::new(),
-        String::new(),
-        today,
-        domain::news::NewsCategory::MatchReport,
-    )
-    .with_teams(vec![user_team_id])
-    .with_players(mentioned_player_ids)
-    .with_i18n(headline_key, body_key, "be.source.sportsDaily", i18n_params);
-
-    game.news.push(article);
-
-    Ok(PressConferenceComplete {
-        squad_morale_delta: morale_delta,
-        squad_players_moved,
-        squad_size: squad_before.len(),
-        home_team_name,
-        away_team_name,
-        home_score,
-        away_score,
-    })
-}
-
 /// Rejects a request too large to walk while holding the game mutex.
 ///
 /// Called before `press_conference_on`, deliberately: the loop it guards runs with the mutex
 /// held, so the point is to refuse an oversized request *without* having taken the lock.
-fn check_answer_limits(answers: &[PressAnswer]) -> Result<(), String> {
+fn check_answer_limits(answers: &[PressConferenceAnswer]) -> Result<(), String> {
     if answers.len() > MAX_PRESS_CONFERENCE_ANSWERS {
         return Err(format!(
             "Too many answers: {} submitted, at most {} accepted.",
@@ -496,21 +301,43 @@ fn check_answer_limits(answers: &[PressAnswer]) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs a press conference against the active game.
+/// Reads what an agent submitted, and refuses more than one press conference may carry.
 ///
-/// The morale it moves and the article it files are one press conference, so they go in under a
-/// single lock rather than being computed against a clone that only partly makes it back.
+/// A quote's translation key and its params are the screen's: they say which of its own answers was
+/// picked. An agent's quote is only its text, so both are dropped, or they would carry past the
+/// limits a text the player reads in place of the quote that was checked.
+fn agent_answers(answers_json: &str) -> Result<Vec<PressConferenceAnswer>, String> {
+    let mut answers: Vec<PressConferenceAnswer> =
+        serde_json::from_str(answers_json).map_err(|e| format!("Invalid answers JSON: {}", e))?;
+    for answer in &mut answers {
+        answer.response_text_key = String::new();
+        answer.response_text_params = Default::default();
+    }
+    check_answer_limits(&answers)?;
+    Ok(answers)
+}
+
+/// Runs a press conference against the active game, as the screen's command does.
 ///
-/// Split from the tool wrapper so the write-back itself is reachable from a test: the wrapper
-/// needs a Tauri `AppHandle`, this needs only a `StateManager`. Testing `apply_press_conference`
-/// alone leaves the persistence — the part that actually regressed — uncovered.
+/// Split from the tool wrapper so a test reaches it with only a `StateManager`.
 fn press_conference_on(
     state: &ofm_core::state::StateManager,
-    answers: &[PressAnswer],
+    answers: &[PressConferenceAnswer],
 ) -> Result<PressConferenceComplete, String> {
-    state.update_game_for(ofm_core::state::Career::Active, |game| {
-        apply_press_conference(game, answers)
-    })?
+    hold_press_conference(
+        state,
+        ofm_core::state::Career::Active,
+        answers,
+        |_, outcome| PressConferenceComplete {
+            squad_morale_delta: outcome.morale_delta,
+            squad_players_moved: outcome.squad_players_moved,
+            squad_size: outcome.squad_size,
+            home_team_name: outcome.home_team_name,
+            away_team_name: outcome.away_team_name,
+            home_score: outcome.home_score,
+            away_score: outcome.away_score,
+        },
+    )
 }
 
 /// Submit press conference answers after a match.
@@ -520,11 +347,7 @@ pub fn match_press_conference(
     ctx: Arc<McpContext>,
     answers_json: String,
 ) -> Result<PressConferenceComplete, String> {
-    let answers: Vec<PressAnswer> =
-        serde_json::from_str(&answers_json).map_err(|e| format!("Invalid answers JSON: {}", e))?;
-
-    check_answer_limits(&answers)?;
-
+    let answers = agent_answers(&answers_json)?;
     let outcome = press_conference_on(&ctx.state_manager, &answers)?;
 
     {
@@ -538,6 +361,8 @@ pub fn match_press_conference(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::press_conference::apply_press_conference;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use chrono::TimeZone;
 
     fn attributes() -> domain::player::PlayerAttributes {
@@ -650,13 +475,69 @@ mod tests {
         game
     }
 
-    fn answer(question_id: &str, response_id: &str, player_id: &str) -> PressAnswer {
-        PressAnswer {
+    fn answer(question_id: &str, response_id: &str, player_id: &str) -> PressConferenceAnswer {
+        PressConferenceAnswer {
             question_id: question_id.to_string(),
             response_id: response_id.to_string(),
             response_text: "We go again.".to_string(),
+            response_text_key: String::new(),
+            response_text_params: Default::default(),
             player_id: player_id.to_string(),
         }
+    }
+
+    /// Given the same career on the same day, over twenty seeds
+    /// When an agent and the screen give the same answers: one praising a player, one curt
+    /// Then every player ends on the same morale and the same article is filed, headline and quotes
+    ///      included
+    #[test]
+    fn the_tool_holds_the_conference_the_screen_would() {
+        let answers = || {
+            vec![
+                answer("player_focus", "praise", "p1"),
+                answer("mood", "curt", ""),
+            ]
+        };
+        for seed in 0..20 {
+            let mut game = game_after_a_match();
+            game.seed = seed;
+            let by_tool = ofm_core::state::StateManager::new();
+            by_tool.set_game(game.clone());
+            let on_screen = ofm_core::state::StateManager::new();
+            on_screen.set_game(game);
+
+            press_conference_on(&by_tool, &answers()).expect("the tool's conference");
+            crate::commands::live_match::submit_press_conference_on(
+                &on_screen,
+                ofm_core::state::Career::Active,
+                &answers(),
+            )
+            .expect("the screen's conference");
+
+            let left = |state: &ofm_core::state::StateManager| {
+                state
+                    .get_game(|game| {
+                        let morale: Vec<u8> = game.players.iter().map(|p| p.morale).collect();
+                        (morale, game.news.clone())
+                    })
+                    .expect("a game")
+            };
+            assert_eq!(left(&by_tool), left(&on_screen), "seed {seed}");
+        }
+    }
+
+    /// Given answers as an agent writes them, without the texts only the screen sends
+    /// When the tool reads them
+    /// Then they are accepted
+    #[test]
+    fn an_answer_needs_only_what_the_tool_describes() {
+        let answers = agent_answers(
+            r#"[{"question_id":"mood","response_id":"humble","response_text":"We go again."}]"#,
+        )
+        .expect("the tool's own description of an answer");
+
+        assert_eq!(answers[0].response_id, "humble");
+        assert_eq!(answers[0].player_id, "");
     }
 
     /// The regression this module exists for: morale used to be applied to a clone of the game
@@ -668,7 +549,7 @@ mod tests {
         let outcome = apply_press_conference(&mut game, &[answer("mood", "confident", "")])
             .expect("the user team has a completed fixture");
 
-        assert_eq!(outcome.squad_morale_delta, 3);
+        let lift = squad_lift(outcome.morale_delta);
         let moved: Vec<u8> = game
             .players
             .iter()
@@ -677,7 +558,7 @@ mod tests {
             .collect();
         assert_eq!(
             moved,
-            vec![53, 53],
+            vec![50 + lift, 50 + lift],
             "every player in the user's squad should carry the morale change"
         );
     }
@@ -697,57 +578,15 @@ mod tests {
     fn naming_a_player_moves_that_player_further() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(&mut game, &[answer("player_focus", "praise", "p1")]).unwrap();
+        let outcome =
+            apply_press_conference(&mut game, &[answer("player_focus", "praise", "p1")]).unwrap();
 
         let named = game.players.iter().find(|p| p.id == "p1").unwrap();
         let unnamed = game.players.iter().find(|p| p.id == "p2").unwrap();
-        assert_eq!(named.morale, 59, "50 + 5 individual + 4 squad-wide");
-        assert_eq!(unnamed.morale, 54, "50 + 4 squad-wide");
-    }
-
-    /// Given the user's squad at morale 3, below the floor of 10 that bad news stops at
-    /// When a confident answer lifts the squad by 3
-    /// Then each player ends at 6, not at 10
-    #[test]
-    fn good_press_lifts_a_very_unhappy_squad_by_what_it_is_worth() {
-        let mut game = game_after_a_match();
-        for player in game
-            .players
-            .iter_mut()
-            .filter(|p| p.team_id.as_deref() == Some("team1"))
-        {
-            player.morale = 3;
-        }
-
-        apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
-
-        let squad: Vec<u8> = game
-            .players
-            .iter()
-            .filter(|p| p.team_id.as_deref() == Some("team1"))
-            .map(|p| p.morale)
-            .collect();
-        assert_eq!(squad, vec![6, 6]);
-    }
-
-    /// Given a player at morale 3
-    /// When the manager deflects a question about him, which costs him 1 and the squad nothing
-    /// Then he stays at 3: the knock is no reason to lift him to 10
-    #[test]
-    fn deflecting_a_question_about_a_very_unhappy_player_never_lifts_him() {
-        let mut game = game_after_a_match();
-        game.players
-            .iter_mut()
-            .find(|p| p.id == "p1")
-            .unwrap()
-            .morale = 3;
-
-        apply_press_conference(&mut game, &[answer("player_focus", "deflect", "p1")]).unwrap();
-
-        assert_eq!(
-            game.players.iter().find(|p| p.id == "p1").unwrap().morale,
-            3
-        );
+        assert!((3..=6).contains(&outcome.morale_delta));
+        assert_eq!(i16::from(unnamed.morale), 50 + outcome.morale_delta);
+        let individual = named.morale - unnamed.morale;
+        assert!((4..=8).contains(&individual), "got {individual}");
     }
 
     #[test]
@@ -792,17 +631,14 @@ mod tests {
     #[test]
     fn an_absurd_number_of_answers_saturates_instead_of_overflowing() {
         let mut game = game_after_a_match();
-        let answers: Vec<PressAnswer> = (0..20_000)
+        let answers: Vec<PressConferenceAnswer> = (0..20_000)
             .map(|_| answer("mood", "confident", ""))
             .collect();
 
         let outcome = apply_press_conference(&mut game, &answers)
             .expect("a long answer list is still a valid conference");
 
-        assert_eq!(
-            outcome.squad_morale_delta, 8,
-            "clamped, not wrapped negative"
-        );
+        assert_eq!(outcome.morale_delta, 8, "clamped, not wrapped negative");
         assert!(game.players.iter().all(|p| p.morale <= 100));
     }
 
@@ -811,7 +647,8 @@ mod tests {
     #[test]
     fn a_second_conference_on_the_same_day_is_rejected() {
         let mut game = game_after_a_match();
-        apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
+        let first = apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
+        let after_the_first = 50 + squad_lift(first.morale_delta);
 
         let result = apply_press_conference(&mut game, &[answer("mood", "confident", "")]);
 
@@ -821,7 +658,7 @@ mod tests {
             game.players
                 .iter()
                 .filter(|p| p.team_id.as_deref() == Some("team1"))
-                .all(|p| p.morale == 53),
+                .all(|p| p.morale == after_the_first),
             "morale must not stack on a rejected repeat"
         );
     }
@@ -851,7 +688,7 @@ mod tests {
         let outcome = press_conference_on(&state, &[answer("mood", "confident", "")])
             .expect("the stored game has a completed fixture");
 
-        assert_eq!(outcome.squad_morale_delta, 3);
+        let lift = squad_lift(outcome.squad_morale_delta);
         let (morale, articles) = state
             .get_game(|g| {
                 (
@@ -867,7 +704,7 @@ mod tests {
 
         assert_eq!(
             morale,
-            vec![53, 53],
+            vec![50 + lift, 50 + lift],
             "morale must survive in the stored game"
         );
         assert_eq!(articles, 1, "the article must survive in the stored game");
@@ -882,11 +719,19 @@ mod tests {
         assert_eq!(result.unwrap_err(), "be.error.noActiveGameSession");
     }
 
-    fn quoted(text: &str) -> PressAnswer {
-        PressAnswer {
+    /// The squad's gain from one "confident" answer, which is worth 2 to 5.
+    fn squad_lift(morale_delta: i16) -> u8 {
+        assert!((2..=5).contains(&morale_delta), "got {morale_delta}");
+        morale_delta as u8
+    }
+
+    fn quoted(text: &str) -> PressConferenceAnswer {
+        PressConferenceAnswer {
             question_id: "mood".to_string(),
             response_id: "confident".to_string(),
             response_text: text.to_string(),
+            response_text_key: String::new(),
+            response_text_params: Default::default(),
             player_id: String::new(),
         }
     }
@@ -898,9 +743,40 @@ mod tests {
             .expect("the article carries an i18n body key")
     }
 
+    /// Given a short quote sent with a translation key and a param of its own
+    /// When the tool reads it
+    /// Then only the quote is kept: the article cannot show a text the limits never saw
+    #[test]
+    fn an_agents_quote_carries_no_text_but_its_own() {
+        let answers = agent_answers(
+            r#"[{"question_id":"mood","response_id":"humble","response_text":"We go again.",
+                 "response_text_key":"match.press.other","response_text_params":{"team":"Alpha"}}]"#,
+        )
+        .expect("a readable answer");
+
+        assert_eq!(answers[0].response_text, "We go again.");
+        assert_eq!(answers[0].response_text_key, "");
+        assert!(answers[0].response_text_params.is_empty());
+    }
+
+    /// Given an answer whose quote is over the limit
+    /// When the tool reads what the agent submitted
+    /// Then it is refused there, before any game is touched
+    #[test]
+    fn reading_the_answers_applies_the_limits() {
+        let long = "x".repeat(MAX_RESPONSE_TEXT_CHARS + 1);
+        let submitted = serde_json::json!([
+            { "question_id": "mood", "response_id": "humble", "response_text": long }
+        ]);
+
+        let refused = agent_answers(&submitted.to_string()).unwrap_err();
+
+        assert!(refused.contains("too long"), "got: {refused}");
+    }
+
     #[test]
     fn too_many_answers_are_refused_before_the_lock() {
-        let answers: Vec<PressAnswer> = (0..MAX_PRESS_CONFERENCE_ANSWERS + 1)
+        let answers: Vec<PressConferenceAnswer> = (0..MAX_PRESS_CONFERENCE_ANSWERS + 1)
             .map(|_| answer("mood", "confident", ""))
             .collect();
 
@@ -930,7 +806,54 @@ mod tests {
         assert!(check_answer_limits(&[quoted(&accented)]).is_ok());
     }
 
-    /// Only the first quote reaches the article, but the number of them picks the wording.
+    /// Given one confident answer, in a hundred careers that differ only by their seed
+    /// When the conference is held in each
+    /// Then the squad's change is drawn from 2 to 5, every value of it, not one fixed step, and
+    ///      both headlines a quote can have are used
+    #[test]
+    fn a_confident_answer_draws_its_effect_and_its_headline() {
+        let mut deltas = std::collections::BTreeSet::new();
+        let mut headlines = std::collections::BTreeSet::new();
+        for seed in 0..100 {
+            let mut game = game_after_a_match();
+            game.seed = seed;
+            let outcome = apply_press_conference(&mut game, &[quoted("We go again.")]).unwrap();
+            deltas.insert(outcome.morale_delta);
+            headlines.insert(game.news[0].headline_key.clone().expect("a headline key"));
+        }
+
+        assert_eq!(deltas.into_iter().collect::<Vec<_>>(), [2, 3, 4, 5]);
+        assert_eq!(
+            headlines.into_iter().collect::<Vec<_>>(),
+            [
+                "be.news.pressConference.headlineManagerQuote",
+                "be.news.pressConference.headlinePressConf"
+            ]
+        );
+    }
+
+    /// Given two answers with a quote and one without
+    /// When the conference is held
+    /// Then the article keeps both quotes, in the order given: the screen lists them all
+    #[test]
+    fn the_article_keeps_every_quote_given() {
+        let mut game = game_after_a_match();
+
+        apply_press_conference(
+            &mut game,
+            &[quoted("First."), quoted(""), quoted("Second.")],
+        )
+        .unwrap();
+
+        let stored = &game.news[0].i18n_params["quotesData"];
+        let quotes: serde_json::Value = serde_json::from_str(stored).expect("a list of quotes");
+        assert_eq!(
+            quotes,
+            serde_json::json!([{ "fallback": "First." }, { "fallback": "Second." }])
+        );
+    }
+
+    /// The first quote alone is the article's `quote`; the number of them picks the wording.
     #[test]
     fn the_article_wording_follows_the_number_of_quotes() {
         let mut none = game_after_a_match();
@@ -1019,7 +942,7 @@ mod tests {
 
         let result = apply_press_conference(&mut game, &[answer("player_focus", "praise", "p3")]);
 
-        assert_eq!(result.unwrap_err(), "Player p3 is not in your squad.");
+        assert_eq!(result.unwrap_err(), "be.error.playerNotInSquad");
         assert!(game.players.iter().all(|p| p.morale == 50));
         assert!(game.news.is_empty());
     }
@@ -1032,7 +955,7 @@ mod tests {
 
         let result = apply_press_conference(&mut game, &[answer("mood", "confident", "p3")]);
 
-        assert_eq!(result.unwrap_err(), "Player p3 is not in your squad.");
+        assert_eq!(result.unwrap_err(), "be.error.playerNotInSquad");
         assert!(game.players.iter().all(|p| p.morale == 50));
         assert!(game.news.is_empty());
     }
@@ -1044,7 +967,7 @@ mod tests {
         let result =
             apply_press_conference(&mut game, &[answer("player_focus", "praise", "nobody")]);
 
-        assert_eq!(result.unwrap_err(), "Player nobody is not in your squad.");
+        assert_eq!(result.unwrap_err(), "be.error.playerNotInSquad");
         assert!(game.news.is_empty());
     }
 
@@ -1055,7 +978,7 @@ mod tests {
         let outcome =
             apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
 
-        assert_eq!(outcome.squad_morale_delta, 3);
+        squad_lift(outcome.morale_delta);
         assert_eq!(outcome.squad_players_moved, 2);
         assert_eq!(outcome.squad_size, 2);
     }
@@ -1074,24 +997,29 @@ mod tests {
         let outcome =
             apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
 
-        assert_eq!(outcome.squad_morale_delta, 3);
+        squad_lift(outcome.morale_delta);
         assert_eq!(outcome.squad_players_moved, 0);
         assert_eq!(outcome.squad_size, 2);
     }
 
-    /// The mirror of the case above: `deflect` on a player question leaves the squad-wide delta at
-    /// zero but still costs the named player a point, so "no change" would be just as wrong.
+    /// The mirror of the case above: `deflect` on a player question can leave the squad where it
+    /// was and still move the named player, so "no change" would be just as wrong.
     #[test]
     fn a_zero_squad_delta_still_reports_the_player_that_moved() {
-        let mut game = game_after_a_match();
+        let (outcome, morale) = (0..500)
+            .map(|seed| {
+                let mut game = game_after_a_match();
+                game.seed = seed;
+                let outcome =
+                    apply_press_conference(&mut game, &[answer("player_focus", "deflect", "p1")])
+                        .unwrap();
+                let p1 = game.players.iter().find(|p| p.id == "p1").unwrap();
+                (outcome, p1.morale)
+            })
+            .find(|(outcome, morale)| outcome.morale_delta == 0 && *morale != 50)
+            .expect("a third of the draws leave the squad alone");
 
-        let outcome =
-            apply_press_conference(&mut game, &[answer("player_focus", "deflect", "p1")]).unwrap();
-
-        assert_eq!(outcome.squad_morale_delta, 0);
-        assert_eq!(outcome.squad_players_moved, 1);
-        let p1 = game.players.iter().find(|p| p.id == "p1").unwrap();
-        assert_eq!(p1.morale, 49);
+        assert_eq!(outcome.squad_players_moved, 1, "morale {morale}");
     }
 
     fn outcome_with(
@@ -1181,6 +1109,13 @@ mod tests {
 
     /// The match as the user sees it at the start of its shootout, before the first kick.
     fn snapshot_at_the_shootout(user_team: Option<&str>) -> engine::MatchSnapshot {
+        session_at_the_shootout(user_team).snapshot()
+    }
+
+    /// The match itself at the start of its shootout, before the first kick.
+    fn session_at_the_shootout(
+        user_team: Option<&str>,
+    ) -> ofm_core::live_match_manager::LiveMatchSession {
         let game = game_before_a_match(user_team);
         let mut session = ofm_core::live_match_manager::create_live_match(
             &game,
@@ -1198,7 +1133,7 @@ mod tests {
             }
             session.step();
         }
-        session.snapshot()
+        session
     }
 
     /// Given the agent's club at the start of a shootout,
@@ -1264,5 +1199,96 @@ mod tests {
     fn an_agent_watching_two_other_clubs_sees_no_shootout_order() {
         let snapshot = snapshot_at_the_shootout(None);
         assert_eq!(snapshot_view(&snapshot).shootout_order, None);
+    }
+
+    /// A server whose agent manages `user_team` in a match at the start of its shootout.
+    fn app_at_the_shootout(user_team: Option<&str>) -> McpTestApp {
+        let app = McpTestApp::with_game(game_before_a_match(user_team));
+        app.ctx
+            .state_manager
+            .set_live_match(session_at_the_shootout(user_team));
+        app
+    }
+
+    fn own_order_in_play(app: &McpTestApp) -> Vec<String> {
+        app.ctx
+            .state_manager
+            .with_live_match(|session| own_shootout_order(&session.snapshot()))
+            .expect("a live match")
+            .expect("the agent's own order")
+            .players
+            .into_iter()
+            .map(|kicker| kicker.player_id)
+            .collect()
+    }
+
+    /// Given the agent's club at the start of a shootout
+    /// When the agent sends its order reversed
+    /// Then the reply and the match in play both hold the reversed order, and the screens are told
+    ///      once.
+    #[test]
+    fn an_agent_sets_its_own_shootout_order() {
+        let app = app_at_the_shootout(Some("team1"));
+        let mut reversed = own_order_in_play(&app);
+        reversed.reverse();
+
+        let snapshot = match_set_shootout_order(Arc::clone(&app.ctx), reversed.clone())
+            .expect("the order is taken");
+
+        let replied: Vec<String> = snapshot
+            .shootout_order
+            .expect("the agent's own order")
+            .players
+            .into_iter()
+            .map(|kicker| kicker.player_id)
+            .collect();
+        assert_eq!(replied, reversed);
+        assert_eq!(own_order_in_play(&app), reversed);
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given the agent's club at the start of a shootout
+    /// When the agent sends an order that leaves a player out
+    /// Then it is refused, the order in play stays and the screens are not told.
+    #[test]
+    fn a_shootout_order_missing_a_player_is_refused() {
+        let app = app_at_the_shootout(Some("team1"));
+        let before = own_order_in_play(&app);
+
+        let refused = match_set_shootout_order(Arc::clone(&app.ctx), before[1..].to_vec());
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.liveMatch.shootoutOrderNotEligible")
+        );
+        assert_eq!(own_order_in_play(&app), before);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given an agent watching two other clubs' shootout
+    /// When it sends an order
+    /// Then it is refused: no side is its own.
+    #[test]
+    fn an_agent_watching_cannot_set_a_shootout_order() {
+        let app = app_at_the_shootout(None);
+
+        let refused = match_set_shootout_order(Arc::clone(&app.ctx), vec!["team1_p0".to_string()]);
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.liveMatch.shootoutOrderNotYourSide")
+        );
+    }
+
+    /// Given no live match
+    /// When an agent sends a shootout order
+    /// Then it is told no match is in progress.
+    #[test]
+    fn a_shootout_order_needs_a_live_match() {
+        let app = McpTestApp::with_game(game_before_a_match(Some("team1")));
+
+        let refused = match_set_shootout_order(Arc::clone(&app.ctx), vec![]);
+
+        assert_eq!(refused.err().as_deref(), Some("be.error.noActiveLiveMatch"));
     }
 }

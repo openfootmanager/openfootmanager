@@ -18,16 +18,21 @@ function hook(
   admittedRoles: Record<string, PlayerRole[]> = NO_ROLES,
 ) {
   return renderHook(
-    ({ admitted }) =>
+    ({ admitted, pending }) =>
       useStagedConfirm({
         side: "Home",
         onSnapshot: (_snapshot: MatchSnapshot) => undefined,
         onClose,
         onSettled: () => undefined,
         admittedRoles: admitted,
-        formationPending: false,
+        formationPending: pending ?? false,
       }),
-    { initialProps: { admitted: admittedRoles } },
+    {
+      initialProps: { admitted: admittedRoles } as {
+        admitted: Record<string, PlayerRole[]>;
+        pending?: boolean;
+      },
+    },
   );
 }
 
@@ -189,5 +194,58 @@ describe("useStagedConfirm when the engine's admitted roles change", () => {
     rerender({ admitted: { c: ["Standard"] } });
 
     expect(result.current.plan).toHaveLength(1);
+  });
+
+  /**
+   * Given a staged role, and two formation changes asked in quick succession
+   * When the first answer refuses the role while the second is still pending, and the second
+   *      answer admits it again
+   * Then the pick is kept: an intermediate formation does not decide it.
+   */
+  it("keeps a staged role that only an intermediate formation refuses", () => {
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    rerender({ admitted: { c: ["Standard", "AttackingFB"] }, pending: true });
+
+    rerender({ admitted: { c: ["Standard"] }, pending: true });
+    rerender({ admitted: { c: ["Standard", "AttackingFB"] }, pending: false });
+
+    expect(result.current.plan).toEqual([{ kind: "role", playerId: "c", role: "AttackingFB" }]);
+  });
+
+  /**
+   * Given a staged role and two formation changes asked in quick succession
+   * When the second, final answer refuses the role
+   * Then it is dropped once nothing is pending.
+   */
+  it("drops a staged role the final formation refuses once nothing is pending", () => {
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    rerender({ admitted: { c: ["Standard", "AttackingFB"] }, pending: true });
+    rerender({ admitted: { c: ["Standard"] }, pending: true });
+    expect(result.current.plan).toHaveLength(1);
+
+    rerender({ admitted: { c: ["Standard"] }, pending: false });
+
+    expect(result.current.plan).toEqual([]);
+  });
+
+  /**
+   * Given a staged role the first of two formation changes refuses
+   * When the second request fails, so nothing is pending and the admitted roles are the same
+   *      object as before
+   * Then the role stays while a request is pending and goes once nothing is: ending the wait is
+   *      itself enough to reconcile.
+   */
+  it("reconciles when the wait ends with the same admitted roles", () => {
+    const refusing: Record<string, PlayerRole[]> = { c: ["Standard"] };
+    const { result, rerender } = hook(undefined, { c: ["Standard", "AttackingFB"] });
+    act(() => result.current.stageRole("c", "AttackingFB", "Standard"));
+    rerender({ admitted: refusing, pending: true });
+    expect(result.current.plan).toHaveLength(1);
+
+    rerender({ admitted: refusing, pending: false });
+
+    expect(result.current.plan).toEqual([]);
   });
 });

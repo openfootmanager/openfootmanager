@@ -21,6 +21,7 @@ pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
+pub use commands::jobs::JobApplicationResponse;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use release_channel::ReleaseChannel;
@@ -187,8 +188,8 @@ pub fn run() {
                                 options: auto_start.options.clone(),
                             },
                         )
-                        .and_then(|save_id| {
-                            save_id.ok_or_else(|| {
+                        .and_then(|career| {
+                            career.save_id.ok_or_else(|| {
                                 crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR.to_string()
                             })
                         }) {
