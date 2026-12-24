@@ -15,6 +15,7 @@
 
 mod competition_name;
 mod country_name;
+mod legacy;
 mod news_params;
 
 use std::collections::{BTreeMap, HashMap};
@@ -86,18 +87,34 @@ pub fn fixture_competition(
 
 pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     // A promotion or relegation names its division first, then every param value is resolved, as
-    // the screen does.
+    // the screen does. An old delegated-renewals message with no params infers its summary
+    // counts from its text before anything is resolved.
     let mut named = message.i18n_params.clone();
+    if named.is_empty() {
+        if let Some(inferred) = legacy::infer_delegated_renewals_params(message) {
+            named.extend(inferred);
+        }
+    }
     competition_name::apply_message(message.subject_key.as_deref(), &mut named);
     let params = resolve_params(&named);
-    let details = structured_details(&message.i18n_params);
-    ResolvedMessage {
+    let mut details = structured_details(&message.i18n_params);
+    let drop_unfilled = !details.is_empty();
+    // A saved delegated-renewals report's cases are laid out beside the summary on the screen;
+    // an agent has no context field, so hand the same report over in details.
+    if let Some(report) = &message.context.delegated_renewal_report {
+        if !report.cases.is_empty() {
+            if let Ok(report) = serde_json::to_value(report) {
+                details.insert("delegated_renewal_report".to_string(), report);
+            }
+        }
+    }
+    let mut resolved = ResolvedMessage {
         subject: resolve(message.subject_key.as_deref(), &message.subject, &params),
         body: resolve_body(
             message.body_key.as_deref(),
             &message.body,
             &params,
-            !details.is_empty(),
+            drop_unfilled,
         ),
         sender: resolve(message.sender_key.as_deref(), &message.sender, &params),
         sender_role: resolve(
@@ -111,7 +128,10 @@ pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
             .map(|action| resolve_action(action, &message.id, &params))
             .collect(),
         details,
-    }
+    };
+    legacy::resolve_delegated_renewals(message, &mut resolved, &params);
+    legacy::resolve_takeover_contract_review(message, &mut resolved);
+    resolved
 }
 
 pub fn resolve_article(article: &NewsArticle) -> ResolvedArticle {
@@ -411,15 +431,28 @@ fn money_param(key: &str, value: &str) -> String {
     }
 }
 
-/// A whole amount in euros, and whether the text had already been shortened (an old saved message
-/// reads `€1.25M`). Only the euro and a bare number are read; another symbol is left as it is.
+/// A whole amount and whether the text had already been shortened (an old saved message reads
+/// `€1.25M`). The euro, pound, dollar and a bare number are read; another symbol is left as it
+/// is. A foreign symbol is converted to the base euro at the supported rate.
 fn parse_money(text: &str) -> Option<(i64, bool)> {
     let text = text.trim();
     let (negative, text) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text),
     };
-    let text = text.strip_prefix('€').unwrap_or(text);
+    let (symbol, text) = match text.chars().next() {
+        Some(symbol @ ('€' | '£' | '$')) => (Some(symbol), &text[symbol.len_utf8()..]),
+        _ => (None, text),
+    };
+    let rate = match symbol {
+        None => 1.0,
+        Some(symbol) => {
+            ofm_core::currency::supported_currencies()
+                .into_iter()
+                .find(|currency| currency.symbol.starts_with(symbol))?
+                .exchange_rate
+        }
+    };
     let (number, unit) = match text.chars().last()? {
         'K' | 'k' => (&text[..text.len() - 1], 1_000.0),
         'M' | 'm' => (&text[..text.len() - 1], 1_000_000.0),
@@ -435,11 +468,15 @@ fn parse_money(text: &str) -> Option<(i64, bool)> {
         return None;
     }
     let magnitude = number.replace(',', "").parse::<f64>().ok()? * unit;
-    if !magnitude.is_finite() || magnitude > i64::MAX as f64 {
+    if !magnitude.is_finite() {
         return None;
     }
-    let amount = magnitude.round() as i64;
-    Some((if negative { -amount } else { amount }, unit > 1.0))
+    let signed = if negative { -magnitude } else { magnitude };
+    let rounded = (signed / rate + 0.5).floor();
+    if !rounded.is_finite() || rounded > i64::MAX as f64 || rounded < i64::MIN as f64 {
+        return None;
+    }
+    Some((rounded as i64, unit > 1.0))
 }
 
 /// Compact when three digits say it all (`€1.25M`, `€1.7K`), exact when they would not (`€800,001`),
@@ -614,5 +651,34 @@ mod tests {
             mismatches.len(),
             mismatches.join("\n")
         );
+    }
+
+    /// Given the golden legacy delegated-renewals report whose cases the screen lays out from
+    /// its context,
+    /// When this resolver reads it for an agent,
+    /// Then the cases travel in `details`, since an agent has no context field to read them from.
+    #[test]
+    fn a_legacy_delegated_renewals_report_hands_its_cases_over_in_details() {
+        let golden: Value = serde_json::from_str(GOLDEN).expect("the golden file is JSON");
+        let case = golden["cases"]
+            .as_array()
+            .expect("a list of cases")
+            .iter()
+            .find(|case| {
+                case["name"].as_str()
+                    == Some(
+                        "a legacy delegated renewals message with a stored report shows its summary sentence",
+                    )
+            })
+            .expect("the report case is in the golden file");
+
+        let resolved = resolve_message(&message_from(&case["input"]));
+
+        let report = &resolved.details["delegated_renewal_report"];
+        assert_eq!(report["success_count"].as_u64(), Some(2));
+        assert_eq!(report["failure_count"].as_u64(), Some(1));
+        assert_eq!(report["stalled_count"].as_u64(), Some(1));
+        assert_eq!(report["cases"][0]["player_name"].as_str(), Some("Jo"));
+        assert_eq!(report["cases"][0]["status"].as_str(), Some("Completed"));
     }
 }

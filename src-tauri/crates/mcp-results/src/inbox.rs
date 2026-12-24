@@ -49,7 +49,8 @@ pub struct InboxMessage {
     #[serde(default)]
     pub actions: Vec<InboxAction>,
     /// The structured params of a message whose text carries a list the game builds as data (a
-    /// roundup's results, a standings table). The sentence does not repeat them.
+    /// roundup's results, a standings table), or a saved delegated-renewals report's cases laid
+    /// out beside its summary. The sentence does not repeat them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub details: BTreeMap<String, Value>,
 }
@@ -134,6 +135,10 @@ pub struct ArchivedMessage {
     pub body: String,
     pub category: String,
     pub date: String,
+    /// Structured data the archived message carries: a saved delegated-renewals report's cases,
+    /// or the structured params of a message whose sentence does not repeat them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub details: BTreeMap<String, Value>,
 }
 
 /// A page of archived mail. When `next_before_date` is set, pass it with `next_before_id` as
@@ -168,6 +173,9 @@ impl fmt::Display for ArchivedMessages {
                 "\n### {} ({})\n\n{}\n",
                 message.subject, message.id, message.body
             )?;
+            for (name, value) in &message.details {
+                write!(f, "\nDetails `{name}`: {value}\n")?;
+            }
         }
         if let (Some(date), Some(id)) = (&self.next_before_date, &self.next_before_id) {
             write!(

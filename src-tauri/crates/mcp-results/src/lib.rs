@@ -214,6 +214,7 @@ mod tests {
                 body: "Body".to_string(),
                 category: "Welcome".to_string(),
                 date: "2030-01-01".to_string(),
+                details: Default::default(),
             }],
             next_before_date: Some("2030-01-01".to_string()),
             next_before_id: Some("m1".to_string()),
