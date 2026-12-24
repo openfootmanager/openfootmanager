@@ -444,6 +444,36 @@ pub fn compute_division_season_awards(game: &Game, division: &League) -> SeasonA
     compute_awards(game, Some(division))
 }
 
+/// The awards of a league whose season is over, for its record and for the season-end screen and
+/// news alike. During the season the awards screen shows `compute_division_season_awards`, the
+/// current leaders.
+///
+/// A league with a match settled by scoreline has no player awards that season: nobody was credited
+/// with that match, so its stats leave part of the season out. Its manager award rests on the
+/// table, which has every result.
+pub(crate) fn final_season_awards(game: &Game, league: &League) -> SeasonAwards {
+    let awards = compute_division_season_awards(game, league);
+    if has_a_scoreline_result(league) {
+        SeasonAwards {
+            manager_of_season: awards.manager_of_season,
+            ..SeasonAwards::default()
+        }
+    } else {
+        awards
+    }
+}
+
+/// Whether a match of `league` was settled without being played: only the match engine leaves a
+/// report.
+fn has_a_scoreline_result(league: &League) -> bool {
+    league
+        .fixtures
+        .iter()
+        .filter(|fixture| fixture.counts_for_league_standings())
+        .filter_map(|fixture| fixture.result.as_ref())
+        .any(|result| result.report.is_none())
+}
+
 fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {
     let contexts = build_player_award_contexts(game, division);
     let manager_contexts = build_manager_award_contexts(game, division);

@@ -1,20 +1,15 @@
 use chrono::{Months, NaiveDate};
-use domain::league::League;
-use domain::world_history::{DepartedContender, HistoricalSeasonAwardsRecord};
+use domain::world_history::DepartedContender;
 use std::collections::HashSet;
 
 use super::is_regenerated_at_rollover;
 use crate::game::Game;
-use crate::season_awards::compute_division_season_awards;
+use crate::season_awards::final_season_awards;
 
 /// Keeps the award winners of every league whose season the rollover ends, each under its own
 /// season. Called before players age, retire and have their league stats cleared, which the awards
 /// are read from. A league still being played keeps its stats and is recorded at the rollover that
 /// ends it.
-///
-/// A league with a match settled by scoreline has no player awards that season: nobody was credited
-/// with that match, so its stats leave part of the season out. Its manager award rests on the
-/// table, which has every result.
 ///
 /// Both halves of a split season are leagues here, each with its own awards: this is not the list
 /// prize money is paid from, which counts such a division once.
@@ -25,44 +20,13 @@ pub(super) fn record_finished_leagues(game: &mut Game) {
         .filter(|competition| crate::world::ladder::is_ladder_table(competition))
         .filter(|league| is_regenerated_at_rollover(league))
         .map(|league| {
-            let record = compute_division_season_awards(game, league)
-                .winners(league.season, Some(league.id.clone()));
-            if has_a_scoreline_result(league) {
-                manager_award_only(record)
-            } else {
-                record
-            }
+            final_season_awards(game, league).winners(league.season, Some(league.id.clone()))
         })
         .collect();
     for record in records {
         game.world_history.record_season_awards(record);
     }
     forget_departed_contenders(game);
-}
-
-/// Whether a match of `league` was settled without being played: only the match engine leaves a
-/// report.
-fn has_a_scoreline_result(league: &League) -> bool {
-    league
-        .fixtures
-        .iter()
-        .filter(|fixture| fixture.counts_for_league_standings())
-        .filter_map(|fixture| fixture.result.as_ref())
-        .any(|result| result.report.is_none())
-}
-
-fn manager_award_only(record: HistoricalSeasonAwardsRecord) -> HistoricalSeasonAwardsRecord {
-    HistoricalSeasonAwardsRecord {
-        season: record.season,
-        competition_id: record.competition_id,
-        manager_of_season: record.manager_of_season,
-        golden_boot: None,
-        assist_king: None,
-        player_of_year: None,
-        clean_sheet_king: None,
-        most_appearances: None,
-        young_player: None,
-    }
 }
 
 /// Drops those who left while a league was being played once it has no more use for them: it has

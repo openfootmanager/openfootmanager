@@ -4,7 +4,7 @@ mod league_awards;
 mod player_statistics;
 mod season_preview;
 use crate::game::Game;
-use crate::season_awards::compute_division_season_awards;
+use crate::season_awards::final_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{
@@ -977,7 +977,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     let final_standings = league.sorted_standings();
 
     // 2. Compute the user's division's awards before resetting stats
-    let awards = compute_division_season_awards(game, league);
+    let awards = final_season_awards(game, league);
 
     // 3. Build summary
     let user_position = final_standings

@@ -79,6 +79,34 @@ fn a_league_with_a_match_settled_by_scoreline_has_no_player_awards() {
     assert_eq!(top_scorer(recorded(&game, "eng-2", 1)), ("p3", 30.0));
 }
 
+/// Given the user's league over, with one match of its season settled by scoreline
+/// When the season rolls over
+/// Then the season-end screen has the record's winners: a manager and no player. No news article
+///      names a top scorer.
+#[test]
+fn the_season_end_screen_names_no_player_the_record_does_not() {
+    let mut game = make_two_division_game("team1");
+    game.sync_user_manager_record();
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+
+    let summary = process_end_of_season(&mut game);
+
+    let record = recorded(&game, "eng-1", 1);
+    assert!(record.manager_of_season.is_some());
+    assert_eq!(
+        &summary.season_awards.winners(1, Some("eng-1".into())),
+        record
+    );
+    assert_eq!(summary.golden_boot_player, "");
+    assert!(
+        !game
+            .news
+            .iter()
+            .any(|article| article.id.starts_with("season_awards_"))
+    );
+}
+
 /// Given a player with 4 league goals and 26 in all, the rest scored in a cup, and a rival with 9
 ///      league goals
 /// When the season rolls over
