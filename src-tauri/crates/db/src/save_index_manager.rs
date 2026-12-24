@@ -231,6 +231,26 @@ mod tests {
         assert!(manager.find("save-1").is_none());
     }
 
+    /// Given a file an earlier copy from the other build left in the folder, which a listing named
+    ///      as not read, and an index that cannot be written
+    /// When that file is recorded as a save and the write fails
+    /// Then it is still named, in memory: the caller keeps a file an earlier attempt left, and the
+    ///      next successful write would otherwise leave it neither listed nor named (#1640)
+    #[test]
+    fn a_save_whose_index_write_fails_is_still_named_as_unread() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
+        manager.index.unread_files = vec!["save-1.db".to_string()];
+        std::fs::write(&saves_dir, b"a file where the folder should be").unwrap();
+
+        let result = manager.record_new_save(sample_entry());
+
+        assert_eq!(result.unwrap_err(), SAVE_INDEX_WRITE_ERROR);
+        assert_eq!(manager.unread_files(), ["save-1.db"]);
+        assert!(manager.list_saves().is_empty());
+    }
+
     use crate::save_index::load_index;
     use crate::save_manager::SaveManager;
 
@@ -641,6 +661,35 @@ mod tests {
         );
     }
 
+    /// Given a career listed from one file at a time older than its file now holds (its last save
+    ///      reached the file but not the index), and an unread copy of it played between the two
+    /// When the copy can be read again and the saves are listed
+    /// Then the career is still listed from the file with the latest progress: the listed copy is
+    ///      weighed by the time its file holds, which the retry has just read, not the index's
+    #[test]
+    fn a_copy_read_again_is_weighed_against_what_the_listed_file_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let listed_file = a_career_and_no_index(&saves_dir);
+        played_at(&listed_file, "2000-01-01T00:00:00+00:00");
+        let copy = saves_dir.join("a-copy.db");
+        std::fs::copy(&listed_file, &copy).unwrap();
+        played_at(&copy, "2010-01-01T00:00:00+00:00");
+        block_reading(&copy);
+        SaveManager::init(&saves_dir).unwrap().load_saves().unwrap();
+        played_at(&listed_file, "2020-01-01T00:00:00+00:00");
+        unblock_reading(&copy);
+
+        let listed = SaveManager::init(&saves_dir).unwrap().load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].db_filename, file_name(&listed_file));
+        assert_eq!(
+            index_on_disk(&saves_dir).saves[0].db_filename,
+            file_name(&listed_file)
+        );
+    }
+
     /// Given a window whose index names an unread save, and a copy from the other build holding
     ///      the import lock
     /// When the save can be read again and the window lists the saves meanwhile
@@ -671,6 +720,31 @@ mod tests {
         drop(copy_in_progress);
         let after = saves.load_saves().unwrap();
         assert_eq!(sorted_names(after), vec!["Alpha", "Charlie"]);
+    }
+
+    /// Given a window whose readable index names an unread save, and an import lock that cannot
+    ///      be taken: a folder stands where the lock file belongs, which refuses root too
+    /// When the save can be read again and the window lists the saves
+    /// Then the careers the index lists are listed, and the save is still named, to be tried at
+    ///      the next listing: trying it again is optional, and its failure must not cost the
+    ///      list (#1640)
+    #[test]
+    fn a_retry_that_cannot_write_still_lists_the_careers() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let lock_path = dir.path().join("save-copy.lock");
+        let files = careers_and_no_index(&saves_dir, &["Alpha", "Charlie"]);
+        block_reading(&files[1]);
+        let mut saves = SaveManager::init(&saves_dir).unwrap();
+        saves.load_saves().unwrap();
+        unblock_reading(&files[1]);
+        std::fs::create_dir(&lock_path).unwrap();
+        saves.guard_index_writes_with(lock_path);
+
+        let listed = saves.load_saves().expect("the main menu lists the saves");
+
+        assert_eq!(sorted_names(listed), vec!["Alpha"]);
+        assert_eq!(saves.unread_save_files(), [file_name(&files[1])]);
     }
 
     /// Given a v0.2.0 save whose tables run ahead of its version, so this build refuses to load

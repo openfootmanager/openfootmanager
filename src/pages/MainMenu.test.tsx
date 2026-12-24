@@ -1188,6 +1188,7 @@ describe("MainMenu routing of an active career", () => {
 
   beforeEach(() => {
     navigateMock.mockReset();
+    showErrorMock.mockReset();
   });
 
   /**
@@ -1448,6 +1449,57 @@ describe("MainMenu routing of an active career", () => {
 
     expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
     expect(screen.getByPlaceholderText("createManager.placeholderFirst")).toBeVisible();
+  });
+
+  /**
+   * Given a Load Game listing still pending when the player closes the list and opens it again
+   * When the first listing then fails, and the second one lists a career
+   * Then the error is shown, and the list stays open with the second listing's career: only the
+   *      listing the player is waiting on decides what the menu shows (#1640)
+   */
+  it("a_stale_listing_failure_leaves_a_reopened_list_open", async () => {
+    const listings: Array<{
+      resolve: (saves: unknown) => void;
+      reject: (reason: string) => void;
+    }> = [];
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return new Promise((resolve, reject) => {
+          listings.push({ resolve, reject });
+        });
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      if (command === "get_unread_save_files") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    fireEvent.click(await screen.findByText("saves-list-close"));
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    await waitFor(() => expect(listings).toHaveLength(2));
+
+    await act(async () => {
+      listings[0].reject("be.error.saveIndex.loadFailed");
+    });
+    await act(async () => {
+      listings[1].resolve([
+        {
+          id: "save-1",
+          name: "My Save",
+          manager_name: "Ada Lovelace",
+          db_filename: "save-1.db",
+          checksum: "abc",
+          created_at: "2026-01-01T00:00:00Z",
+          last_played_at: "2026-02-01T00:00:00Z",
+        },
+      ]);
+    });
+
+    expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
+    expect(screen.getByTestId("saves-list")).toBeVisible();
+    expect(screen.getByRole("button", { name: "My Save" })).toBeVisible();
   });
 
   /**

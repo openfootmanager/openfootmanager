@@ -70,6 +70,32 @@ fn a_rebuild_lists_an_older_save_without_upgrading_it() {
     assert_eq!(schema_version(&save), V020_SCHEMA_VERSION);
 }
 
+/// Given a v0.2.0 save whose career names a manager it does not hold, in a saves folder with no
+///       index: this build refuses it, and lists it as before, with no team or manager name
+/// When the main menu lists the folder's saves
+/// Then the save is listed, and the file is byte for byte what it was. The listing's team-name
+///      backfill, which fills those names for an entry that lacks them, must read a copy too:
+///      it used to open the save itself, which migrated it (#1640)
+#[test]
+fn listing_a_refused_older_save_leaves_it_as_it_was() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    let save = v020_save_in(&saves);
+    rusqlite::Connection::open(&save)
+        .expect("the copied save opens")
+        .execute("UPDATE game_meta SET manager_id = 'nobody'", [])
+        .expect("its career names a manager it does not hold");
+    let before = fs::read(&save).expect("the save's bytes");
+    let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+
+    let listed = manager.load_saves().expect("the main menu lists the saves");
+
+    let ids: Vec<_> = listed.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(ids, vec![SAVE_ID]);
+    assert_eq!(fs::read(&save).expect("the save's bytes"), before);
+    assert_eq!(schema_version(&save), V020_SCHEMA_VERSION);
+}
+
 /// Given a v0.2.0 save that a rebuild listed, when the player loads it, then it loads, and only
 /// then is it upgraded.
 #[test]
