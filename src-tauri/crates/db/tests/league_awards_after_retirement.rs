@@ -27,7 +27,10 @@ fn fixture(id: &str, competition_id: &str, clubs: [&str; 2], date: &str, played:
         } else {
             FixtureStatus::Scheduled
         },
-        result: played.then(MatchResult::default),
+        result: played.then(|| MatchResult {
+            report: Some(Default::default()),
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -161,6 +164,38 @@ fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
         ("veteran", "bra-a FC", 30.0)
     );
     assert!(reloaded.world_history.departed_contenders.is_empty());
+}
+
+/// Given an English and a Brazilian season over, one Brazilian match settled by scoreline
+/// When the career is saved, loaded by a fresh reader, and the season rolls over
+/// Then the Brazilian league has no top scorer and the English one has: which matches were played
+///      is in the save.
+#[test]
+fn a_season_partly_settled_by_scoreline_has_no_top_scorer_after_a_reload() {
+    let mut game = spring_career();
+    let mut english = scorer("english-star", "eng-a", "2005-01-01", 9);
+    let goals = english.league_stats_by_competition.remove("bra").unwrap();
+    english
+        .league_stats_by_competition
+        .insert("eng".into(), goals);
+    game.players.push(english);
+    let brazilian = &mut game.competitions[1];
+    brazilian.fixtures.truncate(1);
+    brazilian.fixtures[0].result.as_mut().unwrap().report = None;
+
+    let mut loaded = saved_and_loaded(&game);
+    process_end_of_season(&mut loaded);
+
+    let top_scorer = |league: &str| {
+        let record = loaded.world_history.league_season_awards(league, 2030);
+        record
+            .expect("the season is recorded")
+            .golden_boot
+            .as_ref()
+            .map(|winner| winner.player_id.as_str())
+    };
+    assert_eq!(top_scorer("bra"), None);
+    assert_eq!(top_scorer("eng"), Some("english-star"));
 }
 
 /// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in

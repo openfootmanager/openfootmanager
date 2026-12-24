@@ -104,7 +104,7 @@ fn make_completed_fixture(id: &str, home: &str, away: &str, hg: u8, ag: u8) -> F
             away_goals: ag,
             home_scorers: vec![],
             away_scorers: vec![],
-            report: None,
+            report: Some(Default::default()),
             home_penalties: None,
             away_penalties: None,
             expected_points: None,

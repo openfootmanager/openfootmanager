@@ -50,6 +50,35 @@ fn a_league_the_user_is_not_in_records_its_own_winners() {
     assert_eq!(second.player_of_year.as_ref().unwrap().player_id, "p3");
 }
 
+/// Given a league with one match of its season settled by scoreline, and another played in full
+/// When the season rolls over
+/// Then the first keeps its manager award and has no player award, and the second has its scorer.
+#[test]
+fn a_league_with_a_match_settled_by_scoreline_has_no_player_awards() {
+    let mut game = make_two_division_game("team1");
+    game.sync_user_manager_record();
+    game.players.push(scorer("p3", "team3", "eng-2", 30, 8.0));
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+
+    process_end_of_season(&mut game);
+
+    let first = recorded(&game, "eng-1", 1);
+    assert!(first.manager_of_season.is_some());
+    assert_eq!(
+        [
+            &first.golden_boot,
+            &first.assist_king,
+            &first.player_of_year,
+            &first.clean_sheet_king,
+            &first.most_appearances,
+            &first.young_player,
+        ],
+        [&None; 6]
+    );
+    assert_eq!(top_scorer(recorded(&game, "eng-2", 1)), ("p3", 30.0));
+}
+
 /// Given a player with 4 league goals and 26 in all, the rest scored in a cup, and a rival with 9
 ///      league goals
 /// When the season rolls over

@@ -500,7 +500,7 @@ pub struct GoalEvent {
     pub minute: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct CompactMatchReport {
     pub total_minutes: u8,
     pub home_stats: CompactTeamMatchStats,
@@ -508,7 +508,7 @@ pub struct CompactMatchReport {
     pub events: Vec<CompactMatchEvent>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct CompactTeamMatchStats {
     pub possession_pct: u8,
     pub shots: u16,

@@ -118,7 +118,7 @@ fn evaluate_transfer_market_targets_award_leaderboard_user_player() {
 }
 
 /// Given two clubs able to buy the user's standout player, one in a league the player does not follow
-/// When the transfer market runs
+/// When the transfer market runs on two days
 /// Then both bid for him
 #[test]
 fn a_club_the_player_does_not_follow_shops_the_market_too() {
@@ -140,6 +140,9 @@ fn a_club_the_player_does_not_follow_shops_the_market_too() {
     ];
     game.active_competition_ids = vec!["followed-league".to_string()];
 
+    evaluate_transfer_market(&mut game);
+    // One new bid a day for one player: the second club gets its turn on the next.
+    game.clock.current_date += chrono::Duration::days(1);
     evaluate_transfer_market(&mut game);
 
     let player = game

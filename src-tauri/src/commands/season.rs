@@ -207,6 +207,7 @@ pub(crate) mod tests {
             result: Some(MatchResult {
                 home_goals,
                 away_goals,
+                report: Some(Default::default()),
                 ..Default::default()
             }),
             ..Default::default()

@@ -178,8 +178,8 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
 }
 
 /// A manager the board is about to sack: satisfaction gone and a warning
-/// already given. Left alone, the game fires them on the first day and every
-/// later rollover does nothing.
+/// already given. Left alone, the game fires them once results go against them,
+/// and every later rollover does nothing.
 fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     let mut game = WorldSpec::gate(seed).build().expect("the world builds");
     game.manager.satisfaction = 0;
@@ -187,17 +187,21 @@ fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     game
 }
 
+/// Good results can still save this manager, so whether a seed's season sacks them depends on its
+/// matches. Seed 8 does; the next few are there for the day a change to the matches spares them.
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
-    let mut game = about_to_be_sacked(1);
-    let mut invariants = Invariants::new(&game);
-    let options = RunOptions {
-        keep_manager_employed: false,
-        ..RunOptions::seasons(1)
-    };
-
-    let error = run_seasons(&mut game, options, &mut invariants)
-        .expect_err("a sacked manager must stop the run, not be run through");
+    let error = (8..=12)
+        .find_map(|seed| {
+            let mut game = about_to_be_sacked(seed);
+            let mut invariants = Invariants::new(&game);
+            let options = RunOptions {
+                keep_manager_employed: false,
+                ..RunOptions::seasons(1)
+            };
+            run_seasons(&mut game, options, &mut invariants).err()
+        })
+        .expect("a sacked manager must stop the run, not be run through");
 
     assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
 }
