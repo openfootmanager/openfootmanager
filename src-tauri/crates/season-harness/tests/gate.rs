@@ -187,11 +187,11 @@ fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     game
 }
 
-/// Good results can still save this manager, so whether a seed's season sacks them depends on its
-/// matches. Seed 8 does; the next few are there for the day a change to the matches spares them.
-#[test]
-fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
-    let error = (8..=12)
+/// The first seed whose season sacks that manager when nothing holds them on, and how the run ended.
+/// Good results can still save them, so it depends on the seed's matches: seed 8 does it, and the
+/// next few are there for the day a change to the matches spares them.
+fn a_season_that_sacks_them() -> (u64, HarnessError) {
+    (8..=12)
         .find_map(|seed| {
             let mut game = about_to_be_sacked(seed);
             let mut invariants = Invariants::new(&game);
@@ -199,17 +199,23 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
                 keep_manager_employed: false,
                 ..RunOptions::seasons(1)
             };
-            run_seasons(&mut game, options, &mut invariants).err()
+            let ended = run_seasons(&mut game, options, &mut invariants);
+            ended.err().map(|error| (seed, error))
         })
-        .expect("a sacked manager must stop the run, not be run through");
+        .expect("a sacked manager must stop the run, not be run through")
+}
+
+#[test]
+fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
+    let (_, error) = a_season_that_sacks_them();
 
     assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
 }
 
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
-    // The seed whose season sacks them when nothing holds them on.
-    let mut game = about_to_be_sacked(8);
+    let (seed, _) = a_season_that_sacks_them();
+    let mut game = about_to_be_sacked(seed);
     let mut invariants = Invariants::new(&game);
 
     run_seasons(&mut game, RunOptions::seasons(1), &mut invariants)
