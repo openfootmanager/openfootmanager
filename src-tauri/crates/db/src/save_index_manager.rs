@@ -125,7 +125,7 @@ impl SaveIndexManager {
             return Ok(());
         }
         let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
-        // Trying them again is optional: the index has loaded, so its careers are listed even
+        // Trying them again is optional: while the index stays loaded, its careers are listed even
         // when the retry cannot take the lock or write (#1640).
         match self.update_on_disk(|index| check_unread_files_again(index, &saves_dir, scratch)) {
             Ok(IndexUpdate::Busy) => log::info!(
@@ -133,6 +133,9 @@ impl SaveIndexManager {
                  at the next listing"
             ),
             Ok(IndexUpdate::Written | IndexUpdate::Unchanged) => {}
+            // A reload that found no index has emptied this window's copy; listing it would
+            // answer "no saves".
+            Err(error) if self.index_needs_rebuild => return Err(error),
             Err(error) => log::warn!(
                 "[save_index] unread saves could not be tried again ({error}); they are tried at \
                  the next listing"
