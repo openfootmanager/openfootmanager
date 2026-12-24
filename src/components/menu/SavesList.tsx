@@ -115,7 +115,10 @@ export default function SavesList({
                 <div className="flex items-center gap-3 w-full">
                   <button
                     type="button"
-                    onClick={() => onLoad(save.id)}
+                    onClick={() => {
+                      if (!loadingSaveId) onLoad(save.id);
+                    }}
+                    aria-disabled={Boolean(loadingSaveId)}
                     className="flex flex-col gap-2 flex-1 text-left min-w-0"
                   >
                     <div className="flex justify-between items-center w-full">
@@ -123,10 +126,12 @@ export default function SavesList({
                         {saveDisplayName(save.name)}
                       </span>
                       {loadingSaveId === save.id ? (
-                        <Spinner
-                          decorative
-                          className="w-4 h-4 flex-shrink-0 border-2 border-primary-500"
-                        />
+                        // An old save is converted the first time it is opened, which can take ten
+                        // seconds: a spinner this small does not say so on its own.
+                        <span className="flex items-center gap-2 flex-shrink-0 text-sm text-gray-600 dark:text-gray-300">
+                          {t("common.loading")}
+                          <Spinner decorative className="w-4 h-4 border-2 border-primary-500" />
+                        </span>
                       ) : (
                         <Play className="w-4 h-4 text-primary-500 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0" />
                       )}
@@ -145,6 +150,7 @@ export default function SavesList({
                       e.stopPropagation();
                       onConfirmDelete(save.id);
                     }}
+                    disabled={Boolean(loadingSaveId)}
                     className="p-1.5 rounded-lg text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
                     title={t("menu.deleteSave")}
                   >
