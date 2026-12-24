@@ -698,6 +698,39 @@ mod tests {
         );
     }
 
+    /// Given a window trying an unread save again, and another window (the MCP server, say) that
+    ///      creates a career while the retry checks the file: an ordinary write, which takes no
+    ///      lock (#1617, item 12)
+    /// When the retry writes the index
+    /// Then the other window's career is still in it, beside the save the retry listed (#1640)
+    #[test]
+    fn a_career_created_while_a_retry_runs_stays_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let files = careers_and_no_index(&saves_dir, &["Alpha", "Charlie"]);
+        block_reading(&files[1]);
+        SaveManager::init(&saves_dir).unwrap().load_saves().unwrap();
+        unblock_reading(&files[1]);
+        let mut retrying = SaveIndexManager::init(&saves_dir).unwrap();
+        retrying.ensure_loaded().unwrap();
+        let mut other_window = SaveIndexManager::init(&saves_dir).unwrap();
+        other_window.ensure_loaded().unwrap();
+
+        let update = retrying
+            .update_on_disk(|index| {
+                other_window.record_new_save(sample_entry()).unwrap();
+                check_unread_files_again(index, &saves_dir, tempfile::tempdir)
+            })
+            .unwrap();
+
+        assert_eq!(update, IndexUpdate::Written);
+        let on_disk = index_on_disk(&saves_dir);
+        let mut names: Vec<_> = on_disk.saves.iter().map(|e| e.name.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["Alpha", "Career", "Charlie"]);
+        assert!(on_disk.unread_files.is_empty());
+    }
+
     /// Given a window whose index names an unread save, and a copy from the other build holding
     ///      the import lock
     /// When the save can be read again and the window lists the saves meanwhile

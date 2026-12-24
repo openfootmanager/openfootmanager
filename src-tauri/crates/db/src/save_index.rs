@@ -10,7 +10,7 @@ use crate::game_persistence::GamePersistenceReader;
 use crate::repositories::meta_repo;
 
 /// A single entry in the save index, representing one save session.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveEntry {
     pub id: String,
     pub name: String,
@@ -348,6 +348,13 @@ pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option
     }
 }
 
+/// Keep in `written` what another window wrote to the index after this one read it as `read`, as
+/// the index on disk `now` shows: careers it created or saved, and the removal of ones it deleted.
+/// An entry this window changed itself keeps this window's version (#1640).
+pub(crate) fn keep_writes_made_since(read: &SaveIndex, now: &SaveIndex, written: &mut SaveIndex) {
+    let _ = (read, now, written);
+}
+
 /// What a rebuild found in one file.
 enum Checked {
     /// A save, and whether this build can load it (`save_manager::loadability`).
@@ -624,6 +631,83 @@ mod tests {
         assert_eq!(refused, Presence::Unknown);
         assert_eq!(missing, Presence::Gone);
         assert_eq!(folder, Presence::Gone);
+    }
+
+    fn career(id: &str, last_played_at: &str) -> SaveEntry {
+        SaveEntry {
+            id: id.to_string(),
+            name: format!("{id} career"),
+            manager_name: String::new(),
+            team_name: String::new(),
+            db_filename: format!("{id}.db"),
+            checksum: String::new(),
+            created_at: String::new(),
+            last_played_at: last_played_at.to_string(),
+            copied_from_played_at: String::new(),
+        }
+    }
+
+    fn index_of(saves: Vec<SaveEntry>, unread_files: &[&str]) -> SaveIndex {
+        SaveIndex {
+            saves,
+            unread_files: unread_files.iter().map(|name| name.to_string()).collect(),
+            ..SaveIndex::default()
+        }
+    }
+
+    /// Given a window that read the index, listed an unread save in its copy, and another window
+    ///      that created a career meanwhile
+    /// When the first window keeps the writes made since it read the index
+    /// Then its copy lists both: the save it listed and the career the other window created
+    #[test]
+    fn a_career_created_meanwhile_is_kept() {
+        let read = index_of(vec![career("alpha", "1")], &["charlie.db"]);
+        let now = index_of(
+            vec![career("alpha", "1"), career("bravo", "2")],
+            &["charlie.db"],
+        );
+        let mut written = index_of(vec![career("alpha", "1"), career("charlie", "3")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        let ids: Vec<_> = written
+            .saves
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(ids, ["alpha", "charlie", "bravo"]);
+        assert!(written.unread_files.is_empty());
+    }
+
+    /// Given a window that read the index, and another window that saved one of its careers
+    ///      meanwhile, which the first did not change
+    /// When the first window keeps the writes made since it read the index
+    /// Then its copy holds that career as the other window saved it, not as it was read
+    #[test]
+    fn a_career_saved_meanwhile_keeps_its_new_entry() {
+        let read = index_of(vec![career("alpha", "1")], &[]);
+        let now = index_of(vec![career("alpha", "2")], &[]);
+        let mut written = index_of(vec![career("alpha", "1")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        assert_eq!(written.saves, vec![career("alpha", "2")]);
+    }
+
+    /// Given a window that read the index, and another window that deleted one of its careers
+    ///      meanwhile, which the first did not change
+    /// When the first window keeps the writes made since it read the index
+    /// Then that career is gone from its copy too, and one the first window changed itself stays
+    ///      as the first window wrote it
+    #[test]
+    fn a_career_deleted_meanwhile_stays_deleted() {
+        let read = index_of(vec![career("alpha", "1"), career("bravo", "1")], &[]);
+        let now = index_of(vec![career("bravo", "2")], &[]);
+        let mut written = index_of(vec![career("alpha", "1"), career("bravo", "3")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        assert_eq!(written.saves, vec![career("bravo", "3")]);
     }
 
     /// Given an index that names a save file it could not read
