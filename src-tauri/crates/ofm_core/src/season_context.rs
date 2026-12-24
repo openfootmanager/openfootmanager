@@ -39,6 +39,7 @@ pub fn derive_season_context(game: &Game) -> SeasonContext {
         phase,
         season_start: season_start.map(format_date),
         season_end: season_end.map(format_date),
+        season_loan_end: season_end.and_then(|end| end.succ_opt()).map(format_date),
         days_until_season_start,
         transfer_window,
         season_complete: is_season_complete(game),
@@ -225,6 +226,27 @@ mod tests {
 
         assert_eq!(context.phase, SeasonPhase::Preseason);
         assert_eq!(context.season_start.as_deref(), Some("2026-08-01"));
+    }
+
+    /// Given a league whose last match is on 23 May
+    /// When season context is derived
+    /// Then a season-long loan ends on the 24th, so the borrower has the player for that match
+    #[test]
+    fn a_season_long_loan_ends_the_day_after_the_last_league_match() {
+        let mut league = make_league(vec![
+            make_fixture("f1", "2026-08-01", FixtureStatus::Scheduled, 1),
+            make_fixture("f2", "2027-05-23", FixtureStatus::Scheduled, 2),
+        ]);
+        league.id = "eng-d1".to_string();
+        league.participant_ids = vec!["team1".to_string(), "team2".to_string()];
+        let mut game = make_game((2026, 7, 10), None);
+        game.manager.hire("team1".to_string());
+        game.competitions = vec![league];
+
+        let context = derive_season_context(&game);
+
+        assert_eq!(context.season_end.as_deref(), Some("2027-05-23"));
+        assert_eq!(context.season_loan_end.as_deref(), Some("2027-05-24"));
     }
 
     /// Given a manager who has never had a club, and a league sitting in the legacy mirror

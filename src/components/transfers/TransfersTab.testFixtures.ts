@@ -197,6 +197,7 @@ export function createGameState(players: GamePlayerData[] = [createPlayer()]): G
       phase: "InSeason",
       season_start: "2026-07-01",
       season_end: "2027-05-31",
+      season_loan_end: "2027-06-01",
       transfer_window: {
         status: "Open",
         opens_on: "2026-06-01",
