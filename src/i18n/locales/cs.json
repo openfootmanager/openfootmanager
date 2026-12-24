@@ -3033,7 +3033,8 @@
         "playerAlreadySubstitutedOff": "Hráč již byl vystřídán",
         "playerNotOnBench": "Hráč není na lavički",
         "playerNotInStartingXi": "Hráč není v základní sestavě",
-        "pressConferenceAlreadyHeld": "Tisková konference dnes už proběhla",
+        "pressConferenceAlreadyHeld": "Tisková konference k tomuto zápasu už proběhla",
+        "pressQuestionAnsweredTwice": "Na každou otázku tiskové konference lze odpovědět jen jednou",
         "noCompletedMatch": "Pro váš tým nebyl nalezen žádný odehraný zápas"
       },
       "teamTalk": {

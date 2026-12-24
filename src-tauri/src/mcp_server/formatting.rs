@@ -167,7 +167,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.mcp.missingParameter" => "A required parameter is missing.".to_string(),
         "be.error.mcp.invalidParameter" => "A parameter has an invalid value.".to_string(),
         "be.error.liveMatch.pressConferenceAlreadyHeld" => {
-            "A press conference has already been held today.".to_string()
+            "You have already held a press conference about your club's latest match.".to_string()
+        }
+        "be.error.liveMatch.pressQuestionAnsweredTwice" => {
+            "Each question can be answered only once: a `question_id` is repeated.".to_string()
         }
         "be.error.liveMatch.noCompletedMatch" => {
             "No completed match found for your team.".to_string()

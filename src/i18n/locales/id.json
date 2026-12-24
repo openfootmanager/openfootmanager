@@ -3033,7 +3033,8 @@
         "playerAlreadySubstitutedOff": "Pemain sudah diganti",
         "playerNotOnBench": "Pemain tidak berada di bangku cadangan",
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",
-        "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers hari ini",
+        "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers tentang pertandingan ini",
+        "pressQuestionAnsweredTwice": "Setiap pertanyaan konferensi pers hanya bisa dijawab sekali",
         "noCompletedMatch": "Tidak ada pertandingan selesai yang ditemukan untuk tim kamu"
       },
       "teamTalk": {

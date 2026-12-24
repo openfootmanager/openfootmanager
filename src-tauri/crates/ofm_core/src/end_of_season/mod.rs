@@ -1200,8 +1200,12 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Clear objectives for next season (will be regenerated on first process_day)
     game.board_objectives.clear();
 
-    // 6c. Clear old news articles from the previous season
-    game.news.clear();
+    // 6c. Clear old news articles from the previous season. A press conference about a match that
+    //     stays in the game (a cup with a tie still to play) is kept: its article is what stops a
+    //     second one.
+    let mut news = std::mem::take(&mut game.news);
+    news.retain(|article| crate::news::press_conference::is_about_a_kept_match(game, article));
+    game.news = news;
 
     // 6d. Publish the season awards ceremony article (skipped when no marquee winners)
     // The ceremony is of the user's league, so a manager who follows none has none to read.

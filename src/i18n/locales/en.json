@@ -3033,7 +3033,8 @@
         "playerAlreadySubstitutedOff": "Player has already been substituted off",
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",
-        "pressConferenceAlreadyHeld": "You have already held a press conference today",
+        "pressConferenceAlreadyHeld": "You have already held a press conference about this match",
+        "pressQuestionAnsweredTwice": "Each press conference question can be answered only once",
         "noCompletedMatch": "No completed match found for your team"
       },
       "teamTalk": {
