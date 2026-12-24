@@ -41,6 +41,10 @@ const FINISHED_FOLDERS = [
   // are redrawn.
   "./components/squad/SquadCardsView.tsx",
   "./components/squad/SquadCardGrid.tsx",
+  // The Hall of Fame's legends list: its filters and table. Its cards and the rest of the page wait
+  // for their redraw.
+  "./components/hallOfFame/LegendsSection.tsx",
+  "./components/hallOfFame/LegendsTable.tsx",
   // The card menu the squad and youth grids share, and the youth prospects' filtered list.
   "./components/PlayerCardMenu.tsx",
   "./components/youthAcademy/YouthProspects.tsx",

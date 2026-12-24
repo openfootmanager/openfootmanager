@@ -8,9 +8,9 @@
 //! ages (`player_worth`) with its staff, so a club whose players improve may spend more and one whose
 //! players age less.
 //!
-//! It is the AI clubs' only: the player's own budget is the player's to set (the finance lever).
-//! This is a budget that follows the squad's ability, not its income: where AI clubs' income falls
-//! short is the economy work of #669.
+//! It is the AI clubs' only: the player's own budget is the player's to set (the finance lever),
+//! and `wage_budget_income` trims it. The squad's worth is the ceiling; what the club earns trims
+//! it (`wage_budget_income::trimmed_budget`).
 
 use std::collections::HashMap;
 
@@ -19,8 +19,8 @@ use crate::finances::weekly_commitment_at_wage;
 use crate::game::Game;
 use crate::generator::normalized_wage_budget;
 
-/// Set every AI club's weekly wage budget from its squad's worth now and its staff's wages. A club
-/// with neither keeps the budget it has.
+/// Set the weekly wage budget of every AI club whose season has finished from its squad's worth now
+/// and its staff's wages. A club with neither keeps the budget it has.
 pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
     let on = game.clock.current_date.date_naive();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
@@ -47,12 +47,28 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
         }
     }
     let user_club = game.manager.team_id.clone();
+    let income = crate::wage_budget_income::weekly_income_by_club(game);
+    let due = crate::wage_budget_income::clubs_due_a_budget(game);
     for team in &mut game.teams {
         if user_club.as_deref() == Some(team.id.as_str()) {
             continue;
         }
+        // A budget is a season's: a club whose own season is not over, or already has one, keeps it.
+        let Some(&season) = due.get(&team.id) else {
+            continue;
+        };
+        game.board
+            .wage_budgets_judged
+            .insert(team.id.clone(), season);
         if let Some(&bill) = worth_bills.get(&team.id) {
-            team.wage_budget = normalized_wage_budget(bill, team.reputation);
+            // What the squad is worth is the ceiling. What the club earns trims the budget toward
+            // it by at most a tenth a season, though a squad worth less than that takes it lower.
+            let squad_based = normalized_wage_budget(bill, team.reputation);
+            team.wage_budget = crate::wage_budget_income::trimmed_budget(
+                squad_based,
+                team.wage_budget,
+                income.get(&team.id).copied(),
+            );
         }
     }
 }
@@ -272,5 +288,156 @@ mod tests {
         restamp_ai_wage_budgets(&mut game);
 
         assert_eq!(budget_of(&game, "ai"), 1);
+    }
+
+    /// An AI club "ai" of ten players rated 80 at 26 (wages of 19,200 each, 192,000, which the
+    /// generator's rule sizes at 93% usage) on a budget of `previous`, in a game a year old.
+    fn ai_club_a_year_in(previous: i64) -> Game {
+        let players = (0..10)
+            .map(|n| player(&format!("p{n}"), "ai", 80))
+            .collect();
+        let mut game = game_of(players, vec![]);
+        game.clock.start_date = Utc.with_ymd_and_hms(2025, 8, 1, 12, 0, 0).unwrap();
+        game.teams[1].wage_budget = previous;
+        game
+    }
+
+    fn squads_budget() -> i64 {
+        crate::generator::normalized_wage_budget(192_000, 500)
+    }
+
+    /// Given an AI club on a budget of 200,000 whose squad is worth a budget above it and whose
+    ///       income (the standing income alone) supports only 43,470
+    /// When the budgets are set at a season's end
+    /// Then its budget is 180,000: a tenth below what it had, not what the squad would give it
+    #[test]
+    fn an_ai_clubs_budget_above_what_its_income_supports_falls_a_tenth_a_season() {
+        let mut game = ai_club_a_year_in(200_000);
+        assert!(squads_budget() > 180_000, "the squad alone would give more");
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 180_000);
+    }
+
+    /// Given the same club whose gate over the year supports far more than its squad is worth
+    /// When the budgets are set
+    /// Then it is the squad's: income never gives a club more than its squad is worth
+    #[test]
+    fn an_ai_club_that_earns_more_than_its_squad_is_worth_has_the_squads_budget() {
+        let mut game = ai_club_a_year_in(200_000);
+        crate::finances::post(
+            &mut game,
+            "ai",
+            52_000_000,
+            domain::finance::CashKind::Matchday,
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+        )
+        .unwrap();
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), squads_budget());
+    }
+
+    /// Given the player's club on a budget of 77,777, in the same game
+    /// When the AI budgets are set
+    /// Then it is untouched: the player's budget is trimmed by its own rule, with the board's word
+    #[test]
+    fn the_ai_restamp_leaves_the_players_budget_to_its_own_rule() {
+        let mut game = ai_club_a_year_in(200_000);
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "user"), 77_777);
+    }
+
+    /// A league season of the one club `club_id`: finished, or with a match still to play.
+    fn league_of(club_id: &str, season: u32, under_way: bool) -> domain::league::League {
+        use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
+        let id = format!("league-{club_id}");
+        let mut league = League::new(id.clone(), id.clone(), season, &[club_id.to_string()]);
+        league.standings[0].played = 1;
+        if under_way {
+            league.fixtures.push(Fixture {
+                id: format!("{id}-next"),
+                competition_id: id,
+                matchday: 2,
+                date: "2026-09-01".to_string(),
+                home_team_id: club_id.to_string(),
+                away_team_id: "other".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                result: None,
+                postponement: None,
+            });
+        }
+        league
+    }
+
+    fn join_the_ai_club(game: &mut Game) {
+        game.manager.hire("ai".to_string());
+        crate::wage_budget_income::trim_users_wage_budget(game);
+    }
+
+    /// Given an AI club above what its income supports, its own league season still under way
+    /// When another league's rollover sets the budgets
+    /// Then its budget is untouched: its season has not been played yet
+    #[test]
+    fn a_club_whose_season_is_under_way_keeps_its_budget() {
+        let mut game = ai_club_a_year_in(200_000);
+        game.competitions = vec![league_of("user", 2026, false), league_of("ai", 2027, true)];
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 200_000);
+    }
+
+    /// Given an AI club above what its income supports, in an old save's league that lists it
+    /// only in the standings, the season still under way
+    /// When the budgets are set
+    /// Then its budget is untouched, as for any club whose season has not been played
+    #[test]
+    fn a_club_listed_only_in_the_standings_is_in_that_league() {
+        let mut game = ai_club_a_year_in(200_000);
+        let mut league = league_of("ai", 2027, true);
+        league.participant_ids.clear();
+        game.competitions.clear();
+        game.league = Some(league);
+
+        restamp_ai_wage_budgets(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 200_000);
+    }
+
+    /// Given an AI club trimmed at the end of its season, which the manager then joins
+    /// When the player's rule runs for the same season
+    /// Then the budget is not cut again and the board says nothing
+    #[test]
+    fn a_manager_who_joins_a_club_does_not_have_its_season_cut_twice() {
+        let mut game = ai_club_a_year_in(200_000);
+        game.competitions = vec![league_of("user", 2026, false), league_of("ai", 2026, false)];
+        restamp_ai_wage_budgets(&mut game);
+
+        join_the_ai_club(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 180_000);
+        assert!(game.messages.is_empty());
+    }
+
+    /// Given the same club after it has finished its next season
+    /// When the player's rule runs
+    /// Then that season is judged: a tenth off again
+    #[test]
+    fn the_clubs_next_finished_season_is_judged_again() {
+        let mut game = ai_club_a_year_in(200_000);
+        game.competitions = vec![league_of("user", 2026, false), league_of("ai", 2026, false)];
+        restamp_ai_wage_budgets(&mut game);
+        join_the_ai_club(&mut game);
+
+        game.competitions[1].season = 2027;
+        crate::wage_budget_income::trim_users_wage_budget(&mut game);
+
+        assert_eq!(budget_of(&game, "ai"), 162_000);
     }
 }

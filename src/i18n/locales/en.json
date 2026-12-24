@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Hall of Fame",
     "subtitle": "Retired legends and past champions",
+    "ranking": "Ranking",
     "legends": "Retired Legends",
     "pastChampions": "Past Champions",
     "worldCupChampions": "World Cup Champions",
@@ -3386,6 +3387,10 @@
         "bodyWarning": "The board remains concerned about the club's finances. Confidence in your management has fallen by {{penalty}} points this week.\n\nYou need to improve the wage position and short-term cash outlook before patience wears thinner.",
         "bodyCritical": "The board has reviewed the club's worsening financial position and confidence in your management has fallen by {{penalty}} points this week.\n\nCash reserves and wage commitments are now in a critical state. Immediate corrective action is expected."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Board Review — Wage Budget Revised",
+        "body": "The club's income over the past year supports a wage budget of {{incomeSupports}} a week. The board has revised the club's wage budget from {{previousWageBudget}} to {{wageBudget}} a week. It will lower the budget by no more than a tenth each season until the wage budget is in line with what the club earns."
+      },
       "financeLevers": {
         "subject": "Recovery options are open to the club",
         "body": "Money is tight, which opens recovery options. The ones open to the club right now are listed below; each takes you to the Finances tab.",
@@ -3410,7 +3415,12 @@
           "champion": "Congratulations! {{team}} are league champions! What an incredible achievement.\n\nThe board is absolutely delighted with your performance. You finished on {{points}} points.\n\nWe look forward to defending the title next season.",
           "topFour": "A solid season for {{team}}. You finished in {{ordinal}} place with {{points}} points.\n\nThe board is satisfied with the campaign. Let's push for the title next season.",
           "midTable": "{{team}} finished the season in {{ordinal}} place with {{points}} points.\n\nA mid-table finish. The board expects improvement next season. We need to be more competitive.",
-          "lowerHalf": "A disappointing season for {{team}}. Finishing {{ordinal}} with only {{points}} points is below expectations.\n\nThe board is concerned. Significant improvement will be needed next season, or your position may come under review."
+          "lowerHalf": "A disappointing season for {{team}}. Finishing {{ordinal}} with only {{points}} points is below expectations.\n\nThe board is concerned. Significant improvement will be needed next season, or your position may come under review.",
+          "met": "{{team}} finished the season in {{ordinal}} place with {{points}} points.\n\nYou met the target the board set for the season. The board is pleased with your work and looks forward to next season.",
+          "metSinceTakeover": "{{team}} finished the season in {{ordinal}} place with {{points}} points.\n\nSince you took charge, you have delivered the points the board asked of you. The board is pleased and looks forward to next season.",
+          "nearMiss": "{{team}} finished the season in {{ordinal}} place with {{points}} points.\n\nThat is just short of the target the board set. The board will not hold it against you, but it expects the target to be reached next season.",
+          "missed": "A disappointing season for {{team}}. Finishing {{ordinal}} with {{points}} points falls short of the target the board set.\n\nThe board is concerned. Significant improvement will be needed next season, or your position may come under review.",
+          "missedSinceTakeover": "{{team}} finished the season in {{ordinal}} place with {{points}} points.\n\nSince you took charge, the team has fallen short of the points the board asked for. The board is concerned and expects significant improvement next season."
         }
       },
       "promotion": {
@@ -3810,11 +3820,15 @@
       },
       "boardWarning": {
         "subject": "Board Concern — Performance Review",
-        "body": "The board is growing increasingly concerned with recent results at {{team}}. Your position will come under serious review if there is no improvement in the near future."
+        "body": "The board is growing increasingly concerned with recent results at {{team}}. Your position will come under serious review if there is no improvement in the near future.",
+        "bodyFinances": "The board is growing increasingly concerned about the state of the finances at {{team}}. Your position will come under serious review if the club's finances do not improve in the near future.",
+        "bodyBoth": "The board is growing increasingly concerned with recent results at {{team}}, and with the state of the club's finances. Your position will come under serious review if there is no improvement in the near future."
       },
       "boardFinalWarning": {
         "subject": "Final Warning — Immediate Improvement Required",
-        "body": "This is your final warning. The board at {{team}} has lost patience with the current run of results. Unless there is an immediate and significant improvement, we will have no choice but to consider your position."
+        "body": "This is your final warning. The board at {{team}} has lost patience with the current run of results. Unless there is an immediate and significant improvement, we will have no choice but to consider your position.",
+        "bodyFinances": "This is your final warning. The board at {{team}} has lost patience with the state of the club's finances. Unless they improve immediately and significantly, we will have no choice but to consider your position.",
+        "bodyBoth": "This is your final warning. The board at {{team}} has lost patience with both the current run of results and the state of the club's finances. Unless there is an immediate and significant improvement, we will have no choice but to consider your position."
       },
       "boardFired": {
         "subject": "Notice of Dismissal — {{team}}",

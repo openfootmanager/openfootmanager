@@ -7,15 +7,17 @@
 //! later rules have the history from the day this code ships.
 
 use crate::game::Game;
-use domain::board::{BoardState, Stint};
+use domain::board::{BoardPressure, BoardState, PressureCause, Stint};
 
 /// Adoption step 1: a career begun before stints existed gets one for every club that has a
 /// manager now. Steps are cumulative; each later one is a constant below this one and a branch
 /// in [`adopt`].
 pub(crate) const ADOPTION_STEP_STINTS: u32 = 1;
+/// The step that records where a loaded save's income history starts.
+const ADOPTION_STEP_INCOME_HISTORY: u32 = 2;
 
 /// The step a game made now starts at: nothing to adopt.
-pub(crate) const CURRENT_ADOPTION_VERSION: u32 = ADOPTION_STEP_STINTS;
+pub(crate) const CURRENT_ADOPTION_VERSION: u32 = ADOPTION_STEP_INCOME_HISTORY;
 
 /// Opens a stint for `manager_id` at `club_id`, taking effect `on` (`YYYY-MM-DD`), and writes its
 /// id on the manager's open career entry at that club. Returns the id.
@@ -73,6 +75,32 @@ pub(crate) fn open_stint_id(board: &BoardState, manager_id: &str, club_id: &str)
             stint.ended_on.is_none() && stint.manager_id == manager_id && stint.club_id == club_id
         })
         .map(|stint| stint.id)
+}
+
+/// Records on open stint `stint_id` that its board moved by `change` for `cause`, leaving its
+/// manager's satisfaction at `satisfaction` (#1512). The record is of the fall since the board was
+/// last satisfied, so a board satisfied now (from `firing::SATISFIED_FROM`) starts it afresh. The
+/// one writer of [`Stint::pressure`], for the user's stint and every AI manager's.
+pub(crate) fn record_pressure(
+    game: &mut Game,
+    stint_id: u64,
+    cause: PressureCause,
+    change: i32,
+    satisfaction: u8,
+) {
+    let Some(stint) = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.id == stint_id && stint.ended_on.is_none())
+    else {
+        return;
+    };
+    if satisfaction >= crate::firing::SATISFIED_FROM {
+        stint.pressure = BoardPressure::default();
+    } else {
+        stint.pressure.add(cause, change);
+    }
 }
 
 /// Ends the open stint of `manager_id` at `club_id`, if there is one.
@@ -196,6 +224,14 @@ pub fn adopt(game: &mut Game) -> bool {
         game.board.adoption_version = ADOPTION_STEP_STINTS;
         changed = true;
     }
+    if game.board.adoption_version < ADOPTION_STEP_INCOME_HISTORY {
+        // A journal backfilled from the old ledgers holds no gates and no sponsor money, and one
+        // an earlier build backfilled is not told apart from a complete one: take today.
+        game.board.income_history_from =
+            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        game.board.adoption_version = ADOPTION_STEP_INCOME_HISTORY;
+        changed = true;
+    }
     changed
 }
 
@@ -315,6 +351,51 @@ mod tests {
             .iter()
             .find(|stint| stint.manager_id == manager_id && stint.club_id == club_id)
             .expect("a stint for that manager at that club")
+    }
+
+    /// Given a stint whose board is below satisfied, its record already holding a finance fall
+    /// When a result moves it down by 3, and a closed stint's board is moved too
+    /// Then the open stint's record adds the 3 under results beside the finance fall, and the
+    ///      closed stint's record is untouched
+    #[test]
+    fn a_move_below_satisfied_is_added_under_its_cause() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let open = open_stint(&mut game, "m1", "alpha", "2026-07-01");
+        let closed = open_stint(&mut game, "m0", "alpha", "2025-07-01");
+        close_stint(&mut game, "m0", "alpha", "2026-06-30");
+        game.board.stints[0].pressure.finance = -4;
+
+        record_pressure(&mut game, open, PressureCause::Results, -3, 40);
+        record_pressure(&mut game, closed, PressureCause::Results, -3, 40);
+
+        let open_record = stint_of(&game, "m1", "alpha").pressure;
+        assert_eq!((open_record.results, open_record.finance), (-3, -4));
+        assert_eq!(
+            stint_of(&game, "m0", "alpha").pressure,
+            BoardPressure::default()
+        );
+    }
+
+    /// Given a stint whose record holds falls under every cause
+    /// When a move leaves its board at 50, satisfied again
+    /// Then the record is cleared: it is of the fall since the board was last satisfied
+    #[test]
+    fn a_board_satisfied_again_starts_a_fresh_record() {
+        let mut game = game_with_clubs(&["alpha"]);
+        let stint_id = open_stint(&mut game, "m1", "alpha", "2026-07-01");
+        game.board.stints[0].pressure = BoardPressure {
+            results: -9,
+            finance: -6,
+            review: -6,
+            drift: 2,
+        };
+
+        record_pressure(&mut game, stint_id, PressureCause::Review, 15, 50);
+
+        assert_eq!(
+            stint_of(&game, "m1", "alpha").pressure,
+            BoardPressure::default()
+        );
     }
 
     /// Given an unemployed user and a vacant club
@@ -457,7 +538,7 @@ mod tests {
         let changed = adopt(&mut game);
 
         assert!(changed);
-        assert_eq!(game.board.adoption_version, ADOPTION_STEP_STINTS);
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
         assert_eq!(game.board.stints.len(), 2);
         assert_eq!(stint_of(&game, "mgr", "user").started_on, "2026-07-01");
         assert_eq!(
@@ -781,5 +862,34 @@ mod tests {
 
         let kept: Vec<u64> = game.board.stints.iter().map(|stint| stint.id).collect();
         assert_eq!(kept, vec![1, 2]);
+    }
+
+    /// Given a career saved before the start of its income history was recorded
+    /// When it is loaded and adopted
+    /// Then the history is reliable from the day of that load, and the game is saved again
+    #[test]
+    fn adoption_marks_where_a_loaded_saves_income_history_starts() {
+        let mut game = game_with_clubs(&["club-a"]);
+        game.board.adoption_version = ADOPTION_STEP_STINTS;
+
+        let changed = adopt(&mut game);
+
+        assert!(changed);
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        assert_eq!(game.board.income_history_from, Some(today));
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
+    }
+
+    /// Given a game made now, whose journal holds everything from its first day
+    /// When it is adopted
+    /// Then no later start is recorded for its income history
+    #[test]
+    fn a_new_games_income_history_is_its_whole_career() {
+        // Not `game_with_clubs`: that resets the board to an old save's.
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
+
+        adopt(&mut game);
+
+        assert_eq!(game.board.income_history_from, None);
     }
 }

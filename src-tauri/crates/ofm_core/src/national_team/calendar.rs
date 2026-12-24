@@ -20,7 +20,7 @@ use domain::{
     national_team::NationalTeam,
 };
 use rand::Rng;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[cfg(test)]
 std::thread_local! {
@@ -28,72 +28,65 @@ std::thread_local! {
     static BOOKED_DATES: std::cell::RefCell<BTreeSet<NaiveDate>> = const { std::cell::RefCell::new(BTreeSet::new()) };
 }
 
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Participant {
-    Nation(String),
-    Player(String),
-}
-
+/// The dates each nation and each called-up player is already playing. A calendar is settled
+/// several times a day with hundreds of matches on it, so this borrows every id from the game and
+/// finds a squad by its nation's id. The maps are only looked things up in, never walked.
 struct Bookings<'a> {
-    teams: &'a [NationalTeam],
-    dates: BTreeMap<Participant, BTreeSet<NaiveDate>>,
+    squads: HashMap<&'a str, Vec<&'a str>>,
+    nations: HashMap<&'a str, BTreeSet<NaiveDate>>,
+    players: HashMap<&'a str, BTreeSet<NaiveDate>>,
 }
 
 impl<'a> Bookings<'a> {
     fn new(teams: &'a [NationalTeam]) -> Self {
         #[cfg(test)]
         BOOKINGS_BUILT.with(|count| count.set(count.get() + 1));
+        let mut squads: HashMap<&str, Vec<&str>> = HashMap::new();
+        for team in teams {
+            squads
+                .entry(&team.id)
+                .or_default()
+                .extend(team.squad_player_ids.iter().map(String::as_str));
+        }
         Self {
-            teams,
-            dates: BTreeMap::new(),
+            squads,
+            nations: HashMap::new(),
+            players: HashMap::new(),
         }
     }
 
-    fn participants(&self, nation: &str) -> Vec<Participant> {
-        std::iter::once(Participant::Nation(nation.to_string()))
-            .chain(
-                self.teams
-                    .iter()
-                    .filter(|team| team.id == nation)
-                    .flat_map(|team| &team.squad_player_ids)
-                    .cloned()
-                    .map(Participant::Player),
-            )
-            .collect()
+    fn book(&mut self, home: &'a str, away: &'a str, date: NaiveDate) {
+        self.book_days(home, &[date]);
+        self.book_days(away, &[date]);
     }
 
-    fn book(&mut self, home: &str, away: &str, date: NaiveDate) {
+    /// Books a nation and everyone it has called up on each of `days`.
+    fn book_days(&mut self, nation: &'a str, days: &[NaiveDate]) {
+        #[cfg(test)]
+        BOOKED_DATES.with(|dates| dates.borrow_mut().extend(days));
+        self.nations.entry(nation).or_default().extend(days);
+        for &player in self.squads.get(nation).into_iter().flatten() {
+            self.players.entry(player).or_default().extend(days);
+        }
+    }
+
+    fn book_player(&mut self, player_id: &'a str, date: NaiveDate) {
         #[cfg(test)]
         BOOKED_DATES.with(|dates| {
             dates.borrow_mut().insert(date);
         });
-        for participant in self
-            .participants(home)
-            .into_iter()
-            .chain(self.participants(away))
-        {
-            self.dates.entry(participant).or_default().insert(date);
-        }
-    }
-
-    fn book_player(&mut self, player_id: &str, date: NaiveDate) {
-        #[cfg(test)]
-        BOOKED_DATES.with(|dates| {
-            dates.borrow_mut().insert(date);
-        });
-        self.dates
-            .entry(Participant::Player(player_id.to_string()))
-            .or_default()
-            .insert(date);
+        self.players.entry(player_id).or_default().insert(date);
     }
 
     fn blocked(&self, home: &str, away: &str) -> BTreeSet<NaiveDate> {
-        self.participants(home)
-            .into_iter()
-            .chain(self.participants(away))
-            .filter_map(|participant| self.dates.get(&participant))
-            .flat_map(|dates| dates.iter().copied())
-            .collect()
+        let mut blocked = BTreeSet::new();
+        for nation in [home, away] {
+            blocked.extend(self.nations.get(nation).into_iter().flatten());
+            for player in self.squads.get(nation).into_iter().flatten() {
+                blocked.extend(self.players.get(player).into_iter().flatten());
+            }
+        }
+        blocked
     }
 
     fn is_free(&self, nation: &str, date: NaiveDate) -> bool {
@@ -198,10 +191,11 @@ fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
         // Reserve the finals' undrawn rounds too; a friendly must not claim their future dates.
         if let Some((first, last)) = crate::world_cup::finals_period(competition) {
             let first = first.max(horizon);
-            for offset in 0..=(last - first).num_days() {
-                for nation in &competition.participant_ids {
-                    bookings.book(nation, nation, first + chrono::Duration::days(offset));
-                }
+            let days: Vec<NaiveDate> = (0..=(last - first).num_days())
+                .map(|offset| first + chrono::Duration::days(offset))
+                .collect();
+            for nation in &competition.participant_ids {
+                bookings.book_days(nation, &days);
             }
         }
     }
@@ -234,7 +228,11 @@ fn immutable_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
 /// Club fixtures are immutable once started. Without full XI snapshots here, reserve the
 /// called-up clubmates conservatively, including clubs from recent recorded moves. Unplayed
 /// club fixtures still yield to international duty.
-fn book_immutable_club_appearances(game: &Game, first_day: NaiveDate, bookings: &mut Bookings<'_>) {
+fn book_immutable_club_appearances<'a>(
+    game: &'a Game,
+    first_day: NaiveDate,
+    bookings: &mut Bookings<'a>,
+) {
     let horizon = first_day
         .checked_sub_days(chrono::Days::new(MIN_GAP_DAYS as u64))
         .unwrap_or(first_day);
@@ -408,6 +406,97 @@ mod tests {
             FixtureStatus::Completed,
         ));
         game
+    }
+
+    fn nation(id: &str, squad: &[&str]) -> NationalTeam {
+        let mut nation = NationalTeam::new(id.into(), id.into(), id.into(), None);
+        nation.squad_player_ids = squad.iter().map(|player| player.to_string()).collect();
+        nation
+    }
+
+    /// Given two nations playing on the 5th, one of whose players a third nation has called up too
+    /// When the dates the third cannot play on are asked for
+    /// Then the 5th is one of them, though that nation itself has no match
+    #[test]
+    fn a_player_who_is_playing_blocks_every_nation_that_called_him_up() {
+        let teams = [
+            nation("a", &["shared"]),
+            nation("b", &["b-1"]),
+            nation("c", &["shared"]),
+            nation("d", &["d-1"]),
+        ];
+        let mut bookings = Bookings::new(&teams);
+
+        bookings.book("a", "b", day(5));
+
+        assert_eq!(bookings.blocked("c", "d"), BTreeSet::from([day(5)]));
+        assert_eq!(bookings.blocked("d", "d"), BTreeSet::new());
+    }
+
+    /// Given two nations that have called nobody up, playing on the 5th
+    /// When each is asked about in turn, at home and away
+    /// Then both are blocked that day, whichever side they are on
+    #[test]
+    fn a_nation_is_blocked_by_its_own_match_at_home_and_away() {
+        let teams = ["a", "b", "c"].map(|id| nation(id, &[]));
+        let mut bookings = Bookings::new(&teams);
+
+        bookings.book("a", "b", day(5));
+
+        for (home, away) in [("a", "c"), ("c", "a"), ("b", "c"), ("c", "b")] {
+            assert_eq!(
+                bookings.blocked(home, away),
+                BTreeSet::from([day(5)]),
+                "{home} v {away}"
+            );
+        }
+    }
+
+    /// Given two entries for one nation, each with its own player
+    /// When the nation plays on the 5th
+    /// Then the players of both entries are booked
+    #[test]
+    fn a_nation_listed_twice_books_both_squads() {
+        let teams = [
+            nation("a", &["first"]),
+            nation("a", &["second"]),
+            nation("c", &["first"]),
+            nation("d", &["second"]),
+        ];
+        let mut bookings = Bookings::new(&teams);
+
+        bookings.book("a", "elsewhere", day(5));
+
+        assert_eq!(bookings.blocked("c", "c"), BTreeSet::from([day(5)]));
+        assert_eq!(bookings.blocked("d", "d"), BTreeSet::from([day(5)]));
+    }
+
+    /// Given a World Cup whose drawn matches are on the 12th and the 15th, and a nation taking part
+    ///      with no match drawn yet
+    /// When a friendly for that nation is looked for
+    /// Then every day from the 12th to the 15th is taken, and none after
+    #[test]
+    fn a_nation_at_the_finals_is_booked_on_every_day_of_them() {
+        let mut game = game();
+        game.national_teams.push(nation("waiting", &["reserve"]));
+        let mut finals = League::new("finals".into(), "Finals".into(), 2031, &[]);
+        finals.kind = CompetitionType::InternationalNation;
+        finals.scope = CompetitionScope::International;
+        finals.participant_ids = ["nt-a", "nt-b", "waiting"].map(String::from).into();
+        finals.fixtures = vec![
+            fixture("opening", "2031-06-12", FixtureStatus::Scheduled),
+            fixture("closing", "2031-06-15", FixtureStatus::Scheduled),
+        ];
+        assert_eq!(
+            crate::world_cup::finals_period(&finals),
+            Some((day(12), day(15)))
+        );
+        game.competitions.push(finals);
+
+        let bookings = tournament_bookings(&game, day(11));
+
+        let finals_days = BTreeSet::from([12, 13, 14, 15].map(day));
+        assert_eq!(bookings.blocked("waiting", "waiting"), finals_days);
     }
 
     /// Given retained historical friendlies and no Scheduled friendly,

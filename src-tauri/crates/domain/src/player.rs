@@ -922,13 +922,14 @@ pub enum PlayerTrait {
     Visionary,  // vision >= 85
     HotHead,    // aggression >= 85 && composure < 50
     TeamPlayer, // teamwork >= 85
-    // Goalkeeper
-    SafeHands,       // handling >= 85 (GK only)
-    CatReflexes,     // reflexes >= 85 (GK only)
+    // Goalkeeper-oriented. Like every trait here, earned from attributes alone, by any player:
+    // `compute_traits` reads no position (#596).
+    SafeHands,       // handling >= 85
+    CatReflexes,     // reflexes >= 85
     AerialDominance, // aerial >= 85
     // Combo / Special
-    CompleteForward, // FWD: shooting >= 75 && dribbling >= 75 && pace >= 70 && strength >= 70
-    Engine,          // MID: stamina >= 85 && pace >= 70 && teamwork >= 75
+    CompleteForward, // shooting >= 75 && dribbling >= 75 && pace >= 70 && strength >= 70
+    Engine,          // stamina >= 85 && pace >= 70 && teamwork >= 75
     SetPieceSpecialist, // passing >= 80 && shooting >= 75 && vision >= 75
     // Potential / Star
     Wonderkid, // age <= 20 && an S-tier ceiling (potential >= 81) && (potential - ovr) >= 14; see ofm_core::player_rating::qualifies_for_wonderkid

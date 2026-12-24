@@ -1,9 +1,11 @@
 //! MCP tool implementations: season
 
 use mcp_results::season::{
-    AvailableJobs, AwardWinner, JobApplication, JobApplicationOutcome, JobOpening, SeasonAdvanced,
-    SeasonAwards, SeasonStatus,
+    AvailableJobs, AwardWinner, BoardExpectation, BoardMandate, JobApplication,
+    JobApplicationOutcome, JobOpening, SeasonAdvanced, SeasonAwards, SeasonStatus,
 };
+use ofm_core::board_view::{BoardExpectationView, MandateScope};
+use ofm_core::firing::WarningCause;
 
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
@@ -93,6 +95,53 @@ fn season_advance_for_state(
 }
 
 // ─── help_find_tool ─────────────────────────────────────────────────────────
+
+// ─── season_board_expectation ───────────────────────────────────────────────
+
+/// The board's target for the agent's league season, read through the command's own adapter.
+pub fn season_board_expectation(ctx: Arc<McpContext>) -> Result<BoardExpectation, String> {
+    let view = crate::commands::slices::get_board_expectation_internal(&ctx.state_manager)?;
+    Ok(board_expectation_result(view))
+}
+
+fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectation {
+    BoardExpectation {
+        mandate: view.map(|view| BoardMandate {
+            competition: view.competition_name,
+            season: view.season,
+            in_play: view.in_play,
+            scope: match view.scope {
+                MandateScope::FullEdition => "full_edition",
+                MandateScope::MatchesLeft => "matches_left",
+            }
+            .to_string(),
+            position_target: view.position_target,
+            points_floor: view.points_floor,
+            requested_points: view.requested_points,
+            games: view.games,
+            place: view.progress.place,
+            clubs: view.progress.clubs,
+            points: view.progress.points,
+            played: view.progress.played,
+            remaining: view.progress.remaining,
+            judged: view.pace.judged,
+            earned: view.pace.earned,
+            expected_points: view.pace.expected,
+            course_line: view.pace.line,
+            on_course: view.pace.on_course,
+            ovr_rank: view.basis.map(|basis| basis.ovr_rank),
+            pressure_results: view.pressure.results,
+            pressure_finance: view.pressure.finance,
+            pressure_review: view.pressure.review,
+            blamed: match view.pressure.cause {
+                WarningCause::Results => "results",
+                WarningCause::Finances => "finances",
+                WarningCause::Both => "both",
+            }
+            .to_string(),
+        }),
+    }
+}
 
 // ─── season_get_awards ──────────────────────────────────────────────────────
 
@@ -200,7 +249,10 @@ pub fn jobs_apply<R: tauri::Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use super::{award_team_label, jobs_apply, season_advance_for_state, season_status};
+    use super::{
+        award_team_label, board_expectation_result, jobs_apply, season_advance_for_state,
+        season_status,
+    };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use domain::league::FixtureStatus;
@@ -208,6 +260,75 @@ mod tests {
     use ofm_core::game::{BoardObjective, ObjectiveType};
     use ofm_core::state::StateManager;
     use std::sync::Arc;
+
+    /// Given the board's view of a contract for the matches left, off course, blamed on both
+    /// When the agent's result is built from it
+    /// Then the agent reads the same target, course and cause the view carries
+    #[test]
+    fn the_agent_reads_the_boards_own_view() {
+        use ofm_core::board_view::{
+            BoardExpectationView, BoardPressureView, MandatePace, MandateProgress, MandateScope,
+        };
+        use ofm_core::firing::WarningCause;
+        let view = BoardExpectationView {
+            competition_id: "l1".into(),
+            competition_name: "Premier Division".into(),
+            season: 2026,
+            in_play: true,
+            scope: MandateScope::MatchesLeft,
+            position_target: None,
+            points_floor: 20,
+            requested_points: 23.0,
+            games: 20,
+            expected_wins: 5,
+            progress: MandateProgress {
+                place: Some(17),
+                clubs: 20,
+                points: 6,
+                played: 8,
+                remaining: 12,
+            },
+            pace: MandatePace {
+                judged: 8,
+                earned: 6,
+                expected: 9.5,
+                line: 8.3,
+                on_course: false,
+            },
+            basis: None,
+            pressure: BoardPressureView {
+                results: -10,
+                finance: -6,
+                review: 0,
+                drift: 1,
+                cause: WarningCause::Both,
+            },
+        };
+
+        let mandate = board_expectation_result(Some(view))
+            .mandate
+            .expect("the board set a target");
+
+        assert_eq!(mandate.scope, "matches_left");
+        assert_eq!((mandate.position_target, mandate.points_floor), (None, 20));
+        assert_eq!((mandate.place, mandate.remaining), (Some(17), 12));
+        assert_eq!((mandate.earned, mandate.course_line), (6, 8.3));
+        assert!(!mandate.on_course);
+        assert_eq!(mandate.ovr_rank, None);
+        assert_eq!(
+            (mandate.pressure_results, mandate.pressure_finance),
+            (-10, -6)
+        );
+        assert_eq!(mandate.blamed, "both");
+    }
+
+    /// Given no board view: the user out of work, or set no target
+    /// When the agent's result is built from it
+    /// Then the agent reads no target
+    #[test]
+    fn the_agent_reads_no_target_without_a_board_view() {
+        assert_eq!(board_expectation_result(None).mandate, None);
+    }
 
     /// Given an award won by a player at no club (no team name stored)
     /// When the agent reads it

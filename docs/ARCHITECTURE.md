@@ -206,16 +206,27 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
+| `advance_one_day` | career_token | `{action, game, date, results}`, plus `blockers` when `action` is `blocked` and `auto_save_error` when the week's save failed | Process one day. Returns `match_day` without advancing when the user's club plays today, `blocked` when a blocker stands, `fired` when the board sacks the manager during the day, else `advanced`. Has no employment check, so it is how an unemployed manager moves time on. Saves the career when the day starts a new week and Auto-Save is on. Refused while a live match is in progress |
+| `advance_to_next_event` | career_token | `{action, game, days_skipped, results}`, plus `blockers` when `action` is `blocked` | Advance day by day and stop on the user's next match day, after a day that brings a blocker (`blocked`), a dismissal (`fired`), a transfer deadline day, the day the window opens or a new High or Urgent inbox message, or after 60 days (`arrived`). Needs a manager with a club (`be.error.noTeamAssigned`) and no live match in progress |
+| `advance_to_next_season` | career_token | `{game, summary}`, plus `action: "fired"` when the rollover sacks the manager | Run the end of season (`ofm_core::end_of_season::advance_to_next_season`): the season summary, the board's verdict, then old mail to the archive. Refused with `be.error.seasonNotComplete` until `check_season_complete` is true, and while a live match is in progress |
+| `check_blocking_actions` | — | the blockers, as a JSON list | The blockers that would stop an advance today (`application::time_blockers::stopping_blockers`); changes nothing |
+| `check_season_complete` | — | `bool` | Whether the season can roll over: every league table of the user's own country, the divisions below included, has finished (`ofm_core::end_of_season::is_season_complete`). Leagues elsewhere may still be playing |
+| `get_followed_division` | career_token | `League` or null | The league table of the club the manager follows: his club, or the last one he managed while out of work (`end_of_season::user_division`). Null for a manager who has never had a club |
+| `get_season_awards` | — | `SeasonAwards` | The season's award races within the followed division (`season_awards::user_division_season_awards`); empty for a manager who has never had a club |
+| `get_saves` | — | `Vec<SaveEntry>` | The save index, read from disk |
+| `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
+| `delete_save` | save_id | `bool` | Delete a save; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
+| `get_session_state` | query (`{}`) | `SessionState` | The slim projection the Home screen and header read (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
-| `start_new_game` | first_name, last_name, dob, nationality, world_source? | — | Create game, generate or load world |
+| `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
-| `choose_team` | team_id | `Game` | Assign manager to a team |
+| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always simulated, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. Refused with `be.error.teamNotFound` for an id no club has; the active game is left as it was on a refusal |
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
-| `advance_time` | — | `Game` | Advance one day |
-| `advance_time_with_mode` | mode | `{action, game?, snapshot?}` | Advance with match mode preference |
-| `skip_to_match_day` | — | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
-| `save_game` | — | — | Persist current game |
+| `advance_time` | career_token | `Game` | Advance one day |
+| `advance_time_with_mode` | mode, career_token | `{action, game?, snapshot?}` | Advance with match mode preference |
+| `skip_to_match_day` | career_token | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
+| `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `exit_to_menu` | — | — | Save and clear active game |
 
@@ -223,19 +234,33 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
-| `start_live_match` | fixture_index, mode, allows_extra_time | `MatchSnapshot` | Initialize a live match session |
-| `step_live_match` | minutes | `Vec<MinuteResult>` | Advance simulation by N minutes |
-| `apply_match_command` | command | `MatchSnapshot` | Send a tactical command |
+| `apply_team_talk` | tone, career_token | per player, the morale change (`player_id`, `new_morale` and the rest) | Give a team talk at half-time, at half-time of extra time, or after the user's match (a result dated today or yesterday). The game works out whether the side is winning, losing or drawing from the score. Each moment takes one talk: a second is refused with `be.error.teamTalk.alreadyGiven`, and any other time with `be.error.teamTalk.notAtABreak`. In a live match the new morale reaches the players at once |
+| `submit_press_conference` | answers, career_token | `{game, morale_delta}` | Answer the post-match press conference: moves the morale of named players and the squad, and files a news article on the user's last completed match. One per game day (`be.error.liveMatch.pressConferenceAlreadyHeld`); every named player must be at the user's club (`be.error.playerNotInSquad`), and the club must have a completed match (`be.error.liveMatch.noCompletedMatch`). The team and score come from the game, never from the caller |
+| `start_live_match` | fixture_index, mode, allows_extra_time, competition_id, fixture_id, career_token | `MatchSnapshot` | Initialize a live match session. `competition_id` and `fixture_id` are optional in the signature but required: leaving either out returns `be.error.liveMatch.fixtureNotFound` |
+| `step_live_match` | minutes, career_token | `Vec<MinuteResult>` | Advance simulation by N minutes |
+| `apply_match_command` | command, career_token | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
 | `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
 | `get_roles_after_substitutions` | `swaps: {playerOffId, playerOnId}[]` | `(PlayerRole \| null)[]` | The role each of the user's lined-up substitutions would leave its substitute with, in the order they would be made (a later swap meets the state the earlier ones leave: a keeper already come on is in goal for the next), as the session's substitution would leave him (the vacated slot decides it); asks, changes nothing. `null` for a swap the substitution would refuse and for each after it, since a plan stops at its first refusal; `be.error.noActiveLiveMatch` when the user is not playing in the match |
 | `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
-| `finish_live_match` | home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
+| `finish_live_match` | career_token, home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
+| `set_starting_xi` | player_ids, career_token | `Game` | Save the user's starting eleven, slot by slot. Refused before anything changes unless every player is eligible on match day, none appears twice and the list holds 11 (or every eligible player when there are fewer) (`match_day_eligibility::validate_starting_xi`). Player roles are then reconciled with the new slots, and a match waiting at kick-off takes them |
+| `set_player_role` | player_id, role?, career_token | `Game` | Set or clear (`role` null) a player's tactical role. The role must suit the slot he fills (in a match waiting at kick-off, the slot a swap moved him to), or his natural position when he is not in the eleven: `be.error.roleNotValidForPosition`, `be.error.invalidPlayerRole`, `be.error.playerNotOnTeam`. A match waiting at kick-off takes the role on a best-effort basis |
+| `set_tactics_phase` | build_up_style?, width?, tempo?, defensive_line?, pressing_intensity?, defensive_shape?, marking_style?, counter_press_duration?, break_speed?, career_token | `Game` | Set the user's phase dials. A dial left null is unchanged; a value the dial does not know sets its default (for example `Mixed` build-up, `Normal` width) rather than being refused |
+| `set_team_match_roles` | match_roles, career_token | `Game` | Replace the captain, vice-captain and penalty, free-kick and corner takers as sent. The ids are not checked against the squad |
+| `auto_select_set_pieces` | player_ids | `{captain, penalty_taker, free_kick_taker, corner_taker}` | Suggest the captain and set-piece takers from the given players (`turn::squad::auto_select_set_pieces`); changes nothing |
+| `assign_jersey_number` | player_id, jersey_number?, career_token | `Game` | Give one of the user's players a shirt number from 1 to 99, or clear it with null. Refused when another player at the club wears it (`be.error.jerseyNumberTaken`) or the number is out of range |
+| `set_player_squad_role` | player_id, squad_role, career_token | `Game` | Change a player's squad role. Moving him to the youth academy is refused past the academy's age limit (`be.error.youthAcademyOverage`) and takes him out of the starting eleven |
+| `set_player_training_focus` | player_id, focus?, career_token | `Game` | Set one of the user's players' own training focus (`Physical`, `Technical`, `Tactical`, `Defending`, `Attacking`, `Recovery`). Null or any other value clears it, with no error. A player at another club is `be.error.playerNotFound` |
+| `set_training_groups` | groups, career_token | `Game` | Replace the user's club's training groups as sent |
+| `set_team_kit_pattern` | kit_pattern, career_token | `Game` | Change the club's kit pattern (`Solid`, `Stripes`, `Hoops`, `HalfAndHalf`, `Diagonal`). Only in preseason: otherwise `be.error.kitChangesLockedInSeason` |
+| `get_squad_fitness` | — | `SquadFitness` or null | The fitness summary of the user's healthy first-team players (average condition and its band, and how many are exhausted), the one the staff's fitness warnings read. Null for a manager with no club |
+| `get_staff` | team_id | `StaffSlice` | A club's staff and the hiring market, each with a rating and tier. Each market row carries the reason the club cannot sign him, if it cannot. Also every scouting and youth scouting assignment |
 | `get_club_league_standing` | team_id | The club's league table, position and standing, or null | Any club, not only the manager's; in a split season the half the year is on; cups have no table |
 | `get_team_card` | team_id | The club's card from the clubs directory (`slices::teams::query_team_card`), or null for an id no club has | `club_ovr` (the club's Club OVR at full strength, `club_rating`) is null for a club outside the manager's division (`KnowledgeView::knows_squad_at`) and for a club that cannot field eleven, so the team profile, Home and the directory show the same rating or the same "–" |
 | `get_team_selection_ratings` | — | Every club's squad, best rated first, with its average by the club card's rule (`slices::team_selection`) | Only before a career begins (no club, no career behind him); an empty list once one has, when the knowledge rule decides what the manager sees |
@@ -249,24 +274,25 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_tactics_lineup` | (none) | The side the manager's club will field: `formation`; `eleven`, slot by slot, of `position`, `player_id`, the `role` he plays there (his own if the slot admits it, else `Standard`) and his `familiarity` there; `substitutes`, the bench as the match builds it (every other available player, best first); `reserves`, everyone else at the club. Player details come from `get_squad`. No club is `be.error.noTeamAssigned` | `ofm_core::tactics_lineup::tactics_lineup`, which reads `turn::squad::match_day_selection`, the selection the kick-off uses, so the Tactics screen shows the side that will play |
 | `get_familiarity` | (none) | How each of the manager's club's players stands at every position: `players` of `player_id` and `by_position`, a map from the 17 position names to `natural`, `can_play` or `out_of_position`. Only the club's own players; no club is `be.error.noTeamAssigned` | `ofm_core::familiarity_projection::familiarity_projection`, which calls `player_rating::familiarity` for each (player, position): no screen reads it yet: the squad and tactics screens still grade locally, and slices 2-4 of #589 connect them (slice 4 rewrites this row) |
 | `get_manager_standing` | (none) | `board` (`very_pleased`, `satisfied`, `concerned`, `under_threat`) `fans` (`adore`, `behind`, `mixed`, `restless`, `unrest`) and `warning` (`none`, `warned`, `final_warning`: the board's warning on record, which lapses once the board is satisfied again, at 50, the same constant as the `satisfied` band) for the user's manager | `ofm_core::manager_standing`: the board is under threat at or below `firing`'s warning threshold (25), where the board actually warns; the Manager tab shows these words instead of picking them from the numbers |
+| `get_board_expectation` | (none) | `null` when the board has set the user no mandate; otherwise the mandate (`scope` `full_edition` or `matches_left`, `position_target`, `points_floor`, `requested_points`, `games`, `expected_wins`), `progress` (place, clubs, points, played, remaining), `pace` (the off-course guard's own reading: judged, earned, expected, line, on_course), `basis` (what the mandate kept when it was issued: the Club OVR rank, the squad's and last season's points, the board's ambition by factor, and `season_limit_points`, what holding the request within its matches took off or added, so the parts add up to the request; `null` for a mandate saved before the board kept it, whose forecast may since have been rescored) and `pressure` (the satisfaction moved since the board was last satisfied, by cause, and the `cause` its warning letters name) | `ofm_core::board_view`: one projection for the Home card and the `season_board_expectation` MCP tool, so neither recomputes a board rule |
 | `get_managers_page` | status (`all`, `employed`, `unemployed`) | `managers`: every active manager (`id`, `display_name`, `nationality`, `club` `{id, name}` or null, `interim`, `reputation` `{value, band, tone}`, `record` `{matches, trophies}`), by club name then name, those between jobs last; `vacancies`: every club with no manager (`club_id`, `club_name`, `club_reputation`) | `ofm_core::slices::managers::query_managers_page`. The band is `manager_reputation::ReputationBand` (seven words: World class ≥670, Established, Great, Good, Average, Below average, Unknown <250) and its `RatedTone`; managers retired into the archive are not listed. The record is public, so there is no knowledge gate |
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
-| `set_formation` | formation | `Game` | Change team formation |
-| `set_slot_position` | slot_index, position | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
-| `set_play_style` | play_style | `Game` | Change play style |
-| `apply_tactic_preset` | formation, play_style, keep_instructions? | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
+| `set_formation` | formation, career_token | `Game` | Change team formation |
+| `set_slot_position` | slot_index, position, career_token | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
+| `set_play_style` | play_style, career_token | `Game` | Change play style |
+| `apply_tactic_preset` | formation, play_style, keep_instructions?, career_token | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |
 | `get_custom_tactic_differences` | id | `TacticDifferences` | Which parts of the manager's tactic (formation, style, instructions, eleven, roles, takers) differ from the saved tactic; the unsaved badge reads it |
-| `save_custom_tactic` | tactic, careerToken | `CustomTactic[]` | Add a saved tactic, or replace the one with the same id; returns the library |
-| `save_current_tactic` | tactic, careerToken | `CustomTactic[]` | Save the team's tactic as it stands, whole (#1189: formation, style, every instruction, the eleven slot by slot with their roles, the set-piece takers), under the draft's id and name; returns the library |
-| `apply_custom_tactic` | id, careerToken | `Game` | Put a saved tactic on the team: its formation and style, and for a tactic that holds them its instructions, eleven, roles and takers. A player who has left gives his slot and his armband back to the team's current choice |
-| `rename_custom_tactic` | id, name, careerToken | `CustomTactic[]` | Rename a saved tactic, keeping all it holds; returns the library |
-| `delete_custom_tactic` | id, careerToken | `CustomTactic[]` | Remove a saved tactic; returns what is left. Every write here is refused with `be.error.careerChanged` when `careerToken` (`Game.career_token`, stamped by `install_career`) is not the active career's |
+| `save_custom_tactic` | tactic, career_token | `CustomTactic[]` | Add a saved tactic, or replace the one with the same id; returns the library |
+| `save_current_tactic` | tactic, career_token | `CustomTactic[]` | Save the team's tactic as it stands, whole (#1189: formation, style, every instruction, the eleven slot by slot with their roles, the set-piece takers), under the draft's id and name; returns the library |
+| `apply_custom_tactic` | id, career_token | `Game` | Put a saved tactic on the team: its formation and style, and for a tactic that holds them its instructions, eleven, roles and takers. A player who has left gives his slot and his armband back to the team's current choice |
+| `rename_custom_tactic` | id, name, career_token | `CustomTactic[]` | Rename a saved tactic, keeping all it holds; returns the library |
+| `delete_custom_tactic` | id, career_token | `CustomTactic[]` | Remove a saved tactic; returns what is left. Every write here is refused with `be.error.careerChanged` when `careerToken` (`Game.career_token`, stamped by `install_career`) is not the active career's |
 | `legacy_tactics_import_pending` | - | `bool` | Whether the old browser library still has to be copied into this career |
-| `mark_legacy_tactics_imported` | careerToken | - | Record that it has been copied in; it never is again |
-| `get_tactics_blueprint_status` | — | `{ modified }` | Whether the user's phase dials differ from the blueprint their play style implies (`blueprint_for`); feeds the Tactics unsaved-changes badge |
-| `set_training` | focus, intensity | `Game` | Set training focus and intensity |
-| `set_training_schedule` | schedule | `Game` | Set weekly training schedule |
+| `mark_legacy_tactics_imported` | career_token | - | Record that it has been copied in; it never is again |
+| `get_tactics_blueprint_status` | play_style? | `{ modified }` | Whether the user's phase dials differ from the blueprint their play style implies (`blueprint_for`); feeds the Tactics unsaved-changes badge |
+| `set_training` | focus, intensity, career_token | `Game` | Set training focus and intensity |
+| `set_training_schedule` | schedule, career_token | `Game` | Set weekly training schedule |
 | `get_training_focus_attributes` | - | `TrainingFocusAttributes[]` | Which attributes each training focus trains, for outfield players and for goalkeepers; the same table the daily gains use |
 | `get_position_groups` | - | `{ position, group }[]` (17 entries) | The group (`Goalkeeper`, `Defender`, `Midfielder`, `Forward`) of every position, from `ofm_core::position_group` over `Position::to_group_position`, the one rule. Needs no game; feeds `PositionBadge`'s tone through `usePositionGroups` |
 | `get_rating_tiers` | - | `PlayerTier[]` (100 entries) | The tier (`S` 81+, `A` 77-80, `B` 70-76, `Rest`) of every rating from 0 to 99, from `ofm_core::player_tier`, the one rule. Needs no game, so the package editor reads it too; the frontend colours a rating by looking it up (`useRatingTiers`) |
@@ -274,11 +300,133 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_hall_of_fame_champions` | - | `PastChampion[]` | Every league title in the world's past, latest season first, then more wins, then club name. A title is first place in tier 0 of the country's ladder (`ofm_core::hall_of_fame`); a record with a blank or unresolvable `competition_id` keeps the old reading, first place |
 | `get_retired_player` | player_id | `Player` | A retiree's profile, read from the archive |
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years }` | The terms the contract form opens on for a free agent: the wage he expects from the manager's club, for the years a player his age expects (`expected_wage` and `expected_contract_years` in `ofm_core::contracts`). Never under the wage that would insult him; the manager may still offer less. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
-| `hire_staff` | staff_id | `Game` | Hire an unattached staff member |
-| `release_staff` | staff_id | `Game` | Release a staff member |
+| `hire_staff` | staff_id, career_token | `Game` | Hire an unattached staff member |
+| `release_staff` | staff_id, career_token | `Game` | Release a staff member |
 | `get_finance_snapshot` | team_id? | snapshot | Canonical club finance snapshot |
-| `request_board_support` | careerToken | `{ game, result }` | Emergency cash from the board; once per season |
-| `reallocate_board_envelopes` | wage_delta_weekly, careerToken | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
+| `request_board_support` | career_token | `{ game, result }` | Emergency cash from the board; once per season |
+| `reallocate_board_envelopes` | career_token, wage_delta_weekly | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
+
+### Transfer and Contract Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `toggle_transfer_list` | player_id, career_token | `Game` | Put one of the user's players on the transfer list, or take him off. A listing lowers the fee his club accepts, so only the user's own players can be listed. A player out on loan, or due to go, cannot be listed; taking one off is always allowed (`transfers::toggle_listing`) |
+| `toggle_loan_list` | player_id, career_token | `Game` | The same for the loan list |
+| `make_transfer_bid` | player_id, fee, career_token | `{decision, suggested_fee, is_terminal, registration_date, feedback, game}` | Bid for another club's player. The owner accepts, counters or rejects, and breaks off talks after enough rounds. An accepted bid completes today in an open window, or is registered for the day the next window opens (`registration_date`); with no next window it is refused. Refused for the user's own player, one on or due to go on loan, a fee the club cannot afford, or talks the owner has broken off |
+| `preview_transfer_bid_financial_impact` | player_id, fee | `{projection}` | What a bid would do to the transfer budget, the cash and the wage bill, before and after; changes nothing |
+| `get_bid_negotiation_status` | player_id | `{offer_id, continues_talks, talks_resume_on}` | Whether the next bid for a player continues an open negotiation, and, when the owner has broken talks off, the day it will talk again |
+| `respond_to_offer` | player_id, offer_id, accept, career_token | `Game` | Accept or reject a pending offer for one of the user's players. An accepted sale completes now in an open window or is registered for the next one; a rejection can upset a player who wanted the move |
+| `counter_offer` | player_id, offer_id, requested_fee, career_token | `{decision, suggested_fee, is_terminal, registration_date, feedback, game}` | Ask a buying club for more than its pending offer. The fee must be higher than the offer (`be.error.transfers.counterOfferMustExceedCurrentOffer`). The buyer agrees, counters or walks away, and never above what its budget allows |
+| `make_loan_offer` | player_id, end_date, wage_contribution_pct, buy_option_fee?, career_token | `{decision, offer_id, suggested_wage_contribution_pct, suggested_end_date, suggested_buy_option_fee, is_terminal, game}` | Offer to borrow a loan-listed player from another club. The wage share is 0 to 100, a buy option fee may not be 0, and the end date must fall before his contract ends. Refused for an unlisted player, one with a move already agreed, or an owner who has broken talks off |
+| `respond_to_loan_offer` | player_id, offer_id, accept, career_token | `Game` | Accept or reject a pending loan offer for one of the user's players. Accepting is refused when the player already has a move agreed, when his departure would take the squad below its floor, or, for a loan starting today, when the borrower cannot pay its share of his wage |
+| `counter_loan_offer` | player_id, offer_id, end_date, wage_contribution_pct, buy_option_fee?, career_token | `{decision, offer_id, suggested_wage_contribution_pct, suggested_end_date, suggested_buy_option_fee, is_terminal, game}` | Answer a pending loan offer for one of the user's players with other terms. The borrower accepts, counters or rejects; the same limits on the wage share and buy option apply |
+| `exercise_loan_buy_option` | player_id, career_token | `Game` | Buy a player the user's club has on loan, for the fee his loan's buy option names. Only in an open window, and only for a loan that carries an option |
+| `propose_renewal` | player_id, weekly_wage, contract_years, career_token | `{outcome, game, suggested_wage, suggested_years, session_status, is_terminal, cooled_off, feedback}` | Offer one of the user's players a new contract. He accepts, counters or rejects; years outside 1 to the maximum are rejected, and a player whose relationship with the manager has broken down refuses. An accepted wage over the board's wage policy is refused with the policy's error |
+| `delegate_renewals` | player_ids?, max_wage_increase_pct, max_contract_years, career_token | `{game, report}` | Let the assistant manager negotiate renewals within a wage rise and length limit: the listed players, or with no list every player whose contract has reached a warning stage and is not marked to leave. Needs an assistant manager (`be.error.contracts.noAssistantManagerAssigned`). The report, also sent to the inbox, gives each player's result |
+| `preview_renewal_financial_impact` | player_id, weekly_wage | `{projection}` | The wage bill, weekly spend and cash runway before and after a renewal at this wage, and whether the board's policy allows it; changes nothing. It reads the player's contract club, not only the user's |
+| `offer_free_agent_contract` | player_id, weekly_wage, contract_years, career_token | the same shape as `propose_renewal` | Offer a free agent a contract. He rejects an insulting wage, one under his minimum, or years outside 1 to the maximum; he accepts his expected wage and years, and counters anything between. An accepted wage over the board's wage policy is refused |
+| `preview_free_agent_contract_impact` | player_id, weekly_wage | `{projection}` | `preview_renewal_financial_impact` for a free agent joining the user's club |
+| `set_contract_exit_intent` | player_id, reason?, career_token | `{game}` | Mark one of the user's players to leave when his contract runs out: renewal talks close as blocked by the manager, and delegated renewals pass him by. Refused for a player with no contract |
+| `clear_contract_exit_intent` | player_id, career_token | `{game}` | Take the mark off, reopening renewal talks the mark had blocked |
+| `get_contract_warning_stages` | player_ids | map from player id to stage or null | Each player's contract warning stage on today's date, the one the daily warnings and renewal urgency read; null beyond a year or after it ends. An id no player has is left out |
+| `preview_contract_termination` | player_id | `{preview}` | The severance a release would cost, whether the club could still field a matchday squad, and the squad-floor refusal the release would meet, if any. Refused for a player with no contract or one out on loan |
+| `terminate_contract_now` | player_id, career_token | `{game, severance_cost, squad_safety}` | Release one of the user's players and pay the severance. Refused when the club could no longer field a matchday squad or would fall below the squad floor |
+
+### Scouting Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `send_scout` | scout_id, player_id, career_token | `Game` | Send one of the club's scouts to report on a player at another club, for 2 to 5 days by the scout's judging ability. Refused for the club's own player, a player already being scouted, or a scout with no free assignment (`be.error.scouting.scoutAssignmentFull`) |
+| `start_youth_scouting` | scout_id, region?, objective?, target_position?, career_token | `Game` | Start a youth search. `region` is `Domestic` (default) or `International`, `objective` `Balanced` (default), `HighPotential` or `ReadySoon`, `target_position` a position group or none; other values are refused. A search with the same region, objective and position already running is refused, as is a scout with no free assignment |
+| `cancel_youth_scouting` | assignment_id, career_token | `Game` | Stop a youth search |
+| `reassign_youth_scouting` | assignment_id, scout_id, career_token | `Game` | Hand a youth search to another scout, who must have a free assignment and not already run it |
+
+### Messages and News Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `get_messages_page` | query (`{}`) | `Vec<InboxMessage>` | The inbox as the player sees it: future-dated mail is left out, and youth scouting reports carry their prospects without potential |
+| `get_archived_messages` | before?, limit | `ArchivedMessagesPage` | A page of archived mail, newest first. `before` is the previous page's `next_before`; `limit` is held between 1 and 200 |
+| `mark_message_read` | message_id, career_token | `Vec<InboxMessage>` | Mark one message read; an unknown id changes nothing. These inbox writes return the inbox rather than the game |
+| `mark_all_messages_read` | career_token | `Vec<InboxMessage>` | Mark every message read |
+| `delete_message` | message_id, career_token | `Vec<InboxMessage>` | Delete one message |
+| `delete_messages` | message_ids, career_token | `Vec<InboxMessage>` | Delete several messages |
+| `clear_old_messages` | career_token | `Vec<InboxMessage>` | Delete read messages older than 14 days, keeping any with an action still to answer |
+| `resolve_message_action` | message_id, action_id, option_id?, career_token | `{game, effect, effect_i18n_key, effect_i18n_params}` | Answer a message's action. With an option, the player, random event, job offer or youth recruitment handler that owns it applies its effect. A message not yet visible or not there, or an unknown action, is `be.error.actionNotFound`; an answered one is `be.error.actionAlreadyResolved`; a choice answered without one of its own options is `be.error.actionOptionRequired` |
+| `get_news_feed` | query (`{}`) | `NewsFeed` | The news articles dated today or earlier, the names of the clubs they mention, and the user's league name |
+
+### Club and Finance Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `upgrade_facility` | facility (`Training`, `Medical`, `Scouting`), career_token | `Game` | Pay for the next level of a facility. Refused for a club over budget or in Warning or Critical finance health, and for one without the cash for the next level |
+| `request_sponsor_pitch` | career_token | `{game, result}` | Ask for a sponsorship offer: a sponsor's offer arrives in the inbox to accept or decline. Refused when the club's finances do not allow one, an offer is already pending, the club already pitched today, or a sponsor deal is still running |
+| `request_marketing_campaign` | career_token | `{game, result}` | Run a marketing campaign: posts its cost and its revenue to the club's books at once and sends a report to the inbox. Refused when the club's finances do not allow one, and for 28 days after the last |
+
+### Statistics Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `get_player_stats_overview` | player_id | `PlayerStatsOverviewDto` | A player's season figures and his percentiles against his peer group. Friendlies are kept out of the totals |
+| `get_player_match_history` | player_id, limit? | `Vec<PlayerMatchHistoryEntryDto>` | A player's latest matches, newest first, 5 unless `limit` says otherwise; empty when no stats are loaded |
+| `get_team_stats_overview` | team_id | `TeamStatsOverviewDto` or null | A club's figures summed over its recorded matches; null with none. An unknown club is `be.error.teamNotFound` |
+| `get_team_match_history` | team_id, limit? | `Vec<TeamMatchHistoryEntryDto>` | A club's latest matches, newest first, 5 unless `limit` says otherwise |
+
+### World Views Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `get_players_page` | query (search, position filters, age, rating and value bounds, `in_budget`, scope, team, status, sort, page, page size) | `PlayersPage` | One page of the players list with the total and counts by status. Wage and rating are shown only as far as the club knows them, and a rating bound treats an unknown rating as failing it |
+| `get_teams_directory` | query (`search`) | `TeamsDirectory` | Every club as a card, grouped by region and league, filtered by name or city |
+| `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, and the active competitions |
+| `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id answers `be.error.noActiveGameSession`, as no game does |
+
+### Manager Profile Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `get_manager_profiles` | — | `Vec<ManagerProfile>` | The saved manager identities, most recently used first. Needs no game |
+| `save_manager_profile` | first_name, last_name, dob, nationality, force? | `ManagerProfile` | Save an identity. A profile with the same four fields is reused and marked used now, unless `force` asks for a separate copy |
+| `update_manager_profile` | id, first_name, last_name, dob, nationality | `ManagerProfile` or null | Change a profile's identity, keeping its id and creation date; null for an unknown id |
+| `touch_manager_profile` | id | `bool` | Mark a profile used now; false for an unknown id |
+| `delete_manager_profile` | id | `bool` | Remove a profile; false for an unknown id |
+
+### Job Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `get_available_jobs` | — | `Vec<JobOpportunity>` | Up to 4 clubs without a manager, best reputation first: for a manager out of work, those within his reputation's reach; for one in a job, only clubs that are a step up |
+| `apply_for_job` | team_id, career_token | `{result, game}` | Apply for a vacant club's job. `result` is `hired`, `rejected`, `invalid_team` (no such club, or it has a manager), `same_team` or `not_better_club`. The chance of being hired falls as the club's reputation rises above the manager's |
+
+### Packages and World Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `get_nations` | — | `Vec<NationInfo>` | Every nation's code, name and region. Needs no game |
+| `list_installed_packages` | — | `Vec<PackageInfo>` | The `.ofm` packages in the app's packages folder, by name, with their counts and logo |
+| `install_package` | path | `PackageInfo` | Copy a `.ofm` archive into the packages folder and extract its artwork. Refused before anything is copied for an archive over the size limit, one with no manifest, a package that needs a newer game, an unsafe id, or a validation or cross-reference error (the first error's code) |
+| `uninstall_package` | id | — | Delete an installed package's archive and its extracted artwork |
+| `check_package_stack` | package_ids | `Vec<ConflictInfo>` | The id conflicts between installed packages loaded together (`generator::validate_package_stack`): a warning when two database packages or two patches define the same id differently, an error for two packages with the same package id |
+| `inspect_world_package` | path | `{name, teamCount, playerCount, issues}` | Check a world package as the world a career would start on, for the new-game picker. With any issue, the folder name stands in for the name and the counts are 0 |
+| `validate_world_package` | path | `Vec<PackageIssue>` | The issues `inspect_world_package` would find, without building the world |
+| `validate_competition_definitions` | world_source?, definitions_json | `Vec<CompetitionDefinitionIssue>` | Check a competition definition file, JSON or YAML, against a world; empty means valid. A file that does not parse is `be.error.competitionDef.parseFailed` |
+| `write_temp_database` | json | `String` | Parse a world from JSON and write it, normalised, to `databases/imported_<timestamp>.json` in the app data folder; returns the path |
+
+### Portrait Commands
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `generate_player_portrait` | request | `PlayerPortraitResponse` | Render a player's generated portrait into the app's portrait cache, or find it there, and return its cache path. The portrait is the same for the same player details |
+| `prewarm_player_portraits` | requests | `PrewarmPlayerPortraitsResponse` | Render a batch of portraits into the cache ahead of need. A portrait that fails is counted in `failed_count` and logged, not returned as an error |
+
+### Simulation Lab Commands
+
+A developer tool for tuning the match engine: the `/sim-lab` page. It builds synthetic teams and needs no game. Its errors are plain English.
+
+| Command | Parameters | Returns | Description |
+|---------|-----------|---------|-------------|
+| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics. The same seed gives the same results |
+| `run_single_seeded_match` | seed, home_style, away_style, home_formation, away_formation, home_rating, away_rating | `SingleMatchResult` | Play one seeded match with the default engine settings and return its score, possession, shots, cards, corners and fouls |
 
 ### Settings Commands
 
@@ -574,6 +722,12 @@ Package authoring commands expose the editor to the React frontend:
 
 | Command | What it does |
 |---------|-------------|
+| `create_world_project` | Make a new project in `world-editor/<slug>/` under the app data folder and return its path; refused for an unsafe slug or a folder that already has files in it |
+| `extract_ofm_for_editing` | Open a `.ofm` archive as a project in `world-editor/`, returning its folder. Extracts on the first open and keeps the author's edits on later opens |
+| `copy_package_asset` | Copy an image into `assets/images/<kind>/<id>.<ext>` of the project, for a `package`, `team`, `player` or `competition`, and return that relative path. Re-picking the file already there leaves it alone |
+| `read_file_as_data_url` | A local file as a `data:` URL, so the editor can show images. Refused for a path outside the given base folder |
+| `export_teams_csv` | Write the editor's teams to a CSV file for bulk editing. Text cells that start with `=`, `+`, `-` or `@` get a leading apostrophe, so a spreadsheet does not run them as formulas |
+| `export_players_csv` | The same for players, with every attribute as a column |
 | `create_package_project` | `mkdir` + write `package.json` manifest + empty stub files for each entity type |
 | `read_package_project` | `load_world_package(dir)` → return `PackageProjectData` (meta, confederations, countries, teams, players, names, competitions, issues) |
 | `get_worlds_library` | Read project counts by path with per-project errors and list installed packages with their counts |

@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Ruhmeshalle",
     "subtitle": "Zurückgetretene Legenden und frühere Meister",
+    "ranking": "Rangliste",
     "legends": "Zurückgetretene Legenden",
     "pastChampions": "Frühere Meister",
     "worldCupChampions": "Weltmeister",
@@ -3386,6 +3387,10 @@
         "bodyWarning": "Der Vorstand bleibt wegen der finanziellen Lage des Clubs besorgt. Das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nSie müssen die Gehaltslage und den kurzfristigen Kassenbestand verbessern, bevor die Geduld weiter schwindet.",
         "bodyCritical": "Der Vorstand hat die sich verschlechternde Finanzlage des Clubs geprüft, und das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nLiquidität und Gehaltsverpflichtungen befinden sich nun in einem kritischen Zustand. Sofortiges Gegensteuern wird erwartet."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Vorstandssitzung — Gehaltsbudget angepasst",
+        "body": "Die Einnahmen des Clubs im letzten Jahr tragen ein Gehaltsbudget von {{incomeSupports}} pro Woche. Der Vorstand hat das Gehaltsbudget des Clubs deshalb von {{previousWageBudget}} auf {{wageBudget}} pro Woche gesenkt. Es wird pro Saison um höchstens ein Zehntel sinken, bis das Gehaltsbudget zu den Einnahmen des Clubs passt."
+      },
       "financeLevers": {
         "subject": "Dem Verein stehen Sanierungsoptionen offen",
         "body": "Das Geld ist knapp, wodurch Sanierungsoptionen frei werden. Die derzeit offenen stehen unten; jede führt Sie zum Reiter Finanzen.",
@@ -3410,7 +3415,12 @@
           "champion": "Herzlichen Glückwunsch! {{team}} ist Ligameister! Eine unglaubliche Leistung.\n\nDer Vorstand ist absolut begeistert von deiner Leistung. Du hast die Saison mit {{points}} Punkten abgeschlossen.\n\nWir freuen uns darauf, den Titel in der nächsten Saison zu verteidigen.",
           "topFour": "Eine solide Saison für {{team}}. Du hast den {{position}}. Platz mit {{points}} Punkten belegt.\n\nDer Vorstand ist mit der Kampagne zufrieden. Lass uns in der nächsten Saison nach dem Titel greifen.",
           "midTable": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nEin mittelmäßiges Abschneiden. Der Vorstand erwartet Verbesserungen in der nächsten Saison. Wir müssen wettbewerbsfähiger werden.",
-          "lowerHalf": "Eine enttäuschende Saison für {{team}}. Den {{position}}. Platz mit nur {{points}} Punkten zu belegen liegt unter den Erwartungen.\n\nDer Vorstand ist besorgt. In der nächsten Saison sind erhebliche Verbesserungen erforderlich, sonst könnte deine Position überprüft werden."
+          "lowerHalf": "Eine enttäuschende Saison für {{team}}. Den {{position}}. Platz mit nur {{points}} Punkten zu belegen liegt unter den Erwartungen.\n\nDer Vorstand ist besorgt. In der nächsten Saison sind erhebliche Verbesserungen erforderlich, sonst könnte deine Position überprüft werden.",
+          "met": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nDu hast das Saisonziel des Vorstands erreicht. Der Vorstand ist mit deiner Arbeit zufrieden und freut sich auf die nächste Saison.",
+          "metSinceTakeover": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nSeit deiner Übernahme hast du die Punkte geholt, die der Vorstand von dir verlangt hat. Der Vorstand ist zufrieden und freut sich auf die nächste Saison.",
+          "nearMiss": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nDas Ziel des Vorstands wurde knapp verfehlt. Der Vorstand rechnet es dir nicht an, erwartet aber, dass das Ziel in der nächsten Saison erreicht wird.",
+          "missed": "Eine enttäuschende Saison für {{team}}. Mit dem {{position}}. Platz und {{points}} Punkten wurde das Ziel des Vorstands verfehlt.\n\nDer Vorstand ist besorgt. In der nächsten Saison ist eine deutliche Steigerung nötig, sonst könnte deine Position überprüft werden.",
+          "missedSinceTakeover": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nSeit deiner Übernahme hat die Mannschaft die vom Vorstand verlangten Punkte verfehlt. Der Vorstand ist besorgt und erwartet in der nächsten Saison eine deutliche Steigerung."
         }
       },
       "promotion": {
@@ -3810,11 +3820,15 @@
       },
       "boardWarning": {
         "subject": "Bedenken des Vorstands — Leistungsüberprüfung",
-        "body": "Der Vorstand ist zunehmend besorgt über die jüngsten Ergebnisse bei {{team}}. Ihre Position wird ernsthaft überprüft, wenn sich die Lage nicht in naher Zukunft verbessert."
+        "body": "Der Vorstand ist zunehmend besorgt über die jüngsten Ergebnisse bei {{team}}. Ihre Position wird ernsthaft überprüft, wenn sich die Lage nicht in naher Zukunft verbessert.",
+        "bodyFinances": "Der Vorstand ist zunehmend besorgt über die finanzielle Lage bei {{team}}. Ihre Position wird ernsthaft überprüft, wenn sich die Finanzen des Vereins nicht in naher Zukunft verbessern.",
+        "bodyBoth": "Der Vorstand ist zunehmend besorgt über die jüngsten Ergebnisse bei {{team}} und über die finanzielle Lage des Vereins. Ihre Position wird ernsthaft überprüft, wenn sich die Lage nicht in naher Zukunft verbessert."
       },
       "boardFinalWarning": {
         "subject": "Letzte Warnung — Sofortige Verbesserung Erforderlich",
-        "body": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der aktuellen Ergebnisserie verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken."
+        "body": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der aktuellen Ergebnisserie verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken.",
+        "bodyFinances": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der finanziellen Lage des Vereins verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken.",
+        "bodyBoth": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der aktuellen Ergebnisserie und mit der finanziellen Lage des Vereins verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken."
       },
       "boardFired": {
         "subject": "Kündigungsmitteilung — {{team}}",
