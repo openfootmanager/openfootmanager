@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Temple de la renommée",
     "subtitle": "Légendes retraitées et anciens champions",
+    "ranking": "Classement",
     "legends": "Légendes retraitées",
     "pastChampions": "Anciens champions",
     "worldCupChampions": "Champions du monde",
@@ -3410,7 +3411,12 @@
           "champion": "Félicitations ! {{team}} est champion de la ligue ! Une réalisation incroyable.\n\nLe conseil d'administration est absolument ravi de vos performances. Vous avez terminé avec {{points}} points.\n\nNous espérons défendre le titre la saison prochaine.",
           "topFour": "Une solide saison pour {{team}}. Vous avez terminé à la {{position}}e place avec {{points}} points.\n\nLe conseil est satisfait de la campagne. Visons le titre la saison prochaine.",
           "midTable": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nUne saison de milieu de tableau. Le conseil attend des améliorations la saison prochaine. Nous devons être plus compétitifs.",
-          "lowerHalf": "Une saison décevante pour {{team}}. Terminer à la {{position}}e place avec seulement {{points}} points est en dessous des attentes.\n\nLe conseil est préoccupé. Des améliorations significatives seront nécessaires la saison prochaine, sinon votre poste pourrait être remis en question."
+          "lowerHalf": "Une saison décevante pour {{team}}. Terminer à la {{position}}e place avec seulement {{points}} points est en dessous des attentes.\n\nLe conseil est préoccupé. Des améliorations significatives seront nécessaires la saison prochaine, sinon votre poste pourrait être remis en question.",
+          "met": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nVous avez atteint l'objectif fixé par le conseil pour la saison. Le conseil est satisfait de votre travail et attend la saison prochaine avec impatience.",
+          "metSinceTakeover": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nDepuis votre arrivée, vous avez obtenu les points que le conseil vous demandait. Le conseil est satisfait et attend la saison prochaine avec impatience.",
+          "nearMiss": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nC'est juste en deçà de l'objectif fixé par le conseil. Le conseil ne vous en tiendra pas rigueur, mais il attend que l'objectif soit atteint la saison prochaine.",
+          "missed": "Une saison décevante pour {{team}}. Terminer à la {{position}}e place avec {{points}} points reste en deçà de l'objectif fixé par le conseil.\n\nLe conseil est inquiet. Une nette amélioration sera nécessaire la saison prochaine, faute de quoi votre poste pourrait être remis en question.",
+          "missedSinceTakeover": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nDepuis votre arrivée, l'équipe n'a pas obtenu les points que le conseil demandait. Le conseil est inquiet et attend une nette amélioration la saison prochaine."
         }
       },
       "promotion": {
@@ -3810,11 +3816,15 @@
       },
       "boardWarning": {
         "subject": "Inquiétude du Conseil — Bilan de Performance",
-        "body": "Le conseil d'administration est de plus en plus préoccupé par les résultats récents au {{team}}. Votre poste fera l'objet d'un examen sérieux si aucune amélioration n'est constatée dans un avenir proche."
+        "body": "Le conseil d'administration est de plus en plus préoccupé par les résultats récents au {{team}}. Votre poste fera l'objet d'un examen sérieux si aucune amélioration n'est constatée dans un avenir proche.",
+        "bodyFinances": "Le conseil est de plus en plus préoccupé par la situation financière de {{team}}. Votre poste sera sérieusement remis en question si les finances du club ne s'améliorent pas rapidement.",
+        "bodyBoth": "Le conseil est de plus en plus préoccupé par les résultats récents de {{team}} et par la situation financière du club. Votre poste sera sérieusement remis en question s'il n'y a pas d'amélioration rapidement."
       },
       "boardFinalWarning": {
         "subject": "Dernier Avertissement — Amélioration Immédiate Requise",
-        "body": "Ceci est votre dernier avertissement. Le conseil du {{team}} a perdu patience face aux résultats actuels. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre position."
+        "body": "Ceci est votre dernier avertissement. Le conseil du {{team}} a perdu patience face aux résultats actuels. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre position.",
+        "bodyFinances": "Ceci est votre dernier avertissement. Le conseil de {{team}} a perdu patience face à la situation financière du club. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre poste.",
+        "bodyBoth": "Ceci est votre dernier avertissement. Le conseil de {{team}} a perdu patience face à la série de résultats actuelle comme à la situation financière du club. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre poste."
       },
       "boardFired": {
         "subject": "Avis de Licenciement — {{team}}",

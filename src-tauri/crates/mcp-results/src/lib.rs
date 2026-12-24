@@ -79,6 +79,68 @@ mod tests {
         );
     }
 
+    /// Given the board's target for a season half played
+    /// When the result is rendered
+    /// Then it reads the target, the place, the course and what the board blames, and a client
+    ///      reads it back.
+    #[test]
+    fn a_board_expectation_reads_its_target_and_course() {
+        let expectation = season::BoardExpectation {
+            mandate: Some(season::BoardMandate {
+                competition: "Premier Division".to_string(),
+                season: 2026,
+                in_play: true,
+                scope: "full_edition".to_string(),
+                position_target: Some(8),
+                points_floor: 48,
+                requested_points: 52.5,
+                games: 38,
+                place: Some(11),
+                clubs: 20,
+                points: 22,
+                played: 19,
+                remaining: 19,
+                judged: 19,
+                earned: 22,
+                expected_points: 26.0,
+                course_line: 23.5,
+                on_course: false,
+                ovr_rank: Some(9),
+                pressure_results: -9,
+                pressure_finance: -2,
+                pressure_review: 0,
+                blamed: "results".to_string(),
+            }),
+        };
+
+        let text = expectation.to_string();
+
+        for part in [
+            "## Board Expectation — Premier Division 2026",
+            "| Target | place 8 or better, or 48 points over 38 matches (asks for 52.5) |",
+            "| Place | 11 of 20 |",
+            "| Course | 22 from 19 judged, line 23.5 (expected 26.0): off course |",
+            "| Since Last Satisfied | results -9, finance -2, review +0 |",
+            "| Board Blames | results |",
+        ] {
+            assert!(text.contains(part), "missing {part}: {text}");
+        }
+        round_trips(expectation);
+    }
+
+    /// Given no target from the board
+    /// When the result is rendered
+    /// Then it says there is no target, and a client reads it back.
+    #[test]
+    fn a_board_expectation_without_a_target_says_so() {
+        let none = season::BoardExpectation { mandate: None };
+
+        assert!(none
+            .to_string()
+            .contains("The board has set you no target."));
+        round_trips(none);
+    }
+
     /// Given results with no fields
     /// When they are serialized
     /// Then they are still objects, because structuredContent must be one.
