@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::save_index::{
-    SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again, load_index, rebuild_index_using,
-    write_index,
+    SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again, keep_writes_made_since,
+    load_index, rebuild_index_using, write_index,
 };
 
 const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
@@ -158,9 +158,16 @@ impl SaveIndexManager {
             },
         };
         self.reload()?;
-        let mut index = self.index.clone();
+        let read = self.index.clone();
+        let mut index = read.clone();
         if !change(&mut index) {
             return Ok(IndexUpdate::Unchanged);
+        }
+        // `change` can take seconds (a retry copies each file it checks), and creating, saving and
+        // deleting a career write the index without this lock (#1617, item 12): what another
+        // window wrote meanwhile is kept, not written over.
+        if let Some(now) = load_index(&self.index_path)? {
+            keep_writes_made_since(&read, &now, &mut index);
         }
         write_index(&self.index_path, &index)?;
         self.index = index;

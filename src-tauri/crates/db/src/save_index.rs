@@ -352,7 +352,20 @@ pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option
 /// the index on disk `now` shows: careers it created or saved, and the removal of ones it deleted.
 /// An entry this window changed itself keeps this window's version (#1640).
 pub(crate) fn keep_writes_made_since(read: &SaveIndex, now: &SaveIndex, written: &mut SaveIndex) {
-    let _ = (read, now, written);
+    for entry in &now.saves {
+        match read.find(&entry.id) {
+            None if written.find(&entry.id).is_none() => written.add(entry.clone()),
+            Some(as_read) if as_read != entry && written.find(&entry.id) == Some(as_read) => {
+                written.update(entry);
+            }
+            _ => {}
+        }
+    }
+    for as_read in &read.saves {
+        if now.find(&as_read.id).is_none() && written.find(&as_read.id) == Some(as_read) {
+            written.remove(&as_read.id);
+        }
+    }
 }
 
 /// What a rebuild found in one file.

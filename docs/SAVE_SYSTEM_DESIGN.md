@@ -497,7 +497,9 @@ is skipped on the IPC payload because it only grows.
   tries the named files again, from the index as it is on disk at that moment and under the lock a
   copy from the other build takes (`save_index_manager::try_lock_import`; while a copy holds it,
   the listing leaves the index alone and tries at the next visit; when the lock or the write fails,
-  the careers are still listed and the files stay named). One it can now read is listed, weighed
+  the careers are still listed and the files stay named). Creating, saving and deleting a career
+  write the index without that lock, so before the retry writes, it reads the index again and keeps
+  what another window (the MCP server, say) created, saved or deleted meanwhile. One it can now read is listed, weighed
   against a listed copy of the same career as saved now, by the later of its entry's time and the
   time its file holds. One confirmed gone (not found, or
   something that is not a regular file in its place) is forgotten; one whose path cannot be
