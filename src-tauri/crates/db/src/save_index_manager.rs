@@ -125,13 +125,18 @@ impl SaveIndexManager {
             return Ok(());
         }
         let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
-        let update =
-            self.update_on_disk(|index| check_unread_files_again(index, &saves_dir, scratch))?;
-        if update == IndexUpdate::Busy {
-            log::info!(
+        // Trying them again is optional: the index has loaded, so its careers are listed even
+        // when the retry cannot take the lock or write (#1640).
+        match self.update_on_disk(|index| check_unread_files_again(index, &saves_dir, scratch)) {
+            Ok(IndexUpdate::Busy) => log::info!(
                 "[save_index] a copy from the other build holds the saves; unread saves are tried \
                  at the next listing"
-            );
+            ),
+            Ok(IndexUpdate::Written | IndexUpdate::Unchanged) => {}
+            Err(error) => log::warn!(
+                "[save_index] unread saves could not be tried again ({error}); they are tried at \
+                 the next listing"
+            ),
         }
         Ok(())
     }
@@ -168,11 +173,14 @@ impl SaveIndexManager {
 
     pub fn record_new_save(&mut self, entry: SaveEntry) -> Result<(), String> {
         let id = entry.id.clone();
+        let unread_files = self.index.unread_files.clone();
         self.index.add(entry);
         // Callers remove the save's file when this fails, so the entry must not outlive the
-        // failed write in memory, where the next successful write would persist it.
+        // failed write in memory, where the next successful write would persist it. Nor must the
+        // file's name be lost: a copy keeps a file an earlier attempt left (#1640).
         self.persist().inspect_err(|_| {
             self.index.remove(&id);
+            self.index.unread_files = unread_files;
         })
     }
 

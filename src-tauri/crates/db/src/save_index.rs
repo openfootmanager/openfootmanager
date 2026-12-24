@@ -182,18 +182,21 @@ pub(crate) fn rebuild_index_using(
     // Whether this build can load each listed file, as its check on the copy found.
     let mut loadable = std::collections::HashMap::new();
     for path in paths {
-        // Only the files the folder holds. A link, which the game never makes, is not listed and
-        // what it points at is not opened: a link to the other build's save would otherwise be
-        // migrated by a listing, and become unreadable to that build (#1617, item 8).
-        if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
-            continue;
-        }
         let filename = match path.file_name().and_then(|n| n.to_str()) {
             Some(name) if name.ends_with(".db") => name.to_string(),
             _ => continue,
         };
+        // Only the files the folder holds. A link, which the game never makes, is not listed and
+        // what it points at is not opened: a link to the other build's save would otherwise be
+        // migrated by a listing, and become unreadable to that build (#1617, item 8). A file whose
+        // metadata could not be read just now is named, like one that could not be read (#1640).
+        let checked = match presence(fs::symlink_metadata(&path)) {
+            Presence::RegularFile => check_without_writing(&path, &filename, scratch),
+            Presence::Gone => continue,
+            Presence::Unknown => Checked::Unread("its metadata could not be read".to_string()),
+        };
 
-        match check_without_writing(&path, &filename, scratch) {
+        match checked {
             Checked::Listed(save_entry, loads_here) => {
                 loadable.insert(save_entry.db_filename.clone(), loads_here);
                 list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
@@ -300,12 +303,18 @@ fn list_beside_the_listed_copy(
     scratch: ScratchFolder,
 ) -> bool {
     let mut loadable = std::collections::HashMap::from([(entry.db_filename.clone(), loads_here)]);
+    // When the listed copy's file was saved later than its entry says (a save that reached the
+    // file but not the index), the file's own time is what the read-again copy is weighed against.
+    let mut listed_file_played_at = None;
     if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
         let listed_path = saves_dir.join(&listed.db_filename);
         let listed_loads = match presence(fs::symlink_metadata(&listed_path)) {
             Presence::RegularFile => {
                 match check_without_writing(&listed_path, &listed.db_filename, scratch) {
-                    Checked::Listed(_, loads) => loads,
+                    Checked::Listed(as_held, loads) => {
+                        listed_file_played_at = Some(as_held.last_played_at);
+                        loads
+                    }
                     Checked::NotASave(_) => false,
                     Checked::Unread(_) => return false,
                 }
@@ -315,8 +324,28 @@ fn list_beside_the_listed_copy(
         };
         loadable.insert(listed.db_filename.clone(), listed_loads);
     }
-    list_most_recent_copy(index, &loadable, entry, path, saves_dir);
+    list_most_recent_copy_weighing(
+        index,
+        &loadable,
+        entry,
+        path,
+        saves_dir,
+        listed_file_played_at.as_deref(),
+    );
     true
+}
+
+/// The manager's and the team's names in the save in the regular file `path`, read from a copy as
+/// a rebuild reads it, so the file is left as it is (#1640). `None` when it cannot be read just
+/// now, or holds no career.
+pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option<(String, String)> {
+    if presence(fs::symlink_metadata(path)) != Presence::RegularFile {
+        return None;
+    }
+    match check_without_writing(path, file_name, tempfile::tempdir) {
+        Checked::Listed(entry, _) => Some((entry.manager_name, entry.team_name)),
+        Checked::NotASave(_) | Checked::Unread(_) => None,
+    }
 }
 
 /// What a rebuild found in one file.
@@ -447,6 +476,20 @@ fn list_most_recent_copy(
     path: &Path,
     saves_dir: &Path,
 ) {
+    list_most_recent_copy_weighing(index, loadable, entry, path, saves_dir, None);
+}
+
+/// [`list_most_recent_copy`], with the listed copy's play time read from its file just now, when
+/// there is one: the listed copy counts as saved at the later of that and its entry's time. Its
+/// entry is kept as it is when it wins.
+fn list_most_recent_copy_weighing(
+    index: &mut SaveIndex,
+    loadable: &std::collections::HashMap<String, bool>,
+    entry: &SaveEntry,
+    path: &Path,
+    saves_dir: &Path,
+    listed_file_played_at: Option<&str>,
+) {
     let Some(at) = index.saves.iter().position(|listed| listed.id == entry.id) else {
         index.add(entry.clone());
         return;
@@ -458,7 +501,13 @@ fn list_most_recent_copy(
     // that, the one saved more recently has the player's progress.
     let loads_here = |entry: &SaveEntry| loadable.get(&entry.db_filename).copied().unwrap_or(false);
     let preference = |entry: &SaveEntry, path: &Path| (loads_here(entry), last_saved(entry, path));
-    let (kept, skipped) = if preference(entry, path) > preference(listed, &listed_path) {
+    let listed_preference = {
+        let (loads, (entry_played_at, modified)) = preference(listed, &listed_path);
+        let file_played_at =
+            listed_file_played_at.and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok());
+        (loads, (entry_played_at.max(file_played_at), modified))
+    };
+    let (kept, skipped) = if preference(entry, path) > listed_preference {
         let skipped = listed.db_filename.clone();
         index.saves[at] = entry.clone();
         (entry.db_filename.clone(), skipped)

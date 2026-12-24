@@ -1,6 +1,6 @@
 import { routeForActiveCareer } from "../services/careerService";
 import { useManagerDobError } from "../hooks/useManagerDobError";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -190,6 +190,7 @@ export default function MainMenu() {
   const [saves, setSaves] = useState<SaveEntry[]>([]);
   const [unreadSaveFiles, setUnreadSaveFiles] = useState<string[]>([]);
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
+  const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
@@ -470,23 +471,34 @@ export default function MainMenu() {
   };
 
   const handleOpenLoadMenu = async () => {
+    // Only the listing the player is waiting on changes the menu: one they closed and opened
+    // again starts another, and the first must not close the list or overwrite it (#1640).
+    const listing = ++latestListing.current;
+    const isLatest = () => listing === latestListing.current;
     setMenuState("load");
     setIsLoadingSaves(true);
     try {
       const dbSaves = await invoke<SaveEntry[]>("get_saves");
-      setSaves(dbSaves);
-      setUnreadSaveFiles(await unreadSaveFileNames());
+      const unreadFiles = await unreadSaveFileNames();
+      if (isLatest()) {
+        setSaves(dbSaves);
+        setUnreadSaveFiles(unreadFiles);
+      }
     } catch (error) {
       console.error("Failed to load saves:", error);
       // An empty list would read as "no careers"; the saves are still there (#1640). Only from
       // the list: a listing the player has already left must not undo where they went since.
-      setMenuState((current) => (current === "load" ? "main" : current));
+      if (isLatest()) {
+        setMenuState((current) => (current === "load" ? "main" : current));
+      }
       await showError(
         t("errors.title"),
         t("menu.loadSavesFailed", { error: resolveBackendError(error) }),
       );
     } finally {
-      setIsLoadingSaves(false);
+      if (isLatest()) {
+        setIsLoadingSaves(false);
+      }
     }
   };
 

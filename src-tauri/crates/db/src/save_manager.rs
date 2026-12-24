@@ -547,15 +547,14 @@ impl SaveManager {
                 continue;
             }
 
+            // From a copy, as a rebuild reads it: opening the save itself migrates it, and the
+            // entries with no team name include every save this build refuses (#1640).
             let db_path = self.saves_dir.join(&save.db_filename);
-            let Ok(db) = GameDatabase::open(&db_path) else {
+            let Some((manager_name, team_name)) =
+                crate::save_index::names_read_without_writing(&db_path, &save.db_filename)
+            else {
                 continue;
             };
-            let Ok(game) = GamePersistenceReader::read_game(&db) else {
-                continue;
-            };
-
-            let (manager_name, team_name) = save_entry_metadata_from_game(&game);
             let can_backfill_team = !team_name.is_empty();
             let can_backfill_manager = save.manager_name.is_empty() && !manager_name.is_empty();
             if !can_backfill_team && !can_backfill_manager {

@@ -496,8 +496,10 @@ is skipped on the IPC payload because it only grows.
   files beside them, never "no saves" while it has some. Each listing (`SaveManager::load_saves`)
   tries the named files again, from the index as it is on disk at that moment and under the lock a
   copy from the other build takes (`save_index_manager::try_lock_import`; while a copy holds it,
-  the listing leaves the index alone and tries at the next visit). One it can now read is listed,
-  weighed against a listed copy of the same career as saved now. One confirmed gone (not found, or
+  the listing leaves the index alone and tries at the next visit; when the lock or the write fails,
+  the careers are still listed and the files stay named). One it can now read is listed, weighed
+  against a listed copy of the same career as saved now, by the later of its entry's time and the
+  time its file holds. One confirmed gone (not found, or
   something that is not a regular file in its place) is forgotten; one whose path cannot be
   examined is kept. Creating and saving a career only load the index, and keep the names when they
   write it. Only a verdict leaves a file out: not an SQLite database, one holding no career (no
@@ -507,7 +509,10 @@ is skipped on the IPC payload because it only grows.
   always was, and fails when opened. Everything else, however it failed, is named: a failed
   migration of the copy, since migrating writes, and a read of the game that failed, since the
   repositories report a SQLite read that failed and a stored value that does not parse alike. So
-  a truly corrupt file of a new kind is named on every visit rather than dropped. A save in write-ahead-log mode, which the game never writes, is named the same way.
+  a truly corrupt file of a new kind is named on every visit rather than dropped. A save in
+  write-ahead-log mode, which the game never writes, is named the same way. A listed save with no
+  team name, as every refused save is, has its names filled in from a copy too: the listing never
+  opens a save itself.
   Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
   named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
