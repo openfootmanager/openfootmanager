@@ -13,6 +13,7 @@ pub(crate) mod board_expectations;
 pub(crate) mod board_judgement;
 pub mod board_objectives;
 pub mod board_state;
+pub mod board_view;
 pub mod calendar_booking;
 pub mod calendar_identity;
 pub(crate) mod calendar_notice;

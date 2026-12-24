@@ -435,6 +435,36 @@ fn request_board_support_recovers_cash_crisis_and_applies_board_costs() {
     assert!(game.teams[0].finance > 0);
 }
 
+/// Given a manager whose board is already unhappy, at 30, in a cash crisis, on an open stint whose
+///       record already holds a fall of 4 from results
+/// When the manager asks the board for support
+/// Then the board falls the 12 support costs, to 18, all of it below satisfied, and the stint's
+///      record adds the 12 under finance and keeps the 4 from results, so its warning letters
+///      blame the club's finances
+#[test]
+fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -25_000;
+    game.teams[0].transfer_budget = 300_000;
+    game.manager.satisfaction = 30;
+    // The manager's own open stint, the one the fixture opened in January.
+    game.board.stints[0].pressure = domain::board::BoardPressure {
+        results: -4,
+        ..domain::board::BoardPressure::default()
+    };
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(result.satisfaction_penalty, 12);
+    assert_eq!(game.manager.satisfaction, 18);
+    let pressure = game.board.stints[0].pressure;
+    assert_eq!((pressure.finance, pressure.results), (-12, -4));
+    assert_eq!(
+        ofm_core::firing::warning_cause(&pressure),
+        ofm_core::firing::WarningCause::Finances
+    );
+}
+
 #[test]
 fn request_board_support_rejects_second_support_package_in_same_season() {
     let mut game = make_monday_game();
