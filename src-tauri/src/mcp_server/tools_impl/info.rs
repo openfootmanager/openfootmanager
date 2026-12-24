@@ -884,6 +884,24 @@ mod competition_mirror_tests {
         assert_eq!(names, ["The Open Cup", "Friendly"]);
     }
 
+    /// Given a competition named by a package's own `tierDivision` key, with no tier to put in it
+    /// When an agent asks for its fixtures
+    /// Then it reads the stored name, as on the screens, not the template
+    #[test]
+    fn a_packages_tier_template_is_not_used_without_a_tier() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].name_key = Some("myPack.tierDivision".to_string());
+        let stored = game.competitions[1].name.clone();
+        game.extra_translations.insert(
+            "en".to_string(),
+            serde_json::json!({ "myPack": { "tierDivision": "Division {{tier}}" } }),
+        );
+
+        let fixtures = fixtures_from(&game).expect("a club in a cup");
+
+        assert_eq!(fixtures.upcoming[0].competition, stored);
+    }
+
     /// Given a cup named by a key its package has text for in `en-us`, as `translations.en-US.json`
     ///       is kept, and in German
     /// When an agent asks for its fixtures, before and after the package also has plain English
