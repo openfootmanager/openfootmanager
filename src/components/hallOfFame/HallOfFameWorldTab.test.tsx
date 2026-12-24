@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchHallOfFameChampions, fetchHallOfFameLegends } from "../../services/retireesService";
 import type { GameStateData, TeamData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import type { HallOfFameLegendData, PastChampionData } from "../../store/types";
 import HallOfFameWorldTab from "./HallOfFameWorldTab";
 import { createSeasonContext } from "../../test-utils/factories";
@@ -14,6 +15,20 @@ vi.mock("../../services/retireesService", () => ({
 
 const mockedFetchLegends = vi.mocked(fetchHallOfFameLegends);
 const mockedFetchChampions = vi.mocked(fetchHallOfFameChampions);
+
+vi.mock("../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../test-utils/positionTable");
+  return cannedPositionsModule();
+});
+
+function showAs(view: "cards" | "table") {
+  useSettingsStore.setState({
+    settings: { ...useSettingsStore.getState().settings, list_view: view },
+  });
+}
+
+/** The game's language, which a test may change. */
+const game = vi.hoisted(() => ({ language: "en" }));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -39,9 +54,11 @@ vi.mock("react-i18next", () => ({
       if (key === "hallOfFameWorld.seasonLabel") return `Season ${params?.season}`;
       if (key === "hallOfFameWorld.worldCupChampions") return "World Cup Champions";
       if (key === "hallOfFameWorld.worldCupEdition") return `${params?.year} World Cup`;
+      if (key === "players.showingRange")
+        return `${params?.from}-${params?.to} of ${params?.total}`;
       return key;
     },
-    i18n: { language: "en" },
+    i18n: { language: game.language },
   }),
 }));
 
@@ -187,6 +204,8 @@ function createGameState(): GameStateData {
 
 describe("HallOfFameWorldTab", () => {
   beforeEach(() => {
+    showAs("cards");
+    game.language = "en";
     mockedFetchLegends.mockReset();
     mockedFetchLegends.mockResolvedValue([]);
     mockedFetchChampions.mockReset();
@@ -312,5 +331,321 @@ describe("HallOfFameWorldTab", () => {
 
     expect(await screen.findByText("common.positions.LeftBack")).toBeInTheDocument();
     expect(screen.queryByText("LeftBack")).not.toBeInTheDocument();
+  });
+
+  describe("legends list", () => {
+    const vale = createLegend({ goals: 10, position: "Striker" });
+    const north = createLegend({
+      player_id: "player-2",
+      full_name: "Nico North",
+      goals: 200,
+      position: "LeftBack",
+    });
+    // The backend ranks them in this order, which is no figure's order in either direction.
+    const west = createLegend({
+      player_id: "player-3",
+      full_name: "Walt West",
+      goals: 5,
+      position: "Striker",
+    });
+    const ranking = ["Victor Vale", "Nico North", "Walt West"];
+    const named = () =>
+      screen
+        .getAllByRole("button", { name: /^(Victor Vale|Nico North|Walt West)$/ })
+        .map((button) => button.textContent);
+
+    beforeEach(() => {
+      showAs("table");
+      mockedFetchLegends.mockResolvedValue([vale, north, west]);
+    });
+
+    const open = async (onSelectPlayer = vi.fn()) => {
+      render(<HallOfFameWorldTab gameState={createGameState()} onSelectPlayer={onSelectPlayer} />);
+      await screen.findByRole("table", { name: "Retired Legends" });
+    };
+
+    /**
+     * Given table as the saved list view
+     * When the Hall of Fame opens
+     * Then the legends are rows in the backend's order, and a name opens the player.
+     */
+    it("lists the legends as a table in the backend's order", async () => {
+      const onSelectPlayer = vi.fn();
+      await open(onSelectPlayer);
+
+      expect(named()).toEqual(ranking);
+      fireEvent.click(screen.getByRole("button", { name: "Nico North" }));
+      expect(onSelectPlayer).toHaveBeenCalledWith("player-2");
+    });
+
+    /**
+     * Given the table
+     * When the goals header is pressed, and pressed again
+     * Then the top scorer comes first, then last.
+     */
+    it("sorts by a figure's header, best first and then reversed", async () => {
+      await open();
+
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+      expect(named()).toEqual(["Nico North", "Victor Vale", "Walt West"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+      expect(named()).toEqual(["Walt West", "Victor Vale", "Nico North"]);
+    });
+
+    /**
+     * Given the table sorted by goals
+     * When the ranking's header is pressed
+     * Then the backend's order is back.
+     */
+    it("returns to the backend's ranking from the # header", async () => {
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+      expect(named()).toEqual(["Nico North", "Victor Vale", "Walt West"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "hallOfFameWorld.ranking" }));
+
+      expect(named()).toEqual(ranking);
+    });
+
+    /**
+     * Given cards as the saved list view
+     * When a field is picked in the sort control, and then the ranking
+     * Then the cards follow it, and go back to the backend's order.
+     */
+    it("sorts the cards and returns them to the ranking", async () => {
+      showAs("cards");
+      render(<HallOfFameWorldTab gameState={createGameState()} />);
+      await screen.findByRole("button", { name: "Victor Vale" });
+      const sortBy = (option: string) => {
+        fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+        fireEvent.click(screen.getByRole("option", { name: option }));
+      };
+
+      sortBy("Goals");
+      expect(named()).toEqual(["Nico North", "Victor Vale", "Walt West"]);
+
+      sortBy("hallOfFameWorld.ranking");
+      expect(named()).toEqual(ranking);
+    });
+
+    /**
+     * Given three legends
+     * When a search narrows them to one
+     * Then the status region says how many are left.
+     */
+    it("announces how many legends the filters leave", async () => {
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nico" },
+      });
+
+      expect(screen.getByRole("status")).toHaveTextContent("1-1 of 1");
+    });
+
+    /**
+     * Given three legends
+     * When a name is searched for
+     * Then only the matching legend stays.
+     */
+    it("searches the legends by name", async () => {
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nico" },
+      });
+
+      expect(named()).toEqual(["Nico North"]);
+    });
+
+    /**
+     * Given two strikers and a left back
+     * When the defenders are picked
+     * Then only the left back stays: the group is the backend's.
+     */
+    it("narrows the legends to a position group", async () => {
+      await open();
+
+      fireEvent.click(screen.getByRole("combobox", { name: "common.position" }));
+      fireEvent.click(screen.getByRole("option", { name: "common.positionGroups.Defender" }));
+
+      expect(named()).toEqual(["Nico North"]);
+    });
+
+    /**
+     * Given three legends
+     * When the search matches none of them
+     * Then the list says so.
+     */
+    it("says so when no legend passes the filters", async () => {
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nobody" },
+      });
+
+      expect(screen.getByText("players.noMatch")).toHaveAttribute("role", "status");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+
+    /**
+     * Given more legends than one page holds
+     * When the next page is asked for
+     * Then the rest are shown.
+     */
+    it("pages a long list", async () => {
+      mockedFetchLegends.mockResolvedValue(
+        Array.from({ length: 21 }, (_, index) =>
+          createLegend({ player_id: `p${index}`, full_name: `Legend ${index}` }),
+        ),
+      );
+      await open();
+      expect(screen.queryByRole("button", { name: "Legend 20" })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "common.nextPage" }));
+
+      expect(screen.getByRole("button", { name: "Legend 20" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Legend 0" })).not.toBeInTheDocument();
+    });
+
+    /**
+     * Given a legend whose footballing nation is not his nationality
+     * When that nation is searched for
+     * Then he alone stays: the search reads the footballing nation, by its name.
+     */
+    it("searches the legends by their footballing nation", async () => {
+      mockedFetchLegends.mockResolvedValue([
+        vale,
+        createLegend({
+          player_id: "player-2",
+          full_name: "Nico North",
+          nationality: "ENG",
+          football_nation: "BRA",
+        }),
+      ]);
+      await open();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "brazil" },
+      });
+
+      expect(screen.getByRole("button", { name: "Nico North" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Victor Vale" })).not.toBeInTheDocument();
+    });
+
+    /**
+     * Given a game in Turkish, where a capital I lowercases to a dotless one
+     * When Igor and İlkay are searched for with the plain letters
+     * Then each is found, as the Players list would find them.
+     */
+    it("finds a name typed with plain letters, whatever the game's language", async () => {
+      game.language = "tr";
+      mockedFetchLegends.mockResolvedValue([
+        createLegend({ full_name: "Igor Petrov" }),
+        createLegend({ player_id: "player-2", full_name: "İlkay Aydın" }),
+      ]);
+      await open();
+      const search = screen.getByRole("textbox", { name: "players.searchPlaceholder" });
+
+      fireEvent.change(search, { target: { value: "igor" } });
+      expect(screen.getByRole("button", { name: "Igor Petrov" })).toBeInTheDocument();
+
+      fireEvent.change(search, { target: { value: "ilkay aydin" } });
+      expect(screen.getByRole("button", { name: "İlkay Aydın" })).toBeInTheDocument();
+    });
+  });
+
+  describe("a legends list of several pages", () => {
+    /** 45 legends: "Legend 0" ranks first, and the last of them has scored the most. */
+    const many = Array.from({ length: 45 }, (_, index) =>
+      createLegend({
+        player_id: `p${index}`,
+        full_name: `Legend ${index}`,
+        goals: index,
+        position: "Striker",
+      }),
+    );
+
+    beforeEach(() => {
+      showAs("table");
+      mockedFetchLegends.mockResolvedValue(many);
+    });
+
+    // A name is a button only where it opens the player.
+    const tab = (gameState = createGameState()) => (
+      <HallOfFameWorldTab gameState={gameState} onSelectPlayer={vi.fn()} />
+    );
+    const shown = (name: string) => screen.queryByRole("button", { name });
+    const nextPage = () => fireEvent.click(screen.getByRole("button", { name: "common.nextPage" }));
+    const openOnPageTwo = async () => {
+      render(tab());
+      await screen.findByRole("button", { name: "Legend 0" });
+      nextPage();
+      expect(shown("Legend 0")).not.toBeInTheDocument();
+    };
+
+    /**
+     * Given the second page
+     * When the goals header is pressed
+     * Then the list starts again from the top scorer.
+     */
+    it("goes back to the first page on a sort", async () => {
+      await openOnPageTwo();
+
+      fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+
+      expect(shown("Legend 44")).toBeInTheDocument();
+    });
+
+    /**
+     * Given the second page
+     * When a search is typed that still leaves several pages
+     * Then the list shows the first of them.
+     */
+    it("goes back to the first page on a search", async () => {
+      await openOnPageTwo();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "legend" },
+      });
+
+      expect(shown("Legend 0")).toBeInTheDocument();
+    });
+
+    /**
+     * Given the second page
+     * When a position group is picked that still leaves several pages
+     * Then the list shows the first of them.
+     */
+    it("goes back to the first page on a position filter", async () => {
+      await openOnPageTwo();
+
+      fireEvent.click(screen.getByRole("combobox", { name: "common.position" }));
+      fireEvent.click(screen.getByRole("option", { name: "common.positionGroups.Forward" }));
+
+      expect(shown("Legend 0")).toBeInTheDocument();
+    });
+
+    /**
+     * Given the last of three pages
+     * When the game moves on and the archive asked for again is one page long
+     * Then that page is shown, not an empty third one.
+     */
+    it("holds at the last page when the list gets shorter", async () => {
+      const view = render(tab());
+      await screen.findByRole("button", { name: "Legend 0" });
+      nextPage();
+      nextPage();
+      expect(shown("Legend 44")).toBeInTheDocument();
+
+      mockedFetchLegends.mockResolvedValue(many.slice(0, 10));
+      const later = createGameState();
+      later.clock.current_date = "2026-08-11T00:00:00Z";
+      view.rerender(tab(later));
+
+      expect(await screen.findByRole("button", { name: "Legend 9" })).toBeInTheDocument();
+      expect(shown("Legend 0")).toBeInTheDocument();
+    });
   });
 });
