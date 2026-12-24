@@ -64,11 +64,12 @@ def report(name, keys, before, after):
     for index, key in enumerate(keys):
         by_seed[key[1]].append(index)
     seeds = list(by_seed.values())
-    changes = np.array([(measured[1] - measured[0])[rows].mean(axis=0) for rows in seeds])
+    seed_means = [np.array([side[rows].mean(axis=0) for rows in seeds]) for side in measured]
+    changes = seed_means[1] - seed_means[0]
     errors = changes.std(axis=0, ddof=1) / np.sqrt(len(seeds)) if len(seeds) > 1 else [float("nan")] * len(FIGURES)
     print(f"{name} | tables {len(keys)} seeds {len(seeds)}")
     for index, figure in enumerate(FIGURES):
-        old, new = (side[:, index].mean() for side in measured)
+        old, new = (side[:, index].mean() for side in seed_means)
         change = changes[:, index].mean()
         print(f"  {figure:17} before {old:7.3f} after {new:7.3f} change {change:+.3f} (SE {errors[index]:.3f})")
 

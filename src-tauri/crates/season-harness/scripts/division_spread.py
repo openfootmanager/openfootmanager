@@ -120,10 +120,6 @@ def fit_points(tables):
     return slope, 1 - residual / float(np.mean(y * y)), residual
 
 
-def strongest_wins(tables):
-    return float(np.mean([t[:, 0].argmax() == t[:, 1].argmax() for t in tables]))
-
-
 def report_seasons(seasons):
     print("\n## MEASURED points per game on Club OVR (gate world)")
     first = min(int(rows[0, 2]) for rows, _ in seasons.values())
@@ -138,7 +134,7 @@ def report_seasons(seasons):
             f"SEASON {scope} {mechanism} {comp} {age} | tables {len(tables)} | "
             f"ovr SD {pooled_sd([t[:, 0] for t in tables]):.2f} | slope {slope:+.3f} | "
             f"R2 {r2:.3f} | residual var {residual:.3f} | "
-            f"strongest club most points {strongest_wins(tables):.0%}"
+            f"strongest club most points {titles(tables):.0%}"
         )
     return groups
 

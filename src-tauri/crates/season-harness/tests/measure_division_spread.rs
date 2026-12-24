@@ -38,6 +38,7 @@ fn seeds() -> Vec<u64> {
     let (first, last) = range
         .split_once('-')
         .and_then(|(first, last)| Some((first.parse::<u64>().ok()?, last.parse::<u64>().ok()?)))
+        .filter(|(first, last)| first <= last)
         .unwrap_or_else(|| panic!("SPREAD_SEEDS is a range such as 21-32, not {range:?}"));
     (first..=last).collect()
 }

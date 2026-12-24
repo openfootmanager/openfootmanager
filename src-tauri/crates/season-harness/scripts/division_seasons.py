@@ -32,6 +32,8 @@ def read(path):
             if kind == "DIVISION_DONE":
                 finished.add(run)
                 continue
+            if run in finished:
+                sys.exit(f"{path}: {run} goes on after it finished: two runs are in one file")
             started.add(run)
             season = int(row["season"])
             if kind == "DIVISION_WORLD":
@@ -99,7 +101,7 @@ def report_overlap(label, clubs):
 def report_seasons(label, seasons):
     kind = group_of(seasons)
     groups = defaultdict(list)
-    for (world, _, season, nation, tier), rows in seasons.items():
+    for (world, seed, season, nation, tier), rows in seasons.items():
         rows = [row for row in rows if row["ovr"] != "-" and int(row["games"]) > 0]
         if len(rows) < 10:
             continue
@@ -107,15 +109,21 @@ def report_seasons(label, seasons):
             [column(rows, "ovr"), column(rows, "points") / column(rows, "games"), column(rows, "position")]
         )
         for age in ("S1" if season == 1 else "S2+", *([f"S{season}"] if season in (5, 10) else [])):
-            groups[world, f"{kind(world, nation)}-division", age].append(table)
-            groups[world, f"{kind(world, nation)}-division tier {tier}", age].append(table)
-    for (world, name, age), tables in sorted(groups.items()):
+            groups[world, f"{kind(world, nation)}-division", age].append((seed, table))
+            groups[world, f"{kind(world, nation)}-division tier {tier}", age].append((seed, table))
+    for (world, name, age), seeded in sorted(groups.items()):
+        tables = [table for _, table in seeded]
         slope, r2, residual = fit_points(tables)
-        titles = [table[table[:, 0].argmax(), 2] == 1 for table in tables]
+        # The seasons of one world are not independent: the error is taken over seeds.
+        titles = defaultdict(list)
+        for seed, table in seeded:
+            titles[seed].append(table[table[:, 0].argmax(), 2] == 1)
+        shares = [np.mean(won) for won in titles.values()]
+        error = np.std(shares, ddof=1) / np.sqrt(len(shares)) if len(shares) > 1 else float("nan")
         print(
             f"SEASON {label} {world} {name} {age} | tables {len(tables)} | slope {slope:+.3f} | "
             f"R2 {r2:.3f} | residual var {residual:.3f} | "
-            f"strongest club champion {np.mean(titles):.1%} (SE {np.std(titles) / np.sqrt(len(titles)):.1%})"
+            f"strongest club champion {np.mean(shares):.1%} (SE {error:.1%})"
         )
 
 
