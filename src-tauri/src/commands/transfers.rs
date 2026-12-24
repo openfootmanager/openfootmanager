@@ -647,12 +647,14 @@ fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, 
 mod tests {
     use super::{
         counter_loan_offer_internal, counter_offer_internal, exercise_loan_buy_option_internal,
-        make_loan_offer_internal, make_transfer_bid_internal,
-        preview_transfer_bid_financial_impact_internal, respond_to_loan_offer_internal,
-        respond_to_offer_internal, toggle_loan_list_internal, toggle_transfer_list_internal,
+        get_resumed_transfer_feedback_internal, make_loan_offer_internal,
+        make_transfer_bid_internal, preview_transfer_bid_financial_impact_internal,
+        respond_to_loan_offer_internal, respond_to_offer_internal, toggle_loan_list_internal,
+        toggle_transfer_list_internal,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
+    use domain::negotiation::{ClubMood, NegotiationMood};
     use domain::player::{
         ActiveLoan, LoanOffer, LoanOfferStatus, Player, PlayerAttributes, Position, TransferOffer,
         TransferOfferStatus,
@@ -1016,6 +1018,44 @@ mod tests {
             crate::commands::game_json::game_json(&before)
         );
         assert!(make_transfer_bid_internal(&state, Career::Token(2), "player-2", 900_000).is_ok());
+    }
+
+    /// Given an offer whose club was left guarded, with numbers no round's rule gives
+    /// When the talks over it are reopened
+    /// Then they show what the offer holds.
+    #[test]
+    fn reopened_talks_show_what_the_offer_holds() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.players[0].transfer_offers[0].club_mood = Some(ClubMood {
+            mood: NegotiationMood::Guarded,
+            tension: 61,
+            patience: 23,
+        });
+        state.set_game(game);
+
+        let shown = get_resumed_transfer_feedback_internal(&state, "player-1", "offer-1").unwrap();
+
+        assert_eq!(
+            (shown.mood, shown.tension, shown.patience),
+            (NegotiationMood::Guarded, 61, 23)
+        );
+    }
+
+    /// Given a player with no offer of that id
+    /// When talks over it are asked for
+    /// Then the request is refused.
+    #[test]
+    fn talks_over_an_offer_that_is_not_there_are_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game());
+
+        let refused = get_resumed_transfer_feedback_internal(&state, "player-1", "offer-gone");
+
+        assert_eq!(
+            refused.map(|_| ()),
+            Err("be.error.transfers.offerNotPending".to_string())
+        );
     }
 
     #[test]
