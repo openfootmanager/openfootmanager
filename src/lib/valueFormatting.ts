@@ -217,6 +217,18 @@ export function formatVal(value: number): string {
 }
 
 /**
+ * A player's market value as the club may see it: the figure, or the range it falls in when the
+ * club does not know him (`upTo`, the wire's `market_value_to`).
+ */
+export function formatMarketValue(
+  value: number,
+  upTo: number | null | undefined,
+  format: (amount: number) => string = formatVal,
+): string {
+  return upTo == null ? format(value) : `${format(value)}–${format(upTo)}`;
+}
+
+/**
  * Compact when compact says it all, exact when it would not: 1,250,000 is 1.25M and 1,700 is 1.7K
  * (three significant digits or fewer, nothing lost), while 800,001 stays 800,001 rather than
  * becoming 800K. For the lines of the inbox and the news, where a figure is read in passing but

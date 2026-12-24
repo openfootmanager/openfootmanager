@@ -232,8 +232,62 @@ impl VisibleWage {
     }
 }
 
-/// What a list row may show about a player: the club's knowledge of him, and his rating, wage and
-/// condition as that knowledge allows.
+/// The market value the club may see. A value is worked out from the rating and the age
+/// (`contracts::worth`), and the age is public, so an exact value tells a rating the club does not
+/// know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct VisibleValue {
+    /// His value, or the foot of the range it falls in.
+    pub from: u64,
+    /// The top of that range; none when `from` is his exact value.
+    pub to: Option<u64>,
+}
+
+impl VisibleValue {
+    /// `value` as a club with `knowledge` of the player may see it: exact when it knows his rating
+    /// or holds a report that still describes him, a range otherwise.
+    pub fn of(knowledge: &PlayerKnowledge, value: u64) -> Self {
+        let exact = match knowledge {
+            PlayerKnowledge::Own | PlayerKnowledge::Known => true,
+            PlayerKnowledge::Scouted { current, .. } => *current,
+            PlayerKnowledge::Unknown => false,
+        };
+        if exact {
+            return Self {
+                from: value,
+                to: None,
+            };
+        }
+        let (from, to) = value_range(value);
+        Self { from, to: Some(to) }
+    }
+}
+
+/// The range a value the club does not know is shown in: from the step at or under it to the next,
+/// the steps being 1, 1.5, 2, 3, 5 and 7 times a power of ten.
+fn value_range(value: u64) -> (u64, u64) {
+    const TENTHS: [u64; 7] = [10, 15, 20, 30, 50, 70, 100];
+    if value == 0 {
+        return (0, 0);
+    }
+    let mut scale = 1;
+    while value / scale >= 10 {
+        scale *= 10;
+    }
+    let tenths = value.saturating_mul(10) / scale;
+    let step = TENTHS.iter().rposition(|step| *step <= tenths).unwrap_or(0);
+    (TENTHS[step] * scale / 10, TENTHS[step + 1] * scale / 10)
+}
+
+/// Whether a visible value can satisfy a min/max bound. A range passes when a value inside it
+/// could, so a filter tells no more than the range does.
+pub fn passes_value_filter(value: VisibleValue, min: Option<u64>, max: Option<u64>) -> bool {
+    let reaches = |min| value.from >= min || value.to.is_some_and(|to| to > min);
+    min.is_none_or(reaches) && max.is_none_or(|max| value.from <= max)
+}
+
+/// What a list row may show about a player: the club's knowledge of him, and his rating, wage,
+/// value and condition as that knowledge allows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlayerVisibility {
     pub knowledge: PlayerKnowledge,
@@ -241,6 +295,7 @@ pub struct PlayerVisibility {
     /// until a scout's estimate exists.
     pub ovr: Option<u8>,
     pub wage: VisibleWage,
+    pub value: VisibleValue,
     pub condition: Option<u8>,
 }
 
@@ -250,6 +305,7 @@ impl KnowledgeView {
         PlayerVisibility {
             ovr: knows_rating(&knowledge).then_some(player.ovr),
             wage: self.wage_for(&knowledge, player),
+            value: VisibleValue::of(&knowledge, player.market_value),
             condition: self.condition_for(&knowledge, player),
             knowledge,
         }
@@ -1049,6 +1105,7 @@ mod tests {
     fn rated(id: &str, team_id: Option<&str>, ovr: u8, weekly: u32) -> Player {
         let mut player = tired(paid(player(id, team_id), weekly), 64);
         player.ovr = ovr;
+        player.market_value = 2_380_517;
         player
     }
 
@@ -1070,6 +1127,10 @@ mod tests {
                 knowledge: PlayerKnowledge::Own,
                 ovr: Some(74),
                 wage: VisibleWage::Exact { weekly: 15_843 },
+                value: VisibleValue {
+                    from: 2_380_517,
+                    to: None,
+                },
                 condition: Some(64),
             }
         );
@@ -1088,6 +1149,10 @@ mod tests {
                 knowledge: PlayerKnowledge::Known,
                 ovr: Some(74),
                 wage: VisibleWage::Hidden,
+                value: VisibleValue {
+                    from: 2_380_517,
+                    to: None,
+                },
                 condition: None,
             }
         );
@@ -1122,6 +1187,10 @@ mod tests {
                 knowledge: PlayerKnowledge::Unknown,
                 ovr: None,
                 wage: VisibleWage::Hidden,
+                value: VisibleValue {
+                    from: 2_000_000,
+                    to: Some(3_000_000),
+                },
                 condition: None,
             }
         );

@@ -388,6 +388,8 @@ export interface PlayerData {
   contract_end: string | null;
   wage: number;
   market_value: number;
+  /** The top of the range when the club does not know him; absent or null when exact. */
+  market_value_to?: number | null;
   stats: PlayerSeasonStats;
   /** This season's league matches alone; the division's awards rank by it. */
   league_stats_by_competition?: Record<string, PlayerSeasonStats>;

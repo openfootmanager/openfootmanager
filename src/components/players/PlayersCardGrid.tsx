@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { formatVal, formatWeeklyWage } from "../../lib/helpers";
+import { formatMarketValue, formatWeeklyWage } from "../../lib/helpers";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
 import type { RatingTier } from "../../services/squadService";
@@ -80,7 +80,7 @@ export default function PlayersCardGrid({
                     ) : null
                   }
                   facts={[
-                    { label: t("common.value"), value: formatVal(summary.market_value) },
+                    { label: t("common.value"), value: formatMarketValue(summary.market_value, summary.market_value_to) },
                     {
                       label: t("common.wage"),
                       value: visibleWageText(

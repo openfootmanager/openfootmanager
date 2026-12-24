@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
-import { calcAge, formatVal, getTeamName } from "../../lib/helpers";
+import { calcAge, formatMarketValue, getTeamName } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PlayersPageQuery } from "../../services/playersService";
 import type { PlayerData, TeamData } from "../../store/gameStore";
@@ -235,8 +235,8 @@ export default function ScoutingPlayerSearchCard({
                       <td className="py-2 px-1 text-gray-600 dark:text-gray-400 text-xs truncate max-w-[120px]">
                         {team}
                       </td>
-                      <td className="text-center py-2 px-1 text-gray-600 dark:text-gray-400 text-xs">
-                        {formatVal(player.market_value)}
+                      <td className="text-center py-2 px-1 text-gray-600 dark:text-gray-400 text-xs whitespace-nowrap">
+                        {formatMarketValue(player.market_value, player.market_value_to)}
                       </td>
                       <td className="text-right py-2 px-2">
                         <ScoutAction

@@ -35,6 +35,7 @@ export {
 export {
   calcAge,
   formatExactMoney,
+  formatMarketValue,
   formatPreciseCompact,
   formatVal,
   formatWeeklyAmount,

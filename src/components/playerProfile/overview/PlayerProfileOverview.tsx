@@ -156,7 +156,7 @@ function DetailsCard(props: PlayerProfileOverviewProps) {
         )}
       </OverviewRow>
       <OverviewRow label={t("common.value")}>
-        {formatPlayerMarketValue(player.market_value)}
+        {formatPlayerMarketValue(player.market_value, player.market_value_to)}
       </OverviewRow>
       <OverviewRow label={t("common.wage")}>
         {wageRetry ? (

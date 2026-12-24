@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { formatVal } from "../../lib/valueFormatting";
 import type { PlayerSummary, PlayersPageQuery } from "../../services/playersService";
 import PlayersTableView from "./PlayersTableView";
 
@@ -19,16 +20,16 @@ vi.mock("../../hooks/usePositionGroups", async () => {
 
 const query = { sort_key: "ovr", sort_asc: false, page: 1, page_size: 30 } as PlayersPageQuery;
 
-function renderTable(onSort = vi.fn()) {
+function renderTable(onSort = vi.fn(), items: PlayerSummary[] = []) {
   render(
     <PlayersTableView
-      items={[] as PlayerSummary[]}
+      items={items}
       query={query}
       onSort={onSort}
       contextItemsFor={() => []}
       onSelectPlayer={vi.fn()}
       onSelectTeam={vi.fn()}
-      total={0}
+      total={items.length}
       fetchError={null}
       page={1}
       pageSize={30}
@@ -48,6 +49,41 @@ describe("PlayersTableView", () => {
     ["common.value", "value"],
     ["common.ovr", "ovr"],
   ] as const;
+
+  /**
+   * Given a row for a player the club does not know, whose value arrives as a range
+   * When the table is shown
+   * Then the value cell holds both ends.
+   */
+  it("shows the range of a stranger's value", () => {
+    renderTable(vi.fn(), [
+      {
+        id: "stranger",
+        full_name: "Far Away",
+        match_name: "F. Away",
+        date_of_birth: "2000-01-01",
+        age: 26,
+        wage: { kind: "hidden" },
+        nationality: "GB",
+        position: "Midfielder",
+        natural_position: "Midfielder",
+        team_id: null,
+        team_name: null,
+        market_value: 2_000_000,
+        market_value_to: 3_000_000,
+        ovr: null,
+        transfer_listed: false,
+        loan_listed: false,
+        injured: false,
+        retired: false,
+        media: { face: null },
+      },
+    ]);
+
+    expect(
+      screen.getByText(`${formatVal(2_000_000)}–${formatVal(3_000_000)}`),
+    ).toBeInTheDocument();
+  });
 
   /**
    * Given the table
@@ -137,7 +173,7 @@ describe("PlayersTableView", () => {
         contextItemsFor={() => []}
         onSelectPlayer={vi.fn()}
         onSelectTeam={vi.fn()}
-        total={0}
+        total={items.length}
         fetchError={null}
         page={1}
         pageSize={30}
@@ -156,7 +192,7 @@ describe("PlayersTableView", () => {
         contextItemsFor={() => []}
         onSelectPlayer={vi.fn()}
         onSelectTeam={vi.fn()}
-        total={0}
+        total={items.length}
         fetchError="offline"
         page={1}
         pageSize={30}

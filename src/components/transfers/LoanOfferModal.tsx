@@ -2,7 +2,7 @@ import { BadgeEuro, CalendarClock, CalendarDays, Percent } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
-import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import { formatExactMoney, formatMarketValue, getTeamName } from "../../lib/helpers";
 import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import type { VisibleWage } from "../../services/scoutingService";
@@ -102,7 +102,11 @@ export function LoanOfferForm({
             <p className="text-xs text-gray-400">
               {getTeamName(teams, loanTarget.team_id)} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(loanTarget.market_value),
+                value: formatMarketValue(
+                  loanTarget.market_value,
+                  loanTarget.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>

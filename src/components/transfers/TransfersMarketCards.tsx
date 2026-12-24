@@ -1,7 +1,7 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { useTranslation } from "react-i18next";
 
-import { formatVal, formatWeeklyWage } from "../../lib/helpers";
+import { formatMarketValue, formatWeeklyWage } from "../../lib/helpers";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
 import type { GamePlayerData } from "../../store/gameStore";
@@ -70,7 +70,7 @@ function TransferPlayerCard({ state, player }: TransferPlayerCardProps) {
             ) : null
           }
           facts={[
-            { label: t("common.value"), value: formatVal(player.market_value) },
+            { label: t("common.value"), value: formatMarketValue(player.market_value, player.market_value_to) },
             {
               label: t("common.wage"),
               value: visibleWageText(

@@ -5,7 +5,7 @@ import type { FreeAgentContractProjection } from "../../services/freeAgentServic
 import type { NegotiationFeedbackPanelData } from "../NegotiationFeedbackPanel";
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
 import { Dialog } from "../ui";
-import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import { formatExactMoney, formatMarketValue, getTeamName } from "../../lib/helpers";
 import { runwayLabel } from "../../lib/finance";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
@@ -70,7 +70,11 @@ export function FreeAgentContractForm({
             <p className="text-xs text-gray-400">
               {player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent")} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(player.market_value),
+                value: formatMarketValue(
+                  player.market_value,
+                  player.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>

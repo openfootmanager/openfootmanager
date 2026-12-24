@@ -5,6 +5,7 @@ use domain::player::{Injury, Player, PlayerAttributes, Position};
 use domain::team::Team;
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
+use ofm_core::game::ScoutedPlayer;
 use ofm_core::game::ScoutingAssignment;
 use ofm_core::player_knowledge::VisibleWage;
 use ofm_core::slices::players::{
@@ -1610,4 +1611,157 @@ fn the_own_squad_includes_the_youth_academy() {
 
     let ids: Vec<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, ["reserve"]);
+}
+
+/// Two players of a division the club does not watch, worth 2,100,000 and 2,380,517: close enough
+/// that a range shows them alike, and named so the name order is the reverse of the value order.
+fn two_strangers(mine_cash: i64) -> Game {
+    let mut lower = PlayerSpec::new("lower", "Zed Lower", Some("faraway"));
+    lower.market_value = 2_100_000;
+    let mut higher = PlayerSpec::new("higher", "Abe Higher", Some("faraway"));
+    higher.market_value = 2_380_517;
+    game_managing_mine(mine_cash, mine_cash, vec![lower.build(), higher.build()])
+}
+
+/// What the row for `id` shows of his value: the figure, and the top of the range if it is one.
+fn shown_value(game: &Game, id: &str) -> (u64, Option<u64>) {
+    let row = query_page(game, &baseline_query())
+        .items
+        .into_iter()
+        .find(|item| item.id == id)
+        .expect("the player is listed");
+    (row.market_value, row.market_value_to)
+}
+
+/// Given two players the club does not know, close in value
+/// When their rows are read
+/// Then both show the same range and neither shows his value
+#[test]
+fn a_row_never_carries_a_strangers_exact_value() {
+    let game = two_strangers(0);
+
+    let lower = shown_value(&game, "lower");
+
+    assert_eq!(lower, shown_value(&game, "higher"));
+    assert!(lower.0 != 2_100_000 && lower.0 != 2_380_517);
+    assert!(lower.1.is_some());
+}
+
+/// Given a player of the club's own division
+/// When his row is read
+/// Then his value is exact: the club already knows his rating
+#[test]
+fn a_division_rivals_value_is_exact() {
+    let mut rival = PlayerSpec::new("rival", "Rival", Some("other"));
+    rival.market_value = 2_380_517;
+    let game = game_managing_mine(0, 0, vec![rival.build()]);
+
+    assert_eq!(shown_value(&game, "rival"), (2_380_517, None));
+}
+
+/// Given two strangers close in value
+/// When a value bound falls between their true values
+/// Then the list answers the same for both
+#[test]
+fn a_value_bound_answers_the_same_for_two_strangers_in_one_range() {
+    let game = two_strangers(0);
+    let mut at_least = baseline_query();
+    at_least.value_min = Some(2_200_000);
+    let mut at_most = baseline_query();
+    at_most.value_max = Some(2_200_000);
+
+    assert_ne!(ids(&game, &at_least).len(), 1);
+    assert_ne!(ids(&game, &at_most).len(), 1);
+}
+
+/// Given two strangers close in value
+/// When the list is sorted by value, either way
+/// Then their names order them, not their true values
+#[test]
+fn sorting_by_value_does_not_order_two_strangers_in_one_range() {
+    let game = two_strangers(0);
+    let mut query = baseline_query();
+    query.sort_key = PlayerSortKey::Value;
+
+    for ascending in [true, false] {
+        query.sort_asc = ascending;
+        let order: Vec<String> = query_page(&game, &query)
+            .items
+            .into_iter()
+            .map(|item| item.id)
+            .collect();
+        assert_eq!(order, ["higher", "lower"], "ascending: {ascending}");
+    }
+}
+
+/// Given a club that can pay 2,200,000 and two strangers worth a little less and a little more
+/// When "in budget" is on
+/// Then it answers the same for both
+#[test]
+fn in_budget_answers_the_same_for_two_strangers_in_one_range() {
+    let game = two_strangers(2_200_000);
+    let mut query = baseline_query();
+    query.in_budget = true;
+
+    assert_ne!(ids(&game, &query).len(), 1);
+}
+
+/// A report on `player_id`, written on `scouted_on`.
+fn report_on(game: &mut Game, player_id: &str, scouted_on: &str) {
+    game.scouted_players.push(ScoutedPlayer {
+        player_id: player_id.to_string(),
+        scouted_on: scouted_on.to_string(),
+        attributes: default_attrs(65),
+        potential: None,
+        scout_name: None,
+    });
+}
+
+/// Given a stranger the club's scout has just reported on
+/// When his row is read
+/// Then his value is exact
+#[test]
+fn a_current_report_shows_the_exact_value() {
+    let mut game = two_strangers(0);
+    report_on(&mut game, "higher", "2026-07-01");
+
+    assert_eq!(shown_value(&game, "higher"), (2_380_517, None));
+}
+
+/// Given a report written before the last season rollover
+/// When the player's row is read
+/// Then his value is a range again: he has developed since the scout saw him
+#[test]
+fn an_out_of_date_report_shows_a_range() {
+    let mut game = two_strangers(0);
+    report_on(&mut game, "higher", "2026-05-01");
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+
+    assert_eq!(shown_value(&game, "higher"), shown_value(&game, "lower"));
+}
+
+/// Given two strangers in one range
+/// When a value bound, or the club's means, is moved step by step across that range and to either
+///      side of each true value
+/// Then at no step does the list answer differently for the two: filtering again and again cannot
+///      narrow a range
+#[test]
+fn no_run_of_value_bounds_narrows_a_strangers_range() {
+    let mut bounds: Vec<u64> = (1_900_000..=3_100_000).step_by(10_000).collect();
+    bounds.extend([
+        1_999_999, 2_099_999, 2_100_001, 2_380_516, 2_380_517, 2_380_518, 3_000_001,
+    ]);
+    for bound in bounds {
+        let game = two_strangers(i64::try_from(bound).unwrap());
+        let mut at_least = baseline_query();
+        at_least.value_min = Some(bound);
+        let mut at_most = baseline_query();
+        at_most.value_max = Some(bound);
+        let mut in_budget = baseline_query();
+        in_budget.in_budget = true;
+
+        for query in [at_least, at_most, in_budget] {
+            assert_ne!(ids(&game, &query).len(), 1, "bound {bound}");
+        }
+    }
 }

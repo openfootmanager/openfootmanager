@@ -2,7 +2,12 @@ import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 
 import type { GamePlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
-import { formatDateFull, formatExactMoney, getTeamName } from "../../lib/helpers";
+import {
+  formatDateFull,
+  formatExactMoney,
+  formatMarketValue,
+  getTeamName,
+} from "../../lib/helpers";
 import type {
   TransferBidProjectionData,
   TransferNegotiationResponseData,
@@ -95,7 +100,11 @@ export function TransferBidForm({
             <p className="text-xs text-gray-400">
               {getTeamName(teams, bidTarget.team_id)} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(bidTarget.market_value),
+                value: formatMarketValue(
+                  bidTarget.market_value,
+                  bidTarget.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>

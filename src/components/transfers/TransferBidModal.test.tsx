@@ -6,6 +6,7 @@ import type { PlayerData, TeamData, TransferOfferData } from "../../store/gameSt
 import type { TransferBidProjectionData } from "../../services/transfersService";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
 import { useSettingsStore } from "../../store/settingsStore";
+import { formatExactMoney } from "../../lib/valueFormatting";
 import TransferBidModal, { type TransferBidFormProps } from "./TransferBidModal";
 import { parseMillionsInput } from "./TransfersTab.helpers";
 
@@ -245,6 +246,37 @@ describe("TransferBidModal", () => {
 
     expect(screen.getByText("Your club cannot afford this fee.")).toBeInTheDocument();
     expect(screen.queryByText("error")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a player the club does not know, whose value arrives as a range
+   * When the bid dialog is shown
+   * Then both ends are shown, never one figure as if it were his value.
+   */
+  it("shows the range of a stranger's value", () => {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer({ market_value: 2_000_000, market_value_to: 3_000_000 })}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount="2"
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={2000000}
+        bidProjection={createProjection()}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidError={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const range = `${formatExactMoney(2_000_000)}–${formatExactMoney(3_000_000)}`;
+    expect(screen.getByText(range, { exact: false })).toBeInTheDocument();
   });
 
   it("renders the active negotiation state for an existing offer", () => {

@@ -881,3 +881,25 @@ fn a_card_carries_the_clubs_last_five_results() {
     );
     assert!(directory_card(&game, "t2").form.is_empty());
 }
+
+/// Given two worlds that differ only in what one stranger is worth, within one range
+/// When the card of his club, whose squad the manager does not know, is shown
+/// Then its total is the same: an exact total would tell the value, and through it the rating
+#[test]
+fn a_card_for_an_unknown_squad_does_not_tell_its_exact_worth() {
+    let total = |value: u64| {
+        let teams = vec![
+            make_team("a", "Alpha FC", "ENG", "A"),
+            make_team("c", "Gamma FC", "ESP", "C"),
+        ];
+        let leagues = vec![
+            make_domestic_league("epl", "Premier", "ENG", Some("UEFA"), &["a"]),
+            make_domestic_league("liga", "Liga", "ESP", Some("UEFA"), &["c"]),
+        ];
+        let players = vec![make_player("p", Some("c"), 80, value)];
+        let game = managing(make_game(teams, players, leagues), "a");
+        directory_card(&game, "c").total_value
+    };
+
+    assert_eq!(total(2_380_517), total(2_100_000));
+}

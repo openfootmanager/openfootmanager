@@ -1,7 +1,7 @@
 import { ScanSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { calcAge, formatVal } from "../../lib/helpers";
+import { calcAge, formatMarketValue } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PlayerData, TeamData } from "../../store/gameStore";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
@@ -100,7 +100,7 @@ export default function ScoutingPlayerCards({
                       <span className="text-fg-muted">
                         {t("scouting.value")}{" "}
                         <span className="font-semibold text-fg tabular-nums">
-                          {formatVal(player.market_value)}
+                          {formatMarketValue(player.market_value, player.market_value_to)}
                         </span>
                       </span>
                       <ScoutAction

@@ -28,7 +28,11 @@ attributes: PlayerAttributes | null, condition: number, morale: number, fitness:
 /**
  * None when the club does not know him.
  */
-ovr: number | null, potential: number, market_value: number, stats: PlayerSeasonStats, 
+ovr: number | null, potential: number, market_value: number, 
+/**
+ * The top of the range when the club does not know him; none when `market_value` is exact.
+ */
+market_value_to: number | null, stats: PlayerSeasonStats, 
 /**
  * This season's league matches, keyed by the competition where they were played.
  * Transfers preserve the entries; each division ranks only its own matches.
