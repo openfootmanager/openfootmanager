@@ -10,7 +10,7 @@ use tauri::Manager as _;
 // Return types
 // ---------------------------------------------------------------------------
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageIssue {
     pub code: String,
@@ -29,7 +29,7 @@ pub struct PackageDiagnostics {
     pub warnings: Vec<PackageIssue>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageProjectData {
     pub meta: WorldMetaDef,

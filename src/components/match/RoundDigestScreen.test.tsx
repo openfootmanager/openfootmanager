@@ -444,6 +444,137 @@ describe("RoundDigestScreen", () => {
     expect(screen.queryByText("match.roundSummary")).not.toBeInTheDocument();
   });
 
+  /** A second match of the same day and kind as `fixture`, played. */
+  const playedBeside = <F extends object>(fixture: F, id: string) => ({
+    ...fixture,
+    id,
+    home_team_id: "team3",
+    away_team_id: "team2",
+    result: { home_goals: 4, away_goals: 0, home_scorers: [], away_scorers: [], report: null },
+  });
+
+  /**
+   * Given a friendly, and another played the same day in the manager's league
+   * When the digest is shown
+   * Then the other friendly is listed.
+   */
+  it("lists the day's other friendlies", () => {
+    const base = makeGameState();
+    const friendly = {
+      ...defaultProps.currentFixture,
+      id: "friendly-own",
+      competition: "Friendly" as const,
+      competitive: false,
+    };
+    const other = playedBeside(friendly, "friendly-other");
+    const gameState: GameStateData = {
+      ...base,
+      league: { ...base.league!, fixtures: [friendly, other] },
+    };
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        gameState={gameState}
+        currentFixture={friendly}
+        roundSummary={null}
+      />,
+    );
+
+    expect(screen.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a friendly cup, which is not the manager's league, with another of its matches played the
+   *       same day
+   * When the digest is shown after the manager's match in it
+   * Then that match is listed.
+   */
+  it("lists the other matches of a friendly cup the league does not hold", () => {
+    const base = makeGameState();
+    const tie = {
+      ...defaultProps.currentFixture,
+      id: "friendly-cup-own",
+      competition: "FriendlyCup" as const,
+      competitive: false,
+    };
+    const gameState: GameStateData = {
+      ...base,
+      competitions: [
+        base.league!,
+        {
+          ...base.league!,
+          id: "friendly-cup",
+          fixtures: [tie, playedBeside(tie, "friendly-cup-other")],
+        },
+      ],
+    };
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        gameState={gameState}
+        currentFixture={tie}
+        roundSummary={null}
+      />,
+    );
+
+    expect(screen.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
+    expect(screen.queryByText("match.otherMatchesUnavailable")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a cup tie the manager played, which the backend's cup summary lists
+   * When the digest is shown
+   * Then the cup section is the list of that day's ties: no second "other matches" panel, and
+   *      nothing calls them unavailable.
+   */
+  it("leaves a cup day to the backend's cup summary", () => {
+    const cupTie = {
+      ...defaultProps.currentFixture,
+      id: "cup-tie",
+      competition: "Cup" as const,
+    };
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        currentFixture={cupTie}
+        roundSummary={null}
+        cupRoundSummaries={[
+          {
+            competition_id: "cup",
+            competition_name: "National Cup",
+            round_name: null,
+            is_complete: true,
+            pending_fixture_count: 0,
+            results: [
+              {
+                fixture_id: "cup-tie",
+                home_team_id: "team1",
+                home_team_name: "Alpha FC",
+                away_team_id: "team2",
+                away_team_name: "Beta FC",
+                home_goals: 2,
+                away_goals: 1,
+                home_penalties: null,
+                away_penalties: null,
+                advancing_team_id: null,
+                advancing_team_name: null,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "National Cup" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "match.otherMatches" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("match.otherMatchesUnavailable")).not.toBeInTheDocument();
+  });
+
   it("does not label the league round as elsewhere when the user played in it", () => {
     render(<RoundDigestScreen {...defaultProps} />);
 

@@ -202,6 +202,7 @@ export function emptyPlayer(): PlayerDef {
     nationality: "",
     position: "Goalkeeper",
     dateOfBirth: null,
+    age: null,
     overall: null,
     potential: null,
     attributes: null,
