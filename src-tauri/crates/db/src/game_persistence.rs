@@ -323,7 +323,7 @@ impl GamePersistenceReader {
         let news = news_repo::load_all_news(conn)?;
         let league = league_repo::load_league(conn)?;
         let mut competitions = competition_repo::load_competitions(conn)?;
-        let edition_archive = edition_archive_repo::load_editions(conn)?;
+        let edition_archive = edition_archive_repo::load_editions(conn)?.into();
         let custom_tactics = custom_tactic_repo::load_custom_tactics(conn)?;
         let retired_players = retired_player_repo::load_retired_players(conn)?;
         let retired_managers = retired_manager_repo::load_retired_managers(conn)?;

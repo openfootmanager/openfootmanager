@@ -80,6 +80,51 @@ pub struct Stint {
     /// reload finds it here and changes nothing.
     #[serde(default)]
     pub reviews: Vec<EditionReview>,
+    /// What has moved the board since it was last satisfied, by cause (#1512): the board's warning
+    /// letters name the cause from it. A save from before it reads an empty record, and the next
+    /// warning names results, as the letters always did.
+    #[serde(default)]
+    pub pressure: BoardPressure,
+}
+
+/// Satisfaction the board moved by since it was last satisfied, cause by cause: signed sums, a
+/// fall negative. Kept for the stint's board, cleared whenever the board is satisfied again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct BoardPressure {
+    /// League matches judged against their expected points.
+    #[serde(default)]
+    pub results: i32,
+    /// The weekly finance charges and board support.
+    #[serde(default)]
+    pub finance: i32,
+    /// The season reviews of league editions against their mandates.
+    #[serde(default)]
+    pub review: i32,
+    /// The rollover's drift back toward the middle.
+    #[serde(default)]
+    pub drift: i32,
+}
+
+/// What moved a board's satisfaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PressureCause {
+    Results,
+    Finance,
+    Review,
+    Drift,
+}
+
+impl BoardPressure {
+    /// Adds `change` under `cause`.
+    pub fn add(&mut self, cause: PressureCause, change: i32) {
+        let sum = match cause {
+            PressureCause::Results => &mut self.results,
+            PressureCause::Finance => &mut self.finance,
+            PressureCause::Review => &mut self.review,
+            PressureCause::Drift => &mut self.drift,
+        };
+        *sum = sum.saturating_add(change);
+    }
 }
 
 /// The board's review of a stint's league edition against its mandate (#1514).
@@ -156,6 +201,34 @@ pub struct SeasonMandate {
     /// The board's ambition, factor by factor, in league points over the matches covered.
     #[serde(default)]
     pub ambition: Vec<AmbitionContribution>,
+    /// The rest of what the request was built from, over the matches covered, as it was at issue:
+    /// the board's explanation reads it, so it adds up to what was asked. `None` for a mandate
+    /// issued before it was kept (#1512).
+    #[serde(default)]
+    pub request_basis: Option<RequestBasis>,
+}
+
+/// What a mandate's request was built from, as it was when the mandate was issued, over the
+/// matches covered. Kept whole on the mandate because the forecast it came from can be rescored
+/// later. With the mandate's ambition its parts add up to the request.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct RequestBasis {
+    /// The club's Club OVR rank in the edition, 1 the strongest.
+    #[serde(default)]
+    pub ovr_rank: u32,
+    /// Rated clubs in the edition.
+    #[serde(default)]
+    pub clubs: u32,
+    /// The league points the squad's Club OVR is worth over those matches.
+    #[serde(default)]
+    pub squad_points: f64,
+    /// Last season's points beyond, or short of, the rating, carried over to those matches.
+    #[serde(default)]
+    pub form_points: f64,
+    /// What holding the request within what those matches can give took off it (negative) or
+    /// added (positive, up from below zero); 0 when it was not held.
+    #[serde(default)]
+    pub season_limit_points: f64,
 }
 
 /// Which league matches a mandate covers.
@@ -273,6 +346,39 @@ mod tests {
         assert_eq!(entry.points, 0.0);
     }
 
+    /// Given a stint saved before the board kept its pressure record
+    /// When it is read back
+    /// Then its record is empty, so the next warning names results as the letters always did
+    #[test]
+    fn a_stint_saved_before_the_pressure_record_reads_an_empty_one() {
+        let stint: Stint = serde_json::from_str(r#"{"id":4,"club_id":"c1"}"#).unwrap();
+
+        assert_eq!(stint.pressure, BoardPressure::default());
+    }
+
+    /// Given an empty record
+    /// When each cause adds a change, results twice
+    /// Then each sum holds its own cause's changes
+    #[test]
+    fn each_cause_adds_to_its_own_sum() {
+        let mut pressure = BoardPressure::default();
+        pressure.add(PressureCause::Results, -3);
+        pressure.add(PressureCause::Results, 1);
+        pressure.add(PressureCause::Finance, -4);
+        pressure.add(PressureCause::Review, -7);
+        pressure.add(PressureCause::Drift, 5);
+
+        assert_eq!(
+            pressure,
+            BoardPressure {
+                results: -2,
+                finance: -4,
+                review: -7,
+                drift: 5,
+            }
+        );
+    }
+
     /// Given an empty JSON object, as a save from before the board stores it
     /// When it is read as a board state
     /// Then it is the default, and the first stint will take id 1
@@ -313,6 +419,12 @@ mod tests {
                     change: -6,
                     reviewed_on: "2027-05-20".into(),
                 }],
+                pressure: BoardPressure {
+                    results: -9,
+                    finance: -6,
+                    review: 3,
+                    drift: 2,
+                },
             }],
             forecasts: vec![ClubEditionForecast {
                 club_id: "c1".into(),
@@ -348,6 +460,13 @@ mod tests {
                     factor: AmbitionFactor::Honours,
                     points: 0.75,
                 }],
+                request_basis: Some(RequestBasis {
+                    ovr_rank: 3,
+                    clubs: 18,
+                    squad_points: 22.25,
+                    form_points: 1.5,
+                    season_limit_points: -0.25,
+                }),
             }],
         };
 
@@ -355,6 +474,21 @@ mod tests {
         let back: BoardState = serde_json::from_str(&json).unwrap();
 
         assert_eq!(back, state);
+    }
+
+    /// Given a mandate saved before the board kept what its request was built from
+    /// When it is read back
+    /// Then it has no request basis, and the rest of it reads as saved
+    #[test]
+    fn a_mandate_saved_without_its_request_basis_reads_as_none() {
+        let json = r#"{"mandates":[{"club_id":"c1","competition_id":"league-1","season":2026,
+            "kind":"Remaining","stint_id":8,"games":15,"requested_points":24.5}]}"#;
+
+        let state: BoardState = serde_json::from_str(json).unwrap();
+
+        let mandate = &state.mandates[0];
+        assert_eq!(mandate.request_basis, None);
+        assert_eq!((mandate.games, mandate.requested_points), (15, 24.5));
     }
 
     /// Given a forecast saved before the board recorded how its league was settled

@@ -239,6 +239,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         &["scout_id"],
     ),
     ("season_advance", &[], &[]),
+    ("season_board_expectation", &[], &[]),
     ("season_check_complete", &[], &[]),
     ("season_get_awards", &[], &[]),
     (
@@ -868,6 +869,10 @@ impl Client {
 
     pub fn season_advance(&self) -> Reply<season::SeasonAdvanced> {
         self.call("season_advance", object([]))
+    }
+
+    pub fn season_board_expectation(&self) -> Reply<season::BoardExpectation> {
+        self.call("season_board_expectation", object([]))
     }
 
     pub fn season_check_complete(&self) -> Reply<season::SeasonStatus> {

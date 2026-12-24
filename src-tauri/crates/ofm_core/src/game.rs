@@ -167,7 +167,7 @@ pub struct Game {
     /// because nothing in the UI reads it yet and it grows every season. Persistence is the
     /// `competition_edition_archive` table, not Game JSON.
     #[serde(skip)]
-    pub edition_archive: Vec<domain::edition_archive::CompletedEdition>,
+    pub edition_archive: domain::edition_archive::EditionArchive,
     /// Players who have stopped playing, frozen at retirement. Skipped on IPC serde like the
     /// edition archive: it only grows. Persistence is the `retired_players` table.
     #[serde(skip)]
@@ -352,7 +352,7 @@ impl Game {
             available_staff_market_last_activity_date: None,
             vacant_team_days: HashMap::new(),
             world_history: WorldHistoryArchive::default(),
-            edition_archive: Vec::new(),
+            edition_archive: Default::default(),
             retired_players: Vec::new(),
             calendar_fingerprint: None,
             day_start: None,

@@ -22,6 +22,7 @@ mod season_snapshot;
 mod season_story;
 
 use chrono::{TimeZone, Utc};
+use domain::board::{EditionReview, MandateKind, ReviewVerdict, SeasonMandate, Stint};
 use domain::competition_calendar::CalendarMetadata;
 use domain::league::{
     Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, Fixture,
@@ -2551,6 +2552,149 @@ fn bottom_half_gets_concerned_message() {
     );
 }
 
+/// The user's season at "team1" as the board reviewed it: `verdict` on the league edition, under
+/// the club's mandate for the whole edition or, when `took_over`, the user's own for the matches
+/// left.
+fn reviewed_by_the_board(game: &mut Game, verdict: ReviewVerdict, took_over: bool) {
+    let league = game.league.as_ref().unwrap();
+    let (competition_id, season) = (league.id.clone(), league.season);
+    game.board.stints.push(Stint {
+        id: 1,
+        manager_id: "mgr1".into(),
+        club_id: "team1".into(),
+        started_on: "2025-07-01".into(),
+        reviews: vec![EditionReview {
+            competition_id: competition_id.clone(),
+            season,
+            verdict,
+            reviewed_on: "2026-05-20".into(),
+            ..EditionReview::default()
+        }],
+        ..Stint::default()
+    });
+    game.board.mandates.push(SeasonMandate {
+        club_id: "team1".into(),
+        competition_id,
+        season,
+        kind: if took_over {
+            MandateKind::Remaining
+        } else {
+            MandateKind::FullEdition
+        },
+        stint_id: took_over.then_some(1),
+        ..SeasonMandate::default()
+    });
+}
+
+/// The user's club last of ten.
+fn finished_last_of_ten(game: &mut Game) {
+    for i in 3..=10 {
+        game.teams
+            .push(make_team(&format!("team{i}"), &format!("Team{i} FC")));
+    }
+    if let Some(league) = &mut game.league {
+        let mut standings: Vec<_> = (2..=10)
+            .map(|i| make_standing(&format!("team{i}"), 10, 2, 6, 20, 15))
+            .collect();
+        standings.push(make_standing("team1", 0, 0, 18, 2, 40));
+        league.standings = standings;
+    }
+}
+
+fn season_letter_body(game: &Game) -> Option<String> {
+    game.messages
+        .iter()
+        .find(|m| m.id == "season_end_1")
+        .and_then(|m| m.body_key.clone())
+}
+
+/// Given the user's club last of ten, which the board reviewed as having met its mandate
+/// When the season ends
+/// Then the board's letter says the target was met, not that the season fell below expectations
+///      (#1512)
+#[test]
+fn a_met_mandate_in_the_lower_half_gets_the_met_letter() {
+    let mut game = make_completed_season_game();
+    finished_last_of_ten(&mut game);
+    reviewed_by_the_board(&mut game, ReviewVerdict::Met, false);
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(
+        season_letter_body(&game).as_deref(),
+        Some("be.msg.seasonReview.body.met")
+    );
+}
+
+/// Given the same, reviewed as a near miss
+/// When the season ends
+/// Then the letter says the target was only just missed
+#[test]
+fn a_near_miss_gets_the_near_miss_letter() {
+    let mut game = make_completed_season_game();
+    finished_last_of_ten(&mut game);
+    reviewed_by_the_board(&mut game, ReviewVerdict::NearMiss, false);
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(
+        season_letter_body(&game).as_deref(),
+        Some("be.msg.seasonReview.body.nearMiss")
+    );
+}
+
+/// Given the same, reviewed as missed
+/// When the season ends
+/// Then the letter says the board's target was missed
+#[test]
+fn a_missed_mandate_gets_the_missed_letter() {
+    let mut game = make_completed_season_game();
+    finished_last_of_ten(&mut game);
+    reviewed_by_the_board(&mut game, ReviewVerdict::Missed, false);
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(
+        season_letter_body(&game).as_deref(),
+        Some("be.msg.seasonReview.body.missed")
+    );
+}
+
+/// Given the user took over mid-season and answered for the matches left, which the board
+///       reviewed as met
+/// When the season ends
+/// Then the letter speaks of the matches since the user took charge
+#[test]
+fn a_met_contract_for_the_matches_left_gets_the_takeover_letter() {
+    let mut game = make_completed_season_game();
+    finished_last_of_ten(&mut game);
+    reviewed_by_the_board(&mut game, ReviewVerdict::Met, true);
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(
+        season_letter_body(&game).as_deref(),
+        Some("be.msg.seasonReview.body.metSinceTakeover")
+    );
+}
+
+/// Given the same contract, reviewed as missed
+/// When the season ends
+/// Then the letter speaks of the points missed since the user took charge
+#[test]
+fn a_missed_contract_for_the_matches_left_gets_the_takeover_letter() {
+    let mut game = make_completed_season_game();
+    finished_last_of_ten(&mut game);
+    reviewed_by_the_board(&mut game, ReviewVerdict::Missed, true);
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(
+        season_letter_body(&game).as_deref(),
+        Some("be.msg.seasonReview.body.missedSinceTakeover")
+    );
+}
+
 // ---------------------------------------------------------------------------
 // process_end_of_season — no league edge case
 // ---------------------------------------------------------------------------
@@ -2635,6 +2779,48 @@ fn missing_the_board_objective_lowers_satisfaction() {
         "team2 finished last and missed the objective: {before} -> {}",
         game.manager.satisfaction
     );
+}
+
+/// Given a legacy season (objectives set before the mandates) whose objective team2 missed, a
+///       board at 40, and the manager's open stint holding a fall of 4 from results and 3 from
+///       finances
+/// When the season ends
+/// Then the stint's record holds the objectives' fall under the review, as a mandate's season
+///      review would, and keeps the results and finances it held
+#[test]
+fn a_legacy_seasons_objectives_are_recorded_as_review_pressure() {
+    let mut game = make_completed_season_game();
+    game.manager.hire("team2".to_string());
+    game.manager.satisfaction = 40;
+    game.board_objectives.push(BoardObjective {
+        id: "obj1".to_string(),
+        objective_type: ObjectiveType::LeaguePosition,
+        description: "Win the league".to_string(),
+        target: 1,
+        met: false,
+    });
+    let manager_id = game.manager.id.clone();
+    game.board.stints.push(Stint {
+        id: 1,
+        manager_id,
+        club_id: "team2".into(),
+        started_on: "2024-07-01".into(),
+        pressure: domain::board::BoardPressure {
+            results: -4,
+            finance: -3,
+            ..domain::board::BoardPressure::default()
+        },
+        ..Stint::default()
+    });
+
+    process_end_of_season(&mut game);
+
+    let pressure = game.board.stints[0].pressure;
+    assert!(
+        pressure.review < 0,
+        "the missed objective is a fall under the review: {pressure:?}"
+    );
+    assert_eq!((pressure.results, pressure.finance), (-4, -3));
 }
 
 // ---------------------------------------------------------------------------

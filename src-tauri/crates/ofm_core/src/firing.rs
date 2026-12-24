@@ -1,7 +1,10 @@
 use crate::game::Game;
+use domain::board::BoardPressure;
 use domain::message::*;
 use domain::news::{NewsArticle, NewsCategory};
+use serde::Serialize;
 use std::collections::HashMap;
+use ts_rs::TS;
 
 /// The satisfaction at or below which the board warns its manager (`manager_standing` reads it
 /// for the words the Manager tab shows).
@@ -18,6 +21,68 @@ const DISMISSAL_GRACE_LEAGUE_MATCHES: u32 = 10;
 /// satisfied while it still holds a warning; well clear of the warning threshold, so a manager
 /// hovering near 25 is not sent a fresh letter each time he dips back to it.
 pub(crate) const SATISFIED_FROM: u8 = 50;
+
+/// What the board blames for the fall since it was last satisfied (#1512): what its warning
+/// letters name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum WarningCause {
+    Results,
+    Finances,
+    Both,
+}
+
+/// What `pressure` blames (maintainer ruling, 15 Dec 2026): both when results and finances each
+/// account for at least a third of the fall, otherwise the larger. Results are the matches and the
+/// season reviews, each a net sum; the drift only ever moves a board below satisfied back up. A
+/// record with no fall, as a save from before it was kept, blames results, as the letters always
+/// did.
+pub fn warning_cause(pressure: &BoardPressure) -> WarningCause {
+    let results = pressure
+        .results
+        .saturating_add(pressure.review)
+        .min(0)
+        .unsigned_abs();
+    let finances = pressure.finance.min(0).unsigned_abs();
+    let fall = results + finances;
+    if fall == 0 {
+        WarningCause::Results
+    } else if 3 * results >= fall && 3 * finances >= fall {
+        WarningCause::Both
+    } else if finances > results {
+        WarningCause::Finances
+    } else {
+        WarningCause::Results
+    }
+}
+
+/// What the user's board blames now: the record of the user's open stint.
+fn users_warning_cause(game: &Game, team_id: &str) -> WarningCause {
+    crate::board_state::open_stint_id(&game.board, &game.manager.id, team_id)
+        .and_then(|stint_id| game.board.stints.iter().find(|stint| stint.id == stint_id))
+        .map_or(WarningCause::Results, |stint| {
+            warning_cause(&stint.pressure)
+        })
+}
+
+/// The body of the board's first warning letter that names `cause`. The results wording keeps its
+/// key, which letters already in a save name.
+fn warning_body(cause: WarningCause) -> &'static str {
+    match cause {
+        WarningCause::Results => "be.msg.boardWarning.body",
+        WarningCause::Finances => "be.msg.boardWarning.bodyFinances",
+        WarningCause::Both => "be.msg.boardWarning.bodyBoth",
+    }
+}
+
+/// The body of the board's final warning letter that names `cause`.
+fn final_warning_body(cause: WarningCause) -> &'static str {
+    match cause {
+        WarningCause::Results => "be.msg.boardFinalWarning.body",
+        WarningCause::Finances => "be.msg.boardFinalWarning.bodyFinances",
+        WarningCause::Both => "be.msg.boardFinalWarning.bodyBoth",
+    }
+}
 
 const WARNING_ID_PREFIX: &str = "board_warning";
 const FINAL_WARNING_ID_PREFIX: &str = "board_final_warning";
@@ -368,7 +433,7 @@ fn send_warning(game: &mut Game) {
     .with_sender_role("")
     .with_i18n(
         "be.msg.boardWarning.subject",
-        "be.msg.boardWarning.body",
+        warning_body(users_warning_cause(game, &team_id)),
         params(&[("team", &team_name)]),
     )
     .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman");
@@ -400,7 +465,7 @@ fn send_final_warning(game: &mut Game) {
     .with_sender_role("")
     .with_i18n(
         "be.msg.boardFinalWarning.subject",
-        "be.msg.boardFinalWarning.body",
+        final_warning_body(users_warning_cause(game, &team_id)),
         params(&[("team", &team_name)]),
     )
     .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman");
@@ -855,6 +920,83 @@ mod tests {
         assert!(!fired);
         assert!(game.manager.team_id.is_some());
         assert!(game.messages.is_empty());
+    }
+
+    fn pressure(results: i32, finance: i32, review: i32) -> BoardPressure {
+        BoardPressure {
+            results,
+            finance,
+            review,
+            drift: 0,
+        }
+    }
+
+    /// Given falls since the board was last satisfied split between results and finances
+    /// When the board names the cause
+    /// Then both when each is at least a third of the fall, otherwise the larger; a season review
+    ///      counts with the results, and a record with no fall names results (maintainer, 15 Dec)
+    #[test]
+    fn the_board_blames_both_from_a_third_of_the_fall_each_and_otherwise_the_larger() {
+        let named = |results, finance, review| warning_cause(&pressure(results, finance, review));
+
+        assert_eq!(named(-10, -5, 0), WarningCause::Both);
+        assert_eq!(named(-11, -5, 0), WarningCause::Results);
+        assert_eq!(named(-5, -10, 0), WarningCause::Both);
+        assert_eq!(named(-5, -11, 0), WarningCause::Finances);
+        assert_eq!(named(0, -8, -16), WarningCause::Both);
+        assert_eq!(named(4, -12, 0), WarningCause::Finances);
+        assert_eq!(named(0, 0, 0), WarningCause::Results);
+    }
+
+    /// Puts the user on a stint at team1 whose record holds `record`.
+    fn users_record(game: &mut Game, record: BoardPressure) {
+        let stint_id = crate::board_state::open_stint(game, "mgr1", "team1", "2026-07-01");
+        let stint = game
+            .board
+            .stints
+            .iter_mut()
+            .find(|stint| stint.id == stint_id)
+            .unwrap();
+        stint.pressure = record;
+    }
+
+    /// Given the user's board at 25, its fall since it was last satisfied mostly finance charges
+    /// When the board warns the user
+    /// Then the letter blames the club's finances, not its results
+    #[test]
+    fn a_warning_for_a_fall_mostly_from_finances_blames_the_finances() {
+        let mut game = make_game(25);
+        users_record(&mut game, pressure(-4, -20, 0));
+
+        check_manager_firing(&mut game);
+
+        assert_eq!(
+            game.messages[0].body_key.as_deref(),
+            Some("be.msg.boardWarning.bodyFinances")
+        );
+    }
+
+    /// Given the user's board at 18 after a warning, its fall split evenly between results and
+    ///       finances
+    /// When the board gives its final warning
+    /// Then the letter blames both
+    #[test]
+    fn a_final_warning_for_a_split_fall_blames_both() {
+        let mut game = make_game(18);
+        game.manager.warning_stage = STAGE_WARNING;
+        users_record(&mut game, pressure(-12, -12, 0));
+
+        check_manager_firing(&mut game);
+
+        let letter = game
+            .messages
+            .iter()
+            .find(|message| message.id.starts_with(FINAL_WARNING_ID_PREFIX))
+            .unwrap();
+        assert_eq!(
+            letter.body_key.as_deref(),
+            Some("be.msg.boardFinalWarning.bodyBoth")
+        );
     }
 
     #[test]

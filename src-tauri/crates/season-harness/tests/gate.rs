@@ -8,7 +8,7 @@
 
 use ofm_core::game::Game;
 use season_harness::driver::{DayPath, HarnessError, RunOptions, SeasonObserver, run_seasons};
-use season_harness::fingerprint::{StatsLog, fingerprint, first_difference};
+use season_harness::fingerprint::{Cadence, StatsLog, Trail, fingerprint, first_difference};
 use season_harness::invariants::Invariants;
 use season_harness::worlds::WorldSpec;
 
@@ -266,39 +266,42 @@ impl SeasonObserver for PlayedMatches {
 
 /// Given a generated world and a seed,
 /// When it is built twice and played through a season and its rollover, once on each copy,
-/// Then the two end in the same world — results, tables, ids, bodies, money, staff and
-///      managers — and hand the stats store the same records, so a draw that escapes the game's
-///      seed fails the gate on the day it is added. The records were handed over at all: two runs
+/// Then the two are the same world each week and on both sides of the rollover, and hand the
+///      stats store the same records, so a draw that escapes the game's seed fails the gate on
+///      the day it is added. The records were handed over at all: two runs
 ///      that logged nothing would agree, so the log must hold a capture for every engine match.
 #[test]
 fn the_same_seed_plays_the_same_seasons() {
     let play = || {
         let mut game = WorldSpec::gate(1).build().expect("the world builds");
         let mut invariants = Invariants::new(&game);
-        let mut stats = StatsLog::default();
+        let mut trail = Trail::new(Cadence::Weekly);
         let mut played = PlayedMatches::default();
         // The invariants are not under test here, only that the two runs agree; but a run that
         // stopped early would agree with itself without having played the season.
         run_seasons(
             &mut game,
             RunOptions::seasons(1),
-            &mut ((&mut invariants, &mut stats), &mut played),
+            &mut ((&mut invariants, &mut trail), &mut played),
         )
         .expect("the season plays");
         assert!(played.0 > 0, "the season played no engine match");
         assert!(
-            stats.captures() >= played.0,
+            trail.captures() >= played.0,
             "{} captures for {} engine matches: the driver is not forwarding them",
-            stats.captures(),
+            trail.captures(),
             played.0
         );
-        format!("{}\n{}", fingerprint(&game), stats.fingerprint())
+        (trail.text(), fingerprint(&game))
     };
 
     let first = play();
     let second = play();
 
-    assert!(first == second, "{}", first_difference(&first, &second));
+    // The end first: it shows the values that differ, where the trail only says when and in what.
+    for (first, second) in [(&first.1, &second.1), (&first.0, &second.0)] {
+        assert!(first == second, "{}", first_difference(first, second));
+    }
 }
 
 /// The control for the test above, at the cost of a build rather than a season: another seed is
