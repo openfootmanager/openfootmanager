@@ -143,7 +143,7 @@ When you report a bug, **please include your log files**. They contain detailed 
 
 Just zip up the whole `logs` folder and attach it to your report.
 
-One thing to know before you do: the logs record the folder the game saves into, and on every platform that path runs through your home folder — so it usually contains your computer account name. There is nothing else personal in there, just game events, commands and error traces. If you would rather not send that, use **Report a bug** inside the game instead: it packs the same logs with your account name and home folder stripped out, along with your computer name where the system reports it.
+One thing to know before you do: the files in that folder are not cleaned of anything. The logs record the folder the game saves into, and on every platform that path runs through your home folder, so they usually contain your computer account name. The rest is game events, commands and error traces. If you would rather not send that, use **Report a bug** inside the game instead. It packs the same logs with your home folder replaced by `~`, and your account name and computer name removed wherever they appear as whole words. Two limits: very short or very common names (such as `admin` or `pi`) are left as they are, because removing them would garble ordinary words; and on macOS the computer name is not removed yet. The report's preview shows every file and value it is about to send before anything leaves your machine.
 
 ---
 

@@ -15,6 +15,7 @@ import {
   type ReportDraft,
   composeReportText,
   describeCareer,
+  describeResolution,
   missingRequiredFields,
 } from "./ReportBugModal.helpers";
 import { Dialog } from "../ui";
@@ -24,6 +25,7 @@ import { ReportDialogHeader } from "./ReportDialogHeader";
 import { ReportDoneStep } from "./ReportDoneStep";
 import { ReportPreviewStep } from "./ReportPreviewStep";
 import { ReportSentStep } from "./ReportSentStep";
+import { usePackedReportBytes } from "./usePackedReportBytes";
 import { useReportSubmission } from "./useReportSubmission";
 
 type Step = "describe" | "preview" | "done" | "sent";
@@ -131,6 +133,8 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
       careerLine,
     );
 
+  const reportBytes = usePackedReportBytes(reportText(), step === "preview");
+
   const submission = useReportSubmission(
     {
       draft,
@@ -233,6 +237,8 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
         <ReportPreviewStep
           diagnostics={diagnostics}
           careerLine={careerLine}
+          reportBytes={reportBytes}
+          resolution={describeResolution(window.screen)}
           logBytes={logBytes}
           canAttachSave={canAttachSave}
           includeSave={includeSave}

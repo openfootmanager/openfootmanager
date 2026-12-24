@@ -45,6 +45,9 @@ const DIAGNOSTICS = {
   crash_on_previous_run: false,
   log_files: [],
   save_bytes: null,
+  unreadable_records: [],
+  diagnostics_bytes: null,
+  crash_record_bytes: null,
 };
 
 const freshStore = useSettingsStore.getState();

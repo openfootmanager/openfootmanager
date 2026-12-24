@@ -46,6 +46,7 @@ vi.mock("react-i18next", () => ({
 import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import { ReportBugModal } from "./ReportBugModal";
+import { formatBytes } from "./ReportBugModal.helpers";
 
 const DIAGNOSTICS = {
   app_version: "0.3.0",
@@ -64,6 +65,9 @@ const DIAGNOSTICS = {
     { name: "app.2026-09-28.log", bytes: 1024 * 1024 },
   ],
   save_bytes: 12 * 1024 * 1024,
+  unreadable_records: [],
+  diagnostics_bytes: 2_000,
+  crash_record_bytes: null,
 };
 
 const SUMMARY = {
@@ -443,6 +447,27 @@ describe("ReportBugModal", () => {
     expect(screen.getByText("12 MB")).toBeInTheDocument();
   });
 
+  /**
+   * Given a description that names a file in the player's home folder, in an accented script
+   * When the preview sizes what the player wrote
+   * Then the size is of the text as the bundle packs it: redacted, and counted in UTF-8 bytes
+   */
+  it("sizes what the player wrote as the bundle packs it", async () => {
+    render(<ReportBugModal onClose={vi.fn()} />);
+    fillRequired();
+    fireEvent.change(screen.getByLabelText(/reportBug\.whatHappened/), {
+      target: { value: "Froze loading /home/alice/saves/División.db" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.review" }));
+    await screen.findByRole("heading", { name: "reportBug.previewTitle" });
+
+    await waitFor(() => expect(redactReportFields).toHaveBeenCalled());
+    const sent = String((redactReportFields.mock.calls[0]?.[0] as string[] | undefined)?.[0]);
+    expect(sent).toContain("/home/alice/saves/División.db");
+    const packed = new TextEncoder().encode(sent.replace("/home/alice", "~")).length;
+    expect(await screen.findByText(formatBytes(packed, "en"))).toBeInTheDocument();
+  });
+
   it("shows no save size when there is no career to attach", async () => {
     collectDiagnostics.mockResolvedValue({
       ...DIAGNOSTICS,
@@ -730,8 +755,17 @@ describe("ReportBugModal with a server to send to", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpenInstead" }));
     await screen.findByRole("heading", { name: "reportBug.doneTitle" });
-    expect(exportReportBundle).toHaveBeenCalled();
-    expect(openUrl).toHaveBeenCalled();
+    // The failed upload must not cost the player what they typed: the fallback carries it to the
+    // file and the form both.
+    expect(exportReportBundle).toHaveBeenCalledWith(
+      "/home/x/ofm-report.zip",
+      expect.stringContaining("It froze"),
+      false,
+    );
+    expect(openUrl).toHaveBeenCalledTimes(1);
+    const form = new URL(String(openUrl.mock.calls[0]?.[0])).searchParams;
+    expect(form.get("what-happened")).toBe("It froze");
+    expect(form.get("expected-behavior")).toBe("It should start");
   });
 
   /**

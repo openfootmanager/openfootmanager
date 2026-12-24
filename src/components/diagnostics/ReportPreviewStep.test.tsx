@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DiagnosticsReport } from "../../services/reportService";
+import { formatBytes } from "./ReportBugModal.helpers";
 import { ReportPreviewStep } from "./ReportPreviewStep";
 
 vi.mock("react-i18next", () => ({
@@ -19,6 +20,9 @@ const DIAGNOSTICS: DiagnosticsReport = {
   has_active_save: true,
   log_files: [],
   save_bytes: 1_468_006,
+  unreadable_records: [],
+  diagnostics_bytes: 3 * 1024,
+  crash_record_bytes: null,
   channel: "nightly",
   commit: "abc1234",
   build_date: "20261130",
@@ -30,6 +34,8 @@ function renderStep(overrides: Partial<React.ComponentProps<typeof ReportPreview
     <ReportPreviewStep
       diagnostics={DIAGNOSTICS}
       careerLine=""
+      reportBytes={null}
+      resolution=""
       logBytes={null}
       canAttachSave
       includeSave={false}
@@ -108,5 +114,103 @@ describe("ReportPreviewStep", () => {
     renderStep({ failure: "No connection.", failureKind: "unreachable" });
 
     expect(screen.queryByText("reportBug.technicalDetails")).not.toBeInTheDocument();
+  });
+
+  /** The size shown on the row whose title is `name`. */
+  function sizeOfRow(name: string): string | null {
+    const row = screen.getByText(name).closest("[data-preview-row]");
+    if (!(row instanceof HTMLElement)) return null;
+    return row.querySelector("[data-preview-size-value]")?.textContent ?? null;
+  }
+
+  /** The value listed under `label` on the preview, or null when it is not listed. */
+  function factValue(label: string): string | null {
+    const term = screen.queryAllByRole("term").find((element) => element.textContent === label);
+    const pair = term?.parentElement;
+    return pair ? within(pair).getByRole("definition").textContent : null;
+  }
+
+  /**
+   * Given the sizes of what the player wrote, of the diagnostics and of a crash record, as the
+   * bundle packs them
+   * When the preview lists those files
+   * Then each row shows its own size, in the UI language: the preview is the consent step, and a
+   * row with no size is not consent to it (#569)
+   */
+  it("sizes every file it lists", () => {
+    renderStep({
+      reportBytes: 700,
+      diagnostics: { ...DIAGNOSTICS, crash_on_previous_run: true, crash_record_bytes: 5 * 1024 },
+    });
+
+    expect(sizeOfRow("reportBug.itemWhatYouWrote")).toBe(formatBytes(700, "ru"));
+    expect(sizeOfRow("reportBug.itemSetup")).toBe(formatBytes(3 * 1024, "ru"));
+    expect(sizeOfRow("reportBug.itemCrash")).toBe(formatBytes(5 * 1024, "ru"));
+  });
+
+  /**
+   * Given a preview with a size on several rows
+   * When a screen reader reads each row
+   * Then every size is announced as a size, not as one more bare number after the row's files
+   */
+  it("names every size it shows for a screen reader", () => {
+    renderStep({
+      reportBytes: 700,
+      diagnostics: { ...DIAGNOSTICS, crash_on_previous_run: true, crash_record_bytes: 5 * 1024 },
+    });
+
+    const sizes = Array.from(document.querySelectorAll<HTMLElement>("[data-preview-size]"));
+    expect(sizes.length).toBeGreaterThanOrEqual(3);
+    for (const size of sizes) {
+      expect(within(size).getByText("reportBug.sizeLabel")).toHaveClass("sr-only");
+    }
+  });
+
+  /**
+   * Given the screen the issue form will be told about
+   * When the preview lists the setup
+   * Then it names that resolution, because it leaves with the form
+   */
+  it("shows the screen resolution the form will carry", () => {
+    renderStep({ resolution: "1920x1080" });
+
+    expect(factValue("reportBug.detailScreen")).toBe("1920x1080");
+  });
+
+  /**
+   * Given the log folder the diagnostics carry, already redacted
+   * When the preview lists the logs
+   * Then it shows that folder as it leaves
+   */
+  it("shows the log folder the diagnostics carry", () => {
+    renderStep({ diagnostics: { ...DIAGNOSTICS, log_directory: "~/.local/share/ofm/logs" } });
+
+    expect(factValue("reportBug.detailLogFolder")).toBe("~/.local/share/ofm/logs");
+  });
+
+  /**
+   * Given a save with two records that did not read when it was loaded
+   * When the preview lists the setup
+   * Then it counts them, since the diagnostics name where each one is
+   */
+  it("counts the save records that did not read", () => {
+    const cell = { table: "players", row_id: "p1", column: "career" };
+    renderStep({
+      diagnostics: { ...DIAGNOSTICS, unreadable_records: [cell, { ...cell, row_id: "p2" }] },
+    });
+
+    expect(factValue("reportBug.detailUnreadableRecords")).toBe("2");
+  });
+
+  /**
+   * Given a save whose records all read
+   * When the preview lists the setup
+   * Then it says nothing about unreadable records
+   */
+  it("lists no unreadable records when there are none", () => {
+    renderStep();
+
+    expect(screen.queryByText("reportBug.detailUnreadableRecords")).not.toBeInTheDocument();
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
 });

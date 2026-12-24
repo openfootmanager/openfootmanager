@@ -110,6 +110,12 @@ fn log_candidates(log_dir: &Path) -> Vec<LogCandidate> {
         .collect()
 }
 
+/// A text entry as the bundle writes it, through the redactor. The preview counts these same bytes
+/// (`commands::report::preview_of`), so the size it shows is the size that leaves.
+pub fn packed_text(redactor: &Redactor, text: &str) -> String {
+    redactor.apply(text)
+}
+
 pub struct BundleInputs<'a> {
     pub log_dir: &'a Path,
     pub diagnostics_json: &'a str,
@@ -166,17 +172,17 @@ fn write_bundle_inner(
     let to_io = |e: zip::result::ZipError| std::io::Error::other(e.to_string());
 
     zip.start_file("report.md", options).map_err(to_io)?;
-    zip.write_all(redactor.apply(inputs.report_text).as_bytes())?;
+    zip.write_all(packed_text(redactor, inputs.report_text).as_bytes())?;
 
     zip.start_file("diagnostics.json", options).map_err(to_io)?;
     // The summary is built from values we chose, but it carries paths, so it goes through the
     // same redaction as everything else rather than being trusted because we wrote it.
-    zip.write_all(redactor.apply(inputs.diagnostics_json).as_bytes())?;
+    zip.write_all(packed_text(redactor, inputs.diagnostics_json).as_bytes())?;
 
     let mut included_crash = false;
     if let Some(crash) = inputs.crash_json {
         zip.start_file("last-crash.json", options).map_err(to_io)?;
-        zip.write_all(redactor.apply(crash).as_bytes())?;
+        zip.write_all(packed_text(redactor, crash).as_bytes())?;
         included_crash = true;
     }
 
