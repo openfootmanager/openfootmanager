@@ -15,7 +15,7 @@ use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
 use season_letter::{season_review_body, users_season_verdict};
-use season_preview::{division_phase, division_tier};
+pub use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;
