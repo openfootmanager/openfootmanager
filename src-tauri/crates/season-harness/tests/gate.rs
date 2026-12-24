@@ -177,16 +177,29 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
     );
 }
 
-/// A manager the board is about to sack: satisfaction gone and a warning
-/// already given. Left alone, the game fires them on the first day and every
+/// A manager the board is about to sack: satisfaction gone, a warning already
+/// given, and a spell too old for the board's dismissal grace. A new spell is
+/// safe for its first ten league matches, long enough for good results to win
+/// the board back. Left alone, the game fires them on the first day and every
 /// later rollover does nothing.
 fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     let mut game = WorldSpec::gate(seed).build().expect("the world builds");
     game.manager.satisfaction = 0;
     game.manager.warning_stage = 1;
+    let manager = game.manager.id.clone();
+    let spell = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.manager_id == manager && stint.ended_on.is_none())
+        .expect("the board has the manager's spell on record");
+    spell.league_matches_judged = None;
     game
 }
 
+/// Given a manager the board is about to sack,
+/// When a season is run with nothing holding them in the job,
+/// Then the run stops on the first day and says so.
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let mut game = about_to_be_sacked(1);
@@ -199,9 +212,22 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let error = run_seasons(&mut game, options, &mut invariants)
         .expect_err("a sacked manager must stop the run, not be run through");
 
-    assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
+    // The first day, before a match: not a sacking that bad results brought.
+    assert!(
+        matches!(
+            error,
+            HarnessError::ManagerLost {
+                season: 1,
+                day: Some(1)
+            }
+        ),
+        "{error}"
+    );
 }
 
+/// Given the same manager,
+/// When a season is run with the tenure guard,
+/// Then they are still in the job at the end of it.
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
     let mut game = about_to_be_sacked(1);

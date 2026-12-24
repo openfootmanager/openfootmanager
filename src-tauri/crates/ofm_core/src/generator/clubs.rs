@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use super::definitions::{TeamColorsDef, TeamDef};
+use super::division_spread::DivisionPlace;
+use crate::world::{TOP_DIVISION_SIZE, division_lengths};
 
 /// Naming conventions drive the club-name patterns used for a nation, giving
 /// each footballing culture its own flavour (United/City vs CF/Real vs Calcio…).
@@ -468,6 +470,30 @@ fn reputation_center(strength: u8, index: usize, total: usize) -> u32 {
     top - span * (index as u32) / (total as u32 - 1)
 }
 
+/// Where each club of [`generate_club_defs`] plays, in the order it makes them: nation by nation,
+/// strongest first, cut into divisions as a new career cuts them. That is by
+/// [`TOP_DIVISION_SIZE`], whatever [`WorldGenConfig::clubs_per_division`] says: it only sets how
+/// many clubs a nation has. A club's reputation is drawn near its place, so a few at a boundary end
+/// up in the other division.
+pub(super) fn division_places(config: &WorldGenConfig) -> Vec<Option<DivisionPlace>> {
+    let mut places = Vec::with_capacity(config.total_clubs());
+    for nation in &config.nations {
+        let clubs = config.clubs_per_division * nation.tiers;
+        for (division, length) in division_lengths(clubs, TOP_DIVISION_SIZE)
+            .into_iter()
+            .enumerate()
+        {
+            let place = DivisionPlace {
+                pyramid: nation.code.clone(),
+                level: division as u32,
+                table: division,
+            };
+            places.extend(std::iter::repeat_n(Some(place), length));
+        }
+    }
+    places
+}
+
 /// Build the team definitions for a whole world from a config.
 /// Generate every club definition a config calls for.
 ///
@@ -605,6 +631,57 @@ mod tests {
                  region would fall back to Europe",
                 nation.code
             );
+        }
+    }
+
+    /// Given the shipped nations, some of one division and some of two,
+    /// When the clubs and their places are generated,
+    /// Then place `i` is club `i`'s: its own nation, and a lower division never above a higher one.
+    #[test]
+    fn a_clubs_place_is_in_its_own_nation_and_division() {
+        let config = WorldGenConfig::standard();
+        let mut rng = crate::seed::rng_from_u64(1524);
+        let defs = generate_club_defs(&config, &mut rng);
+
+        let places = division_places(&config);
+
+        assert_eq!(places.len(), defs.len());
+        for (index, (def, place)) in defs.iter().zip(&places).enumerate() {
+            let place = place.as_ref().expect("every generated club has a division");
+            assert_eq!(place.pyramid, def.country);
+            let first_of_nation = defs
+                .iter()
+                .position(|other| other.country == def.country)
+                .expect("the club's own nation");
+            let expected = (index - first_of_nation) / TOP_DIVISION_SIZE;
+            assert_eq!(place.level as usize, expected, "{}", def.name);
+        }
+    }
+
+    /// Given a player's own nations file whose divisions are not a career's twenty clubs: two of
+    ///       ten, and one of thirty,
+    /// When its clubs are placed,
+    /// Then they are where the career will put them: the twenty in one league, the thirty in a
+    ///      league of twenty and one of ten.
+    #[test]
+    fn clubs_are_placed_in_the_leagues_a_career_builds() {
+        for (clubs_per_division, tiers, leagues) in [(10, 2, vec![20]), (30, 1, vec![20, 10])] {
+            let mut config = WorldGenConfig::standard();
+            config.nations.truncate(1);
+            config.nations[0].tiers = tiers;
+            config.clubs_per_division = clubs_per_division;
+
+            let levels: Vec<u32> = division_places(&config)
+                .into_iter()
+                .map(|place| place.expect("every generated club has a division").level)
+                .collect();
+
+            let expected: Vec<u32> = leagues
+                .iter()
+                .enumerate()
+                .flat_map(|(level, &clubs)| std::iter::repeat_n(level as u32, clubs))
+                .collect();
+            assert_eq!(levels, expected, "{tiers} of {clubs_per_division}");
         }
     }
 

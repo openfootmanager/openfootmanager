@@ -22,7 +22,7 @@ fn a_generated_squad_is_given_something_to_do() {
 
     let (team, players, _) = build_club(
         &tdef,
-        &reputations,
+        &ClubStandards::undivided(&reputations),
         country_codes,
         2026,
         &names_def,

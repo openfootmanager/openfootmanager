@@ -1,0 +1,56 @@
+//! A generated nation with one division is not moved by what its neighbours' divisions are (#1524).
+
+use std::collections::{BTreeMap, HashSet};
+
+use ofm_core::generator::{self, clubs::WorldGenConfig, definitions::DefinitionSources};
+
+const SEED: u64 = 1_524;
+const OPENING_YEAR: u32 = 2026;
+
+/// The digest of the clubs and players of every nation with one division, recorded with the stretch
+/// of #1524 taken out of the generator.
+const ONE_DIVISION_NATIONS: u64 = 14_845_190_545_798_478_922;
+
+/// FNV-1a, whose answer does not depend on the toolchain.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// Given a world generated from a seed for a fixed year
+/// When the clubs and players of its one-division nations are digested
+/// Then the digest is the one recorded without the stretch: only a nation with more divisions moves
+#[test]
+fn a_one_division_nation_is_generated_as_it_was_before_the_stretch() {
+    let sources = DefinitionSources::embedded_only();
+    let tiers: BTreeMap<String, usize> = WorldGenConfig::standard_from(&sources)
+        .nations
+        .iter()
+        .map(|nation| (nation.code.clone(), nation.tiers))
+        .collect();
+    let (teams, players, _) =
+        generator::generate_world_seeded_in(SEED, Some(OPENING_YEAR), &sources);
+    let clubs: Vec<_> = teams
+        .iter()
+        .filter(|team| tiers.get(&team.football_nation) == Some(&1))
+        .collect();
+    let ids: HashSet<&str> = clubs.iter().map(|team| team.id.as_str()).collect();
+    assert!(ids.len() > 100, "the one-division nations: {}", ids.len());
+
+    let projection = serde_json::json!({
+        "clubs": clubs.iter().map(|team| serde_json::json!([
+            team.id, team.reputation, team.finance, team.wage_budget,
+        ])).collect::<Vec<_>>(),
+        "players": players.iter()
+            .filter(|player| player.team_id.as_deref().is_some_and(|club| ids.contains(club)))
+            .map(|player| serde_json::json!([
+                player.id, player.date_of_birth, player.attributes, player.potential,
+            ])).collect::<Vec<_>>(),
+    });
+
+    assert_eq!(
+        fnv1a(projection.to_string().as_bytes()),
+        ONE_DIVISION_NATIONS
+    );
+}

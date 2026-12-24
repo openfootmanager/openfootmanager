@@ -5,6 +5,7 @@ use rand::{Rng, RngExt};
 
 use super::authored_player::{is_valid_date_of_birth, resolve_authored_contract};
 use super::definitions::{NamePool, NamesDefinition};
+use super::division_spread::DivisionSpread;
 use super::staff_wages::{UNATTACHED_STAFF_REPUTATION, assign_generated_staff_wage};
 use crate::contracts::{contract_end_after, iso};
 use crate::nations;
@@ -576,13 +577,7 @@ impl ReputationScale {
     /// per club, `[low, high]` in either order): the mean of the clubs' expected reputations, and
     /// the spread that adds the ranges' own variance to the variance between clubs.
     pub(super) fn of_ranges(ranges: impl IntoIterator<Item = [u32; 2]>) -> Self {
-        let clubs: Vec<(f64, f64)> = ranges
-            .into_iter()
-            .map(|[a, b]| {
-                let (low, high) = (f64::from(a.min(b)), f64::from(a.max(b)));
-                ((low + high) / 2.0, (high - low).powi(2) / 12.0)
-            })
-            .collect();
+        let clubs: Vec<(f64, f64)> = ranges.into_iter().map(uniform_moments).collect();
         if clubs.is_empty() {
             return Self {
                 mean: 0.0,
@@ -592,12 +587,7 @@ impl ReputationScale {
             };
         }
         let count = clubs.len() as f64;
-        let mean = clubs.iter().map(|(centre, _)| centre).sum::<f64>() / count;
-        let variance = clubs
-            .iter()
-            .map(|(centre, own)| own + (centre - mean).powi(2))
-            .sum::<f64>()
-            / count;
+        let (mean, variance) = pooled_moments(&clubs);
         let mut scale = Self {
             mean,
             sd: variance.sqrt(),
@@ -620,17 +610,72 @@ impl ReputationScale {
     }
 
     /// `reputation` in standard deviations from the world's mean; 0 when the clubs do not differ.
-    fn standard_score(&self, reputation: u32) -> f64 {
+    fn standard_score(&self, reputation: impl Into<f64>) -> f64 {
         if self.sd < 1.0 {
             return 0.0;
         }
-        (f64::from(reputation) - self.mean) / self.sd
+        (reputation.into() - self.mean) / self.sd
     }
 
     /// [`Self::standard_score`], capped at [`REPUTATION_Z_CAP`].
-    fn capped_score(&self, reputation: u32) -> f64 {
+    fn capped_score(&self, reputation: impl Into<f64>) -> f64 {
         self.standard_score(reputation)
             .clamp(-REPUTATION_Z_CAP, REPUTATION_Z_CAP)
+    }
+
+    /// `variance` (reputation squared) in squared standard deviations of the world's reputations;
+    /// 0 when the clubs do not differ.
+    fn standard_variance(&self, variance: f64) -> f64 {
+        if self.sd < 1.0 {
+            return 0.0;
+        }
+        variance / self.sd.powi(2)
+    }
+}
+
+/// The mean and variance of a uniform draw from `[a, b]`, its bounds in either order.
+fn uniform_moments([a, b]: [u32; 2]) -> (f64, f64) {
+    let (low, high) = (f64::from(a.min(b)), f64::from(a.max(b)));
+    ((low + high) / 2.0, (high - low).powi(2) / 12.0)
+}
+
+/// The mean and variance of clubs with these `(mean, variance)` taken together. Not for no clubs.
+fn pooled_moments(clubs: &[(f64, f64)]) -> (f64, f64) {
+    let count = clubs.len() as f64;
+    let mean = clubs.iter().map(|(centre, _)| centre).sum::<f64>() / count;
+    let variance = clubs
+        .iter()
+        .map(|(centre, own)| own + (centre - mean).powi(2))
+        .sum::<f64>()
+        / count;
+    (mean, variance)
+}
+
+/// The mean and variance expected of clubs that draw their reputations uniformly from `ranges`;
+/// both 0 for no clubs.
+pub(super) fn expected_moments(ranges: impl IntoIterator<Item = [u32; 2]>) -> (f64, f64) {
+    let clubs: Vec<(f64, f64)> = ranges.into_iter().map(uniform_moments).collect();
+    if clubs.is_empty() {
+        return (0.0, 0.0);
+    }
+    pooled_moments(&clubs)
+}
+
+/// What a club's reputation is measured against when its opening squad is drawn: the world's
+/// clubs, and its own division's.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ClubStandards<'a> {
+    pub(super) reputations: &'a ReputationScale,
+    pub(super) division: DivisionSpread,
+}
+
+impl<'a> ClubStandards<'a> {
+    /// A club that plays at its reputation's standard, whatever its division.
+    pub(super) fn undivided(reputations: &'a ReputationScale) -> Self {
+        Self {
+            reputations,
+            division: DivisionSpread::UNCHANGED,
+        }
     }
 }
 
@@ -697,13 +742,28 @@ impl PlayerRoll {
     }
 
     /// A player of a club of `reputation`, at the slot's age.
-    pub(super) fn for_club(reputation: u32, scale: &ReputationScale) -> Self {
+    ///
+    /// A division stretched to its nation's spread ([`DivisionSpread`]) puts more variance between
+    /// its clubs than [`Standard::within_club_spread`] paid for, so its squads give that back, and
+    /// the division as a whole holds the players it did. Never more than the variance clubs have
+    /// between them the world over ([`BETWEEN_CLUB_SD`]): in a world of lopsided nations a squad
+    /// would otherwise lose all its own spread.
+    pub(super) fn for_club(reputation: u32, standards: &ClubStandards<'_>) -> Self {
+        let ClubStandards {
+            reputations,
+            division,
+        } = standards;
+        let added = reputations
+            .standard_variance(division.added_variance())
+            .min(1.0);
         Self {
             age: None,
             standard: Some(Standard {
-                shift: CLUB_LIFT + BETWEEN_CLUB_SD * scale.capped_score(reputation),
+                shift: CLUB_LIFT
+                    + BETWEEN_CLUB_SD
+                        * reputations.capped_score(division.standard_reputation(reputation)),
                 spread_kept: Standard::within_club_spread(),
-                absorbed_shift_variance: 0.0,
+                absorbed_shift_variance: BETWEEN_CLUB_SD.powi(2) * added,
             }),
         }
     }
@@ -1955,7 +2015,10 @@ mod tests {
                     2026,
                     PlayerRoll {
                         age: Some(27),
-                        ..PlayerRoll::for_club(reputation, &ReputationScale::new(500.0, 150.0))
+                        ..PlayerRoll::for_club(
+                            reputation,
+                            &ClubStandards::undivided(&ReputationScale::new(500.0, 150.0)),
+                        )
                     },
                     &names_def,
                     &mut rng,
@@ -2117,10 +2180,95 @@ mod tests {
     #[test]
     fn an_outlier_reputation_does_not_run_away() {
         let scale = ReputationScale::new(500.0, 150.0);
+        let standards = ClubStandards::undivided(&scale);
         assert_eq!(
-            PlayerRoll::for_club(2000, &scale).standard,
-            PlayerRoll::for_club(1000, &scale).standard
+            PlayerRoll::for_club(2000, &standards).standard,
+            PlayerRoll::for_club(1000, &standards).standard
         );
+    }
+
+    /// The standard of each of 40 clubs, reputations falling evenly over two divisions, first as
+    /// one division and then as two, in a world of `scale`.
+    fn standards_as_one_and_as_two_divisions(scale: &ReputationScale) -> [Vec<Standard>; 2] {
+        use super::super::division_spread::{DivisionPlace, division_spreads};
+        let ranges: Vec<[u32; 2]> = (0..40u32).map(|club| [850 - club * 10; 2]).collect();
+        [40u32, 20].map(|clubs_per_division| {
+            let places: Vec<Option<DivisionPlace>> = (0..40u32)
+                .map(|club| {
+                    Some(DivisionPlace {
+                        pyramid: "ENG".to_string(),
+                        level: club / clubs_per_division,
+                        table: (club / clubs_per_division) as usize,
+                    })
+                })
+                .collect();
+            division_spreads(&places, &ranges)
+                .into_iter()
+                .zip(&ranges)
+                .map(|(division, range)| {
+                    PlayerRoll::for_club(
+                        range[0],
+                        &ClubStandards {
+                            reputations: scale,
+                            division,
+                        },
+                    )
+                    .standard
+                    .expect("a club has a standard")
+                })
+                .collect()
+        })
+    }
+
+    fn population_variance(values: impl Iterator<Item = f64>) -> f64 {
+        let (_, sd) = mean_and_sd(&values.collect::<Vec<_>>());
+        sd.powi(2)
+    }
+
+    /// Given a nation's forty clubs, in one division and then in two of twenty,
+    /// When the top twenty's standards are read,
+    /// Then as a division of their own they are twice as spread around the same average, and their
+    ///      squads give back the variance that adds, so the division holds the players it did.
+    #[test]
+    fn a_stretched_division_gives_back_the_variance_it_adds() {
+        let scale = ReputationScale::new(500.0, 200.0);
+
+        let [one, two] = standards_as_one_and_as_two_divisions(&scale);
+
+        let shifts = |standards: &[Standard]| -> Vec<f64> {
+            standards[..20]
+                .iter()
+                .map(|standard| standard.shift)
+                .collect()
+        };
+        assert!((mean(&shifts(&two)) - mean(&shifts(&one))).abs() < 1e-9);
+        let gained = population_variance(shifts(&two).into_iter())
+            - population_variance(shifts(&one).into_iter());
+        assert!(gained > 1.0, "the division gained {gained:.2}");
+        assert_eq!(one[0].absorbed_shift_variance, 0.0);
+        assert!(
+            (two[0].absorbed_shift_variance - gained).abs() < 1e-9,
+            "absorbed {}, gained {gained}",
+            two[0].absorbed_shift_variance
+        );
+    }
+
+    /// Given a nation far more spread than the world it is in,
+    /// When its divisions are stretched,
+    /// Then its squads give back no more than one world's variance between clubs, and keep most of
+    ///      their own spread: they are never flattened into eleven equal players.
+    #[test]
+    fn a_lopsided_world_never_flattens_a_squad() {
+        let scale = ReputationScale::new(500.0, 20.0);
+
+        let [_, two] = standards_as_one_and_as_two_divisions(&scale);
+
+        assert!((two[0].absorbed_shift_variance - BETWEEN_CLUB_SD.powi(2)).abs() < 1e-9);
+        let left = spread_left_after(
+            two[0].absorbed_shift_variance,
+            CEILING_SD * two[0].spread_kept,
+        );
+        assert!(left > 0.7, "a squad keeps {left:.2} of its spread");
     }
 
     /// The shift of an academy of each club of a world holding `reputations`, as the intake takes it.
