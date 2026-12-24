@@ -707,6 +707,30 @@ mod tests {
         assert_eq!(written.saves, vec![career("alpha", "2")]);
     }
 
+    /// Given a window that read the index, and another window that changed which file one of its
+    ///      careers is listed from meanwhile (its own retry chose another copy), with that file's
+    ///      checksum, time and lineage
+    /// When the first window keeps the writes made since it read the index
+    /// Then its copy holds the other window's entry whole: never that file's checksum and time
+    ///      beside the old file's name (#1640, CodeRabbit on save_index.rs:359)
+    #[test]
+    fn a_career_listed_from_another_file_meanwhile_is_taken_whole() {
+        let read = index_of(vec![career("alpha", "1")], &[]);
+        let other_copy = SaveEntry {
+            db_filename: "alpha-copy.db".to_string(),
+            checksum: "the copy's".to_string(),
+            created_at: "0".to_string(),
+            copied_from_played_at: "2".to_string(),
+            ..career("alpha", "2")
+        };
+        let now = index_of(vec![other_copy.clone()], &[]);
+        let mut written = index_of(vec![career("alpha", "1")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        assert_eq!(written.saves, vec![other_copy]);
+    }
+
     /// Given a window that read the index, and another window that deleted one of its careers
     ///      meanwhile, which the first did not change
     /// When the first window keeps the writes made since it read the index
