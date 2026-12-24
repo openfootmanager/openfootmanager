@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Hall of Fame",
     "subtitle": "Retired legends and past champions",
+    "ranking": "Ranking",
     "legends": "Retired Legends",
     "pastChampions": "Past Champions",
     "worldCupChampions": "World Cup Champions",
