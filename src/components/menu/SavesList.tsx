@@ -123,7 +123,7 @@ export default function SavesList({
                     disabled={Boolean(loadingSaveId) && loadingSaveId !== save.id}
                     className="flex flex-col gap-2 flex-1 text-left min-w-0 disabled:opacity-50"
                   >
-                    <div className="flex justify-between items-center w-full">
+                    <div className="flex justify-between items-center gap-3 w-full">
                       <span className="font-heading font-bold text-gray-900 dark:text-white text-lg uppercase tracking-wide truncate">
                         {saveDisplayName(save.name)}
                       </span>
