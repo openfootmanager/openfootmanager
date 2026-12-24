@@ -386,7 +386,6 @@
     "competitions": "Turnuvalar",
     "keyPlayers": "Kilit Oyuncular",
     "activeCompetitions": "Aktif Turnuvalar",
-    "clubCompetitionsAlwaysSimulated": "Diğer bölgeleri veya turnuvaları kapatsanız bile kulübünüzün turnuvaları her zaman simüle edilir.",
     "selectClubPrompt": "Kadrosunu ve turnuvalarını incelemek için bir kulüp seçin.",
     "playersCount": "{{count}} oyuncu",
     "regionLabels": {

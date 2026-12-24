@@ -331,7 +331,7 @@
       "done": "completato"
     },
     "back": "Torna alla generazione del mondo",
-    "simulation": "Seguiti",
+    "simulation": "Cosa segui",
     "manageNone": "Allena",
     "scope": {
       "title": "Cosa segui",
@@ -405,7 +405,6 @@
     "competitions": "Competizioni",
     "keyPlayers": "Giocatori chiave",
     "activeCompetitions": "Competizioni attive",
-    "clubCompetitionsAlwaysSimulated": "Le competizioni del tuo club vengono sempre simulate, anche se disattivi altre regioni o tornei.",
     "selectClubPrompt": "Seleziona un club per vedere rosa e competizioni.",
     "playersCount": "{{count}} giocatori",
     "regionLabels": {

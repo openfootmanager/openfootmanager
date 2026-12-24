@@ -386,7 +386,6 @@
     "competitions": "赛事",
     "keyPlayers": "关键球员",
     "activeCompetitions": "激活赛事",
-    "clubCompetitionsAlwaysSimulated": "你的俱乐部所参加的赛事始终会被模拟，即使你关闭了其他地区或赛事。",
     "selectClubPrompt": "选择一家俱乐部以查看它的阵容和参赛赛事。",
     "playersCount": "{{count}} 名球员",
     "regionLabels": {

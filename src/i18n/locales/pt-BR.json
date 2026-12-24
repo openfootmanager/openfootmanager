@@ -386,7 +386,6 @@
     "competitions": "Competições",
     "keyPlayers": "Jogadores-chave",
     "activeCompetitions": "Competições ativas",
-    "clubCompetitionsAlwaysSimulated": "As competições do seu clube sempre são simuladas, mesmo se você desativar outras regiões ou torneios.",
     "selectClubPrompt": "Selecione um clube para ver seu elenco e suas competições.",
     "playersCount": "{{count}} jogadores",
     "regionLabels": {

@@ -386,7 +386,6 @@
     "competitions": "Kompetisi",
     "keyPlayers": "Pemain Kunci",
     "activeCompetitions": "Kompetisi Aktif",
-    "clubCompetitionsAlwaysSimulated": "Kompetisi klub kamu selalu disimulasikan, meskipun wilayah atau turnamen lain dimatikan.",
     "selectClubPrompt": "Pilih klub untuk memeriksa skuad dan kompetisinya.",
     "playersCount": "{{count}} pemain",
     "regionLabels": {

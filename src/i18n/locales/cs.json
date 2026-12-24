@@ -386,7 +386,6 @@
     "competitions": "Soutěže",
     "keyPlayers": "Klíčoví hráči",
     "activeCompetitions": "Aktivní soutěže",
-    "clubCompetitionsAlwaysSimulated": "Soutěže vašeho klubu jsou simulovány vždy, i když vypnete ostatní regiony nebo turnaje.",
     "selectClubPrompt": "Vyberte klub pro zobrazení soupisky a soutěží.",
     "playersCount": "Počet hráčů: {{count}}",
     "regionLabels": {

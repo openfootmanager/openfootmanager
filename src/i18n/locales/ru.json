@@ -321,7 +321,7 @@
       "sectionRegions": "2 · Отслеживаемые регионы",
       "sectionCompetitions": "3 · Турниры",
       "regionMeta": "{{countries}} · клубов: {{clubs}}",
-      "simulate": "Следить: {{name}}",
+      "simulate": "Отслеживать: {{name}}",
       "needs": "Требуется: {{regions}}",
       "add": "Добавить: {{regions}}",
       "groupCount": "{{on}} из {{total}}",
@@ -386,7 +386,6 @@
     "competitions": "Турниры",
     "keyPlayers": "Ключевые игроки",
     "activeCompetitions": "Активные турниры",
-    "clubCompetitionsAlwaysSimulated": "Турниры вашего клуба всегда симулируются, даже если отключены другие регионы или соревнования.",
     "selectClubPrompt": "Выберите клуб, чтобы посмотреть состав и турниры.",
     "playersCount": "{{count}} игроков",
     "regionLabels": {

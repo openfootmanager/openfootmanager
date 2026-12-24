@@ -312,7 +312,7 @@
       "done": "abgeschlossen"
     },
     "back": "Zurück zur Welterstellung",
-    "simulation": "Verfolgt",
+    "simulation": "Was du verfolgst",
     "manageNone": "Trainieren",
     "scope": {
       "title": "Was du verfolgst",
@@ -386,7 +386,6 @@
     "competitions": "Wettbewerbe",
     "keyPlayers": "Schlüsselspieler",
     "activeCompetitions": "Aktive Wettbewerbe",
-    "clubCompetitionsAlwaysSimulated": "Die Wettbewerbe deines Vereins werden immer simuliert, selbst wenn du andere Regionen oder Turniere deaktivierst.",
     "selectClubPrompt": "Wähle einen Verein aus, um Kader und Wettbewerbe zu sehen.",
     "playersCount": "{{count}} Spieler",
     "regionLabels": {
