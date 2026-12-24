@@ -16,10 +16,11 @@ const SEED: u64 = 20_260_820;
 /// with #1564, the last commit before the rule), three runs agreeing. `generate_world_seeded_in`
 /// did not exist there: it was ported back to that commit for the recording, and nothing else was.
 ///
-/// Re-recorded for #1524, which moves the players of every nation with two divisions on purpose:
-/// the generator with that change's stretch taken out still gives the value recorded there,
-/// 6_747_672_831_437_171_120, so nothing but the stretch moved it.
-const SEEDED_FIELDS_BEFORE_THE_RULE: u64 = 1_812_905_030_515_560_469;
+/// Recorded again after #1524, which moves the players of every nation with two divisions on
+/// purpose. With that change's stretch taken out the generator still gives the value recorded
+/// before the rule, 6_747_672_831_437_171_120, so nothing but the stretch moved it; and giving
+/// every ground the same size leaves the new value as it is.
+const SEEDED_FIELDS: u64 = 1_812_905_030_515_560_469;
 
 /// The year the pinned world opens in. A world opens in the real calendar year unless told, so
 /// ages and contract dates would move the digest every 1 January.
@@ -62,16 +63,15 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 /// Given a world generated from a seed for a fixed year
 /// When the fields a seeded draw decides are digested (clubs, ages, attributes, budgets)
-/// Then the digest is the one recorded before the rule: the seeded stream of every other field
-///      has not moved
+/// Then the digest is the recorded one: the ground's size moves no other field
 #[test]
 fn the_rule_changes_no_field_but_capacity() {
     assert_eq!(
         world().1,
-        SEEDED_FIELDS_BEFORE_THE_RULE,
+        SEEDED_FIELDS,
         "a seeded field moved (the digest is the left-hand value). Re-record the constant only when a \
-         change meant to move a seeded draw did so (a new draw ahead of these fields, a changed \
-         range), from the generator before that change; never to make this pass"
+         change meant to move it did so, after showing that the generator without that change still \
+         gives the recorded value; never to make this pass"
     );
 }
 

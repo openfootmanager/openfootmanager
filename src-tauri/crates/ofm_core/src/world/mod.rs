@@ -164,27 +164,40 @@ const CONTINENTAL_CHAMPIONS_CUP_ID: &str = "continental-champions-cup";
 /// the inferred `CONTINENTAL_LEAGUE_SLOTS` so built-in qualification is unchanged.
 const CONTINENTAL_QUALIFYING_POSITIONS: u32 = 4;
 
-/// Split a country's clubs (passed strongest-first) into divisions of
-/// `division_size`, strongest tier first. A trailing remainder smaller than
-/// half a division (or a single club) is folded up so every tier can play.
-fn split_into_divisions(sorted_team_ids: &[String], division_size: usize) -> Vec<Vec<String>> {
+/// How many clubs each division of a country of `clubs` clubs has, strongest tier first. A trailing
+/// remainder smaller than half a division (or a single club) is folded up so every tier can play.
+///
+/// The generator asks it too, before any league exists: a club's standard depends on the division
+/// it will play in (#1524).
+pub(crate) fn division_lengths(clubs: usize, division_size: usize) -> Vec<usize> {
     let division_size = division_size.max(2);
-    if sorted_team_ids.len() <= division_size {
-        return vec![sorted_team_ids.to_vec()];
+    if clubs <= division_size {
+        return vec![clubs];
     }
-    let mut divisions: Vec<Vec<String>> = sorted_team_ids
-        .chunks(division_size)
-        .map(<[String]>::to_vec)
-        .collect();
-    if divisions.len() >= 2
-        && divisions
-            .last()
-            .is_some_and(|tail| tail.len() == 1 || tail.len() < division_size / 2)
-    {
-        let tail = divisions.pop().expect("len >= 2");
-        divisions.last_mut().expect("len >= 1").extend(tail);
+    let mut lengths = vec![division_size; clubs / division_size];
+    let tail = clubs % division_size;
+    if tail == 1 || tail < division_size / 2 {
+        if let Some(last) = lengths.last_mut() {
+            *last += tail;
+        }
+    } else {
+        lengths.push(tail);
     }
-    divisions
+    lengths
+}
+
+/// Split a country's clubs (passed strongest-first) into divisions of
+/// `division_size`, strongest tier first, as [`division_lengths`] cuts them.
+fn split_into_divisions(sorted_team_ids: &[String], division_size: usize) -> Vec<Vec<String>> {
+    let mut rest = sorted_team_ids;
+    division_lengths(sorted_team_ids.len(), division_size)
+        .into_iter()
+        .map(|length| {
+            let (division, below) = rest.split_at(length);
+            rest = below;
+            division.to_vec()
+        })
+        .collect()
 }
 
 enum DivisionTierKind {

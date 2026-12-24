@@ -2196,8 +2196,9 @@ mod tests {
             let places: Vec<Option<DivisionPlace>> = (0..40u32)
                 .map(|club| {
                     Some(DivisionPlace {
-                        nation: "ENG".to_string(),
-                        rank: club / clubs_per_division,
+                        pyramid: "ENG".to_string(),
+                        level: club / clubs_per_division,
+                        table: (club / clubs_per_division) as usize,
                     })
                 })
                 .collect();

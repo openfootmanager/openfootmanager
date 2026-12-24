@@ -197,6 +197,9 @@ fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     game
 }
 
+/// Given a manager the board is about to sack,
+/// When a season is run with nothing holding them in the job,
+/// Then the run stops on the first day and says so.
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let mut game = about_to_be_sacked(1);
@@ -209,9 +212,22 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let error = run_seasons(&mut game, options, &mut invariants)
         .expect_err("a sacked manager must stop the run, not be run through");
 
-    assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
+    // The first day, before a match: not a sacking that bad results brought.
+    assert!(
+        matches!(
+            error,
+            HarnessError::ManagerLost {
+                season: 1,
+                day: Some(1)
+            }
+        ),
+        "{error}"
+    );
 }
 
+/// Given the same manager,
+/// When a season is run with the tenure guard,
+/// Then they are still in the job at the end of it.
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
     let mut game = about_to_be_sacked(1);

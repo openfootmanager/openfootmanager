@@ -42,9 +42,22 @@ pub fn domestic_tables_by_country(game: &Game) -> BTreeMap<&str, Vec<&League>> {
 /// definition: the ladder, promotion and relegation, the season-end payouts and history ranking,
 /// and the managers' records all ask it.
 pub fn is_ladder_table(competition: &League) -> bool {
-    competition.rules.format == CompetitionFormat::LeagueTable
-        && competition.kind == CompetitionType::League
-        && competition.scope == CompetitionScope::Domestic
+    is_ladder_shape(
+        &competition.kind,
+        &competition.scope,
+        &competition.rules.format,
+    )
+}
+
+/// [`is_ladder_table`] for a competition that is still a definition.
+pub(crate) fn is_ladder_shape(
+    kind: &CompetitionType,
+    scope: &CompetitionScope,
+    format: &CompetitionFormat,
+) -> bool {
+    *format == CompetitionFormat::LeagueTable
+        && *kind == CompetitionType::League
+        && *scope == CompetitionScope::Domestic
 }
 
 /// Each ladder table's participant count, keyed by id: the "authored size" that

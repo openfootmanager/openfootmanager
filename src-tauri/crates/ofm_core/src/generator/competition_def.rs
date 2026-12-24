@@ -79,6 +79,13 @@ pub struct CompetitionDefinition {
     pub calendar: Option<domain::competition_calendar::SeasonCalendar>,
 }
 
+impl CompetitionDefinition {
+    /// Whether it builds a rung of a domestic pyramid.
+    pub(super) fn is_ladder_table(&self) -> bool {
+        crate::world::ladder::is_ladder_shape(&self.r#type, &self.scope, &self.format.kind)
+    }
+}
+
 /// Format-specific configuration. `kind` selects the shape; the other fields
 /// apply only to the relevant kinds and otherwise fall back to sensible
 /// defaults.
@@ -404,11 +411,7 @@ fn detect_duplicate_tier_priorities(
     // league are peers on purpose: they leave the ladder as a set through their
     // berths, so they never reach the rank check and equal numbers are correct
     // for them. A berth-fed target is off the ladder for the same reason.
-    let is_tier = |competition: &CompetitionDefinition| {
-        competition.scope == CompetitionScope::Domestic
-            && competition.r#type == CompetitionType::League
-            && competition.format.kind == CompetitionFormat::LeagueTable
-    };
+    let is_tier = CompetitionDefinition::is_ladder_table;
     fn position_targets(competition: &CompetitionDefinition) -> BTreeSet<&str> {
         competition
             .berths

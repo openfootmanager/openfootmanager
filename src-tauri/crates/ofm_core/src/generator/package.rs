@@ -1446,9 +1446,7 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
         .iter()
         .enumerate()
         .map(|(index, team)| {
-            let [min, max] = team
-                .reputation_range
-                .unwrap_or(super::DEFAULT_TEAM_REPUTATION_RANGE);
+            let [min, max] = super::reputation_range_of(team);
             let id = if team.id.is_empty() {
                 super::anonymous_club_id(&authored_ids, index)
             } else {

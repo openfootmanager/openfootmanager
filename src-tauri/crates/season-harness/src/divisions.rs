@@ -2,12 +2,13 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use domain::league::{CompetitionScope, CompetitionType, League};
+use domain::league::League;
 use domain::team::Team;
 use ofm_core::club_rating::{Availability, club_ovr};
 use ofm_core::game::Game;
+use ofm_core::world::ladder::is_ladder_table;
 
-/// A division: its nation, its place in the pyramid (1 is the top), its league and its clubs.
+/// A division: the nation whose league it is, its place in the pyramid (1 is the top), its league and its clubs.
 pub struct Division<'a> {
     pub nation: String,
     pub tier: u32,
@@ -26,9 +27,7 @@ pub fn divisions(game: &Game) -> Vec<Division<'_>> {
     let mut leagues: Vec<&League> = game
         .competitions
         .iter()
-        .filter(|league| {
-            league.kind == CompetitionType::League && league.scope == CompetitionScope::Domestic
-        })
+        .filter(|league| is_ladder_table(league))
         .collect();
     leagues.sort_by_key(|league| league.priority);
     let mut seen: HashSet<&str> = HashSet::new();
@@ -42,7 +41,10 @@ pub fn divisions(game: &Game) -> Vec<Division<'_>> {
             .filter_map(|club| teams.get(club.as_str()).copied())
             .collect();
         let Some(first) = clubs.first() else { continue };
-        let nation = first.football_nation.clone();
+        let nation = league
+            .country_id
+            .clone()
+            .unwrap_or_else(|| first.football_nation.clone());
         let tier = tiers.entry(nation.clone()).or_insert(0);
         *tier += 1;
         divisions.push(Division {

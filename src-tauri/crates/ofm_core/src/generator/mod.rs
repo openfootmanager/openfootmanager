@@ -757,7 +757,7 @@ fn division_spreads_of(defs: &[TeamDef], places: &[Option<DivisionPlace>]) -> Ve
 }
 
 /// The range a club made from `def` draws its reputation from.
-fn reputation_range_of(def: &TeamDef) -> [u32; 2] {
+pub(super) fn reputation_range_of(def: &TeamDef) -> [u32; 2] {
     def.reputation_range
         .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE)
 }
@@ -1195,9 +1195,7 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
         .iter()
         .enumerate()
         .map(|(index, team)| {
-            let [min, max] = team
-                .reputation_range
-                .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
+            let [min, max] = reputation_range_of(team);
             let anonymous = team.id.is_empty();
             let id = if anonymous {
                 anonymous_club_id(&authored_ids, index)
@@ -1447,9 +1445,7 @@ pub fn build_world_data_from_package_with_rng(
     let divisions = division_spreads_of(&package.teams, &division_places_of_package(package));
     for (index, tdef) in package.teams.iter().enumerate() {
         let anonymous = if tdef.id.is_empty() {
-            let [min, max] = tdef
-                .reputation_range
-                .unwrap_or(DEFAULT_TEAM_REPUTATION_RANGE);
+            let [min, max] = reputation_range_of(tdef);
             Some(AnonymousClub {
                 id: anonymous_club_id(&authored_ids, index),
                 reputation: min.midpoint(max),
@@ -1739,6 +1735,7 @@ fn generate_world_with_rng(
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod divisions;
     mod identity;
     use crate::clock::GameClock;
     use crate::game::Game;
@@ -2053,8 +2050,9 @@ mod tests {
         let places: Vec<Option<DivisionPlace>> = (0..4)
             .map(|club| {
                 Some(DivisionPlace {
-                    nation: "ENG".to_string(),
-                    rank: club / 2,
+                    pyramid: "ENG".to_string(),
+                    level: club / 2,
+                    table: club as usize / 2,
                 })
             })
             .collect();
