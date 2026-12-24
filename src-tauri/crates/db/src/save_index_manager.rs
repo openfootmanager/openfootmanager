@@ -705,6 +705,28 @@ mod tests {
         );
     }
 
+    /// Given a window whose index names an unread save, and a saves folder that is then gone,
+    ///      a file standing in its place, so the index cannot be read again or rebuilt
+    /// When the window lists the saves
+    /// Then the listing fails, rather than answering "no saves": the retry emptied the index it
+    ///      reloaded, and only a retry that leaves the index as it was may be passed over (#1640)
+    #[test]
+    fn a_retry_that_loses_the_index_fails_the_listing() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let files = careers_and_no_index(&saves_dir, &["Alpha", "Charlie"]);
+        block_reading(&files[1]);
+        let mut saves = SaveManager::init(&saves_dir).unwrap();
+        saves.load_saves().unwrap();
+        unblock_reading(&files[1]);
+        std::fs::remove_dir_all(&saves_dir).unwrap();
+        std::fs::write(&saves_dir, b"a file where the folder should be").unwrap();
+
+        let listed = saves.load_saves();
+
+        assert!(listed.is_err(), "{listed:?}");
+    }
+
     /// Given a window trying an unread save again, and another window (the MCP server, say) that
     ///      creates a career while the retry checks the file: an ordinary write, which takes no
     ///      lock (#1617, item 12)
