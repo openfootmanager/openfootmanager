@@ -2360,6 +2360,7 @@ fn board_objectives_cleared() {
 #[test]
 fn a_conference_outlives_the_season_while_its_match_does() {
     let mut game = make_completed_season_game();
+    game.promote_legacy_league();
     let mut semi_final = make_completed_fixture("semi", "team1", "team2", 3, 0);
     semi_final.date = "2026-04-10".to_string();
     semi_final.competition = FixtureCompetition::Cup;

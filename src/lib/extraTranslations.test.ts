@@ -12,24 +12,24 @@ describe("applyExtraTranslations", () => {
   // Given a package with plain English and two regional ones, in any order
   // When its translations are applied
   // Then the plain one is shown, as the agent tools read it
-  it.each([
-    [["en", "en-gb", "en-us"]],
-    [["en-us", "en-gb", "en"]],
-  ])("shows plain English over a regional one: %j", (locales) => {
-    applyExtraTranslations(Object.fromEntries(locales.map((code) => [code, cup(code)])));
+  it.each([[["en", "en-gb", "en-us"]], [["en-us", "en-gb", "en"]]])(
+    "shows plain English over a regional one: %j",
+    (locales) => {
+      applyExtraTranslations(Object.fromEntries(locales.map((code) => [code, cup(code)])));
 
-    expect(englishCup()).toBe("en");
-  });
+      expect(englishCup()).toBe("en");
+    },
+  );
 
   // Given a package with two regional Englishes and no plain one, in either order
   // When its translations are applied
   // Then the first by code is shown, whatever order they came in
-  it.each([
-    [["en-gb", "en-us"]],
-    [["en-us", "en-gb"]],
-  ])("picks one regional English whatever the order: %j", (locales) => {
-    applyExtraTranslations(Object.fromEntries(locales.map((code) => [code, cup(code)])));
+  it.each([[["en-gb", "en-us"]], [["en-us", "en-gb"]]])(
+    "picks one regional English whatever the order: %j",
+    (locales) => {
+      applyExtraTranslations(Object.fromEntries(locales.map((code) => [code, cup(code)])));
 
-    expect(englishCup()).toBe("en-gb");
-  });
+      expect(englishCup()).toBe("en-gb");
+    },
+  );
 });
