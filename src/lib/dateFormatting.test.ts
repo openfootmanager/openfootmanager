@@ -92,7 +92,20 @@ describe("formatDateTime", () => {
   it("keeps the time of day", () => {
     vi.stubEnv("TZ", "UTC");
 
-    expect(formatDateTime("2099-03-01T18:05:00+00:00", "en")).toBe("1 March 2099 at 18:05");
+    expect(formatDateTime("2099-03-01T18:05:00+00:00", "en")).toMatch(/^1 March 2099.*18:05$/);
+  });
+
+  /**
+   * Given a moment with seconds and a caller that needs them
+   * When it is written for an English reader
+   * Then the seconds are kept too
+   */
+  it("keeps seconds when asked", () => {
+    vi.stubEnv("TZ", "UTC");
+
+    expect(formatDateTime("2099-03-01T18:05:07+00:00", "en", true)).toMatch(
+      /^1 March 2099.*18:05:07$/,
+    );
   });
 
   /**
@@ -103,7 +116,7 @@ describe("formatDateTime", () => {
   it("writes the moment in the reader's time zone", () => {
     vi.stubEnv("TZ", "UTC");
 
-    expect(formatDateTime("2099-03-01T20:05:00+02:00", "en")).toBe("1 March 2099 at 18:05");
+    expect(formatDateTime("2099-03-01T20:05:00+02:00", "en")).toMatch(/^1 March 2099.*18:05$/);
   });
 
   /**

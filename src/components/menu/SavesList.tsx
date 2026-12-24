@@ -119,7 +119,7 @@ export default function SavesList({
                     className="flex flex-col gap-2 flex-1 text-left min-w-0"
                   >
                     <div className="flex justify-between items-center w-full">
-                      <span className="font-heading font-bold text-gray-900 dark:text-white text-lg uppercase tracking-wide truncate">
+                      <span className="font-heading font-bold text-gray-900 dark:text-white text-lg uppercase tracking-wide min-w-0 break-words">
                         {saveDisplayName(save.name)}
                       </span>
                       {loadingSaveId === save.id ? (
