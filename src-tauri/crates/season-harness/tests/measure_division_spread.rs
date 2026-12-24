@@ -7,6 +7,8 @@
 //! * `DIVISION_CLUB`: the club as a season is about to start (season 1 is the opening), with its
 //!   reputation, cash, wage bill and squad size.
 //! * `DIVISION_SEASON`: the club's league season, against the Club OVR it opened the season with.
+//!   Only for a league whose season lies within England's, whose rollover ends one: Brazil and
+//!   Argentina, among others, have none.
 //! * `DIVISION_WORLD`: the whole world as a season is about to start: the shares of S- and A-tier
 //!   seniors, their mean rating, the wonderkids, and who holds the stars.
 //!
@@ -23,8 +25,9 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use domain::league::League;
 use ofm_core::club_rating::{Availability, club_ovr};
-use ofm_core::end_of_season::EndOfSeasonSummary;
+use ofm_core::end_of_season::{EndOfSeasonSummary, is_league_complete};
 use ofm_core::game::Game;
 use season_harness::distribution::distribution_report;
 use season_harness::divisions::divisions;
@@ -80,6 +83,8 @@ struct SpreadRows {
     seed: u64,
     /// Each club's Club OVR as the season under way opened.
     opened_with: HashMap<String, String>,
+    /// The day those ratings were taken.
+    rated_on: String,
 }
 
 impl SpreadRows {
@@ -88,6 +93,7 @@ impl SpreadRows {
             world,
             seed,
             opened_with: HashMap::new(),
+            rated_on: String::new(),
         }
     }
 
@@ -132,20 +138,28 @@ impl SpreadRows {
             stars.unattached.s_share,
             stars.unattached.a_share,
         );
+        self.rated_on = game.clock.current_date.format("%Y-%m-%d").to_string();
         self.opened_with.len()
+    }
+
+    /// Whether the whole of `league`'s season lies between the day the clubs were last rated and
+    /// now. The seasons are England's: Brazil's divisions are in the middle of theirs at its
+    /// rollover, and their leader is no champion.
+    fn was_played_since_the_ratings(&self, league: &League) -> bool {
+        is_league_complete(league)
+            && league
+                .fixtures
+                .iter()
+                .filter(|fixture| fixture.counts_for_league_standings())
+                .all(|fixture| fixture.date >= self.rated_on)
     }
 
     fn print_tables(&self, game: &Game, season: u32) {
         for division in divisions(game) {
-            let mut table: Vec<_> = division.league.standings.iter().collect();
-            table.sort_by_key(|entry| {
-                std::cmp::Reverse((
-                    i64::from(entry.points),
-                    i64::from(entry.goals_for) - i64::from(entry.goals_against),
-                    i64::from(entry.goals_for),
-                ))
-            });
-            for (index, entry) in table.iter().enumerate() {
+            if !self.was_played_since_the_ratings(division.league) {
+                continue;
+            }
+            for (index, entry) in division.league.sorted_standings().iter().enumerate() {
                 let ovr = self
                     .opened_with
                     .get(&entry.team_id)

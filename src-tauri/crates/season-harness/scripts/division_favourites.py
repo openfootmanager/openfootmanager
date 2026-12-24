@@ -3,7 +3,8 @@
   division_favourites.py before=ROWS.txt[,ROWS.txt ...] after=ROWS.txt[,ROWS.txt ...]
 
 ROWS.txt holds the rows of `how_far_apart_a_divisions_clubs_stay`
-(`tests/measure_division_spread.rs`). Both sides must hold the same worlds, seeds and seasons.
+(`tests/measure_division_spread.rs`). Both sides must hold the same worlds, seeds and seasons;
+a table only one of them has is left out, and counted.
 "Strongest" is the highest full-strength Club OVR at the start of the season in question.
 
 For each division table: whether the strongest club won the title, where it finished, whether one of
@@ -15,7 +16,7 @@ independent, and the standard error is taken over seeds.
 the points per rating and the residual fitted to both sides together. If it rises while the measured
 title share falls, the ratings are not the reason.
 
-Requires numpy.
+Requires numpy and scipy.
 """
 
 import sys
@@ -79,8 +80,10 @@ def main():
     if set(sides) != {"before", "after"}:
         sys.exit(__doc__)
     before, after = tables_of(sides["before"]), tables_of(sides["after"])
-    if set(before) != set(after):
-        sys.exit(f"the sides differ in {len(set(before) ^ set(after))} tables")
+    # A league still playing at one side's rollover has no table there: compare what both finished.
+    shared = set(before) & set(after)
+    print(f"tables: before {len(before)}, after {len(after)}, on both sides {len(shared)}")
+    before, after = ({key: side[key] for key in shared} for side in (before, after))
     two = {(world, nation) for (world, _, _, nation, tier) in before if tier == 2}
     for world in sorted({key[0] for key in before}):
         for kind in ("two", "one"):

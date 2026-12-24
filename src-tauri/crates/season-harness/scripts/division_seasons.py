@@ -6,7 +6,7 @@ ROWS.txt holds the rows of `how_far_apart_a_divisions_clubs_stay`
 (`tests/measure_division_spread.rs`). Everything printed is measured. A log in which a world did
 not finish is refused: its missing seasons would read as a result.
 
-Requires numpy.
+Requires numpy and scipy.
 """
 
 import sys
