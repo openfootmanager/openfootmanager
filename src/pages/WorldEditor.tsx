@@ -716,6 +716,7 @@ export default function WorldEditor() {
           />
         }
         listPanel={listPanel}
+        wideList={selectedSection === "players" || selectedSection === "youth"}
         formPanel={
           <WorldEditorFormPanel
             formPanel={formPanel}

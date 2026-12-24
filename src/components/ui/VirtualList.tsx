@@ -25,6 +25,8 @@ export interface VirtualListProps<T> {
   maxHeight?: number | string;
   /** Scroll this row into view when the value changes (a row a search found, a form opened). */
   revealIndex?: number | null;
+  /** The row the screen is showing elsewhere, announced as current. */
+  currentIndex?: number | null;
   /** Return to the first row when this changes (a new search or filter). */
   resetKey?: unknown;
   /** Enter or Space on a focused row. */
@@ -57,6 +59,7 @@ export function VirtualList<T>({
   scrollParent,
   maxHeight,
   revealIndex,
+  currentIndex,
   resetKey,
   onActivate,
   className,
@@ -107,6 +110,7 @@ export function VirtualList<T>({
           data-vindex={index}
           aria-setsize={count}
           aria-posinset={index + 1}
+          aria-current={index === currentIndex || undefined}
           tabIndex={index === tabStop ? 0 : -1}
           className="group absolute inset-x-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page [&>*]:h-full"
           style={{ top: index * step, height: rowHeight }}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../../ui/Spinner";
 import { Plus, Copy, Download, Edit2, Trash2, ArrowLeft, CheckCircle, X } from "lucide-react";
@@ -62,6 +62,8 @@ interface EntityListFooterProps {
   matches: number;
   /** Whether this section holds any records at all. */
   hasRecords: boolean;
+  /** Rows a range left out because the game decides the figure it asks about. */
+  leftOut?: number;
 }
 
 /**
@@ -69,7 +71,7 @@ interface EntityListFooterProps {
  * reported: without it the panel just went blank, since the shell's empty message only covers a
  * section with no records in it at all. A live region, so a search into nothing is announced.
  */
-export function EntityListFooter({ matches, hasRecords }: EntityListFooterProps) {
+export function EntityListFooter({ matches, hasRecords, leftOut = 0 }: EntityListFooterProps) {
   const { t } = useTranslation();
 
   if (!hasRecords) {
@@ -77,12 +79,13 @@ export function EntityListFooter({ matches, hasRecords }: EntityListFooterProps)
   }
 
   return (
-    <p
+    <div
       role="status"
       className={`text-xs text-gray-500 dark:text-gray-400 ${matches === 0 ? "text-center py-4" : "text-right"}`}
     >
-      {matches === 0 ? t("common.noResults") : t("common.nResults", { count: matches })}
-    </p>
+      <p>{matches === 0 ? t("common.noResults") : t("common.nResults", { count: matches })}</p>
+      {leftOut > 0 && <p>{t("players.hiddenByGame", { count: leftOut })}</p>}
+    </div>
   );
 }
 
@@ -143,6 +146,7 @@ export function EntityRowList<R extends { i: number }>({
       renderItem={renderRow}
       aria-label={label}
       revealIndex={revealIndex}
+      currentIndex={revealIndex}
       resetKey={resetKey}
       onActivate={onSelect ? (at) => onSelect(rows[at].i) : undefined}
     />
@@ -188,6 +192,129 @@ interface EntityRowProps {
   onClick?: () => void;
 }
 
+/**
+ * Shows a truncated line in full while its row, or a control in it, has keyboard focus: a panel
+ * drawn from `data-full`. It is a pseudo-element so the text is in the page once, and a screen
+ * reader reads the line itself.
+ */
+export const FOCUS_PANEL =
+  "after:hidden group-focus-within:after:block after:content-[attr(data-full)] after:absolute after:left-3 after:right-3 after:top-full after:z-20 after:mt-1 after:rounded-lg after:border after:border-gray-200 dark:after:border-navy-600 after:bg-white dark:after:bg-navy-700 after:px-3 after:py-2 after:text-caption after:text-gray-700 dark:after:text-gray-200 after:shadow-lg";
+
+interface EntityRowActionsProps
+  extends Pick<
+    EntityRowProps,
+    "onEdit" | "onDelete" | "onDuplicate" | "editLabel" | "deleteLabel" | "duplicateLabel"
+  > {
+  confirming: boolean;
+  onConfirmingChange: (confirming: boolean) => void;
+}
+
+/** A row's edit, duplicate and delete buttons; delete asks to be confirmed in their place. */
+export function EntityRowActions({
+  confirming,
+  onConfirmingChange,
+  onEdit,
+  onDelete,
+  onDuplicate,
+  editLabel,
+  deleteLabel,
+  duplicateLabel,
+}: EntityRowActionsProps) {
+  const { t } = useTranslation();
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+
+  // The pressed button leaves the page: focus goes to Cancel, and back to Delete afterwards.
+  useEffect(() => {
+    if (confirming) {
+      asked.current = true;
+      cancelButton.current?.focus();
+    } else if (asked.current) {
+      asked.current = false;
+      deleteButton.current?.focus();
+    }
+  }, [confirming]);
+
+  function handleDeleteClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    onConfirmingChange(true);
+  }
+
+  function handleConfirmDelete(e: React.MouseEvent) {
+    e.stopPropagation();
+    onConfirmingChange(false);
+    onDelete();
+  }
+
+  function handleCancelDelete(e: React.MouseEvent) {
+    e.stopPropagation();
+    onConfirmingChange(false);
+  }
+
+  if (confirming) {
+    return (
+      <div className="flex items-center gap-1 flex-shrink-0">
+        <button
+          type="button"
+          onClick={handleConfirmDelete}
+          className="p-1 rounded-md bg-red-500 text-white hover:bg-red-600 transition-colors"
+          title={t("common.confirmDelete")}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          ref={cancelButton}
+          onClick={handleCancelDelete}
+          className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+          title={t("common.cancel")}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit();
+        }}
+        className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
+        title={editLabel}
+      >
+        <Edit2 className="w-4 h-4" />
+      </button>
+      {onDuplicate && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDuplicate();
+          }}
+          className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
+          title={duplicateLabel}
+          aria-label={duplicateLabel}
+        >
+          <Copy className="w-4 h-4" />
+        </button>
+      )}
+      <button
+        type="button"
+        ref={deleteButton}
+        onClick={handleDeleteClick}
+        className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
+        title={deleteLabel}
+      >
+        <Trash2 className="w-4 h-4" />
+      </button>
+    </>
+  );
+}
+
 export function EntityRow({
   title,
   subtitle,
@@ -201,24 +328,7 @@ export function EntityRow({
   isSelected,
   onClick,
 }: EntityRowProps) {
-  const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
-
-  function handleDeleteClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    setConfirming(true);
-  }
-
-  function handleConfirmDelete(e: React.MouseEvent) {
-    e.stopPropagation();
-    setConfirming(false);
-    onDelete();
-  }
-
-  function handleCancelDelete(e: React.MouseEvent) {
-    e.stopPropagation();
-    setConfirming(false);
-  }
 
   return (
     <div
@@ -240,72 +350,23 @@ export function EntityRow({
           // at any scale). The whole text is the title for a pointer, and a panel drawn from
           // `data-full` shows it while the row or a control in it has keyboard focus. The panel is a
           // pseudo-element so the text is in the page once: a screen reader reads the paragraph.
-          <div
-            data-full={subtitle}
-            className="after:hidden group-focus-within:after:block after:content-[attr(data-full)] after:absolute after:left-3 after:right-3 after:top-full after:z-20 after:mt-1 after:rounded-lg after:border after:border-gray-200 dark:after:border-navy-600 after:bg-white dark:after:bg-navy-700 after:px-3 after:py-2 after:text-caption after:text-gray-700 dark:after:text-gray-200 after:shadow-lg"
-          >
+          <div data-full={subtitle} className={FOCUS_PANEL}>
             <p className="text-caption text-gray-400 dark:text-gray-500 truncate" title={subtitle}>
               {subtitle}
             </p>
           </div>
         )}
       </div>
-      {confirming ? (
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            type="button"
-            onClick={handleConfirmDelete}
-            className="p-1 rounded-md bg-red-500 text-white hover:bg-red-600 transition-colors"
-            title={t("common.confirmDelete")}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleCancelDelete}
-            className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
-            title={t("common.cancel")}
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
-            className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
-            title={editLabel}
-          >
-            <Edit2 className="w-4 h-4" />
-          </button>
-          {onDuplicate && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDuplicate();
-              }}
-              className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
-              title={duplicateLabel}
-              aria-label={duplicateLabel}
-            >
-              <Copy className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleDeleteClick}
-            className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
-            title={deleteLabel}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </>
-      )}
+      <EntityRowActions
+        confirming={confirming}
+        onConfirmingChange={setConfirming}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onDuplicate={onDuplicate}
+        editLabel={editLabel}
+        deleteLabel={deleteLabel}
+        duplicateLabel={duplicateLabel}
+      />
     </div>
   );
 }

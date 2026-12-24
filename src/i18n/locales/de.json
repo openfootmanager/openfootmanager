@@ -1613,6 +1613,10 @@
     "filterAgeMax": "Höchstalter",
     "filterOvrMin": "Min. Stärke",
     "filterOvrMax": "Max. Stärke",
+    "filterValueMin": "Min. Wert",
+    "filterValueMax": "Max. Wert",
+    "hiddenByGame": "Ausgeblendet, weil eine gefilterte Angabe vom Spiel festgelegt wird: {{count}}",
+    "decidedByGame": "Wird vom Spiel festgelegt",
     "allTeams": "Alle Teams",
     "nPlayersFound": "{{count}} Spieler gefunden",
     "noMatch": "Keine Spieler entsprechen deinen Filtern.",
@@ -4341,16 +4345,6 @@
       "competition": "Neuer Wettbewerb"
     },
     "estimatedRating": "gesch.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Alle Torhüter",
-      "Defender": "Alle Verteidiger",
-      "Midfielder": "Alle Mittelfeldspieler",
-      "Forward": "Alle Stürmer"
-    },
-    "filterByPosition": "Nach Position filtern",
-    "allPositions": "Alle Positionen",
-    "positionFilterByGroup": "Nach Mannschaftsteil",
-    "positionFilterBySpecific": "Genaue Position",
     "showingEntries": "Zeige {{shown}} von {{total}}",
     "title": "Welt-Editor",
     "home": {

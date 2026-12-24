@@ -1613,6 +1613,10 @@
     "filterAgeMax": "En çok yaş",
     "filterOvrMin": "En düşük GEN",
     "filterOvrMax": "En yüksek GEN",
+    "filterValueMin": "En düşük değer",
+    "filterValueMax": "En yüksek değer",
+    "hiddenByGame": "Filtrelenen bir bilgiyi oyun belirlediği için gizlenen: {{count}}",
+    "decidedByGame": "Oyun belirler",
     "allTeams": "Tüm Takımlar",
     "nPlayersFound": "{{count}} oyuncu bulundu",
     "noMatch": "Filtrelerinize uyan oyuncu yok.",
@@ -4341,16 +4345,6 @@
       "competition": "Yeni turnuva"
     },
     "estimatedRating": "tah.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Tüm kaleciler",
-      "Defender": "Tüm defans oyuncuları",
-      "Midfielder": "Tüm orta saha oyuncuları",
-      "Forward": "Tüm forvetler"
-    },
-    "filterByPosition": "Mevkiye göre filtrele",
-    "allPositions": "Tüm pozisyonlar",
-    "positionFilterByGroup": "Mevki grubuna göre",
-    "positionFilterBySpecific": "Belirli mevki",
     "showingEntries": "{{total}} kayıttan {{shown}} tanesi gösteriliyor",
     "title": "Dünya Editörü",
     "home": {

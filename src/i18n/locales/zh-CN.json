@@ -1613,6 +1613,10 @@
     "filterAgeMax": "最高年龄",
     "filterOvrMin": "最低能力",
     "filterOvrMax": "最高能力",
+    "filterValueMin": "最低身价",
+    "filterValueMax": "最高身价",
+    "hiddenByGame": "因所筛选的数据由游戏决定而隐藏：{{count}}",
+    "decidedByGame": "由游戏决定",
     "allTeams": "所有球队",
     "nPlayersFound": "找到 {{count}} 名球员",
     "noMatch": "没有球员符合您的筛选条件。",
@@ -4341,16 +4345,6 @@
       "competition": "新赛事"
     },
     "estimatedRating": "估计",
-    "positionGroupFilter": {
-      "Goalkeeper": "所有门将",
-      "Defender": "所有后卫",
-      "Midfielder": "所有中场",
-      "Forward": "所有前锋"
-    },
-    "filterByPosition": "按位置筛选",
-    "allPositions": "所有位置",
-    "positionFilterByGroup": "按位置类别",
-    "positionFilterBySpecific": "具体位置",
     "showingEntries": "显示 {{total}} 项中的 {{shown}} 项",
     "title": "世界编辑器",
     "home": {

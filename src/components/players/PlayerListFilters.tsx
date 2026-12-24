@@ -67,7 +67,9 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
   const label = t(`common.positionGroups.${group}`, { defaultValue: group });
 
   return (
-    <div className="relative">
+    // The panel opens under its chip. In a narrow container that would cut it off, so there it is
+    // placed against the whole row of chips.
+    <div className="relative @max-[40rem]:static">
       <button
         type="button"
         onClick={onPress}
@@ -98,7 +100,7 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
         <div
           role="group"
           aria-label={t("transfers.refinePositionGroup", { group: label })}
-          className="absolute left-0 top-full mt-1 z-20 min-w-[180px] p-2 rounded-lg bg-panel border border-line shadow-lg"
+          className="absolute left-0 top-full mt-1 z-20 w-max max-w-full min-w-[180px] p-2 rounded-lg bg-panel border border-line shadow-lg"
         >
           <div className="flex flex-wrap gap-1.5">
             {members.map((position) => {
@@ -266,7 +268,7 @@ export default function PlayerListFilters({
         />
       </div>
 
-      <div ref={positionsRef} className="flex gap-1.5">
+      <div ref={positionsRef} className="relative flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={() => {
@@ -291,31 +293,34 @@ export default function PlayerListFilters({
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {statusOptions.map((status) => (
-          <button
-            type="button"
-            key={status}
-            onClick={() => onChange({ status })}
-            aria-pressed={query.status === status}
-            className={`${chip} ${query.status === status ? chipOn : chipOff}`}
-          >
-            {t(STATUS_LABEL_KEY[status])}
-            {statusCounts ? ` (${statusCounts[status]})` : ""}
-          </button>
-        ))}
-        {showInBudget && (
-          <button
-            type="button"
-            onClick={() => onChange({ in_budget: !query.in_budget })}
-            aria-pressed={query.in_budget}
-            title={t("transfers.affordableOnlyHint")}
-            className={`${chip} ${query.in_budget ? chipOn : chipOff}`}
-          >
-            {t("transfers.affordableOnly")}
-          </button>
-        )}
-      </div>
+      {/* Nothing to offer, nothing drawn: an empty box would still take its gap in the row. */}
+      {(statusOptions.length > 0 || showInBudget) && (
+        <div className="flex flex-wrap gap-1.5">
+          {statusOptions.map((status) => (
+            <button
+              type="button"
+              key={status}
+              onClick={() => onChange({ status })}
+              aria-pressed={query.status === status}
+              className={`${chip} ${query.status === status ? chipOn : chipOff}`}
+            >
+              {t(STATUS_LABEL_KEY[status])}
+              {statusCounts ? ` (${statusCounts[status]})` : ""}
+            </button>
+          ))}
+          {showInBudget && (
+            <button
+              type="button"
+              onClick={() => onChange({ in_budget: !query.in_budget })}
+              aria-pressed={query.in_budget}
+              title={t("transfers.affordableOnlyHint")}
+              className={`${chip} ${query.in_budget ? chipOn : chipOff}`}
+            >
+              {t("transfers.affordableOnly")}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5">
         <RangeInput
