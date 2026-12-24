@@ -280,59 +280,6 @@ export function getOfferNegotiationRound(round: number | null | undefined): numb
   return Math.max(round || 1, 1);
 }
 
-export function buildResumedBidFeedback(
-  offer: TransferOfferData | null,
-): TransferNegotiationFeedbackData | null {
-  if (!offer) {
-    return null;
-  }
-
-  const round = getOfferNegotiationRound(offer.negotiation_round);
-  const tension = Math.min(36 + (round - 1) * 16, 84);
-  const patience = Math.max(82 - (round - 1) * 16, 30);
-
-  // A refused negotiation is not one "waiting for your next move": the club said no, and a new bid
-  // continues from there.
-  const refused = offer.status === "Rejected";
-  return normalizeTransferNegotiationFeedback({
-    mood: round >= 3 ? "tense" : "firm",
-    headline_key: refused
-      ? "transfers.resumeRefusedHeadline"
-      : "transfers.resumeNegotiationHeadline",
-    detail_key: refused ? "transfers.resumeRefusedDetail" : "transfers.resumeNegotiationDetail",
-    tension,
-    patience,
-    round,
-    params: {
-      fee: String(offer.suggested_counter_fee ?? offer.fee),
-    },
-  });
-}
-
-export function buildResumedCounterFeedback(
-  offer: TransferOfferData | null,
-): TransferNegotiationFeedbackData | null {
-  if (!offer) {
-    return null;
-  }
-
-  const round = getOfferNegotiationRound(offer.negotiation_round);
-  const tension = Math.min(40 + (round - 1) * 14, 86);
-  const patience = Math.max(78 - (round - 1) * 14, 28);
-
-  return normalizeTransferNegotiationFeedback({
-    mood: round >= 3 ? "tense" : "firm",
-    headline_key: "transfers.resumeNegotiationHeadline",
-    detail_key: "transfers.resumeNegotiationDetail",
-    tension,
-    patience,
-    round,
-    params: {
-      fee: String(offer.suggested_counter_fee ?? offer.fee),
-    },
-  });
-}
-
 export function getTransferOfferStatusLabel(
   t: Translate,
   status: TransferOfferData["status"] | LoanOfferData["status"],

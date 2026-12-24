@@ -11,7 +11,7 @@ use crate::game::Game;
 use chrono::{Duration, NaiveDate};
 use domain::contract_ledger::ContractSource;
 use domain::league::CompletedTransfer;
-use domain::negotiation::{NegotiationFeedback, NegotiationMood};
+use domain::negotiation::{ClubMood, NegotiationFeedback, NegotiationMood};
 use domain::player::{
     ActiveLoan, LoanOfferStatus, Player, PlayerMovementEntry, PlayerMovementKind, Position,
     TransferOfferStatus,

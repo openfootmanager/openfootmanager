@@ -6,6 +6,7 @@ import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore"
 import {
   type BidNegotiationStatusData,
   getBidNegotiationStatus,
+  getResumedTransferFeedback,
   makeTransferBid,
   previewTransferBidFinancialImpact,
 } from "../../services/transfersService";
@@ -15,12 +16,24 @@ import { useSettingsStore } from "../../store/settingsStore";
 
 vi.mock("../../services/transfersService", () => ({
   getBidNegotiationStatus: vi.fn(),
+  getResumedTransferFeedback: vi.fn(),
   makeTransferBid: vi.fn(),
   previewTransferBidFinancialImpact: vi.fn(),
 }));
 
 const mockedMakeTransferBid = vi.mocked(makeTransferBid);
 const mockedNegotiationStatus = vi.mocked(getBidNegotiationStatus);
+const mockedResumed = vi.mocked(getResumedTransferFeedback);
+
+const resumedFeedback = {
+  mood: "guarded" as const,
+  headline_key: "transfers.resumeNegotiationHeadline",
+  detail_key: "transfers.resumeNegotiationDetail",
+  tension: 7,
+  patience: 93,
+  round: 2,
+  params: { fee: "1150000" },
+};
 
 const noNegotiation: BidNegotiationStatusData = {
   offer_id: null,
@@ -222,6 +235,7 @@ function HookHarness({
       </button>
       <output aria-label="live-round">{activeBidOffer?.negotiation_round ?? "none"}</output>
       <output aria-label="feedback">{bidFeedback?.headline_key ?? "none"}</output>
+      <output aria-label="tension">{bidFeedback?.tension ?? "none"}</output>
       <output aria-label="has-existing">{String(hasExistingOffer)}</output>
       <output aria-label="resume-on">{talksResumeOn ?? "none"}</output>
       <output aria-label="submit-disabled">{String(bidSubmitDisabled)}</output>
@@ -260,6 +274,8 @@ describe("useTransferBidFlow", (): void => {
     mockedPreviewTransferBidFinancialImpact.mockResolvedValue(previewAnswer());
     mockedNegotiationStatus.mockReset();
     mockedNegotiationStatus.mockResolvedValue(noNegotiation);
+    mockedResumed.mockReset();
+    mockedResumed.mockResolvedValue(resumedFeedback);
   });
 
   /**
@@ -554,6 +570,65 @@ describe("useTransferBidFlow", (): void => {
     expect(screen.getByLabelText("feedback")).toHaveTextContent(
       "transfers.transferFeedbackCounterHeadline",
     );
+  });
+
+  /**
+   * Given a live negotiation on the player
+   * When the panel opens, and the user bids before the club's earlier signal has arrived
+   * Then the late signal does not replace what the bid was answered with; a panel left alone
+   *      shows the backend's numbers.
+   */
+  it.each([
+    ["shows the backend's numbers for a resumed negotiation", false, "7"],
+    ["keeps a bid's answer when the earlier signal arrives late", true, "60"],
+  ])("%s", async (_name, bidsFirst, tension): Promise<void> => {
+    mockedNegotiationStatus.mockResolvedValue({
+      offer_id: "offer-1",
+      continues_talks: true,
+      talks_resume_on: null,
+    });
+    const target = createPlayer({
+      transfer_offers: [
+        {
+          id: "offer-1",
+          from_team_id: "team-1",
+          fee: 900000,
+          wage_offered: 0,
+          last_manager_fee: 900000,
+          negotiation_round: 2,
+          suggested_counter_fee: 1150000,
+          status: "Pending",
+          date: "2026-08-01",
+        },
+      ],
+    });
+    const gameState = createGameState([target]);
+    let arrive: () => void = () => {};
+    mockedResumed.mockReturnValue(
+      new Promise((resolve) => {
+        arrive = () => resolve(resumedFeedback);
+      }),
+    );
+    mockedMakeTransferBid.mockResolvedValue({
+      decision: "counter_offer",
+      suggested_fee: 1200000,
+      is_terminal: false,
+      feedback: { ...resumedFeedback, tension: 60, round: 3 },
+      game: gameState,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(mockedResumed).toHaveBeenCalledWith(target.id, "offer-1"));
+    if (bidsFirst) {
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      await waitFor(() => expect(screen.getByLabelText("tension")).toHaveTextContent("60"));
+    }
+    await act(async () => {
+      arrive();
+    });
+
+    expect(screen.getByLabelText("tension")).toHaveTextContent(tension);
   });
 
   it("keeps the acceptance state visible so the modal does not auto-close", async (): Promise<void> => {

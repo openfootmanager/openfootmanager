@@ -12,6 +12,14 @@ pub enum NegotiationMood {
     Guarded,
 }
 
+/// What the other club showed after the last exchange of a negotiation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ClubMood {
+    pub mood: NegotiationMood,
+    pub tension: u8,
+    pub patience: u8,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct NegotiationFeedback {
