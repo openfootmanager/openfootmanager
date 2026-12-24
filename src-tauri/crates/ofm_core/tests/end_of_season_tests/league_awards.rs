@@ -136,15 +136,18 @@ fn a_match_missed_on_its_day_costs_the_users_league_no_award() {
     assert_eq!(on_record, Some(on_screen));
 }
 
-/// The user's league over, both its matches missed on their day, the second on `matchday`, and the
+/// The user's league over, both its matches unplayed for `reason`, the second on `matchday`, and the
 /// season rolled over: the top scorer on record, and the one the season-end screen names.
-fn top_scorers_with_two_matches_missed(matchday: u32) -> (Option<String>, String) {
+fn top_scorers_with_two_matches_unplayed(
+    reason: UnplayedReason,
+    matchday: u32,
+) -> (Option<String>, String) {
     let mut game = make_two_division_game("team1");
     game.competitions[0].fixtures[1].matchday = matchday;
     for fixture in &mut game.competitions[0].fixtures {
         let result = fixture.result.as_mut().unwrap();
         result.report = None;
-        result.unplayed = Some(UnplayedReason::MissedDay);
+        result.unplayed = Some(reason);
     }
 
     let summary = process_end_of_season(&mut game);
@@ -161,7 +164,8 @@ fn top_scorers_with_two_matches_missed(matchday: u32) -> (Option<String>, String
 /// Then its top scorer is on record, and the season-end screen names the same one.
 #[test]
 fn a_missed_matchday_costs_the_users_league_no_award() {
-    let (on_record, on_screen) = top_scorers_with_two_matches_missed(1);
+    let (on_record, on_screen) =
+        top_scorers_with_two_matches_unplayed(UnplayedReason::MissedDay, 1);
 
     assert!(!on_screen.is_empty());
     assert_eq!(on_record, Some(on_screen));
@@ -172,9 +176,22 @@ fn a_missed_matchday_costs_the_users_league_no_award() {
 /// Then no top scorer is on record or on the season-end screen.
 #[test]
 fn matches_missed_on_two_matchdays_leave_the_users_league_without_a_top_scorer() {
-    let top_scorers = top_scorers_with_two_matches_missed(2);
+    let top_scorers = top_scorers_with_two_matches_unplayed(UnplayedReason::MissedDay, 2);
 
     assert_eq!(top_scorers, (None, String::new()));
+}
+
+/// Given the user's league over, with matches of two matchdays a side could not be fielded for
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one: only matches
+///      missed on their day are limited.
+#[test]
+fn sides_that_could_not_be_fielded_on_two_matchdays_cost_the_users_league_no_award() {
+    let (on_record, on_screen) =
+        top_scorers_with_two_matches_unplayed(UnplayedReason::NoSideToField, 2);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
 }
 
 /// Given the user's league over, with one match a side could not be fielded for
