@@ -208,7 +208,8 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
 
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
-    let mut game = about_to_be_sacked(1);
+    // The seed whose season sacks them when nothing holds them on.
+    let mut game = about_to_be_sacked(8);
     let mut invariants = Invariants::new(&game);
 
     run_seasons(&mut game, RunOptions::seasons(1), &mut invariants)
