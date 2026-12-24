@@ -34,6 +34,7 @@ use ofm_core::end_of_season::{
     expected_fixture_count, is_season_complete, process_end_of_season, resolve_continental_fields,
 };
 use ofm_core::game::{BoardObjective, Game, ObjectiveType};
+use std::collections::HashMap;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -2352,15 +2353,14 @@ fn board_objectives_cleared() {
     );
 }
 
-/// Given a season that ends with a cup final still to play, and conferences about its semi-final,
-///       about a league match, and two from an older save that only carry their day: one after the
-///       semi-final and one before it
+/// Given a season that ends with a cup final still to play, conferences about its semi-final and
+///       about a league match, and one about each from an older save, which carry only their day
 /// When the season rolls over
 /// Then only those about the semi-final are kept, since it is the one match still in the game
 #[test]
 fn a_conference_outlives_the_season_while_its_match_does() {
     let mut game = make_completed_season_game();
-    let mut semi_final = make_completed_fixture("semi", "team1", "team2", 1, 0);
+    let mut semi_final = make_completed_fixture("semi", "team1", "team2", 3, 0);
     semi_final.date = "2026-04-10".to_string();
     semi_final.competition = FixtureCompetition::Cup;
     let mut final_tie = semi_final.clone();
@@ -2378,7 +2378,7 @@ fn a_conference_outlives_the_season_while_its_match_does() {
     };
     cup.rules.format = CompetitionFormat::Knockout;
     game.competitions.push(cup);
-    let conference = |id: &str, date: &str| {
+    let conference = |id: &str, date: &str, result: &str| {
         domain::news::NewsArticle::new(
             id.to_string(),
             String::new(),
@@ -2388,12 +2388,34 @@ fn a_conference_outlives_the_season_while_its_match_does() {
             domain::news::NewsCategory::MatchReport,
         )
         .with_teams(vec!["team1".to_string()])
+        .with_i18n(
+            "",
+            "",
+            "",
+            HashMap::from([("result".to_string(), result.to_string())]),
+        )
     };
     game.news = vec![
-        conference("press_conf_team1_semi", "2026-04-10"),
-        conference("press_conf_team1_f2", "2026-05-18"),
-        conference("press_conf_2026-04-11", "2026-04-11"),
-        conference("press_conf_2026-04-09", "2026-04-09"),
+        conference(
+            "press_conf_team1_semi",
+            "2026-04-10",
+            "Test FC 3 - 0 Rival FC",
+        ),
+        conference(
+            "press_conf_team1_f1",
+            "2025-06-01",
+            "Test FC 2 - 1 Rival FC",
+        ),
+        conference(
+            "press_conf_2026-04-11",
+            "2026-04-11",
+            "Test FC 3 - 0 Rival FC",
+        ),
+        conference(
+            "press_conf_2025-06-01",
+            "2025-06-01",
+            "Test FC 2 - 1 Rival FC",
+        ),
     ];
 
     process_end_of_season(&mut game);

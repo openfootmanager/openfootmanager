@@ -107,16 +107,13 @@ pub fn apply_press_conference(
         last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
     // One conference about a match, or repeating it day after day would walk every player towards
     // maximum morale.
-    if game
-        .news
-        .iter()
-        .any(|article| press_conference::is_about(article, &user_team_id, fixture))
-    {
+    if press_conference::is_already_held(game, &user_team_id, fixture) {
         return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
     }
 
     // Past this point nothing returns `Err` (see the note above).
     let article_id = press_conference::article_id(&user_team_id, fixture);
+    let result = press_conference::result_line(game, fixture, played);
     let (home_score, away_score) = (played.home_goals, played.away_goals);
     let home_team_name = game.team_name_or_id(&fixture.home_team_id);
     let away_team_name = game.team_name_or_id(&fixture.away_team_id);
@@ -130,7 +127,6 @@ pub fn apply_press_conference(
 
     let mut rng = game.rng_today("press-conference");
     let morale_delta = apply_morale_effects(game, &user_team_id, answers, &mut rng);
-    let result = format!("{home_team_name} {home_score} - {away_score} {away_team_name}");
     let article = conference_article(game, article_id, user_team_id, result, answers, &mut rng);
     game.news.push(article);
 

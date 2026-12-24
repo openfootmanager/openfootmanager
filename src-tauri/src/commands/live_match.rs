@@ -1373,8 +1373,13 @@ mod tests {
         saves.load_game(&save_id).expect("loaded")
     }
 
-    /// The article a version before #1656 filed for `team_id`: its id is its date.
-    fn article_named_by_its_day(date: &str, team_id: &str) -> domain::news::NewsArticle {
+    /// The article a version before #1656 filed for `team_id`: its id is its date, and only its
+    /// scoreline tells which match it was about.
+    fn article_named_by_its_day(
+        date: &str,
+        team_id: &str,
+        result: &str,
+    ) -> domain::news::NewsArticle {
         domain::news::NewsArticle::new(
             format!("press_conf_{date}"),
             String::new(),
@@ -1384,6 +1389,71 @@ mod tests {
             domain::news::NewsCategory::MatchReport,
         )
         .with_teams(vec![team_id.to_string()])
+        .with_i18n(
+            "",
+            "",
+            "",
+            HashMap::from([("result".to_string(), result.to_string())]),
+        )
+    }
+
+    /// An older save of a club that beat team2 on 14 June and beat team3 on the 15th, scoring
+    /// `home_goals`, with a conference held on the 15th that reports `result`; loaded on the 16th.
+    fn older_save_with_a_match_on_each_day(home_goals: u8, result: &str) -> Game {
+        let mut game = game_after_a_match();
+        let mut second = game.competitions[0].fixtures[0].clone();
+        game.competitions[0].fixtures[0].date = "2025-06-14".to_string();
+        second.id = "fix3".to_string();
+        second.away_team_id = "team3".to_string();
+        second.result.as_mut().expect("played").home_goals = home_goals;
+        game.competitions[0].fixtures.push(second);
+        game.news
+            .push(article_named_by_its_day("2025-06-15", "team1", result));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+        game
+    }
+
+    /// Given an older save with matches on two days running, and a conference held on the second
+    ///       day that reports the first match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the club had not spoken about that one
+    #[test]
+    fn an_older_saves_morning_conference_is_about_the_day_befores_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 2 - 1 Away FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given the same save, but the conference reports the second match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_evening_conference_is_about_that_days_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 4 - 1 Third FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Err(ALREADY_HELD.to_string()));
+    }
+
+    /// Given the same save with both matches against one club and ending alike
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the article cannot tell which match it was about
+    #[test]
+    fn an_older_saves_conference_that_fits_two_matches_refuses_neither() {
+        let mut game = older_save_with_a_match_on_each_day(2, "Home FC 2 - 1 Away FC");
+        for fixture in &mut game.competitions[0].fixtures {
+            if fixture.id == "fix3" {
+                fixture.away_team_id = "team2".to_string();
+            }
+        }
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
     }
 
     /// Given a manager who spoke about a match, whose career was saved and loaded
@@ -1417,8 +1487,11 @@ mod tests {
     #[test]
     fn an_older_saves_conference_counts_for_the_match_before_it() {
         let mut game = game_after_a_match();
-        game.news
-            .push(article_named_by_its_day("2025-06-15", "team1"));
+        game.news.push(article_named_by_its_day(
+            "2025-06-15",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
         let mut game = saved_and_reloaded(&game);
         game.clock.advance_days(1);
 
@@ -1434,8 +1507,11 @@ mod tests {
     #[test]
     fn an_older_saves_conference_does_not_count_for_a_later_match() {
         let mut game = game_after_a_match();
-        game.news
-            .push(article_named_by_its_day("2025-06-14", "team1"));
+        game.news.push(article_named_by_its_day(
+            "2025-06-14",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
         let mut game = saved_and_reloaded(&game);
 
         apply_press_conference(&mut game, &[press_answer("q1", "praise", "")])
@@ -1476,8 +1552,11 @@ mod tests {
                 game.competitions[0].fixtures[1].status = FixtureStatus::Completed;
                 game.competitions[0].fixtures[1].result = result;
                 if older_save {
-                    game.news
-                        .push(article_named_by_its_day("2025-06-15", "team1"));
+                    game.news.push(article_named_by_its_day(
+                        "2025-06-15",
+                        "team1",
+                        "Home FC 2 - 1 Away FC",
+                    ));
                 } else {
                     apply_press_conference(&mut game, &answers).expect("the old club's");
                 }
