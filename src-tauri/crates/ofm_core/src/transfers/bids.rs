@@ -1673,6 +1673,9 @@ mod resumed_talks_tests {
     fn reopening_a_countered_incoming_bid_shows_what_the_answer_showed() {
         let mut game = acceptance_game("team1", false);
         let offer_id = incoming_transfer(&mut game);
+        // Far enough into the talks that the rule for the round (tense) is not what a kept-open
+        // counter says (firm): only the recorded answer can match.
+        game.players[0].transfer_offers[0].negotiation_round = 2;
         let buyer = game.teams.iter().find(|team| team.id == "team2").unwrap();
         let ceiling = buyer_counter_offer_ceiling(
             &game,
