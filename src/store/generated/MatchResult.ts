@@ -2,6 +2,7 @@
 import type { CompactMatchReport } from "./CompactMatchReport";
 import type { ExpectedPoints } from "./ExpectedPoints";
 import type { GoalEvent } from "./GoalEvent";
+import type { UnplayedReason } from "./UnplayedReason";
 
 export type MatchResult = { home_goals: number, away_goals: number, home_scorers: Array<GoalEvent>, away_scorers: Array<GoalEvent>, report: CompactMatchReport | null, 
 /**
@@ -15,4 +16,9 @@ home_penalties: number | null, away_penalties: number | null,
  * appointment each side's result counts for (#1509). `None` for a match nobody is judged on:
  * a cup tie, a result from before this existed, or a club that could not be rated.
  */
-expected_points?: ExpectedPoints, };
+expected_points?: ExpectedPoints, 
+/**
+ * Why a club match has a score and no `report`. `None` for a match that was played, and for
+ * a score from before this was recorded.
+ */
+unplayed?: UnplayedReason, };

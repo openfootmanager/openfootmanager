@@ -797,6 +797,7 @@ fn simulate_single_match_with_capture<F>(
                 league,
                 idx,
                 |team_id| crate::catchup::strength_in(&strengths, team_id),
+                domain::league::UnplayedReason::NoSideToField,
                 None,
                 &mut fallback_rng,
             );

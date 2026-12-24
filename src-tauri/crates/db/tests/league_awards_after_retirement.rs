@@ -1,7 +1,7 @@
 use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
 use domain::{
-    league::{Fixture, FixtureStatus, League, MatchResult},
+    league::{Fixture, FixtureStatus, League, MatchResult, UnplayedReason},
     manager::Manager,
     player::{Player, PlayerAttributes, PlayerSeasonStats, Position},
     team::Team,
@@ -196,6 +196,38 @@ fn a_season_partly_settled_by_scoreline_has_no_top_scorer_after_a_reload() {
     };
     assert_eq!(top_scorer("bra"), None);
     assert_eq!(top_scorer("eng"), Some("english-star"));
+}
+
+/// Given a Brazilian season whose last match was left unplayed on a day that has passed
+/// When the career is loaded, which settles that match, then saved and loaded again, and the season
+///      rolls over
+/// Then the league has its top scorer: that the match was missed is in the save.
+#[test]
+fn a_match_settled_on_a_load_costs_no_award_after_another_reload() {
+    let mut game = spring_career();
+    let brazilian = &mut game.competitions[1];
+    brazilian.fixtures.truncate(1);
+    brazilian.fixtures[0].status = FixtureStatus::Scheduled;
+    brazilian.fixtures[0].result = None;
+
+    let mut reloaded = saved_and_loaded(&saved_and_loaded(&game));
+
+    let settled = reloaded
+        .competitions
+        .iter()
+        .find(|competition| competition.id == "bra")
+        .and_then(|competition| competition.fixtures[0].result.as_ref())
+        .expect("the load settled the match");
+    assert!(settled.report.is_none());
+    assert_eq!(settled.unplayed, Some(UnplayedReason::MissedDay));
+
+    process_end_of_season(&mut reloaded);
+
+    let record = reloaded
+        .world_history
+        .league_season_awards("bra", 2030)
+        .expect("the season is recorded");
+    assert!(record.golden_boot.is_some());
 }
 
 /// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in

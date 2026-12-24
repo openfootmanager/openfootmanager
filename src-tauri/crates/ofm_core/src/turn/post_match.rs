@@ -151,6 +151,7 @@ pub(super) fn apply_match_report_in<F>(
         home_penalties: report.home_penalties,
         away_penalties: report.away_penalties,
         expected_points,
+        unplayed: None,
     };
     let mut counts_for_standings = false;
     let mut generates_match_news = false;

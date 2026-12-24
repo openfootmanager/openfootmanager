@@ -2040,6 +2040,7 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             home_penalties: Some(3),
             away_penalties: Some(5),
             expected_points: None,
+            unplayed: None,
         });
         // The other match is an ordinary draw, so the shootout is the only upset.
         league.fixtures[1].result = Some(domain::league::MatchResult {
@@ -2051,6 +2052,7 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             home_penalties: None,
             away_penalties: None,
             expected_points: None,
+            unplayed: None,
         });
     }
 

@@ -1,5 +1,5 @@
 use crate::game::Game;
-use domain::league::League;
+use domain::league::{League, UnplayedReason};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerSeasonStats, Position};
 use domain::world_history::{
@@ -448,12 +448,12 @@ pub fn compute_division_season_awards(game: &Game, division: &League) -> SeasonA
 /// news alike. During the season the awards screen shows `compute_division_season_awards`, the
 /// current leaders.
 ///
-/// A league with a match settled by scoreline has no player awards that season: nobody was credited
-/// with that match, so its stats leave part of the season out. Its manager award rests on the
+/// A league whose season was partly scoreline-only has no player awards: nobody was credited with
+/// those matches, so its stats leave part of the season out. Its manager award rests on the
 /// table, which has every result.
 pub(crate) fn final_season_awards(game: &Game, league: &League) -> SeasonAwards {
     let awards = compute_division_season_awards(game, league);
-    if has_a_scoreline_result(league) {
+    if is_partly_scoreline_only(league) {
         SeasonAwards {
             manager_of_season: awards.manager_of_season,
             ..SeasonAwards::default()
@@ -463,15 +463,21 @@ pub(crate) fn final_season_awards(game: &Game, league: &League) -> SeasonAwards 
     }
 }
 
-/// Whether a match of `league` was settled without being played: only the match engine leaves a
-/// report.
-fn has_a_scoreline_result(league: &League) -> bool {
+/// Whether part of `league`'s season was given scores and never played: before the career began, or
+/// in a build that settled the leagues nobody followed that way, which left no reason. A match
+/// missed on its day, or one a side could not be fielded for, is a one-off in a season that was
+/// played, and costs the league nothing (maintainer ruling, 23 Dec 2026).
+fn is_partly_scoreline_only(league: &League) -> bool {
     league
         .fixtures
         .iter()
         .filter(|fixture| fixture.counts_for_league_standings())
         .filter_map(|fixture| fixture.result.as_ref())
-        .any(|result| result.report.is_none())
+        .filter(|result| result.report.is_none())
+        .any(|result| match result.unplayed {
+            None | Some(UnplayedReason::BeforeTheCareer) => true,
+            Some(UnplayedReason::MissedDay | UnplayedReason::NoSideToField) => false,
+        })
 }
 
 fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {

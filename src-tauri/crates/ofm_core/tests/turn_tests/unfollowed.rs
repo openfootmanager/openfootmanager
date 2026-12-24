@@ -1,7 +1,7 @@
 //! A match in a competition the player does not follow is played like any other (#806). It is only
 //! kept out of the news.
 
-use domain::league::{FixtureStatus, MatchResult};
+use domain::league::{FixtureStatus, MatchResult, UnplayedReason};
 use ofm_core::game::Game;
 use ofm_core::turn;
 
@@ -99,4 +99,20 @@ fn a_followed_match_makes_the_news() {
     for id in [REPORT, ROUNDUP, STANDINGS] {
         assert!(has_article(&game, id), "{id}");
     }
+}
+
+/// Given a match today for a club with no players left, and no free agent to sign
+/// When the day is processed
+/// Then the match has a score, no report, and the reason
+#[test]
+fn a_match_a_side_cannot_be_fielded_for_says_why_it_was_not_played() {
+    let mut game = game_with_an_unfollowed_match_today();
+    game.players
+        .retain(|player| player.team_id.as_deref() != Some("team3"));
+
+    turn::process_day(&mut game);
+
+    let result = unfollowed_result(&game);
+    assert!(result.report.is_none());
+    assert_eq!(result.unplayed, Some(UnplayedReason::NoSideToField));
 }
