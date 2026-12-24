@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
@@ -148,5 +148,52 @@ describe("SavesList", () => {
 
     expect(screen.getByRole("status")).toBe(status);
     expect(status).toHaveTextContent("Loading...");
+  });
+
+  /**
+   * Given an old save, whose first load converts it and can take ten seconds
+   * When it is being loaded
+   * Then its row says so in words, and the other saves' rows do not.
+   */
+  it("says on the row that the save is loading", () => {
+    renderList([save(), save({ id: "save-2", name: "Other Save" })], null, {
+      loadingSaveId: "save-1",
+    });
+
+    const row = (name: RegExp) => screen.getByRole("button", { name });
+    expect(within(row(/Old Save/)).getByText("Loading...")).toBeInTheDocument();
+    expect(within(row(/Other Save/)).queryByText("Loading...")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a save being loaded
+   * When the player clicks it again, another save, or a delete button
+   * Then nothing is loaded and nothing is asked: a second load would wait its turn and replace the
+   *      career just opened, and a delete would remove it.
+   */
+  it("takes no other request while a save is loading", () => {
+    const onLoad = vi.fn();
+    const onConfirmDelete = vi.fn();
+    render(
+      <SavesList
+        saves={[save(), save({ id: "save-2", name: "Other Save" })]}
+        isLoading={false}
+        loadingSaveId="save-1"
+        confirmDeleteId={null}
+        onLoad={onLoad}
+        onDelete={vi.fn()}
+        onConfirmDelete={onConfirmDelete}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Old Save/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Other Save/ }));
+    for (const button of screen.getAllByRole("button", { name: "Delete save" })) {
+      fireEvent.click(button);
+    }
+
+    expect(onLoad).not.toHaveBeenCalled();
+    expect(onConfirmDelete).not.toHaveBeenCalled();
   });
 });
