@@ -64,7 +64,7 @@ pub fn season_has_started(league: &League) -> bool {
 /// remain. Unlike `is_league_complete` this does not require a full schedule to
 /// be present — which makes it suitable for prize money / history distribution
 /// where we only want to skip leagues that are actively in-progress.
-fn is_league_season_ended(league: &League) -> bool {
+pub(crate) fn is_league_season_ended(league: &League) -> bool {
     season_has_started(league)
         && !league
             .fixtures
@@ -1125,6 +1125,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
     crate::ai_wage_budget::restamp_ai_wage_budgets(game);
+    // The player's club answers to the same income, and is told.
+    crate::wage_budget_income::trim_users_wage_budget(game);
 
     player_statistics::reset_for_new_season(game);
 

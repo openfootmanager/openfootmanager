@@ -3387,6 +3387,10 @@
         "bodyWarning": "Der Vorstand bleibt wegen der finanziellen Lage des Clubs besorgt. Das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nSie müssen die Gehaltslage und den kurzfristigen Kassenbestand verbessern, bevor die Geduld weiter schwindet.",
         "bodyCritical": "Der Vorstand hat die sich verschlechternde Finanzlage des Clubs geprüft, und das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nLiquidität und Gehaltsverpflichtungen befinden sich nun in einem kritischen Zustand. Sofortiges Gegensteuern wird erwartet."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Vorstandssitzung — Gehaltsbudget angepasst",
+        "body": "Die Einnahmen des Clubs im letzten Jahr tragen ein Gehaltsbudget von {{incomeSupports}} pro Woche. Der Vorstand hat das Gehaltsbudget des Clubs deshalb von {{previousWageBudget}} auf {{wageBudget}} pro Woche gesenkt. Es wird pro Saison um höchstens ein Zehntel sinken, bis das Gehaltsbudget zu den Einnahmen des Clubs passt."
+      },
       "financeLevers": {
         "subject": "Dem Verein stehen Sanierungsoptionen offen",
         "body": "Das Geld ist knapp, wodurch Sanierungsoptionen frei werden. Die derzeit offenen stehen unten; jede führt Sie zum Reiter Finanzen.",

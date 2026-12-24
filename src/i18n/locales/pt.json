@@ -3387,6 +3387,10 @@
         "bodyWarning": "A direção continua preocupada com a situação financeira do clube. A confiança na sua gestão caiu {{penalty}} pontos esta semana.\n\nPrecisa de melhorar a posição salarial e a tesouraria de curto prazo antes que a paciência diminua ainda mais.",
         "bodyCritical": "A direção reviu o agravamento da situação financeira do clube e a confiança na sua gestão caiu {{penalty}} pontos esta semana.\n\nA tesouraria e os compromissos salariais estão agora num estado crítico. Esperam-se medidas imediatas."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Direção — Orçamento salarial revisto",
+        "body": "As receitas do clube no último ano suportam um orçamento salarial de {{incomeSupports}} por semana. A direção reviu por isso o orçamento salarial do clube, de {{previousWageBudget}} para {{wageBudget}} por semana, e reduzi-lo-á no máximo um décimo por época até que o orçamento salarial esteja em linha com as receitas do clube."
+      },
       "financeLevers": {
         "subject": "Há opções de recuperação disponíveis para o clube",
         "body": "O dinheiro escasseia, o que abre opções de recuperação. As que estão disponíveis para o clube neste momento surgem abaixo; cada uma leva-te ao separador Finanças.",
