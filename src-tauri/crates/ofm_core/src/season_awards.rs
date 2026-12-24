@@ -463,21 +463,35 @@ pub(crate) fn final_season_awards(game: &Game, league: &League) -> SeasonAwards 
     }
 }
 
+/// The most matchdays of a season a league can have missed matches on and still name player awards.
+const MISSED_MATCHDAYS_ALLOWED: usize = 1;
+
 /// Whether part of `league`'s season was given scores and never played: before the career began, or
-/// in a build that settled the leagues nobody followed that way, which left no reason. A match
-/// missed on its day, or one a side could not be fielded for, is a one-off in a season that was
-/// played, and costs the league nothing (maintainer ruling, 23 Dec 2026).
+/// in a build that settled the leagues nobody followed that way, which left no reason.
+///
+/// An odd match in a season that was played costs the league nothing (maintainer ruling, 23 Dec
+/// 2026): one a side could not be fielded for, or one missed on its day. A league that missed
+/// matches on more than [`MISSED_MATCHDAYS_ALLOWED`] matchdays lost weeks of its season (#608), and
+/// that counts, whichever loads settled them.
 fn is_partly_scoreline_only(league: &League) -> bool {
-    league
-        .fixtures
-        .iter()
-        .filter(|fixture| fixture.counts_for_league_standings())
-        .filter_map(|fixture| fixture.result.as_ref())
-        .filter(|result| result.report.is_none())
-        .any(|result| match result.unplayed {
-            None | Some(UnplayedReason::BeforeTheCareer) => true,
-            Some(UnplayedReason::MissedDay | UnplayedReason::NoSideToField) => false,
-        })
+    let mut missed_matchdays = HashSet::new();
+    for fixture in &league.fixtures {
+        let Some(result) = fixture
+            .result
+            .as_ref()
+            .filter(|result| fixture.counts_for_league_standings() && result.report.is_none())
+        else {
+            continue;
+        };
+        match result.unplayed {
+            None | Some(UnplayedReason::BeforeTheCareer) => return true,
+            Some(UnplayedReason::MissedDay) => {
+                missed_matchdays.insert(fixture.matchday);
+            }
+            Some(UnplayedReason::NoSideToField) => {}
+        }
+    }
+    missed_matchdays.len() > MISSED_MATCHDAYS_ALLOWED
 }
 
 fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {

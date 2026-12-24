@@ -136,6 +136,47 @@ fn a_match_missed_on_its_day_costs_the_users_league_no_award() {
     assert_eq!(on_record, Some(on_screen));
 }
 
+/// The user's league over, both its matches missed on their day, the second on `matchday`, and the
+/// season rolled over: the top scorer on record, and the one the season-end screen names.
+fn top_scorers_with_two_matches_missed(matchday: u32) -> (Option<String>, String) {
+    let mut game = make_two_division_game("team1");
+    game.competitions[0].fixtures[1].matchday = matchday;
+    for fixture in &mut game.competitions[0].fixtures {
+        let result = fixture.result.as_mut().unwrap();
+        result.report = None;
+        result.unplayed = Some(UnplayedReason::MissedDay);
+    }
+
+    let summary = process_end_of_season(&mut game);
+
+    let on_record = recorded(&game, "eng-1", 1).golden_boot.as_ref();
+    (
+        on_record.map(|winner| winner.player_name.clone()),
+        summary.golden_boot_player,
+    )
+}
+
+/// Given the user's league over, with two matches of one matchday missed
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_missed_matchday_costs_the_users_league_no_award() {
+    let (on_record, on_screen) = top_scorers_with_two_matches_missed(1);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with matches of two matchdays missed
+/// When the season rolls over
+/// Then no top scorer is on record or on the season-end screen.
+#[test]
+fn matches_missed_on_two_matchdays_leave_the_users_league_without_a_top_scorer() {
+    let top_scorers = top_scorers_with_two_matches_missed(2);
+
+    assert_eq!(top_scorers, (None, String::new()));
+}
+
 /// Given the user's league over, with one match a side could not be fielded for
 /// When the season rolls over
 /// Then its top scorer is on record, and the season-end screen names the same one.

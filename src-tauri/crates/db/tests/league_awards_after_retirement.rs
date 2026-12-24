@@ -230,6 +230,64 @@ fn a_match_settled_on_a_load_costs_no_award_after_another_reload() {
     assert!(record.golden_boot.is_some());
 }
 
+/// The top scorer on record for a Brazilian season of two matches, the first on matchday 1 and the
+/// second on `matchday`, each missed on its day and settled by a load of its own, months apart.
+fn top_scorer_after_two_loads_settled_a_match_each(matchday: u32) -> Option<String> {
+    let mut game = spring_career();
+    let [first, last] = &mut game.competitions[1].fixtures[..] else {
+        panic!("a season of two matches");
+    };
+    first.status = FixtureStatus::Scheduled;
+    first.result = None;
+    first.matchday = 1;
+    last.matchday = matchday;
+
+    let mut in_autumn = saved_and_loaded(&game);
+    assert_eq!(missed_matches_of_the_brazilian_league(&in_autumn), 1);
+    in_autumn.clock.current_date = Utc.with_ymd_and_hms(2031, 9, 1, 12, 0, 0).unwrap();
+    let mut reloaded = saved_and_loaded(&in_autumn);
+    assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 2);
+
+    process_end_of_season(&mut reloaded);
+
+    let record = reloaded.world_history.league_season_awards("bra", 2030);
+    record
+        .expect("the season is recorded")
+        .golden_boot
+        .as_ref()
+        .map(|winner| winner.player_id.clone())
+}
+
+fn missed_matches_of_the_brazilian_league(game: &Game) -> usize {
+    game.competitions
+        .iter()
+        .filter(|competition| competition.id == "bra")
+        .flat_map(|competition| &competition.fixtures)
+        .filter_map(|fixture| fixture.result.as_ref())
+        .filter(|result| result.unplayed == Some(UnplayedReason::MissedDay))
+        .count()
+}
+
+/// Given two matches of one matchday, each settled by a different load
+/// When the season rolls over
+/// Then the league has its top scorer.
+#[test]
+fn matches_of_one_matchday_settled_on_two_loads_cost_no_award() {
+    let top_scorer = top_scorer_after_two_loads_settled_a_match_each(1);
+
+    assert_eq!(top_scorer.as_deref(), Some("veteran"));
+}
+
+/// Given matches of two matchdays, each settled by a different load
+/// When the season rolls over
+/// Then the league has no top scorer: what each load settled adds up over the season.
+#[test]
+fn matches_of_two_matchdays_settled_on_two_loads_cost_the_awards() {
+    let top_scorer = top_scorer_after_two_loads_settled_a_match_each(2);
+
+    assert_eq!(top_scorer, None);
+}
+
 /// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in
 /// this order, after a save and reload between the rollover that retires the veteran and the
 /// league's end.
