@@ -698,7 +698,7 @@ fn play_a_season(game: &mut Game, stats: &mut StatsState, season: usize) {
 /// it recorded, the differences a save and load makes, and the players the world began with. Built
 /// once for every test that reads it (a season of the generated world is the cost of this file).
 struct RolledOver {
-    edition_archive: Vec<domain::edition_archive::CompletedEdition>,
+    edition_archive: domain::edition_archive::EditionArchive,
     differences: Vec<Difference>,
     repairs: LoadRepairs,
     calendar_game: Game,

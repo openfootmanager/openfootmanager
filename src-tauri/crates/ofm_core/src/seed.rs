@@ -80,6 +80,19 @@ impl Game {
     }
 }
 
+/// A new seed, from the operating system: the one draw the game makes that nothing replays.
+///
+/// Call it only to start something that then keeps the seed — a world (`WorldData::generation_seed`)
+/// or a game (`Game::seed`) — or that is saved whole once made. Everything random after that derives
+/// from the kept seed, which is what lets a save replay (#597).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sanctioned entropy draw: its caller keeps the seed; owner=#597"
+)]
+pub fn fresh_seed() -> u64 {
+    rand::random()
+}
+
 /// A generator from a bare `u64`, for callers handed only a number (a team talk's seed). The
 /// same algorithm as [`Game::rng_for`], so nothing on the day path depends on `StdRng`.
 pub fn rng_from_u64(seed: u64) -> ChaCha12Rng {

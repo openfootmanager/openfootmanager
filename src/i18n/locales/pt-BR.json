@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Hall da Fama",
     "subtitle": "Lendas aposentadas e campeões do passado",
+    "ranking": "Classificação",
     "legends": "Lendas aposentadas",
     "pastChampions": "Campeões do passado",
     "worldCupChampions": "Campeões da Copa do Mundo",
@@ -3410,7 +3411,12 @@
           "champion": "Parabéns! {{team}} é campeão da liga! Uma conquista incrível.\n\nA diretoria está absolutamente encantada com seu desempenho. Você terminou com {{points}} pontos.\n\nEsperamos defender o título na próxima temporada.",
           "topFour": "Uma temporada sólida para {{team}}. Você terminou em {{position}}º lugar com {{points}} pontos.\n\nA diretoria está satisfeita com a campanha. Vamos buscar o título na próxima temporada.",
           "midTable": "{{team}} terminou a temporada em {{position}}º lugar com {{points}} pontos.\n\nUma campanha intermediária. A diretoria espera melhora na próxima temporada. Precisamos ser mais competitivos.",
-          "lowerHalf": "Uma temporada decepcionante para {{team}}. Terminar em {{position}}º lugar com apenas {{points}} pontos está abaixo das expectativas.\n\nA diretoria está preocupada. Melhorias significativas serão necessárias na próxima temporada, ou sua posição poderá ser reavaliada."
+          "lowerHalf": "Uma temporada decepcionante para {{team}}. Terminar em {{position}}º lugar com apenas {{points}} pontos está abaixo das expectativas.\n\nA diretoria está preocupada. Melhorias significativas serão necessárias na próxima temporada, ou sua posição poderá ser reavaliada.",
+          "met": "{{team}} terminou a temporada em {{position}}º lugar com {{points}} pontos.\n\nVocê cumpriu a meta que a diretoria definiu para a temporada. A diretoria está satisfeita com o seu trabalho e aguarda com expectativa a próxima temporada.",
+          "metSinceTakeover": "{{team}} terminou a temporada em {{position}}º lugar com {{points}} pontos.\n\nDesde que você assumiu o comando, conquistou os pontos que a diretoria pediu. A diretoria está satisfeita e aguarda com expectativa a próxima temporada.",
+          "nearMiss": "{{team}} terminou a temporada em {{position}}º lugar com {{points}} pontos.\n\nFicou por pouco abaixo da meta da diretoria. A diretoria não vai cobrar isso de você, mas espera que a meta seja alcançada na próxima temporada.",
+          "missed": "Uma temporada decepcionante para o {{team}}. Terminar em {{position}}º lugar com {{points}} pontos fica abaixo da meta da diretoria.\n\nA diretoria está preocupada. Será necessária uma melhora significativa na próxima temporada, ou sua posição poderá ser reavaliada.",
+          "missedSinceTakeover": "{{team}} terminou a temporada em {{position}}º lugar com {{points}} pontos.\n\nDesde que você assumiu o comando, o time ficou abaixo dos pontos que a diretoria pediu. A diretoria está preocupada e espera uma melhora significativa na próxima temporada."
         }
       },
       "promotion": {
@@ -3810,11 +3816,15 @@
       },
       "boardWarning": {
         "subject": "Preocupação da Diretoria — Avaliação de Desempenho",
-        "body": "A diretoria está cada vez mais preocupada com os resultados recentes no {{team}}. Sua posição será seriamente avaliada se não houver melhora em um futuro próximo."
+        "body": "A diretoria está cada vez mais preocupada com os resultados recentes no {{team}}. Sua posição será seriamente avaliada se não houver melhora em um futuro próximo.",
+        "bodyFinances": "A diretoria está cada vez mais preocupada com a situação financeira do {{team}}. Sua posição será seriamente avaliada se as finanças do clube não melhorarem em um futuro próximo.",
+        "bodyBoth": "A diretoria está cada vez mais preocupada com os resultados recentes do {{team}} e com a situação financeira do clube. Sua posição será seriamente avaliada se não houver melhora em um futuro próximo."
       },
       "boardFinalWarning": {
         "subject": "Último Aviso — Melhora Imediata Necessária",
-        "body": "Este é o seu último aviso. A diretoria do {{team}} perdeu a paciência com a série atual de resultados. A menos que haja uma melhora imediata e significativa, não teremos outra escolha senão reconsiderar a sua posição."
+        "body": "Este é o seu último aviso. A diretoria do {{team}} perdeu a paciência com a série atual de resultados. A menos que haja uma melhora imediata e significativa, não teremos outra escolha senão reconsiderar a sua posição.",
+        "bodyFinances": "Este é o seu último aviso. A diretoria do {{team}} perdeu a paciência com a situação financeira do clube. A menos que haja uma melhora imediata e significativa, não teremos outra escolha senão reconsiderar a sua posição.",
+        "bodyBoth": "Este é o seu último aviso. A diretoria do {{team}} perdeu a paciência tanto com a série atual de resultados quanto com a situação financeira do clube. A menos que haja uma melhora imediata e significativa, não teremos outra escolha senão reconsiderar a sua posição."
       },
       "boardFired": {
         "subject": "Notificação de Demissão — {{team}}",

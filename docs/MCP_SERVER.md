@@ -101,7 +101,7 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-93 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+94 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
 > **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
 
@@ -124,7 +124,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0; see `ofm_core::wire`); not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
-| `info_fixtures` | Upcoming fixtures and recent results for your team |
+| `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |
 | `info_match_preview` | Next opponent details, form, and standings comparison |
 | `info_season_context` | Current season phase and transfer window status |
 | `info_player_profile` | Player card, limited to what the club knows (`ofm_core::player_knowledge`): own players in full; a player at a club in the manager's own division by rating and attributes; a scouted player by the scout's report (attributes and date); anyone else by identity only. Condition, morale, fitness, injury and contract are shown for own players only; potential never |
@@ -228,7 +228,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `scout_youth_cancel` | Cancel an active youth scouting assignment |
 | `scout_youth_reassign` | Reassign a youth scouting assignment to a different scout |
 
-### Season (4 tools)
+### Season (5 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -236,6 +236,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `season_advance` | Roll over a completed season through the same command as the UI, returning its summary and any dismissal. Refuses an incomplete season; use `time_advance` for a day. |
 | `season_get_awards` | View end-of-season awards (Golden Boot, Player of the Year, etc.) |
 | `season_get_league_awards` | The winners recorded for one league's finished season, by `competition_id` and `season`. When that league has none, the error lists the leagues that have awards that season, or the seasons that have any |
+| `season_board_expectation` | The board's target for the agent's league season (a place or a points total, or points only for the matches left after a mid-season takeover), the club's place and points, the off-course guard's own reading of the judged matches (points earned, expected at kick-off, the line they must reach, on course or not), the club's Club OVR rank in the edition, and what the board blames for any fall since it was last satisfied (`results`, `finances` or `both`). The same projection as `get_board_expectation` (`ofm_core::board_view`). |
 
 ### Game Lifecycle (10 tools)
 

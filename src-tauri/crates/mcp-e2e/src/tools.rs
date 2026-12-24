@@ -192,6 +192,11 @@ pub const CATALOG: &[CatalogEntry] = &[
         &[("answers_json", "string")],
         &["answers_json"],
     ),
+    (
+        "match_set_shootout_order",
+        &[("player_ids", "array")],
+        &["player_ids"],
+    ),
     ("match_snapshot", &[], &[]),
     (
         "match_start",
@@ -234,6 +239,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         &["scout_id"],
     ),
     ("season_advance", &[], &[]),
+    ("season_board_expectation", &[], &[]),
     ("season_check_complete", &[], &[]),
     ("season_get_awards", &[], &[]),
     (
@@ -759,6 +765,16 @@ impl Client {
         )
     }
 
+    pub fn match_set_shootout_order(
+        &self,
+        player_ids: &[String],
+    ) -> Reply<live_match::MatchSnapshot> {
+        self.call(
+            "match_set_shootout_order",
+            object([("player_ids", Some(json!(player_ids)))]),
+        )
+    }
+
     pub fn match_snapshot(&self) -> Reply<live_match::MatchSnapshot> {
         self.call("match_snapshot", object([]))
     }
@@ -853,6 +869,10 @@ impl Client {
 
     pub fn season_advance(&self) -> Reply<season::SeasonAdvanced> {
         self.call("season_advance", object([]))
+    }
+
+    pub fn season_board_expectation(&self) -> Reply<season::BoardExpectation> {
+        self.call("season_board_expectation", object([]))
     }
 
     pub fn season_check_complete(&self) -> Reply<season::SeasonStatus> {

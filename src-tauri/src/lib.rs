@@ -188,8 +188,8 @@ pub fn run() {
                                 options: auto_start.options.clone(),
                             },
                         )
-                        .and_then(|save_id| {
-                            save_id.ok_or_else(|| {
+                        .and_then(|career| {
+                            career.save_id.ok_or_else(|| {
                                 crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR.to_string()
                             })
                         }) {
@@ -281,6 +281,7 @@ pub fn run() {
             get_familiarity,
             get_tactics_lineup,
             get_manager_standing,
+            get_board_expectation,
             get_managers_page,
             get_squad,
             get_staff,

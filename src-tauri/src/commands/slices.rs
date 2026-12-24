@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use domain::message::InboxMessage;
+use ofm_core::board_view::{board_expectation, BoardExpectationView};
 use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
 use ofm_core::manager_standing::{manager_standing, ManagerStanding};
 use ofm_core::player_career::{player_career, PlayerCareer};
@@ -276,6 +277,24 @@ pub async fn get_manager_standing(
 fn get_manager_standing_internal(state: &StateManager) -> Result<ManagerStanding, String> {
     state
         .get_game(|game| manager_standing(&game.manager, &game.board_objectives))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// What the board expects of the user's league season and where the user stands against it
+/// (`ofm_core::board_view`); `None` when the board has set the user no mandate.
+#[tauri::command]
+pub async fn get_board_expectation(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<Option<BoardExpectationView>, String> {
+    get_board_expectation_internal(&state)
+}
+
+/// Shared by the command and the `season_board_expectation` MCP tool.
+pub(crate) fn get_board_expectation_internal(
+    state: &StateManager,
+) -> Result<Option<BoardExpectationView>, String> {
+    state
+        .get_game(board_expectation)
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -1119,6 +1138,48 @@ mod tests {
             .map(|manager| manager.id.as_str())
             .collect();
         assert_eq!(ids, vec!["m"]);
+    }
+
+    /// Given no game is loaded
+    /// When the board-expectation adapter reads it
+    /// Then it answers the no-session key
+    #[test]
+    fn the_board_expectation_adapter_answers_a_key_without_a_session() {
+        let state = StateManager::new();
+
+        assert_eq!(
+            get_board_expectation_internal(&state),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a game whose user is out of work
+    /// When the board-expectation adapter reads it
+    /// Then there is no expectation, not an error
+    #[test]
+    fn the_board_expectation_adapter_answers_none_without_a_club() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let state = StateManager::new();
+        let manager = Manager::new(
+            "m".into(),
+            "M".into(),
+            "Gr".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        state.set_game(ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            manager,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ));
+
+        assert_eq!(get_board_expectation_internal(&state), Ok(None));
     }
 
     /// Given no game is loaded, and then a game whose manager's board is on 27

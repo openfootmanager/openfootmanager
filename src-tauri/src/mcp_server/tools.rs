@@ -575,6 +575,11 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::scouting::scout_get_reports
     );
     real_tool!(
+        "season_board_expectation",
+        "The board's target for your league season and where you stand against it",
+        tools_impl::season::season_board_expectation
+    );
+    real_tool!(
         "season_get_awards",
         "Get end-of-season awards",
         tools_impl::season::season_get_awards
@@ -2004,6 +2009,7 @@ fn assignment_id_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
 //     4. If the tool mutates state, emit "game-state-changed" via ctx.app_handle
 //     5. If it should be disabled in competition mode, add it to config.rs disabled_tools()
 //     6. Update the tool tables in docs/MCP_SERVER.md
+//     7. Add its CATALOG entry and typed method in crates/mcp-e2e/src/tools.rs
 //
 // The catalog and the router MUST stay in sync — help_find_tool searches only
 // the catalog, so a missing entry means the tool is invisible to agents.
@@ -2036,7 +2042,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_fixtures",
-            "Upcoming fixtures and recent results for your team",
+            "Upcoming fixtures and recent results (the last five) for your team, league and cups",
             "Information",
         ),
         (
@@ -2310,6 +2316,13 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Get the award winners recorded for one league's finished season",
             "Season",
         ),
+        (
+            "season_board_expectation",
+            "The board's target for your league season (place or points), your progress, whether \
+             you are on course, and what the board blames for any fall; check it before the board \
+             warns you",
+            "Season",
+        ),
         // Game Lifecycle
         (
             "game_new",
@@ -2424,6 +2437,17 @@ mod tests {
             .unwrap();
 
         assert!(description.contains("seed") && description.contains("clubless"));
+    }
+
+    /// Given an agent looking for "recent results"
+    /// When it searches the catalog, which matches a phrase of the description
+    /// Then `info_fixtures` is described by it
+    #[test]
+    fn the_fixtures_tool_is_found_by_recent_results() {
+        assert!(tool_catalog()
+            .iter()
+            .any(|(name, description, _)| *name == "info_fixtures"
+                && description.contains("recent results")));
     }
 
     /// Given each required-parameter helper
@@ -3212,6 +3236,38 @@ mod tests {
             "listed in tool_catalog() but never registered in build_tool_router():\n\n  \
              {missing:?}\n\n\
              Agents will find these via help_find_tool and get an unknown-tool error on call.",
+        );
+    }
+
+    /// Given the end-to-end client's list of tools and its typed methods
+    /// When each is compared with the tools the router registers
+    /// Then the three name the same tools. Parameters and their types are compared by
+    ///      `catalog_matches_the_live_server`, which needs a running server.
+    #[test]
+    fn the_end_to_end_client_covers_every_routed_tool() {
+        let client = include_str!("../../crates/mcp-e2e/src/tools.rs");
+        let names_after = |text: &str, opening: &str| -> BTreeSet<String> {
+            text.split(opening)
+                .skip(1)
+                .filter_map(|entry| entry.split('"').nth(1))
+                .map(String::from)
+                .collect()
+        };
+        let listed = client
+            .split_once("pub const CATALOG")
+            .and_then(|(_, rest)| rest.split_once("\n];"))
+            .map(|(entries, _)| names_after(entries, "\n    ("))
+            .expect("the client's CATALOG");
+
+        assert_eq!(
+            listed,
+            routed_names(),
+            "CATALOG in crates/mcp-e2e/src/tools.rs"
+        );
+        assert_eq!(
+            names_after(client, "self.call("),
+            routed_names(),
+            "the typed methods in crates/mcp-e2e/src/tools.rs"
         );
     }
 

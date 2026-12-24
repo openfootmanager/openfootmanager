@@ -16,6 +16,7 @@ import type { PackageInfo, PackageIssue } from "../components/menu/WorldSelect";
 import type { ManagerProfile } from "../components/menu/types";
 import { applyExtraTranslations } from "../lib/extraTranslations";
 import { formatAppVersion } from "../lib/appVersion";
+import { MANAGER_NAME_MAX_LENGTH, isManagerNameTooLong } from "../lib/managerName";
 import { resolveBackendError } from "../utils/backendI18n";
 import { prewarmManagerSquadPortraits } from "../services/portraitService";
 import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } from "lucide-react";
@@ -293,10 +294,10 @@ export default function MainMenu() {
       errors.firstName = t("validation.required", {
         field: t("createManager.firstName"),
       });
-    } else if (formData.firstName.length > 30) {
+    } else if (isManagerNameTooLong(formData.firstName)) {
       errors.firstName = t("validation.maxLength", {
         field: t("createManager.firstName"),
-        max: 30,
+        max: MANAGER_NAME_MAX_LENGTH,
       });
     }
 
@@ -304,10 +305,10 @@ export default function MainMenu() {
       errors.lastName = t("validation.required", {
         field: t("createManager.lastName"),
       });
-    } else if (formData.lastName.length > 30) {
+    } else if (isManagerNameTooLong(formData.lastName)) {
       errors.lastName = t("validation.maxLength", {
         field: t("createManager.lastName"),
-        max: 30,
+        max: MANAGER_NAME_MAX_LENGTH,
       });
     }
 

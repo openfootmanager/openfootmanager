@@ -21,6 +21,10 @@ import type { TransferOffer } from "./TransferOffer";
  */
 export type SquadPlayer = { match_day_eligible: boolean, 
 /**
+ * Whether he is young enough for the youth academy today (`roster`'s one age rule).
+ */
+youth_age_eligible: boolean, 
+/**
  * The band the player's condition is in, with the word and tone the screens show it in.
  */
 condition_status: ConditionStatus, id: string, match_name: string, full_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, attributes: PlayerAttributes, condition: number, morale: number, 
