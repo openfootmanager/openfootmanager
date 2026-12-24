@@ -9,7 +9,7 @@ const OPENING_YEAR: u32 = 2026;
 
 /// The digest of the clubs and players of every nation with one division, recorded with the stretch
 /// of #1524 taken out of the generator.
-const ONE_DIVISION_NATIONS: u64 = 0;
+const ONE_DIVISION_NATIONS: u64 = 14_845_190_545_798_478_922;
 
 /// FNV-1a, whose answer does not depend on the toolchain.
 fn fnv1a(bytes: &[u8]) -> u64 {

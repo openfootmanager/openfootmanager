@@ -37,15 +37,14 @@ fn package_with(english_leagues: usize) -> package::WorldPackage {
     leagues.push(league("PT", 0, 0..8));
     let mut written = authored_player(0, Position::Forward);
     written.club = LOWER_STRONGEST.to_string();
-    package::WorldPackage {
-        teams: (0..8)
-            .map(|index| club("ENG", index, 900 - 50 * index))
-            .chain((0..8).map(|index| club("PT", index, 740 - 50 * index)))
-            .collect(),
-        players: vec![written],
-        competitions: serde_json::from_value(leagues.into()).expect("the leagues deserialize"),
-        ..Default::default()
-    }
+    let mut package = package::WorldPackage::default();
+    package.teams = (0..8)
+        .map(|index| club("ENG", index, 900 - 50 * index))
+        .chain((0..8).map(|index| club("PT", index, 740 - 50 * index)))
+        .collect();
+    package.players = vec![written];
+    package.competitions = serde_json::from_value(leagues.into()).expect("the leagues deserialize");
+    package
 }
 
 /// The players of the world a career builds from `package`, always from the same seed.
