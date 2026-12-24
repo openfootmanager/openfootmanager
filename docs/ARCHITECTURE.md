@@ -229,6 +229,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_league_season_awards` | career_token, competition_id, season | `HistoricalSeasonAwardsRecord` or null | The award winners recorded for one league's finished season, by the league's own season number. Every league's are kept when its season rolls over (`end_of_season::league_awards`); null when none are recorded |
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
+| `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands

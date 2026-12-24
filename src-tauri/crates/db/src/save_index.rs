@@ -11,7 +11,7 @@ use crate::game_persistence::GamePersistenceReader;
 use crate::repositories::meta_repo;
 
 /// A single entry in the save index, representing one save session.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveEntry {
     pub id: String,
     pub name: String,
@@ -36,6 +36,13 @@ pub struct SaveEntry {
 pub struct SaveIndex {
     pub version: u32,
     pub saves: Vec<SaveEntry>,
+    /// The save files a rebuild found but could not read just now: no usable temporary folder,
+    /// another connection writing the file, a disk that filled while the copy was checked. Kept
+    /// in the index so that the omission is never silent and never final: each listing of the
+    /// saves tries them again, lists the ones it can now read, and forgets the ones gone from
+    /// disk (#1640). An older build ignores the field, and drops it if it writes the index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_files: Vec<String>,
 }
 
 fn save_index_checksum_error() -> String {
@@ -44,6 +51,10 @@ fn save_index_checksum_error() -> String {
 
 fn save_index_load_error() -> String {
     "be.error.saveIndex.loadFailed".to_string()
+}
+
+fn game_meta_missing_error() -> String {
+    "be.error.gamePersistence.gameMetaMissing".to_string()
 }
 
 fn save_index_write_error() -> String {
@@ -56,11 +67,13 @@ impl SaveIndex {
         Self {
             version: 1,
             saves: Vec::new(),
+            unread_files: Vec::new(),
         }
     }
 
-    /// Add a save entry to the index.
+    /// Add a save entry to the index. Its file is no longer named as unread: it has been read.
     pub fn add(&mut self, entry: SaveEntry) {
+        self.unread_files.retain(|name| *name != entry.db_filename);
         self.saves.push(entry);
     }
 
@@ -148,11 +161,25 @@ pub enum DbValidation {
     Valid(SaveEntry),
     /// Database file is corrupted or has invalid schema.
     Invalid { filename: String, reason: String },
+    /// Database file could not be read just now; named in `SaveIndex::unread_files`.
+    Unread { filename: String, reason: String },
 }
 
 /// Rebuild the save index by scanning a directory for `.db` files,
 /// validating each one, and constructing a new index.
 pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>), String> {
+    rebuild_index_using(saves_dir, tempfile::tempdir)
+}
+
+/// Where a rebuild makes the copies it checks: a fresh temporary folder, removed with it. A
+/// parameter so a test can stand in for a temporary folder that is full or missing.
+pub(crate) type ScratchFolder = fn() -> std::io::Result<tempfile::TempDir>;
+
+/// [`rebuild_index`], checking each save on a copy in a folder from `scratch`.
+pub(crate) fn rebuild_index_using(
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> Result<(SaveIndex, Vec<DbValidation>), String> {
     let mut index = SaveIndex::new();
     let mut validations = Vec::new();
 
@@ -168,25 +195,40 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
         .map_err(|_| save_index_load_error())?;
     paths.sort();
 
+    // Whether this build can load each listed file, as its check on the copy found.
+    let mut loadable = std::collections::HashMap::new();
     for path in paths {
-        if !path.is_file() {
-            continue;
-        }
         let filename = match path.file_name().and_then(|n| n.to_str()) {
             Some(name) if name.ends_with(".db") => name.to_string(),
             _ => continue,
         };
+        // Only the files the folder holds. A link, which the game never makes, is not listed and
+        // what it points at is not opened: a link to the other build's save would otherwise be
+        // migrated by a listing, and become unreadable to that build (#1617, item 8). A file whose
+        // metadata could not be read just now is named, like one that could not be read (#1640).
+        let checked = match presence(fs::symlink_metadata(&path)) {
+            Presence::RegularFile => check_without_writing(&path, &filename, scratch),
+            Presence::Gone => continue,
+            Presence::Unknown => Checked::Unread("its metadata could not be read".to_string()),
+        };
 
-        match validate_db_file(&path) {
-            Ok(save_entry) => {
-                list_most_recent_copy(&mut index, saves_dir, &save_entry, &path);
+        match checked {
+            Checked::Listed(save_entry, loads_here) => {
+                loadable.insert(save_entry.db_filename.clone(), loads_here);
+                list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
                 validations.push(DbValidation::Valid(save_entry));
             }
-            Err(reason) => {
+            Checked::NotASave(reason) => {
                 validations.push(DbValidation::Invalid {
                     filename: filename.clone(),
                     reason,
                 });
+            }
+            // Named rather than left out: a file that could not be read just now says nothing
+            // about the career in it, and the next listing tries it again (#1640).
+            Checked::Unread(reason) => {
+                index.unread_files.push(filename.clone());
+                validations.push(DbValidation::Unread { filename, reason });
             }
         }
     }
@@ -194,11 +236,296 @@ pub fn rebuild_index(saves_dir: &Path) -> Result<(SaveIndex, Vec<DbValidation>),
     Ok((index, validations))
 }
 
+/// Check again each file `index` names as not read just now (#1640): list the ones that can be
+/// read now, forget the ones gone from the folder or found to be no save, and keep naming the
+/// rest. Returns whether the index changed.
+pub(crate) fn check_unread_files_again(
+    index: &mut SaveIndex,
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> bool {
+    let mut changed = false;
+    for file_name in std::mem::take(&mut index.unread_files) {
+        let path = saves_dir.join(&file_name);
+        match presence(fs::symlink_metadata(&path)) {
+            Presence::RegularFile => {}
+            Presence::Gone => {
+                changed = true;
+                continue;
+            }
+            // Not examined is not gone: the name stays, and is tried at the next listing.
+            Presence::Unknown => {
+                index.unread_files.push(file_name);
+                continue;
+            }
+        }
+        if index
+            .saves
+            .iter()
+            .any(|entry| entry.db_filename == file_name)
+        {
+            changed = true;
+            continue;
+        }
+        match check_without_writing(&path, &file_name, scratch) {
+            Checked::Unread(_) => index.unread_files.push(file_name),
+            Checked::NotASave(reason) => {
+                log::warn!("[save_index] {file_name} is no save ({reason}); no longer named");
+                changed = true;
+            }
+            Checked::Listed(entry, loads_here) => {
+                if list_beside_the_listed_copy(index, &entry, loads_here, &path, saves_dir, scratch)
+                {
+                    changed = true;
+                } else {
+                    index.unread_files.push(file_name);
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// What stands at a save file's path, from its `symlink_metadata`.
+#[derive(Debug, PartialEq, Eq)]
+enum Presence {
+    /// A regular file: a save file the game may have written.
+    RegularFile,
+    /// Nothing, or something the game never writes there (a link, a folder).
+    Gone,
+    /// Not known: the path could not be examined just now.
+    Unknown,
+}
+
+fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
+    match metadata {
+        Ok(metadata) if metadata.is_file() => Presence::RegularFile,
+        Ok(_) => Presence::Gone,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Presence::Gone,
+        Err(_) => Presence::Unknown,
+    }
+}
+
+/// List `entry`, just read again, weighing it against a copy of the same career already listed
+/// as a rebuild would weigh the two: the rebuild that named `entry` never checked that copy
+/// against it. False, listing nothing, when that copy cannot be read just now either, so the two
+/// cannot be weighed yet.
+fn list_beside_the_listed_copy(
+    index: &mut SaveIndex,
+    entry: &SaveEntry,
+    loads_here: bool,
+    path: &Path,
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> bool {
+    let mut loadable = std::collections::HashMap::from([(entry.db_filename.clone(), loads_here)]);
+    // When the listed copy's file was saved later than its entry says (a save that reached the
+    // file but not the index), the file's own time is what the read-again copy is weighed against.
+    let mut listed_file_played_at = None;
+    if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
+        let listed_path = saves_dir.join(&listed.db_filename);
+        let listed_loads = match presence(fs::symlink_metadata(&listed_path)) {
+            Presence::RegularFile => {
+                match check_without_writing(&listed_path, &listed.db_filename, scratch) {
+                    Checked::Listed(as_held, loads) => {
+                        listed_file_played_at = Some(as_held.last_played_at);
+                        loads
+                    }
+                    Checked::NotASave(_) => false,
+                    Checked::Unread(_) => return false,
+                }
+            }
+            Presence::Gone => false,
+            Presence::Unknown => return false,
+        };
+        loadable.insert(listed.db_filename.clone(), listed_loads);
+    }
+    list_most_recent_copy_weighing(
+        index,
+        &loadable,
+        entry,
+        path,
+        saves_dir,
+        listed_file_played_at.as_deref(),
+    );
+    true
+}
+
+/// The manager's and the team's names in the save in the regular file `path`, read from a copy as
+/// a rebuild reads it, so the file is left as it is (#1640). `None` when it cannot be read just
+/// now, or holds no career.
+pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option<(String, String)> {
+    if presence(fs::symlink_metadata(path)) != Presence::RegularFile {
+        return None;
+    }
+    match check_without_writing(path, file_name, tempfile::tempdir) {
+        Checked::Listed(entry, _) => Some((entry.manager_name, entry.team_name)),
+        Checked::NotASave(_) | Checked::Unread(_) => None,
+    }
+}
+
+/// Keep in `written` what another window wrote to the index after this one read it as `read`, as
+/// the index on disk `now` shows: careers it created or saved, and the removal of ones it deleted.
+/// An entry this window changed itself keeps this window's version (#1640).
+pub(crate) fn keep_writes_made_since(read: &SaveIndex, now: &SaveIndex, written: &mut SaveIndex) {
+    for entry in &now.saves {
+        match read.find(&entry.id) {
+            None if written.find(&entry.id).is_none() => written.add(entry.clone()),
+            Some(as_read) if as_read != entry && written.find(&entry.id) == Some(as_read) => {
+                written.update(entry);
+            }
+            _ => {}
+        }
+    }
+    for as_read in &read.saves {
+        if now.find(&as_read.id).is_none() && written.find(&as_read.id) == Some(as_read) {
+            written.remove(&as_read.id);
+        }
+    }
+}
+
+/// What a rebuild found in one file.
+enum Checked {
+    /// A save, and whether this build can load it (`save_manager::loadability`).
+    Listed(SaveEntry, bool),
+    /// Not a save this build lists, and why: a verdict on the file.
+    NotASave(String),
+    /// Not read just now, and why: no verdict on the file, which is named and tried again.
+    Unread(String),
+}
+
+/// The save in the regular file `path`, checked without writing to it.
+///
+/// Opening a save migrates it, and reading one can set aside cells it cannot parse, so the checks
+/// run on a copy in a folder from `scratch`: a rebuild lists an older save as it is, and loading it
+/// is what upgrades it (#1617, item 8). The copy is one committed state, taken the way a copy from
+/// the other build is (`save_copy::consistent_copy`): a save another connection is writing is
+/// waited out or left unread, never copied half-written. The checksum is the file's own.
+///
+/// Only a named verdict makes a file no save: not an SQLite database, or one holding no career.
+/// Every other failure, whatever caused it (a full disk, a permission, a writer, a migration that
+/// could not write), leaves the file unread, so that a moment's trouble never drops a career from
+/// the list for good (#1640).
+fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -> Checked {
+    // This build never writes a write-ahead log, and opening one would create its sidecars in the
+    // saves folder.
+    if crate::save_copy::uses_write_ahead_log(path) {
+        return not_read(
+            path,
+            "it uses a write-ahead log, which this build never writes",
+        );
+    }
+    let Ok(folder) = scratch() else {
+        return not_read(path, "no temporary folder for its copy");
+    };
+    let staged = match crate::save_copy::consistent_copy(path, folder.path(), file_name) {
+        Ok(staged) => staged,
+        Err(crate::save_copy::SnapshotFailure::NotADatabase) => {
+            return Checked::NotASave(save_index_load_error());
+        }
+        Err(failure) => return not_read(path, &format!("its copy failed: {failure:?}")),
+    };
+    // Under the save's own name, which the entry records as its file.
+    let copy = folder.path().join(file_name);
+    if fs::rename(&staged, &copy).is_err() {
+        return not_read(path, "its copy could not be named");
+    }
+    let Ok(checksum) = compute_checksum(path) else {
+        return not_read(path, "its checksum could not be read");
+    };
+    match holds_a_career(&copy) {
+        Ok(true) => {}
+        Ok(false) => return Checked::NotASave(game_meta_missing_error()),
+        Err(error) => return not_read(path, &error.to_string()),
+    }
+    // Before `validate_db_file`, whose plain migration would let a save whose tables contradict
+    // its version pass for loadable: the save is judged as it is on disk. A refusal is a verdict
+    // on the file, listed as before; a failure to read it is not (#1640).
+    let loads_here = match crate::save_manager::loadability(&copy) {
+        crate::save_manager::Loadability::Loads => true,
+        crate::save_manager::Loadability::Refused(_) => false,
+        crate::save_manager::Loadability::NotRead(key) => return not_read(path, &key),
+    };
+    match validate_db_file(&copy) {
+        Ok(mut entry) => {
+            entry.checksum = checksum;
+            Checked::Listed(entry, loads_here)
+        }
+        // A schema this build's migrations do not reach (`validate_schema`) is a verdict.
+        Err(key) if key == save_index_load_error() => Checked::NotASave(key),
+        // So is a schema newer than this build's, which no migration ever runs on: left out, as
+        // it always was. Any other refused save whose plain migration fails is named, since that
+        // migration writes, and a write can fail for want of disk (#1640).
+        Err(key) if !loads_here && schema_is_ahead_of_this_build(&copy) => Checked::NotASave(key),
+        Err(key) => not_read(path, &key),
+    }
+}
+
+fn not_read(path: &Path, why: &str) -> Checked {
+    log::warn!(
+        "[save_index] {} could not be read just now ({why}); named, and tried again at the next \
+         listing",
+        path.display()
+    );
+    Checked::Unread(why.to_string())
+}
+
+/// Whether the SQLite database at `copy` holds a career: a `game_meta` row, which every save has
+/// had since the first schema. Read only, before anything migrates it.
+fn holds_a_career(copy: &Path) -> rusqlite::Result<bool> {
+    let conn =
+        rusqlite::Connection::open_with_flags(copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let has_table: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'game_meta')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_table {
+        return Ok(false);
+    }
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM game_meta)", [], |row| {
+        row.get(0)
+    })
+}
+
+/// Whether the database at `copy` claims a schema newer than this build's migrations, read
+/// without writing. A read that fails says nothing, so it answers no.
+fn schema_is_ahead_of_this_build(copy: &Path) -> bool {
+    let version =
+        rusqlite::Connection::open_with_flags(copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .and_then(|conn| {
+                conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            });
+    version.is_ok_and(|version| {
+        usize::try_from(version).is_ok_and(|version| version > crate::migrations::MIGRATION_COUNT)
+    })
+}
+
 /// List `entry`, unless the index already holds the same save from another file. Two files can
 /// hold one save when an interrupted import leaves a copy beside it; the copy saved most recently
 /// is the one with the player's progress, so it is the one listed. The other is logged and left
-/// on disk, never deleted.
-fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEntry, path: &Path) {
+/// on disk, never deleted. `loadable` says, by file name, whether this build can load each.
+fn list_most_recent_copy(
+    index: &mut SaveIndex,
+    loadable: &std::collections::HashMap<String, bool>,
+    entry: &SaveEntry,
+    path: &Path,
+    saves_dir: &Path,
+) {
+    list_most_recent_copy_weighing(index, loadable, entry, path, saves_dir, None);
+}
+
+/// [`list_most_recent_copy`], with the listed copy's play time read from its file just now, when
+/// there is one: the listed copy counts as saved at the later of that and its entry's time. Its
+/// entry is kept as it is when it wins.
+fn list_most_recent_copy_weighing(
+    index: &mut SaveIndex,
+    loadable: &std::collections::HashMap<String, bool>,
+    entry: &SaveEntry,
+    path: &Path,
+    saves_dir: &Path,
+    listed_file_played_at: Option<&str>,
+) {
     let Some(at) = index.saves.iter().position(|listed| listed.id == entry.id) else {
         index.add(entry.clone());
         return;
@@ -208,8 +535,15 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
     // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
     // left by a newer build must not hide a playable one (#1492). Between two copies alike in
     // that, the one saved more recently has the player's progress.
-    let preference = |entry: &SaveEntry, path: &Path| (loads_here(path), last_saved(entry, path));
-    let (kept, skipped) = if preference(entry, path) > preference(listed, &listed_path) {
+    let loads_here = |entry: &SaveEntry| loadable.get(&entry.db_filename).copied().unwrap_or(false);
+    let preference = |entry: &SaveEntry, path: &Path| (loads_here(entry), last_saved(entry, path));
+    let listed_preference = {
+        let (loads, (entry_played_at, modified)) = preference(listed, &listed_path);
+        let file_played_at =
+            listed_file_played_at.and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok());
+        (loads, (entry_played_at.max(file_played_at), modified))
+    };
+    let (kept, skipped) = if preference(entry, path) > listed_preference {
         let skipped = listed.db_filename.clone();
         index.saves[at] = entry.clone();
         (entry.db_filename.clone(), skipped)
@@ -221,11 +555,6 @@ fn list_most_recent_copy(index: &mut SaveIndex, saves_dir: &Path, entry: &SaveEn
          load or was saved more recently",
         entry.id
     );
-}
-
-/// Whether `load_game` could open the save in this file (`save_manager::check_loadable`).
-fn loads_here(path: &Path) -> bool {
-    crate::save_manager::check_loadable(path).is_ok()
 }
 
 /// When a copy was last saved: the career's own `last_played_at`, then the file's modification
@@ -265,8 +594,7 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
         return Err(save_index_load_error());
     }
 
-    let meta = meta_repo::load_meta(db.conn())?
-        .ok_or_else(|| "be.error.gamePersistence.gameMetaMissing".to_string())?;
+    let meta = meta_repo::load_meta(db.conn())?.ok_or_else(game_meta_missing_error)?;
 
     let filename = path
         .file_name()
@@ -313,6 +641,168 @@ pub fn load_or_rebuild_index(
 mod tests {
     use super::*;
     use crate::repositories::meta_repo::{GameMeta, upsert_meta};
+
+    /// Given a save file's path that could not be examined (permission refused), one that is not
+    ///      there, and one where a folder stands
+    /// When the retry asks what stands there
+    /// Then only the missing path and the folder count as gone: a path it could not examine says
+    ///      nothing about the save, whose name is kept (#1640)
+    #[test]
+    fn only_a_confirmed_absence_counts_as_gone() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let refused = presence(Err(std::io::Error::from(
+            std::io::ErrorKind::PermissionDenied,
+        )));
+        let missing = presence(fs::symlink_metadata(dir.path().join("missing.db")));
+        let folder = presence(fs::symlink_metadata(dir.path()));
+
+        assert_eq!(refused, Presence::Unknown);
+        assert_eq!(missing, Presence::Gone);
+        assert_eq!(folder, Presence::Gone);
+    }
+
+    fn career(id: &str, last_played_at: &str) -> SaveEntry {
+        SaveEntry {
+            id: id.to_string(),
+            name: format!("{id} career"),
+            manager_name: String::new(),
+            team_name: String::new(),
+            db_filename: format!("{id}.db"),
+            checksum: String::new(),
+            created_at: String::new(),
+            last_played_at: last_played_at.to_string(),
+            copied_from_played_at: String::new(),
+        }
+    }
+
+    fn index_of(saves: Vec<SaveEntry>, unread_files: &[&str]) -> SaveIndex {
+        SaveIndex {
+            saves,
+            unread_files: unread_files.iter().map(|name| name.to_string()).collect(),
+            ..SaveIndex::default()
+        }
+    }
+
+    /// Given a window that read the index, listed an unread save in its copy, and another window
+    ///      that created a career meanwhile
+    /// When the first window keeps the writes made since it read the index
+    /// Then its copy lists both: the save it listed and the career the other window created
+    #[test]
+    fn a_career_created_meanwhile_is_kept() {
+        let read = index_of(vec![career("alpha", "1")], &["charlie.db"]);
+        let now = index_of(
+            vec![career("alpha", "1"), career("bravo", "2")],
+            &["charlie.db"],
+        );
+        let mut written = index_of(vec![career("alpha", "1"), career("charlie", "3")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        let ids: Vec<_> = written
+            .saves
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(ids, ["alpha", "charlie", "bravo"]);
+        assert!(written.unread_files.is_empty());
+    }
+
+    /// Given a window that read the index, and another window that saved one of its careers
+    ///      meanwhile, which the first did not change
+    /// When the first window keeps the writes made since it read the index
+    /// Then its copy holds that career as the other window saved it, not as it was read
+    #[test]
+    fn a_career_saved_meanwhile_keeps_its_new_entry() {
+        let read = index_of(vec![career("alpha", "1")], &[]);
+        let now = index_of(vec![career("alpha", "2")], &[]);
+        let mut written = index_of(vec![career("alpha", "1")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        assert_eq!(written.saves, vec![career("alpha", "2")]);
+    }
+
+    /// Given a window that read the index, and another window that deleted one of its careers
+    ///      meanwhile, which the first did not change
+    /// When the first window keeps the writes made since it read the index
+    /// Then that career is gone from its copy too, and one the first window changed itself stays
+    ///      as the first window wrote it
+    #[test]
+    fn a_career_deleted_meanwhile_stays_deleted() {
+        let read = index_of(vec![career("alpha", "1"), career("bravo", "1")], &[]);
+        let now = index_of(vec![career("bravo", "2")], &[]);
+        let mut written = index_of(vec![career("alpha", "1"), career("bravo", "3")], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written);
+
+        assert_eq!(written.saves, vec![career("bravo", "3")]);
+    }
+
+    /// Given an index that names a save file it could not read
+    /// When an entry for that same file is added, the career saved again in this window
+    /// Then the file is listed and no longer named, so the menu does not show it both ways (#1640)
+    #[test]
+    fn a_save_added_to_the_index_is_no_longer_named_as_unread() {
+        let mut index = SaveIndex {
+            unread_files: vec!["kept.db".to_string(), "other.db".to_string()],
+            ..SaveIndex::default()
+        };
+
+        index.add(SaveEntry {
+            id: "kept".to_string(),
+            name: "Kept Career".to_string(),
+            manager_name: String::new(),
+            team_name: String::new(),
+            db_filename: "kept.db".to_string(),
+            checksum: String::new(),
+            created_at: String::new(),
+            last_played_at: String::new(),
+            copied_from_played_at: String::new(),
+        });
+
+        assert_eq!(index.unread_files, vec!["other.db".to_string()]);
+        assert_eq!(index.saves.len(), 1);
+    }
+
+    /// Given an index written before unread files were recorded
+    /// When this build reads it
+    /// Then it loads, naming no unread file
+    #[test]
+    fn an_index_from_before_unread_files_were_recorded_loads() {
+        let index: SaveIndex = serde_json::from_str(r#"{"version":1,"saves":[]}"#).unwrap();
+
+        assert!(index.unread_files.is_empty());
+    }
+
+    /// Given an index naming an unread file
+    /// When it is written and read back
+    /// Then the name survives, and an index naming none writes no field an older build would
+    ///      have to skip
+    #[test]
+    fn unread_files_survive_a_write_and_are_left_out_when_there_are_none() {
+        let mut index = SaveIndex::new();
+        let none = serde_json::to_string(&index).unwrap();
+        index.unread_files.push("unread.db".to_string());
+
+        let back: SaveIndex =
+            serde_json::from_str(&serde_json::to_string(&index).unwrap()).unwrap();
+
+        assert_eq!(back.unread_files, ["unread.db".to_string()]);
+        assert!(!none.contains("unread_files"));
+    }
+
+    /// Given an index carrying a field this build does not know, as a later build may write
+    /// When this build reads it
+    /// Then it loads: an index from a newer build does not hide every career from an older one,
+    ///      which is how a build without `unread_files` reads an index that has it
+    #[test]
+    fn an_index_with_a_field_this_build_does_not_know_loads() {
+        let index: SaveIndex =
+            serde_json::from_str(r#"{"version":1,"saves":[],"a_later_field":["x"]}"#).unwrap();
+
+        assert!(index.saves.is_empty());
+    }
 
     #[test]
     fn test_save_index_new() {

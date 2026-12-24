@@ -290,6 +290,23 @@ fn game_persistence_load_error() -> String {
     "be.error.gamePersistence.loadFailed".to_string()
 }
 
+/// Whether `error_key`, from [`GamePersistenceReader::read_game`], says the career is not in the
+/// file: no meta row, no manager, a date that is not one. Every other failure there reads as
+/// `loadFailed`, which stands as much for a SQLite read that failed as for a stored value that
+/// did not parse, so it is no verdict on the file (#1640).
+pub(crate) fn names_absent_data(error_key: &str) -> bool {
+    let without_values = |key: &str| key.split('?').next().unwrap_or_default().to_string();
+    let key = without_values(error_key);
+    [
+        game_meta_missing_error(),
+        invalid_start_date_error(),
+        invalid_game_date_error(),
+        manager_not_found_error(""),
+    ]
+    .iter()
+    .any(|absent| without_values(absent) == key)
+}
+
 impl GamePersistenceReader {
     pub fn read_game(db: &GameDatabase) -> Result<Game, String> {
         let conn = db.conn();

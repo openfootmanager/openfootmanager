@@ -87,7 +87,7 @@ impl DataFolders {
         })
     }
 
-    fn lock_file(&self) -> PathBuf {
+    pub(crate) fn lock_file(&self) -> PathBuf {
         self.own.join(match self.channel {
             ReleaseChannel::Nightly => NIGHTLY_LOCK_FILE,
             ReleaseChannel::Stable => STABLE_LOCK_FILE,
@@ -315,20 +315,11 @@ pub async fn copy_other_channel_saves(
 /// what keeps two imports from interleaving. Released when the returned file is dropped, or by
 /// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
 pub(crate) fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
-    let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
-    std::fs::create_dir_all(&folders.own).map_err(unavailable)?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(folders.lock_file())
-        .map_err(unavailable)?;
-    match lock.try_lock() {
-        Ok(()) => Ok(lock),
-        Err(std::fs::TryLockError::WouldBlock) => Err(BUSY_ERROR.to_string()),
-        Err(std::fs::TryLockError::Error(_)) => {
-            Err(crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())
-        }
+    // The same lock the save index takes to write from a fresh read of it (#1640).
+    match db::save_index_manager::try_lock_import(&folders.lock_file()) {
+        Ok(Some(lock)) => Ok(lock),
+        Ok(None) => Err(BUSY_ERROR.to_string()),
+        Err(_) => Err(crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string()),
     }
 }
 

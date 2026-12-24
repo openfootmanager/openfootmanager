@@ -447,6 +447,18 @@ impl SaveManager {
         Ok(self.save_index.read_on_disk()?.saves)
     }
 
+    /// Guard the index writes this manager makes from a fresh read of the index (trying unread
+    /// saves again) with the import lock a copy from the other build takes (#1640).
+    pub fn guard_index_writes_with(&mut self, lock_path: PathBuf) {
+        self.save_index.guard_writes_with(lock_path);
+    }
+
+    /// The save files that could not be read when the saves were last listed, by file name: the
+    /// menu names them rather than leaving them out without a word (#1640).
+    pub fn unread_save_files(&self) -> Vec<String> {
+        self.save_index.unread_files().to_vec()
+    }
+
     /// List all save entries.
     pub fn list_saves(&self) -> &[SaveEntry] {
         self.save_index.list_saves()
@@ -527,22 +539,22 @@ impl SaveManager {
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
-        self.ensure_save_index_ready()?;
+        // The listing is where a save named as not read just now is tried again (#1640).
+        self.save_index.retry_unread()?;
         let mut saves = self.save_index.list_saves().to_vec();
         for save in saves.iter_mut() {
             if !save.team_name.is_empty() {
                 continue;
             }
 
+            // From a copy, as a rebuild reads it: opening the save itself migrates it, and the
+            // entries with no team name include every save this build refuses (#1640).
             let db_path = self.saves_dir.join(&save.db_filename);
-            let Ok(db) = GameDatabase::open(&db_path) else {
+            let Some((manager_name, team_name)) =
+                crate::save_index::names_read_without_writing(&db_path, &save.db_filename)
+            else {
                 continue;
             };
-            let Ok(game) = GamePersistenceReader::read_game(&db) else {
-                continue;
-            };
-
-            let (manager_name, team_name) = save_entry_metadata_from_game(&game);
             let can_backfill_team = !team_name.is_empty();
             let can_backfill_manager = save.manager_name.is_empty() && !manager_name.is_empty();
             if !can_backfill_team && !can_backfill_manager {
@@ -1075,10 +1087,49 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
 /// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
 /// copy listed when two files hold one save (#1492).
 pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
-    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
-    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
-    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
-    Ok(())
+    match loadability(db_path) {
+        Loadability::Loads => Ok(()),
+        Loadability::Refused(key) | Loadability::NotRead(key) => Err(key),
+    }
+}
+
+/// What [`check_loadable`] finds, as an index rebuild needs it: whether a save that does not
+/// load was refused for what the file holds, or could not be read just now. `check_loadable`
+/// answers "missing data" for both, since the player is told the same either way; a rebuild
+/// lists the first and names the second for another try (#1640).
+pub(crate) enum Loadability {
+    Loads,
+    /// A newer format, tables that contradict the save's version, or a career not in the file
+    /// (no meta row, no manager, a date that is not one). Carries `check_loadable`'s key.
+    Refused(String),
+    /// Anything else: an open or a migration that failed, or a read of the game that failed.
+    /// Carries `check_loadable`'s key.
+    NotRead(String),
+}
+
+pub(crate) fn loadability(db_path: &Path) -> Loadability {
+    let db = match GameDatabase::open_save(db_path) {
+        Ok(db) => db,
+        Err(
+            error @ (SaveLoadError::IncompatibleVersion { .. }
+            | SaveLoadError::IncompatibleLayout { .. }),
+        ) => return Loadability::Refused(error.i18n_key()),
+        Err(error) => return Loadability::NotRead(error.i18n_key()),
+    };
+    let meta = match meta_repo::load_meta(db.conn()) {
+        Ok(meta) => meta,
+        Err(key) => return Loadability::NotRead(key),
+    };
+    if let Err(key) = readable_save_format(meta.as_ref()) {
+        return Loadability::Refused(key);
+    }
+    match GamePersistenceReader::read_game(&db) {
+        Ok(_) => Loadability::Loads,
+        Err(key) if crate::game_persistence::names_absent_data(&key) => {
+            Loadability::Refused(SaveLoadError::MissingData.i18n_key())
+        }
+        Err(_) => Loadability::NotRead(SaveLoadError::MissingData.i18n_key()),
+    }
 }
 
 /// The save's format version, or the "made by a newer version" error when this build cannot

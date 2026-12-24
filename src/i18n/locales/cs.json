@@ -19,6 +19,8 @@
     "importedDescription": "Importovaná databáze světa",
     "importedPackageDescription": "Importovaný balíček světa",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
+    "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
+    "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto v tomto seznamu nejsou. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
     "invalidWorldDb": "Neplatný soubor databáze světa: {{error}}",
     "failedStartGame": "Nepodařilo se spustit hru: {{error}}",
     "openDiscord": "Otevřít Discord",

@@ -301,6 +301,16 @@ pub async fn get_saves(
     sm.load_saves()
 }
 
+/// The save files the last listing could not read just now, by file name, for the Load Game menu
+/// to name beside the careers it lists (#1640). Read after `get_saves`, which tries them again.
+#[tauri::command]
+pub async fn get_unread_save_files(
+    sm_state: State<'_, Arc<SaveManagerState>>,
+) -> Result<Vec<String>, String> {
+    let sm = map_save_manager_lock_error(sm_state.0.lock())?;
+    Ok(sm.unread_save_files())
+}
+
 #[tauri::command]
 pub async fn delete_save(
     state: State<'_, Arc<StateManager>>,
