@@ -8,6 +8,7 @@ import { getActiveCompetitions } from "../../lib/helpers";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
+import { foldForSearch } from "../../lib/searchText";
 
 export interface DashboardAlert {
   id: string;
@@ -82,9 +83,10 @@ export function getDashboardSearchResults(
   gameState: Pick<GameStateData, "players" | "teams">,
   query: string,
 ): DashboardSearchResults {
-  const normalizedQuery = query.trim().toLowerCase();
+  const trimmedQuery = query.trim();
+  const normalizedQuery = foldForSearch(trimmedQuery);
 
-  if (normalizedQuery.length < 2) {
+  if (trimmedQuery.length < 2) {
     return {
       matchedPlayers: [],
       matchedTeams: [],
@@ -95,16 +97,16 @@ export function getDashboardSearchResults(
     matchedPlayers: gameState.players
       .filter((player) => {
         return (
-          player.full_name.toLowerCase().includes(normalizedQuery) ||
-          player.match_name.toLowerCase().includes(normalizedQuery)
+          foldForSearch(player.full_name).includes(normalizedQuery) ||
+          foldForSearch(player.match_name).includes(normalizedQuery)
         );
       })
       .slice(0, 5),
     matchedTeams: gameState.teams
       .filter((team) => {
         return (
-          team.name.toLowerCase().includes(normalizedQuery) ||
-          team.short_name.toLowerCase().includes(normalizedQuery)
+          foldForSearch(team.name).includes(normalizedQuery) ||
+          foldForSearch(team.short_name).includes(normalizedQuery)
         );
       })
       .slice(0, 4),
