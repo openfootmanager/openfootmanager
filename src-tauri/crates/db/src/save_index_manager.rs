@@ -708,6 +708,32 @@ mod tests {
         );
     }
 
+    /// Given a career listed from one file at a time later than its file now holds (the index is
+    ///      ahead of the file), and an unread copy of it played between the two
+    /// When the copy can be read again and the saves are listed
+    /// Then the career is still listed from that file: the listed copy is weighed by the later of
+    ///      the two times, so a copy is never preferred for progress the index says the listed
+    ///      file already had
+    #[test]
+    fn a_listed_copy_keeps_the_later_time_its_index_entry_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let listed_file = a_career_and_no_index(&saves_dir);
+        played_at(&listed_file, "2020-01-01T00:00:00+00:00");
+        let copy = saves_dir.join("a-copy.db");
+        std::fs::copy(&listed_file, &copy).unwrap();
+        played_at(&copy, "2010-01-01T00:00:00+00:00");
+        block_reading(&copy);
+        SaveManager::init(&saves_dir).unwrap().load_saves().unwrap();
+        played_at(&listed_file, "2000-01-01T00:00:00+00:00");
+        unblock_reading(&copy);
+
+        let listed = SaveManager::init(&saves_dir).unwrap().load_saves().unwrap();
+
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].db_filename, file_name(&listed_file));
+    }
+
     /// Given a window whose index names an unread save, and a saves folder that is then gone,
     ///      a file standing in its place, so the index cannot be read again or rebuilt
     /// When the window lists the saves
