@@ -6,7 +6,6 @@ import {
   getStatVal,
   POSITION_KEY_STATS,
 } from "./PreMatchLineup";
-import { condColor } from "../../lib/playerConditionDisplay";
 import PreMatchLineup from "./PreMatchLineup";
 import { ratingTierClass } from "../../lib/ratingTier";
 import type { EnginePlayerData, EngineTeamData } from "./types";
@@ -19,6 +18,11 @@ vi.mock("../../hooks/usePositionGroups", async () => {
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
+});
+
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
 });
 
 // Mock react-i18next
@@ -155,27 +159,6 @@ describe("parseFormationNeeds", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// condColor
-// ---------------------------------------------------------------------------
-
-describe("condColor", () => {
-  it("returns primary for high condition (>= 75)", () => {
-    expect(condColor(75)).toBe("text-primary-400");
-    expect(condColor(100)).toBe("text-primary-400");
-  });
-
-  it("returns amber for medium condition (50-74)", () => {
-    expect(condColor(50)).toBe("text-amber-400");
-    expect(condColor(74)).toBe("text-amber-400");
-  });
-
-  it("returns red for low condition (< 50)", () => {
-    expect(condColor(49)).toBe("text-red-400");
-    expect(condColor(0)).toBe("text-red-400");
-  });
-});
-
 describe("starterBadgeStyle", () => {
   it("keeps dark team colors as the badge accent", () => {
     expect(starterBadgeStyle("#008866")).toEqual({
@@ -294,6 +277,26 @@ const defaultProps = {
 };
 
 describe("PreMatchLineup component", () => {
+  /**
+   * Given a starter at 72 and a substitute at 20, which the old screen thresholds read otherwise
+   * When the lineup lists them
+   * Then each figure takes the tone of the backend's band.
+   */
+  it("paints each condition in its backend band", () => {
+    const props = {
+      ...defaultProps,
+      userTeam: makeTeam({
+        players: [makePlayer({ id: "f1", name: "Fwd One", position: "Forward", condition: 72 })],
+      }),
+      userBench: [makePlayer({ id: "b1", name: "Bench One", condition: 20 })],
+    };
+
+    render(<PreMatchLineup {...props} />);
+
+    expect(screen.getByText("72%")).toHaveClass("text-tone-fair");
+    expect(screen.getByText("20%")).toHaveClass("text-tone-bad");
+  });
+
   it("renders starting XI header and player names", () => {
     render(<PreMatchLineup {...defaultProps} />);
     expect(screen.getByText("match.startingXI")).toBeInTheDocument();

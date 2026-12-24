@@ -3,11 +3,11 @@ import { ratingTierClass } from "../../lib/ratingTier";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MatchSnapshot, EnginePlayerData } from "./types";
-import { Badge } from "../ui";
+import { Badge, toneTextClass } from "../ui";
 import { ArrowUpDown, AlertTriangle, Wand2 } from "lucide-react";
 import ContextMenu from "../ContextMenu";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
-import { condColor } from "../../lib/playerConditionDisplay";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { sortByPositionGroup } from "./sortByPositionGroup";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { parseColor } from "../../lib/colorContrast";
@@ -158,6 +158,7 @@ export default function PreMatchLineup({
   showStartingList = true,
 }: PreMatchLineupProps) {
   const tierOf = useRatingTiers();
+  const conditionOf = useConditionBands();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const positions = positionTable.lines();
@@ -328,7 +329,7 @@ export default function PreMatchLineup({
                         ))}
                       </div>
                       <span
-                        className={`text-xs tabular-nums w-8 text-right ${condColor(p.condition)}`}
+                        className={`text-xs tabular-nums w-8 text-right ${toneTextClass(conditionOf(p.condition))}`}
                       >
                         {Math.round(p.condition)}%
                       </span>
@@ -426,7 +427,7 @@ export default function PreMatchLineup({
                     {posOvr}
                   </span>
                   <span
-                    className={`shrink-0 text-xs tabular-nums w-8 text-right ${condColor(bp.condition)}`}
+                    className={`shrink-0 text-xs tabular-nums w-8 text-right ${toneTextClass(conditionOf(bp.condition))}`}
                   >
                     {Math.round(bp.condition)}%
                   </span>

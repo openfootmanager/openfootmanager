@@ -90,6 +90,12 @@ pub fn condition_status(condition: u8) -> ConditionStatus {
     }
 }
 
+/// How to show every condition from 0 to 100, indexed by condition. A screen looks a number up
+/// here (a live match, an opponent, the youth list), so it never holds a threshold of its own.
+pub fn condition_bands() -> Vec<ConditionStatus> {
+    (0..=100).map(condition_status).collect()
+}
+
 /// How fit the club's squad is, as the staff's warnings and the screens both read it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SquadFitness {

@@ -10,11 +10,12 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { KitPattern } from "../../store/types";
-import { condBgColor } from "../../lib/playerConditionDisplay";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { getPositionColor } from "../../lib/positionColors";
 import { PlayerAvatar } from "./PlayerAvatar";
 import JerseyIcon from "./JerseyIcon";
 import { FamiliarityDot, type PositionFamiliarity } from "./PositionBadge";
+import { toneFillClass } from "./ratedTone";
 
 /** How well a player fits the slot they occupy — drives the avatar ring colour. */
 export type PitchFitTone = "exact" | "adapted" | "out" | "empty";
@@ -179,6 +180,7 @@ export function PitchToken({
   children,
 }: PitchTokenProps) {
   const { t } = useTranslation();
+  const conditionOf = useConditionBands();
   const tokenRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLSpanElement>(null);
   const { hovered, startHover, endHover } = useGracefulHover();
@@ -320,10 +322,10 @@ export function PitchToken({
             {summary}
           </span>
         )}
-        <div className="h-1.5 overflow-hidden rounded-full bg-on-brand/10">
+        <div className="h-1.5 overflow-hidden rounded-full bg-chrome">
           <div
             data-testid="pitch-token-condition-fill"
-            className={`h-full rounded-full ${condBgColor(condition)}`}
+            className={`h-full rounded-full ${toneFillClass(conditionOf(condition))}`}
             style={{ width: `${Math.max(20, condition)}%` }}
           />
         </div>

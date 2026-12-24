@@ -144,6 +144,12 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "conditionBands",
+        "ConditionStatus[]",
+        &ofm_core::training::condition_bands(),
+    )?;
+    export(
+        &mut module,
         "positionGroups",
         "PositionGroupEntry[]",
         &ofm_core::position_group::position_groups(),
@@ -318,7 +324,7 @@ import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
 import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
-import type { GameStateData, PlayerData } from \"../../store/types\";
+import type { ConditionStatus, GameStateData, PlayerData } from \"../../store/types\";
 ";
 
 /// Appends `export const name = <value as JSON> satisfies ty;`. A JSON object or array is a

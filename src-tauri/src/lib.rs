@@ -328,6 +328,7 @@ pub fn run() {
             set_training_schedule,
             get_training_focus_attributes,
             get_rating_tiers,
+            get_condition_bands,
             set_training_groups,
             set_player_training_focus,
             set_player_squad_role,

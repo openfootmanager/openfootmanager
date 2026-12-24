@@ -10,7 +10,7 @@ import { naturalPositionOf } from "../../lib/positions";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { TraitList } from "../TraitBadge";
-import { CountryFlag, PlayerAvatar } from "../ui";
+import { CountryFlag, PlayerAvatar, toneTextClass } from "../ui";
 import type { YouthProspect } from "./YouthProspects";
 
 export default function YouthProspectsTable({
@@ -109,13 +109,7 @@ export default function YouthProspectsTable({
               </td>
               <td className="py-2.5 px-4 text-center">
                 <span
-                  className={`text-xs font-heading font-bold tabular-nums ${
-                    player.condition >= 70
-                      ? "text-green-500"
-                      : player.condition >= 40
-                        ? "text-yellow-500"
-                        : "text-red-500"
-                  }`}
+                  className={`text-xs font-heading font-bold tabular-nums ${toneTextClass(player.condition_status)}`}
                 >
                   {player.condition}%
                 </span>
