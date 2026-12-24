@@ -178,8 +178,8 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
 }
 
 /// A manager the board is about to sack: satisfaction gone and a warning
-/// already given. Left alone, the game fires them on the first day and every
-/// later rollover does nothing.
+/// already given. Left alone, the game fires them once results go against them,
+/// and every later rollover does nothing.
 fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     let mut game = WorldSpec::gate(seed).build().expect("the world builds");
     game.manager.satisfaction = 0;
@@ -187,24 +187,35 @@ fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     game
 }
 
+/// The first seed whose season sacks that manager when nothing holds them on, and how the run ended.
+/// Good results can still save them, so it depends on the seed's matches: seed 8 does it, and the
+/// next few are there for the day a change to the matches spares them.
+fn a_season_that_sacks_them() -> (u64, HarnessError) {
+    (8..=12)
+        .find_map(|seed| {
+            let mut game = about_to_be_sacked(seed);
+            let mut invariants = Invariants::new(&game);
+            let options = RunOptions {
+                keep_manager_employed: false,
+                ..RunOptions::seasons(1)
+            };
+            let ended = run_seasons(&mut game, options, &mut invariants);
+            ended.err().map(|error| (seed, error))
+        })
+        .expect("a sacked manager must stop the run, not be run through")
+}
+
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
-    let mut game = about_to_be_sacked(1);
-    let mut invariants = Invariants::new(&game);
-    let options = RunOptions {
-        keep_manager_employed: false,
-        ..RunOptions::seasons(1)
-    };
-
-    let error = run_seasons(&mut game, options, &mut invariants)
-        .expect_err("a sacked manager must stop the run, not be run through");
+    let (_, error) = a_season_that_sacks_them();
 
     assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
 }
 
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
-    let mut game = about_to_be_sacked(1);
+    let (seed, _) = a_season_that_sacks_them();
+    let mut game = about_to_be_sacked(seed);
     let mut invariants = Invariants::new(&game);
 
     run_seasons(&mut game, RunOptions::seasons(1), &mut invariants)

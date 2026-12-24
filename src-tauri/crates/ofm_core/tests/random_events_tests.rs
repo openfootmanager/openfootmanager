@@ -387,6 +387,7 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -407,6 +408,7 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -427,6 +429,7 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -484,6 +487,7 @@ fn lost(
             home_penalties: None,
             away_penalties: None,
             expected_points: None,
+            unplayed: None,
         }),
         ..Default::default()
     }
@@ -556,6 +560,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -576,6 +581,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -596,6 +602,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },

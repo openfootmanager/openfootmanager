@@ -9,7 +9,9 @@ use crate::board_judgement::BoardSteps;
 use crate::game::Game;
 use crate::turn::matchday_lookups::MatchdayLookups;
 use chrono::{DateTime, NaiveDate, Utc};
-use domain::league::{CompetitionType, ExpectedPoints, FixtureStatus, League, MatchResult};
+use domain::league::{
+    CompetitionType, ExpectedPoints, FixtureStatus, League, MatchResult, UnplayedReason,
+};
 use domain::player::{Player, Position};
 use rand::Rng;
 use std::collections::{HashMap, HashSet};
@@ -27,8 +29,8 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 }
 
 /// The strength a scoreline is simulated from: the side a club would field today, rated as it would
-/// play, tired legs included. Every scoreline settled without the match engine reads it (the
-/// dormant tier, a stranded fixture, the catch-up of a season a career joins under way).
+/// play, tired legs included. Every scoreline settled without the match engine reads it (a
+/// stranded fixture, the catch-up of a season a career joins under way).
 ///
 /// It is simulation, not a judgement of the club: the board, the upset headlines and the season
 /// preview read Club OVR (`club_rating`), which ignores condition and the user's lineup. Scorelines
@@ -44,24 +46,11 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 /// rated on its best eleven by OVR ([`best_eleven_strength`]).
 ///
 /// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
-/// players grouped by club once, not scanned again for every club (the dormant tier asks for every
-/// club playing that day). A club named twice is rated once, and no club at all costs nothing: a
+/// players grouped by club once, not scanned again for every club. A club named twice is rated once, and no club at all costs nothing: a
 /// save load asks with an empty list when nothing is stranded.
 pub(crate) fn club_strengths<'a>(
     game: &Game,
     club_ids: impl IntoIterator<Item = &'a str>,
-) -> HashMap<String, f64> {
-    let squads = crate::match_day_eligibility::players_by_club(&game.players);
-    club_strengths_among(game, club_ids, &squads)
-}
-
-/// [`club_strengths`] from `squads`, every club's players as
-/// `match_day_eligibility::players_by_club` groups them, for a caller that has grouped them
-/// already.
-pub(crate) fn club_strengths_among<'a>(
-    game: &Game,
-    club_ids: impl IntoIterator<Item = &'a str>,
-    squads: &HashMap<&str, Vec<&Player>>,
 ) -> HashMap<String, f64> {
     let mut clubs: Vec<&str> = club_ids.into_iter().collect();
     clubs.sort_unstable();
@@ -69,6 +58,7 @@ pub(crate) fn club_strengths_among<'a>(
     if clubs.is_empty() {
         return HashMap::new();
     }
+    let squads = crate::match_day_eligibility::players_by_club(&game.players);
     let lookups = MatchdayLookups::of(game);
     clubs
         .into_iter()
@@ -130,18 +120,18 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 
 /// Settle one fixture of `competition` by scoreline alone: a score drawn from
 /// the two clubs' strength, a shootout if a knockout tie is level, and the
-/// result applied to the fixture, the table and any bracket. How the dormant
-/// tier plays every fixture, and how an active one is settled when a side
-/// cannot be fielded at all.
+/// result applied to the fixture, the table and any bracket. How a
+/// missed fixture is settled, and one a side cannot be fielded for.
 /// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
 /// every fixture the caller settles). `expected_points` is what each side was expected to take at
-/// kick-off, kept on the result; how each board it is judged for moves is returned, for the
-/// caller to apply (`None` when the fixture was not there to settle).
+/// kick-off and `reason` why it was not played, both kept on the result; how each board it is judged
+/// for moves is returned, for the caller to apply (`None` when the fixture was not there to settle).
 #[must_use = "apply the BoardSteps to the game once it is held, or no board answers the result"]
 pub(crate) fn resolve_fixture_with_strengths(
     competition: &mut League,
     fixture_index: usize,
     strength_of: impl Fn(&str) -> f64,
+    reason: UnplayedReason,
     expected_points: Option<ExpectedPoints>,
     rng: &mut impl rand::Rng,
 ) -> Option<BoardSteps> {
@@ -163,7 +153,7 @@ pub(crate) fn resolve_fixture_with_strengths(
         competition,
         fixture_index,
         (&home_team_id, &away_team_id),
-        scoreline_result((home_goals, away_goals), penalties, expected_points),
+        scoreline_result((home_goals, away_goals), penalties, reason, expected_points),
     )
 }
 
@@ -173,6 +163,7 @@ pub(crate) fn resolve_fixture_with_strengths(
 fn scoreline_result(
     (home_goals, away_goals): (u8, u8),
     penalties: Option<(u8, u8)>,
+    reason: UnplayedReason,
     expected_points: Option<ExpectedPoints>,
 ) -> MatchResult {
     MatchResult {
@@ -184,6 +175,7 @@ fn scoreline_result(
         home_penalties: penalties.map(|(home, _)| home),
         away_penalties: penalties.map(|(_, away)| away),
         expected_points,
+        unplayed: Some(reason),
     }
 }
 
@@ -223,7 +215,15 @@ pub(crate) fn simulate_past_fixtures_with(
     rng: &mut impl Rng,
 ) -> usize {
     // A catch-up records no expectation, so no board moves.
-    settle_past_fixtures(competition, strengths, cutoff, rng, |_| None).0
+    settle_past_fixtures(
+        competition,
+        strengths,
+        cutoff,
+        rng,
+        UnplayedReason::BeforeTheCareer,
+        |_| None,
+    )
+    .0
 }
 
 /// [`simulate_past_fixtures_with`], each result keeping what `expected_at_kick_off` says its sides
@@ -234,6 +234,7 @@ fn settle_past_fixtures(
     strengths: &HashMap<String, f64>,
     cutoff: DateTime<Utc>,
     rng: &mut impl Rng,
+    reason: UnplayedReason,
     expected_at_kick_off: impl Fn(&str) -> Option<ExpectedPoints>,
 ) -> (usize, BoardSteps) {
     let mut board_steps = BoardSteps::default();
@@ -260,6 +261,7 @@ fn settle_past_fixtures(
                 competition,
                 idx,
                 |team_id| strength_in(strengths, team_id),
+                reason,
                 expected,
                 rng,
             ) {
@@ -427,6 +429,7 @@ fn repair_one_pass(game: &mut Game, today: NaiveDate, pass: usize) -> usize {
             &strengths,
             game.clock.current_date,
             &mut rng,
+            UnplayedReason::MissedDay,
             |fixture_id| {
                 expected
                     .get(&(competition_id.clone(), fixture_id.to_string()))
@@ -535,7 +538,7 @@ fn fixture_states(game: &Game) -> HashMap<(String, String), (FixtureStatus, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::scoreline_result;
+    use super::{UnplayedReason, scoreline_result};
     use domain::league::{
         CompetitionFormat, CompetitionRules, Fixture, FixtureCompetition, FixtureStatus,
         KnockoutRoundState, League, MatchResult,
@@ -583,7 +586,10 @@ mod tests {
     #[test]
     fn simulated_shootout_score_persists_and_decides_the_tie() {
         let mut cup = make_knockout_cup();
-        settle_fixture_for_test(&mut cup, scoreline_result((1, 1), Some((3, 4)), None));
+        settle_fixture_for_test(
+            &mut cup,
+            scoreline_result((1, 1), Some((3, 4)), UnplayedReason::MissedDay, None),
+        );
 
         let result = cup.fixtures[0].result.as_ref().unwrap();
         assert_eq!(result.home_penalties, Some(3));
@@ -595,7 +601,10 @@ mod tests {
     #[test]
     fn decisive_result_carries_no_shootout() {
         let mut cup = make_knockout_cup();
-        settle_fixture_for_test(&mut cup, scoreline_result((2, 0), None, None));
+        settle_fixture_for_test(
+            &mut cup,
+            scoreline_result((2, 0), None, UnplayedReason::MissedDay, None),
+        );
 
         let result = cup.fixtures[0].result.as_ref().unwrap();
         assert_eq!(result.home_penalties, None);
@@ -1177,6 +1186,7 @@ mod tests {
                 &mut league,
                 0,
                 |_| 50.0,
+                super::UnplayedReason::MissedDay,
                 None,
                 &mut rand::rngs::StdRng::seed_from_u64(seed),
             );
@@ -1191,6 +1201,7 @@ mod tests {
                 &mut cup,
                 0,
                 |_| 50.0,
+                super::UnplayedReason::MissedDay,
                 None,
                 &mut rand::rngs::StdRng::seed_from_u64(seed),
             );

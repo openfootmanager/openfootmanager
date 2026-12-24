@@ -2,6 +2,7 @@ use log::info;
 use std::sync::Arc;
 use tauri::State;
 
+use domain::world_history::HistoricalSeasonAwardsRecord;
 use ofm_core::state::{Career, StateManager};
 
 #[tauri::command]
@@ -59,6 +60,35 @@ pub fn get_season_awards(
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())
 }
 
+/// The awards recorded for one league's finished season, or `None` when it has none.
+#[tauri::command]
+pub fn get_league_season_awards(
+    state: State<'_, Arc<StateManager>>,
+    career_token: u64,
+    competition_id: String,
+    season: u32,
+) -> Result<Option<HistoricalSeasonAwardsRecord>, String> {
+    log::debug!("[cmd] get_league_season_awards: {competition_id} {season}");
+    get_league_season_awards_internal(&state, Career::Token(career_token), &competition_id, season)
+}
+
+pub(crate) fn get_league_season_awards_internal(
+    state: &StateManager,
+    career: Career,
+    competition_id: &str,
+    season: u32,
+) -> Result<Option<HistoricalSeasonAwardsRecord>, String> {
+    state
+        .get_game(|game| {
+            career.check(game)?;
+            Ok(game
+                .world_history
+                .league_season_awards(competition_id, season)
+                .cloned())
+        })
+        .unwrap_or_else(|| Err("be.error.noActiveGameSession".to_string()))
+}
+
 #[tauri::command]
 pub fn get_followed_division(
     state: State<'_, Arc<StateManager>>,
@@ -81,7 +111,10 @@ fn get_followed_division_internal(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{advance_to_next_season_internal, get_followed_division_internal};
+    use super::{
+        advance_to_next_season_internal, get_followed_division_internal,
+        get_league_season_awards_internal,
+    };
     use chrono::{TimeZone, Utc};
     use domain::league::{
         Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
@@ -174,6 +207,7 @@ pub(crate) mod tests {
             result: Some(MatchResult {
                 home_goals,
                 away_goals,
+                report: Some(Default::default()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -257,6 +291,66 @@ pub(crate) mod tests {
                 .unwrap()
                 .id,
             "former"
+        );
+    }
+
+    /// Given a league whose season has been rolled over, when its awards for that season are read,
+    /// then the recorded winner is returned although his season's stats have been cleared.
+    #[test]
+    fn a_past_seasons_awards_are_read_after_the_rollover() {
+        let state = StateManager::new();
+        let mut game = completed_checkpoint();
+        let league = game.competitions[0].clone();
+        game.players[0].league_stats_by_competition.insert(
+            league.id.clone(),
+            domain::player::PlayerSeasonStats {
+                appearances: 2,
+                goals: 9,
+                ..Default::default()
+            },
+        );
+        let scorer = game.players[0].id.clone();
+        state.set_game(game);
+        advance_to_next_season_internal(&state, Career::Active).unwrap();
+
+        let awards =
+            get_league_season_awards_internal(&state, Career::Active, &league.id, league.season)
+                .unwrap()
+                .expect("the finished season has awards");
+
+        let top_scorer = awards.golden_boot.expect("a top scorer");
+        assert_eq!((top_scorer.player_id, top_scorer.value), (scorer, 9.0));
+        assert!(state
+            .get_game(|game| game.players[0].league_stats_by_competition.is_empty())
+            .unwrap());
+    }
+
+    /// Given a league whose season has not been rolled over, when its awards are read, then there
+    /// are none and it is not an error.
+    #[test]
+    fn a_season_not_rolled_over_has_no_recorded_awards() {
+        let game = completed_checkpoint();
+        let league = game.competitions[0].clone();
+        let state = StateManager::new();
+        state.set_game(game);
+
+        assert_eq!(
+            get_league_season_awards_internal(&state, Career::Active, &league.id, league.season),
+            Ok(None)
+        );
+    }
+
+    /// Given a screen from a replaced career, when it reads a league's awards, then the read is
+    /// refused.
+    #[test]
+    fn league_awards_are_refused_to_a_replaced_career() {
+        let mut game = completed_checkpoint();
+        game.career_token = 2;
+        let state = StateManager::new();
+        state.set_game(game);
+        assert_eq!(
+            get_league_season_awards_internal(&state, Career::Token(1), "any", 2025).unwrap_err(),
+            "be.error.careerChanged"
         );
     }
 

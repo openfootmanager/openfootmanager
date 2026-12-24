@@ -3284,15 +3284,43 @@ mod tests {
         );
     }
 
-    /// Twelve dormant leagues, each with one fixture today, held in an order that is not the
-    /// order the .db hands them back in (priority, season descending, then name).
-    fn game_with_dormant_leagues_today() -> Game {
+    /// Eighteen players for `team_id`, enough that neither a load nor the day adds any.
+    fn full_squad(team_id: &str) -> Vec<Player> {
+        let template = sample_game().players.remove(0);
+        [
+            (Position::Goalkeeper, 2),
+            (Position::Defender, 6),
+            (Position::Midfielder, 6),
+            (Position::Forward, 4),
+        ]
+        .into_iter()
+        .flat_map(|(position, count)| (0..count).map(move |n| (position.clone(), n)))
+        .map(|(position, n)| {
+            let id = format!("{team_id}-{position:?}-{n}");
+            let mut player = Player::new(
+                id.clone(),
+                id.clone(),
+                id,
+                "2000-01-01".to_string(),
+                "GB".to_string(),
+                position,
+                template.attributes.clone(),
+            );
+            player.team_id = Some(team_id.to_string());
+            player.stage_contract_end(Some("2029-06-30".to_string()));
+            player
+        })
+        .collect()
+    }
+
+    /// Twelve leagues the player does not follow, each with one fixture today between two clubs of
+    /// full squads.
+    fn game_with_unfollowed_leagues_today() -> Game {
         let mut game = sample_game();
         // Not an international-window date (9 September is one): a loaded save moves a match off
         // a window, and this test is about the reload not changing what is played.
         game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 16, 0, 0, 0).unwrap();
-        // No players: a free agent in the save would be signed by a short squad on load, and the
-        // reloaded game's clubs would no longer be the ones it is compared with.
+        // No free agent for a load to sign.
         game.players.clear();
         let names = [
             "Zulu", "Alpha", "Yankee", "Bravo", "Xray", "Charlie", "Whiskey", "Delta", "Victor",
@@ -3300,7 +3328,7 @@ mod tests {
         ];
         game.competitions.clear();
         for (n, name) in names.iter().enumerate() {
-            let (home, away) = (format!("dh-{n}"), format!("da-{n}"));
+            let (home, away) = (format!("uh-{n}"), format!("ua-{n}"));
             for id in [&home, &away] {
                 game.teams.push(Team::new(
                     id.clone(),
@@ -3311,72 +3339,59 @@ mod tests {
                     "Ground".to_string(),
                     20_000,
                 ));
+                game.players.extend(full_squad(id));
             }
             let mut league = domain::league::League::new(
-                format!("dormant-{n}"),
+                format!("unfollowed-{n}"),
                 (*name).to_string(),
                 2026,
                 &[home.clone(), away.clone()],
             );
-            league.fixtures.push(domain::league::Fixture {
-                postponement: None,
-                id: format!("df-{n}"),
-                competition_id: format!("dormant-{n}"),
+            league.fixtures.push(Fixture {
+                id: format!("uf-{n}"),
+                competition_id: format!("unfollowed-{n}"),
                 matchday: 1,
                 date: "2026-09-16".to_string(),
                 home_team_id: home,
                 away_team_id: away,
-                competition: domain::league::FixtureCompetition::League,
-                status: domain::league::FixtureStatus::Scheduled,
-                result: None,
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Default::default()
             });
             game.competitions.push(league);
         }
-        // With no scope set every competition is simulated in full. One active competition with
-        // nothing to play today puts the twelve above outside it, which is what makes them dormant.
-        game.competitions.insert(
-            0,
-            domain::league::League::new(
-                "the-active-one".to_string(),
-                "Mike".to_string(),
-                2026,
-                &["team-001".to_string()],
-            ),
-        );
-        game.active_competition_ids = vec!["the-active-one".to_string()];
-        // The legacy mirror a save keeps of the user's league: a reload rebuilds it from the
-        // competitions, so the game it is compared with must start with the same one.
-        game.sync_legacy_league();
+        game.active_competition_ids = vec!["another-league".to_string()];
         game
     }
 
-    fn dormant_scores(game: &Game) -> std::collections::BTreeMap<String, (u8, u8)> {
+    /// The scores of the unfollowed leagues' matches, each played by the match engine.
+    fn unfollowed_scores(game: &Game) -> std::collections::BTreeMap<String, (u8, u8)> {
         game.competitions
             .iter()
-            .filter(|competition| competition.id.starts_with("dormant-"))
             .flat_map(|competition| competition.fixtures.iter())
             .filter_map(|fixture| {
                 let result = fixture.result.as_ref()?;
-                Some((
-                    format!("{}-{}", fixture.home_team_id, fixture.away_team_id),
-                    (result.home_goals, result.away_goals),
-                ))
+                assert!(result.report.is_some(), "{} has no report", fixture.id);
+                Some((fixture.id.clone(), (result.home_goals, result.away_goals)))
             })
             .collect()
     }
 
-    /// Given dormant leagues with a fixture each today,
-    /// When the game is saved and reloaded before the day is played — the .db hands competitions
-    ///      back ordered by priority, season and name, not as they were made —
-    /// Then the day plays out as it would have without the reload: each fixture has a stream of
-    ///      its own, so none depends on how many were settled before it.
+    /// Given leagues the player does not follow with a match each today,
+    /// When the game is saved and reloaded before the day is played, and the .db hands the
+    ///      competitions back in another order (by priority, season and name),
+    /// Then every match is played and ends as it would have without the reload.
     #[test]
-    fn a_reload_before_a_dormant_matchday_does_not_change_its_results() {
+    fn a_reload_before_an_unfollowed_matchday_does_not_change_its_results() {
         let dir = tempfile::tempdir().unwrap();
         let mut sm = SaveManager::init(&dir.path().join("saves")).unwrap();
-        let mut game = game_with_dormant_leagues_today();
-        game.seed = 11;
-        let save_id = sm.create_save(&game, "Dormant").unwrap();
+        let mut made = game_with_unfollowed_leagues_today();
+        made.seed = 11;
+        let made_id = sm.create_save(&made, "Made").unwrap();
+        // What a load does to a hand-made game (positions, contracts) is done to both sides.
+        let mut game = sm.load_game(&made_id).unwrap();
+        game.competitions.reverse();
+        let save_id = sm.create_save(&game, "Reordered").unwrap();
         let mut reloaded = sm.load_game(&save_id).unwrap();
         let order = |g: &Game| {
             g.competitions
@@ -3390,24 +3405,14 @@ mod tests {
             "the reload must reorder the competitions or this proves nothing"
         );
 
-        game.league = None;
-        reloaded.league = None;
         ofm_core::turn::process_day(&mut game);
         ofm_core::turn::process_day(&mut reloaded);
 
-        let scores = dormant_scores(&game);
-        assert_eq!(scores.len(), 12, "every dormant fixture was settled");
-        // The positive control: the twelve fixtures were not all settled by one stream, so
-        // equal results after a reload mean something.
-        assert!(
-            scores
-                .values()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                > 1,
-            "all twelve fixtures ended alike"
-        );
-        assert_eq!(scores, dormant_scores(&reloaded));
+        let scores = unfollowed_scores(&game);
+        assert_eq!(scores.len(), 12, "every match was played");
+        let distinct: std::collections::BTreeSet<_> = scores.values().collect();
+        assert!(distinct.len() > 1, "all twelve matches ended alike");
+        assert_eq!(scores, unfollowed_scores(&reloaded));
     }
 
     /// Given a career begun from an old save (a new game from a save),

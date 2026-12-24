@@ -70,6 +70,9 @@ export default function AwardsCeremonyScreen({
     "poty",
     t,
   );
+  const hasGoldenBoot = awards
+    ? awards.golden_boot.length > 0
+    : goldenBoot.playerName !== "-" && goldenBoot.playerName !== "";
   const hasPlayerOfYear = awards
     ? awards.player_of_year.length > 0
     : playerOfYear.playerName !== "-" && playerOfYear.playerName !== "";
@@ -103,9 +106,11 @@ export default function AwardsCeremonyScreen({
             <Badge variant="accent" size="md">
               {t("awardsCeremony.managerOfSeason")}
             </Badge>
-            <Badge variant="primary" size="md">
-              {t("awardsCeremony.goldenBoot")}
-            </Badge>
+            {hasGoldenBoot && (
+              <Badge variant="primary" size="md">
+                {t("awardsCeremony.goldenBoot")}
+              </Badge>
+            )}
             {hasPlayerOfYear && (
               <Badge variant="neutral" size="md">
                 {t("awardsCeremony.playerOfYear")}
@@ -130,23 +135,25 @@ export default function AwardsCeremonyScreen({
               : undefined
           }
         />
-        <WinnerCard
-          icon={<Trophy className="h-6 w-6" />}
-          accent="primary"
-          title={t("awardsCeremony.goldenBoot")}
-          name={goldenBoot.playerName}
-          teamName={goldenBoot.teamName}
-          valueLabel={t("awardsCeremony.goals")}
-          value={goldenBoot.value}
-          onSelectName={
-            goldenBoot.playerId && onSelectPlayer
-              ? () => onSelectPlayer(goldenBoot.playerId!)
-              : undefined
-          }
-          onSelectTeam={
-            goldenBoot.teamId && onSelectTeam ? () => onSelectTeam(goldenBoot.teamId!) : undefined
-          }
-        />
+        {hasGoldenBoot && (
+          <WinnerCard
+            icon={<Trophy className="h-6 w-6" />}
+            accent="primary"
+            title={t("awardsCeremony.goldenBoot")}
+            name={goldenBoot.playerName}
+            teamName={goldenBoot.teamName}
+            valueLabel={t("awardsCeremony.goals")}
+            value={goldenBoot.value}
+            onSelectName={
+              goldenBoot.playerId && onSelectPlayer
+                ? () => onSelectPlayer(goldenBoot.playerId!)
+                : undefined
+            }
+            onSelectTeam={
+              goldenBoot.teamId && onSelectTeam ? () => onSelectTeam(goldenBoot.teamId!) : undefined
+            }
+          />
+        )}
         {hasPlayerOfYear && (
           <WinnerCard
             icon={<Star className="h-6 w-6" />}

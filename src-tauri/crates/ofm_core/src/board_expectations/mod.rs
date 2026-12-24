@@ -25,4 +25,4 @@ pub(crate) use mandate::{
     last_safe_place, mandate_in_force, mandate_met, points_answered_for, relegation_places,
     results_answered_for, stint_mandate_for_edition, stint_mandate_in_play, stint_mandate_shown,
 };
-pub(crate) use outcomes::{expected_points as match_expected_points, settlement_of};
+pub(crate) use outcomes::expected_points as match_expected_points;

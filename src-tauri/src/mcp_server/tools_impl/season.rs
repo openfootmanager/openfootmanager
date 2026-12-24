@@ -7,10 +7,12 @@ use mcp_results::season::{
 use ofm_core::board_view::{BoardExpectationView, MandateScope};
 use ofm_core::firing::WarningCause;
 
+use crate::commands::season::get_league_season_awards_internal;
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
+use domain::world_history::HistoricalPlayerAwardWinner;
 use ofm_core::game::Game;
-use ofm_core::state::Career;
+use ofm_core::state::{Career, StateManager};
 use std::sync::Arc;
 
 /// Where the user's season stands, for the agent's status tools.
@@ -191,7 +193,96 @@ pub fn season_get_awards(ctx: Arc<McpContext>) -> Result<SeasonAwards, String> {
     })
 }
 
-// ─── jobs_available ─────────────────────────────────────────────────────────
+// ─── season_get_league_awards ───────────────────────────────────────────────
+
+/// One league's recorded winners for a finished season, through the read the Tauri command uses.
+pub fn season_get_league_awards(
+    ctx: Arc<McpContext>,
+    competition_id: String,
+    season: u32,
+) -> Result<SeasonAwards, String> {
+    league_awards_for_state(&ctx.state_manager, &competition_id, season)
+}
+
+fn league_awards_for_state(
+    state: &StateManager,
+    competition_id: &str,
+    season: u32,
+) -> Result<SeasonAwards, String> {
+    let record = get_league_season_awards_internal(state, Career::Active, competition_id, season)?;
+    let Some(record) = record else {
+        return Err(state
+            .get_game(|game| no_league_awards(game, competition_id, season))
+            .unwrap_or_else(|| "be.error.noActiveGameSession".to_string()));
+    };
+    let winner = |entry: Option<HistoricalPlayerAwardWinner>| -> Vec<AwardWinner> {
+        entry
+            .into_iter()
+            .map(|e| AwardWinner {
+                team: award_team_label(&e.team_name),
+                name: e.player_name,
+                value: e.value,
+            })
+            .collect()
+    };
+    Ok(SeasonAwards {
+        golden_boot: winner(record.golden_boot),
+        assist_king: winner(record.assist_king),
+        player_of_year: winner(record.player_of_year),
+        clean_sheet_king: winner(record.clean_sheet_king),
+        most_appearances: winner(record.most_appearances),
+        young_player: winner(record.young_player),
+        manager_of_season: record
+            .manager_of_season
+            .into_iter()
+            .map(|e| AwardWinner {
+                team: award_team_label(&e.team_name),
+                name: e.manager_name,
+                value: e.value,
+            })
+            .collect(),
+    })
+}
+
+/// Says which leagues do have awards for the season, or which seasons do: no other tool gives an
+/// agent a league's id.
+fn no_league_awards(game: &Game, competition_id: &str, season: u32) -> String {
+    let recorded = || {
+        game.world_history
+            .season_awards
+            .iter()
+            .filter_map(|record| Some((record.season, record.competition_id.as_deref()?)))
+    };
+    let leagues: Vec<String> = recorded()
+        .filter(|(recorded_season, _)| *recorded_season == season)
+        .map(|(_, id)| {
+            game.competitions
+                .iter()
+                .find(|competition| competition.id == id)
+                .map_or_else(
+                    || id.to_string(),
+                    |league| format!("{id} ({})", league.name),
+                )
+        })
+        .collect();
+    if !leagues.is_empty() {
+        return format!(
+            "No awards are recorded for '{competition_id}' in season {season}. Leagues with awards that season: {}",
+            leagues.join(", ")
+        );
+    }
+    let mut seasons: Vec<u32> = recorded().map(|(season, _)| season).collect();
+    seasons.dedup();
+    if seasons.is_empty() {
+        return "No league's awards are recorded yet: they are kept when its season rolls over"
+            .to_string();
+    }
+    let seasons: Vec<String> = seasons.iter().map(u32::to_string).collect();
+    format!(
+        "No league's awards are recorded for season {season}. Seasons with awards: {}",
+        seasons.join(", ")
+    )
+}
 
 // ─── jobs_available ─────────────────────────────────────────────────────────
 
@@ -250,8 +341,8 @@ pub fn jobs_apply<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::{
-        award_team_label, board_expectation_result, jobs_apply, season_advance_for_state,
-        season_status,
+        award_team_label, board_expectation_result, jobs_apply, league_awards_for_state,
+        season_advance_for_state, season_status,
     };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
@@ -339,6 +430,50 @@ mod tests {
         assert_eq!(award_team_label("Alpha FC"), "Alpha FC");
     }
 
+    /// A career whose league has been rolled over with a nine-goal top scorer, and that league as
+    /// it finished.
+    fn with_a_leagues_awards_recorded() -> (StateManager, domain::league::League) {
+        let mut game = completed_checkpoint();
+        let league = game.competitions[0].clone();
+        game.players[0].league_stats_by_competition.insert(
+            league.id.clone(),
+            domain::player::PlayerSeasonStats {
+                appearances: 2,
+                goals: 9,
+                ..Default::default()
+            },
+        );
+        let state = StateManager::new();
+        state.set_game(game);
+        advance_to_next_season_internal(&state, ofm_core::state::Career::Active).unwrap();
+        (state, league)
+    }
+
+    /// Given a league whose finished season has been rolled over
+    /// When the agent asks for its awards that season
+    /// Then it reads the recorded top scorer.
+    #[test]
+    fn a_leagues_recorded_awards_are_read() {
+        let (state, league) = with_a_leagues_awards_recorded();
+
+        let awards = league_awards_for_state(&state, &league.id, league.season).unwrap();
+
+        assert_eq!(awards.golden_boot.len(), 1);
+        assert_eq!(awards.golden_boot[0].value, 9.0);
+    }
+
+    /// Given a season for which one league has awards
+    /// When the agent asks for a league that has none
+    /// Then the error names the league it can ask for.
+    #[test]
+    fn a_miss_names_the_leagues_that_have_awards() {
+        let (state, league) = with_a_leagues_awards_recorded();
+
+        let miss = league_awards_for_state(&state, "nowhere", league.season).unwrap_err();
+
+        assert!(miss.contains(&league.id), "{miss}");
+    }
+
     /// The completed checkpoint with a second English division that has kicked off and still has a
     /// round to play after today (the shape of Brazil's staggered second division).
     fn with_a_second_division_still_playing() -> ofm_core::game::Game {
@@ -354,6 +489,7 @@ mod tests {
             result: Some(MatchResult {
                 home_goals: 1,
                 away_goals: 0,
+                report: Some(Default::default()),
                 ..Default::default()
             }),
             ..Default::default()

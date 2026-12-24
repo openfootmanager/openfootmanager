@@ -382,6 +382,26 @@ describe("AwardsCeremonyScreen", () => {
     expect(screen.queryByText("Rating")).not.toBeInTheDocument();
   });
 
+  // Given a season partly settled by scoreline, so with a manager award and no player award, when the
+  // ceremony renders, then only the manager's card and badge are there.
+  it("shows only the manager when a season has no player awards", () => {
+    const awards = createAwards();
+    awards.golden_boot = [];
+    awards.player_of_year = [];
+    render(
+      <AwardsCeremonyScreen
+        season={2026}
+        leagueName="League"
+        gameState={createGameState()}
+        awards={awards}
+      />,
+    );
+    expect(screen.getAllByText("Manager of the Season")).toHaveLength(2);
+    expect(screen.queryByText("Golden Boot")).not.toBeInTheDocument();
+    expect(screen.queryByText("Goals")).not.toBeInTheDocument();
+    expect(screen.queryByText("Player of the Year")).not.toBeInTheDocument();
+  });
+
   // Given an older news article without a POTY winner, when opened, then it has no empty rating card.
   it("hides the player-of-year card when no awards or article winner exist", () => {
     render(

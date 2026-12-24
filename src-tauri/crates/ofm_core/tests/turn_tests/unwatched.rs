@@ -162,59 +162,70 @@ fn a_squad_too_short_to_field_eleven_is_topped_up_from_the_injured() {
 // A match in a competition nobody follows is still a matchday
 //
 // A club that plays on a day does not train that day, whichever competition the match is in and
-// whether or not the player follows it (#869). It used to be otherwise: a dormant match is resolved
-// by a scoreline that charges nobody any condition, so the training ground stayed open for its clubs
-// and they took the day's recovery. A club's calendar is the same either way.
+// whether or not the player follows it (#869): its eleven spend condition
+// on the match, and none is restored.
 // ---------------------------------------------------------------------------
 
+/// Given two tired clubs with a match today in a league the player does not follow, on a rest day
+/// When the day is processed
+/// Then nobody at the club gains condition, and its eleven lose some
 #[test]
-fn a_club_in_a_dormant_competition_does_not_train_on_its_matchday() {
+fn a_club_in_an_unfollowed_competition_does_not_train_on_its_matchday() {
     let mut game = make_game_with_match();
-    add_idle_club(&mut game, "dormant_home", 50);
-    add_idle_club(&mut game, "dormant_away", 50);
+    add_idle_club(&mut game, "unfollowed_home", 50);
+    add_idle_club(&mut game, "unfollowed_away", 50);
 
     let active = game.league.clone().expect("the fixture's league");
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let dormant = League {
-        id: "dormant_league".to_string(),
+    let unfollowed = League {
+        id: "unfollowed_league".to_string(),
         name: "Somewhere Else".to_string(),
         season: 1,
         fixtures: vec![Fixture {
-            id: "dormant_fix".to_string(),
+            id: "unfollowed_fix".to_string(),
             matchday: 1,
             date: today,
-            home_team_id: "dormant_home".to_string(),
-            away_team_id: "dormant_away".to_string(),
+            home_team_id: "unfollowed_home".to_string(),
+            away_team_id: "unfollowed_away".to_string(),
             competition: FixtureCompetition::League,
             status: FixtureStatus::Scheduled,
             ..Default::default()
         }],
         standings: vec![
-            StandingEntry::new("dormant_home".to_string()),
-            StandingEntry::new("dormant_away".to_string()),
+            StandingEntry::new("unfollowed_home".to_string()),
+            StandingEntry::new("unfollowed_away".to_string()),
         ],
         ..Default::default()
     };
     game.active_competition_ids = vec![active.id.clone()];
-    game.competitions = vec![active, dormant];
-    let before = condition_of(&game, "dormant_home");
+    game.competitions = vec![active, unfollowed];
+    let before = condition_of(&game, "unfollowed_home");
 
     // 2025-06-15 is a Sunday: a rest day on every schedule, which restores condition for a club that
     // is not playing.
     turn::process_day(&mut game);
 
-    let dormant_played = game.competitions[1]
+    let played = game.competitions[1]
         .fixtures
         .iter()
         .all(|f| f.status == FixtureStatus::Completed);
+    assert!(played, "the unfollowed fixture should have been resolved");
+    let after = condition_of(&game, "unfollowed_home");
     assert!(
-        dormant_played,
-        "the dormant fixture should have been resolved"
-    );
-    let after = condition_of(&game, "dormant_home");
-    assert_eq!(
-        after, before,
+        after
+            .iter()
+            .zip(&before)
+            .all(|(after, before)| after <= before),
         "the club played today, so its training ground was closed and nothing was restored"
+    );
+    assert!(
+        after
+            .iter()
+            .zip(&before)
+            .filter(|(after, before)| after < before)
+            .count()
+            >= 11,
+        "its eleven played the match"
     );
 }
 
