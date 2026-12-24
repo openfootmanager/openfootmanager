@@ -28,6 +28,14 @@ pub struct SaveManager {
     save_index: SaveIndexManager,
 }
 
+/// The names `load_saves` can recover from a legacy save's own file, to fill into its entry if
+/// they are still missing after the index is re-read.
+struct MetadataBackfill {
+    id: String,
+    manager_name: String,
+    team_name: String,
+}
+
 /// The key the UI shows when the save-manager mutex is poisoned, or the saves
 /// directory cannot be created. One definition: the app crate re-exports it.
 pub const SAVE_MANAGER_UNAVAILABLE_ERROR: &str = "be.error.saveManagerUnavailable";
@@ -526,10 +534,36 @@ impl SaveManager {
         Ok(true)
     }
 
+    /// Lock the save index's cross-process lock file, which imports, deletes and the metadata
+    /// backfill share. Waits for a holder in another process or window to finish.
+    fn lock_index_writes(&self) -> Result<fs::File, String> {
+        let path = crate::save_copy::save_copy_lock_path(&self.saves_dir);
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(|_| SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
+        lock.lock()
+            .map_err(|_| SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
+        Ok(lock)
+    }
+
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
+        self.load_saves_while(|| {})
+    }
+
+    /// [`Self::load_saves`], with `during_backfill` run after the index is re-read under the
+    /// lock and before the backfill writes. Production passes a no-op; the concurrency tests use
+    /// the window to prove an import would meet the lock there.
+    fn load_saves_while(
+        &mut self,
+        during_backfill: impl FnOnce(),
+    ) -> Result<Vec<SaveEntry>, String> {
         self.ensure_save_index_ready()?;
-        let mut saves = self.save_index.list_saves().to_vec();
-        for save in saves.iter_mut() {
+        let saves = self.save_index.list_saves().to_vec();
+        let mut backfills: Vec<MetadataBackfill> = Vec::new();
+        for save in &saves {
             if !save.team_name.is_empty() {
                 continue;
             }
@@ -548,22 +582,56 @@ impl SaveManager {
             if !can_backfill_team && !can_backfill_manager {
                 continue;
             }
+            backfills.push(MetadataBackfill {
+                id: save.id.clone(),
+                manager_name,
+                team_name,
+            });
+        }
+        if backfills.is_empty() {
+            return Ok(saves);
+        }
 
-            save.team_name = team_name;
-            if save.manager_name.is_empty() {
-                save.manager_name = manager_name;
+        // Hold the import lock from before the re-read through every backfill write. Another
+        // window or MCP agent may otherwise import a career between the reload and the writes,
+        // and this window's older in-memory list would drop it (#1617).
+        let _lock = self.lock_index_writes()?;
+        if let Err(error) = self.reread_index() {
+            log::warn!(
+                "[save_manager] failed to reload the save index before metadata backfill: {}",
+                error
+            );
+            return Ok(saves);
+        }
+        during_backfill();
+        for backfill in &backfills {
+            // Fill only the missing names on the entry just re-read from disk: another window
+            // may have saved this career since it was loaded, and replaying a stale entry would
+            // put back its old checksum and play time (and fail checksum checks later).
+            let Some(mut entry) = self.save_index.find(&backfill.id).cloned() else {
+                continue;
+            };
+            let mut changed = false;
+            if entry.team_name.is_empty() && !backfill.team_name.is_empty() {
+                entry.team_name = backfill.team_name.clone();
+                changed = true;
             }
-
-            if let Err(error) = self.save_index.update_save(save.clone()) {
+            if entry.manager_name.is_empty() && !backfill.manager_name.is_empty() {
+                entry.manager_name = backfill.manager_name.clone();
+                changed = true;
+            }
+            if !changed {
+                continue;
+            }
+            if let Err(error) = self.save_index.update_save(entry) {
                 log::warn!(
                     "[save_manager] failed to persist metadata backfill for save {}: {}",
-                    save.id,
+                    backfill.id,
                     error
                 );
             }
         }
-
-        Ok(saves)
+        Ok(self.save_index.list_saves().to_vec())
     }
 
     /// Create a new save from the current in-memory Game state.
@@ -1897,6 +1965,135 @@ mod tests {
         assert_eq!(saves.len(), 1);
         assert_eq!(saves[0].manager_name, "Jane Doe");
         assert_eq!(saves[0].team_name, "");
+    }
+
+    /// Given a window that loaded the index before another window wrote a new save into it, and a
+    ///       legacy entry whose team name the next load backfills
+    /// When this window loads its saves
+    /// Then the backfill is written without dropping the save the other window wrote, and the
+    ///      reloaded list includes both (#1617)
+    #[test]
+    fn loading_saves_backfills_metadata_without_dropping_another_windows_new_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let index_path = saves_dir.join("save_index.json");
+        let legacy_id = {
+            let mut sm = SaveManager::init(&saves_dir).unwrap();
+            sm.create_save(&sample_game(), "Legacy Career").unwrap()
+        };
+        let legacy_index = format!(
+            r#"{{
+            "version": 1,
+            "saves": [{{
+                "id": "{legacy_id}",
+                "name": "Legacy Career",
+                "manager_name": "John Smith",
+                "db_filename": "{legacy_id}.db",
+                "checksum": "stale",
+                "created_at": "2026-01-01",
+                "last_played_at": "2026-01-02"
+            }}]
+        }}"#
+        );
+        fs::write(&index_path, legacy_index).unwrap();
+        let mut stale = SaveManager::init(&saves_dir).unwrap();
+        let mut other = SaveManager::init(&saves_dir).unwrap();
+        other.save_game(&sample_game(), &legacy_id).unwrap();
+        let updated_legacy = other
+            .list_saves()
+            .iter()
+            .find(|entry| entry.id == legacy_id)
+            .cloned()
+            .expect("the updated legacy save");
+        assert_ne!(updated_legacy.checksum, "stale");
+        assert_ne!(updated_legacy.last_played_at, "2026-01-02");
+        let imported_id = other
+            .create_save(&sample_game(), "Imported Career")
+            .unwrap();
+
+        let saves = stale.load_saves().unwrap();
+
+        let on_disk = crate::save_index::load_index(&index_path)
+            .unwrap()
+            .expect("the index is still there");
+        assert_eq!(on_disk.saves.len(), 2, "{:?}", on_disk.saves);
+        let legacy = on_disk
+            .saves
+            .iter()
+            .find(|entry| entry.id == legacy_id)
+            .expect("the legacy save is kept");
+        assert_eq!(legacy.team_name, "London FC");
+        assert_eq!(legacy.checksum, updated_legacy.checksum);
+        assert_eq!(legacy.last_played_at, updated_legacy.last_played_at);
+        assert_eq!(legacy.manager_name, updated_legacy.manager_name);
+        assert!(
+            on_disk.saves.iter().any(|entry| entry.id == imported_id),
+            "the save another window wrote is kept: {:?}",
+            on_disk.saves
+        );
+        assert_eq!(saves.len(), 2, "{:?}", saves);
+        let returned_legacy = saves
+            .iter()
+            .find(|entry| entry.id == legacy_id)
+            .expect("the returned legacy save");
+        assert_eq!(returned_legacy.checksum, updated_legacy.checksum);
+        assert_eq!(
+            returned_legacy.last_played_at,
+            updated_legacy.last_played_at
+        );
+    }
+
+    /// Given a legacy save whose team name `load_saves` is about to backfill,
+    /// When another window tries to take the import lock between the index re-read and the
+    ///      backfill writes,
+    /// Then the lock is already held by this load, so the import is told it is busy, and the
+    ///      backfill still writes (#1617).
+    #[test]
+    fn loading_saves_holds_the_import_lock_across_the_backfill_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let index_path = saves_dir.join("save_index.json");
+        let legacy_id = {
+            let mut sm = SaveManager::init(&saves_dir).unwrap();
+            sm.create_save(&sample_game(), "Legacy Career").unwrap()
+        };
+        let legacy_index = format!(
+            r#"{{
+            "version": 1,
+            "saves": [{{
+                "id": "{legacy_id}",
+                "name": "Legacy Career",
+                "manager_name": "John Smith",
+                "db_filename": "{legacy_id}.db",
+                "checksum": "stale",
+                "created_at": "2026-01-01",
+                "last_played_at": "2026-01-02"
+            }}]
+        }}"#
+        );
+        fs::write(&index_path, legacy_index).unwrap();
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let lock_path = crate::save_copy::save_copy_lock_path(&saves_dir);
+        let mut import_was_busy = None;
+
+        let saves = sm
+            .load_saves_while(|| {
+                let import_lock = fs::OpenOptions::new()
+                    .create(true)
+                    .truncate(false)
+                    .write(true)
+                    .open(&lock_path)
+                    .unwrap();
+                import_was_busy = Some(matches!(
+                    import_lock.try_lock(),
+                    Err(std::fs::TryLockError::WouldBlock)
+                ));
+            })
+            .unwrap();
+
+        assert_eq!(import_was_busy, Some(true));
+        assert_eq!(saves.len(), 1);
+        assert_eq!(saves[0].team_name, "London FC");
     }
 
     #[test]
