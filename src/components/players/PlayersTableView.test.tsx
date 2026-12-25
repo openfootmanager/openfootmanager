@@ -40,6 +40,53 @@ function renderTable(onSort = vi.fn()) {
 }
 
 describe("PlayersTableView", () => {
+  /**
+   * Given a free agent in the table
+   * When the player's name is activated as a button
+   * Then the profile opens once without requiring a mouse click on the row.
+   */
+  it("opens a free agent's profile from the name button", () => {
+    const onSelectPlayer = vi.fn();
+    const player: PlayerSummary = {
+      id: "free-agent",
+      full_name: "Alex Morgan",
+      match_name: "A. Morgan",
+      date_of_birth: "2000-01-01",
+      age: 26,
+      wage: { kind: "hidden" },
+      nationality: "GB",
+      position: "Forward",
+      natural_position: "Forward",
+      team_id: null,
+      team_name: null,
+      market_value: 1000,
+      ovr: null,
+      transfer_listed: false,
+      loan_listed: false,
+      injured: false,
+      retired: false,
+      media: { face: null },
+    };
+    render(
+      <PlayersTableView
+        items={[player]}
+        query={query}
+        onSort={vi.fn()}
+        contextItemsFor={() => []}
+        onSelectPlayer={onSelectPlayer}
+        onSelectTeam={vi.fn()}
+        total={1}
+        fetchError={null}
+        page={1}
+        pageSize={30}
+        totalPages={1}
+        onPage={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "A. Morgan" }));
+    expect(onSelectPlayer).toHaveBeenCalledExactlyOnceWith("free-agent");
+  });
+
   const SORTABLE = [
     ["common.position", "position"],
     ["common.name", "name"],
