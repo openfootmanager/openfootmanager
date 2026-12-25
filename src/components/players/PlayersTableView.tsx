@@ -125,9 +125,16 @@ export default function PlayersTableView({
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-3">
                         <PlayerAvatar player={summary} />
-                        <span className="font-semibold text-body text-fg group-hover:text-selected transition-colors">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onSelectPlayer(summary.id);
+                          }}
+                          className="rounded-sm font-semibold text-body text-fg group-hover:text-selected transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                        >
                           {summary.match_name}
-                        </span>
+                        </button>
                       </div>
                     </td>
                     <td className="py-2.5 px-4 text-body text-fg-muted tabular-nums">
