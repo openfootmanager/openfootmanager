@@ -17,15 +17,19 @@ pub fn game_list_saves(ctx: Arc<McpContext>) -> Result<SaveList, String> {
         .0
         .lock()
         .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let saves = sm.load_saves()?;
+    // Shares the Tauri command's `_internal` so the agent sees the same in-game
+    // progress the Load Game list shows, from one code path.
+    let saves = crate::commands::game::get_saves_internal(&mut sm)?;
 
     Ok(SaveList {
         saves: saves
             .into_iter()
-            .map(|save| SaveSummary {
-                id: save.id,
-                manager_name: save.manager_name,
-                last_played_at: save.last_played_at,
+            .map(|view| SaveSummary {
+                id: view.entry.id,
+                manager_name: view.entry.manager_name,
+                last_played_at: view.entry.last_played_at,
+                game_date: view.game_date,
+                days_elapsed: view.days_elapsed,
             })
             .collect(),
     })
