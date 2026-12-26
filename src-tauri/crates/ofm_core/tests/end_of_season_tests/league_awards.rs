@@ -213,6 +213,34 @@ fn a_top_scorer_retired_before_his_league_ends_still_wins() {
     assert_eq!(record.player_of_year.as_ref().unwrap().player_id, "veteran");
 }
 
+/// Given a veteran who moved abroad before retiring midway through his former league's season,
+/// when that league finishes after he has retired,
+/// then its recorded top scorer names the club where he played in that league.
+#[test]
+fn a_retired_scorer_who_moved_abroad_is_credited_to_his_former_club() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut moved = veteran("moved", "team1", "bra-1", 30);
+    moved
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            to_team_id: Some("team1".into()),
+            ..PlayerMovementEntry::new("2026-04-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+    game.players.push(moved);
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "moved");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(winner.player_id, "moved");
+    assert_eq!(winner.value, 30.0);
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
 fn club_name(game: &Game, id: &str) -> String {
     let club = game.teams.iter().find(|team| team.id == id);
     club.expect("the club").name.clone()
