@@ -52,6 +52,9 @@ workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# The computer name the report redacts where the environment gives none (macOS, #569). Already in
+# the lock through x11rb; a safe wrapper, so `unsafe_code = "forbid"` holds here.
+gethostname = "1"
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"

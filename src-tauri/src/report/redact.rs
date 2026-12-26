@@ -108,16 +108,19 @@ impl Redactor {
         // machine name as COMPUTERNAME and has neither of the others.
         //
         // macOS has none of the three: a GUI app is started by launchd with no HOSTNAME in its
-        // environment, and there is no /etc/hostname to read. Reading it there would mean spawning
-        // `scutil` on a path the player is waiting on, for a value that is often just the account
-        // name again — which the USER rule already covers. So the host name is best-effort, and
-        // `reportBug.itemLogsDesc` says "where the system reports it" rather than promising it
-        // outright. The home folder and the account name, which are the parts that actually appear
-        // in a log line, are not best-effort.
-        let host = std::env::var("HOSTNAME")
-            .ok()
-            .or_else(|| std::env::var("COMPUTERNAME").ok())
-            .or_else(|| std::fs::read_to_string("/etc/hostname").ok());
+        // environment, and there is no /etc/hostname to read. There the system is asked
+        // (`gethostname`, one call, no process spawned). A name shorter than MIN_NAME_LEN or on
+        // the generic list is still kept, so `reportBug.itemLogsDesc` says "where the system
+        // reports it" rather than promising it outright. The home folder and the account name,
+        // which are the parts that actually appear in a log line, are not best-effort.
+        let host = host_name(
+            [
+                std::env::var("HOSTNAME").ok(),
+                std::env::var("COMPUTERNAME").ok(),
+                std::fs::read_to_string("/etc/hostname").ok(),
+            ],
+            || gethostname::gethostname().into_string().ok(),
+        );
         Self::new(
             home.as_deref(),
             user.as_deref(),
@@ -135,6 +138,25 @@ impl Redactor {
         }
         out
     }
+}
+
+/// The machine's name: the first of `named` that is set, else what `system` reports.
+///
+/// Only the part before the first dot: macOS reports `Name.local` and a Linux `/etc/hostname` may
+/// hold a full domain name, while a log line usually carries the bare name. The bare name is a
+/// whole word inside the long one too, so redacting it covers both spellings.
+fn host_name(
+    named: [Option<String>; 3],
+    system: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let full = named
+        .into_iter()
+        .flatten()
+        .map(|name| name.trim().to_string())
+        .find(|name| !name.is_empty())
+        .or_else(|| system().map(|name| name.trim().to_string()))?;
+    let bare = full.split('.').next().unwrap_or(&full);
+    (!bare.is_empty()).then(|| bare.to_string())
 }
 
 /// Every way one sensitive path can be written by the time it reaches a log line.
@@ -463,6 +485,44 @@ mod tests {
         let out = Redactor::new(None, None, Some("THINKPAD-X1")).apply("host THINKPAD-X1 ready");
 
         assert!(!out.contains("THINKPAD-X1"), "{out}");
+    }
+
+    /// Given a Mac, where a GUI app sees no HOSTNAME, no COMPUTERNAME and no /etc/hostname
+    /// When the redactor looks for the computer name
+    /// Then it asks the system, and keeps the name a log line would carry without `.local`
+    #[test]
+    fn a_mac_computer_name_comes_from_the_system() {
+        let host = host_name([None, None, None], || {
+            Some("Pedros-MacBook-Pro.local".to_string())
+        });
+
+        assert_eq!(host.as_deref(), Some("Pedros-MacBook-Pro"));
+    }
+
+    /// Given a name the environment already gives
+    /// When the redactor looks for the computer name
+    /// Then it uses that name and does not ask the system
+    #[test]
+    fn a_name_the_environment_gives_wins() {
+        let host = host_name([Some("thinkpad-x1".to_string()), None, None], || {
+            panic!("the system was asked although the environment named the host")
+        });
+
+        assert_eq!(host.as_deref(), Some("thinkpad-x1"));
+    }
+
+    /// Given a host name written with its domain, `box-17.example.com`
+    /// When a log line names the machine by its bare name
+    /// Then the bare name is redacted too
+    #[test]
+    fn a_host_named_with_its_domain_is_redacted_by_its_bare_name() {
+        let host = host_name([Some("box-17.example.com".to_string()), None, None], || {
+            None
+        });
+
+        let out = Redactor::new(None, None, host.as_deref()).apply("connected from box-17 at noon");
+
+        assert!(!out.contains("box-17"), "{out}");
     }
 
     #[test]
