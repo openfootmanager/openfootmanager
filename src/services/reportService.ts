@@ -6,6 +6,13 @@ export interface LogFileSummary {
   bytes: number;
 }
 
+/** A save record that did not read when the save was loaded: where it is, never its text. */
+export interface UnreadableCell {
+  table: string;
+  row_id: string;
+  column: string;
+}
+
 /** What the backend knows about this build and this machine. */
 export interface DiagnosticsReport {
   app_version: string;
@@ -19,6 +26,12 @@ export interface DiagnosticsReport {
   log_files: LogFileSummary[];
   /** Size of the save the tick box would attach, when there is one. */
   save_bytes: number | null;
+  /** Save records that did not read on load, by location; `diagnostics.json` lists them. */
+  unreadable_records: UnreadableCell[];
+  /** `diagnostics.json` as the bundle packs it (#569). */
+  diagnostics_bytes: number | null;
+  /** `last-crash.json` as the bundle packs it; null when the last run ended cleanly. */
+  crash_record_bytes: number | null;
   /** `stable`, `nightly`, or `dev` for a local build (#1487). */
   channel: string;
   /** The build's commit, seven characters, when the workflow said. */
@@ -163,6 +176,8 @@ export function listSubmittedReports(): Promise<SubmittedReport[]> {
 export interface CrashNotice {
   occurred_at: string;
   app_version: string;
+  /** The panic message, through the report bundle's redactor: it prefills the report (#569). */
+  message: string;
 }
 
 export function crashNotice(): Promise<CrashNotice | null> {

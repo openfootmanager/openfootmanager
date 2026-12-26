@@ -4726,6 +4726,10 @@
     "itemSetup": "你的设备信息",
     "itemLogs": "你最近的日志文件",
     "itemLogsDesc": "保存前会移除你的主目录和用户名；若系统提供计算机名，也会一并移除。",
+    "detailScreen": "屏幕",
+    "detailLogFolder": "日志文件夹",
+    "detailUnreadableRecords": "存档中无法读取的记录（仅位置）",
+    "sizeLabel": "大小",
     "itemCrash": "上次会话的崩溃记录",
     "itemCrashDesc": "包含在内，因为你上次游戏时有程序崩溃。",
     "optionalHeading": "可选添加 — 默认关闭",
@@ -4763,7 +4767,8 @@
     "title": "游戏意外关闭",
     "body": "你上次游戏时发生了崩溃。报告它能帮助我们修复问题 —— 在任何内容离开你的电脑之前，你都会看到将要发送的全部内容。",
     "report": "报告",
-    "notNow": "以后再说"
+    "notNow": "以后再说",
+    "prefill": "游戏于 {{date}} 意外关闭（版本 {{version}}）。错误信息：{{message}}"
   },
   "stableSaveCopy": {
     "title": "要从稳定版导入你的生涯存档吗？",

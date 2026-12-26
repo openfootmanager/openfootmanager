@@ -46,6 +46,7 @@ vi.mock("react-i18next", () => ({
 import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import { ReportBugModal } from "./ReportBugModal";
+import { EMPTY_DRAFT, formatBytes } from "./ReportBugModal.helpers";
 
 const DIAGNOSTICS = {
   app_version: "0.3.0",
@@ -64,6 +65,9 @@ const DIAGNOSTICS = {
     { name: "app.2026-09-28.log", bytes: 1024 * 1024 },
   ],
   save_bytes: 12 * 1024 * 1024,
+  unreadable_records: [],
+  diagnostics_bytes: 2_000,
+  crash_record_bytes: null,
 };
 
 const SUMMARY = {
@@ -443,6 +447,68 @@ describe("ReportBugModal", () => {
     expect(screen.getByText("12 MB")).toBeInTheDocument();
   });
 
+  /**
+   * Given a description that names a file in the player's home folder, in an accented script
+   * When the preview sizes what the player wrote
+   * Then the size is of the text as the bundle packs it: redacted, and counted in UTF-8 bytes
+   */
+  it("sizes what the player wrote as the bundle packs it", async () => {
+    render(<ReportBugModal onClose={vi.fn()} />);
+    fillRequired();
+    fireEvent.change(screen.getByLabelText(/reportBug\.whatHappened/), {
+      target: { value: "Froze loading /home/alice/saves/División.db" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.review" }));
+    await screen.findByRole("heading", { name: "reportBug.previewTitle" });
+
+    await waitFor(() => expect(redactReportFields).toHaveBeenCalled());
+    const sent = String((redactReportFields.mock.calls[0]?.[0] as string[] | undefined)?.[0]);
+    expect(sent).toContain("/home/alice/saves/División.db");
+    const packed = new TextEncoder().encode(sent.replace("/home/alice", "~")).length;
+    expect(await screen.findByText(formatBytes(packed, "en"))).toBeInTheDocument();
+  });
+
+  /**
+   * Given a report opened after a crash, prefilled with what the game said, and a message that
+   * still names a home folder, an account and a computer (the backend redacts it first; this is
+   * the second line)
+   * When the player sends it through the GitHub form
+   * Then the field shows the prefill, and the form gets it through the same redaction as typed
+   *      text: none of the three reaches the URL (#569)
+   */
+  it("keeps the player's home, account and computer out of the form a crash report opens", async () => {
+    redactReportFields.mockImplementation((values: string[]) =>
+      Promise.resolve(
+        values.map((value) =>
+          value
+            .replace(/\/home\/alice/g, "~")
+            .replace(/thinkpad-x1/g, "<redacted>")
+            .replace(/\balice\b/g, "<redacted>"),
+        ),
+      ),
+    );
+    const prefill = "Crashed reading /home/alice/saves/a.db as alice on thinkpad-x1";
+    render(
+      <ReportBugModal onClose={vi.fn()} initialDraft={{ ...EMPTY_DRAFT, whatHappened: prefill }} />,
+    );
+
+    expect(screen.getByLabelText(/reportBug\.whatHappened/)).toHaveValue(prefill);
+    fireEvent.change(screen.getByLabelText(/reportBug\.expected/), {
+      target: { value: "It should start" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.review" }));
+    await screen.findByRole("heading", { name: "reportBug.previewTitle" });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpen" }));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(1));
+
+    const url = String(openUrl.mock.calls[0]?.[0]);
+    const whatHappened = new URL(url).searchParams.get("what-happened");
+    expect(whatHappened).toBe("Crashed reading ~/saves/a.db as <redacted> on <redacted>");
+    for (const identity of ["/home/alice", "alice", "thinkpad-x1"]) {
+      expect(decodeURIComponent(url)).not.toContain(identity);
+    }
+  });
+
   it("shows no save size when there is no career to attach", async () => {
     collectDiagnostics.mockResolvedValue({
       ...DIAGNOSTICS,
@@ -730,8 +796,17 @@ describe("ReportBugModal with a server to send to", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpenInstead" }));
     await screen.findByRole("heading", { name: "reportBug.doneTitle" });
-    expect(exportReportBundle).toHaveBeenCalled();
-    expect(openUrl).toHaveBeenCalled();
+    // The failed upload must not cost the player what they typed: the fallback carries it to the
+    // file and the form both.
+    expect(exportReportBundle).toHaveBeenCalledWith(
+      "/home/x/ofm-report.zip",
+      expect.stringContaining("It froze"),
+      false,
+    );
+    expect(openUrl).toHaveBeenCalledTimes(1);
+    const form = new URL(String(openUrl.mock.calls[0]?.[0])).searchParams;
+    expect(form.get("what-happened")).toBe("It froze");
+    expect(form.get("expected-behavior")).toBe("It should start");
   });
 
   /**

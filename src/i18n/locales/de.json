@@ -4726,6 +4726,10 @@
     "itemSetup": "Dein System",
     "itemLogs": "Deine letzten Protokolldateien",
     "itemLogsDesc": "Dein Benutzerordner und dein Benutzername werden vor dem Speichern entfernt, ebenso der Computername, sofern das System ihn meldet.",
+    "detailScreen": "Bildschirm",
+    "detailLogFolder": "Protokollordner",
+    "detailUnreadableRecords": "Nicht lesbare Einträge des Spielstands (nur ihre Position)",
+    "sizeLabel": "Größe",
     "itemCrash": "Ein Absturz aus deiner letzten Sitzung",
     "itemCrashDesc": "Enthalten, weil in deiner letzten Sitzung etwas abgestürzt ist.",
     "optionalHeading": "Nach Wunsch hinzufügen — standardmäßig aus",
@@ -4763,7 +4767,8 @@
     "title": "Das Spiel wurde unerwartet beendet",
     "body": "Deine letzte Sitzung endete mit einem Absturz. Ihn zu melden hilft uns, ihn zu beheben — du siehst alles, was gesendet würde, bevor irgendetwas deinen Rechner verlässt.",
     "report": "Melden",
-    "notNow": "Nicht jetzt"
+    "notNow": "Nicht jetzt",
+    "prefill": "Das Spiel wurde am {{date}} unerwartet beendet (Version {{version}}). Der Fehler lautete: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Karrieren aus der stabilen Version übernehmen?",

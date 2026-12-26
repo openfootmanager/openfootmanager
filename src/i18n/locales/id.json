@@ -4726,6 +4726,10 @@
     "itemSetup": "Perangkatmu",
     "itemLogs": "Berkas log terbarumu",
     "itemLogsDesc": "Folder pribadi dan nama penggunamu dihapus sebelum disimpan, begitu juga nama komputermu bila sistem melaporkannya.",
+    "detailScreen": "Layar",
+    "detailLogFolder": "Folder log",
+    "detailUnreadableRecords": "Catatan simpanan yang tidak terbaca (hanya lokasinya)",
+    "sizeLabel": "Ukuran",
     "itemCrash": "Crash dari sesi terakhirmu",
     "itemCrashDesc": "Disertakan karena ada yang macet pada sesi terakhirmu.",
     "optionalHeading": "Tambahkan kalau mau — mati secara bawaan",
@@ -4763,7 +4767,8 @@
     "title": "Game tertutup secara tiba-tiba",
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
-    "notNow": "Nanti saja"
+    "notNow": "Nanti saja",
+    "prefill": "Game tertutup secara tak terduga pada {{date}} (versi {{version}}). Kesalahannya: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",

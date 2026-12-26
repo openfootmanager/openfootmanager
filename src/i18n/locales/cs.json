@@ -4726,6 +4726,10 @@
     "itemSetup": "Váš systém",
     "itemLogs": "Vaše poslední soubory protokolu",
     "itemLogsDesc": "Vaše domovská složka a uživatelské jméno se před uložením odstraní, stejně jako název počítače, pokud ho systém uvádí.",
+    "detailScreen": "Obrazovka",
+    "detailLogFolder": "Složka protokolů",
+    "detailUnreadableRecords": "Záznamy uložené hry, které nešlo přečíst (jen jejich umístění)",
+    "sizeLabel": "Velikost",
     "itemCrash": "Pád z vaší poslední relace",
     "itemCrashDesc": "Přiloženo, protože při vaší minulé hře něco spadlo.",
     "optionalHeading": "Přidejte, pokud chcete — ve výchozím stavu vypnuto",
@@ -4763,7 +4767,8 @@
     "title": "Hra se neočekávaně ukončila",
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
-    "notNow": "Teď ne"
+    "notNow": "Teď ne",
+    "prefill": "Hra se {{date}} nečekaně ukončila (verze {{version}}). Chyba: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",

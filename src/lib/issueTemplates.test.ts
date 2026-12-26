@@ -32,6 +32,13 @@ function fieldIdsIn(source: string): string[] {
   return [...source.matchAll(/^\s{4}id:\s*(\S+)\s*$/gm)].map((match) => match[1]);
 }
 
+/** Whether the body item with this id says `required: true` before the next item starts. */
+function isFieldRequired(source: string, id: string): boolean {
+  const items = source.split(/^\s{2}- type:/m);
+  const item = items.find((text) => new RegExp(`^\\s{4}id:\\s*${id}\\s*$`, "m").test(text));
+  return item !== undefined && /^\s+required:\s*true\s*$/m.test(item);
+}
+
 describe("bug report issue templates", () => {
   it("reads the real template files", () => {
     // Guards the glob itself: if it ever resolves to nothing, every other test here would pass
@@ -73,6 +80,21 @@ describe("bug report issue templates", () => {
         return ids.join(",") === english.join(",") ? [] : [`${locale} (${file}): ${ids.join(",")}`];
       });
     expect(divergent).toEqual([]);
+  });
+
+  /**
+   * Given every language's bug form, when its `version` field is read, then GitHub refuses the
+   * form without it. The game prefills the version, so a player who opens the form from the app
+   * always has it; one who opens it from the website must type it, and a report with no version is
+   * one nobody can reproduce (#569, slice 1).
+   */
+  it("requires the app version in every language", () => {
+    const optional = Object.entries(BUG_REPORT_TEMPLATE_BY_LOCALE).flatMap(([locale, file]) => {
+      const source = sourceFor(file);
+      if (source === undefined) return [];
+      return isFieldRequired(source, "version") ? [] : [`${locale} (${file})`];
+    });
+    expect(optional).toEqual([]);
   });
 
   it("falls back to English for a locale with no template of its own", () => {

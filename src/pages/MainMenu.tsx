@@ -22,6 +22,7 @@ import { prewarmManagerSquadPortraits } from "../services/portraitService";
 import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } from "lucide-react";
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
+import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
 
@@ -193,7 +194,10 @@ export default function MainMenu() {
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
-  const [reportingBug, setReportingBug] = useState(false);
+  // What the bug report opens with, or null while it is closed: empty from the menu button,
+  // prefilled when the crash prompt opens it (#569).
+  const [reportDraft, setReportDraft] = useState<ReportDraft | null>(null);
+  const reportingBug = reportDraft !== null;
 
   const [profiles, setProfiles] = useState<ManagerProfile[]>([]);
   const [loadedProfile, setLoadedProfile] = useState<ManagerProfile | null>(null);
@@ -834,7 +838,7 @@ export default function MainMenu() {
           type="button"
           aria-label={t("menu.reportBug")}
           title={t("menu.reportBug")}
-          onClick={() => setReportingBug(true)}
+          onClick={() => setReportDraft(EMPTY_DRAFT)}
           className="p-1.5 rounded-lg text-gray-400 dark:text-gray-600 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
         >
           <Bug className="w-5 h-5" />
@@ -847,12 +851,14 @@ export default function MainMenu() {
       </div>
 
       <StartupPrompts
-        onReport={() => setReportingBug(true)}
+        onReport={setReportDraft}
         suspended={reportingBug}
         busy={isStarting || loadingSaveId !== null}
         onSavesCopied={handleSavesCopied}
       />
-      {reportingBug && <ReportBugModal onClose={() => setReportingBug(false)} />}
+      {reportDraft !== null && (
+        <ReportBugModal initialDraft={reportDraft} onClose={() => setReportDraft(null)} />
+      )}
     </div>
   );
 }
