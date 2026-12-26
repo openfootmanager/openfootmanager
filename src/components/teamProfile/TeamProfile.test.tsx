@@ -480,6 +480,26 @@ describe("TeamProfile", () => {
     expect(rating).toHaveTextContent("–");
   });
 
+  it("opens the roster player's profile once from a focusable name button", async () => {
+    const team = createTeam();
+    const onSelectPlayer = vi.fn();
+    render(
+      <TeamProfile
+        team={team}
+        gameState={createGameState(team)}
+        isOwnTeam
+        onSelectPlayer={onSelectPlayer}
+      />,
+    );
+
+    const button = await screen.findByRole("button", { name: "John Smith" });
+    expect(button.tagName).toBe("BUTTON");
+    button.focus();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(onSelectPlayer).toHaveBeenCalledExactlyOnceWith("player-1");
+  });
+
   it("offers a roster context menu action to view the player profile", async () => {
     const team = createTeam();
     const onSelectPlayer = vi.fn();

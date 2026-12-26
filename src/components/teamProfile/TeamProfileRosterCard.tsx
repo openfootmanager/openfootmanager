@@ -91,9 +91,22 @@ export default function TeamProfileRosterCard({
                     <td className="py-3 px-5">
                       <div className="flex items-center gap-3 min-w-0">
                         <PlayerAvatar player={player} />
-                        <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
-                          {player.full_name}
-                        </span>
+                        {onSelectPlayer ? (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onSelectPlayer(player.id);
+                            }}
+                            className="min-w-0 truncate rounded-sm text-left font-semibold text-body text-fg group-hover:text-selected transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                          >
+                            {player.full_name}
+                          </button>
+                        ) : (
+                          <span className="block truncate font-semibold text-body text-fg">
+                            {player.full_name}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400 tabular-nums">
