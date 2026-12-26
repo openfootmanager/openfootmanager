@@ -187,12 +187,32 @@ fn player_club_matches<'a>(
         .unwrap_or(0)
 }
 
+/// Credit the last recorded club in a division when a player has since moved elsewhere.
+/// A free agent, world award, or legacy record without a former-club match keeps its label.
+fn player_award_club<'a>(
+    club: Option<&'a str>,
+    mut former_clubs: impl Iterator<Item = &'a str>,
+    division_clubs: Option<&HashSet<String>>,
+) -> Option<&'a str> {
+    let club = club?;
+    let Some(clubs) = division_clubs else {
+        return Some(club);
+    };
+    if clubs.contains(club) {
+        return Some(club);
+    }
+    former_clubs
+        .find(|former| clubs.contains(*former))
+        .or(Some(club))
+}
+
 fn build_player_award_contexts<'a>(
     game: &'a Game,
     division: Option<&League>,
 ) -> Vec<PlayerAwardContext<'a>> {
     let today = game.clock.current_date.date_naive();
     let matches_played_by_club = matches_played_by_club(game, division);
+    let division_clubs = division.map(division_team_ids);
     let context = |player_id: &'a str,
                    player_name: &'a str,
                    position: &'a Position,
@@ -235,7 +255,7 @@ fn build_player_award_contexts<'a>(
             &player.position,
             &player.date_of_birth,
             stats,
-            club,
+            player_award_club(club, former_clubs.clone(), division_clubs.as_ref()),
             player_club_matches(club, former_clubs, division, &matches_played_by_club),
         ))
     };
@@ -248,7 +268,7 @@ fn build_player_award_contexts<'a>(
             &departed.position,
             &departed.date_of_birth,
             &departed.stats,
-            club,
+            player_award_club(club, former_clubs.clone(), division_clubs.as_ref()),
             player_club_matches(club, former_clubs, division, &matches_played_by_club),
         )
     };
@@ -1629,6 +1649,151 @@ mod tests {
                 "nine of his former club's 18 still qualifies"
             );
             assert_eq!(awards.young_player.len(), 1);
+            let expected = if game.players[0].team_id.is_none() {
+                ("", "")
+            } else {
+                ("team1", "Old FC")
+            };
+            let winner = &awards.player_of_year[0];
+            assert_eq!(
+                (winner.team_id.as_str(), winner.team_name.as_str()),
+                expected
+            );
+            let winner = &awards.young_player[0];
+            assert_eq!(
+                (winner.team_id.as_str(), winner.team_name.as_str()),
+                expected
+            );
         }
+    }
+
+    /// Given a leading scorer who played for two clubs in a division before leaving it,
+    /// when the division's and the world's awards are computed,
+    /// then the division names his last club there and the world names his current club.
+    #[test]
+    fn a_scorer_who_left_a_division_is_credited_to_his_last_club_there() {
+        use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+        let mut player = make_player(
+            "scorer",
+            "Scorer",
+            Some("outside"),
+            Position::Forward,
+            "2000-01-01",
+            PlayerSeasonStats {
+                appearances: 12,
+                goals: 9,
+                ..Default::default()
+            },
+        );
+        for (date, from, to) in [
+            ("2025-01-01", "team1", "team2"),
+            ("2025-03-01", "team2", "transit"),
+            ("2025-05-01", "transit", "outside"),
+        ] {
+            player
+                .record_movement(PlayerMovementEntry {
+                    from_team_id: Some(from.into()),
+                    to_team_id: Some(to.into()),
+                    ..PlayerMovementEntry::new(date, PlayerMovementKind::PermanentTransfer)
+                })
+                .unwrap();
+        }
+        let game = make_game(
+            vec![player],
+            vec![
+                make_team("team1", "First FC"),
+                make_team("team2", "Last FC"),
+                make_team("transit", "Transit FC"),
+                make_team("outside", "New FC"),
+            ],
+        );
+        let division = League {
+            participant_ids: vec!["team1".into(), "team2".into()],
+            ..Default::default()
+        };
+        let division_awards = compute_division_season_awards(&game, &division);
+        let winner = &division_awards.golden_boot[0];
+        assert_eq!(
+            (
+                winner.player_id.as_str(),
+                winner.team_id.as_str(),
+                winner.team_name.as_str(),
+                winner.value
+            ),
+            ("scorer", "team2", "Last FC", 9.0)
+        );
+        let world_awards = compute_season_awards(&game);
+        let winner = &world_awards.golden_boot[0];
+        assert_eq!(
+            (winner.team_id.as_str(), winner.team_name.as_str()),
+            ("outside", "New FC")
+        );
+    }
+
+    /// Given one scorer who moved within the division and another whose old club is unknown,
+    /// when the division's awards are computed,
+    /// then neither the current division club nor the unknown attribution changes.
+    #[test]
+    fn a_current_division_club_and_a_legacy_scorers_club_stay_unchanged() {
+        use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+        let stats = PlayerSeasonStats {
+            appearances: 12,
+            goals: 9,
+            ..Default::default()
+        };
+        let mut inside = make_player(
+            "inside",
+            "Inside",
+            Some("team2"),
+            Position::Forward,
+            "2000-01-01",
+            stats.clone(),
+        );
+        inside
+            .record_movement(PlayerMovementEntry {
+                from_team_id: Some("team1".into()),
+                to_team_id: Some("team2".into()),
+                ..PlayerMovementEntry::new("2025-04-01", PlayerMovementKind::PermanentTransfer)
+            })
+            .unwrap();
+        let legacy = make_player(
+            "legacy",
+            "Legacy",
+            Some("outside"),
+            Position::Forward,
+            "2000-01-01",
+            stats,
+        );
+        let game = make_game(
+            vec![inside, legacy],
+            vec![
+                make_team("team1", "First FC"),
+                make_team("team2", "Last FC"),
+                make_team("outside", "New FC"),
+            ],
+        );
+        let division = League {
+            participant_ids: vec!["team1".into(), "team2".into()],
+            ..Default::default()
+        };
+        let awards = compute_division_season_awards(&game, &division);
+        let winner = awards
+            .golden_boot
+            .iter()
+            .find(|entry| entry.player_id == "inside")
+            .unwrap();
+        assert_eq!(
+            (winner.team_id.as_str(), winner.team_name.as_str()),
+            ("team2", "Last FC")
+        );
+        let winner = awards
+            .golden_boot
+            .iter()
+            .find(|entry| entry.player_id == "legacy")
+            .unwrap();
+        assert_eq!(
+            (winner.team_id.as_str(), winner.team_name.as_str()),
+            ("outside", "New FC")
+        );
     }
 }
