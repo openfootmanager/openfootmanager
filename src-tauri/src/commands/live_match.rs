@@ -366,7 +366,11 @@ mod tests {
         FixtureStatus, KnockoutRoundState, League, StandingEntry,
     };
     use domain::manager::Manager;
-    use domain::player::{Player, PlayerAttributes, PlayerIssue, PlayerIssueCategory, Position};
+    use domain::player::{
+        ActiveLoan, Player, PlayerAttributes, PlayerIssue, PlayerIssueCategory, PlayerMovementKind,
+        Position,
+    };
+    use domain::season::TransferWindowStatus;
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
@@ -2313,6 +2317,290 @@ mod tests {
         let second = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
 
         assert!(delta_for(&second, "t1_mid0") <= delta_for(&first, "t1_mid0"));
+    }
+
+    /// Sends a player out on a loan that began on 1 January and ends on `end_date`.
+    fn send_on_loan(game: &mut Game, player_id: &str, loan_team_id: &str, end_date: &str) {
+        let player = game
+            .players
+            .iter_mut()
+            .find(|player| player.id == player_id)
+            .expect("the squad has him");
+        let parent_team_id = player.team_id.replace(loan_team_id.to_string());
+        player.active_loan = Some(ActiveLoan {
+            parent_team_id: parent_team_id.expect("he has a club"),
+            loan_team_id: loan_team_id.to_string(),
+            start_date: "2025-01-01".to_string(),
+            end_date: end_date.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+    }
+
+    /// The two ways a live match is kicked off: the calendar's Continue, and a direct start (a
+    /// restored match, or MCP's `match_start`).
+    fn kicked_off_both_ways(game: &Game) -> [(&'static str, StateManager); 2] {
+        use crate::application::time_advancement::advance_time_with_mode;
+        use ofm_core::state::Career;
+
+        let from_the_calendar = StateManager::new();
+        from_the_calendar.set_game(game.clone());
+        from_the_calendar.set_stats_state(Default::default());
+        advance_time_with_mode(&from_the_calendar, Career::Active, "live").expect("kick off");
+
+        let started_directly = StateManager::new();
+        started_directly.set_game(game.clone());
+        started_directly.set_stats_state(Default::default());
+        super::start_live_match_internal(
+            &started_directly,
+            Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        )
+        .expect("kick off");
+
+        [
+            ("calendar", from_the_calendar),
+            ("direct start", started_directly),
+        ]
+    }
+
+    /// Everyone the user's club (at home) can field in the match under way, bench included.
+    fn users_match_squad(state: &StateManager) -> Vec<String> {
+        let snapshot = crate::application::live_match::get_match_snapshot(state).expect("a match");
+        [snapshot.home_team.players, snapshot.home_bench]
+            .concat()
+            .into_iter()
+            .map(|player| player.id)
+            .collect()
+    }
+
+    fn player_now(state: &StateManager, player_id: &str) -> Player {
+        state
+            .get_game(|game| game.players.iter().find(|p| p.id == player_id).cloned())
+            .flatten()
+            .expect("he is in the game")
+    }
+
+    /// Given a player borrowed by the user's club until today, when today's match kicks off,
+    /// then he is back at his own club and not in the user's squad.
+    #[test]
+    fn a_borrowed_player_whose_loan_ends_today_is_gone_at_kick_off() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t2_fwd0", "team1", "2025-06-15");
+
+        for (route, state) in kicked_off_both_ways(&game) {
+            let squad = users_match_squad(&state);
+            assert!(squad.contains(&"t1_fwd0".to_string()), "{route}: {squad:?}");
+            assert!(
+                !squad.contains(&"t2_fwd0".to_string()),
+                "{route}: {squad:?}"
+            );
+            let player = player_now(&state, "t2_fwd0");
+            assert_eq!(player.team_id.as_deref(), Some("team2"), "{route}");
+            assert!(player.active_loan.is_none(), "{route}");
+        }
+    }
+
+    /// Given a player the user's club lent out until today, when today's match kicks off,
+    /// then he can be picked for it.
+    #[test]
+    fn a_lent_out_player_whose_loan_ends_today_can_be_picked_at_kick_off() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t1_fwd0", "team3", "2025-06-15");
+
+        for (route, state) in kicked_off_both_ways(&game) {
+            let squad = users_match_squad(&state);
+            assert!(squad.contains(&"t1_fwd0".to_string()), "{route}: {squad:?}");
+        }
+    }
+
+    /// Given a goalkeeper on loan between two other clubs until today, when the user's match
+    /// kicks off, then the match those clubs play at that moment has him in goal for his own club.
+    #[test]
+    fn a_loan_between_other_clubs_ends_before_the_matches_played_at_kick_off() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t4_gk", "team3", "2025-06-15");
+
+        for (route, state) in kicked_off_both_ways(&game) {
+            let played_for = state
+                .get_stats_state(|stats| {
+                    stats
+                        .player_matches
+                        .iter()
+                        .find(|record| record.player_id == "t4_gk")
+                        .map(|record| record.team_id.clone())
+                })
+                .flatten();
+            assert_eq!(played_for.as_deref(), Some("team4"), "{route}");
+        }
+    }
+
+    /// Given a loan that ends tomorrow, when today's match kicks off,
+    /// then the borrowed player is still in the user's squad.
+    #[test]
+    fn a_loan_that_ends_tomorrow_is_untouched_by_todays_kick_off() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t2_fwd0", "team1", "2025-06-16");
+
+        for (route, state) in kicked_off_both_ways(&game) {
+            let squad = users_match_squad(&state);
+            assert!(squad.contains(&"t2_fwd0".to_string()), "{route}: {squad:?}");
+            assert!(
+                player_now(&state, "t2_fwd0").active_loan.is_some(),
+                "{route}"
+            );
+        }
+    }
+
+    /// Given a player the user's club lent out until today, when today's match is kicked off and
+    /// finished, then he returned once and his return was reported once, at kick-off.
+    #[test]
+    fn finishing_the_match_does_not_return_a_loaned_player_again() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t1_fwd0", "team3", "2025-06-15");
+        let returns_and_reports = |state: &StateManager| {
+            let returns = player_now(state, "t1_fwd0")
+                .movement_history
+                .iter()
+                .filter(|entry| entry.kind == PlayerMovementKind::LoanReturn)
+                .count();
+            let reports = state
+                .get_game(|game| {
+                    game.messages
+                        .iter()
+                        .filter(|message| message.id == "loan_return_report_t1_fwd0_2025-06-15")
+                        .count()
+                })
+                .expect("a game");
+            (returns, reports)
+        };
+
+        for (route, state) in kicked_off_both_ways(&game) {
+            assert_eq!(returns_and_reports(&state), (1, 1), "{route}: at kick-off");
+            finish_live_match_internal(&state, ofm_core::state::Career::Active).expect("finish");
+            assert_eq!(returns_and_reports(&state), (1, 1), "{route}: finished");
+        }
+    }
+
+    /// Given a loan between two other clubs whose monthly report falls today, when today's match
+    /// is kicked off and finished, then the report counted only the football before today, as it
+    /// does on a day without a live match.
+    #[test]
+    fn a_loan_report_due_today_is_made_once_before_the_matches() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t4_gk", "team3", "2026-06-30");
+        // His own club keeps a goalkeeper; the borrower has only him.
+        for player in &mut game.players {
+            match player.id.as_str() {
+                "t4_gk" => {
+                    player.stats.minutes_played = 500;
+                    if let Some(loan) = player.active_loan.as_mut() {
+                        loan.start_date = "2025-05-16".to_string();
+                    }
+                }
+                "t3_gk" => player.team_id = Some("team4".to_string()),
+                _ => {}
+            }
+        }
+
+        for (route, state) in kicked_off_both_ways(&game) {
+            finish_live_match_internal(&state, ofm_core::state::Career::Active).expect("finish");
+            let player = player_now(&state, "t4_gk");
+            assert!(player.stats.minutes_played > 500, "{route}: he played");
+            let loan = player.active_loan.expect("still on loan");
+            assert_eq!(loan.development_reported_minutes, 500, "{route}");
+        }
+    }
+
+    /// Given a cup tie to restore and a loan ending today whose club takes its buy option, when
+    /// the tie is kicked off and finished, then the cup tie is the match played and the league
+    /// keeps the transfer.
+    #[test]
+    fn a_buy_option_taken_at_a_cup_kick_off_keeps_the_tie_and_the_transfer() {
+        let state = StateManager::new();
+        let mut game = make_game_with_round();
+        game.competitions[0].participant_ids = ["team1", "team2", "team3", "team4"]
+            .map(String::from)
+            .into();
+        game.sync_legacy_league();
+        game.competitions.push(make_knockout_cup("2025-06-15"));
+        game.season_context.transfer_window.status = TransferWindowStatus::Open;
+        send_on_loan(&mut game, "t4_fwd0", "team3", "2025-06-15");
+        for player in &mut game.players {
+            if player.id == "t4_fwd0" {
+                player.market_value = 1_000_000;
+                if let Some(loan) = player.active_loan.as_mut() {
+                    loan.buy_option_fee = Some(1_000_000);
+                }
+            }
+        }
+        for team in &mut game.teams {
+            team.finance = 50_000_000;
+            team.transfer_budget = 20_000_000;
+        }
+        state.set_game(game);
+
+        crate::application::live_match::start_live_match_with_identity(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            true,
+            Some("cup1"),
+            Some("cupfix1"),
+        )
+        .expect("the cup tie kicks off");
+        let playing = state.with_live_match(|session| session.competition_id.clone());
+        assert_eq!(playing.as_deref(), Some("cup1"));
+        finish_live_match_internal(&state, ofm_core::state::Career::Active).expect("finish");
+
+        assert_eq!(
+            player_now(&state, "t4_fwd0").team_id.as_deref(),
+            Some("team3")
+        );
+        let logged = state
+            .get_game(|game| {
+                let league = &game.competitions[0];
+                (league.id.clone(), league.transfer_log.len())
+            })
+            .expect("a game");
+        assert_eq!(logged, ("league1".to_string(), 1));
+    }
+
+    /// Given a loan ending today and a fixture already played, when a start of it is refused,
+    /// then the loan is left as it was.
+    #[test]
+    fn a_refused_start_returns_nobody_from_loan() {
+        let state = StateManager::new();
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t2_fwd0", "team1", "2025-06-15");
+        game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
+        game.sync_legacy_league();
+        state.set_game(game);
+
+        let refused = super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "live",
+            false,
+            None,
+            None,
+        );
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.liveMatch.fixtureNotScheduled")
+        );
+        assert!(player_now(&state, "t2_fwd0").active_loan.is_some());
     }
 }
 

@@ -224,11 +224,23 @@ fn process_day_common(game: &mut Game, today: &str) {
 
 /// Marks the start of a day, before any match of it is played: notes which knockout fixtures the
 /// player has been shown, so a round drawn later in the day, by the player's own result or any
-/// other, is known to be new. Safe to call again the same day. Every way of playing a day that
-/// applies results before it finishes the day calls this first.
+/// other, is known to be new, and settles the loans due today. Safe to call again the same day.
+/// Every way of playing a day calls this before it picks a squad. A loan settled here can put the
+/// user's own league back in `game.league`, so a caller that needs another competition there puts
+/// it in afterwards.
 pub fn begin_day(game: &mut Game) {
-    calendar_sweep::begin_day(game);
+    let opens_the_day = calendar_sweep::begin_day(game);
     set_the_boards_expectations_before_the_days_matches(game);
+    if opens_the_day {
+        settle_the_loans_due_today(game);
+    }
+}
+
+/// Before the day's matches, so a loan that ends today has ended for every squad picked today, and
+/// once a day, so a report never counts the football played since the morning.
+fn settle_the_loans_due_today(game: &mut Game) {
+    transfers::process_loan_development_reports(game);
+    transfers::process_loan_returns(game);
 }
 
 /// The board's forecasts and mandates for an edition that opens today, set before its first match:
@@ -294,9 +306,7 @@ where
     F: FnMut(StatsState),
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    set_the_boards_expectations_before_the_days_matches(game);
-    transfers::process_loan_development_reports(game);
-    transfers::process_loan_returns(game);
+    begin_day(game);
 
     simulate_the_rest_of_the_world(game, &today, on_capture);
 
@@ -327,8 +337,11 @@ where
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     info!("[turn] finish_live_match_day: {}", today);
-    transfers::process_loan_development_reports(game);
-    transfers::process_loan_returns(game);
+    // Begun at kick-off by every route that plays a match first; a day finished without one still
+    // owes its loans.
+    if calendar_sweep::begin_day(game) {
+        settle_the_loans_due_today(game);
+    }
     generate_matchday_news(game, &today);
 
     // The rest of the world had a day too. The player's own fixture is already settled, so it is

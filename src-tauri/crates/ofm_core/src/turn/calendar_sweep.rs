@@ -18,20 +18,21 @@ fn has_bracket(competition: &domain::league::League) -> bool {
 }
 
 /// Notes, once per day and before anything is played, which bracket fixtures the player has been
-/// shown. Calling it again the same day changes nothing.
-pub(super) fn begin_day(game: &mut Game) {
+/// shown. Calling it again the same day changes nothing. Returns whether this call opened the day.
+pub(super) fn begin_day(game: &mut Game) -> bool {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     if game
         .day_start
         .as_ref()
         .is_some_and(|start| start.date == today)
     {
-        return;
+        return false;
     }
     game.day_start = Some(crate::game::DayStart {
         date: today,
         bracket_fixtures: shown_bracket_fixtures(game),
     });
+    true
 }
 
 /// The fixtures shown when `today` began: the noted ones if the day was begun, otherwise what

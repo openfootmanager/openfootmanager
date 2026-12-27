@@ -1,6 +1,6 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
-import { knownPlayers } from "../../lib/playerKnowledge";
+import { asKnownPlayer } from "../../lib/playerKnowledge";
 import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -236,7 +236,6 @@ export default function PreMatchSetup({
       )
     : t("match.matchDay");
 
-  const allSquadPlayers = knownPlayers(gameState.players.filter((p) => p.team_id === userTeam.id));
   const userBench = userSide === "Home" ? (snapshot.home_bench ?? []) : (snapshot.away_bench ?? []);
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);
@@ -382,7 +381,10 @@ export default function PreMatchSetup({
     return userTeam.players
       .filter((p) => allowGk || p.position !== "Goalkeeper")
       .map((p) => {
-        const fullData = allSquadPlayers.find((sp) => sp.id === p.id);
+        // By id, not by club: a loan that ended this morning is settled at kick-off, and the kept
+        // game still has the returned player at the other club.
+        const stored = storeById.get(p.id);
+        const fullData = stored ? asKnownPlayer(stored) : null;
         const score = fullData ? getSetPieceStats(role, fullData).score : 0;
         return { id: p.id, name: p.name, score };
       })

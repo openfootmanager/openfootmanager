@@ -126,6 +126,11 @@ pub fn finish_observed_live_match(
                 return Err("be.error.liveMatch.fixtureNotScheduled".to_string());
             }
 
+            // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
+            // the player's result is applied, which may draw the next round. Before the swap below,
+            // which it could undo.
+            ofm_core::turn::begin_day(game);
+
             // `fixture_index` belongs to the session's competition (possibly
             // a cup), while game.league may mirror the domestic league. Swap
             // only after the fixture has passed validation.
@@ -133,9 +138,6 @@ pub fn finish_observed_live_match(
                 game.league = Some(game.competitions[idx].clone());
             }
 
-            // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
-            // the player's result is applied, which may draw the next round.
-            ofm_core::turn::begin_day(game);
             ofm_core::turn::apply_played_match_with_capture(
                 game,
                 fixture_index,
@@ -319,6 +321,22 @@ fn resolve_fixture_for_start(
     Ok((fixture_index, swapped_league))
 }
 
+/// Begins the day (a no-op for a match restored into a day already begun) and leaves `game.league`
+/// on the competition it held. A loan settled as the day begins files its transfer in
+/// `game.competitions` and mirrors the user's league again, so the copy is taken afresh: the old
+/// one would lose the transfer when it is written back.
+fn begin_day_keeping_the_mirror(game: &mut Game) {
+    let mirrored_id = game.league.as_ref().map(|league| league.id.clone());
+    ofm_core::turn::begin_day(game);
+    let mirrored = game
+        .competitions
+        .iter()
+        .find(|competition| Some(&competition.id) == mirrored_id.as_ref());
+    if let Some(competition) = mirrored {
+        game.league = Some(competition.clone());
+    }
+}
+
 fn start_selected_fixture(
     game: &mut Game,
     fixture_index: usize,
@@ -329,6 +347,7 @@ fn start_selected_fixture(
 ) -> Result<(engine::MatchSnapshot, live_match_manager::LiveMatchSession), String> {
     let (fixture_index, swapped_league) =
         resolve_fixture_for_start(game, fixture_index, competition_id, fixture_id)?;
+    begin_day_keeping_the_mirror(game);
 
     // A caller's flag cannot turn a league draw into a knockout result or suppress
     // a cup decider. Resolve identity first so the shared rule reads this fixture's

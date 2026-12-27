@@ -328,3 +328,46 @@ describe("PreMatchSetup auto-select", () => {
     }
   });
 });
+
+describe("PreMatchSetup set-piece takers", () => {
+  /**
+   * Given a starter whose loan ended this morning, so the kept game still has him at the other
+   *   club, and who is the side's best penalty taker
+   * When the pre-match screen lists the penalty takers
+   * Then it lists the side that kicks off, with him first, and not the borrowed player who left.
+   */
+  it("ranks a starter back from loan by his attributes", () => {
+    const stored = (id: string, teamId: string, shooting: number) => ({
+      id,
+      team_id: teamId,
+      match_name: id,
+      full_name: id,
+      position: "Midfielder",
+      natural_position: "Midfielder",
+      alternate_positions: [],
+      traits: [],
+      attributes: { shooting, composure: shooting },
+    });
+    const state = gameState();
+    state.players = [
+      stored("h-df", "home1", 40),
+      stored("h-mf", "home1", 60),
+      stored("h-fw", "away1", 90),
+      stored("borrowed", "home1", 99),
+    ];
+    render(
+      <PreMatchSetup
+        snapshot={snapshot() as unknown as MatchSnapshot}
+        gameState={state as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("combobox", { name: "match.penaltyTaker" }));
+    const takers = screen.getAllByRole("option").map((option) => option.textContent);
+
+    expect(takers).toEqual(["—", "Home Fwd", "Home Mid", "Home Def"]);
+  });
+});
