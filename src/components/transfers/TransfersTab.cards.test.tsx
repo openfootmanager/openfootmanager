@@ -137,6 +137,18 @@ const renderCentre = (onSelectPlayer = vi.fn()) =>
     />,
   );
 
+it("opens a player once from the market table's focusable name button", async () => {
+  setListView("table");
+  const onSelectPlayer = vi.fn();
+  renderCentre(onSelectPlayer);
+  const table = await screen.findByRole("table");
+  const name = await within(table).findByRole("button", { name: "Never Scouted" });
+  expect(name.tagName).toBe("BUTTON");
+  expect(name.tabIndex).toBe(0);
+  fireEvent.click(name);
+  expect(onSelectPlayer).toHaveBeenCalledExactlyOnceWith("unscouted");
+});
+
 /**
  * Given list_view is "cards" and a market of an unscouted rival and the club's own listed player
  * When the transfer centre lists them

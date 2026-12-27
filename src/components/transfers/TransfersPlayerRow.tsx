@@ -20,6 +20,7 @@ import type { TransfersTabController } from "./useTransfersTabController";
 import { getRelevantTransferOffers, getRelevantLoanOffers } from "./TransfersTab.model";
 import { PlayerOffersCell } from "./TransfersPlayerOffers";
 import { naturalPositionOf } from "../../lib/positions";
+import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 type PlayerRowDetailsProps = {
   state: Pick<
@@ -135,9 +136,11 @@ export function PlayerRowDetails({
         <div className="flex items-center gap-3">
           <PlayerAvatar player={player} />
           <div className="min-w-0">
-            <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
-              {player.full_name}
-            </span>
+            <PlayerProfileName
+              name={player.full_name}
+              playerId={player.id}
+              onSelectPlayer={onSelectPlayer}
+            />
             <div className="text-xs text-gray-500 dark:text-gray-300 mt-0.5 flex items-center gap-1">
               <CountryFlag
                 code={player.nationality}

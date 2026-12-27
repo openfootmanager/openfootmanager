@@ -10,6 +10,7 @@ import { buildViewProfileMenuItem } from "../playerActions/playerContextMenuItem
 import { Card, CardBody, CardHeader, CountryFlag, PlayerAvatar, ProgressBar } from "../ui";
 import type { TeamProfileTranslate } from "./TeamProfile.types";
 import { naturalPositionOf } from "../../lib/positions";
+import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
 interface TeamProfileRosterCardProps {
@@ -91,22 +92,11 @@ export default function TeamProfileRosterCard({
                     <td className="py-3 px-5">
                       <div className="flex items-center gap-3 min-w-0">
                         <PlayerAvatar player={player} />
-                        {onSelectPlayer ? (
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onSelectPlayer(player.id);
-                            }}
-                            className="min-w-0 truncate rounded-sm text-left font-semibold text-body text-fg group-hover:text-selected transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
-                          >
-                            {player.full_name}
-                          </button>
-                        ) : (
-                          <span className="block truncate font-semibold text-body text-fg">
-                            {player.full_name}
-                          </span>
-                        )}
+                        <PlayerProfileName
+                          name={player.full_name}
+                          playerId={player.id}
+                          onSelectPlayer={onSelectPlayer}
+                        />
                       </div>
                     </td>
                     <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400 tabular-nums">

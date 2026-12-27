@@ -8,6 +8,7 @@ import { countryName } from "../../lib/countries";
 import { traitsForLists } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
+import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { TraitList } from "../TraitBadge";
 import { CountryFlag, PlayerAvatar } from "../ui";
@@ -77,9 +78,11 @@ export default function YouthProspectsTable({
                 <div className="flex items-center gap-3 min-w-0">
                   <PlayerAvatar player={player} />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-                      {player.full_name}
-                    </p>
+                    <PlayerProfileName
+                      name={player.full_name}
+                      playerId={player.id}
+                      onSelectPlayer={onSelectPlayer}
+                    />
                     <div className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-1 mt-0.5">
                       <CountryFlag
                         code={player.nationality}
