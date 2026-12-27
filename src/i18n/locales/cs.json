@@ -3015,6 +3015,9 @@
       "seasonNotComplete": "Sezóna ještě není dokončena",
       "managedTeamNotFound": "Spravovaný tým nebyl nalezen",
       "unknownFacilityType": "Neznámý typ zázemí",
+      "unknownTrainingFocus": "Neznámé zaměření tréninku",
+      "unknownTacticsValue": "Neznámé taktické nastavení",
+      "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {
         "inProgress": "Probíhá zápas. Před uložením, posunem času nebo zahájením dalšího zápasu jej dokončete.",
         "noLeague": "Pro tento zápas nejsou k dispozici žádná data o lize.",

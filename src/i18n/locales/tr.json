@@ -3015,6 +3015,9 @@
       "seasonNotComplete": "Sezon henüz tamamlanmadı",
       "managedTeamNotFound": "Yönetilen takım bulunamadı",
       "unknownFacilityType": "Bilinmeyen tesis türü",
+      "unknownTrainingFocus": "Bilinmeyen antrenman odağı",
+      "unknownTacticsValue": "Bilinmeyen taktik ayarı",
+      "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
         "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",

@@ -1,4 +1,6 @@
 use log::info;
+use serde::de::value::Error as ValueError;
+use serde::de::{DeserializeOwned, IntoDeserializer};
 use std::sync::Arc;
 use tauri::State;
 
@@ -9,6 +11,14 @@ use ofm_core::state::{Career, StateManager};
 use ofm_core::training::SquadFitness;
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
+
+const UNKNOWN_TRAINING_FOCUS: &str = "be.error.unknownTrainingFocus";
+const UNKNOWN_TACTICS_VALUE: &str = "be.error.unknownTacticsValue";
+
+/// The value with this name, as saves and the screens spell it, or `unknown` when there is none.
+fn parse_by_name<T: DeserializeOwned>(name: &str, unknown: &str) -> Result<T, String> {
+    T::deserialize(name.into_deserializer()).map_err(|_: ValueError| unknown.to_string())
+}
 
 fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
     match squad_role {
@@ -551,15 +561,9 @@ pub fn set_player_training_focus_internal(
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
 
-        let training_focus = focus.and_then(|f| match f {
-            "Physical" => Some(domain::team::TrainingFocus::Physical),
-            "Technical" => Some(domain::team::TrainingFocus::Technical),
-            "Tactical" => Some(domain::team::TrainingFocus::Tactical),
-            "Defending" => Some(domain::team::TrainingFocus::Defending),
-            "Attacking" => Some(domain::team::TrainingFocus::Attacking),
-            "Recovery" => Some(domain::team::TrainingFocus::Recovery),
-            _ => None,
-        });
+        let training_focus = focus
+            .map(|name| parse_by_name(name, UNKNOWN_TRAINING_FOCUS))
+            .transpose()?;
 
         if let Some(player) = game
             .players
@@ -948,79 +952,37 @@ pub fn set_tactics_phase(
     )
 }
 
+/// Sets one dial to the value sent for it; `None` leaves it alone.
+fn turn_dial<T: DeserializeOwned>(dial: &mut T, value: Option<String>) -> Result<(), String> {
+    if let Some(name) = value {
+        *dial = parse_by_name(&name, UNKNOWN_TACTICS_VALUE)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn set_tactics_phase_internal(
     state: &StateManager,
     career: Career,
     patch: TacticsPhasePatch,
 ) -> Result<Game, String> {
-    use domain::team::*;
     info!("[cmd] set_tactics_phase");
     let game = mutate_active_game_for(state, career, |game| {
         let team = user_team_mut(game)?;
-        let p = &mut team.tactics_phase;
-        if let Some(v) = patch.build_up_style {
-            p.build_up_style = match v.as_str() {
-                "Short" => BuildUpStyle::Short,
-                "Long" => BuildUpStyle::Long,
-                _ => BuildUpStyle::Mixed,
-            };
-        }
-        if let Some(v) = patch.width {
-            p.width = match v.as_str() {
-                "Narrow" => PitchWidth::Narrow,
-                "Wide" => PitchWidth::Wide,
-                _ => PitchWidth::Normal,
-            };
-        }
-        if let Some(v) = patch.tempo {
-            p.tempo = match v.as_str() {
-                "Patient" => Tempo::Patient,
-                _ => Tempo::Direct,
-            };
-        }
-        if let Some(v) = patch.defensive_line {
-            p.defensive_line = match v.as_str() {
-                "VeryLow" => DefensiveLine::VeryLow,
-                "Low" => DefensiveLine::Low,
-                "High" => DefensiveLine::High,
-                _ => DefensiveLine::Medium,
-            };
-        }
-        if let Some(v) = patch.pressing_intensity {
-            p.pressing_intensity = match v.as_str() {
-                "Passive" => PressingIntensity::Passive,
-                "Aggressive" => PressingIntensity::Aggressive,
-                _ => PressingIntensity::Medium,
-            };
-        }
-        if let Some(v) = patch.defensive_shape {
-            p.defensive_shape = match v.as_str() {
-                "Stretched" => DefensiveShape::Stretched,
-                "Compact" => DefensiveShape::Compact,
-                _ => DefensiveShape::Normal,
-            };
-        }
-        if let Some(v) = patch.marking_style {
-            p.marking_style = match v.as_str() {
-                "ManToMan" => MarkingStyle::ManToMan,
-                "Mixed" => MarkingStyle::Mixed,
-                _ => MarkingStyle::Zonal,
-            };
-        }
-        if let Some(v) = patch.counter_press_duration {
-            p.counter_press_duration = match v.as_str() {
-                "Short" => CounterPressDuration::Short,
-                "Long" => CounterPressDuration::Long,
-                _ => CounterPressDuration::None,
-            };
-        }
-        if let Some(v) = patch.break_speed {
-            p.break_speed = match v.as_str() {
-                "Slow" => BreakSpeed::Slow,
-                "Fast" => BreakSpeed::Fast,
-                _ => BreakSpeed::Medium,
-            };
-        }
+        // Turned on a copy, so a refused value leaves every dial where it was.
+        let mut dials = team.tactics_phase.clone();
+        turn_dial(&mut dials.build_up_style, patch.build_up_style)?;
+        turn_dial(&mut dials.width, patch.width)?;
+        turn_dial(&mut dials.tempo, patch.tempo)?;
+        turn_dial(&mut dials.defensive_line, patch.defensive_line)?;
+        turn_dial(&mut dials.pressing_intensity, patch.pressing_intensity)?;
+        turn_dial(&mut dials.defensive_shape, patch.defensive_shape)?;
+        turn_dial(&mut dials.marking_style, patch.marking_style)?;
+        turn_dial(
+            &mut dials.counter_press_duration,
+            patch.counter_press_duration,
+        )?;
+        turn_dial(&mut dials.break_speed, patch.break_speed)?;
+        team.tactics_phase = dials;
 
         Ok(())
     })?;
@@ -1041,7 +1003,8 @@ mod tests {
         apply_tactic_preset_internal, get_rating_tiers, get_squad_fitness_internal,
         get_tactics_blueprint_status_internal, set_formation_internal, set_play_style_internal,
         set_player_role_internal, set_player_squad_role_internal,
-        set_player_training_focus_internal, set_starting_xi_internal,
+        set_player_training_focus_internal, set_starting_xi_internal, set_tactics_phase_internal,
+        TacticsPhasePatch,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
@@ -2142,6 +2105,178 @@ mod tests {
             .find(|player| player.id == "player-1")
             .expect("user player");
         assert_ne!(user_player.training_focus, Some(TrainingFocus::Technical));
+    }
+
+    fn user_player_focus(state: &StateManager) -> Option<TrainingFocus> {
+        state
+            .get_game(|game| game.players[0].training_focus.clone())
+            .expect("a game")
+    }
+
+    /// Given a player with a training focus of his own,
+    /// When a focus nobody defined is sent for him,
+    /// Then it is refused and he keeps the focus he had.
+    #[test]
+    fn an_unknown_training_focus_is_refused_and_clears_nothing() {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("2008-01-01"));
+        game.players[0].training_focus = Some(TrainingFocus::Technical);
+        state.set_game(game);
+
+        for unknown in ["Physycal", "physical", ""] {
+            let refused = set_player_training_focus_internal(
+                &state,
+                Career::Active,
+                "player-1",
+                Some(unknown),
+            );
+            assert_eq!(
+                refused.err().as_deref(),
+                Some("be.error.unknownTrainingFocus"),
+                "{unknown:?}"
+            );
+            assert_eq!(user_player_focus(&state), Some(TrainingFocus::Technical));
+        }
+    }
+
+    /// Given a player,
+    /// When each focus is set for him and then none,
+    /// Then he has each in turn, and at the end no focus of his own.
+    #[test]
+    fn every_training_focus_applies_and_none_clears_it() {
+        let state = StateManager::new();
+        state.set_game(make_game(make_player("2008-01-01")));
+
+        for (sent, expected) in [
+            (Some("Physical"), Some(TrainingFocus::Physical)),
+            (Some("Technical"), Some(TrainingFocus::Technical)),
+            (Some("Tactical"), Some(TrainingFocus::Tactical)),
+            (Some("Defending"), Some(TrainingFocus::Defending)),
+            (Some("Attacking"), Some(TrainingFocus::Attacking)),
+            (Some("Recovery"), Some(TrainingFocus::Recovery)),
+            (None, None),
+        ] {
+            set_player_training_focus_internal(&state, Career::Active, "player-1", sent)
+                .expect("a known focus");
+            assert_eq!(user_player_focus(&state), expected, "{sent:?}");
+        }
+    }
+
+    type DialSetter = fn(&mut TacticsPhasePatch, String);
+
+    /// Every dial, with a setter for its place in the patch and the values it knows.
+    const DIALS: [(&str, DialSetter, &[&str]); 9] = [
+        (
+            "build_up_style",
+            |patch, value| patch.build_up_style = Some(value),
+            &["Short", "Mixed", "Long"],
+        ),
+        (
+            "width",
+            |patch, value| patch.width = Some(value),
+            &["Narrow", "Normal", "Wide"],
+        ),
+        (
+            "tempo",
+            |patch, value| patch.tempo = Some(value),
+            &["Patient", "Direct"],
+        ),
+        (
+            "defensive_line",
+            |patch, value| patch.defensive_line = Some(value),
+            &["VeryLow", "Low", "Medium", "High"],
+        ),
+        (
+            "pressing_intensity",
+            |patch, value| patch.pressing_intensity = Some(value),
+            &["Passive", "Medium", "Aggressive"],
+        ),
+        (
+            "defensive_shape",
+            |patch, value| patch.defensive_shape = Some(value),
+            &["Stretched", "Normal", "Compact"],
+        ),
+        (
+            "marking_style",
+            |patch, value| patch.marking_style = Some(value),
+            &["Zonal", "Mixed", "ManToMan"],
+        ),
+        (
+            "counter_press_duration",
+            |patch, value| patch.counter_press_duration = Some(value),
+            &["None", "Short", "Long"],
+        ),
+        (
+            "break_speed",
+            |patch, value| patch.break_speed = Some(value),
+            &["Slow", "Medium", "Fast"],
+        ),
+    ];
+
+    /// The user's saved dials by name, as the screens read them.
+    fn saved_dials(state: &StateManager) -> serde_json::Value {
+        state
+            .get_game(|game| serde_json::to_value(&game.teams[0].tactics_phase).expect("dials"))
+            .expect("a game")
+    }
+
+    /// Given a club whose dials are all away from their defaults,
+    /// When a patch sends one dial a value it does not know beside a good value for another,
+    /// Then the patch is refused and no dial moves, whichever dial it was.
+    #[test]
+    fn an_unknown_dial_value_is_refused_and_moves_no_dial() {
+        let state = StateManager::new();
+        state.set_game(make_game(make_player("2008-01-01")));
+        let mut away_from_default = TacticsPhasePatch::default();
+        for (dial, set, known) in DIALS {
+            let default = saved_dials(&state)[dial].clone();
+            let other = known.iter().find(|value| default != **value);
+            set(
+                &mut away_from_default,
+                other.expect("two values").to_string(),
+            );
+        }
+        set_tactics_phase_internal(&state, Career::Active, away_from_default).expect("known");
+        let before = saved_dials(&state);
+
+        for (index, (dial, set_unknown, _)) in DIALS.into_iter().enumerate() {
+            let (neighbour, set_known, known) = DIALS[(index + 1) % DIALS.len()];
+            let new_value = known.iter().find(|value| before[neighbour] != **value);
+            let mut patch = TacticsPhasePatch::default();
+            set_unknown(&mut patch, "Sideways".to_string());
+            set_known(&mut patch, new_value.expect("two values").to_string());
+
+            let refused = set_tactics_phase_internal(&state, Career::Active, patch);
+
+            assert_eq!(
+                refused.err().as_deref(),
+                Some("be.error.unknownTacticsValue"),
+                "{dial}"
+            );
+            assert_eq!(saved_dials(&state), before, "{dial}");
+        }
+    }
+
+    /// Given a club's dials,
+    /// When each value a dial knows is sent for it alone,
+    /// Then that dial takes it and the dials left null stay as they were.
+    #[test]
+    fn every_known_dial_value_applies_and_leaves_the_other_dials() {
+        let state = StateManager::new();
+        state.set_game(make_game(make_player("2008-01-01")));
+
+        for (dial, set, known) in DIALS {
+            for value in known {
+                let mut expected = saved_dials(&state);
+                expected[dial] = serde_json::json!(value);
+                let mut patch = TacticsPhasePatch::default();
+                set(&mut patch, value.to_string());
+
+                set_tactics_phase_internal(&state, Career::Active, patch).expect("known");
+
+                assert_eq!(saved_dials(&state), expected, "{dial} = {value}");
+            }
+        }
     }
 
     /// Given the command that names every rating's tier,

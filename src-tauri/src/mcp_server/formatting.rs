@@ -108,6 +108,11 @@ fn fixed_message(key: &str) -> String {
         "be.error.unknownFacilityType" => {
             "Unknown facility type. Use 'training', 'medical', or 'scouting'.".to_string()
         }
+        "be.error.unknownTrainingFocus" => {
+            "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
+             Recovery, or omit it to clear the player's focus."
+                .to_string()
+        }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
             "The borrowing club cannot afford this wage share: it would exceed its wage budget."
@@ -254,6 +259,17 @@ mod tests {
             translate_error("be.error.liveMatch.fixtureNotScheduled"),
             "This fixture is no longer scheduled and cannot be played."
         );
+    }
+
+    /// Given the refusal of a training focus nobody defined, when rendered for an agent, then it
+    /// names every focus there is.
+    #[test]
+    fn the_unknown_training_focus_refusal_names_the_known_ones() {
+        let rendered = translate_error("be.error.unknownTrainingFocus");
+        for known in ofm_core::training::training_focus_attributes() {
+            let name = format!("{:?}", known.focus);
+            assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
+        }
     }
 
     /// Given the shared application's live-match refusal key, when rendered for an agent,

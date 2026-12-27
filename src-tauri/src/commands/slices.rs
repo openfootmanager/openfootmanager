@@ -33,6 +33,7 @@ use ofm_core::state::StateManager;
 use ofm_core::tactics_lineup::{tactics_lineup, TacticsLineup};
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
+const COMPETITION_NOT_FOUND: &str = "be.error.competitionNotFound";
 
 #[tauri::command]
 pub async fn get_players_page(
@@ -92,10 +93,18 @@ pub async fn get_schedule(
     state: State<'_, Arc<StateManager>>,
     query: ScheduleQuery,
 ) -> Result<ScheduleSlice, String> {
+    get_schedule_internal(&state, &query)
+}
+
+fn get_schedule_internal(
+    state: &StateManager,
+    query: &ScheduleQuery,
+) -> Result<ScheduleSlice, String> {
     state
-        .get_game(|game| query_schedule(game, &query))
-        .flatten()
-        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+        .get_game(|game| {
+            query_schedule(game, query).ok_or_else(|| COMPETITION_NOT_FOUND.to_string())
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
 #[tauri::command]
@@ -1306,5 +1315,53 @@ mod tests {
             get_familiarity_internal(&state),
             Err("be.error.noTeamAssigned".to_string())
         );
+    }
+
+    /// Given no game is loaded and then a career with one competition
+    /// When the schedule of a competition is asked for
+    /// Then no game is the no-session key, a competition nobody has is its own key, and the
+    ///      career's competition is answered
+    #[test]
+    fn the_schedule_adapter_tells_an_unknown_competition_from_no_game() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let schedule_of = |state: &StateManager, competition_id: &str| {
+            let query = ScheduleQuery {
+                competition_id: competition_id.into(),
+            };
+            get_schedule_internal(state, &query).map(|schedule| schedule.competition_id)
+        };
+        let state = StateManager::new();
+        assert_eq!(schedule_of(&state, "cup"), Err(NO_ACTIVE_GAME.to_string()));
+
+        let mut game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        game.competitions = vec![domain::league::League::new(
+            "league".into(),
+            "League".into(),
+            2026,
+            &[],
+        )];
+        state.set_game(game);
+
+        assert_eq!(
+            schedule_of(&state, "cup"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+        assert_eq!(schedule_of(&state, "league"), Ok("league".to_string()));
     }
 }

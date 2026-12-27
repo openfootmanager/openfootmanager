@@ -2980,6 +2980,9 @@
       "seasonNotComplete": "La stagione non è ancora conclusa",
       "managedTeamNotFound": "Squadra gestita non trovata",
       "unknownFacilityType": "Tipo di struttura sconosciuto",
+      "unknownTrainingFocus": "Focus allenamento sconosciuto",
+      "unknownTacticsValue": "Impostazione tattica sconosciuta",
+      "competitionNotFound": "Competizione non trovata",
       "liveMatch": {
         "inProgress": "È in corso una partita. Terminala prima di salvare, far avanzare il tempo o iniziarne un’altra.",
         "noLeague": "Non ci sono dati di campionato disponibili per questa partita.",
