@@ -1317,28 +1317,22 @@ mod tests {
         );
     }
 
-    /// Given no game is loaded and then a career with one competition
-    /// When the schedule of a competition is asked for
-    /// Then no game is the no-session key, a competition nobody has is its own key, and the
-    ///      career's competition is answered
-    #[test]
-    fn the_schedule_adapter_tells_an_unknown_competition_from_no_game() {
-        use chrono::TimeZone;
-        use domain::manager::Manager;
-        let schedule_of = |state: &StateManager, competition_id: &str| {
-            let query = ScheduleQuery {
-                competition_id: competition_id.into(),
-            };
-            get_schedule_internal(state, &query).map(|schedule| schedule.competition_id)
+    /// The id of the schedule answered for a competition, or the refusal.
+    fn schedule_of(state: &StateManager, competition_id: &str) -> Result<String, String> {
+        let query = ScheduleQuery {
+            competition_id: competition_id.into(),
         };
-        let state = StateManager::new();
-        assert_eq!(schedule_of(&state, "cup"), Err(NO_ACTIVE_GAME.to_string()));
+        get_schedule_internal(state, &query).map(|schedule| schedule.competition_id)
+    }
 
+    /// A career whose one competition is `league`.
+    fn career_with_a_league() -> StateManager {
+        use chrono::TimeZone;
         let mut game = ofm_core::game::Game::new(
             ofm_core::clock::GameClock::new(
                 chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
             ),
-            Manager::new(
+            domain::manager::Manager::new(
                 "m".into(),
                 "M".into(),
                 "Gr".into(),
@@ -1356,12 +1350,41 @@ mod tests {
             2026,
             &[],
         )];
+        let state = StateManager::new();
         state.set_game(game);
+        state
+    }
 
+    /// Given no game is loaded
+    /// When the schedule of a competition is asked for
+    /// Then it is refused with the no-session key
+    #[test]
+    fn the_schedule_adapter_without_a_game_says_there_is_no_session() {
         assert_eq!(
-            schedule_of(&state, "cup"),
+            schedule_of(&StateManager::new(), "league"),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When the schedule of a competition it does not have is asked for
+    /// Then it is refused with a key of its own, not the no-session one
+    #[test]
+    fn the_schedule_adapter_says_a_competition_is_unknown() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "cup"),
             Err("be.error.competitionNotFound".to_string())
         );
-        assert_eq!(schedule_of(&state, "league"), Ok("league".to_string()));
+    }
+
+    /// Given a career with one competition
+    /// When its schedule is asked for
+    /// Then that competition is answered
+    #[test]
+    fn the_schedule_adapter_answers_a_competition_the_career_has() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "league"),
+            Ok("league".to_string())
+        );
     }
 }
