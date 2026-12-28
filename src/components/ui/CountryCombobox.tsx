@@ -1,3 +1,4 @@
+import { foldForPickerSearch } from "../../lib/searchText";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
@@ -27,10 +28,6 @@ function loadCountryResources(): Promise<CountryResources> {
     CountryFlag: flagModule.CountryFlag,
   }));
   return cachedResources;
-}
-
-function normaliseSearch(value: string): string {
-  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 interface CountryComboboxProps {
@@ -121,14 +118,14 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
     close();
   }
 
-  const normSearch = normaliseSearch(search);
+  const normSearch = foldForPickerSearch(search);
   const options = useMemo(() => resources?.allNationalities(locale) ?? [], [resources, locale]);
   const filtered = useMemo(
     () =>
       options.filter(
         (e) =>
-          normaliseSearch(e.name).includes(normSearch) ||
-          normaliseSearch(e.code).includes(normSearch),
+          foldForPickerSearch(e.name).includes(normSearch) ||
+          foldForPickerSearch(e.code).includes(normSearch),
       ),
     [options, normSearch],
   );

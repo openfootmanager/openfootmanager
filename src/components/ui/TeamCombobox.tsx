@@ -1,3 +1,4 @@
+import { foldForPickerSearch } from "../../lib/searchText";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
@@ -25,10 +26,6 @@ interface TeamComboboxProps {
 /** One option's height: a 1.25rem line plus 0.5rem of padding above and below, so every option has it. */
 const OPTION_HEIGHT_REM = 2.25;
 
-function normaliseSearch(value: string): string {
-  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-}
-
 export function TeamCombobox({ label, value, options, onChange, placeholder }: TeamComboboxProps) {
   const { t } = useTranslation();
   const labelId = useId();
@@ -49,10 +46,11 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
   }, [isOpen]);
 
   const filtered = useMemo(() => {
-    const query = normaliseSearch(search);
+    const query = foldForPickerSearch(search);
     return options.filter(
       (option) =>
-        normaliseSearch(option.label).includes(query) || normaliseSearch(option.id).includes(query),
+        foldForPickerSearch(option.label).includes(query) ||
+        foldForPickerSearch(option.id).includes(query),
     );
   }, [options, search]);
   const selected = options.find((option) => option.id === value);

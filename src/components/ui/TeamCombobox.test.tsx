@@ -37,6 +37,13 @@ function activeOption() {
 }
 
 describe("TeamCombobox", () => {
+  it("finds a club by its unaccented name with ss in place of ß", () => {
+    renderCombobox([{ id: "t1", label: "Groß Grün" }]);
+    openIt();
+    fireEvent.change(search(), { target: { value: "gross grun" } });
+    expect(screen.getByRole("option", { name: "Groß Grün" })).toBeInTheDocument();
+  });
+
   /**
    * Given a team selected
    * When the no-team option is active and Enter is pressed

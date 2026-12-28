@@ -6,6 +6,11 @@ const holds = (text: string, typed: string) => foldForSearch(text).includes(fold
 
 /** The same scenarios as the backend's rule, `ofm_core/src/slices/search_text.rs`. */
 describe("foldForSearch", () => {
+  it("ignores accents only when a picker requests it", () => {
+    expect(foldForSearch("Türkiye", { ignoreAccents: true })).toBe("turkiye");
+    expect(foldForSearch("Türkiye")).toBe("türkiye");
+  });
+
   /**
    * Given text in either case and letters beyond ASCII
    * When it is searched for folded
