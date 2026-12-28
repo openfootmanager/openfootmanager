@@ -2049,6 +2049,8 @@
     "teamStyle": "Takım Stili"
   },
   "simLab": {
+    "batchSeed": "Simülasyon grubunun tohum değeri",
+    "invalidSeed": "0 ile 18446744073709551615 arasında bir tam sayı girin veya alanı boş bırakın.",
     "simulatingGames": "Maç simülasyonu: {{games}}"
   },
   "settings": {

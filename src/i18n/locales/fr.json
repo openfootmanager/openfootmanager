@@ -2049,6 +2049,8 @@
     "teamStyle": "Style de jeu"
   },
   "simLab": {
+    "batchSeed": "Graine du lot",
+    "invalidSeed": "Saisissez un entier de 0 à 18446744073709551615 ou laissez le champ vide.",
     "simulatingGames": "Simulation de matchs : {{games}}"
   },
   "settings": {

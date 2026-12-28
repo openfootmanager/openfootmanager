@@ -2049,6 +2049,8 @@
     "teamStyle": "Team Style"
   },
   "simLab": {
+    "batchSeed": "Batch seed",
+    "invalidSeed": "Enter a whole number from 0 to 18446744073709551615 or leave the field blank.",
     "simulatingGames": "Simulating games: {{games}}"
   },
   "settings": {

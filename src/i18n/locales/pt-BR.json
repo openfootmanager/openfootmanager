@@ -2049,6 +2049,8 @@
     "teamStyle": "Estilo de jogo"
   },
   "simLab": {
+    "batchSeed": "Semente do lote",
+    "invalidSeed": "Digite um número inteiro de 0 a 18446744073709551615 ou deixe o campo em branco.",
     "simulatingGames": "Simulando jogos: {{games}}"
   },
   "settings": {

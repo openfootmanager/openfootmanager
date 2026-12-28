@@ -2049,6 +2049,8 @@
     "teamStyle": "球队风格"
   },
   "simLab": {
+    "batchSeed": "批次种子",
+    "invalidSeed": "请输入 0 到 18446744073709551615 之间的整数，或留空。",
     "simulatingGames": "正在模拟比赛：{{games}}"
   },
   "settings": {
