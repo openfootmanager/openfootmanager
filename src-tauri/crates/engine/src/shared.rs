@@ -181,6 +181,80 @@ pub(crate) fn snap_from_squad<R: Rng>(
         .map(|player| PlayerSnap::playing_in(player, preferred))
 }
 
+/// How often a player of each outfield line takes a shot in open play, against a forward's 1.0.
+///
+/// Set from the goals by position at the European Championships of 2012 to 2020 (VAVEL, "Every
+/// goal from Euro 2012 to Euro 2020 analysed", 13 June 2024): 124 by forwards, 95 by wingers, 57
+/// by central midfielders and 38 by defenders. Per place in a side that is about 0.38 of a
+/// forward's for a winger, 0.15 for a central midfielder and under 0.1 for a defender. The
+/// midfield line here holds wide and attacking midfielders too, hence a value between the two.
+const SHOT_WEIGHT_MIDFIELDER: f64 = 0.25;
+const SHOT_WEIGHT_DEFENDER: f64 = 0.09;
+
+fn shot_weight(line: Position) -> f64 {
+    match line {
+        Position::Goalkeeper => 0.0,
+        Position::Defender => SHOT_WEIGHT_DEFENDER,
+        Position::Midfielder => SHOT_WEIGHT_MIDFIELDER,
+        Position::Forward => 1.0,
+    }
+}
+
+/// Who takes a shot in open play: any outfield player still on the pitch, by `shot_weight`, in
+/// the line he plays. With no outfield player left it falls back as `snap_from_squad` does.
+pub(crate) fn pick_shooter<R: Rng>(
+    players: &[PlayerData],
+    sent_off: &std::collections::HashSet<String>,
+    rng: &mut R,
+) -> Option<PlayerSnap> {
+    let shooters: Vec<&PlayerData> = players
+        .iter()
+        .filter(|player| !sent_off.contains(&player.id) && shot_weight(player.position) > 0.0)
+        .collect();
+    let Some(last) = shooters.last() else {
+        return snap_from_squad(players, sent_off, Position::Forward, rng);
+    };
+    let total: f64 = shooters.iter().map(|p| shot_weight(p.position)).sum();
+    let mut left = rng.random_range(0.0..total);
+    let picked = shooters
+        .iter()
+        .find(|player| {
+            left -= shot_weight(player.position);
+            left < 0.0
+        })
+        // Rounding can leave a sliver of `left` after the last weight.
+        .unwrap_or(last);
+    Some(PlayerSnap::playing_in(picked, picked.position))
+}
+
+/// Who set the shot up: a midfielder as `snap_from_squad` picks him, but never the shooter
+/// himself. `None` when nobody else is on the pitch.
+pub(crate) fn pick_assister<R: Rng>(
+    players: &[PlayerData],
+    sent_off: &std::collections::HashSet<String>,
+    shooter_id: &str,
+    rng: &mut R,
+) -> Option<PlayerSnap> {
+    let others: Vec<&PlayerData> = players
+        .iter()
+        .filter(|player| player.id != shooter_id && !sent_off.contains(&player.id))
+        .collect();
+    let midfielders: Vec<&PlayerData> = others
+        .iter()
+        .filter(|player| player.position == Position::Midfielder)
+        .copied()
+        .collect();
+    let pool = if midfielders.is_empty() {
+        others
+    } else {
+        midfielders
+    };
+    if pool.is_empty() {
+        return None;
+    }
+    Some(PlayerSnap::from(pool[rng.random_range(0..pool.len())]))
+}
+
 /// The share of his skill a player brings at `condition` (0 to 100): all of it fresh, about 80%
 /// half spent, 60% at nothing left. The live match plays him at it, and the AI weighs a
 /// substitute by it.
@@ -1053,5 +1127,72 @@ mod rating_factor_tests {
         assert_eq!(rating_factor(1.0, -1.0), MORALE_FACTOR_RANGE.0);
         assert_eq!(rating_factor(1.0, f64::NAN), 1.0);
         assert_eq!(rating_factor(1.0, f64::INFINITY), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod shot_pick_tests {
+    use std::collections::HashSet;
+
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    use super::{pick_assister, pick_shooter};
+    use crate::test_support::player;
+    use crate::types::{PlayerData, Position};
+
+    fn squad() -> Vec<PlayerData> {
+        vec![
+            player("keeper", Position::Goalkeeper),
+            player("defender", Position::Defender),
+            player("midfielder", Position::Midfielder),
+            player("striker", Position::Forward),
+        ]
+    }
+
+    fn off(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|id| (*id).to_string()).collect()
+    }
+
+    /// Given a side whose striker is sent off,
+    /// When its shots are taken,
+    /// Then they are shared by the outfield players left, and neither he nor the keeper shoots.
+    #[test]
+    fn a_player_sent_off_does_not_shoot() {
+        let (squad, off) = (squad(), off(&["striker"]));
+        let mut rng = StdRng::seed_from_u64(1);
+        let shooters: HashSet<String> = (0..500)
+            .filter_map(|_| pick_shooter(&squad, &off, &mut rng))
+            .map(|shooter| shooter.id)
+            .collect();
+        assert_eq!(
+            shooters,
+            HashSet::from(["defender".to_string(), "midfielder".to_string()])
+        );
+    }
+
+    /// Given a side with only its goalkeeper left,
+    /// When a shot is taken,
+    /// Then he takes it, and nobody has the assist.
+    #[test]
+    fn the_last_player_left_shoots_unassisted() {
+        let (squad, off) = (squad(), off(&["defender", "midfielder", "striker"]));
+        let mut rng = StdRng::seed_from_u64(1);
+        let shooter = pick_shooter(&squad, &off, &mut rng).expect("the keeper is left");
+        assert_eq!(shooter.id, "keeper");
+        assert!(pick_assister(&squad, &off, &shooter.id, &mut rng).is_none());
+    }
+
+    /// Given a side whose only midfielder shoots,
+    /// When the assister is picked,
+    /// Then it is another player on the pitch.
+    #[test]
+    fn a_shooting_midfielder_is_set_up_by_somebody_else() {
+        let squad = squad();
+        let mut rng = StdRng::seed_from_u64(1);
+        for _ in 0..200 {
+            let assister = pick_assister(&squad, &off(&[]), "midfielder", &mut rng);
+            assert_ne!(assister.expect("three others").id, "midfielder");
+        }
     }
 }
