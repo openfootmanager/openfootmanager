@@ -134,13 +134,57 @@ pub(crate) fn senior_counts_staying(
         if Some(player.id.as_str()) == left_out {
             continue;
         }
-        if (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
-            || returns_before(player, team_id, season_end)
-        {
+        if counts_as_staying(player, team_id, season_end) {
             seniors[group_index(&player.position)] += 1;
         }
     }
     seniors
+}
+
+/// Whether `player` is one of `team_id`'s seniors who will still be there after `season_end`:
+/// the one rule [`senior_counts_staying`] and [`StayingSeniors`] both count by.
+fn counts_as_staying(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+    (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
+        || returns_before(player, team_id, season_end)
+}
+
+/// A club's seniors who will still be there after the coming 30 June, found once for a sweep of
+/// questions about one club ([`club_needs_him_for_the_floor`] scans every player in the world for
+/// each one, and a club past its wage cap asks it of every player a sweep considers).
+///
+/// Valid only while nothing the count reads changes: a caller that signs, releases or renews
+/// someone drops it and builds another.
+pub(crate) struct StayingSeniors {
+    season_end: NaiveDate,
+    counts: [usize; 4],
+}
+
+impl StayingSeniors {
+    pub(crate) fn of(game: &Game, team_id: &str) -> Self {
+        let season_end = coming_season_end(game.clock.current_date.date_naive());
+        let mut counts = [0; 4];
+        for player in &game.players {
+            if counts_as_staying(player, team_id, season_end) {
+                counts[group_index(&player.position)] += 1;
+            }
+        }
+        Self { season_end, counts }
+    }
+
+    /// The answer [`club_needs_him_for_the_floor`] gives, without scanning the world again.
+    pub(crate) fn club_needs_him(&self, team_id: &str, player: &Player) -> bool {
+        if player.team_id.as_deref() == Some(team_id) && player.squad_role != SquadRole::Senior {
+            return false;
+        }
+        // Everyone but him who will be there, and him once.
+        let mut seniors = self.counts;
+        let group = group_index(&player.position);
+        if counts_as_staying(player, team_id, self.season_end) {
+            seniors[group] -= 1;
+        }
+        seniors[group] += 1;
+        !can_spare_one(seniors, &player.position)
+    }
 }
 
 /// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or
@@ -788,26 +832,25 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
     }
 
     let current_date = game.clock.current_date.date_naive();
+    // A club past its cap is refused every free agent in the pool: its bill and who stays are
+    // found once, and again only if a signing that failed may have changed them.
+    let mut facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
     for index in free_agents_best_first(game, group) {
         let wage = crate::contracts::expected_wage(&game.players[index], team, current_date);
-        let permitted = crate::contract_wage_policy::wage_policy_verdict(
-            game,
-            team,
-            &game.players[index],
-            wage,
-        )
-        .permits();
-        if !permitted {
+        if !facts.verdict(team, &game.players[index], wage).permits() {
             continue;
         }
         let years = crate::contracts::expected_contract_years(&game.players[index], current_date);
         match crate::contracts::sign_free_agent(game, index, team, wage, years, current_date) {
             Ok(()) => return Some(BroughtIn::Signed(game.players[index].id.clone())),
-            Err(error) => log::error!(
-                "[squad_floor] could not sign {} for {}: {error}",
-                game.players[index].id,
-                team.id
-            ),
+            Err(error) => {
+                log::error!(
+                    "[squad_floor] could not sign {} for {}: {error}",
+                    game.players[index].id,
+                    team.id
+                );
+                facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
+            }
         }
     }
     None
@@ -1325,6 +1368,60 @@ mod tests {
         let youngster = game.players.last().unwrap().clone();
 
         assert!(!club_needs_him_for_the_floor(&game, "club", &youngster));
+    }
+
+    /// A club every kind of player stands in: keepers whose contracts end this season, one back
+    /// from a loan, one out on a loan that runs on, an unpadded date, an unreadable one, an
+    /// academy keeper, a free agent in each of two groups and a player of another club.
+    fn club_of_every_kind(per_group: [usize; 4]) -> Game {
+        let mut game = club_with(per_group);
+        set_contract_end(&mut game, "Goalkeeper0", Some(ENDS_THIS_SEASON));
+        if per_group[0] > 1 {
+            out_on_loan(&mut game, "Goalkeeper1", ENDS_THIS_SEASON);
+            set_contract_end(&mut game, "Goalkeeper1", Some(ENDS_LATER));
+        }
+        if per_group[0] > 2 {
+            out_on_loan(&mut game, "Goalkeeper2", "2028-06-30");
+        }
+        if per_group[1] > 1 {
+            set_contract_end(&mut game, "Defender0", Some("2027-6-30"));
+            set_contract_end(&mut game, "Defender1", Some("not a date"));
+        }
+        game.players
+            .push(academy_player("academy_keeper", Position::Goalkeeper));
+        game.players
+            .push(free_agent("free_keeper", Position::Goalkeeper, 60));
+        game.players
+            .push(free_agent("free_forward", Position::Forward, 60));
+        let mut rival = player("rival_keeper", Some("rival"), Position::Goalkeeper);
+        rival.stage_contract_end(Some(ENDS_LATER.to_string()));
+        game.players.push(rival);
+        game
+    }
+
+    /// Given clubs of every shape, short, at the floor and sound, each with every kind of player
+    ///       around it
+    /// When the club's seniors who stay are found once and each player is asked about
+    /// Then every answer is the one [`club_needs_him_for_the_floor`] gives, scanning the world
+    ///      for him alone, and both answers occur
+    #[test]
+    fn asking_about_a_whole_sweep_from_one_count_gives_the_answers_of_asking_one_at_a_time() {
+        let mut answers = std::collections::HashSet::new();
+        for shape in [[1, 5, 5, 3], [2, 5, 5, 3], [3, 5, 5, 3], [4, 6, 6, 4]] {
+            let game = club_of_every_kind(shape);
+            let staying = StayingSeniors::of(&game, "club");
+            for player in &game.players {
+                let one_at_a_time = club_needs_him_for_the_floor(&game, "club", player);
+                assert_eq!(
+                    staying.club_needs_him("club", player),
+                    one_at_a_time,
+                    "{} in a club of {shape:?}",
+                    player.id
+                );
+                answers.insert(one_at_a_time);
+            }
+        }
+        assert_eq!(answers.len(), 2, "both answers are given somewhere");
     }
 
     // --- The wage waiver's question --------------------------------------------

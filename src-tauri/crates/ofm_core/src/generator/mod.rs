@@ -9,6 +9,7 @@ mod package_save;
 mod package_stack;
 mod package_warnings;
 pub mod scaffold;
+mod schema_fields;
 mod staff_bell;
 mod staff_market;
 mod staff_wages;
@@ -37,6 +38,7 @@ pub use scaffold::{
     EntityKind, entity_template, manifest_json, names_json, new_package_meta, scaffold_package,
     slugify,
 };
+pub use schema_fields::schema_field_paths;
 pub use staff_wages::backfill_zero_staff_wages;
 pub(crate) use staff_wages::{UNATTACHED_STAFF_REPUTATION, generated_staff_weekly_wage};
 pub use world_io::*;

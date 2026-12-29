@@ -983,6 +983,7 @@ export interface GameStateData {
     /** Sent by the backend; the frontend reads awards through get_season_awards instead. */
     rivalries?: unknown[];
     season_awards?: unknown[];
+    departed_contenders?: unknown[];
   };
   active_region_ids?: string[];
   active_competition_ids?: string[];
