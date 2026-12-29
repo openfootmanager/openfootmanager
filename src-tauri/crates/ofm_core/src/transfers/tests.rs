@@ -210,6 +210,8 @@ pub(super) fn incoming_transfer(game: &mut Game) -> String {
         None,
         None,
     )
+    .id
+    .clone()
 }
 
 pub(super) fn incoming_loan(game: &mut Game) -> String {
