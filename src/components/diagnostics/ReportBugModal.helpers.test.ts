@@ -78,6 +78,7 @@ describe("formatBytes", () => {
 
 describe("describeMachine", () => {
   const diagnostics = {
+    snapshot_id: "snap-1",
     app_version: "0.3.0",
     os: "linux",
     arch: "x86_64",
@@ -303,6 +304,7 @@ describe("minutesToWait", () => {
 
 describe("describeBuild", () => {
   const base = {
+    snapshot_id: "snap-1",
     app_version: "0.3.0",
     os: "linux",
     arch: "x86_64",
