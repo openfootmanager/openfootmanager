@@ -187,32 +187,45 @@ describe("TransfersTab.helpers", () => {
     });
   });
 
-  // Given a season the backend says ends for loans on 24 May, or names no end at all,
-  // or one already past, then the season-end preset follows it: that day, absent, or disabled.
-  it("takes the season-end loan's date from the backend", () => {
-    const seasonEnd = (today: string, named: string | null) =>
-      buildLoanPeriodOptions(dates(today, "2029-06-30", named)).find(
-        (option) => option.id === "end_of_season",
-      );
+  const seasonEndPreset = (today: string, named: string | null) =>
+    buildLoanPeriodOptions(dates(today, "2029-06-30", named)).find(
+      (option) => option.id === "end_of_season",
+    );
 
-    expect(seasonEnd("2026-08-01", "2027-05-24")).toMatchObject({
+  // Given a season the backend says ends for loans on 24 May, when the presets are built before
+  // it, then the season-end loan ends on that day.
+  it("takes the season-end loan's date from the backend", () => {
+    expect(seasonEndPreset("2026-08-01", "2027-05-24")).toMatchObject({
       endDate: "2027-05-24",
       disabled: false,
     });
-    expect(seasonEnd("2026-08-01", null)).toBeUndefined();
-    expect(seasonEnd("2027-06-01", "2027-05-24")).toMatchObject({ disabled: true });
   });
 
-  // Given a contract ending this season, when choosing the season-end loan,
+  // Given a backend that names no season end, when the presets are built,
+  // then there is no season-end loan.
+  it("offers no season-end loan when the backend names no end", () => {
+    expect(seasonEndPreset("2026-08-01", null)).toBeUndefined();
+  });
+
+  // Given a season end already past, when the presets are built,
+  // then the season-end loan cannot be chosen.
+  it("disables the season-end loan once the season's end has passed", () => {
+    expect(seasonEndPreset("2027-06-01", "2027-05-24")).toMatchObject({ disabled: true });
+  });
+
+  // Given a contract ending on the season-end loan's last day, when choosing that loan,
   // then the matching preset is available and becomes the default in January.
   it("allows a season end loan ending on the contract date", () => {
-    const options = buildLoanPeriodOptions(dates("2027-01-01", "2027-06-30"));
+    const options = buildLoanPeriodOptions(dates("2027-01-01", "2027-06-30", "2027-06-30"));
 
     expect(options.find((option) => option.id === "end_of_season")).toMatchObject({
+      endDate: "2027-06-30",
       disabled: false,
       disabledReasonKey: null,
     });
-    expect(getDefaultLoanPeriodId(dates("2027-01-01", "2027-06-30"))).toBe("end_of_season");
+    expect(getDefaultLoanPeriodId(dates("2027-01-01", "2027-06-30", "2027-06-30"))).toBe(
+      "end_of_season",
+    );
   });
 
   // Given an incoming offer ending with the contract, when resuming its counter,
