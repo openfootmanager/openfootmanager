@@ -50,8 +50,8 @@ pub struct DiagnosticsReport {
     /// Whether a career is open, so the preview and the backend cannot disagree about it.
     ///
     /// The preview decides from this whether to offer the save at all. Deriving it here, from the
-    /// same `get_save_id()` the export uses, is the point: when the screen computed it for itself
-    /// it said "no career is open" while the export attached one.
+    /// save id the snapshot keeps for the export, is the point: when the screen computed it for
+    /// itself it said "no career is open" while the export attached one.
     pub has_active_save: bool,
     /// The log files this report would carry, newest first, with their sizes.
     ///
@@ -102,6 +102,9 @@ pub struct ReportSnapshot {
     redactor: Redactor,
     diagnostics: DiagnosticsReport,
     logs: Vec<PackedLog>,
+    /// The career that was open: the save the preview offered, and the only one that may be sent.
+    /// Another career can be loaded behind the dialog, by an agent over MCP for one.
+    save_id: Option<String>,
 }
 
 /// The snapshot the open dialog previewed, if any.
@@ -170,8 +173,8 @@ impl PreviewedReport {
 #[derive(Default)]
 struct SnapshotSources {
     log_dir: Option<PathBuf>,
-    has_active_save: bool,
     crash_on_previous_run: bool,
+    save_id: Option<String>,
     save_bytes: Option<u64>,
     unreadable_records: Vec<db::json_column::UnreadableCell>,
 }
@@ -186,7 +189,7 @@ fn snapshot_from(redactor: Redactor, sources: SnapshotSources) -> ReportSnapshot
         sources.log_dir,
         &logs,
         &redactor,
-        sources.has_active_save,
+        sources.save_id.is_some(),
         sources.crash_on_previous_run,
         sources.save_bytes,
         sources.unreadable_records,
@@ -196,6 +199,7 @@ fn snapshot_from(redactor: Redactor, sources: SnapshotSources) -> ReportSnapshot
         redactor,
         diagnostics,
         logs,
+        save_id: sources.save_id,
     }
 }
 
@@ -258,12 +262,26 @@ fn snapshot_of_app(
         redactor_for(app_handle),
         SnapshotSources {
             log_dir: log_dir(app_handle),
-            has_active_save: state.get_save_id().is_some(),
             crash_on_previous_run,
-            save_bytes: active_save_bytes(state, save_manager),
-            unreadable_records: active_save_unreadable_records(state, save_manager),
+            ..open_career_sources(state, save_manager)
         },
     )
+}
+
+/// What a snapshot says of the open career, all of it about the one save: the id is read once.
+fn open_career_sources(state: &StateManager, save_manager: &SaveManagerState) -> SnapshotSources {
+    let save_id = state.get_save_id();
+    SnapshotSources {
+        save_bytes: save_id
+            .as_deref()
+            .and_then(|id| save_bytes(id, save_manager)),
+        unreadable_records: save_id
+            .as_deref()
+            .map(|id| save_unreadable_records(id, save_manager))
+            .unwrap_or_default(),
+        save_id,
+        ..SnapshotSources::default()
+    }
 }
 
 /// The diagnostics of a report carrying `logs`, as packed from `log_dir`.
@@ -279,9 +297,8 @@ fn diagnostics_for(
     let log_files = logs
         .iter()
         .map(|log| LogFileSummary {
-            // The names are rotation stamps, not anything of the player's, but they go through
-            // the redactor anyway rather than being trusted for their shape.
-            name: redactor.apply(&log.name),
+            // The name the bundle packs it under, already redacted.
+            name: log.name.clone(),
             // The size that leaves: the redacted text, not the file on disk (#569).
             bytes: log.text.len() as u64,
         })
@@ -323,30 +340,26 @@ fn redact_cells(
         .collect()
 }
 
-/// Size of the active save on disk, or `None` when there is no career or no file behind it.
+/// Size of a save on disk, or `None` when there is no file behind it.
 ///
 /// A number the preview only displays, so a missing one is not worth failing over — the export
 /// is where a save that cannot be found becomes an error the player has to answer.
-fn active_save_bytes(state: &StateManager, save_manager: &SaveManagerState) -> Option<u64> {
-    let save_id = state.get_save_id()?;
+fn save_bytes(save_id: &str, save_manager: &SaveManagerState) -> Option<u64> {
     let manager = save_manager.0.lock().ok()?;
-    let path = manager.save_db_path(&save_id)?;
+    let path = manager.save_db_path(save_id)?;
     std::fs::metadata(path).ok().map(|meta| meta.len())
 }
 
-/// The active save's cells that did not read on load; none when no career is open.
-fn active_save_unreadable_records(
-    state: &StateManager,
+/// A save's cells that did not read on load.
+fn save_unreadable_records(
+    save_id: &str,
     save_manager: &SaveManagerState,
 ) -> Vec<db::json_column::UnreadableCell> {
-    let Some(save_id) = state.get_save_id() else {
-        return Vec::new();
-    };
     let Some(path) = save_manager
         .0
         .lock()
         .ok()
-        .and_then(|manager| manager.save_db_path(&save_id))
+        .and_then(|manager| manager.save_db_path(save_id))
     else {
         return Vec::new();
     };
@@ -399,7 +412,8 @@ impl Drop for TempSaveCopy {
     }
 }
 
-/// Copy the active save **while holding the save-manager lock**.
+/// Copy the save the preview offered **while holding the save-manager lock**: that one, whichever
+/// career is open by now, because it is the one the player agreed to send.
 ///
 /// Reading the database in place can capture a half-written transaction: no `journal_mode` is set
 /// anywhere in `crates/db`, so SQLite's default rollback journal edits pages in place, and a raw
@@ -408,26 +422,26 @@ impl Drop for TempSaveCopy {
 ///
 /// It copies rather than holding the lock across the whole export, so a concurrent save waits for
 /// one file copy instead of the entire compression pass.
-fn copy_active_save(
-    state: &StateManager,
+fn copy_previewed_save(
+    snapshot: &ReportSnapshot,
     save_manager: &SaveManagerState,
     scratch_root: &Path,
 ) -> Result<Option<TempSaveCopy>, String> {
     // No career open is not a failure — the preview does not offer the save in that case, and the
     // request simply carries nothing.
-    let Some(save_id) = state.get_save_id() else {
+    let Some(save_id) = snapshot.save_id.as_deref() else {
         return Ok(None);
     };
     let manager = save_manager
         .0
         .lock()
         .map_err(|_| SAVE_MANAGER_UNAVAILABLE_ERROR.to_owned())?;
-    // A career IS open and its file cannot be found — a stale id, a save deleted underneath us.
+    // A save WAS offered and its file cannot be found — a stale id, a save deleted underneath us.
     // Returning `Ok(None)` here would write a bundle without the save and report success, so the
     // player is told their career was attached when it was not. On the one screen that exists to
     // say what is being sent, a quiet omission is worse than a failure they can retry.
-    let Some(source) = manager.save_db_path(&save_id) else {
-        log::error!("[report] the active save {save_id} is not in the index");
+    let Some(source) = manager.save_db_path(save_id) else {
+        log::error!("[report] the previewed save {save_id} is not in the index");
         return Err(REPORT_SAVE_MISSING.to_owned());
     };
     let file_name = source.file_name().map_or_else(
@@ -471,7 +485,6 @@ fn copy_active_save(
 #[tauri::command]
 pub async fn export_report_bundle(
     app_handle: tauri::AppHandle,
-    state: State<'_, Arc<StateManager>>,
     save_manager: State<'_, Arc<SaveManagerState>>,
     previous_crash: State<'_, crash::PreviousCrash>,
     previewed: State<'_, Arc<PreviewedReport>>,
@@ -482,7 +495,6 @@ pub async fn export_report_bundle(
 ) -> Result<BundleSummary, String> {
     // Read everything off `State` before crossing the thread boundary: the guards themselves are
     // not `Send`, and nothing may be held across the await.
-    let state = state.inner().clone();
     let save_manager = save_manager.inner().clone();
     let crash_json = previous_crash.as_json();
     let snapshot = previewed.previewed(&snapshot_id).ok_or_else(|| {
@@ -493,7 +505,6 @@ pub async fn export_report_bundle(
     tauri::async_runtime::spawn_blocking(move || {
         write_report_bundle(
             &app_handle,
-            &state,
             &save_manager,
             &snapshot,
             BundleChoices {
@@ -519,7 +530,6 @@ struct BundleChoices<'a> {
 
 fn write_report_bundle(
     app_handle: &tauri::AppHandle,
-    state: &StateManager,
     save_manager: &SaveManagerState,
     snapshot: &ReportSnapshot,
     choices: BundleChoices<'_>,
@@ -538,7 +548,7 @@ fn write_report_bundle(
             .path()
             .app_cache_dir()
             .unwrap_or_else(|_| std::env::temp_dir());
-        copy_active_save(state, save_manager, &scratch_root)?
+        copy_previewed_save(snapshot, save_manager, &scratch_root)?
     } else {
         None
     };
@@ -749,7 +759,6 @@ impl UploadRequest {
 
 struct UploadSession {
     app_handle: tauri::AppHandle,
-    state: Arc<StateManager>,
     save_manager: Arc<SaveManagerState>,
     crash_json: Option<String>,
     /// The report the player saw on the preview, and the only one this upload sends.
@@ -766,7 +775,6 @@ fn build_report(
     let bundle = scratch.join("report.zip");
     write_report_bundle(
         &session.app_handle,
-        &session.state,
         &session.save_manager,
         snapshot,
         BundleChoices {
@@ -857,7 +865,6 @@ pub fn discard_prepared_report(
 #[tauri::command]
 pub async fn upload_report_bundle(
     app_handle: tauri::AppHandle,
-    state: State<'_, Arc<StateManager>>,
     save_manager: State<'_, Arc<SaveManagerState>>,
     previous_crash: State<'_, crash::PreviousCrash>,
     prepared: State<'_, Arc<PreparedUploads>>,
@@ -875,7 +882,6 @@ pub async fn upload_report_bundle(
     })?;
     let session = UploadSession {
         app_handle,
-        state: state.inner().clone(),
         save_manager: save_manager.inner().clone(),
         crash_json: previous_crash.as_json(),
         snapshot,
@@ -1801,10 +1807,13 @@ mod tests {
     #[test]
     fn copies_nothing_when_no_career_is_open() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let state = StateManager::new();
 
-        let copied =
-            copy_active_save(&state, &save_manager_in(dir.path()), dir.path()).expect("no error");
+        let copied = copy_previewed_save(
+            &snapshot_of_save(None),
+            &save_manager_in(dir.path()),
+            dir.path(),
+        )
+        .expect("no error");
 
         assert!(copied.is_none());
     }
@@ -1814,10 +1823,12 @@ mod tests {
         // The player ticked the box. Writing the bundle without the save and calling it a success
         // tells them their career went along when it did not.
         let dir = tempfile::tempdir().expect("temp dir");
-        let state = StateManager::new();
-        state.set_save_id("no-such-save".to_owned());
 
-        let result = copy_active_save(&state, &save_manager_in(dir.path()), dir.path());
+        let result = copy_previewed_save(
+            &snapshot_of_save(Some("no-such-save".to_owned())),
+            &save_manager_in(dir.path()),
+            dir.path(),
+        );
 
         assert_eq!(result.err(), Some(REPORT_SAVE_MISSING.to_owned()));
     }
@@ -1843,11 +1854,19 @@ mod tests {
         assert!(!scratch.exists(), "the copy should not outlive its guard");
     }
 
-    #[test]
-    fn overlapping_exports_keep_their_own_save_copies() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let state = StateManager::new();
-        let manager = save_manager_in(dir.path());
+    /// A snapshot that offered the save `save_id`, with nothing else to report.
+    fn snapshot_of_save(save_id: Option<String>) -> ReportSnapshot {
+        snapshot_from(
+            players_redactor(),
+            SnapshotSources {
+                save_id,
+                ..SnapshotSources::default()
+            },
+        )
+    }
+
+    /// A new career saved as `name`: its save id.
+    fn saved_career(manager: &SaveManagerState, name: &str) -> String {
         let game = Game::new(
             GameClock::new(Utc.with_ymd_and_hms(2026, 9, 29, 0, 0, 0).unwrap()),
             Manager::new(
@@ -1862,18 +1881,77 @@ mod tests {
             vec![],
             vec![],
         );
-        let save_id = manager
+        manager
             .0
             .lock()
             .unwrap()
-            .create_save(&game, "Career")
-            .expect("save");
-        state.set_save_id(save_id);
+            .create_save(&game, name)
+            .expect("save")
+    }
+
+    /// Given a report previewed with one career open
+    /// When another career is loaded before the player sends it, as an agent can over MCP
+    /// Then the save that goes is the one the preview offered, not the one open now
+    #[test]
+    fn the_save_sent_is_the_one_the_preview_offered() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let manager = save_manager_in(dir.path());
+        let previewed = saved_career(&manager, "Previewed");
+        let loaded_since = saved_career(&manager, "Loaded since");
+        let state = StateManager::new();
+        state.set_save_id(previewed.clone());
+        let snapshot = snapshot_from(players_redactor(), open_career_sources(&state, &manager));
+        state.set_save_id(loaded_since);
+
+        let copy = copy_previewed_save(&snapshot, &manager, &dir.path().join("cache"))
+            .expect("the copy")
+            .expect("a save was offered");
+
+        let offered = manager.0.lock().unwrap().save_db_path(&previewed).unwrap();
+        assert_eq!(copy.file.file_name(), offered.file_name());
+        assert_eq!(
+            snapshot.diagnostics.save_bytes,
+            Some(std::fs::metadata(&copy.file).unwrap().len())
+        );
+    }
+
+    /// Given a log whose file name holds the account name
+    /// When the preview lists it and the bundle packs it
+    /// Then both use the redacted name, and the account name is nowhere in the archive's entries
+    #[test]
+    fn a_logs_name_leaves_as_the_preview_shows_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let logs = dir.path().join("logs");
+        std::fs::create_dir_all(&logs).expect("logs dir");
+        std::fs::write(logs.join("srobot.log"), "a line\n").expect("write log");
+        let snapshot = snapshot_from(
+            players_redactor(),
+            SnapshotSources {
+                log_dir: Some(logs),
+                ..SnapshotSources::default()
+            },
+        );
+        let output = dir.path().join("report.zip");
+
+        let summary =
+            write_snapshot_bundle(&snapshot, None, "It froze", None, &output).expect("bundle");
+
+        let shown = shown_logs(&preview_of(&snapshot, None));
+        assert_eq!(shown.keys().collect::<Vec<_>>(), ["logs/redacted.log"]);
+        assert_eq!(packed_logs(&output), shown);
+        assert_eq!(summary.log_files, ["redacted.log"]);
+    }
+
+    #[test]
+    fn overlapping_exports_keep_their_own_save_copies() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let manager = save_manager_in(dir.path());
+        let snapshot = snapshot_of_save(Some(saved_career(&manager, "Career")));
         let scratch_root = dir.path().join("cache");
-        let first = copy_active_save(&state, &manager, &scratch_root)
+        let first = copy_previewed_save(&snapshot, &manager, &scratch_root)
             .expect("first copy")
             .expect("active save");
-        let second = copy_active_save(&state, &manager, &scratch_root)
+        let second = copy_previewed_save(&snapshot, &manager, &scratch_root)
             .expect("second copy")
             .expect("active save");
         assert_ne!(first.dir, second.dir);
