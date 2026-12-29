@@ -818,7 +818,6 @@ pub struct TransferOffer {
     /// Kept so that reopening the talks shows what the last answer showed. None for an approach
     /// not yet answered, and in saves from before it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(skip)]
     pub club_mood: Option<ClubMood>,
 }
 
@@ -1091,6 +1090,24 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given an offer with feedback, when it is serialized for the screen,
+    /// then its TypeScript declaration includes the optional mood that serde sends.
+    #[test]
+    fn the_transfer_offer_wire_type_includes_the_recorded_club_mood() {
+        let offer: TransferOffer = serde_json::from_value(serde_json::json!({
+            "id": "bid", "from_team_id": "buyer", "fee": 610000, "wage_offered": 0,
+            "club_mood": {"mood": "tense", "tension": 72, "patience": 40}
+        }))
+        .unwrap();
+        let sent = serde_json::to_value(offer).unwrap();
+        assert_eq!(sent["club_mood"]["mood"], "tense");
+        let declaration = TransferOffer::decl(&ts_rs::Config::new());
+        assert!(
+            declaration.contains("club_mood?: ClubMood"),
+            "{declaration}"
+        );
+    }
 
     /// Given two offers with partial mood records, when the saved list is read,
     /// then both offers survive with their recorded values and defaults for missing fields.
