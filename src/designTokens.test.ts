@@ -217,6 +217,17 @@ describe("design tokens", () => {
   });
 
   /**
+   * Given a pitch or line-up waiting for the condition table
+   * When the neutral fill is drawn on chrome
+   * Then it reaches at least 3:1 against the track.
+   */
+  it.each(MODES)("keeps the loading condition fill visible on chrome in %s", (mode) => {
+    const track = rendered(mode, "--color-chrome");
+    const fill = parseColour(tokenIn(mode, "--color-chrome-fg-muted"));
+    expect(contrast(over(fill, track), track)).toBeGreaterThanOrEqual(3);
+  });
+
+  /**
    * Given the focus ring,
    * when it is drawn against the page or a panel in any mode,
    * then it reaches the 3:1 that WCAG 1.4.11 asks of a non-text indicator.

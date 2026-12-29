@@ -32,7 +32,7 @@ export function toneTextClass(status: { tone: RatedTone } | undefined): string {
  * do not change with it); neutral until the step is known.
  */
 export function toneFillClass(tone: RatedTone | undefined): string {
-  return tone ? TONE_FILL[tone] : "bg-on-brand/50";
+  return tone ? TONE_FILL[tone] : "bg-chrome-fg-muted";
 }
 
 /** A ring or outline in a step of the scale. */

@@ -74,7 +74,9 @@ describe("PitchToken condition bar", () => {
    * Then the bar is drawn in the neutral that shows on its dark track in every theme.
    */
   it("draws the bar neutral, and visible on its track, until the band is known", () => {
-    expect(renderToken(72, "exact")).toHaveClass("bg-on-brand/50");
+    const fill = renderToken(72, "exact");
+    expect(fill.parentElement).toHaveClass("bg-chrome");
+    expect(fill).toHaveClass("bg-chrome-fg-muted");
   });
 
   /**
