@@ -1180,6 +1180,7 @@ mod tests {
             registration_date: None,
             registration_failure_reason: None,
             closed_on: None,
+            club_mood: None,
         }
     }
 
