@@ -1365,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Şöhretler Müzesi",
     "subtitle": "Emekli efsaneler ve geçmiş şampiyonlar",
+    "ranking": "Sıralama",
     "legends": "Emekli Efsaneler",
     "pastChampions": "Geçmiş Şampiyonlar",
     "worldCupChampions": "Dünya Kupası Şampiyonları",
@@ -3386,6 +3387,10 @@
         "bodyWarning": "Yönetim, kulübün mali durumundan endişe duymaya devam ediyor. Yönetiminize olan güven bu hafta {{penalty}} puan düştü.\n\nSabır iyice tükenmeden maaş dengesini ve kısa vadeli nakit görünümünü iyileştirmeniz gerekiyor.",
         "bodyCritical": "Yönetim, kulübün kötüleşen mali durumunu değerlendirdi ve yönetiminize olan güven bu hafta {{penalty}} puan düştü.\n\nNakit rezervleri ve maaş taahhütleri artık kritik durumda. Derhal düzeltici adımlar bekleniyor."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Yönetim Değerlendirmesi — Maaş Bütçesi Güncellendi",
+        "body": "Kulübün son bir yıldaki gelirleri haftada {{incomeSupports}} tutarında bir maaş bütçesini destekliyor. Bu yüzden yönetim, kulübün maaş bütçesini haftada {{previousWageBudget}} tutarından {{wageBudget}} tutarına çekti. Maaş bütçesi kulübün gelirleriyle uyumlu hale gelene kadar bütçeyi her sezon en fazla onda bir oranında düşürecek."
+      },
       "financeLevers": {
         "subject": "Kulüp için toparlanma seçenekleri açıldı",
         "body": "Para sıkışık ve bu, toparlanma seçeneklerini açıyor. Kulübün şu anda kullanabildikleri aşağıda; her biri sizi Finans sekmesine götürür.",
@@ -3410,7 +3415,12 @@
           "champion": "Tebrikler! {{team}} lig şampiyonu! Ne inanılmaz bir başarı.\n\nYönetim performansınızdan son derece memnun. Sezonu {{points}} puanla tamamladınız.\n\nGelecek sezon şampiyonluğu savunmayı dört gözle bekliyoruz.",
           "topFour": "{{team}} için sağlam bir sezon. Sezonu {{points}} puanla {{position}}. sırada bitirdiniz.\n\nYönetim bu sezondan memnun. Gelecek sezon şampiyonluğa oynayalım.",
           "midTable": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nOrta sıra bir bitiş. Yönetim gelecek sezon gelişme bekliyor. Daha rekabetçi olmamız gerekiyor.",
-          "lowerHalf": "{{team}} için hayal kırıklığı yaratan bir sezon. Sezonu yalnızca {{points}} puanla {{position}}. sırada bitirmek beklentilerin altında.\n\nYönetim endişeli. Gelecek sezon ciddi bir gelişme gerekli; aksi hâlde konumunuz sorgulanabilir."
+          "lowerHalf": "{{team}} için hayal kırıklığı yaratan bir sezon. Sezonu yalnızca {{points}} puanla {{position}}. sırada bitirmek beklentilerin altında.\n\nYönetim endişeli. Gelecek sezon ciddi bir gelişme gerekli; aksi hâlde konumunuz sorgulanabilir.",
+          "met": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nYönetimin bu sezon için belirlediği hedefe ulaştınız. Yönetim çalışmalarınızdan memnun ve gelecek sezonu sabırsızlıkla bekliyor.",
+          "metSinceTakeover": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nGöreve geldiğinizden beri yönetimin sizden istediği puanları topladınız. Yönetim memnun ve gelecek sezonu sabırsızlıkla bekliyor.",
+          "nearMiss": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nYönetimin hedefinin az farkla gerisinde kalındı. Yönetim bunu size yüklemeyecek, ancak gelecek sezon hedefe ulaşılmasını bekliyor.",
+          "missed": "{{team}} için hayal kırıklığı yaratan bir sezon. {{points}} puanla {{position}}. sırada bitirmek, yönetimin belirlediği hedefin gerisinde kalıyor.\n\nYönetim endişeli. Gelecek sezon belirgin bir gelişme gerekecek, aksi halde göreviniz gözden geçirilebilir.",
+          "missedSinceTakeover": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nGöreve geldiğinizden beri takım, yönetimin istediği puanların gerisinde kaldı. Yönetim endişeli ve gelecek sezon belirgin bir gelişme bekliyor."
         }
       },
       "promotion": {
@@ -3810,11 +3820,15 @@
       },
       "boardWarning": {
         "subject": "Yönetim Endişesi — Performans Değerlendirmesi",
-        "body": "Yönetim, {{team}} kulübündeki son sonuçlardan giderek daha fazla endişe duyuyor. Yakın gelecekte bir düzelme olmazsa konumunuz ciddi şekilde sorgulanacak."
+        "body": "Yönetim, {{team}} kulübündeki son sonuçlardan giderek daha fazla endişe duyuyor. Yakın gelecekte bir düzelme olmazsa konumunuz ciddi şekilde sorgulanacak.",
+        "bodyFinances": "Yönetim, {{team}} kulübünün mali durumundan giderek daha fazla endişe duyuyor. Kulübün mali durumu yakın zamanda düzelmezse göreviniz ciddi şekilde gözden geçirilecek.",
+        "bodyBoth": "Yönetim, {{team}} kulübünün son sonuçlarından ve mali durumundan giderek daha fazla endişe duyuyor. Yakın zamanda bir iyileşme olmazsa göreviniz ciddi şekilde gözden geçirilecek."
       },
       "boardFinalWarning": {
         "subject": "Son Uyarı — Derhal Düzelme Gerekli",
-        "body": "Bu son uyarınız. {{team}} yönetiminin mevcut sonuç serisine karşı sabrı tükendi. Derhal ve belirgin bir düzelme olmazsa konumunuzu gözden geçirmekten başka seçeneğimiz kalmayacak."
+        "body": "Bu son uyarınız. {{team}} yönetiminin mevcut sonuç serisine karşı sabrı tükendi. Derhal ve belirgin bir düzelme olmazsa konumunuzu gözden geçirmekten başka seçeneğimiz kalmayacak.",
+        "bodyFinances": "Bu son uyarınız. {{team}} yönetimi kulübün mali durumu konusunda sabrını yitirdi. Derhal ve belirgin bir iyileşme olmazsa görevinizi yeniden değerlendirmekten başka seçeneğimiz kalmayacak.",
+        "bodyBoth": "Bu son uyarınız. {{team}} yönetimi hem mevcut sonuçlar hem de kulübün mali durumu konusunda sabrını yitirdi. Derhal ve belirgin bir iyileşme olmazsa görevinizi yeniden değerlendirmekten başka seçeneğimiz kalmayacak."
       },
       "boardFired": {
         "subject": "Görevden Alma Bildirimi — {{team}}",

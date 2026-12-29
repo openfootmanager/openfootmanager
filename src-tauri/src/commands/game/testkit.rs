@@ -365,6 +365,7 @@ pub(super) fn make_historical_snapshot_world() -> WorldData {
     let mut archive = WorldHistoryArchive::default();
     archive.record_season_awards(HistoricalSeasonAwardsRecord {
         season: 2030,
+        competition_id: None,
         golden_boot: None,
         assist_king: None,
         player_of_year: None,
