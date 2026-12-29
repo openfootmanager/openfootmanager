@@ -1692,6 +1692,23 @@ mod resumed_talks_tests {
         assert_eq!(shown(&reopened), shown(&outcome.feedback));
     }
 
+    /// Given a fresh incoming bid, when the buyer rejects an excessive counter in round two,
+    /// then reopening shows the buyer's refusal, including its tension and patience.
+    #[test]
+    fn reopening_a_rejected_incoming_counter_shows_the_buyers_refusal() {
+        let mut game = acceptance_game("team1", false);
+        let offer_id = incoming_transfer(&mut game);
+
+        let outcome = counter_offer(&mut game, PLAYER, &offer_id, 4_000_000).unwrap();
+        let reopened = resumed_transfer_feedback(&game, PLAYER, &offer_id).unwrap();
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::Rejected);
+        assert_eq!(outcome.feedback.round, 2);
+        assert_eq!(outcome.feedback.mood, NegotiationMood::Tense);
+        assert_eq!(shown(&reopened), shown(&outcome.feedback));
+        assert_eq!(reopened.headline_key, "transfers.resumeRefusedHeadline");
+    }
+
     /// Given an offer with no answer recorded on it, as a fresh approach or an older save has,
     /// When the talks are opened, Then the rule for its round speaks.
     #[test]
