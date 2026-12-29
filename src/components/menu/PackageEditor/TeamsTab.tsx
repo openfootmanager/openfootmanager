@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../../lib/searchText";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
@@ -63,16 +64,16 @@ export function TeamsTab({
 
   const rows = useMemo(() => teams.map((team, i) => ({ team, i })), [teams]);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = foldForSearch(query.trim());
     if (!q) {
       return rows;
     }
     return rows.filter(
       ({ team }) =>
-        team.name.toLowerCase().includes(q) ||
-        team.city.toLowerCase().includes(q) ||
-        team.country.toLowerCase().includes(q) ||
-        team.id.toLowerCase().includes(q),
+        foldForSearch(team.name).includes(q) ||
+        foldForSearch(team.city).includes(q) ||
+        foldForSearch(team.country).includes(q) ||
+        foldForSearch(team.id).includes(q),
     );
   }, [rows, query]);
   function handleQueryChange(next: string) {

@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../../lib/searchText";
 import type { PositionTable } from "../../../lib/positionTable";
 import { POSITIONS } from "./helpers";
 import type { PlayerDef, Position } from "./types";
@@ -136,7 +137,7 @@ export function filterPlayerRows({
           matchesPositionFilter(player.position, positionFilter, positions),
         );
 
-  const q = query.trim().toLowerCase();
+  const q = foldForSearch(query.trim());
   if (!q) {
     return { scoped, filtered: byPosition };
   }
@@ -146,12 +147,12 @@ export function filterPlayerRows({
     // searching for what is on screen finding nothing was its own small bug.
     const clubName = player.club ? teamNames.get(player.club) : undefined;
     return (
-      displayName(player).toLowerCase().includes(q) ||
-      player.id.toLowerCase().includes(q) ||
-      player.club.toLowerCase().includes(q) ||
-      clubName?.toLowerCase().includes(q) ||
-      player.position.toLowerCase().includes(q) ||
-      player.nationality.toLowerCase().includes(q)
+      foldForSearch(displayName(player)).includes(q) ||
+      foldForSearch(player.id).includes(q) ||
+      foldForSearch(player.club).includes(q) ||
+      foldForSearch(clubName ?? "").includes(q) ||
+      foldForSearch(player.position).includes(q) ||
+      foldForSearch(player.nationality).includes(q)
     );
   });
 

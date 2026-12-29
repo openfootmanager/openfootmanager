@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../../lib/searchText";
 import type { WorldLibraryRow } from "../../../store/generated/WorldLibraryRow";
 import type { WorldsLibrary } from "../../../store/generated/WorldsLibrary";
 import type { RecentProject } from "../../../store/packageEditorTypes";
@@ -83,14 +84,14 @@ export function filterWorldRows(
   filter: WorldFilter,
   query: string,
 ): WorldRow[] {
-  const needle = query.trim().toLowerCase();
+  const needle = foldForSearch(query.trim());
   return rows.filter((row) => {
     if (filter === "projects" && row.kind !== "project") return false;
     if (filter === "installed" && row.kind !== "installed") return false;
     return (
       needle === "" ||
-      row.name.toLowerCase().includes(needle) ||
-      row.path.toLowerCase().includes(needle)
+      foldForSearch(row.name).includes(needle) ||
+      foldForSearch(row.path).includes(needle)
     );
   });
 }

@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../lib/searchText";
 import { useEffect, useRef, useState } from "react";
 import { type GameStateData, type StaffData, useGameStore } from "../../store/gameStore";
 import { visibleRatingText } from "../../lib/playerKnowledge";
@@ -137,16 +138,14 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
 
   const displayStaff = view === "mystaff" ? myStaff : availableStaff;
 
+  const needle = search.length >= 2 ? foldForSearch(search) : null;
   const filtered = displayStaff.filter((s) => {
     if (roleFilter && s.role !== roleFilter) return false;
-    if (search.length >= 2) {
-      const q = search.toLowerCase();
+    if (needle !== null) {
       // The name shown and the full name both find the person; which one is shown is the
       // backend's call (`display_name`).
-      const names = [s.display_name, `${s.first_name} ${s.last_name}`].map((name) =>
-        name.toLowerCase(),
-      );
-      if (!names.some((name) => name.includes(q))) return false;
+      const names = [s.display_name, `${s.first_name} ${s.last_name}`];
+      if (!names.some((name) => foldForSearch(name).includes(needle))) return false;
     }
     return true;
   });

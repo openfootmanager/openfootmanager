@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../../lib/searchText";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
@@ -47,20 +48,20 @@ export function StaffTab({
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
   const rows = useMemo(() => staff.map((s, i) => ({ s, i })), [staff]);
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = foldForSearch(query.trim());
     if (!q) {
       return rows;
     }
     return rows.filter(({ s }) => {
-      const name = `${s.firstName} ${s.lastName}`.toLowerCase();
+      const name = foldForSearch(`${s.firstName} ${s.lastName}`);
       const clubName = s.club ? teamNames.get(s.club) : undefined;
       return (
         name.includes(q) ||
-        s.id.toLowerCase().includes(q) ||
-        s.role.toLowerCase().includes(q) ||
-        s.nationality.toLowerCase().includes(q) ||
-        s.club.toLowerCase().includes(q) ||
-        clubName?.toLowerCase().includes(q)
+        foldForSearch(s.id).includes(q) ||
+        foldForSearch(s.role).includes(q) ||
+        foldForSearch(s.nationality).includes(q) ||
+        foldForSearch(s.club).includes(q) ||
+        foldForSearch(clubName ?? "").includes(q)
       );
     });
   }, [rows, query, teamNames]);

@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../lib/searchText";
 import { Search } from "lucide-react";
 import {
   useEffect,
@@ -41,17 +42,15 @@ function summarizeTactic(entry: TacticsLibraryEntry, t: TFunction): string {
 }
 
 function matchesQuery(entry: TacticsLibraryEntry, query: string): boolean {
-  return [
+  const fields = [
     entry.name,
     entry.description,
     entry.formation,
     entry.playStyle,
     entry.sourcePresetName,
     entry.type,
-  ]
-    .join(" ")
-    .toLowerCase()
-    .includes(query);
+  ];
+  return foldForSearch(fields.join(" ")).includes(query);
 }
 
 /**
@@ -76,7 +75,7 @@ export default function TacticPicker({
   const activeNameId = useId();
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = foldForSearch(search.trim());
     return query ? library.filter((entry) => matchesQuery(entry, query)) : library;
   }, [search, library]);
   const presetEntries = filtered.filter((entry) => entry.type === "preset");
