@@ -25,6 +25,14 @@ const mockedMakeTransferBid = vi.mocked(makeTransferBid);
 const mockedNegotiationStatus = vi.mocked(getBidNegotiationStatus);
 const mockedResumed = vi.mocked(getResumedTransferFeedback);
 
+function pendingAnswer() {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { ready, release };
+}
+
 const resumedFeedback = {
   mood: "guarded" as const,
   headline_key: "transfers.resumeNegotiationHeadline",
@@ -574,18 +582,20 @@ describe("useTransferBidFlow", (): void => {
 
   /**
    * Given a live negotiation on the player
-   * When the panel opens, and the user bids before the club's earlier signal has arrived
-   * Then the late signal does not replace what the bid was answered with; a panel left alone
-   *      shows the backend's numbers.
+   * When a bid starts before status or before resumed feedback arrives
+   * Then only the bid's answer is shown. Without a bid the panel shows the saved numbers.
    */
   it.each([
-    ["shows the backend's numbers for a resumed negotiation", false, "7"],
-    ["keeps a bid's answer when the earlier signal arrives late", true, "60"],
-  ])("%s", async (_name, bidsFirst, tension): Promise<void> => {
-    mockedNegotiationStatus.mockResolvedValue({
-      offer_id: "offer-1",
-      continues_talks: true,
-      talks_resume_on: null,
+    ["shows the backend's numbers for a resumed negotiation", "no bid", "7"],
+    ["keeps a bid's answer when the earlier signal arrives late", "late feedback", "60"],
+    ["keeps a bid's answer when opening status arrives during submission", "late status", "60"],
+  ])("%s", async (_name, timing, tension): Promise<void> => {
+    const status = pendingAnswer();
+    const bid = pendingAnswer();
+    const resumed = pendingAnswer();
+    mockedNegotiationStatus.mockImplementation(async () => {
+      await status.ready;
+      return { offer_id: "offer-1", continues_talks: true, talks_resume_on: null };
     });
     const target = createPlayer({
       transfer_offers: [
@@ -603,32 +613,38 @@ describe("useTransferBidFlow", (): void => {
       ],
     });
     const gameState = createGameState([target]);
-    let arrive: () => void = () => {};
-    mockedResumed.mockReturnValue(
-      new Promise((resolve) => {
-        arrive = () => resolve(resumedFeedback);
-      }),
-    );
-    mockedMakeTransferBid.mockResolvedValue({
-      decision: "counter_offer",
-      suggested_fee: 1200000,
-      is_terminal: false,
-      feedback: { ...resumedFeedback, tension: 60, round: 3 },
-      game: gameState,
+    mockedResumed.mockReturnValue(resumed.ready.then(() => resumedFeedback));
+    mockedMakeTransferBid.mockImplementation(async () => {
+      await bid.ready;
+      return {
+        decision: "counter_offer" as const,
+        suggested_fee: 1200000,
+        is_terminal: false,
+        feedback: { ...resumedFeedback, tension: 60, round: 3 },
+        game: gameState,
+      };
     });
 
     render(<HookHarness gameState={gameState} target={target} />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    await waitFor(() => expect(mockedResumed).toHaveBeenCalledWith(target.id, "offer-1"));
-    if (bidsFirst) {
-      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
-      await waitFor(() => expect(screen.getByLabelText("tension")).toHaveTextContent("60"));
+    if (timing !== "late status") {
+      await act(async () => status.release());
+      expect(mockedResumed).toHaveBeenCalledWith(target.id, "offer-1");
     }
-    await act(async () => {
-      arrive();
-    });
+    if (timing !== "no bid") {
+      await waitFor(() =>
+        expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("false"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      expect(mockedMakeTransferBid).toHaveBeenCalledOnce();
+      if (timing === "late status") await act(async () => status.release());
+      await act(async () => bid.release());
+      expect(screen.getByLabelText("tension")).toHaveTextContent("60");
+    }
+    await act(async () => resumed.release());
 
     expect(screen.getByLabelText("tension")).toHaveTextContent(tension);
+    if (timing === "late status") expect(mockedResumed).not.toHaveBeenCalled();
   });
 
   it("keeps the acceptance state visible so the modal does not auto-close", async (): Promise<void> => {

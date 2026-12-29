@@ -201,7 +201,8 @@ export function useTransferBidFlow({
       return;
     }
 
-    // From here the panel is this bid's: an earlier signal still on its way is stale.
+    // A late opening status must not start a resume load while this bid is in flight.
+    resumedFor.current = bidTarget.id;
     feedbackTurn.current += 1;
     setBidLoading(true);
     setBidResult(null);
@@ -210,9 +211,6 @@ export function useTransferBidFlow({
 
     try {
       const response = await makeTransferBid(bidTarget.id, bidFee);
-      // The player is handled now: an offer the game update brings is this bid's own, and its
-      // feedback is the response's, not a "resumed negotiation" one.
-      resumedFor.current = bidTarget.id;
       setBidResult(response.decision);
       setBidError(null);
       setBidFeedback(normalizeTransferNegotiationFeedback(response.feedback));
