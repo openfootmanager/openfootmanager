@@ -214,6 +214,7 @@ mod tests {
             age: "24".to_string(),
             nationality: "England".to_string(),
             team: "Reds".to_string(),
+            negotiations: Vec::new(),
             detail: info::PlayerDetail::Own {
                 ovr: 70,
                 condition: 90,
@@ -252,6 +253,7 @@ mod tests {
             age: "24".to_string(),
             nationality: "England".to_string(),
             team: "Reds".to_string(),
+            negotiations: Vec::new(),
             detail: info::PlayerDetail::Unknown,
         }
     }

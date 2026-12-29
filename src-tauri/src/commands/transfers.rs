@@ -111,11 +111,22 @@ pub fn get_resumed_transfer_feedback(
     player_id: String,
     offer_id: String,
 ) -> Result<NegotiationFeedback, String> {
-    get_resumed_transfer_feedback_internal(&state, &player_id, &offer_id)
+    resumed_feedback_for_active_game(&state, &player_id, &offer_id)
 }
 
-pub fn get_resumed_transfer_feedback_internal(
+pub(crate) fn resumed_feedback_for_active_game(
     state: &StateManager,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    state
+        .get_game(|game| get_resumed_transfer_feedback_internal(game, player_id, offer_id))
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
+}
+
+/// MCP checks which offers the manager may see on this same snapshot.
+pub(crate) fn get_resumed_transfer_feedback_internal(
+    game: &Game,
     player_id: &str,
     offer_id: &str,
 ) -> Result<NegotiationFeedback, String> {
@@ -123,9 +134,7 @@ pub fn get_resumed_transfer_feedback_internal(
         "[cmd] get_resumed_transfer_feedback: player_id={}, offer_id={}",
         player_id, offer_id
     );
-    state
-        .get_game(|game| ofm_core::transfers::resumed_transfer_feedback(game, player_id, offer_id))
-        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
+    ofm_core::transfers::resumed_transfer_feedback(game, player_id, offer_id)
 }
 
 #[tauri::command]
@@ -647,9 +656,9 @@ fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, 
 mod tests {
     use super::{
         counter_loan_offer_internal, counter_offer_internal, exercise_loan_buy_option_internal,
-        get_resumed_transfer_feedback_internal, make_loan_offer_internal,
-        make_transfer_bid_internal, preview_transfer_bid_financial_impact_internal,
-        respond_to_loan_offer_internal, respond_to_offer_internal, toggle_loan_list_internal,
+        make_loan_offer_internal, make_transfer_bid_internal,
+        preview_transfer_bid_financial_impact_internal, respond_to_loan_offer_internal,
+        respond_to_offer_internal, resumed_feedback_for_active_game, toggle_loan_list_internal,
         toggle_transfer_list_internal,
     };
     use chrono::{TimeZone, Utc};
@@ -1034,7 +1043,7 @@ mod tests {
         });
         state.set_game(game);
 
-        let shown = get_resumed_transfer_feedback_internal(&state, "player-1", "offer-1").unwrap();
+        let shown = resumed_feedback_for_active_game(&state, "player-1", "offer-1").unwrap();
 
         assert_eq!(
             (shown.mood, shown.tension, shown.patience),
@@ -1050,7 +1059,7 @@ mod tests {
         let state = StateManager::new();
         state.set_game(make_game());
 
-        let refused = get_resumed_transfer_feedback_internal(&state, "player-1", "offer-gone");
+        let refused = resumed_feedback_for_active_game(&state, "player-1", "offer-gone");
 
         assert_eq!(
             refused.map(|_| ()),
