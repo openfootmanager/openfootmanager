@@ -118,25 +118,103 @@ describe("TacticsTab pitch", () => {
   /**
    * Given the tactics screen is drawn
    * When the keeper's token on the pitch is looked at
-   * Then neither it nor anything in the drawing is a control a keyboard or a screen reader could
-   *      reach (the drawing is hidden from the accessibility tree, so look past that), and it is
-   *      not draggable
+   * Then it is a button a keyboard can reach, named with his slot summary, and not draggable: the
+   *      drawing is no longer hidden from the accessibility tree.
    */
-  it("shows the pitch without controls", async () => {
+  it("makes each starter on the pitch a reachable, named button", async () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
     await act(async () => {});
 
     const token = screen.getByTestId("pitch-player-gk1");
-    const drawing = token.closest<HTMLElement>('[aria-hidden="true"]');
-    expect(drawing).not.toBeNull();
-    for (const role of ["button", "combobox", "link", "textbox"]) {
-      expect(within(drawing as HTMLElement).queryByRole(role, { hidden: true })).toBeNull();
-    }
-    expect(focusableIn(drawing as HTMLElement)).toEqual([]);
-    expect(token).not.toHaveAttribute("tabindex");
+    expect(token.closest('[aria-hidden="true"]')).toBeNull();
+    const button = within(token).getByRole("button", {
+      name: "tactics.slotSummary(position=common.positions.Goalkeeper, player=GK1, summary=squad.pitchTokenTooltip(condition=100, fit=squad.naturalFit))",
+    });
+    expect(focusableIn(token)).toContain(button);
     expect(token).not.toHaveAttribute("draggable");
+  });
+
+  /**
+   * Given the tactics screen is drawn
+   * When a starter and the keeper are picked on the pitch
+   * Then the comparison opens and Confirm swap saves the swap: the pitch drives the same lineup
+   *      state as the table.
+   */
+  it("selects and swaps starters directly on the pitch", async () => {
+    render(
+      <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
+    );
+    await act(async () => {});
+
+    fireEvent.click(within(screen.getByTestId("pitch-player-d1")).getByRole("button"));
+    fireEvent.click(within(screen.getByTestId("pitch-player-d2")).getByRole("button"));
+
+    expect(screen.getByText("tactics.comparePlayer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "tactics.confirmSwap" }));
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("set_starting_xi", {
+        careerToken: 0,
+        playerIds: ["gk1", "d2", "d1", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
+      });
+    });
+  });
+
+  /**
+   * Given the tactics screen is drawn
+   * When the bench strip under the pitch is read
+   * Then it lists the bench players by name and natural-position abbreviation, and picking one then
+   *      a starter opens the swap comparison.
+   */
+  it("lists the bench under the pitch for one-tap swaps", async () => {
+    render(
+      <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
+    );
+    await act(async () => {});
+
+    const benchStrip = screen.getByTestId("pitch-bench-strip");
+    const defender = within(benchStrip).getByRole("button", { name: /Bench DEF/ });
+    expect(within(defender).getByText("common.posAbbr.Defender")).toBeInTheDocument();
+
+    fireEvent.click(defender);
+    fireEvent.click(within(screen.getByTestId("pitch-player-d1")).getByRole("button"));
+    expect(screen.getByText("tactics.comparePlayer")).toBeInTheDocument();
+  });
+
+  /**
+   * Given the starter standing in the right-midfield slot
+   * When his role picker under the token is opened
+   * Then it offers the slot's roles (not striker-only ones) and changing it writes the role through
+   *      the same command as the table.
+   */
+  it("sets a starter's role from the pitch", async () => {
+    const gameState = makeGameState();
+    gameState.players = gameState.players.map((player) =>
+      player.id === "m4" ? { ...player, position: "Striker", natural_position: "Striker" } : player,
+    );
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
+      return gameState;
+    });
+
+    render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    await act(async () => {});
+
+    const token = screen.getByTestId("pitch-player-m4");
+    fireEvent.click(within(token).getByRole("combobox", { name: "tactics.playerRoleLabel: M4" }));
+    expect(
+      screen.getByRole("option", { name: "tactics.playerRoles.InvertedWinger" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "tactics.playerRoles.Poacher" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "tactics.playerRoles.InvertedWinger" }));
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("set_player_role", expect.anything());
+    });
   });
 
   /**
@@ -380,7 +458,7 @@ describe("TacticsTab pitch", () => {
     expect(screen.queryByText(/^\d+ squad\.outOfPosition$/)).toBeNull();
   });
 
-  it("offers no dragging anywhere: the table picks and the pitch only shows", () => {
+  it("offers no dragging anywhere: the table and the pitch pick by clicking", () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );

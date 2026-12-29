@@ -5,16 +5,18 @@ import { useTranslation } from "react-i18next";
 import { getPlayerOvr } from "../../lib/helpers";
 import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
+import { getRoleOptions } from "../../lib/playerRoles";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
-import { Badge, Card, PitchToken, pitchTokenSummary, type PitchFitTone } from "../ui";
+import { Badge, Card, PitchToken, pitchTokenSummary, Select, type PitchFitTone } from "../ui";
 import {
   getSquadTacticalFit,
+  type SquadSection,
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "../squad/SquadTab.helpers";
 import type { TacticsPitchSlot } from "./TacticsTab.helpers";
-import type { TacticsPhaseSettings } from "../../store/types";
+import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
 import { MATCH_ROLE_LABEL_KEYS } from "./TacticsRoles.helpers";
 import TacticsPitchMarkings from "./TacticsPitchMarkings";
 
@@ -33,6 +35,14 @@ interface TacticsPitchProps {
   /** Null until the lineup can be graded: the badge then claims no count. */
   outOfPositionCount: number | null;
   pitchSlots: TacticsPitchSlot[];
+  /** Everyone outside the eleven, listed under the pitch so swaps need no trip to the table. */
+  bench: PlayerData[];
+  /** The tactical role of each starter, as the lineup's projection holds it. */
+  playerRoles?: Record<string, PlayerRole>;
+  /** A player on the pitch (xi) or on the bench strip (bench) picked to swap or compare. */
+  onSelectPlayer?: (playerId: string, section: SquadSection) => void;
+  /** A tactical role chosen under a starter's token. */
+  onRoleChange?: (playerId: string, role: PlayerRole) => void;
 }
 
 interface RoleMarker {
@@ -157,10 +167,18 @@ export default function TacticsPitch({
   comparePlayerId,
   outOfPositionCount,
   pitchSlots,
+  bench,
+  playerRoles,
+  onSelectPlayer,
+  onRoleChange,
 }: TacticsPitchProps): JSX.Element {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const title = `${t("preMatch.startingXI")} - ${formation}`;
+
+  function isChosen(playerId: string): boolean {
+    return selectedPlayerId === playerId || comparePlayerId === playerId;
+  }
 
   // What the drawing says about one slot, in words: the position, the player and, once the lineup
   // can be graded, how he fits it; then the match roles he holds (the drawing's C, VC, PK, FK, CK).
@@ -210,8 +228,8 @@ export default function TacticsPitch({
       </div>
 
       <div className="p-5 sm:p-6 lg:p-7">
-        {/* The pitch only shows the eleven; every change is made in the player table. Its words
-            for a screen reader are the list below, so the drawing itself is hidden from them. */}
+        {/* The list sums up each slot in words, including empty ones; the drawing's player buttons
+            carry the same words as their labels and add the swap and role controls. */}
         <ul aria-label={title} className="sr-only">
           {pitchSlots.map((slot) => {
             const { text, roles } = describeSlot(slot);
@@ -225,10 +243,7 @@ export default function TacticsPitch({
             );
           })}
         </ul>
-        <div
-          aria-hidden="true"
-          className="relative mx-auto w-full max-w-[36rem] overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner"
-        >
+        <div className="relative mx-auto w-full max-w-[36rem] overflow-hidden rounded-[1.5rem] border border-primary-500/20 bg-linear-to-b from-primary-500 to-primary-700 shadow-inner">
           <div className="aspect-[8/10] min-h-[35rem] w-full">
             <TacticsPitchMarkings tacticsPhase={tacticsPhase} />
 
@@ -241,6 +256,11 @@ export default function TacticsPitch({
                 familiarity,
                 lineupReady,
               );
+              const described = describeSlot(slot);
+              const slotLabel = described.roles.length
+                ? `${described.text} ${described.roles.join(", ")}`
+                : described.text;
+              const currentRole = player ? (playerRoles?.[player.id] ?? "Standard") : "Standard";
 
               return (
                 <div
@@ -261,16 +281,48 @@ export default function TacticsPitch({
                         comparePlayerId === player.id,
                       )}
                     >
-                      <PitchToken
-                        name={getPitchDisplayName(player)}
-                        positionAbbr={translatePositionAbbreviation(t, slot.position)}
-                        position={slot.position}
-                        ovr={getPlayerOvr(player)}
-                        condition={player.condition}
-                        fitTone={fitTone}
-                        hidePortrait
-                        markers={getRoleMarkers(matchRoles, player.id)}
-                      />
+                      <button
+                        type="button"
+                        aria-label={slotLabel}
+                        aria-pressed={isChosen(player.id)}
+                        disabled={!onSelectPlayer}
+                        onClick={() => onSelectPlayer?.(player.id, "xi")}
+                        className="flex w-full flex-col items-center rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        <PitchToken
+                          name={getPitchDisplayName(player)}
+                          positionAbbr={translatePositionAbbreviation(t, slot.position)}
+                          position={slot.position}
+                          ovr={getPlayerOvr(player)}
+                          condition={player.condition}
+                          fitTone={fitTone}
+                          hidePortrait
+                          markers={getRoleMarkers(matchRoles, player.id)}
+                        />
+                      </button>
+                      {onRoleChange ? (
+                        <div className="w-full">
+                          <Select
+                            selectSize="sm"
+                            variant="ghost"
+                            fullWidth
+                            value={currentRole}
+                            aria-label={`${t("tactics.playerRoleLabel")}: ${player.match_name}`}
+                            onChange={(event) => {
+                              const role = getRoleOptions(slot.position, currentRole).find(
+                                (option) => option === event.target.value,
+                              );
+                              if (role) onRoleChange(player.id, role);
+                            }}
+                          >
+                            {getRoleOptions(slot.position, currentRole).map((role) => (
+                              <option key={role} value={role}>
+                                {t(`tactics.playerRoles.${role}`)}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="absolute z-20 flex w-[4.5rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center">
@@ -284,6 +336,34 @@ export default function TacticsPitch({
             })}
           </div>
         </div>
+
+        {onSelectPlayer && bench.length > 0 ? (
+          <div data-testid="pitch-bench-strip" className="mx-auto mt-4 w-full max-w-[36rem]">
+            <p className="mb-2 text-caption font-heading font-bold uppercase tracking-label text-fg-muted">
+              {t("preMatch.substitutes")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {bench.map((player) => (
+                <button
+                  key={player.id}
+                  type="button"
+                  aria-pressed={isChosen(player.id)}
+                  onClick={() => onSelectPlayer(player.id, "bench")}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-caption font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                    isChosen(player.id)
+                      ? "border-accent-500 bg-accent-500/15 text-fg"
+                      : "border-line bg-panel text-fg-muted hover:bg-hover hover:text-fg"
+                  }`}
+                >
+                  <span className="font-heading text-[10px] font-bold uppercase tracking-label text-fg-subtle">
+                    {translatePositionAbbreviation(t, player.natural_position)}
+                  </span>
+                  {player.match_name || player.full_name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     </Card>
   );
