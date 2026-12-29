@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
-import YouthAcademyTab from "./YouthAcademyTab";
+import { useSettingsStore } from "../../store/settingsStore";
 import { createSeasonContext } from "../../test-utils/factories";
+import { squadPageFor } from "../squad/SquadTab.testMocks";
+import YouthAcademyTab from "./YouthAcademyTab";
 import { i18nReady } from "../../i18n";
 
 vi.mock("../../hooks/useRatingTiers", async () => {
@@ -170,6 +172,8 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
     contract_end: "2027-06-30",
     wage: 12000,
     market_value: 350000,
+    // The squad projection's verdict for a player born in 2008.
+    youth_age_eligible: true,
     stats: {
       appearances: 0,
       goals: 0,
@@ -286,6 +290,58 @@ describe("YouthAcademyTab", () => {
     expect(screen.getByText("Build your academy")).toBeInTheDocument();
     expect(screen.getByText("1 eligible senior players")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delegate to youth academy" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given a senior born in 2008 whom the backend's squad says is too old for the academy
+   * When the youth academy opens
+   * Then he is not offered: the age rule is the backend's, not one worked out from his birth date.
+   */
+  it("does not offer a senior the backend says is too old", async () => {
+    const player = createPlayer({
+      id: "player-young-senior",
+      full_name: "Senior Prospect",
+      youth_age_eligible: false,
+    });
+    const state = createGameState([player]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players;
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("get_squad", { teamId: "team-1" });
+    });
+    expect(
+      await screen.findByText("No eligible under-21 senior players are available right now."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delegate to youth academy" }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a squad the backend has not answered for yet
+   * When the youth academy opens
+   * Then it does not claim there is nobody to delegate.
+   */
+  it("claims nothing about eligible seniors before the squad has answered", async () => {
+    const state = createGameState([createPlayer({ youth_age_eligible: undefined })]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return new Promise(() => undefined);
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+
+    expect(await screen.findByText("Build your academy")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No eligible under-21 senior players are available right now."),
+    ).not.toBeInTheDocument();
   });
 
   it("delegates eligible senior players from the recovery card", async () => {
@@ -464,6 +520,7 @@ describe("YouthAcademyTab", () => {
       id: "player-older",
       full_name: "Senior Pro",
       date_of_birth: "1998-01-01",
+      youth_age_eligible: false,
     });
     const state = createGameState([youthPlayer, seniorPlayer]);
     mockedInvoke.mockImplementation(async (command: string) => {
@@ -743,5 +800,74 @@ describe("YouthAcademyTab", () => {
 
     expect(await screen.findByText(/Cafu \(/)).toBeInTheDocument();
     expect(screen.queryByText(/Marcos Evangelista/)).not.toBeInTheDocument();
+  });
+
+  describe("prospects list", () => {
+    const prospects = () => [
+      createPlayer({ id: "y1", full_name: "Ana Young", match_name: "Ana", squad_role: "Youth" }),
+      createPlayer({ id: "y2", full_name: "Ben Young", match_name: "Ben", squad_role: "Youth" }),
+    ];
+
+    function open(view: "cards" | "table", onSelectPlayer = vi.fn()) {
+      useSettingsStore.setState({
+        settings: { ...useSettingsStore.getState().settings, list_view: view },
+      });
+      const state = createGameState(prospects());
+      mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
+        if (command === "get_squad") return state.players;
+        if (command === "get_staff") return makeEmptyStaffSlice();
+        return squadPageFor(command, args, state.players) ?? state;
+      });
+      render(<YouthAcademyTab gameState={state} onSelectPlayer={onSelectPlayer} />);
+    }
+
+    /**
+     * Given cards as the saved list view
+     * When the youth academy opens
+     * Then the prospects are cards, not a table, and each card's menu can promote its player.
+     */
+    it("shows the prospects as cards, with the row's actions on each", async () => {
+      open("cards");
+
+      const [firstMenuButton] = await screen.findAllByRole("button", {
+        name: "common.playerActions",
+      });
+      fireEvent.click(firstMenuButton);
+
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Promote to senior squad" })).toBeInTheDocument();
+    });
+
+    /**
+     * Given two prospects
+     * When the manager searches for one
+     * Then only the player the backend names stays.
+     */
+    it("keeps the prospects the backend says match the search", async () => {
+      open("table");
+
+      fireEvent.change(await screen.findByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "ben" },
+      });
+
+      await waitFor(() => expect(screen.queryByText("Ana Young")).not.toBeInTheDocument());
+      expect(screen.getByText("Ben Young")).toBeInTheDocument();
+    });
+
+    /**
+     * Given two prospects
+     * When the search matches neither
+     * Then the list says so instead of showing an empty table.
+     */
+    it("says so when no prospect passes the filters", async () => {
+      open("table");
+
+      fireEvent.change(await screen.findByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nobody" },
+      });
+
+      expect(await screen.findByText("players.noMatch")).toHaveAttribute("role", "status");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
   });
 });

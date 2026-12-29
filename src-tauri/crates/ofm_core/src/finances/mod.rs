@@ -251,7 +251,12 @@ fn most_severe_level(left: FinanceHealthLevel, right: FinanceHealthLevel) -> Fin
     }
 }
 
-fn action(id: &str, label: &str, label_key: &str, action_type: ActionType) -> MessageAction {
+pub(crate) fn action(
+    id: &str,
+    label: &str,
+    label_key: &str,
+    action_type: ActionType,
+) -> MessageAction {
     MessageAction {
         id: id.to_string(),
         label: label.to_string(),
@@ -1124,11 +1129,14 @@ pub fn request_board_support(game: &mut Game, team_id: &str) -> Result<BoardSupp
         kind: FinancialTransactionKind::BoardSupport,
     });
 
-    game.manager.satisfaction = game
-        .manager
-        .satisfaction
-        .saturating_sub(preview.satisfaction_penalty);
-    board_pressure::record_board_support_charge(game, team_id, preview.satisfaction_penalty);
+    let before = game.manager.satisfaction;
+    game.manager.satisfaction = before.saturating_sub(preview.satisfaction_penalty);
+    board_pressure::record_board_support_charge(
+        game,
+        team_id,
+        preview.satisfaction_penalty,
+        (before, game.manager.satisfaction),
+    );
 
     Ok(preview)
 }

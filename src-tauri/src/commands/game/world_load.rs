@@ -46,7 +46,7 @@ pub(super) fn load_world_data_from_package(
         return Err(first_package_error_message(&errors));
     }
     let world = ofm_core::generator::build_world_from_package_seeded(
-        rand::random(),
+        ofm_core::seed::fresh_seed(),
         &package,
         None,
         sources,
@@ -195,7 +195,7 @@ pub(super) fn load_world_data_from_package_ids(
         return Err(first_package_error_message(&errors));
     }
     let world = ofm_core::generator::build_world_from_package_seeded(
-        rand::random(),
+        ofm_core::seed::fresh_seed(),
         &merged,
         opening_year,
         sources,

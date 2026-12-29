@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EMPTY_SQUAD_LIST_QUERY } from "./SquadRosterView.state";
@@ -52,5 +52,24 @@ describe("useSquadMatches", () => {
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.ids).toBeNull();
+  });
+
+  /**
+   * Given a search whose answer is slow and a newer search answered first
+   * When the older answer arrives afterwards
+   * Then the newer search's matches stay.
+   */
+  it("keeps the newer answer when an older search resolves after it", async () => {
+    const answers = new Map<string, (page: { items: { id: string }[] }) => void>();
+    service.answer = (text) => new Promise((resolve) => answers.set(text, resolve));
+    const { result, rerender } = renderHook(({ text }) => useSquadMatches(search(text), "r1"), {
+      initialProps: { text: "an" },
+    });
+    rerender({ text: "ann" });
+
+    await act(async () => answers.get("ann")?.({ items: [{ id: "newer" }] }));
+    await act(async () => answers.get("an")?.({ items: [{ id: "older" }] }));
+
+    expect([...(result.current.ids ?? [])]).toEqual(["newer"]);
   });
 });

@@ -20,7 +20,7 @@ use chrono::NaiveDate;
 use domain::player::Player;
 use domain::team::Team;
 
-use crate::contract_wage_policy::wage_policy_verdict;
+use crate::contract_wage_policy::ClubWageFacts;
 use crate::contracts::{
     RenewalDecision, RenewalOffer, apply_agreed_renewal, evaluate_renewal_offer,
     expected_renewal_years, next_renewal_round, remaining_contract_days, renewal_ask,
@@ -54,9 +54,12 @@ pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
         };
         let held = contracts.get(&team_id).map_or(&[][..], Vec::as_slice);
         debug_assert_contracts_are_current(&game.players, &team_id, held);
+        // The club's bill and who stays are found for the first verdict and again after a renewal
+        // changes them, not for every player refused.
+        let mut facts = None;
         for player_index in contracts_running_down(&game.players, held, current_date) {
             if keeps(game, &team, &game.players[player_index], current_date) {
-                renew(game, &team, player_index, current_date);
+                renew(game, &team, player_index, current_date, &mut facts);
             }
         }
     }
@@ -250,7 +253,13 @@ fn squad_median_ovr(game: &Game, team_id: &str) -> u8 {
 
 /// Offer what the player expects, if the board allows the wage, and if he
 /// takes it put it into effect.
-fn renew(game: &mut Game, team: &Team, player_index: usize, current_date: NaiveDate) {
+fn renew(
+    game: &mut Game,
+    team: &Team,
+    player_index: usize,
+    current_date: NaiveDate,
+    facts: &mut Option<ClubWageFacts>,
+) {
     let player = &game.players[player_index];
     let Some(contract_years) = expected_renewal_years(player, current_date) else {
         return;
@@ -259,7 +268,10 @@ fn renew(game: &mut Game, team: &Team, player_index: usize, current_date: NaiveD
         weekly_wage: renewal_ask(player, team, current_date),
         contract_years,
     };
-    if !wage_policy_verdict(game, team, player, offer.weekly_wage).permits() {
+    let verdict = facts
+        .get_or_insert_with(|| ClubWageFacts::of(game, &team.id))
+        .verdict(team, player, offer.weekly_wage);
+    if !verdict.permits() {
         return;
     }
     let outcome = evaluate_renewal_offer(player, team, current_date, &offer);
@@ -267,6 +279,8 @@ fn renew(game: &mut Game, team: &Team, player_index: usize, current_date: NaiveD
         return;
     }
     let round = next_renewal_round(player, None);
+    // His new terms change the club's bill and who stays.
+    *facts = None;
     if let Err(error) = apply_agreed_renewal(
         &mut game.players[player_index],
         team,
@@ -645,7 +659,12 @@ mod tests {
     fn verdict_for(game: &Game, id: &str) -> crate::contract_wage_policy::WagePolicyVerdict {
         let team = &game.teams[1];
         let player = game.players.iter().find(|p| p.id == id).unwrap();
-        wage_policy_verdict(game, team, player, renewal_ask(player, team, today()))
+        crate::contract_wage_policy::wage_policy_verdict(
+            game,
+            team,
+            player,
+            renewal_ask(player, team, today()),
+        )
     }
 
     /// A club past its wage policy whose `keepers` keepers' contracts all end this season, and
@@ -772,6 +791,47 @@ mod tests {
         apply_ai_contract_decisions(&mut game, review_day());
 
         assert_eq!(contract_end(&game, "costly_fwd"), before);
+    }
+
+    /// Given clubs past their wage policy, one for whom a player is needed for the floor, one for
+    ///       whom he is not, and one within it
+    /// When a verdict is asked for every player in the world, at several wages, from the club's
+    ///      bill and staying count found once
+    /// Then each is the verdict of asking the world afresh, and all three verdicts are given
+    #[test]
+    fn a_verdict_from_the_clubs_facts_found_once_is_the_verdict_of_asking_afresh() {
+        use crate::contract_wage_policy::{ClubWageFacts, WagePolicyVerdict, wage_policy_verdict};
+        let mut verdicts = Vec::new();
+        for game in [
+            over_policy_forward(1),
+            over_policy_forward(2),
+            club_whose_keepers_all_expire(4),
+            world(),
+        ] {
+            let team = &game.teams[1];
+            let facts = ClubWageFacts::of(&game, &team.id);
+            for player in &game.players {
+                for wage in [0, 500, 1_000, 9_000, 400_000] {
+                    let afresh = wage_policy_verdict(&game, team, player, wage);
+                    assert_eq!(
+                        facts.verdict(team, player, wage),
+                        afresh,
+                        "{} at {wage}",
+                        player.id
+                    );
+                    if !verdicts.contains(&afresh) {
+                        verdicts.push(afresh);
+                    }
+                }
+            }
+        }
+        for expected in [
+            WagePolicyVerdict::WithinPolicy,
+            WagePolicyVerdict::OverPolicyToKeepSquadFloor,
+            WagePolicyVerdict::OverPolicy,
+        ] {
+            assert!(verdicts.contains(&expected), "{expected:?} is never given");
+        }
     }
 
     /// Given an AI club with three keepers, one of them out on loan, when its

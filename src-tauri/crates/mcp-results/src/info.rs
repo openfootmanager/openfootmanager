@@ -208,6 +208,9 @@ impl fmt::Display for GameStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FixtureRow {
     pub date: String,
+    /// The league, cup or continental competition the match belongs to, or "Friendly".
+    #[serde(default)]
+    pub competition: String,
     /// "<home> - <away>" goals, or `None` for a fixture not yet played.
     pub score: Option<String>,
     pub matchup: String,
@@ -226,8 +229,9 @@ impl FixtureRow {
             .unwrap_or_default();
         writeln!(
             f,
-            "| {} | {} | {}{} | MD{} |",
+            "| {} | {} | {} | {}{} | MD{} |",
             self.date,
+            self.competition,
             self.score.as_deref().unwrap_or("-"),
             self.matchup,
             moved,
@@ -245,7 +249,7 @@ pub struct Fixtures {
 
 impl fmt::Display for Fixtures {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const HEADER: &str = "| Date | Score | Match | MD |\n|------|-------|-------|----|\n";
+        const HEADER: &str = "| Date | Competition | Score | Match | MD |\n|------|-------------|-------|-------|----|\n";
         if !self.upcoming.is_empty() {
             write!(f, "### Upcoming Fixtures\n\n{HEADER}")?;
             for row in &self.upcoming {
@@ -857,6 +861,7 @@ mod fixture_row_tests {
     fn row(rescheduled_from: Option<&str>) -> FixtureRow {
         FixtureRow {
             date: "2033-03-08".into(),
+            competition: "Netherlands Cup".into(),
             score: None,
             matchup: "Ajax vs PSV".into(),
             matchday: 24,
@@ -874,6 +879,20 @@ mod fixture_row_tests {
         .to_string();
         assert!(
             table.contains("Ajax vs PSV (moved from 2033-03-01)"),
+            "{table}"
+        );
+    }
+
+    /// Given a cup match, when the fixtures table is rendered, then its row names the cup.
+    #[test]
+    fn a_fixture_row_names_its_competition() {
+        let table = Fixtures {
+            upcoming: vec![row(None)],
+            recent: vec![],
+        }
+        .to_string();
+        assert!(
+            table.contains("| 2033-03-08 | Netherlands Cup | - | Ajax vs PSV | MD24 |"),
             "{table}"
         );
     }

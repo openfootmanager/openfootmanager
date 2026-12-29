@@ -1,8 +1,4 @@
 use log::info;
-use ofm_core::morale::apply_morale_change;
-use rand::RngExt;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::State;
 
@@ -20,42 +16,14 @@ use crate::application::live_match::{
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
-use crate::application::press_conference::{
-    first_player_outside_squad, last_completed_match, todays_article_id,
-};
+use crate::application::press_conference::{hold_press_conference, PressConferenceAnswer};
 use crate::application::team_talk::apply_team_talk as apply_team_talk_service;
-use crate::commands::util::user_team_id;
 use ofm_core::game::Game;
 use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
     interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
 };
-
-#[derive(Debug, Deserialize)]
-pub struct PressConferenceAnswer {
-    question_id: String,
-    response_id: String,
-    #[serde(rename = "response_tone")]
-    _response_tone: String,
-    response_text: String,
-    #[serde(default)]
-    response_text_key: String,
-    #[serde(default)]
-    response_text_params: HashMap<String, String>,
-    question_text: String,
-    #[serde(default)]
-    player_id: String,
-}
-
-#[derive(Debug, Serialize)]
-struct LocalizedPressQuote {
-    #[serde(skip_serializing_if = "String::is_empty")]
-    key: String,
-    fallback: String,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    params: HashMap<String, String>,
-}
 
 // ---------------------------------------------------------------------------
 // Live Match Commands
@@ -380,191 +348,18 @@ pub fn submit_press_conference_on(
     career: Career,
     answers: &[PressConferenceAnswer],
 ) -> Result<serde_json::Value, String> {
-    state
-        .update_game_for(career, |game| apply_press_conference(game, answers))
-        .and_then(|conference| conference)
-}
-
-/// Applies a press conference to the game: individual morale, squad morale, and the news article.
-///
-/// Every failure is resolved before the first mutation. `update_game` cannot roll back a closure
-/// that returns `Err`, so a check placed after a morale change would leave the squad's mood moved
-/// with no article to explain it.
-fn apply_press_conference(
-    game: &mut Game,
-    answers: &[PressConferenceAnswer],
-) -> Result<serde_json::Value, String> {
-    // One conference per game day. See `todays_article_id` for what a second one costs.
-    let (article_id, already_held) = todays_article_id(game);
-    if already_held {
-        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
-    }
-
-    // Who is speaking, and about which match — both taken from the game rather than from the
-    // caller. The team id, the team name and the whole scoreline used to arrive over IPC, so the
-    // article reported whatever it was handed: a result that never happened, filed under a club
-    // the manager does not manage, with that club's morale moved to match.
-    let user_team_id = user_team_id(game)?;
-    let user_team_name = game
-        .teams
-        .iter()
-        .find(|t| t.id == user_team_id)
-        .map(|t| t.name.clone())
-        .unwrap_or_else(|| user_team_id.clone());
-
-    // Every named player must be one the user actually manages, checked before anything moves.
-    // The morale effect below resolves a named player against the whole world, so a stale or
-    // mistaken id could praise an opposition striker into a better mood.
-    if first_player_outside_squad(
-        game,
-        &user_team_id,
-        answers.iter().map(|answer| answer.player_id.as_str()),
+    hold_press_conference(
+        state,
+        career,
+        answers,
+        |game, outcome| serde_json::json!({ "game": game, "morale_delta": outcome.morale_delta }),
     )
-    .is_some()
-    {
-        return Err("be.error.playerNotInSquad".to_string());
-    }
-
-    let (home_team_id, away_team_id, home_score, away_score) =
-        last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
-    let team_name = |id: &str| {
-        game.teams
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| id.to_string())
-    };
-    let home_team = team_name(&home_team_id);
-    let away_team = team_name(&away_team_id);
-
-    // Past this point nothing returns `Err` — see the note above.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let mut rng = game.rng_today("press-conference");
-
-    // Build news article from press conference answers
-    let mut quotes: Vec<String> = Vec::new();
-    let mut localized_quotes: Vec<LocalizedPressQuote> = Vec::new();
-    let mut morale_delta: i16 = 0;
-    let mut mentioned_player_ids: Vec<String> = Vec::new();
-
-    for answer in answers {
-        let rid = answer.response_id.as_str();
-        let text = answer.response_text.as_str();
-        let qid = answer.question_id.as_str();
-
-        let _ = &answer.question_text;
-
-        if !text.is_empty() {
-            quotes.push(format!("\"{}\"", text));
-            localized_quotes.push(LocalizedPressQuote {
-                key: answer.response_text_key.clone(),
-                fallback: text.to_string(),
-                params: answer.response_text_params.clone(),
-            });
-        }
-
-        // Track player mentions
-        if !answer.player_id.is_empty() {
-            mentioned_player_ids.push(answer.player_id.clone());
-        }
-
-        // Morale effects based on stable response identifiers.
-        match rid {
-            "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
-            | "understand" => morale_delta += rng.random_range(1..=3),
-            "confident" | "ambitious" | "shared" => morale_delta += rng.random_range(2..=5),
-            "defiant" | "frustrated" => morale_delta += rng.random_range(-2..=2),
-            "curt" | "evasive" => morale_delta += rng.random_range(-3..=0),
-            "accept" | "detailed" | "apologize" => morale_delta += rng.random_range(0..=2),
-            "deflect" => morale_delta += rng.random_range(-1..=1),
-            "praise" => morale_delta += rng.random_range(3..=6),
-            "demanding" => morale_delta += rng.random_range(-2..=3),
-            _ => {}
-        }
-
-        // Player-focused question effects
-        if qid == "player_focus" && !answer.player_id.is_empty() {
-            let player_delta: i16 = match rid {
-                "praise" => rng.random_range(4..=8),
-                "demanding" => rng.random_range(-3..=4),
-                "deflect" => rng.random_range(-2..=1),
-                _ => rng.random_range(0..=3),
-            };
-            if let Some(p) = game.players.iter_mut().find(|p| p.id == answer.player_id) {
-                p.morale = apply_morale_change(p.morale, player_delta);
-            }
-        }
-    }
-
-    // Apply squad-wide morale effect
-    morale_delta = morale_delta.clamp(-8, 8);
-    if morale_delta != 0 {
-        for p in game.players.iter_mut() {
-            if p.team_id.as_deref() == Some(&user_team_id) {
-                p.morale = apply_morale_change(p.morale, morale_delta);
-            }
-        }
-    }
-
-    // Generate news article
-    let result_str = format!(
-        "{} {} - {} {}",
-        home_team, home_score, away_score, away_team
-    );
-    let headline_key = if quotes.is_empty() {
-        ("be.news.pressConference.headlinePostMatch",)
-    } else if rng.random::<bool>() {
-        ("be.news.pressConference.headlineManagerQuote",)
-    } else {
-        ("be.news.pressConference.headlinePressConf",)
-    }
-    .0;
-
-    let body_key = if quotes.len() > 1 {
-        ("be.news.pressConference.bodyMultiple",)
-    } else if quotes.len() == 1 {
-        ("be.news.pressConference.bodySingle",)
-    } else {
-        ("be.news.pressConference.bodyNone",)
-    }
-    .0;
-
-    let mut i18n_params = HashMap::new();
-    i18n_params.insert("team".to_string(), user_team_name);
-    i18n_params.insert("result".to_string(), result_str);
-    if !localized_quotes.is_empty() {
-        if let Ok(serialized_quotes) = serde_json::to_string(&localized_quotes) {
-            i18n_params.insert("quotesData".to_string(), serialized_quotes);
-        }
-        i18n_params.insert("quote".to_string(), quotes[0].trim_matches('"').to_string());
-    }
-
-    let article = domain::news::NewsArticle::new(
-        article_id,
-        String::new(),
-        String::new(),
-        String::new(),
-        today,
-        domain::news::NewsCategory::MatchReport,
-    )
-    .with_teams(vec![user_team_id])
-    .with_players(mentioned_player_ids)
-    .with_i18n(headline_key, body_key, "be.source.sportsDaily", i18n_params);
-
-    game.news.push(article);
-
-    Ok(serde_json::json!({
-        "game": game,
-        "morale_delta": morale_delta
-    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        apply_press_conference, apply_team_talk_internal, finish_live_match_internal,
-        PressConferenceAnswer,
-    };
+    use super::{apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer};
+    use crate::application::press_conference::apply_press_conference;
     use chrono::{TimeZone, Utc};
     use domain::league::{
         CompetitionFormat, CompetitionRules, CompetitionType, Fixture, FixtureCompetition,
@@ -1302,11 +1097,9 @@ mod tests {
         PressConferenceAnswer {
             question_id: question_id.to_string(),
             response_id: response_id.to_string(),
-            _response_tone: String::new(),
             response_text: "Something quotable".to_string(),
             response_text_key: String::new(),
             response_text_params: HashMap::new(),
-            question_text: "How was the game?".to_string(),
             player_id: player_id.to_string(),
         }
     }

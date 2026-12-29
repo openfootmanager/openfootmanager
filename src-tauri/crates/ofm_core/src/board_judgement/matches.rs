@@ -11,7 +11,7 @@
 use crate::board_expectations::{match_expected_points, settlement_of};
 use crate::club_rating::{Availability, club_ovr_among};
 use crate::game::Game;
-use domain::board::Settlement;
+use domain::board::{PressureCause, Settlement};
 use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
 use domain::manager::Manager;
 use domain::player::Player;
@@ -209,13 +209,20 @@ fn move_board(game: &mut Game, stint_id: u64, change: i32) {
     if change == 0 {
         return;
     }
-    judge_board(game, stint_id, |satisfaction| moved(satisfaction, change));
+    judge_board(game, stint_id, PressureCause::Results, |satisfaction| {
+        moved(satisfaction, change)
+    });
 }
 
 /// Sets the board of the manager whose stint is `stint_id` to what `judged` makes of its
 /// satisfaction, if that stint is still running and its manager still in post: the user's own
-/// record, or the AI manager's.
-pub(super) fn judge_board(game: &mut Game, stint_id: u64, judged: impl Fn(u8) -> u8) {
+/// record, or the AI manager's. What it moved by is recorded on the stint under `cause`.
+pub(super) fn judge_board(
+    game: &mut Game,
+    stint_id: u64,
+    cause: PressureCause,
+    judged: impl Fn(u8) -> u8,
+) {
     let Some(stint) = game
         .board
         .stints
@@ -225,15 +232,27 @@ pub(super) fn judge_board(game: &mut Game, stint_id: u64, judged: impl Fn(u8) ->
         return;
     };
     let (manager_id, club_id) = (stint.manager_id.clone(), stint.club_id.clone());
-    if in_charge(&game.manager, &manager_id, &club_id) {
-        game.manager.satisfaction = judged(game.manager.satisfaction);
-    } else if let Some(manager) = game
-        .managers
-        .iter_mut()
-        .find(|manager| in_charge(manager, &manager_id, &club_id))
-    {
-        manager.satisfaction = judged(manager.satisfaction);
-    }
+    let satisfaction = if in_charge(&game.manager, &manager_id, &club_id) {
+        Some(&mut game.manager.satisfaction)
+    } else {
+        game.managers
+            .iter_mut()
+            .find(|manager| in_charge(manager, &manager_id, &club_id))
+            .map(|manager| &mut manager.satisfaction)
+    };
+    let Some(satisfaction) = satisfaction else {
+        return;
+    };
+    let before = *satisfaction;
+    *satisfaction = judged(before);
+    let after = *satisfaction;
+    crate::board_state::record_pressure(
+        game,
+        stint_id,
+        cause,
+        i32::from(after) - i32::from(before),
+        after,
+    );
 }
 
 fn in_charge(manager: &Manager, manager_id: &str, club_id: &str) -> bool {
@@ -249,7 +268,7 @@ mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use chrono::{TimeZone, Utc};
-    use domain::board::Stint;
+    use domain::board::{BoardPressure, Stint};
 
     /// The user in charge of "a" and an AI manager in charge of "b", each on an open stint, both
     /// boards at 50; one league of the two, its double round robin unplayed. `ratings` rates each
@@ -411,6 +430,43 @@ mod tests {
         assert_eq!(
             (game.manager.satisfaction, rival_satisfaction(&game)),
             (52, 48)
+        );
+    }
+
+    /// Given the user's and an AI manager's boards at 49, just below satisfied, each stint's record
+    ///       holding a finance fall of 5
+    /// When the user's side wins 1-0 between clubs of the same rating
+    /// Then the user's board reaches 51 and its record is cleared, satisfied again; the AI
+    ///      manager's falls to 47 and its record adds the 2 under results beside the finance fall
+    #[test]
+    fn a_judged_match_is_recorded_under_results_for_both_boards() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        game.manager.satisfaction = 49;
+        game.managers
+            .iter_mut()
+            .find(|manager| manager.id == "rival")
+            .unwrap()
+            .satisfaction = 49;
+        for stint in &mut game.board.stints {
+            stint.pressure.finance = -5;
+        }
+        let index = first_fixture_with_home(&game, "a");
+        let expected = expected_at(&game, index);
+
+        played(&mut game, index, (1, 0), expected);
+
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            (51, 47)
+        );
+        assert_eq!(game.board.stints[0].pressure, BoardPressure::default());
+        assert_eq!(
+            game.board.stints[1].pressure,
+            BoardPressure {
+                results: -2,
+                finance: -5,
+                ..BoardPressure::default()
+            }
         );
     }
 

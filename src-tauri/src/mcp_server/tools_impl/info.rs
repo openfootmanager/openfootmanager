@@ -13,7 +13,7 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, require_league, serde_label, user_team,
 };
-use domain::league::{FixtureStatus, League};
+use domain::league::{Fixture, FixtureStatus, League};
 use domain::player::PlayerAttributes;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{player_knowledge, PlayerKnowledge};
@@ -47,6 +47,28 @@ fn completed_results<'a>(
                 (result.away_goals, result.home_goals)
             })
         })
+}
+
+/// `team_id`'s last five results in `league`, newest first.
+fn recent_form(league: &League, team_id: &str) -> Vec<&'static str> {
+    let results: Vec<(u8, u8)> = completed_results(league, team_id).collect();
+    results
+        .into_iter()
+        .rev()
+        .take(5)
+        .map(|(ours, theirs)| result_letter(ours, theirs))
+        .collect()
+}
+
+/// The league table `team_id` plays in; a save from before `competitions` holds its only one in
+/// the legacy copy.
+fn club_table<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
+    ofm_core::end_of_season::club_league_table(game, team_id).or_else(|| {
+        game.competitions
+            .is_empty()
+            .then_some(game.league.as_ref())
+            .flatten()
+    })
 }
 
 fn team_name_of(game: &ofm_core::game::Game, team_id: &str) -> String {
@@ -258,15 +280,8 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
     let league = game.user_league().map(|league| {
         let standings = league.sorted_standings();
         let standing = standings.iter().find(|s| s.team_id == team_id);
-        // Newest five results, shown oldest first.
-        let mut recent: Vec<&str> = completed_results(league, team_id)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .take(5)
-            .map(|(ours, theirs)| result_letter(ours, theirs))
-            .collect();
-        recent.reverse();
+        let mut form = recent_form(league, team_id);
+        form.reverse();
         LeagueSnapshot {
             position: standings
                 .iter()
@@ -274,7 +289,7 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
                 .map_or(0, |i| i + 1),
             points: standing.map_or(0, |s| s.points),
             goal_difference: standing.map_or(0, |s| i64::from(s.goal_difference())),
-            form: recent.join("-"),
+            form: form.join("-"),
         }
     });
 
@@ -333,7 +348,7 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
         injured: squad.iter().filter(|p| p.injury.is_some()).count(),
         squad_size: squad.len(),
         next_match,
-        unread_messages: game.messages.iter().filter(|m| !m.read).count(),
+        unread_messages: ofm_core::slices::inbox::unread_count(game),
     })
 }
 
@@ -440,15 +455,18 @@ mod game_status_tests {
 
 #[cfg(test)]
 mod competition_mirror_tests {
-    use super::{game_summary_from, match_preview_from, season_context_from};
+    use super::{
+        fixtures_from, game_summary_from, match_preview_from, season_context_from, team_profile_in,
+    };
     use crate::mcp_server::tools_impl::helpers::require_league;
     use chrono::TimeZone;
     use domain::league::{
-        CompetitionType, Fixture, FixtureStatus, League, MatchResult, StandingEntry,
+        CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
+        StandingEntry,
     };
     use domain::manager::{Manager, ManagerCareerEntry};
     use domain::team::Team;
-    use mcp_results::info::{MatchPreview, NextMatch};
+    use mcp_results::info::{FixtureRow, MatchPreview, NextMatch};
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
@@ -604,6 +622,315 @@ mod competition_mirror_tests {
         }
     }
 
+    /// Alpha FC with six league results: lost, won, drew, won, lost, won, oldest first.
+    fn game_with_six_results() -> Game {
+        let mut game = game_with_cup_tomorrow();
+        let results = [(0, 1), (2, 0), (1, 1), (3, 1), (0, 2), (1, 0)];
+        for (day, (ours, theirs)) in (1..).zip(results) {
+            game.competitions[0].fixtures.push(completed(
+                &format!("played-{day}"),
+                &format!("2025-06-0{day}"),
+                "alpha",
+                "beta",
+                ours,
+                theirs,
+            ));
+        }
+        game
+    }
+
+    /// Given a club with six league results
+    /// When an agent reads the game summary
+    /// Then its form is the last five, oldest first
+    #[test]
+    fn the_game_summary_form_is_the_last_five_oldest_first() {
+        let summary = game_summary_from(&game_with_six_results()).expect("a club");
+
+        assert_eq!(summary.league.expect("the table").form, "W-D-W-L-W");
+    }
+
+    /// Given a club with six league results
+    /// When an agent reads that club's profile
+    /// Then its form is the last five, newest first, and its place is that of its league table
+    #[test]
+    fn a_team_profile_form_is_the_last_five_newest_first() {
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game_with_six_results());
+
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(profile.recent_form.as_deref(), Some("W L W D W"));
+        let league = profile.league.expect("its table");
+        assert_eq!((league.position, league.points), (1, 10));
+    }
+
+    /// Given a club that has played nothing
+    /// When an agent reads its profile
+    /// Then it has no form, rather than an empty one
+    #[test]
+    fn a_team_profile_without_results_has_no_form() {
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game_with_cup_tomorrow());
+
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(profile.recent_form, None);
+    }
+
+    /// Given a save from before competitions, whose only league is the legacy copy
+    /// When an agent reads a club's profile
+    /// Then its place comes from that copy
+    #[test]
+    fn a_team_profile_reads_the_legacy_league_of_an_old_save() {
+        let mut game = game_with_cup_tomorrow();
+        game.league = Some(game.competitions[0].clone());
+        game.competitions.clear();
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game);
+
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(profile.league.expect("its table").position, 1);
+    }
+
+    /// Given one unread message from today, one read and one dated next week, which the inbox does
+    ///       not list yet
+    /// When an agent reads the game summary
+    /// Then it counts one unread message, the one `inbox_get_messages` would show
+    #[test]
+    fn the_game_summary_counts_only_unread_mail_the_inbox_lists() {
+        let mut game = game_with_cup_tomorrow();
+        let mail = |id: &str, date: &str, read: bool| {
+            let mut message = domain::message::InboxMessage::new(
+                id.to_string(),
+                "Subject".to_string(),
+                "Body".to_string(),
+                "Sender".to_string(),
+                date.to_string(),
+            );
+            message.read = read;
+            message
+        };
+        game.messages = vec![
+            mail("today", "2025-06-15", false),
+            mail("read", "2025-06-14", true),
+            mail("next-week", "2025-06-22", false),
+        ];
+
+        let summary = game_summary_from(&game).expect("a club");
+
+        assert_eq!(summary.unread_messages, 1);
+    }
+
+    /// Given a league match next week and a cup tie tomorrow, in two competitions
+    /// When an agent asks for its fixtures
+    /// Then both are listed by date, each naming its competition
+    #[test]
+    fn the_fixtures_list_the_cup_tie_and_the_league_match_by_date() {
+        let fixtures = fixtures_from(&game_with_cup_tomorrow()).expect("a club in a league");
+
+        let listed: Vec<(&str, &str, &str)> = fixtures
+            .upcoming
+            .iter()
+            .map(|row| {
+                (
+                    row.date.as_str(),
+                    row.competition.as_str(),
+                    row.matchup.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("2025-06-16", "Cup", "Gamma FC vs Alpha FC"),
+                ("2025-06-22", "First Division", "Alpha FC vs Beta FC"),
+            ]
+        );
+        assert!(fixtures.recent.is_empty());
+    }
+
+    /// Given five league results and a cup result between the last two of them
+    /// When an agent asks for its fixtures
+    /// Then the last five results are listed newest first, the cup result in its place, and the
+    ///      oldest is left out
+    #[test]
+    fn the_recent_results_are_the_last_five_across_competitions() {
+        let mut game = game_with_cup_tomorrow();
+        for day in ["01", "03", "05", "07", "11"] {
+            game.competitions[0].fixtures.push(completed(
+                &format!("league-{day}"),
+                &format!("2025-06-{day}"),
+                "alpha",
+                "beta",
+                1,
+                0,
+            ));
+        }
+        game.competitions[1].fixtures.push(completed(
+            "cup-09",
+            "2025-06-09",
+            "gamma",
+            "alpha",
+            0,
+            3,
+        ));
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let listed: Vec<(&str, &str)> = fixtures
+            .recent
+            .iter()
+            .map(|row| (row.date.as_str(), row.competition.as_str()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("2025-06-11", "First Division"),
+                ("2025-06-09", "Cup"),
+                ("2025-06-07", "First Division"),
+                ("2025-06-05", "First Division"),
+                ("2025-06-03", "First Division"),
+            ]
+        );
+        assert_eq!(fixtures.recent[1].score.as_deref(), Some("0 - 3"));
+    }
+
+    /// Given a preseason friendly to come and one already played, both held by the club's league,
+    ///       which is where the game keeps them
+    /// When an agent asks for its fixtures
+    /// Then both read "Friendly", and the league match beside them keeps the league's name
+    #[test]
+    fn a_preseason_friendly_is_not_called_a_league_match() {
+        let mut game = game_with_cup_tomorrow();
+        let friendly = |fixture: Fixture| Fixture {
+            competition: FixtureCompetition::Friendly,
+            competition_id: String::new(),
+            matchday: 0,
+            ..fixture
+        };
+        game.competitions[0].fixtures.extend([
+            friendly(completed("f1", "2025-06-10", "alpha", "beta", 2, 1)),
+            friendly(scheduled("f2", "2025-06-18", "beta", "alpha")),
+        ]);
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let named = |rows: &[FixtureRow]| -> Vec<(String, String)> {
+            rows.iter()
+                .map(|row| (row.date.clone(), row.competition.clone()))
+                .collect()
+        };
+        let row = |date: &str, competition: &str| (date.to_string(), competition.to_string());
+        assert_eq!(named(&fixtures.recent), [row("2025-06-10", "Friendly")]);
+        assert_eq!(
+            named(&fixtures.upcoming),
+            [
+                row("2025-06-16", "Cup"),
+                row("2025-06-18", "Friendly"),
+                row("2025-06-22", "First Division"),
+            ]
+        );
+    }
+
+    /// Given a cup named by a key only the career's package has English text for, and a league
+    ///       named by one of the game's own keys that the package also gives a text
+    /// When an agent asks for its fixtures
+    /// Then the cup reads as the package names it, and the league as the game does
+    #[test]
+    fn a_cup_is_named_by_its_packages_own_translation() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[0].name_key = Some("season.friendly".to_string());
+        game.competitions[1].name_key = Some("myPack.cups.open".to_string());
+        game.extra_translations.insert(
+            "en".to_string(),
+            serde_json::json!({
+                "myPack": { "cups": { "open": "The Open Cup" } },
+                "season": { "friendly": "The package's text" }
+            }),
+        );
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let names: Vec<&str> = fixtures
+            .upcoming
+            .iter()
+            .map(|row| row.competition.as_str())
+            .collect();
+        assert_eq!(names, ["The Open Cup", "Friendly"]);
+    }
+
+    /// Given a club that plays in a cup and in no league
+    /// When an agent asks for its fixtures
+    /// Then the cup tie is listed, as on the schedule screen, not refused for want of a table
+    #[test]
+    fn a_club_with_no_league_is_told_its_cup_ties() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions.remove(0);
+
+        let fixtures = fixtures_from(&game).expect("a club in a cup");
+
+        assert_eq!(fixtures.upcoming.len(), 1);
+        assert_eq!(fixtures.upcoming[0].competition, "Cup");
+    }
+
+    /// Given a manager with no club
+    /// When an agent asks for its fixtures
+    /// Then it is told so, rather than given an empty list
+    #[test]
+    fn an_unemployed_manager_has_no_fixtures_to_list() {
+        let mut game = game_with_cup_tomorrow();
+        game.manager.team_id = None;
+
+        assert_eq!(fixtures_from(&game).unwrap_err(), "be.error.noTeamAssigned");
+    }
+
+    /// Given a career that follows only its league, and a competition outside that scope
+    /// When an agent asks for its fixtures
+    /// Then only the league's are listed, as on the schedule screen
+    #[test]
+    fn the_fixtures_leave_out_a_competition_the_screen_does_not_show() {
+        let mut game = game_with_cup_tomorrow();
+        game.active_competition_ids = vec!["league1".to_string()];
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        let listed: Vec<&str> = fixtures
+            .upcoming
+            .iter()
+            .map(|row| row.competition.as_str())
+            .collect();
+        assert_eq!(listed, ["First Division"]);
+    }
+
+    /// Given a cup tie between two other clubs
+    /// When an agent asks for its fixtures
+    /// Then it is not listed: the reply holds the club's own matches only
+    #[test]
+    fn the_fixtures_leave_out_other_clubs_matches() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].fixtures = vec![scheduled("others", "2025-06-16", "gamma", "beta")];
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        assert_eq!(fixtures.upcoming.len(), 1);
+        assert_eq!(fixtures.upcoming[0].date, "2025-06-22");
+    }
+
+    /// Given a generated second division, whose stored name is a template
+    /// When an agent asks for its fixtures
+    /// Then the row names it with its country, as the screen does
+    #[test]
+    fn a_generated_division_is_named_with_its_country() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[0].name_key = Some("tournaments.competitions.secondDivision".to_string());
+        game.competitions[0].country_id = Some("DE".to_string());
+
+        let fixtures = fixtures_from(&game).expect("a club in a league");
+
+        assert_eq!(fixtures.upcoming[1].competition, "Germany Second Division");
+    }
+
     /// Given a sacked manager whose last club still contests a 2036 league in competitions
     /// When the season context is asked
     /// Then the season is 2036, the followed division, not 0 from user_league with no club
@@ -689,40 +1016,44 @@ mod competition_mirror_tests {
 
 // ─── info_fixtures ─────────────────────────────────────────────────────────
 
+/// How many results `info_fixtures` lists; the matches to come are the club's own season.
+const RECENT_RESULTS: usize = 5;
+
 pub fn info_fixtures(ctx: Arc<McpContext>) -> Result<Fixtures, String> {
     let game = require_game(&ctx.state_manager)?;
-    let league = require_league(&game)?;
-    let team_id = game
-        .manager
-        .team_id
-        .as_deref()
-        .ok_or("be.error.noTeamAssigned")?;
+    fixtures_from(&game)
+}
+
+/// The club's matches in every competition it plays in, as the schedule screen has them.
+fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
+    user_team(game)?;
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
 
-    let mut upcoming = Vec::new();
-    let mut past = Vec::new();
-    for f in &league.fixtures {
-        if f.home_team_id != team_id && f.away_team_id != team_id {
-            continue;
-        }
-        let completed = f.status == FixtureStatus::Completed;
-        let row = fixture_row(&game, f);
-        if completed {
-            past.push(row);
-        } else if f.date >= today {
-            upcoming.push(row);
-        }
-    }
+    let (past, to_come): (Vec<_>, Vec<_>) = game
+        .user_fixtures()
+        .into_iter()
+        .partition(|(_, fixture)| fixture.status == FixtureStatus::Completed);
+    let row = |(competition, fixture): (&League, &Fixture)| fixture_row(game, competition, fixture);
 
     Ok(Fixtures {
-        upcoming,
-        recent: past.into_iter().rev().take(5).collect(),
+        upcoming: to_come
+            .into_iter()
+            .filter(|(_, fixture)| fixture.date >= today)
+            .map(row)
+            .collect(),
+        recent: past
+            .into_iter()
+            .rev()
+            .take(RECENT_RESULTS)
+            .map(row)
+            .collect(),
     })
 }
 
-fn fixture_row(game: &ofm_core::game::Game, f: &domain::league::Fixture) -> FixtureRow {
+fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
     FixtureRow {
         date: f.date.clone(),
+        competition: backend_text::fixture_competition(game, competition, f),
         score: f
             .result
             .as_ref()
@@ -745,7 +1076,7 @@ fn fixture_row(game: &ofm_core::game::Game, f: &domain::league::Fixture) -> Fixt
 mod fixture_row_tests {
     use super::*;
     use chrono::TimeZone;
-    use domain::league::{Fixture, Postponement, RescheduleReason};
+    use domain::league::{Postponement, RescheduleReason};
 
     fn game() -> ofm_core::game::Game {
         let clock = ofm_core::clock::GameClock::new(
@@ -773,11 +1104,13 @@ mod fixture_row_tests {
             ..Default::default()
         };
         assert_eq!(
-            fixture_row(&game(), &moved).rescheduled_from.as_deref(),
+            fixture_row(&game(), &League::default(), &moved)
+                .rescheduled_from
+                .as_deref(),
             Some("2033-03-01")
         );
         assert_eq!(
-            fixture_row(&game(), &Fixture::default()).rescheduled_from,
+            fixture_row(&game(), &League::default(), &Fixture::default()).rescheduled_from,
             None
         );
     }
@@ -965,23 +1298,10 @@ fn match_preview_from(game: &Game) -> Result<MatchPreview, String> {
         &fixture.home_team_id
     };
 
-    let opponent_league =
-        ofm_core::end_of_season::club_league_table(game, opponent_id).or_else(|| {
-            game.competitions
-                .is_empty()
-                .then_some(game.league.as_ref())
-                .flatten()
-        });
-    let results: Vec<(u8, u8)> = opponent_league
-        .map(|league| completed_results(league, opponent_id).collect())
+    let opponent_league = club_table(game, opponent_id);
+    let opponent_form = opponent_league
+        .map(|league| recent_form(league, opponent_id).join(" "))
         .unwrap_or_default();
-    let opponent_form = results
-        .iter()
-        .rev()
-        .take(5)
-        .map(|(ours, theirs)| result_letter(*ours, *theirs))
-        .collect::<Vec<_>>()
-        .join(" ");
 
     Ok(MatchPreview::Upcoming {
         opponent: team_name_of(game, opponent_id),
@@ -1046,7 +1366,11 @@ pub fn info_player_match_history(
 // ─── info_team_profile ──────────────────────────────────────────────────────
 
 pub fn info_team_profile(ctx: Arc<McpContext>, team_id: String) -> Result<TeamProfile, String> {
-    let game = require_game(&ctx.state_manager)?;
+    team_profile_in(&ctx.state_manager, team_id)
+}
+
+fn team_profile_in(state: &StateManager, team_id: String) -> Result<TeamProfile, String> {
+    let game = require_game(state)?;
     let team = game
         .teams
         .iter()
@@ -1059,12 +1383,7 @@ pub fn info_team_profile(ctx: Arc<McpContext>, team_id: String) -> Result<TeamPr
         .filter(|p| p.team_id.as_deref() == Some(team_id.as_str()))
         .count();
 
-    let table = ofm_core::end_of_season::club_league_table(&game, &team_id).or_else(|| {
-        game.competitions
-            .is_empty()
-            .then_some(game.league.as_ref())
-            .flatten()
-    });
+    let table = club_table(&game, &team_id);
     let league = table.and_then(|league| {
         let standings = league.sorted_standings();
         let position = standings.iter().position(|st| st.team_id == team_id)?;
@@ -1079,25 +1398,14 @@ pub fn info_team_profile(ctx: Arc<McpContext>, team_id: String) -> Result<TeamPr
         })
     });
 
-    let recent_form = table.and_then(|league| {
-        let results: Vec<(u8, u8)> = completed_results(league, &team_id).collect();
-        let form = results
-            .iter()
-            .rev()
-            .take(5)
-            .map(|(ours, theirs)| result_letter(*ours, *theirs))
-            .collect::<Vec<_>>()
-            .join(" ");
-        (!form.is_empty()).then_some(form)
-    });
+    let recent_form = table
+        .map(|league| recent_form(league, &team_id).join(" "))
+        .filter(|form| !form.is_empty());
 
     let finances = (game.manager.team_id.as_deref() == Some(team_id.as_str()))
         .then(|| {
-            crate::commands::finances::get_finance_snapshot_internal(
-                &ctx.state_manager,
-                Some(team_id.as_str()),
-            )
-            .ok()
+            crate::commands::finances::get_finance_snapshot_internal(state, Some(team_id.as_str()))
+                .ok()
         })
         .flatten()
         .map(|response| {

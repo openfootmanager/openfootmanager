@@ -612,9 +612,12 @@ pub fn set_player_squad_role_internal(
         }
 
         if matches!(target_role, domain::player::SquadRole::Youth) {
-            let age = domain::age::age_on(current_date, &game.players[player_index].date_of_birth)
-                .ok_or("be.error.invalidDateOfBirth".to_string())?;
-            if age > ofm_core::roster::YOUTH_ACADEMY_MAX_AGE {
+            let young_enough = ofm_core::roster::young_enough_for_youth_academy(
+                &game.players[player_index].date_of_birth,
+                current_date,
+            )
+            .ok_or("be.error.invalidDateOfBirth".to_string())?;
+            if !young_enough {
                 return Err("be.error.youthAcademyOverage".to_string());
             }
         }

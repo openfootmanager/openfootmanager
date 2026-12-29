@@ -123,7 +123,6 @@ export default function CreateManagerForm({
             {t("createManager.firstName")}
           </label>
           <input
-            maxLength={30}
             className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
               formErrors.firstName
                 ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
@@ -149,7 +148,6 @@ export default function CreateManagerForm({
             {t("createManager.lastName")}
           </label>
           <input
-            maxLength={30}
             className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
               formErrors.lastName
                 ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
