@@ -9,7 +9,7 @@ use domain::world_history::DepartedContender;
 
 use crate::end_of_season::competitions_still_in_play;
 use crate::game::Game;
-use crate::season_awards::division_team_ids;
+use crate::season_awards::{division_team_ids, former_club_in_division};
 
 /// Moves everyone the roster flags as retired into the archive, dated `retired_on` in
 /// `retired_season`. Used when the season's retirements have just been decided.
@@ -90,11 +90,15 @@ fn award_contender(
         .filter_map(|movement| movement.from_team_id.clone())
         .collect();
     let league_clubs = division_team_ids(league);
+    // Keep the movement-based club used for rating eligibility. Award attribution can consult
+    // the retiree's archived appearances when this league finishes.
     let last_in_league = || {
-        former_team_ids
-            .iter()
-            .find(|club| league_clubs.contains(*club))
-            .cloned()
+        former_club_in_division(
+            &league_clubs,
+            None,
+            former_team_ids.iter().map(String::as_str),
+        )
+        .map(str::to_string)
     };
     DepartedContender {
         competition_id: league.id.clone(),
