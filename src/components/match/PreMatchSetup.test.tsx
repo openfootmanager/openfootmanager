@@ -232,9 +232,9 @@ describe("PreMatchSetup opponent scout panel", () => {
   });
 
   /**
-   * Given an opponent at 72% condition, which the backend calls tiring
-   * When the scout panel lists them
-   * Then the figure takes the tiring tone.
+   * Given an opponent at 72% condition
+   * When the manager opens the opponent's scout panel
+   * Then the percentage uses the backend's fair tone for the tiring band.
    */
   it("paints an opponent's condition in its backend band", () => {
     renderSetup(undefined, undefined, [

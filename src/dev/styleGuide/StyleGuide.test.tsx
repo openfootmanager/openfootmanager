@@ -154,14 +154,9 @@ describe("style guide", () => {
   });
 
   /**
-   * Given a URL with dialog=open,
-   * when the guide renders,
-   * then the dialog is already open, named and showing, so it can be screenshotted.
-   */
-  /**
-   * Given the guide opened with no backend
-   * When its pitch tokens are drawn, two of them tiring and one fresh
-   * Then each bar takes its tone, so the two read apart.
+   * Given the standalone guide without a backend
+   * When the pitch shows players at 45%, 66% and 98% condition
+   * Then the two tiring players have fair fills and the fresh player has a good fill.
    */
   it("paints the pitch tokens' condition bars without a backend", () => {
     render(
@@ -176,6 +171,11 @@ describe("style guide", () => {
     expect(third).toHaveClass("bg-tone-good-solid");
   });
 
+  /**
+   * Given a URL with dialog=open,
+   * when the guide renders,
+   * then the dialog is already open, named and showing, so it can be screenshotted.
+   */
   it("opens the dialog when the URL asks for it", () => {
     render(
       <ThemeProvider>

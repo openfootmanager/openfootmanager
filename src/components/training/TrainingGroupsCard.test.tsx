@@ -178,9 +178,9 @@ describe("TrainingGroupsCard", () => {
   });
 
   /**
-   * Given a training group, and a squad player at 72% condition, which the backend calls tiring
-   * When the card lists the squad
-   * Then the figure takes the tiring tone.
+   * Given a training group and a squad player at 72% condition
+   * When the card lists the squad below the group
+   * Then the percentage uses the backend's fair tone for the tiring band.
    */
   it("paints a player's condition in its backend band", () => {
     render(
