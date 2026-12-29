@@ -3598,6 +3598,11 @@
         "body0": "Bad news from the match: {{player}} was injured on the pitch.\n\nDiagnosis: {{injury}}. The medical team estimates {{days}} days on the sidelines, and we'll monitor the recovery closely.",
         "body1": "{{player}} did not come through today's match unharmed.\n\nDiagnosis: {{injury}}. Initial assessment: out for approximately {{days}} days. We'll keep you updated on the progress."
       },
+      "matchSuspension": {
+        "subject": "Suspension — {{player}}",
+        "body1": "{{player}} picked up a ban in today's match and will miss our next match.\n\nHe has been suspended for one match and will be available again once the ban is served.",
+        "body2": "{{player}} picked up a ban in today's match and will miss our next {{matches}} matches.\n\nHe has been suspended for {{matches}} matches and will be available again once the ban is served."
+      },
       "mediaPositive": {
         "subject": "Positive Press — {{player}}",
         "body": "The local papers are running a very positive piece on {{player}} today.\n\nThey are highlighting their excellent recent form and commitment to {{team}}. This kind of coverage is great for the player's confidence and the club's image."

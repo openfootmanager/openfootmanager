@@ -56,6 +56,49 @@ pub fn match_injury_message(
     .with_sender_i18n("be.sender.headPhysio", "be.role.headPhysio")
 }
 
+/// The assistant manager's note that one of the club's players picked up a ban in a match, and
+/// how many of the club's next competitive matches he must sit out.
+pub fn match_suspension_message(
+    msg_id: &str,
+    player_id: &str,
+    player_name: &str,
+    matches: u32,
+    date: &str,
+) -> InboxMessage {
+    let body_key = if matches == 1 {
+        "be.msg.matchSuspension.body1"
+    } else {
+        "be.msg.matchSuspension.body2"
+    };
+
+    InboxMessage::new(
+        msg_id.to_string(),
+        String::new(),
+        String::new(),
+        String::new(),
+        date.to_string(),
+    )
+    .with_category(MessageCategory::MatchResult)
+    .with_priority(MessagePriority::High)
+    .with_sender_role("")
+    .with_action(action(
+        "ack",
+        "",
+        "be.msg.event.ack",
+        ActionType::Acknowledge,
+    ))
+    .with_context(MessageContext {
+        player_id: Some(player_id.to_string()),
+        ..Default::default()
+    })
+    .with_i18n(
+        "be.msg.matchSuspension.subject",
+        body_key,
+        params(&[("player", player_name), ("matches", &matches.to_string())]),
+    )
+    .with_sender_i18n("be.sender.assistantManager", "be.role.assistantManager")
+}
+
 /// Helper to create a MessageAction with an i18n label key.
 fn action(id: &str, label: &str, label_key: &str, action_type: ActionType) -> MessageAction {
     MessageAction {

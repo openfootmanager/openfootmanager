@@ -3598,6 +3598,11 @@
         "body0": "Schlechte Nachrichten vom Spiel: {{player}} hat sich auf dem Platz verletzt.\n\nDiagnose: {{injury}}. Das Ärzteteam rechnet mit {{days}} Tagen Pause und wird die Genesung genau beobachten.",
         "body1": "{{player}} ist nicht unversehrt aus dem heutigen Spiel gekommen.\n\nDiagnose: {{injury}}. Erste Einschätzung: etwa {{days}} Tage Ausfall. Wir halten Sie über den Verlauf auf dem Laufenden."
       },
+      "matchSuspension": {
+        "subject": "Sperre — {{player}}",
+        "body1": "{{player}} hat sich im heutigen Spiel eine Sperre eingehandelt und wird unser nächstes Spiel verpassen.\n\nEr ist für ein Spiel gesperrt und steht wieder zur Verfügung, sobald die Sperre abgesessen ist.",
+        "body2": "{{player}} hat sich im heutigen Spiel eine Sperre eingehandelt und wird die nächsten {{matches}} Spiele verpassen.\n\nEr ist für {{matches}} Spiele gesperrt und steht wieder zur Verfügung, sobald die Sperre abgesessen ist."
+      },
       "mediaPositive": {
         "subject": "Positive Presse — {{player}}",
         "body": "Die Lokalpresse veröffentlicht heute einen sehr positiven Artikel über {{player}}.\n\nSie heben seine ausgezeichnete jüngste Form und sein Engagement für {{team}} hervor. Diese Art von Berichterstattung ist großartig für das Selbstvertrauen des Spielers und das Image des Vereins."

@@ -3598,6 +3598,11 @@
         "body0": "Más notícias do jogo: {{player}} lesionou-se em campo.\n\nDiagnóstico: {{injury}}. A equipa médica estima {{days}} dias de paragem e vamos acompanhar a recuperação de perto.",
         "body1": "{{player}} não saiu ileso do jogo de hoje.\n\nDiagnóstico: {{injury}}. Avaliação inicial: fora cerca de {{days}} dias. Manter-te-emos a par da evolução."
       },
+      "matchSuspension": {
+        "subject": "Suspensão — {{player}}",
+        "body1": "{{player}} recebeu uma suspensão no jogo de hoje e vai falhar o nosso próximo jogo.\n\nEstá suspenso por um jogo e voltará a estar disponível depois de cumprir a suspensão.",
+        "body2": "{{player}} recebeu uma suspensão no jogo de hoje e vai falhar os próximos {{matches}} jogos.\n\nEstá suspenso por {{matches}} jogos e voltará a estar disponível depois de cumprir a suspensão."
+      },
       "mediaPositive": {
         "subject": "Imprensa positiva — {{player}}",
         "body": "Os jornais locais publicam hoje um artigo muito positivo sobre {{player}}.\n\nDestacam a sua excelente forma recente e o seu compromisso com {{team}}. Este tipo de cobertura é ótimo para a confiança do jogador e a imagem do clube."

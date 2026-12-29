@@ -3598,6 +3598,11 @@
         "body0": "Maçtan kötü haber: {{player}} sahada sakatlandı.\n\nTeşhis: {{injury}}. Sağlık ekibi {{days}} günlük bir ara öngörüyor ve iyileşmeyi yakından izleyeceğiz.",
         "body1": "{{player}} bugünkü maçtan sağlam çıkamadı.\n\nTeşhis: {{injury}}. İlk değerlendirme: yaklaşık {{days}} gün yok. Gelişmeleri size bildireceğiz."
       },
+      "matchSuspension": {
+        "subject": "Ceza — {{player}}",
+        "body1": "{{player}} bugünkü maçta ceza aldı ve bir sonraki maçımızı kaçıracak.\n\nBir maç cezalı duruma düştü ve cezasını tamamladığında yeniden oynayabilecek.",
+        "body2": "{{player}} bugünkü maçta ceza aldı ve sonraki {{matches}} maçı kaçıracak.\n\n{{matches}} maç cezalı duruma düştü ve cezasını tamamladığında yeniden oynayabilecek."
+      },
       "mediaPositive": {
         "subject": "Olumlu Basın — {{player}}",
         "body": "Yerel gazeteler bugün {{player}} hakkında çok olumlu bir haber yayımlıyor.\n\nSon dönemdeki mükemmel formunu ve {{team}} kulübüne bağlılığını öne çıkarıyorlar. Bu tür haberler oyuncunun özgüveni ve kulübün imajı için harika."

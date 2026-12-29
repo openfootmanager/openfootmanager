@@ -3598,6 +3598,11 @@
         "body0": "Kabar buruk dari pertandingan: {{player}} cedera di lapangan.\n\nDiagnosis: {{injury}}. Tim medis memperkirakan absen {{days}} hari, dan kami akan memantau pemulihannya dengan cermat.",
         "body1": "{{player}} tidak keluar dari pertandingan hari ini dengan selamat.\n\nDiagnosis: {{injury}}. Penilaian awal: absen sekitar {{days}} hari. Kami akan terus mengabari perkembangannya."
       },
+      "matchSuspension": {
+        "subject": "Skorsing — {{player}}",
+        "body1": "{{player}} mendapat hukuman larangan bermain dalam pertandingan hari ini dan akan melewatkan pertandingan berikutnya.\n\nIa diskors satu pertandingan dan akan kembali tersedia setelah menjalani hukumannya.",
+        "body2": "{{player}} mendapat hukuman larangan bermain dalam pertandingan hari ini dan akan melewatkan {{matches}} pertandingan berikutnya.\n\nIa diskors {{matches}} pertandingan dan akan kembali tersedia setelah menjalani hukumannya."
+      },
       "mediaPositive": {
         "subject": "Kabar Positif — {{player}}",
         "body": "Surat kabar lokal memberitakan artikel yang sangat positif tentang {{player}} hari ini.\n\nMereka menyoroti performa terakhir yang luar biasa dan dedikasi terhadap {{team}}. Liputan semacam ini sangat baik untuk kepercayaan diri pemain dan citra klub."

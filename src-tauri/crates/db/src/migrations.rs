@@ -15,7 +15,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 70;
+const EXPECTED_MIGRATION_COUNT: usize = 71;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -219,6 +219,11 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v070_competition_logo.sql",
         include_str!("sql/v070_competition_logo.sql"),
+    ),
+    // V71: A player's cautions per competition and any suspension still to serve
+    (
+        "v071_player_discipline.sql",
+        include_str!("sql/v071_player_discipline.sql"),
     ),
 ];
 
@@ -1197,6 +1202,7 @@ mod tests {
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
     ("v069_board_state.sql", 0x8264e88debde2f44),
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
+    ("v071_player_discipline.sql", 0x3b26131ce179e670),
     ];
 
     /// Given the migrations already shipped

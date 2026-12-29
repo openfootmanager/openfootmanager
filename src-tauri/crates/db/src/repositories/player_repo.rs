@@ -28,6 +28,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
         serde_json::to_string(&p.career).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let season_stints_json = serde_json::to_string(&p.season_stints)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
+    let discipline_json = serde_json::to_string(&p.discipline)
+        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let movement_history_json = serde_json::to_string(&p.movement_history[..])
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let offers_json = serde_json::to_string(&p.transfer_offers)
@@ -71,8 +73,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
           transfer_listed, loan_listed, transfer_offers, alternate_positions,
           natural_position, training_focus, morale_core, footedness, weak_foot, fitness, squad_role,
           ovr, potential, media_json, jersey_number, loan_offers, active_loan, movement_history,
-          contract_start, league_stats_by_competition, season_stints)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41)
+          contract_start, league_stats_by_competition, season_stints, discipline)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42)
          ON CONFLICT(id) DO UPDATE SET
            match_name = excluded.match_name,
            full_name = excluded.full_name,
@@ -113,7 +115,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
            active_loan = excluded.active_loan,
            movement_history = excluded.movement_history,
            league_stats_by_competition = excluded.league_stats_by_competition,
-           season_stints = excluded.season_stints",
+           season_stints = excluded.season_stints,
+           discipline = excluded.discipline",
     )
     .map_err(write_failed)?
     .execute(params![
@@ -158,6 +161,7 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             p.contract_start(),
             league_stats_by_competition_json,
             season_stints_json,
+            discipline_json,
         ])
     .map_err(write_failed)?;
     Ok(())
@@ -284,7 +288,7 @@ pub fn load_all_players(conn: &Connection) -> Result<Vec<Player>, String> {
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}')
+                    COALESCE(season_stints, '{}'), COALESCE(discipline, '{}')
              FROM players",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -313,7 +317,7 @@ pub fn load_players_by_team(conn: &Connection, team_id: &str) -> Result<Vec<Play
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}')
+                    COALESCE(season_stints, '{}'), COALESCE(discipline, '{}')
              FROM players WHERE team_id = ?1",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -342,6 +346,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
     let stats_json: String = row.get(18)?;
     let league_stats_by_competition_json: String = row.get(39)?;
     let season_stints_json: String = row.get(40)?;
+    let discipline_json: String = row.get(41)?;
     let stats: domain::player::PlayerSeasonStats =
         json_column::read(conn, cell("stats"), &stats_json);
     let career_json: String = row.get(19)?;
@@ -450,6 +455,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
         ),
         career: json_column::read(conn, cell("career"), &career_json),
         season_stints: json_column::read(conn, cell("season_stints"), &season_stints_json),
+        discipline: json_column::read(conn, cell("discipline"), &discipline_json),
         // The contract columns are read only as a legacy input: they describe a contract
         // for a save from before the ledger, and are ignored once the entries hold one.
         movement_history: domain::contract_ledger::MovementLedger::restore(
@@ -1336,6 +1342,46 @@ mod tests {
         assert_eq!(
             stored.season_stints,
             domain::career_stints::SeasonStints::default()
+        );
+    }
+
+    /// Given a player with cautions in two competitions and a ban still to serve
+    /// When he is saved to SQLite and read back by a fresh load of the table
+    /// Then his disciplinary record survives exactly, and a row written before the column held
+    /// anything (the migration default, `{}`) reads as no record.
+    #[test]
+    fn a_players_disciplinary_record_survives_sqlite() {
+        let db = test_db();
+        let mut player = sample_player("p-discipline", Some("team-a"));
+        player
+            .discipline
+            .yellow_cards
+            .insert("premier-league".to_string(), 4);
+        player
+            .discipline
+            .yellow_cards
+            .insert("fa-cup".to_string(), 2);
+        player.discipline.suspension = Some(domain::player::PlayerSuspension {
+            matches_remaining: 2,
+        });
+
+        upsert_player(db.conn(), &player).unwrap();
+        let loaded = load_all_players(db.conn()).unwrap();
+        let stored = loaded.iter().find(|stored| stored.id == player.id).unwrap();
+
+        assert_eq!(stored.discipline, player.discipline);
+
+        db.conn()
+            .execute(
+                "UPDATE players SET discipline = '{}' WHERE id = 'p-discipline'",
+                [],
+            )
+            .unwrap();
+        let loaded = load_all_players(db.conn()).unwrap();
+        let stored = loaded.iter().find(|stored| stored.id == player.id).unwrap();
+        assert_eq!(
+            stored.discipline,
+            domain::player::PlayerDiscipline::default()
         );
     }
 
