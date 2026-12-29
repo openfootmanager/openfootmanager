@@ -120,7 +120,7 @@ pub struct PackedLog {
 /// first. The preview counts these and the bundle writes these, so a log that grows, rotates or
 /// goes between the two changes neither (#569). A log that cannot be read is left out, not
 /// fatal: one unreadable file must not cost the player the rest of the report.
-pub fn pack_logs(logs: &pack_logs(&Path, &redactor()), redactor: &Redactor) -> Vec<PackedLog> {
+pub fn pack_logs(log_dir: &Path, redactor: &Redactor) -> Vec<PackedLog> {
     planned_logs(log_dir)
         .into_iter()
         .filter_map(|candidate| {
