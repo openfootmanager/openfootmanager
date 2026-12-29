@@ -32,4 +32,27 @@ describe("applyExtraTranslations", () => {
       expect(englishCup()).toBe("en-gb");
     },
   );
+
+  // Given a package with English and a language the game does not ship, in any order
+  // When its translations are applied
+  // Then English players read the English text
+  it.each([
+    [["da", "en"], "en"],
+    [["en", "da"], "en"],
+    [["da", "en-us"], "en-us"],
+    [["en-us", "da"], "en-us"],
+  ])("does not show an unsupported language as English: %j", (locales, shown) => {
+    applyExtraTranslations(Object.fromEntries(locales.map((code) => [code, cup(code)])));
+
+    expect(englishCup()).toBe(shown);
+  });
+
+  // Given a package only in a language the game does not ship
+  // When its translations are applied
+  // Then English has no text from it, so the competition's stored name is shown
+  it("has no English text for a package only in an unsupported language", () => {
+    applyExtraTranslations({ da: cup("da") });
+
+    expect(englishCup()).toBeUndefined();
+  });
 });
