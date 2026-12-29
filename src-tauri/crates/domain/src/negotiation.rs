@@ -13,7 +13,8 @@ pub enum NegotiationMood {
 }
 
 /// What the other club showed after the last exchange of a negotiation.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
 pub struct ClubMood {
     pub mood: NegotiationMood,
     pub tension: u8,

@@ -1092,6 +1092,29 @@ impl Player {
 mod tests {
     use super::*;
 
+    /// Given two offers with partial mood records, when the saved list is read,
+    /// then both offers survive with their recorded values and defaults for missing fields.
+    #[test]
+    fn partial_club_moods_preserve_the_offer_list() {
+        use crate::negotiation::NegotiationMood;
+
+        let offers: Vec<TransferOffer> = serde_json::from_value(serde_json::json!([
+            {"id": "first", "from_team_id": "a", "fee": 610000, "wage_offered": 0,
+             "club_mood": {"mood": "guarded"}},
+            {"id": "second", "from_team_id": "b", "fee": 750000, "wage_offered": 0,
+             "club_mood": {"tension": 61, "patience": 23}}
+        ]))
+        .unwrap();
+
+        assert_eq!(offers.len(), 2);
+        let first = offers[0].club_mood.as_ref().unwrap();
+        assert_eq!(first.mood, NegotiationMood::Guarded);
+        assert_eq!((first.tension, first.patience), (0, 0));
+        let second = offers[1].club_mood.as_ref().unwrap();
+        assert_eq!(second.mood, NegotiationMood::Calm);
+        assert_eq!((second.tension, second.patience), (61, 23));
+    }
+
     /// Given a career row written before seasons kept a snapshot (or by a package)
     /// When it is read
     /// Then it loads, with none of the snapshot recorded (None, which is not 0), and writes none
