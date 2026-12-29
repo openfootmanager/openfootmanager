@@ -90,6 +90,14 @@ impl SaveIndex {
         }
     }
 
+    /// Take `entry` whole in place of the one listed for its career: its file and lineage too,
+    /// which `update` keeps because it records a save of the file already listed.
+    fn replace(&mut self, entry: &SaveEntry) {
+        if let Some(listed) = self.saves.iter_mut().find(|listed| listed.id == entry.id) {
+            listed.clone_from(entry);
+        }
+    }
+
     /// Remove a save entry by id. Returns true if removed.
     pub fn remove(&mut self, id: &str) -> bool {
         let before = self.saves.len();
@@ -356,7 +364,7 @@ pub(crate) fn keep_writes_made_since(read: &SaveIndex, now: &SaveIndex, written:
         match read.find(&entry.id) {
             None if written.find(&entry.id).is_none() => written.add(entry.clone()),
             Some(as_read) if as_read != entry && written.find(&entry.id) == Some(as_read) => {
-                written.update(entry);
+                written.replace(entry);
             }
             _ => {}
         }
