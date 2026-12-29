@@ -27,9 +27,6 @@ use crate::SaveManagerState;
 const NIGHTLY_ANSWER_FILE: &str = "stable-save-copy.json";
 /// The same, in the stable build's data folder.
 const STABLE_ANSWER_FILE: &str = "nightly-save-copy.json";
-/// Locked for the whole of an answer, so two windows of one build never import at once.
-const NIGHTLY_LOCK_FILE: &str = "stable-save-copy.lock";
-const STABLE_LOCK_FILE: &str = "nightly-save-copy.lock";
 /// Another nightly window is answering the offer right now.
 const BUSY_ERROR: &str = "be.error.saveCopy.busy";
 /// The player's answer could not be written to the answer file.
@@ -88,10 +85,7 @@ impl DataFolders {
     }
 
     fn lock_file(&self) -> PathBuf {
-        self.own.join(match self.channel {
-            ReleaseChannel::Nightly => NIGHTLY_LOCK_FILE,
-            ReleaseChannel::Stable => STABLE_LOCK_FILE,
-        })
+        db::save_copy::save_copy_lock_path(&self.own.join("saves"))
     }
 }
 
@@ -316,7 +310,7 @@ pub async fn copy_other_channel_saves(
 /// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
 pub(crate) fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
     let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
-    std::fs::create_dir_all(&folders.own).map_err(unavailable)?;
+    std::fs::create_dir_all(folders.own.join("saves")).map_err(unavailable)?;
     let lock = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)

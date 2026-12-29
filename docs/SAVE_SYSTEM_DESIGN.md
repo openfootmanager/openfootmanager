@@ -86,8 +86,10 @@ the snapshot, which holds its lock just long enough to read one committed state 
 migrates. Only saves are copied, never settings, logs or reports.
 
 Two nightly windows can be open at once, and the save manager's lock is per process. So an
-answer to the offer holds an OS file lock, `stable-save-copy.lock` in the nightly's folder, from
-plan to recorded answer. A second window that answers meanwhile is told the copy is busy
+answer to the offer holds an OS file lock, `save-copy.lock` in the nightly's saves folder, from
+plan to recorded answer. The save index's metadata backfill and the delete offer take the same
+lock, so no index write can interleave with an import. A second window that answers meanwhile is
+told the copy is busy
 (`be.error.saveCopy.busy`) and does nothing. Under the lock the nightly's index is re-read from
 disk before any copy lands, each copy stages under a unique name created exclusively, and it is
 hard-linked into place, which never replaces a file already there. A copy that a stopped run
@@ -117,8 +119,9 @@ and switches back can bring its careers home. The differences:
 - A nightly save often carries migrations the stable release lacks, and is then listed as left
   behind as too new. That is the same rule, not a special case: saves move only toward a build
   that can open them.
-- The stable build records its answer in its own folder's `nightly-save-copy.json` and locks
-  `nightly-save-copy.lock`, so neither build's answer can close the other's offer.
+- The stable build records its answer in its own folder's `nightly-save-copy.json`; both builds
+  take `save-copy.lock` in their own saves folder, so neither build's answer can close the other's
+  offer.
 - Its Settings entry, "Copy careers from the nightly build", appears once the nightly's data
   folder holds a saves folder. Before any nightly has run on the machine there is no entry.
 

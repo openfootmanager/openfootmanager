@@ -63,6 +63,17 @@ const SCHEMA_COOKIE_OFFSET: usize = 40;
 const CHANGE_COUNTER_OFFSET: usize = 24;
 const SQLITE_HEADER_LEN: usize = 100;
 
+/// The OS file lock that serializes writes to one build's save index across its windows:
+/// imports, deletes and the metadata backfill `SaveManager::load_saves` writes. It lives in the
+/// saves folder, so a manager with only that folder can take it. A second window that tries an
+/// import while it is held is told the copy is busy.
+pub const SAVE_COPY_LOCK_FILE: &str = "save-copy.lock";
+
+/// The lock file for the saves folder `saves_dir`.
+pub fn save_copy_lock_path(saves_dir: &Path) -> PathBuf {
+    saves_dir.join(SAVE_COPY_LOCK_FILE)
+}
+
 /// Where a copy comes from: the other build's saves folder, and what a career that arrives as a
 /// second one is called (#583).
 #[derive(Clone, Copy)]
