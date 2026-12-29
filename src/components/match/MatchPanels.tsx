@@ -5,6 +5,7 @@ import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
 import { Badge } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
+import { homeShare } from "./statShare";
 
 export function EventFeed({
   events,
@@ -124,12 +125,7 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
   return (
     <div className="max-w-lg mx-auto flex flex-col gap-3">
       {stats.map((stat, i) => {
-        const hv = typeof stat.home === "number" ? stat.home : 0;
-        const av = typeof stat.away === "number" ? stat.away : 0;
-        const total = hv + av || 1;
-        const pct = stat.homePct ?? (hv / total) * 100;
-        // Neither side has any: a bar in either colour would claim all of nothing.
-        const nobodyHasAny = stat.homePct === undefined && hv + av === 0;
+        const pct = homeShare(stat.home, stat.away, stat.homePct);
         return (
           <div key={i}>
             <div className="flex justify-between text-xs mb-1">
@@ -144,7 +140,7 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
               </span>
             </div>
             <div className="flex h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden transition-colors duration-300">
-              {nobodyHasAny ? null : (
+              {pct === null ? null : (
                 <>
                   <div
                     className="h-full bg-primary-500 transition-all duration-500"

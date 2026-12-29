@@ -6,6 +6,11 @@
 //! names it. `src/utils/backendTextGolden.json` holds the two sides to the same text.
 
 use super::{english, interpolate, resolve, Params};
+use domain::league::{Fixture, FixtureCompetition, League};
+use ofm_core::end_of_season::{
+    division_phase as division_phase_of, division_tier as division_tier_of,
+};
+use ofm_core::game::Game;
 
 const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
@@ -86,6 +91,45 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
         );
         params.insert("competition".to_string(), league);
     }
+}
+
+/// `getFixtureDisplayLabel` in `src/lib/fixtures.ts` for the kinds that are no competition's, and
+/// the competition's own name for the rest.
+pub(super) fn of_fixture(game: &Game, competition: &League, fixture: &Fixture) -> String {
+    let label = match fixture.competition {
+        FixtureCompetition::Friendly => "season.friendly",
+        FixtureCompetition::PreseasonTournament => "season.preseasonTournament",
+        FixtureCompetition::League
+        | FixtureCompetition::Cup
+        | FixtureCompetition::ContinentalClub
+        | FixtureCompetition::InternationalClub
+        | FixtureCompetition::InternationalNation
+        | FixtureCompetition::FriendlyCup => return of(competition, game),
+    };
+    resolve(Some(label), label, &Params::new())
+}
+
+/// A competition's name as the screens show it (`competitionDisplayName`), in English: the stored
+/// name of a generated one is a template, and two countries' second divisions would read alike.
+fn of(competition: &League, game: &Game) -> String {
+    let name_key = competition.name_key.as_deref().unwrap_or_default();
+    display_name(&NamedCompetition {
+        stored: package_text(game, name_key).unwrap_or(&competition.name),
+        name_key,
+        country_id: competition.country_id.as_deref(),
+        season: Some(competition.season.to_string()),
+        tier: division_tier_of(competition).map(i64::from),
+        phase: division_phase_of(competition),
+    })
+}
+
+/// The English text the career's packages give `key`. The screens read it only for a key the game
+/// has no text for (`src/lib/extraTranslations.ts`), and so does [`display_name`].
+fn package_text<'a>(game: &'a Game, key: &str) -> Option<&'a str> {
+    let bundle = game.extra_translations.get("en")?;
+    key.split('.')
+        .try_fold(bundle, |texts, part| texts.get(part))?
+        .as_str()
 }
 
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the

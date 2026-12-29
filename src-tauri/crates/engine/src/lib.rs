@@ -10,7 +10,6 @@ pub(crate) mod test_support;
 pub mod types;
 
 // Re-export key types for convenience
-pub use engine::simulate;
 pub use engine::simulate_with_rng;
 pub use event::{EventType, MatchEvent};
 pub use live_match::{

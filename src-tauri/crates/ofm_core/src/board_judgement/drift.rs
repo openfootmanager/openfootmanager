@@ -7,6 +7,7 @@
 //! rather than his results (#1560).
 
 use crate::game::Game;
+use domain::board::PressureCause;
 
 /// The share of the way back to the middle each board moves at a rollover: λ, chosen on the
 /// calibration seeds (epic #1526, PR 6). It does not yet keep AI board sackings within the agreed
@@ -21,15 +22,41 @@ const NEUTRAL: f64 = 50.0;
 /// Moves every employed manager's board, the user's and each AI manager's, `ROLLOVER_DRIFT` of the
 /// way back toward the middle. Run once, at the season rollover, after the season's sackings.
 pub(crate) fn drift_toward_neutral(game: &mut Game) {
-    if game.manager.team_id.is_some() {
-        game.manager.satisfaction = drifted(game.manager.satisfaction);
+    let mut moves = Vec::new();
+    if let Some(club_id) = game.manager.team_id.clone() {
+        let before = game.manager.satisfaction;
+        game.manager.satisfaction = drifted(before);
+        moves.push((
+            game.manager.id.clone(),
+            club_id,
+            before,
+            game.manager.satisfaction,
+        ));
     }
-    for manager in game
-        .managers
-        .iter_mut()
-        .filter(|manager| manager.team_id.is_some())
-    {
-        manager.satisfaction = drifted(manager.satisfaction);
+    let user_id = game.manager.id.clone();
+    for manager in game.managers.iter_mut() {
+        let Some(club_id) = manager.team_id.clone() else {
+            continue;
+        };
+        let before = manager.satisfaction;
+        manager.satisfaction = drifted(before);
+        // The user's copy in `managers` drifts with the user's record; the move is recorded once.
+        if manager.id != user_id {
+            moves.push((manager.id.clone(), club_id, before, manager.satisfaction));
+        }
+    }
+    for (manager_id, club_id, before, after) in moves {
+        if let Some(stint_id) =
+            crate::board_state::open_stint_id(&game.board, &manager_id, &club_id)
+        {
+            crate::board_state::record_pressure(
+                game,
+                stint_id,
+                PressureCause::Drift,
+                i32::from(after) - i32::from(before),
+                after,
+            );
+        }
     }
 }
 
@@ -90,6 +117,35 @@ mod tests {
             (expected(20.0), expected(90.0))
         );
         assert!(game.manager.satisfaction > 20 && ai < 90);
+    }
+
+    /// Given the user's board at 20 and an AI manager's at 30, each on an open stint
+    /// When the season rolls over
+    /// Then each record holds what the drift moved its board by, the user's counted once although
+    ///      the user also has a copy in the managers list
+    #[test]
+    fn the_drift_is_recorded_once_for_each_board() {
+        let mut game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("b")], vec![]);
+        game.manager.satisfaction = 20;
+        game.sync_user_manager_record();
+        game.managers.push(ai_manager("ai", Some("b"), 30));
+        let user_id = game.manager.id.clone();
+        let user_stint = crate::board_state::open_stint(&mut game, &user_id, "user", "2026-07-01");
+        let ai_stint = crate::board_state::open_stint(&mut game, "ai", "b", "2026-07-01");
+
+        drift_toward_neutral(&mut game);
+
+        let drift_of = |id: u64| {
+            game.board
+                .stints
+                .iter()
+                .find(|stint| stint.id == id)
+                .unwrap()
+                .pressure
+                .drift
+        };
+        assert_eq!(drift_of(user_stint), i32::from(expected(20.0)) - 20);
+        assert_eq!(drift_of(ai_stint), i32::from(expected(30.0)) - 30);
     }
 
     /// Given the user's board at 45 and an AI manager's at 55, the same distance either side of

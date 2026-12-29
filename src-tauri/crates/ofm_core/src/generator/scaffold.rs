@@ -9,9 +9,9 @@
 //! reason, and nothing failed — there was no test that could.
 //!
 //! Everything here is the one definition both front ends use. The parity tests at
-//! the bottom are the mechanism, not a formality: each builds its `*Def` with an
-//! **exhaustive** struct literal, so adding a field to a definition stops this
-//! module compiling until the template is updated too.
+//! the bottom are the mechanism, not a formality: they compare each template with
+//! the definition's own field list ([`super::schema_field_paths`]), which does not
+//! compile until a new field is added to it.
 
 use std::path::Path;
 
@@ -361,24 +361,6 @@ pub fn entity_template(kind: EntityKind, name: Option<&str>) -> Value {
     }
 }
 
-/// Every field name each entity serializes, keyed by schema name.
-///
-/// The frontend defines its own `TeamDef`/`PlayerDef`/… in TypeScript and cannot
-/// read Rust structs, so this is the handshake between them: it is generated
-/// from the same fully-populated instances the parity tests use, checked into
-/// the repo, and asserted from both sides. A field added to a definition here
-/// fails the Rust test until the file is regenerated, and then fails the
-/// frontend test until the editor's types learn about it.
-///
-/// Without it a field could reach the package format and never reach the editor.
-/// Nothing is silently deleted when that happens — the editor sends the objects
-/// it loaded straight back, and a JavaScript object keeps properties TypeScript
-/// never declared. What is lost is the editor's ability to *see* the field: no
-/// form can show it, no code can read it without a cast, and nobody adding a
-/// feature knows it exists.
-pub const SCHEMA_FIELDS_FIXTURE: &str =
-    "src/components/menu/PackageEditor/schemaFields.generated.json";
-
 /// Write `value` to `path` without leaving a half-written file behind.
 ///
 /// Writes a `.tmp` sibling and renames over the target. The editor always did
@@ -432,14 +414,10 @@ pub fn scaffold_package(dir: &Path, meta: &WorldMetaDef) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generator::competition_def::{CompetitionDefinition, FormatDef, ParticipantSpec};
-    use crate::generator::definitions::{NamePool, NamesDefinition, TeamColorsDef, TeamDef};
-    use crate::generator::package::{
-        ConfederationDef, CountryDef, PlayerCareerEntryDef, PlayerDef, StaffDef,
-    };
-    use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType};
-    use domain::player::{PlayerAttributes, Position};
-    use domain::staff::{CoachingSpecialization, StaffAttributes, StaffRole};
+    use crate::generator::competition_def::CompetitionDefinition;
+    use crate::generator::definitions::{NamesDefinition, TeamDef};
+    use crate::generator::package::{ConfederationDef, CountryDef, PlayerDef, StaffDef};
+    use crate::generator::schema_fields::{field_paths, populated_world, schema_field_paths};
 
     fn validate_edited_scaffold(raw: Value) {
         let definition: CompetitionDefinition = serde_json::from_value(raw).unwrap();
@@ -493,240 +471,51 @@ mod tests {
             .collect()
     }
 
-    /// Assert the template for `kind` offers every field the definition writes.
+    /// Given each entity's template, as `ofm-cli add` writes it
+    /// When it is compared with the entity's definition
+    /// Then it offers every top-level field: a modder starting from it learns they all exist
     ///
-    /// `serialized` must come from a **fully populated** instance: several fields
-    /// carry `skip_serializing_if`, so a `Default` instance would quietly omit
-    /// exactly the optional fields most likely to be forgotten in a template.
-    fn assert_template_covers(kind: EntityKind, serialized: &Value) {
-        let template = entity_template(kind, Some("Sample Name"));
-        let template_keys = keys(&template);
-        let struct_keys = keys(serialized);
-
-        let missing: Vec<String> = struct_keys
-            .iter()
-            .filter(|k| !template_keys.contains(k))
-            .cloned()
-            .collect();
-        assert!(
-            missing.is_empty(),
-            "`ofm-cli` scaffolds {} without {missing:?}. A modder starting from this \
-             template never learns those fields exist. Add them to `entity_template`.",
-            kind.schema_name(),
-        );
-
-        // The other direction, which matters just as much: a key the template
-        // invents is a key the loader ignores, so the scaffolded file quietly
-        // does nothing. This is what a one-way check missed — the names template
-        // wrote `firstNames` where `NamePool` (uniquely, having no `rename_all`)
-        // expects `first_names`, so `ofm-cli add names` produced a file that
-        // failed validation on a package the same CLI had just created.
-        let invented: Vec<String> = template_keys
-            .iter()
-            .filter(|k| !struct_keys.contains(k))
-            .cloned()
-            .collect();
-        assert!(
-            invented.is_empty(),
-            "the {} template writes {invented:?}, which the definition does not \
-             deserialize. The scaffolded file would load as if those were absent.",
-            kind.schema_name(),
-        );
-    }
-
-    /// One fully-populated instance of every entity definition, serialized.
-    ///
-    /// The single place the exhaustive struct literals live, feeding both the
-    /// template parity checks and the frontend fixture. Each literal is written
-    /// **without** `..Default::default()` on purpose: adding a field to a
-    /// definition stops this function compiling, so the field cannot be added
-    /// without deciding what the template and the editor should do with it.
-    ///
-    /// Every value is populated rather than defaulted because several fields
-    /// carry `skip_serializing_if` — a default instance would silently omit
-    /// exactly the optional fields most likely to be forgotten downstream.
-    fn populated_definitions() -> Vec<(EntityKind, Value)> {
-        let team = TeamDef {
-            id: "sample".into(),
-            name: "Sample".into(),
-            short_name: "SAM".into(),
-            city: "City".into(),
-            country: "ENG".into(),
-            colors: TeamColorsDef {
-                primary: "#cc0000".into(),
-                secondary: "#ffffff".into(),
-            },
-            play_style: "Balanced".into(),
-            stadium_name: "Sample Arena".into(),
-            reputation_range: Some([300, 900]),
-            finance_range: Some([500_000, 10_000_000]),
-            logo: Some("assets/images/sample.png".into()),
-            kit_pattern: Some("Solid".into()),
-            founded_year: Some(1900),
-        };
-
-        let player = PlayerDef {
-            id: "sample".into(),
-            name: "Sample Player".into(),
-            first_name: "Sample".into(),
-            last_name: "Player".into(),
-            club: "club-id".into(),
-            nationality: "ENG".into(),
-            position: Default::default(),
-            date_of_birth: Some("1995-01-01".into()),
-            age: Some(30),
-            overall: Some(70),
-            potential: Some(90),
-            // Eight of the nineteen attributes carry a serde default; the other
-            // eleven are required, so name those and let the defaults fill the
-            // remainder. Only the presence of the `attributes` key matters here.
-            attributes: Some(
-                serde_json::from_value::<PlayerAttributes>(json!({
-                    "pace": 50, "stamina": 50, "strength": 50,
-                    "passing": 50, "shooting": 50, "tackling": 50,
-                    "dribbling": 50, "defending": 50,
-                    "positioning": 50, "vision": 50, "decisions": 50,
-                }))
-                .expect("a fully-specified attribute block deserializes"),
-            ),
-            photo: Some("assets/images/sample.png".into()),
-            footedness: Some("Right".into()),
-            youth: true,
-            // `contractEnd` and `contractLength` are mutually exclusive, and the
-            // package validator refuses both. Both are populated here only so the
-            // fixture learns that each key exists; this instance is never validated.
-            contract_start: Some("2024-07-01".into()),
-            contract_end: Some("2028-06-30".into()),
-            contract_length: Some(3),
-            wage: Some(10_000),
-            value: Some(5_000_000),
-            weak_foot: Some(3),
-            alternate_positions: vec![Position::LeftWinger],
-            condition: Some(90),
-            morale: Some(70),
-            career_history: vec![PlayerCareerEntryDef {
-                season: 2020,
-                team_id: Some("club-id".into()),
-                team_name: "Sample FC".into(),
-                appearances: 30,
-                goals: 10,
-                assists: 5,
-            }],
-        };
-
-        let staff = StaffDef {
-            id: "sample".into(),
-            first_name: "Sample".into(),
-            last_name: "Staffer".into(),
-            club: "club-id".into(),
-            nationality: "ENG".into(),
-            role: StaffRole::Coach,
-            attributes: Some(StaffAttributes {
-                coaching: 10,
-                judging_ability: 10,
-                judging_potential: 10,
-                physiotherapy: 10,
-            }),
-            specialization: Some(CoachingSpecialization::Fitness),
-            date_of_birth: Some("1975-01-01".into()),
-            age: Some(50),
-            known_as: Some("Sam Staffer".into()),
-        };
-
-        let country = CountryDef {
-            id: "ENG".into(),
-            name: "England".into(),
-            confederation: "europe".into(),
-        };
-
-        let confederation = ConfederationDef {
-            id: "europe".into(),
-            name: "Europe".into(),
-        };
-
-        // Names is the odd one out twice over: a single keyed document rather
-        // than an `items` list, and the only definition with no `rename_all`, so
-        // its fields are snake_case. Leaving it out of this list is how the
-        // template came to say `firstNames`.
-        let names = NamesDefinition {
-            version: 1,
-            description: "Sample pools".into(),
-            pools: std::collections::HashMap::from([(
-                "ENG".to_string(),
-                NamePool {
-                    first_names: vec!["James".into()],
-                    last_names: vec!["Smith".into()],
-                },
-            )]),
-        };
-
-        let competition = CompetitionDefinition {
-            id: "sample".into(),
-            name: "Sample League".into(),
-            r#type: CompetitionType::League,
-            scope: CompetitionScope::Domestic,
-            region_id: Some("europe".into()),
-            country_id: Some("ENG".into()),
-            required_region_ids: vec!["europe".into()],
-            priority: 1,
-            format: FormatDef {
-                kind: CompetitionFormat::LeagueTable,
-                legs: Some(2),
-                group_size: None,
-                qualifiers_per_group: None,
-                best_third_qualifiers: None,
-            },
-            participants: ParticipantSpec::default(),
-            berths: vec![],
-            season_start_month: Some(8),
-            season_start_day: Some(1),
-            name_key: Some("competition.sample".into()),
-            logo: Some("assets/images/sample.png".into()),
-            calendar: Some(domain::competition_calendar::SeasonCalendar {
-                division: Some(domain::competition_calendar::DivisionIdentity {
-                    family_id: "sample-league".into(),
-                    tier: 1,
-                    phase: domain::competition_calendar::SeasonPhase::Annual,
-                }),
-                window_end: Some(domain::competition_calendar::CalendarDate { month: 6, day: 30 }),
-            }),
-        };
-
-        let mut competition_value = serde_json::to_value(&competition).unwrap();
-        // `berths` is `skip_serializing_if` empty and is genuinely a list, so
-        // rather than construct a berth just to see the key, assert it directly.
-        competition_value
-            .as_object_mut()
-            .unwrap()
-            .insert("berths".into(), json!([]));
-
-        vec![
-            (EntityKind::Team, serde_json::to_value(&team).unwrap()),
-            (EntityKind::Player, serde_json::to_value(&player).unwrap()),
-            (EntityKind::Staff, serde_json::to_value(&staff).unwrap()),
-            (EntityKind::Country, serde_json::to_value(&country).unwrap()),
-            (
-                EntityKind::Confederation,
-                serde_json::to_value(&confederation).unwrap(),
-            ),
-            (EntityKind::Competition, competition_value),
-            (EntityKind::Names, serde_json::to_value(&names).unwrap()),
-        ]
-    }
-
+    /// The manifest has its own test below: it is written from the metadata itself, which leaves an
+    /// unset `fallbackLeague` out. Top level only: `format` and `participants` are variant-shaped (a knockout carries different
+    /// keys from a league), so one template cannot show every nested field. `ofm-cli schema` and
+    /// the reference do, and their tests check it.
     #[test]
-    fn every_template_offers_every_field_its_definition_serializes() {
-        // `foundedYear`, `kitPattern` and `logo` were missing from the team
-        // template; `attributes`, `photo` and `age` from the player one —
-        // `attributes` being the field that takes precedence over `overall`, so
-        // the template hid the format's main authoring decision.
-        //
-        // Competitions are checked at the top level only: `format` and
-        // `participants` are variant-shaped (a knockout carries different keys
-        // from a league), so one template cannot cover every nested field and
-        // should not pretend to.
-        for (kind, serialized) in populated_definitions() {
-            assert_template_covers(kind, &serialized);
+    fn every_template_offers_every_top_level_field_of_its_definition() {
+        for kind in EntityKind::ALL
+            .iter()
+            .filter(|kind| **kind != EntityKind::World)
+        {
+            let template = keys(&entity_template(*kind, Some("Sample Name")));
+            let missing: Vec<String> = schema_field_paths(*kind)
+                .into_iter()
+                .filter(|path| !path.contains('.') && !template.contains(path))
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "`ofm-cli` scaffolds {} without {missing:?}. Add them to `entity_template`.",
+                kind.schema_name(),
+            );
+        }
+    }
+
+    /// Given each entity's template
+    /// When every field it writes, nested ones included, is looked up in the definition
+    /// Then all are there: one the template invents is one the loader ignores, so the scaffolded
+    ///      file would load as if it were absent (`firstNames` for `first_names` once was)
+    #[test]
+    fn no_template_writes_a_field_its_definition_lacks() {
+        for kind in EntityKind::ALL {
+            let known = schema_field_paths(*kind);
+            let invented: Vec<String> = field_paths(&entity_template(*kind, Some("Sample Name")))
+                .into_iter()
+                // The file's own discriminator, which only the manifest carries in the entity.
+                .filter(|path| path != "schema" && !known.contains(path))
+                .collect();
+            assert!(
+                invented.is_empty(),
+                "the {} template writes {invented:?}, which the definition does not read",
+                kind.schema_name(),
+            );
         }
     }
 
@@ -872,92 +661,11 @@ mod tests {
     }
 
     #[test]
-    fn the_frontend_fixture_lists_every_field_every_definition_serializes() {
-        // The editor defines its own TypeScript `TeamDef`/`PlayerDef`/… and
-        // cannot read Rust structs. This file is the handshake: generated here
-        // from the same populated instances, checked into the repo, asserted by
-        // a vitest on the other side.
-        //
-        // It matters because the editor can only show what it can name. Nothing
-        // is deleted when a field is missing here — the editor sends back the
-        // objects it loaded, unknown properties included — but no form can
-        // display it and no code can read it without a cast. `age` on a player
-        // sat in that state: real, loadable, and invisible to the editor.
-        //
-        // Regenerate with:
-        //   OFM_UPDATE_SCHEMA_FIXTURE=1 cargo test -p ofm_core --lib the_frontend_fixture
-        let mut expected = serde_json::Map::new();
-        for (kind, serialized) in populated_definitions() {
-            let mut names: Vec<String> = keys(&serialized);
-            names.sort();
-            expected.insert(kind.schema_name().to_string(), json!(names));
-        }
-        let mut manifest_names: Vec<String> =
-            keys(&serde_json::to_value(populated_meta()).unwrap());
-        manifest_names.sort();
-        expected.insert(
-            EntityKind::World.schema_name().to_string(),
-            json!(manifest_names),
-        );
-
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../")
-            .join(SCHEMA_FIELDS_FIXTURE);
-        let rendered = format!(
-            "{}\n",
-            serde_json::to_string_pretty(&Value::Object(expected.clone()))
-                .expect("the fixture serializes")
-        );
-
-        if std::env::var("OFM_UPDATE_SCHEMA_FIXTURE").is_ok() {
-            std::fs::create_dir_all(path.parent().expect("has a parent")).ok();
-            std::fs::write(&path, &rendered).expect("the fixture is writable");
-            return;
-        }
-
-        let on_disk = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-            panic!(
-                "cannot read {} ({e}). Regenerate with \
-                 OFM_UPDATE_SCHEMA_FIXTURE=1 cargo test -p ofm_core --lib the_frontend_fixture",
-                path.display()
-            )
-        });
-        assert_eq!(
-            on_disk.trim(),
-            rendered.trim(),
-            "the package schema changed but {} is stale. Regenerate with \
-             OFM_UPDATE_SCHEMA_FIXTURE=1 cargo test -p ofm_core --lib the_frontend_fixture, \
-             then teach the editor's types about the new field.",
-            SCHEMA_FIELDS_FIXTURE,
-        );
-    }
-
-    /// A fully-populated manifest, for the same reasons as `populated_definitions`.
-    fn populated_meta() -> WorldMetaDef {
-        WorldMetaDef {
-            id: "sample".into(),
-            name: "Sample".into(),
-            description: "A sample".into(),
-            default_active_regions: vec!["europe".into()],
-            default_active_competitions: vec!["sample".into()],
-            base_year: Some(1962),
-            version: "1.0.0".into(),
-            author: "Author".into(),
-            format_version: 1,
-            license: "CC-BY-4.0".into(),
-            game_min_version: "0.3.0".into(),
-            package_type: "database".into(),
-            logo: Some("assets/images/logo.png".into()),
-            fallback_league: Some(Default::default()),
-        }
-    }
-
-    #[test]
     fn the_manifest_offers_every_field_the_metadata_serializes() {
         // The drift that started this: `fallbackLeague` and `logo` reached the
         // editor's manifest (serialized from the struct) and never reached the
         // CLI's (a hand-written literal).
-        let meta = populated_meta();
+        let meta = populated_world();
         let manifest = manifest_json(&meta).unwrap();
         let manifest_keys = keys(&manifest);
         let missing: Vec<String> = keys(&serde_json::to_value(&meta).unwrap())

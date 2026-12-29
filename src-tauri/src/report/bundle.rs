@@ -109,7 +109,8 @@ fn log_candidates(log_dir: &Path) -> Vec<LogCandidate> {
         .collect()
 }
 
-/// A log as the bundle carries it: its file name, and its text already through the redactor.
+/// A log as the bundle carries it: the name it is packed under and its text, both already through
+/// the redactor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackedLog {
     pub name: String,
@@ -121,20 +122,36 @@ pub struct PackedLog {
 /// goes between the two changes neither (#569). A log that cannot be read is left out, not
 /// fatal: one unreadable file must not cost the player the rest of the report.
 pub fn pack_logs(log_dir: &Path, redactor: &Redactor) -> Vec<PackedLog> {
-    planned_logs(log_dir)
-        .into_iter()
-        .filter_map(|candidate| {
-            let bytes = std::fs::read(log_dir.join(&candidate.name)).ok()?;
-            // Lossy rather than strict. A hard kill can cut a multi-byte character at the end of
-            // the file, and the session that crashed is the likeliest to have one — so strict
-            // decoding dropped precisely the log worth reading, silently.
-            let text = String::from_utf8_lossy(&bytes);
-            Some(PackedLog {
-                name: candidate.name,
-                text: packed_text(redactor, text.as_ref()),
-            })
-        })
-        .collect()
+    let mut packed: Vec<PackedLog> = Vec::new();
+    for candidate in planned_logs(log_dir) {
+        let Ok(bytes) = std::fs::read(log_dir.join(&candidate.name)) else {
+            continue;
+        };
+        // Lossy rather than strict. A hard kill can cut a multi-byte character at the end of
+        // the file, and the session that crashed is the likeliest to have one — so strict
+        // decoding dropped precisely the log worth reading, silently.
+        let text = packed_text(redactor, &String::from_utf8_lossy(&bytes));
+        let name = packed_name(redactor, &candidate.name, &packed);
+        packed.push(PackedLog { name, text });
+    }
+    packed
+}
+
+/// The name a log is packed under: redacted like its text, since any `.log` in the folder is
+/// taken and its name may hold the account's. Without the redactor's angle brackets, which Windows
+/// cannot unpack, and numbered when a log already `packed` has it: an archive holds a name once.
+fn packed_name(redactor: &Redactor, file_name: &str, packed: &[PackedLog]) -> String {
+    let name = redactor.apply(file_name).replace(['<', '>'], "");
+    let taken = |name: &str| packed.iter().any(|log| log.name == name);
+    if !taken(&name) {
+        return name;
+    }
+    let stem = name.strip_suffix(".log").unwrap_or(&name);
+    let mut number = 2;
+    while taken(&format!("{stem}-{number}.log")) {
+        number += 1;
+    }
+    format!("{stem}-{number}.log")
 }
 
 /// A text entry as the bundle writes it, through the redactor. The preview counts these same bytes
@@ -392,6 +409,23 @@ mod tests {
 
     fn redactor() -> Redactor {
         Redactor::new(Some("/home/srobot"), Some("srobot"), None)
+    }
+
+    /// Given two logs, one named after the account and one after the computer
+    /// When they are packed
+    /// Then each has a name of its own in the bundle, holding neither
+    #[test]
+    fn logs_whose_names_redact_alike_are_numbered() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for name in ["srobot.log", "thinkpad.log"] {
+            std::fs::write(dir.path().join(name), "a line\n").expect("write log");
+        }
+        let redactor = Redactor::new(None, Some("srobot"), Some("thinkpad"));
+
+        let packed = pack_logs(dir.path(), &redactor);
+
+        let names: Vec<_> = packed.iter().map(|log| log.name.as_str()).collect();
+        assert_eq!(names, ["redacted.log", "redacted-2.log"]);
     }
 
     #[test]

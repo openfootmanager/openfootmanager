@@ -50,7 +50,7 @@ impl WeeklyCommercial {
 
 /// What every club earns in a week, worked out once for all of them: its reputation and the tier
 /// of the division it plays in, ranked once for the world.
-pub(super) fn weekly_commercial_by_club(game: &Game) -> HashMap<String, i64> {
+pub(crate) fn weekly_commercial_by_club(game: &Game) -> HashMap<String, i64> {
     let tiers = crate::end_of_season::ladder_tiers(game);
     let only_table = super::league_position::only_ladder_table(game);
     game.teams

@@ -152,23 +152,9 @@ export default function PostMatchScreen({
     ].includes(e.event_type),
   );
 
-  const homeEvents = snapshot.events.filter((e) => e.side === "Home");
-  const awayEvents = snapshot.events.filter((e) => e.side === "Away");
-  const countType = (events: MatchEvent[], type: string) =>
-    events.filter((e) => e.event_type === type).length;
-
-  const homeShots =
-    countType(homeEvents, "Goal") +
-    countType(homeEvents, "PenaltyGoal") +
-    countType(homeEvents, "ShotSaved") +
-    countType(homeEvents, "ShotOffTarget") +
-    countType(homeEvents, "ShotBlocked");
-  const awayShots =
-    countType(awayEvents, "Goal") +
-    countType(awayEvents, "PenaltyGoal") +
-    countType(awayEvents, "ShotSaved") +
-    countType(awayEvents, "ShotOffTarget") +
-    countType(awayEvents, "ShotBlocked");
+  // The backend's tally of each side, the same figures the stats tab shows: a count of the events
+  // here would be a second rule, and one that left out a missed penalty.
+  const { home_stats: homeStats, away_stats: awayStats } = snapshot;
 
   const suggestedTalks: TeamTalkTone[] =
     resultType === "win"
@@ -587,16 +573,12 @@ export default function PostMatchScreen({
                   label={t("match.possession")}
                 />
               </div>
-              <QuickStat label={t("match.shots")} home={homeShots} away={awayShots} />
-              <QuickStat
-                label={t("match.fouls")}
-                home={countType(homeEvents, "Foul")}
-                away={countType(awayEvents, "Foul")}
-              />
+              <QuickStat label={t("match.shots")} home={homeStats.shots} away={awayStats.shots} />
+              <QuickStat label={t("match.fouls")} home={homeStats.fouls} away={awayStats.fouls} />
               <QuickStat
                 label={t("match.corners")}
-                home={countType(homeEvents, "Corner")}
-                away={countType(awayEvents, "Corner")}
+                home={homeStats.corners}
+                away={awayStats.corners}
               />
             </div>
 

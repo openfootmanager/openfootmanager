@@ -13,12 +13,9 @@ use crate::types::{MatchConfig, Position, Side, TeamData, Zone};
 // ---------------------------------------------------------------------------
 
 /// Simulate a full match between two teams and return a detailed report.
-pub fn simulate(home: &TeamData, away: &TeamData, config: &MatchConfig) -> MatchReport {
-    let mut rng = rand::rng();
-    simulate_with_rng(home, away, config, &mut rng)
-}
-
-/// Simulate with an explicit RNG (useful for deterministic tests).
+///
+/// The caller supplies the generator, and there is no variant that draws one from the operating
+/// system: a match the game plays must replay from the save's seed (#597).
 pub fn simulate_with_rng<R: Rng>(
     home: &TeamData,
     away: &TeamData,
@@ -242,6 +239,12 @@ fn simulate_minute<R: Rng>(ctx: &mut MatchContext, minute: u8, rng: &mut R) {
 mod empty_squad_tests {
     use super::*;
     use crate::types::{MatchConfig, PlayStyle, TacticsConfig, TeamData};
+    use rand::SeedableRng;
+
+    /// Either side empty refuses the match before any draw, so any seed shows it.
+    fn seeded() -> rand::rngs::StdRng {
+        rand::rngs::StdRng::seed_from_u64(241)
+    }
 
     fn one_player(id: &str) -> crate::types::PlayerData {
         crate::types::PlayerData {
@@ -298,10 +301,11 @@ mod empty_squad_tests {
     /// A match that cannot be played is a goalless non-event, not a crash.
     #[test]
     fn a_side_with_no_players_does_not_bring_the_game_down() {
-        let report = simulate(
+        let report = simulate_with_rng(
             &empty_team("home"),
             &empty_team("away"),
             &MatchConfig::default(),
+            &mut seeded(),
         );
 
         assert_eq!(report.home_goals, 0);
@@ -312,7 +316,12 @@ mod empty_squad_tests {
     fn one_empty_side_is_enough_to_refuse_the_match() {
         let mut filled = empty_team("away");
         filled.players.push(one_player("a1"));
-        let report = simulate(&empty_team("home"), &filled, &MatchConfig::default());
+        let report = simulate_with_rng(
+            &empty_team("home"),
+            &filled,
+            &MatchConfig::default(),
+            &mut seeded(),
+        );
         assert_eq!((report.home_goals, report.away_goals), (0, 0));
     }
 }

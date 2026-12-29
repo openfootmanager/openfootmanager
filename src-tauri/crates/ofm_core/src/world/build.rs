@@ -56,7 +56,9 @@ pub fn build_game_from_world_data(
     // The game's seed, settled first because the catch-up of an in-progress season below
     // draws from it: the world's own when it was generated from one, a fresh draw for a
     // world nothing seeded (an import, a package).
-    let seed = world.generation_seed.unwrap_or_else(rand::random);
+    let seed = world
+        .generation_seed
+        .unwrap_or_else(crate::seed::fresh_seed);
     let defined_competitions: Vec<League> = world
         .competition_definitions
         .as_ref()

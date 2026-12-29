@@ -60,3 +60,26 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
         ((bill * 100 + 92) / 93, 77_777)
     );
 }
+
+/// Given a game a year old whose player's club carries a wage budget of 2,000,000 a week, far above
+///       what its income supports
+/// When the season rolls over
+/// Then the board trims it by a tenth, to 1,800,000, and tells the player in one message
+#[test]
+fn the_rollover_trims_the_players_wage_budget_to_what_income_supports_and_the_board_says_so() {
+    let mut game = make_completed_season_game();
+    game.clock.start_date = game.clock.current_date - chrono::Duration::days(400);
+    game.teams[0].wage_budget = 2_000_000;
+
+    advance_to_next_season(&mut game).expect("a finished season advances");
+
+    assert_eq!(game.teams[0].wage_budget, 1_800_000);
+    let messages: Vec<_> = game
+        .messages
+        .iter()
+        .filter(|message| message.id.starts_with("wage_budget_trim_"))
+        .collect();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].i18n_params["previousWageBudget"], "2000000");
+    assert_eq!(messages[0].i18n_params["wageBudget"], "1800000");
+}
