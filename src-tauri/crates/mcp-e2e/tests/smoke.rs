@@ -108,10 +108,8 @@ fn go_to_match_day(app: &App) -> String {
     panic!("no match day within {DAYS_TO_THE_FIRST_MATCH} days");
 }
 
-/// Given the first match day of the world `seed` makes, reached past any warning on the way
-/// When `time_advance` is called, and asked to continue if a warning stands
-/// Then my fixture is Completed once, no fixture dated that day or earlier is Scheduled in any
-/// competition, and the date is one day later.
+/// The delegated matchday scenario in the world `seed` makes, up to the first match day past any
+/// warning on the way.
 fn assert_a_delegated_matchday_plays_everything(seed: u64) {
     let app = App::launch(&AppConfig::default()).unwrap();
     let career = begin(&app, seed, "seasonStart", "ENG").unwrap();
@@ -148,6 +146,10 @@ fn assert_a_delegated_matchday_plays_everything(seed: u64) {
     assert_eq!(today(&game), next_day, "the date should move one day");
 }
 
+/// Given the first match day of the night's world
+/// When `time_advance` is called, and asked to continue if a warning stands
+/// Then my fixture is Completed once, no fixture dated that day or earlier is Scheduled in any
+/// competition, and the date is one day later.
 #[test]
 #[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
 fn a_delegated_matchday_plays_everything_dated_today() {
@@ -158,6 +160,9 @@ fn a_delegated_matchday_plays_everything_dated_today() {
 /// night's own seed changes daily, so a world that once failed would not come round for a year.
 macro_rules! delegated_matchday_in_a_fixed_world {
     ($($test:ident => $seed:literal),+ $(,)?) => {$(
+        /// Given the first match day of a world that is the same every night
+        /// When `time_advance` is called, and asked to continue if a warning stands
+        /// Then the day plays as it does in the night's world.
         #[test]
         #[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
         fn $test() {
@@ -167,6 +172,7 @@ macro_rules! delegated_matchday_in_a_fixed_world {
 }
 
 delegated_matchday_in_a_fixed_world!(
+    a_delegated_matchday_plays_everything_in_world_7 => 7,
     a_delegated_matchday_plays_everything_in_world_358 => 358,
     a_delegated_matchday_plays_everything_in_world_363 => 363,
 );
