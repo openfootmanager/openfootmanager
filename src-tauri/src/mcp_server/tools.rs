@@ -84,6 +84,20 @@ fn build_schema(
     )
 }
 
+/// The parameter with which an agent goes past the warnings that stop `time_advance`.
+const CONTINUE_ANYWAY: &str = "continue_anyway";
+
+fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[(
+            CONTINUE_ANYWAY,
+            "boolean",
+            "Optional, default false. True goes past the warnings time_advance refuses on; read them first",
+        )],
+        &[],
+    )
+}
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -254,6 +268,19 @@ fn optional_integer_param(
             .as_i64()
             .map(Some)
             .ok_or_else(|| Failure::invalid_parameter(key, "must be an integer").into_result()),
+    }
+}
+
+/// `false` when the key is absent; an error when it is present but not a boolean.
+fn optional_flag_param(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Result<bool, CallToolResult> {
+    match args.as_ref().and_then(|a| a.get(key)) {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| Failure::invalid_parameter(key, "must be a boolean").into_result()),
     }
 }
 
@@ -505,10 +532,22 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "Persist current game",
         tools_impl::game::game_save
     );
-    real_tool!(
+    custom_tool!(
         "time_advance",
-        "Advance one day (match forced to delegate mode). Includes round summary on match days",
-        tools_impl::time::time_advance
+        "Advance one day (match forced to delegate mode). Includes round summary on match days. Refuses while a warning stands and lists the warnings: resolve them, or set continue_anyway to go past them",
+        time_advance_schema(),
+        ctx,
+        args,
+        {
+            let continue_anyway = match optional_flag_param(args, CONTINUE_ANYWAY) {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::time::time_advance(ctx, continue_anyway) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
     real_tool!(
         "squad_auto_set_pieces",
@@ -2093,7 +2132,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Information",
         ),
         // Time
-        ("time_advance", "Advance one day", "Time"),
+        (
+            "time_advance",
+            "Advance one day; refuses on a standing warning unless continue_anyway is true",
+            "Time",
+        ),
         (
             "time_skip_to_match_day",
             "Fast-forward to next match day",
@@ -2553,6 +2596,40 @@ mod tests {
             require_string_array_param(&args(serde_json::json!({"p": ["b", "a"]})), "p").ok(),
             Some(vec!["b".to_string(), "a".to_string()])
         );
+    }
+
+    /// Given an optional flag that is absent, null, true, false, or not a boolean
+    /// When it is read
+    /// Then absent and null are false, a boolean is itself, and anything else is refused by name: an
+    ///      agent that sends "true" as text is told, not refused again over the same warnings.
+    #[test]
+    fn an_optional_flag_is_off_unless_it_is_true() {
+        let read = |value: serde_json::Value| optional_flag_param(&args(value), "p");
+
+        assert_eq!(read(serde_json::json!({})).ok(), Some(false));
+        assert_eq!(read(serde_json::json!({"p": null})).ok(), Some(false));
+        assert_eq!(read(serde_json::json!({"p": false})).ok(), Some(false));
+        assert_eq!(read(serde_json::json!({"p": true})).ok(), Some(true));
+        assert_eq!(
+            failure_text(read(serde_json::json!({"p": "true"})).unwrap_err()),
+            "Parameter p must be a boolean"
+        );
+    }
+
+    /// Given an agent reading what `time_advance` offers
+    /// When it reads the schema and the catalog entry
+    /// Then both name `continue_anyway`, and the schema does not require it.
+    #[test]
+    fn time_advance_tells_agents_they_may_continue_anyway() {
+        let schema = time_advance_schema();
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "time_advance")
+            .expect("the catalog lists time_advance");
+
+        assert_eq!(schema["properties"][CONTINUE_ANYWAY]["type"], "boolean");
+        assert_eq!(schema.get("required"), None);
+        assert!(description.contains(CONTINUE_ANYWAY), "{description}");
     }
 
     /// Given a seed above i64::MAX, a negative seed and a fractional one

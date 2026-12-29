@@ -15,8 +15,18 @@ use std::sync::{Arc, Mutex};
 
 // ─── time_advance ───────────────────────────────────────────────────────────
 
-pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
-    advance_gate(&require_game(&ctx.state_manager)?)?;
+/// Advances one day. While a warning stands it refuses and lists the warnings, unless the agent
+/// asks to `continue_anyway`, as a player may on the screen (maintainer ruling, 24 Dec 2026). That
+/// goes past the warnings only: a live match in progress, or a side with nobody to put out, still
+/// refuses below.
+pub fn time_advance<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    continue_anyway: bool,
+) -> Result<DayAdvanced, String> {
+    let game = require_game(&ctx.state_manager)?;
+    if !continue_anyway {
+        advance_gate(&game)?;
+    }
 
     // Rate limiting: enforce minimum delay between advances
     if ctx.config.min_tick_delay_ms > 0 {
@@ -85,8 +95,8 @@ pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
     Ok(DayAdvanced { auto_saved, ..day })
 }
 
-/// Time does not advance while a blocker stands: the screen's Continue stops on exactly this list,
-/// and an agent resolves the squad, contract or other problem first, as a manager would.
+/// Refuses while a blocker stands, on exactly the list the screen's Continue stops on, and says how
+/// to go on: resolve them, or ask to continue anyway.
 pub(crate) fn advance_gate(game: &Game) -> Result<(), String> {
     let blockers = blockers_of(game, false).blockers;
     if blockers.is_empty() {
@@ -94,7 +104,7 @@ pub(crate) fn advance_gate(game: &Game) -> Result<(), String> {
     }
     let list: Vec<String> = blockers.iter().map(|b| format!("- {b}")).collect();
     Err(format!(
-        "Time cannot advance until these are resolved:\n{}\nUse time_check_blockers to see them again.",
+        "Time stops on these warnings:\n{}\nResolve them, or call time_advance with continue_anyway set to true to go past them. Use time_check_blockers to see them again.",
         list.join("\n")
     ))
 }

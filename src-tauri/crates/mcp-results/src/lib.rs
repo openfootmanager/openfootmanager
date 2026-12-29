@@ -495,7 +495,8 @@ mod tests {
 
     /// Given a skip that a blocker stopped after one day
     /// When it is rendered
-    /// Then the days advanced and the blocker are shown, and it survives a round trip.
+    /// Then the days advanced, the blocker and the way past it are shown, and it survives a round
+    ///      trip.
     #[test]
     fn a_blocked_skip_names_its_blockers() {
         let skip = time::SkipToMatchDay::Blocked {
@@ -515,6 +516,7 @@ mod tests {
             text.contains("- [warn] injured_xi (resolve on the Squad screen)"),
             "{text}"
         );
+        assert!(text.contains("`continue_anyway`"), "{text}");
         round_trips(skip);
     }
 
