@@ -23,6 +23,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("useConditionBands", () => {
@@ -76,30 +77,41 @@ describe("useConditionBands", () => {
   });
 
   /**
-   * Given a first request that fails while a screen stays open
-   * When a moment passes
-   * Then the hook has asked again by itself and the screen has its bands.
+   * Given a request that rejects or throws before returning a promise
+   * When the first retry delay passes with the same screen still open
+   * Then its neutral condition changes to the band's tone without another mount.
    */
-  it("asks again by itself while a screen waits", async () => {
-    vi.useFakeTimers();
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockedBands.mockRejectedValueOnce(new Error("busy"));
-    mockedBands.mockResolvedValue(mixedTable());
+  it.each(["rejection", "synchronous throw"])(
+    "retries a failed request after a %s while the screen stays mounted",
+    async (failure) => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedBands.mockImplementationOnce(() => {
+        const error = new Error("busy");
+        if (failure === "rejection") return Promise.reject(error);
+        throw error;
+      });
+      mockedBands.mockResolvedValue(mixedTable());
 
-    const { result } = renderHook(() => useConditionBands());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
+      const { result } = renderHook(() => useConditionBands());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(999);
+      });
+      expect(mockedBands).toHaveBeenCalledTimes(1);
+      expect(result.current(30)).toBeUndefined();
 
-    expect(result.current(30)?.tone).toBe("low");
-    expect(mockedBands).toHaveBeenCalledTimes(2);
-    consoleError.mockRestore();
-  });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(result.current(30)?.tone).toBe("low");
+      expect(mockedBands).toHaveBeenCalledTimes(2);
+    },
+  );
 
   /**
    * Given a backend that answers with something that is not a table
    * When a screen asks for a band, and a later screen asks again
-   * Then the first shows none and says why, and the second asks the backend afresh.
+   * Then the failure is reported and both screens receive the second request's table.
    */
   it("treats an answer that is not a table as a failed load", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -114,6 +126,5 @@ describe("useConditionBands", () => {
     await waitFor(() => expect(second.result.current(90)?.tone).toBe("fair"));
     expect(first.result.current(30)?.tone).toBe("low");
     expect(mockedBands).toHaveBeenCalledTimes(2);
-    consoleError.mockRestore();
   });
 });
