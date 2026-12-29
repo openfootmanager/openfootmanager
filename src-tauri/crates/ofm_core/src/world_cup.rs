@@ -1798,6 +1798,46 @@ mod tests {
         );
     }
 
+    fn finisher(code: &str, points: u32, goals_for: u32, goals_against: u32) -> StandingEntry {
+        StandingEntry {
+            points,
+            goals_for,
+            goals_against,
+            ..StandingEntry::new(national_team_id(code))
+        }
+    }
+
+    /// Given group winners and a runner-up with more points than some winners,
+    /// when the confederation ranks them, then group place comes first and each place
+    /// is ordered by points, goal difference and goals scored.
+    #[test]
+    fn qualifying_ranks_each_group_place_by_points_then_goal_difference_then_goals_scored() {
+        let groups = vec![
+            vec![finisher("AT", 6, 4, 1), finisher("BE", 4, 3, 3)],
+            vec![finisher("IT", 6, 6, 3)],
+            vec![finisher("FR", 6, 5, 1)],
+            vec![finisher("ES", 7, 3, 1), finisher("PT", 7, 2, 0)],
+        ];
+
+        assert_eq!(
+            rank_confederation_finishers(&groups),
+            ["ES", "FR", "IT", "AT", "PT", "BE"]
+        );
+    }
+
+    /// Given winners level on all three criteria, when qualifying compares them,
+    /// then the confederation keeps their groups' original order.
+    #[test]
+    fn qualifying_keeps_group_order_for_exact_ties() {
+        let groups = vec![
+            vec![finisher("PT", 7, 3, 1)],
+            vec![finisher("AT", 7, 3, 1)],
+            vec![finisher("IT", 7, 3, 1)],
+        ];
+
+        assert_eq!(rank_confederation_finishers(&groups), ["PT", "AT", "IT"]);
+    }
+
     #[test]
     fn inter_confederation_playoff_returns_two_distinct_qualifiers() {
         let mut game = empty_game();
