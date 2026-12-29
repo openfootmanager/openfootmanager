@@ -25,12 +25,42 @@ struct Pace {
     expected: f64,
 }
 
+/// Where a stint stands against a mandate as the off-course guard reads it: the league matches it
+/// was judged on, the points they brought and were expected to bring, and the line those points
+/// must reach to be on course. The Home card shows the same reading the board acts on (#1512).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CourseReading {
+    pub(crate) judged: u32,
+    pub(crate) earned: u32,
+    pub(crate) expected: f64,
+    /// The expected points less the mandate's tolerance pro rata.
+    pub(crate) line: f64,
+    pub(crate) on_course: bool,
+}
+
 /// Whether `stint` is on course for the mandate of the league edition being played. A stint with
 /// no such mandate, between editions or never set one, is never protected: the ladder alone
 /// decides, as before the guard.
 pub(crate) fn stint_on_course(game: &Game, stint: &Stint) -> bool {
     crate::board_expectations::stint_mandate_in_play(game, stint)
-        .is_some_and(|(mandate, league)| on_course(judged_pace(league, stint), mandate))
+        .is_some_and(|(mandate, league)| course_reading(league, stint, mandate).on_course)
+}
+
+/// The guard's reading of `stint` against `mandate` over `league`.
+pub(crate) fn course_reading(
+    league: &League,
+    stint: &Stint,
+    mandate: &SeasonMandate,
+) -> CourseReading {
+    let pace = judged_pace(league, stint);
+    let line = course_line(pace, mandate);
+    CourseReading {
+        judged: pace.played,
+        earned: pace.earned,
+        expected: pace.expected,
+        line,
+        on_course: f64::from(pace.earned) >= line,
+    }
 }
 
 /// The league matches of `league` judged for `stint`: those whose stored kick-off expectation
@@ -62,13 +92,20 @@ fn judged_pace(league: &League, stint: &Stint) -> Pace {
     pace
 }
 
-/// Whether `pace` is on course for `mandate`. No match judged yet is on course: nothing earned
-/// against nothing expected.
-fn on_course(pace: Pace, mandate: &SeasonMandate) -> bool {
+/// The points `pace` must reach to be on course for `mandate`: its expected points less the
+/// mandate's tolerance pro rata. No match judged yet sets a line of nothing.
+fn course_line(pace: Pace, mandate: &SeasonMandate) -> f64 {
     let tolerance = (mandate.requested_points - f64::from(mandate.points_floor)).max(0.0);
     let matches = mandate.games.max(pace.played).max(1);
     let played_share = f64::from(pace.played) / f64::from(matches);
-    f64::from(pace.earned) >= pace.expected - tolerance * played_share
+    pace.expected - tolerance * played_share
+}
+
+/// Whether `pace` is on course for `mandate`. No match judged yet is on course: nothing earned
+/// against nothing expected.
+#[cfg(test)]
+fn on_course(pace: Pace, mandate: &SeasonMandate) -> bool {
+    f64::from(pace.earned) >= course_line(pace, mandate)
 }
 
 #[cfg(test)]

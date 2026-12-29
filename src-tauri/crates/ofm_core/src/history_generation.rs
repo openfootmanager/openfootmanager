@@ -1,14 +1,11 @@
+use crate::game::Game;
 use crate::seed::{rng_for_seed, standard_normal};
-use crate::{game::Game, season_awards::SeasonAwards};
 use chrono::{TimeZone, Utc};
 use domain::{
     league::{CompetitionScope, CompetitionType, League, StandingEntry},
     manager::ManagerCareerEntry,
     player::{CareerEntry, Player, PlayerSeasonStats, Position},
     team::TeamSeasonRecord,
-    world_history::{
-        HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord,
-    },
 };
 use rand::{Rng, RngExt};
 use std::collections::HashMap;
@@ -612,45 +609,6 @@ fn upsert_player_career(game: &mut Game, season: u32, standings: &[StandingEntry
     }
 }
 
-fn map_player_award_entry(
-    entry: Option<&crate::season_awards::AwardEntry>,
-) -> Option<HistoricalPlayerAwardWinner> {
-    entry.map(|entry| HistoricalPlayerAwardWinner {
-        player_id: entry.player_id.clone(),
-        player_name: entry.player_name.clone(),
-        team_id: entry.team_id.clone(),
-        team_name: entry.team_name.clone(),
-        value: entry.value,
-    })
-}
-
-fn map_manager_award_entry(
-    entry: Option<&crate::season_awards::ManagerAwardEntry>,
-) -> Option<HistoricalManagerAwardWinner> {
-    entry.map(|entry| HistoricalManagerAwardWinner {
-        manager_id: entry.manager_id.clone(),
-        manager_name: entry.manager_name.clone(),
-        team_id: entry.team_id.clone(),
-        team_name: entry.team_name.clone(),
-        value: entry.value,
-        win_rate: entry.win_rate,
-    })
-}
-
-fn record_historical_awards(game: &mut Game, season: u32, awards: &SeasonAwards) {
-    game.world_history
-        .record_season_awards(HistoricalSeasonAwardsRecord {
-            season,
-            golden_boot: map_player_award_entry(awards.golden_boot.first()),
-            assist_king: map_player_award_entry(awards.assist_king.first()),
-            player_of_year: map_player_award_entry(awards.player_of_year.first()),
-            clean_sheet_king: map_player_award_entry(awards.clean_sheet_king.first()),
-            most_appearances: map_player_award_entry(awards.most_appearances.first()),
-            young_player: map_player_award_entry(awards.young_player.first()),
-            manager_of_season: map_manager_award_entry(awards.manager_of_season.first()),
-        });
-}
-
 fn update_historical_rivalries(game: &mut Game, season: u32, standings: &[StandingEntry]) {
     let top_two = standings.iter().take(2).collect::<Vec<_>>();
     if top_two.len() == 2 {
@@ -723,7 +681,8 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
         });
 
         let awards = crate::season_awards::compute_season_awards(game);
-        record_historical_awards(game, season, &awards);
+        game.world_history
+            .record_season_awards(awards.winners(season, None));
         update_historical_rivalries(game, season, &standings);
         reset_player_stats(game);
     }

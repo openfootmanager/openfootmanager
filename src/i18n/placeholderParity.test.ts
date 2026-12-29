@@ -13,6 +13,11 @@ const PLACE_KEYS = new Set([
   "be.msg.seasonReview.body.topFour",
   "be.msg.seasonReview.body.midTable",
   "be.msg.seasonReview.body.lowerHalf",
+  "be.msg.seasonReview.body.met",
+  "be.msg.seasonReview.body.metSinceTakeover",
+  "be.msg.seasonReview.body.nearMiss",
+  "be.msg.seasonReview.body.missed",
+  "be.msg.seasonReview.body.missedSinceTakeover",
   "be.msg.seasonPayout.body",
   "be.msg.seasonPayout.ledgerDescription",
 ]);
