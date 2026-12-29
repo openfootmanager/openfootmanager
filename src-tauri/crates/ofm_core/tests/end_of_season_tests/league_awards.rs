@@ -213,6 +213,142 @@ fn a_top_scorer_retired_before_his_league_ends_still_wins() {
     assert_eq!(record.player_of_year.as_ref().unwrap().player_id, "veteran");
 }
 
+/// A scorer who played for bra-a, passed through bra-b without playing there, then was released.
+fn scorer_released_after_intermediate_club(id: &str) -> Player {
+    let mut player = scorer(id, "bra-a", "bra-1", 30, 7.0);
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            to_team_id: Some("bra-b".into()),
+            ..PlayerMovementEntry::new("2026-04-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+    player.team_id = Some("bra-b".into());
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-b".into()),
+            ..PlayerMovementEntry::new("2026-05-01", PlayerMovementKind::Released)
+        })
+        .unwrap();
+    player.team_id = None;
+    player
+}
+
+fn sign_abroad(player: &mut Player) {
+    player
+        .record_movement(PlayerMovementEntry {
+            to_team_id: Some("team1".into()),
+            ..PlayerMovementEntry::new("2026-05-02", PlayerMovementKind::FreeAgentSigning)
+        })
+        .unwrap();
+    player.team_id = Some("team1".into());
+}
+
+/// Given an active leading scorer released with no current club,
+/// when the division finishes and its awards are recorded,
+/// then he is still a free agent on the Golden Boot record.
+#[test]
+fn an_active_released_top_scorer_is_recorded_as_a_free_agent() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut released = scorer_released_after_intermediate_club("released-active");
+    released.date_of_birth = "2005-01-01".into();
+    game.players.push(released);
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("released-active", 30.0)
+    );
+    assert_eq!(
+        (winner.team_id.as_str(), winner.team_name.as_str()),
+        ("", "")
+    );
+    assert!(
+        game.players
+            .iter()
+            .any(|player| player.id == "released-active")
+    );
+}
+
+/// Given a leading scorer who moved abroad after never playing for the intermediate club,
+/// when the user's season resets and his former division finishes later,
+/// then the retained league record still credits the club he played for.
+#[test]
+fn a_scorers_former_club_survives_a_rollover_while_his_division_is_still_playing() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut moved = scorer_released_after_intermediate_club("moved-active");
+    moved.date_of_birth = "2005-01-01".into();
+    sign_abroad(&mut moved);
+    game.players.push(moved);
+    process_end_of_season(&mut game);
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.id == "moved-active")
+        .unwrap();
+    assert_eq!(player.stats.appearances, 0);
+    assert!(player.season_stints.closed.is_empty());
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("moved-active", 30.0)
+    );
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a leading scorer who retired after moving abroad through an intermediate club,
+/// when his former division finishes after retirement,
+/// then his archived award credits the club where he played.
+#[test]
+fn a_retired_scorer_who_never_played_for_the_intermediate_club_keeps_his_playing_club() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut moved = scorer_released_after_intermediate_club("moved-retired");
+    moved.date_of_birth = "1980-01-01".into();
+    sign_abroad(&mut moved);
+    game.players.push(moved);
+    process_end_of_season(&mut game);
+    assert_retired(&game, "moved-retired");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("moved-retired", 30.0)
+    );
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a released leading scorer who never played for the intermediate club,
+/// when he retires without another contract and the division finishes,
+/// then his archived award credits the club where he played.
+#[test]
+fn a_released_retired_scorer_is_not_credited_to_the_intermediate_club() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut released = scorer_released_after_intermediate_club("released-retired");
+    released.date_of_birth = "1980-01-01".into();
+    game.players.push(released);
+    process_end_of_season(&mut game);
+    assert_retired(&game, "released-retired");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("released-retired", 30.0)
+    );
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
 /// Given a veteran who moved abroad before retiring midway through his former league's season,
 /// when that league finishes after he has retired,
 /// then its recorded top scorer names the club where he played in that league.
