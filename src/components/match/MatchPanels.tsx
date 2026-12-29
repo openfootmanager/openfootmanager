@@ -4,7 +4,7 @@ import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { MatchSnapshot, MatchEvent, EnginePlayerData } from "./types";
 import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
-import { Badge, toneFillClass } from "../ui";
+import { Badge, TONE_TRACK, toneFillClass } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 
 export function EventFeed({
@@ -232,7 +232,7 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                     )}
                     {isOff && <span className="w-3 h-4 rounded-sm bg-red-500" />}
                     <div className="w-14 flex items-center gap-1">
-                      <div className="flex-1 h-1.5 bg-chrome ring-1 ring-line-strong rounded-full overflow-hidden">
+                      <div className={`flex-1 h-1.5 ${TONE_TRACK} rounded-full overflow-hidden`}>
                         <div
                           data-testid={`lineup-condition-${p.id}`}
                           className={`h-full ${toneFillClass(conditionOf(p.condition)?.tone)} rounded-full transition-all`}

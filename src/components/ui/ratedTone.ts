@@ -13,6 +13,9 @@ export const TONE_TEXT: Record<RatedTone, string> = {
   bad: "text-tone-bad",
 };
 
+/** Chrome contrasts with every solid fill. The outline separates the track from dark panels. */
+export const TONE_TRACK = "bg-chrome ring-1 ring-line-strong";
+
 /** A bar or dot filled in a step of the scale. */
 export const TONE_FILL: Record<RatedTone, string> = {
   top: "bg-tone-top-solid",

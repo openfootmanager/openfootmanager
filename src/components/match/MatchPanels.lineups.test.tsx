@@ -93,12 +93,12 @@ describe("Lineups", () => {
 
 describe("Lineups condition bars", () => {
   /**
-   * Given starters at 72, 30 and 20, each in a different band from what the old cut-offs painted
+   * Given one starter in each of the four condition bands
    * When the lineups are drawn
-   * Then each bar takes the tone of the backend's band.
+   * Then every backend fill sits on the same outlined chrome track.
    */
   it("fills each bar in the tone of the backend's band", () => {
-    const tired = {
+    const lineup = {
       ...snapshot,
       home_team: {
         ...snapshot.home_team,
@@ -106,14 +106,17 @@ describe("Lineups condition bars", () => {
           { ...player("a", "Ana", "Forward"), condition: 72 },
           { ...player("b", "Bo", "Forward"), condition: 30 },
           { ...player("c", "Cyd", "Forward"), condition: 20 },
+          { ...player("d", "Dan", "Forward"), condition: 90 },
         ],
       },
     } as unknown as MatchSnapshot;
 
-    render(<Lineups snapshot={tired} />);
+    render(<Lineups snapshot={lineup} />);
 
-    expect(screen.getByTestId("lineup-condition-a")).toHaveClass("bg-tone-fair-solid");
-    expect(screen.getByTestId("lineup-condition-b")).toHaveClass("bg-tone-low-solid");
-    expect(screen.getByTestId("lineup-condition-c")).toHaveClass("bg-tone-bad-solid");
+    for (const [id, tone] of Object.entries({ a: "fair", b: "low", c: "bad", d: "good" })) {
+      const fill = screen.getByTestId(`lineup-condition-${id}`);
+      expect(fill).toHaveClass(`bg-tone-${tone}-solid`);
+      expect(fill.parentElement).toHaveClass("bg-chrome", "ring-1", "ring-line-strong");
+    }
   });
 });

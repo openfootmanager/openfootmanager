@@ -217,6 +217,30 @@ describe("design tokens", () => {
   });
 
   /**
+   * Given each solid fill on the backend's scale
+   * When a condition bar shows that fill on chrome
+   * Then the fill reaches at least 3:1 against its track.
+   */
+  it.each(MODES)("sets every rated fill apart from chrome in %s", (mode) => {
+    const track = rendered(mode, "--color-chrome");
+    for (const tone of ["top", "good", "fair", "low", "bad"]) {
+      const fill = parseColour(tokenIn(mode, `--color-tone-${tone}-solid`));
+      expect(contrast(over(fill, track), track), tone).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  /**
+   * Given a condition meter without a band
+   * When the muted fill is drawn on the line token
+   * Then the neutral bar reaches at least 3:1 against its track.
+   */
+  it.each(MODES)("keeps a muted condition meter visible in %s", (mode) => {
+    const track = rendered(mode, "--color-line");
+    const fill = parseColour(tokenIn(mode, "--color-fg-subtle"));
+    expect(contrast(over(fill, track), track)).toBeGreaterThanOrEqual(3);
+  });
+
+  /**
    * Given a pitch or line-up waiting for the condition table
    * When the neutral fill is drawn on chrome
    * Then it reaches at least 3:1 against the track.
