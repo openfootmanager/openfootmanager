@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TacticsLineupFrame from "./TacticsLineupFrame";
 
@@ -55,7 +55,7 @@ describe("TacticsLineupFrame", () => {
   /**
    * Given a lineup region wide enough for the table and the pitch (60rem or wider)
    * When it opens
-   * Then the table and the pitch sit side by side and there is no Pitch button.
+   * Then the table and the pitch sit side by side and there is no view toggle.
    */
   it("puts the pitch beside the table where there is room", () => {
     measureAs(1000);
@@ -64,86 +64,81 @@ describe("TacticsLineupFrame", () => {
     expect(screen.getByText("the table")).toBeInTheDocument();
     expect(screen.getByText("the pitch")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "tactics.pitch" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "tactics.tableView" })).not.toBeInTheDocument();
   });
 
   /**
    * Given a lineup region too narrow for both (a 960 window beside the sidebar)
    * When it opens
-   * Then the table has the whole width, the pitch is not drawn, and a Pitch button offers it.
+   * Then the pitch is the view that opens, the table is not drawn, and the Pitch toggle is the
+   *      pressed one.
    */
-  it("gives the table the width and offers the pitch behind a button where there is no room", () => {
+  it("opens on the pitch where there is no room for both", () => {
     measureAs(600);
     renderFrame();
 
-    expect(screen.getByText("the table")).toBeInTheDocument();
-    expect(screen.queryByText("the pitch")).not.toBeInTheDocument();
-    const button = screen.getByRole("button", { name: "tactics.pitch" });
-    expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.getByText("the pitch")).toBeInTheDocument();
+    expect(screen.queryByText("the table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "tactics.pitch" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "tactics.tableView" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   /**
-   * Given the narrow lineup region
-   * When the Pitch button is pressed, and then Escape
-   * Then the pitch opens as a dialog named "Pitch" (the table stays under it), and Escape closes it.
+   * Given the narrow lineup region showing the pitch
+   * When Table view is pressed and then Pitch
+   * Then the table takes the line and the pitch comes back; each toggle says which view is on.
    */
-  it("opens the pitch as a panel over the table, closed by Escape", () => {
+  it("switches between the pitch and the table in the narrow view", () => {
     measureAs(600);
     renderFrame();
 
-    const button = screen.getByRole("button", { name: "tactics.pitch" });
-    button.focus();
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "tactics.tableView" }));
 
-    const panel = screen.getByRole("dialog", { name: "tactics.pitch" });
-    expect(within(panel).getByText("the pitch")).toBeInTheDocument();
     expect(screen.getByText("the table")).toBeInTheDocument();
-    expect(button).toHaveAttribute("aria-expanded", "true");
-
-    fireEvent.keyDown(window, { key: "Escape" });
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("the pitch")).not.toBeInTheDocument();
-    expect(button).toHaveAttribute("aria-expanded", "false");
-  });
-
-  /**
-   * Given the narrow lineup region with the Pitch panel open
-   * When the Close button in it is pressed
-   * Then the panel closes (a touch window has no Escape key).
-   */
-  it("closes the panel with its own Close button", () => {
-    measureAs(600);
-    renderFrame();
-    fireEvent.click(screen.getByRole("button", { name: "tactics.pitch" }));
-
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "common.close" }),
+    expect(screen.getByRole("button", { name: "tactics.tableView" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "tactics.pitch" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
     );
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "tactics.pitch" }));
+
+    expect(screen.getByText("the pitch")).toBeInTheDocument();
+    expect(screen.queryByText("the table")).not.toBeInTheDocument();
   });
 
   /**
-   * Given the Pitch panel open at a narrow width
-   * When the window widens until the pitch sits beside the table, and narrows again
-   * Then the panel does not come back: it was opened by a press that the wide layout ended.
+   * Given the narrow view showing the table
+   * When the window widens until both fit, and narrows again
+   * Then the wide layout shows both without a toggle, and the narrow layout returns to the view
+   *      the manager had chosen (the table), not a default.
    */
-  it("does not reopen the panel when the layout goes wide and narrow again", () => {
+  it("keeps the manager's view choice across a widening and narrowing", () => {
     measureAs(600);
     renderFrame();
-    fireEvent.click(screen.getByRole("button", { name: "tactics.pitch" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "tactics.tableView" }));
 
     resizeTo(1000);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("the table")).toBeInTheDocument();
     expect(screen.getByText("the pitch")).toBeInTheDocument();
-    resizeTo(600);
+    expect(screen.queryByRole("button", { name: "tactics.tableView" })).not.toBeInTheDocument();
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "tactics.pitch" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
+    resizeTo(600);
+    expect(screen.getByText("the table")).toBeInTheDocument();
+    expect(screen.queryByText("the pitch")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "tactics.tableView" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
   });
 });

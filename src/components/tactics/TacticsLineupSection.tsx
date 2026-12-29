@@ -48,9 +48,10 @@ interface TacticsLineupSectionProps {
 }
 
 /**
- * The lineup region of the Tactics tab: the player table, where every change is made, and the pitch
- * that only shows the eleven, inside their frame, with the table's callbacks that turn their events into the lineup state's operations (each is a promise the
- * screen does not wait on).
+ * The lineup region of the Tactics tab: the player table and the pitch, inside their frame. Both
+ * views drive the same lineup state: picking a player on the pitch or the bench strip swaps through
+ * the same comparison as the table, and a role picked under a token is the table's role write.
+ * Callbacks turn their events into lineup operations (each is a promise the screen does not wait on).
  */
 export default function TacticsLineupSection({
   state,
@@ -114,7 +115,6 @@ export default function TacticsLineupSection({
         />
       }
       pitch={
-        // The pitch shows the eleven; every change is made in the table.
         <TacticsPitch
           familiarity={familiarity}
           lineupReady={lineupReady}
@@ -125,6 +125,12 @@ export default function TacticsLineupSection({
           outOfPositionCount={outOfPositionCount}
           pitchSlots={pitchSlots}
           selectedPlayerId={selectedPlayerId}
+          bench={bench}
+          playerRoles={playerRoles}
+          onSelectPlayer={(playerId, section) => {
+            void handleLineupPlayerClick(playerId, section);
+          }}
+          onRoleChange={onRoleChange}
         />
       }
     />

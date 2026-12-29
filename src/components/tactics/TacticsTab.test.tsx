@@ -8,7 +8,6 @@ import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection"
 import { ratingTierClass } from "../../lib/ratingTier";
 import {
   familiarityState,
-  focusableIn,
   makeGameState,
   makePlayer,
   makeTeam,
@@ -679,8 +678,8 @@ describe("TacticsTab", () => {
    *       that says he plays Standard there (a poacher is a striker's role, which the slot does not
    *       admit)
    * When the Tactics screen shows him
-   * Then the table shows Standard: the role the match will play, not the stale stored one (the
-   *      pitch no longer shows a role at all, so the table is the one place it can be read or changed).
+   * Then the table and the pitch both show Standard: the role the match will play, not the stale
+   *      stored one.
    */
   it("shows the role the match will play for a starter in the table, not the stale stored one", async () => {
     const gameState = makeOutOfPositionGameState();
@@ -711,16 +710,21 @@ describe("TacticsTab", () => {
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
 
-    const tableRole = await screen.findByRole("combobox", { name: /tactics.playerRoleLabel: M4/ });
+    const tableRow = screen.getByTestId("xi-row-m4");
+    const tableRole = await within(tableRow).findByRole("combobox", {
+      name: /tactics.playerRoleLabel: M4/,
+    });
     // The select is a button showing only its selected option's label (the options are drawn when it
     // opens), so the whole text is the selected role: exactly Standard, once the lineup has loaded.
     await waitFor(() => expect(tableRole).toHaveTextContent(/^tactics\.playerRoles\.Standard$/));
     expect(tableRole).not.toHaveTextContent("Poacher");
-    // And the pitch's token carries no control to disagree with it: its drawing is hidden from the
-    // accessibility tree, so look past that (`hidden`) and at anything a keyboard could reach.
+    // The pitch's token carries the same role picker, showing the same match role.
     const token = screen.getByTestId("pitch-player-m4");
-    expect(within(token).queryByRole("combobox", { hidden: true })).toBeNull();
-    expect(focusableIn(token)).toEqual([]);
+    const pitchRole = within(token).getByRole("combobox", {
+      name: "tactics.playerRoleLabel: M4",
+    });
+    expect(pitchRole).toHaveTextContent(/^tactics\.playerRoles\.Standard$/);
+    expect(pitchRole).not.toHaveTextContent("Poacher");
   });
 
   it("does not promote an injured bench player into the starting XI", async () => {
