@@ -215,13 +215,10 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 const yc = yellows[p.id] || 0;
                 const isSubOn = subbedOnIds.has(p.id);
                 return (
-                  <div
-                    key={p.id}
-                    className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${isOff ? "opacity-40" : ""}`}
-                  >
+                  <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
                     {isSubOn && <span className="text-green-400 text-[10px]">▲</span>}
                     <span
-                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-gray-600 dark:text-gray-500" : "text-gray-700 dark:text-gray-300"}`}
+                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-fg-subtle" : "text-fg-muted"}`}
                     >
                       {p.name}
                     </span>
@@ -239,7 +236,7 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                           style={{ width: `${p.condition}%` }}
                         />
                       </div>
-                      <span className="text-gray-500 dark:text-gray-400 tabular-nums text-[10px] w-6 text-right">
+                      <span className="text-fg-muted tabular-nums text-caption w-6 text-right">
                         {Math.round(p.condition)}
                       </span>
                     </div>

@@ -93,6 +93,19 @@ describe("Lineups", () => {
 
 describe("Lineups condition bars", () => {
   /**
+   * Given a starter who has been sent off
+   * When the lineup marks the dismissal
+   * Then the name is struck through while the condition bar keeps its full contrast.
+   */
+  it("keeps a dismissed player's condition bar at full opacity", () => {
+    render(<Lineups snapshot={{ ...snapshot, sent_off: ["f"] }} />);
+
+    expect(screen.getByText("Fwd Starter")).toHaveClass("line-through");
+    const fill = screen.getByTestId("lineup-condition-f");
+    expect(fill.closest('[class*="opacity-"]')).toBeNull();
+  });
+
+  /**
    * Given one starter in each of the four condition bands
    * When the lineups are drawn
    * Then every backend fill sits on the same outlined chrome track.
