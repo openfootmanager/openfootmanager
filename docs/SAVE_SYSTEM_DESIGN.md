@@ -43,11 +43,13 @@ migration or save format is covered without any code of its own. Listing and ind
 only throwaway copies and call nothing.
 
 - **What is copied.** One committed state, taken as a copy from the stable build is
-  (`save_copy::consistent_copy`). A career whose last write was cut short is copied with its
-  journal and rolled back on the copy, before anything opens the career itself.
+  (`save_copy::consistent_copy`). A slow disk has all the time it needs: the copy stops only while
+  the career stays locked, or keeps being written. A career whose last write was cut short is copied
+  with its journal and rolled back on the copy, before anything opens the career itself.
 - **What is checked.** The copy is written under a temporary name, synced, compared with the career
-  page for page and only then renamed. A rolled-back copy has nothing to be compared with and goes
-  through SQLite's `quick_check`. What a copy cut short left is removed at the next attempt.
+  page for page and only then given its name. A rolled-back copy has nothing to be compared with and
+  goes through SQLite's `quick_check`. What a copy cut short left is removed at the next attempt, by
+  its whole name: any other file in the folder is the player's.
 - **Another window.** The upgrade's transaction reads `PRAGMA data_version`, and undoes itself when
   another connection has written the career since before the copy. The player is told the career is
   in use. A lock held from the copy to the upgrade would not do: on Unix, closing any handle to a
@@ -60,14 +62,17 @@ only throwaway copies and call nothing.
   written yet. A disk that fills up late does this: the career loads once there is room.
 - **Where.** `before-upgrade/v<schema>.<save format>/<career>.db`. A second copy from the same
   format, of a career put back and played on, goes in `v<schema>.<save format>-2`: no copy replaces
-  another. Listing, index rebuilds and the copy between stable and nightly read only the files
-  directly in `saves/`, in released versions too.
-- **How many.** Two per career (`COPIES_KEPT`): the oldest, and the one just made. A career already
-  copied, by its id and last-played time, is not copied again, so an upgrade cut short and tried
-  again adds nothing.
+  another. Links there are never followed, and a `before-upgrade` that is one is refused. Listing,
+  index rebuilds and the copy between stable and nightly read only the files directly in `saves/`,
+  in released versions too.
+- **How many.** Two per career (`COPIES_KEPT`): the oldest, and the one just made. Only those between
+  the two are dropped, never one that comes after the one just made, which another window can have
+  made. So a copy from a newer format stays as a third, until an upgrade from that format or a later
+  one. A career already copied, by its id and last-played time, is not copied again if that copy
+  still holds the same, so an upgrade cut short and tried again adds nothing.
 - **Deleting the career** deletes its copies once the career's own file is gone. The confirmation
-  says so first, with their size (`get_bytes_kept_from_before_upgrades`). A career deleted in 0.2.0
-  leaves its copy behind.
+  says so first, with their size (`get_bytes_kept_from_before_upgrades`), and waits for it before it
+  lets the player confirm. A career deleted in 0.2.0 leaves its copy behind.
 
 **To go back to the version that made a career:**
 

@@ -230,7 +230,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
-| `get_bytes_kept_from_before_upgrades` | save_id | `number` or null | How many bytes are kept of a career from before it was upgraded, or null when nothing is. A delete takes those copies too, and its confirmation says so (#1704) |
+| `get_bytes_kept_from_before_upgrades` | save_id | `number` or null | How many bytes are kept of a career from before it was upgraded, or null when nothing is, or an error when nobody can tell. A delete takes those copies too, and its confirmation says so (#1704) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands
