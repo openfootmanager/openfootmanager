@@ -621,6 +621,67 @@ fn youth_report_with_a_prospect() -> (Game, String, String, String) {
     (game, message.id, action_id, prospect_id)
 }
 
+/// Given a recruit who later moves to another club, when his original report is read,
+/// then it still quotes the proposed terms and never receives the new club's contract.
+#[test]
+fn a_youth_report_keeps_the_offer_without_tracking_later_pay() {
+    use domain::contract_ledger::{ContractRecord, ContractSource};
+    use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+
+    fn by_id<'a>(rows: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap()
+    }
+
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    let offer = message(&game, &message_id)
+        .context
+        .youth_prospects
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|p| p.id == prospect_id)
+        .unwrap()
+        .wage();
+    assert!(offer > 0);
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "sign").unwrap();
+    let player = game
+        .players
+        .iter_mut()
+        .find(|p| p.id == prospect_id)
+        .unwrap();
+    player.team_id = Some("team2".into());
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("team1".into()),
+            to_team_id: Some("team2".into()),
+            contract: Some(ContractRecord {
+                start: Some("2025-07-01".into()),
+                end: Some("2028-06-30".into()),
+                weekly_wage: 37_951,
+                source: ContractSource::Transfer,
+            }),
+            ..PlayerMovementEntry::new("2025-07-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+
+    let copy = serde_json::to_value(&game).unwrap();
+    let report = by_id(&copy["messages"], &message_id);
+    let quoted = by_id(&report["context"]["youth_prospects"], &prospect_id);
+    let now = by_id(&copy["players"], &prospect_id);
+
+    assert_eq!(quoted["wage"], offer);
+    assert_eq!(quoted["movement_history"], serde_json::json!([]));
+    assert!(now["wage"].is_null());
+    let transfer = &now["movement_history"][1];
+    assert_eq!(transfer["to_team_id"], "team2");
+    assert_eq!(transfer["contract"]["source"], "transfer");
+    assert!(transfer["contract"].get("weekly_wage").is_none());
+}
+
 /// Given a youth report whose prospect was signed and has since retired into the archive,
 /// when the report's sign action is replayed, then the archived person is not admitted again.
 #[test]

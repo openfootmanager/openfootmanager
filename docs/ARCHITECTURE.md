@@ -301,7 +301,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_condition_bands` | - | `ConditionStatus[]` (101 entries) | The band (fresh 75+, tiring 40-74, exhausted 25-39, critical), its word and its tone for every condition from 0 to 100, from `ofm_core::training`, the one rule. Needs no game; screens colour a condition by looking it up (`useConditionBands`) |
 | `get_hall_of_fame_legends` | - | `HallOfFameLegend[]` | The retired players of the world's archive, ranked by league titles, appearances, goals, then name. A title is a season at a club that won its country's top flight (`ofm_core::hall_of_fame`); a record with a blank or unresolvable `competition_id` keeps the old reading, first place |
 | `get_hall_of_fame_champions` | - | `PastChampion[]` | Every league title in the world's past, latest season first, then more wins, then club name. A title is first place in tier 0 of the country's ladder (`ofm_core::hall_of_fame`); a record with a blank or unresolvable `competition_id` keeps the old reading, first place |
-| `get_retired_player` | player_id | `Player` | A retiree's profile, read from the archive |
+| `get_retired_player` | player_id | `ReaderPlayer` | A retiree's profile, read from the archive, without his wages |
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years }` | The terms the contract form opens on for a free agent: the wage he expects from the manager's club, for the years a player his age expects (`expected_wage` and `expected_contract_years` in `ofm_core::contracts`). Never under the wage that would insult him; the manager may still offer less. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
 | `hire_staff` | staff_id, career_token | `Game` | Hire an unattached staff member |
 | `release_staff` | staff_id, career_token | `Game` | Release a staff member |
@@ -728,7 +728,9 @@ Package authoring commands expose the editor to the React frontend:
 
 | Command | What it does |
 |---------|-------------|
-| `create_world_project` | Make a new project in `world-editor/<slug>/` under the app data folder and return its path; refused for an unsafe slug or a folder that already has files in it |
+| `suggest_package_id` | Given a display name, return its slug or an empty string if no characters survive. Only the CLI's editable file templates substitute a placeholder |
+| `default_archive_name` | Given the draft package id, return the suggested archive filename for Build. An unusable id falls back to `package.ofm` |
+| `create_world_project` | Combine the supplied ID, name, author, description and sample competition selection with the shared new-package defaults. Create `world-editor/<slug>/` under the app data folder and return its path. Refuse unsafe slugs and nonempty folders |
 | `extract_ofm_for_editing` | Open a `.ofm` archive as a project in `world-editor/`, returning its folder. Extracts on the first open and keeps the author's edits on later opens |
 | `copy_package_asset` | Copy an image into `assets/images/<kind>/<id>.<ext>` of the project, for a `package`, `team`, `player` or `competition`, and return that relative path. Re-picking the file already there leaves it alone |
 | `read_file_as_data_url` | A local file as a `data:` URL, so the editor can show images. Refused for a path outside the given base folder |

@@ -18,6 +18,8 @@ pub enum SaveLoadError {
     /// the first table or column that disagrees, for the log; the player sees
     /// only the generic message.
     IncompatibleLayout { first_difference: String },
+    /// The disk is too full to bring the save up to this build's format. The file is as it was.
+    DiskFull,
     /// The database opens, but required game data is missing or unreadable.
     MissingData,
     /// The save's embedded world / mod definition is invalid.
@@ -41,6 +43,7 @@ impl SaveLoadError {
             SaveLoadError::IncompatibleLayout { .. } => {
                 "be.error.saveLoad.incompatibleLayout".to_string()
             }
+            SaveLoadError::DiskFull => "be.error.saveLoad.diskFull".to_string(),
             SaveLoadError::MissingData => "be.error.saveLoad.missingData".to_string(),
             SaveLoadError::InvalidWorld => "be.error.saveLoad.invalidWorld".to_string(),
             SaveLoadError::Unknown => "be.error.saveLoad.unknown".to_string(),
@@ -78,6 +81,7 @@ mod tests {
                 first_difference: "teams.reputation".to_string(),
             }
             .i18n_key(),
+            SaveLoadError::DiskFull.i18n_key(),
             SaveLoadError::MissingData.i18n_key(),
             SaveLoadError::InvalidWorld.i18n_key(),
             SaveLoadError::Unknown.i18n_key(),

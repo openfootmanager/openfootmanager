@@ -5,7 +5,7 @@ import { calcAge, formatDateFull, formatVal, formatWeeklyWage } from "../../lib/
 import { countryName } from "../../lib/countries";
 import { visibleTraits } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
-import type { MessageData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import PlayerProfilePotentialOpinion from "../playerProfile/PlayerProfilePotentialOpinion";
@@ -14,7 +14,7 @@ import { Badge, Button, Card, CardBody, CountryFlag } from "../ui";
 import { isChooseOptionAction } from "./inboxHelpers";
 
 interface InboxYouthProspectCardProps {
-  prospect: PlayerData;
+  prospect: GamePlayerData;
   /**
    * The scout's opinion of his potential (`get_youth_prospect_opinions`); null when the report
    * gave none. His rating and true potential are never shown: the club has only seen a report.
@@ -50,7 +50,7 @@ export default function InboxYouthProspectCard({
   const chooseOptionActionId = action?.id ?? null;
   const options = chooseOptionActionType ? chooseOptionActionType.ChooseOption.options : [];
   const prospectPosition = naturalPositionOf(prospect);
-  const signedToAcademy = prospect.team_id === currentTeamId;
+  const signedToAcademy = currentTeamId != null && prospect.team_id === currentTeamId;
   const traits = visibleTraits(prospect.traits ?? [], opinion);
 
   return (
@@ -98,9 +98,11 @@ export default function InboxYouthProspectCard({
               {t("playerProfile.contractInfo")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2 text-caption text-fg">
-              <Badge variant="neutral" size="sm">
-                {t("finances.wagePerWeek")}: {formatWeeklyWage(prospect.wage ?? 0, "compact")}
-              </Badge>
+              {prospect.wage != null ? (
+                <Badge variant="neutral" size="sm">
+                  {t("finances.wagePerWeek")}: {formatWeeklyWage(prospect.wage, "compact")}
+                </Badge>
+              ) : null}
               {prospect.contract_end ? (
                 <Badge variant="neutral" size="sm">
                   {formatDateFull(prospect.contract_end, language)}

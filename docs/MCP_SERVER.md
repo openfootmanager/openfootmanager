@@ -121,7 +121,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0; see `ofm_core::wire`); not available in competition mode |
+| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); see `ofm_core::wire`; not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
 | `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |
@@ -356,6 +356,7 @@ The MCP server uses the **Streamable HTTP** transport (SSE) as defined by the MC
 - **Endpoint**: `http://localhost:<PORT>/mcp`
 - **Protocol**: JSON-RPC 2.0 over Server-Sent Events
 - **Keep-alive**: SSE keep-alive pings every 30 seconds
+- **No web pages**: a request with an `Origin` header, which browsers send, is refused with 403
 - **One connection per server**: Concurrent MCP connections are not supported. An agent that disconnects can reconnect and continue where it left off (game state persists in `StateManager`).
 
 ### Manual test with curl

@@ -260,6 +260,10 @@ mod tests {
             .collect();
         assert_eq!(set_aside.len(), 1, "{set_aside:?}");
         assert_eq!(
+            set_aside[0].replace(|c: char| c.is_ascii_digit(), "0"),
+            "reports.json.corrupt-00000000T000000.000Z"
+        );
+        assert_eq!(
             std::fs::read_to_string(dir.path().join(&set_aside[0])).expect("read"),
             "{ half a file"
         );

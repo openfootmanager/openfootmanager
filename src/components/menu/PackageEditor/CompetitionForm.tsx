@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { ImagePlus, X } from "lucide-react";
 import { LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
 import { Select } from "../../ui/Select";
+import { CountryCombobox } from "../../ui/CountryCombobox";
 import { EntityFormShell } from "./shared";
 import { CompetitionPreviewCard } from "./CompetitionPreviewCard";
 import { TeamAddPicker } from "./TeamAddPicker";
@@ -13,7 +15,6 @@ import {
   COMPETITION_TYPES,
   SELECTOR_KINDS,
   buildParticipantSpec,
-  toSlug,
 } from "./helpers";
 import type {
   CompetitionDef,
@@ -68,7 +69,7 @@ export function CompetitionForm({
   onAssetError,
 }: CompetitionFormProps) {
   const { t } = useTranslation();
-  const [idAutoMode, setIdAutoMode] = useState(editingIndex === null && !editing.id);
+  const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   const {
     dataUrl: logoDataUrl,
     pick: pickLogo,
@@ -93,11 +94,6 @@ export function CompetitionForm({
     [teams],
   );
   const teamsWithIds = teams?.filter((t) => t.id) ?? [];
-
-  function handleNameChange(v: string) {
-    updateField("name", v);
-    if (idAutoMode) updateField("id", toSlug(v));
-  }
 
   function switchMode(mode: "explicit" | "selector") {
     setParticipantMode(mode);
@@ -125,8 +121,8 @@ export function CompetitionForm({
     }
   }
 
-  const selectorNeedsCount = selector.kind === "topByReputation";
-  const selectorNeedsCountry = selector.kind === "allInCountry";
+  const selectorNeedsCountry =
+    selector.kind === "allInCountry" || selector.kind === "topByReputation";
   const selectorNeedsRegion = selector.kind === "allInRegion";
   const selectorNeedsSource = selector.kind === "championsOf";
 
@@ -177,17 +173,15 @@ export function CompetitionForm({
           <LabeledInput
             label={t("worldEditor.competitionId")}
             value={editing.id}
-            onChange={(v) => {
-              setIdAutoMode(false);
-              updateField("id", v);
-            }}
+            onChange={suggestion.edit}
             placeholder="premier-league"
             help={t("worldEditor.help.competitionId")}
           />
+          {suggestion.error}
           <LabeledInput
             label={t("worldEditor.competitionName")}
             value={editing.name}
-            onChange={handleNameChange}
+            onChange={(v) => updateField("name", v)}
             placeholder="Premier League"
           />
 
@@ -387,33 +381,12 @@ export function CompetitionForm({
                 help={t("worldEditor.help.selectorKind")}
               />
               {selectorNeedsCountry && (
-                <div className="flex flex-col gap-1">
-                  <label className={labelClass}>
-                    {t("worldEditor.competitionSelectorCountry")}
-                  </label>
-                  {teamCountries.length > 0 ? (
-                    <Select
-                      value={selector.country ?? ""}
-                      onChange={(e) => updateSelector({ country: e.target.value || undefined })}
-                      fullWidth
-                    >
-                      <option value="">—</option>
-                      {teamCountries.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={selector.country ?? ""}
-                      onChange={(e) => updateSelector({ country: e.target.value || undefined })}
-                      placeholder="ENG"
-                      className={inputClass}
-                    />
-                  )}
-                </div>
+                <CountryCombobox
+                  label={t("worldEditor.competitionSelectorCountry")}
+                  customCodes={teamCountries}
+                  value={selector.country ?? ""}
+                  onChange={(country) => updateSelector({ country: country || undefined })}
+                />
               )}
               {selectorNeedsRegion && (
                 <div className="flex flex-col gap-1">
@@ -434,6 +407,7 @@ export function CompetitionForm({
                   ) : (
                     <input
                       type="text"
+                      aria-label={t("worldEditor.competitionSelectorRegion")}
                       value={selector.region ?? ""}
                       onChange={(e) => updateSelector({ region: e.target.value || undefined })}
                       placeholder="europe"
@@ -442,7 +416,7 @@ export function CompetitionForm({
                   )}
                 </div>
               )}
-              {(selectorNeedsCount || selectorNeedsCountry || selectorNeedsRegion) && (
+              {(selectorNeedsCountry || selectorNeedsRegion) && (
                 <LabeledInput
                   label={t("worldEditor.competitionSelectorCount")}
                   value={selector.count?.toString() ?? ""}

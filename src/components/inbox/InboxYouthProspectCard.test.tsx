@@ -66,6 +66,21 @@ const renderCard = (
   );
 
 describe("InboxYouthProspectCard", () => {
+  /** Given no proposed wage, when the report opens, then it quotes no price for his services. */
+  it("omits a missing wage from the proposed terms", () => {
+    renderCard(null, [], { prospect: { ...prospect, wage: null } });
+
+    expect(screen.queryByText(/Wage\/wk/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Market Value/)).toBeInTheDocument();
+  });
+
+  /** Given no club, when an unsigned prospect appears, then he is not in our academy. */
+  it("keeps an unsigned prospect unsigned while unemployed", () => {
+    renderCard(null, [], { currentTeamId: null });
+
+    expect(screen.queryByRole("button", { name: t("squad.viewProfile") })).not.toBeInTheDocument();
+  });
+
   /**
    * Given a prospect whose scout, Ann Scout, judged his potential 76-84
    * When his card shows

@@ -36,7 +36,14 @@ import type { SamplePackage } from "../components/menu/PackageEditor/sampleData"
 import { WorldEditorLayout } from "../components/worldEditor/WorldEditorLayout";
 import { WorldEditorTopBar, type SaveState } from "../components/worldEditor/WorldEditorTopBar";
 import { findingsToShow } from "../components/worldEditor/validationOutcome";
-import { savePackageProject, validatePackageProject } from "../services/packageEditorService";
+import {
+  type NewWorldInput,
+  createWorldProject,
+  defaultArchiveName,
+  exportPackageCsv,
+  savePackageProject,
+  validatePackageProject,
+} from "../services/packageEditorService";
 import {
   readRecentProjects,
   rememberRecentProject,
@@ -320,15 +327,14 @@ export default function WorldEditor() {
   // Top-level project handlers
   // ---------------------------------------------------------------------------
 
-  async function handleNewPackage(newMeta: WorldMetaDef, sample: SamplePackage | null) {
+  async function handleNewPackage(newMeta: NewWorldInput, sample: SamplePackage | null) {
     setIsBusy(true);
     try {
-      const dir = await invoke<string>("create_world_project", { slug: newMeta.id, meta: newMeta });
+      const dir = await createWorldProject(newMeta);
       if (sample) {
         await savePackageProject({
           dir,
           collections: {
-            meta: newMeta,
             confederations: sample.confederations,
             countries: sample.countries,
             teams: sample.teams,
@@ -446,20 +452,22 @@ export default function WorldEditor() {
    * Exports the in-memory list rather than what's on disk, so what the editor
    * currently shows is what lands in the file even with auto-save off.
    */
-  async function exportCsv(command: string, payload: Record<string, unknown>, defaultName: string) {
+  async function exportCsv(collection: "teams" | "players") {
     let outPath: string | null;
     try {
+      const archive = await defaultArchiveName(meta.id);
       outPath = await save({
         filters: [{ name: "CSV", extensions: ["csv"] }],
-        defaultPath: defaultName,
+        defaultPath: archive.replace(/\.ofm$/, `-${collection}.csv`),
       });
-    } catch {
+    } catch (err) {
+      flashError(resolveBackendError(err));
       return;
     }
     if (typeof outPath !== "string") return;
     setIsBusy(true);
     try {
-      await invoke(command, { ...payload, output: outPath });
+      await exportPackageCsv(collection === "teams" ? { teams } : { players }, outPath);
       flashSuccess(t("worldEditor.exportCsvSuccess"));
     } catch (err) {
       flashError(resolveBackendError(err));
@@ -468,20 +476,18 @@ export default function WorldEditor() {
     }
   }
 
-  const handleExportTeamsCsv = () =>
-    void exportCsv("export_teams_csv", { teams }, `${meta.id || "package"}-teams.csv`);
-  const handleExportPlayersCsv = () =>
-    void exportCsv("export_players_csv", { players }, `${meta.id || "package"}-players.csv`);
+  const handleExportTeamsCsv = () => void exportCsv("teams");
+  const handleExportPlayersCsv = () => void exportCsv("players");
 
   async function handleBuild() {
-    const defaultName = `${meta.id || "package"}.ofm`;
     let outPath: string | null;
     try {
       outPath = await save({
         filters: [{ name: "OFM Package", extensions: ["ofm"] }],
-        defaultPath: defaultName,
+        defaultPath: await defaultArchiveName(meta.id),
       });
-    } catch {
+    } catch (err) {
+      flashError(resolveBackendError(err));
       return;
     }
     if (typeof outPath !== "string") return;
@@ -722,6 +728,7 @@ export default function WorldEditor() {
           />
         }
         listPanel={listPanel}
+        wideList={selectedSection === "players" || selectedSection === "youth"}
         formPanel={
           <WorldEditorFormPanel
             formPanel={formPanel}

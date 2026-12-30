@@ -52,21 +52,23 @@ my-first-league/
     names.json          ← empty (uses built-in name pools)
 ```
 
-Open `package.json`. It looks like this:
+Open `package.json`. This example shows the main fields for a package created in 2026.
 
 ```json
 {
   "schema": "world",
   "id": "my-first-league",
-  "name": "My First League",
+  "name": "my-first-league",
   "version": "1.0.0",
   "author": "Your Name",
-  "packageType": "database",
-  ...
+  "license": "CC0-1.0",
+  "gameMinVersion": "0.3.0",
+  "baseYear": 2026,
+  "packageType": "database"
 }
 ```
 
-Fill in the `name`, `description`, and `gameMinVersion` (e.g. `"0.3.0"`) fields. The `id` becomes the install key — make it unique (lowercase, hyphens only, no spaces).
+Edit the display name and description. Check the license, minimum game version and base year before publishing. The base year starts at the current calendar year. Choose a unique `id` for installation.
 
 ---
 

@@ -111,7 +111,7 @@ fn finance_figures(snapshot: &ofm_core::finances::TeamFinanceSnapshot) -> Financ
 /// Return the full game state as JSON, for agents that want the raw structured data.
 /// It is not available in competition mode (`McpMode::disabled_tools`): the dump holds every
 /// club's players and finances, and competition agents follow the same knowledge rule as players.
-/// A projection of it through `ofm_core::player_knowledge` for sandbox mode is the next change.
+/// Sandbox uses the same player knowledge and wage projection as the screens.
 pub fn info_game_state(ctx: Arc<McpContext>) -> Result<GameState, String> {
     reader_game_state(&ctx.state_manager)
 }
@@ -214,6 +214,33 @@ mod potential_boundary_tests {
         game["messages"][0]["context"]["youth_prospects"][0]["potential"]
             .as_u64()
             .expect("a number")
+    }
+
+    /// Given a rival's contract, when both game dumps are requested,
+    /// then only the explicit full-state dump carries either copy of his pay.
+    #[test]
+    fn the_sandbox_game_dump_hides_contract_wages() {
+        let state = state_with_potentials();
+        state
+            .update_game(|game| {
+                game.manager.team_id = Some("mine".into());
+                let player = &mut game.players[0];
+                player.team_id = Some("rival".into());
+                player.stage_contract(None, Some("2035-06-30".into()), 14_321);
+                player.open_initial_contract("2032-07-01", None).unwrap();
+            })
+            .unwrap();
+
+        let reader = reader_game_state(&state).unwrap().game;
+        let full = full_game_state(&state).unwrap().game;
+
+        assert_eq!(reader["players"][0]["contract_end"], "2035-06-30");
+        assert!(!reader.to_string().contains("14321"));
+        assert_eq!(full["players"][0]["wage"], 14_321);
+        assert_eq!(
+            full["players"][0]["movement_history"][0]["contract"]["weekly_wage"],
+            14_321
+        );
     }
 
     /// Given a player of potential 88 and a youth prospect of 91

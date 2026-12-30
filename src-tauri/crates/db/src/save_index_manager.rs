@@ -933,6 +933,29 @@ mod tests {
         assert!(manager.unread_files().is_empty());
     }
 
+    /// Given an older save named as not read because converting its copy could not write, and the
+    ///      game closed
+    /// When the game starts again with room on the disk and lists the saves
+    /// Then the career is there: the index written meanwhile did not settle that it was gone
+    #[cfg(unix)]
+    #[test]
+    fn a_save_the_disk_had_no_room_to_check_is_listed_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        std::fs::create_dir_all(&saves_dir).unwrap();
+        std::fs::copy(V020_SAVE, saves_dir.join("journal-blocked.db")).unwrap();
+        let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
+        manager.scratch = scratch_where_the_copy_cannot_be_written;
+        manager.ensure_loaded().unwrap();
+        assert!(index_on_disk(&saves_dir).saves.is_empty());
+        drop(manager);
+
+        let mut restarted = SaveManager::init(&saves_dir).unwrap();
+
+        assert_eq!(restarted.load_saves().unwrap().len(), 1);
+        assert!(restarted.unread_save_files().is_empty());
+    }
+
     /// Given a career on disk, no index, and a temporary folder the rebuild cannot use
     /// When the index is loaded
     /// Then an index is written that lists nothing and names the career's file as not read: a
@@ -1497,7 +1520,7 @@ mod tests {
         let ahead = crate::migrations::MIGRATION_COUNT + 1;
         rusqlite::Connection::open(&career)
             .unwrap()
-            .pragma_update(None, "user_version", ahead)
+            .pragma_update(None, "user_version", i64::try_from(ahead).unwrap())
             .unwrap();
         let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
 
