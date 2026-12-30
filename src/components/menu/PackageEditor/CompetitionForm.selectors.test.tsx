@@ -19,22 +19,21 @@ function choose(name: string, option: string) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
-/** Given only Brazilian clubs locally, when each selector is authored and saved,
- * then its fields match the examples accepted by validate_definitions. */
-it.each(selectors)("the_editor_can_author_every_valid_selector ($kind)", async (selector) => {
+function renderSelector(saved?: string) {
   const save = vi.fn();
   function Host() {
     const [editing, setEditing] = useState<CompetitionDef>({
       ...emptyCompetition(),
       id: "target",
       name: "Target",
+      ...(saved && { participants: { selector: { kind: "allInCountry", country: saved } } }),
     });
     return (
       <CompetitionForm
         editing={editing}
         editingIndex={0}
         isBusy={false}
-        teams={[{ ...emptyTeam(), id: "team-a", country: "BR" }]}
+        teams={[{ ...emptyTeam(), id: "team-a", country: saved ? "ZZ" : "BR" }]}
         onBack={vi.fn()}
         onSave={() => save(editing.participants)}
         updateField={(key, value) => setEditing((current) => ({ ...current, [key]: value }))}
@@ -43,6 +42,30 @@ it.each(selectors)("the_editor_can_author_every_valid_selector ($kind)", async (
     );
   }
   render(<Host />);
+  return save;
+}
+
+/** Given a saved custom country, when a patch selects a different base
+ * country by code, then both the local choices and the new code are usable. */
+it("shows and saves selector countries outside the catalog", async () => {
+  const save = renderSelector("OLD");
+  const label = "worldEditor.competitionSelectorCountry";
+  const trigger = screen.getByRole("button", { name: /worldEditor.competitionSelectorCountry/ });
+  expect(trigger).toHaveTextContent("OLD");
+  fireEvent.click(trigger);
+  expect(await screen.findByRole("option", { name: "ZZ" })).toBeInTheDocument();
+  const input = screen.getByRole("combobox", { name: label });
+  fireEvent.change(input, { target: { value: "ZED" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(trigger).toHaveTextContent("ZED");
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+  expect(save).toHaveBeenCalledWith({ selector: expect.objectContaining({ country: "ZED" }) });
+});
+
+/** Given only Brazilian clubs locally, when each selector is authored and saved,
+ * then its fields match the examples accepted by validate_definitions. */
+it.each(selectors)("the_editor_can_author_every_valid_selector ($kind)", async (selector) => {
+  const save = renderSelector();
   fireEvent.click(screen.getByRole("button", { name: "worldEditor.competitionSelector" }));
   choose("worldEditor.competitionSelectorKind", `worldEditor.selectorKinds.${selector.kind}`);
   if (selector.country) {

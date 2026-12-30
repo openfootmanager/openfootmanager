@@ -383,6 +383,7 @@ export function CompetitionForm({
               {selectorNeedsCountry && (
                 <CountryCombobox
                   label={t("worldEditor.competitionSelectorCountry")}
+                  customCodes={teamCountries}
                   value={selector.country ?? ""}
                   onChange={(country) => updateSelector({ country: country || undefined })}
                 />

@@ -38,9 +38,17 @@ interface CountryComboboxProps {
   value: string;
   onChange: (code: string) => void;
   placeholder?: string;
+  /** A package may also refer to codes defined by a base outside the catalog. */
+  customCodes?: readonly string[];
 }
 
-export function CountryCombobox({ label, value, onChange, placeholder }: CountryComboboxProps) {
+export function CountryCombobox({
+  label,
+  value,
+  onChange,
+  placeholder,
+  customCodes,
+}: CountryComboboxProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const labelId = useId();
@@ -123,15 +131,25 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
 
   const normSearch = normaliseSearch(search);
   const options = useMemo(() => resources?.allNationalities(locale) ?? [], [resources, locale]);
-  const filtered = useMemo(
-    () =>
-      options.filter(
-        (e) =>
-          normaliseSearch(e.name).includes(normSearch) ||
-          normaliseSearch(e.code).includes(normSearch),
-      ),
-    [options, normSearch],
-  );
+  const filtered = useMemo(() => {
+    const matches = options.filter(
+      (e) =>
+        normaliseSearch(e.name).includes(normSearch) ||
+        normaliseSearch(e.code).includes(normSearch),
+    );
+    if (customCodes) {
+      const known = new Set(options.map((entry) => entry.code));
+      for (const code of new Set([...customCodes, value])) {
+        if (code && !known.has(code) && normaliseSearch(code).includes(normSearch)) {
+          matches.push({ code, name: code });
+        }
+      }
+      if (!matches.length && search.trim()) {
+        matches.push({ code: search.trim(), name: search.trim() });
+      }
+    }
+    return matches;
+  }, [options, normSearch, customCodes, value, search]);
 
   const selectedLabel = value ? (resources?.countryName(value, locale) ?? value) : null;
 
