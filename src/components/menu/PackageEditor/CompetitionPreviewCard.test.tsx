@@ -1,18 +1,18 @@
 import { act, render, screen } from "@testing-library/react";
-import { invoke } from "@tauri-apps/api/core";
 import { expect, it, vi } from "vitest";
+import { previewParticipantCount } from "../../../services/packageEditorService";
 import { CompetitionPreviewCard } from "./CompetitionPreviewCard";
 import { emptyCompetition } from "./helpers";
 import type { CompetitionDef } from "./types";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../../../services/packageEditorService", () => ({ previewParticipantCount: vi.fn() }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 /** Given overlapping edits, when the old count arrives last, then the preview
  * keeps the current resolved count, even when the selector asks for more. */
 it("displays only the latest resolved participant count", async () => {
   let release!: (count: number) => void;
-  vi.mocked(invoke)
+  vi.mocked(previewParticipantCount)
     .mockReturnValueOnce(
       new Promise<number>((resolve) => {
         release = resolve;

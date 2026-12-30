@@ -105,3 +105,52 @@ pub(super) fn warnings(package: &WorldPackage) -> Vec<PackageError> {
     }
     warnings
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rating warnings of a package made of this one file, each as "id field file".
+    fn rating_warnings(file: &str, content: &str) -> Vec<String> {
+        let dir = std::env::temp_dir().join(format!("ofm-authoring-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(file), content).unwrap();
+        let (package, errors) = crate::generator::load_world_package(&dir);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(errors.is_empty(), "{errors:?}");
+        let param = |warning: &PackageError, name: &str| -> String {
+            let found = warning.params.iter().find(|(key, _)| key == name);
+            found.map(|(_, value)| value.clone()).unwrap_or_default()
+        };
+        warnings(&package)
+            .iter()
+            .filter(|warning| warning.code == "be.warning.package.ratingOutsideRange")
+            .map(|warning| {
+                let (id, field) = (param(warning, "id"), param(warning, "field"));
+                format!("{id} {field} {}", warning.file)
+            })
+            .collect()
+    }
+
+    /// Given a player with one attribute at 0 and the others inside 1 to 99, both ends included,
+    /// when the package's warnings are listed, then only that attribute is named.
+    #[test]
+    fn a_player_attribute_outside_the_range_is_named() {
+        let found = rating_warnings(
+            "players.json",
+            r#"{"schema":"player","id":"p","attributes":{"pace":0,"stamina":1,"strength":99,"passing":50,"shooting":50,"tackling":50,"dribbling":50,"defending":50,"positioning":50,"vision":50,"decisions":50}}"#,
+        );
+        assert_eq!(found, ["p attributes.pace players.json"]);
+    }
+
+    /// Given a coach with one attribute at 255 and the others inside 1 to 99, both ends included,
+    /// when the package's warnings are listed, then only that attribute is named.
+    #[test]
+    fn a_staff_attribute_outside_the_range_is_named() {
+        let found = rating_warnings(
+            "staff.json",
+            r#"{"schema":"staff","id":"s","attributes":{"coaching":1,"judgingAbility":255,"judgingPotential":99,"physiotherapy":50}}"#,
+        );
+        assert_eq!(found, ["s attributes.judgingAbility staff.json"]);
+    }
+}

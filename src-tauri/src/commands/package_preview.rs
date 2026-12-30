@@ -1,6 +1,9 @@
 use ofm_core::generator::package::preview_participant_count as preview_participant_count_internal;
 use ofm_core::generator::{CompetitionDefinition, ConfederationDef, CountryDef, TeamDef};
 
+/// How many clubs the competition `id` would really get from the project as it stands, resolved as
+/// the game resolves it when a world is created. `None` when `competitions` has no such id, or
+/// it selects from one that can't be resolved.
 #[tauri::command]
 pub fn preview_participant_count(
     id: String,
