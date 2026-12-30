@@ -77,43 +77,67 @@ fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
     }
 }
 
+/// Plays today's matches of every competition in `due`.
+fn play_competitions_due<F>(game: &mut Game, due: &[usize], today: &str, on_capture: &mut F)
+where
+    F: FnMut(StatsState),
+{
+    // The mirror repeats a competition that is about to be played from its own place. It is written
+    // again once, when the sweep is over: nothing reads it in between.
+    if !game.competitions.is_empty() {
+        game.league = None;
+    }
+    // What a match asks of the whole world is asked once for the day; the lookups are told when a
+    // match changed what they hold.
+    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
+    for &competition_index in due {
+        simulate_competition_day_with_capture(
+            game,
+            competition_index,
+            today,
+            &mut lookups,
+            on_capture,
+        );
+    }
+    game.sync_legacy_league();
+}
+
 fn simulate_competition_day_with_capture<F>(
     game: &mut Game,
     competition_index: usize,
     today: &str,
+    lookups: &mut matchday_lookups::MatchdayLookups,
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),
 {
     if competition_index >= game.competitions.len() {
-        simulate_matchday_with_capture(game, today, on_capture);
+        simulate_matchday_with_capture(game, today, lookups, on_capture);
         return;
     }
 
-    // Simulation still reads the competition out of the legacy `game.league`
-    // slot, so it has to be put there; move it rather than cloning it. A
-    // `League` owns its fixtures, standings, transfer log and tournament state,
-    // and the clone was discarded a few lines later anyway. Nothing reachable
-    // from `simulate_matchday_with_capture` reads `game.competitions`, so the
-    // vacated slot is never observed before it is filled back in.
+    // Simulation reads the competition out of the legacy `game.league` slot, so it is moved there
+    // rather than cloned: a `League` owns its fixtures, standings, transfer log and tournament
+    // state. Until it is put back it is in `game.league` alone, and its place in
+    // `game.competitions` holds an empty default. Whatever reads the whole world's fixtures during
+    // a match must therefore read both, as `squad::clubs_with_a_match_soon` and
+    // `MatchdayLookups` do; `game.competitions` alone misses this competition's next round.
     //
     // The move goes away once simulation takes the competition directly, or
     // once the legacy slot does; until then the borrow checker will not let it
     // be a borrow, because simulation needs the rest of `game` mutably too.
     game.league = Some(std::mem::take(&mut game.competitions[competition_index]));
-    simulate_matchday_with_capture(game, today, on_capture);
-    // Unconditional on purpose. While this cloned, an empty slot here meant the restore was
-    // skipped and `game.competitions[index]` still held the original — harmless. Now the
-    // competition is only in `game.league`, so skipping the restore would leave the slot holding
-    // `League::default()` and lose that competition's fixtures, standings, transfer log and
-    // tournament state, silently and permanently. Nothing on this path clears `game.league`, so
-    // this cannot fire; if it ever does, failing loudly beats emptying a competition.
+    simulate_matchday_with_capture(game, today, lookups, on_capture);
+    // Unconditional on purpose. The competition is only in `game.league`, so skipping the restore
+    // would leave its place holding `League::default()` and lose its fixtures, standings, transfer
+    // log and tournament state, silently and permanently. Nothing on this path clears
+    // `game.league`, so this cannot fire; if it ever does, failing loudly beats emptying a
+    // competition.
     let updated_competition = game
         .league
         .take()
         .expect("simulate_matchday must leave the competition in the legacy slot");
     game.competitions[competition_index] = updated_competition;
-    game.sync_legacy_league();
 }
 
 /// A day at the training ground, for every club that is not playing.
@@ -226,9 +250,7 @@ where
     let due = competition_indices_due_today(game, today);
     if !due.is_empty() {
         info!("[turn] {}: matchday in {} competition(s)", today, due.len());
-    }
-    for competition_index in due {
-        simulate_competition_day_with_capture(game, competition_index, today, on_capture);
+        play_competitions_due(game, &due, today, on_capture);
     }
 
     // National-team football: window friendlies and every national tournament.
@@ -690,12 +712,16 @@ mod tests {
 // Matchday simulation using the engine crate
 // ---------------------------------------------------------------------------
 
-fn simulate_matchday_with_capture<F>(game: &mut Game, today: &str, on_capture: &mut F)
-where
+fn simulate_matchday_with_capture<F>(
+    game: &mut Game,
+    today: &str,
+    lookups: &mut matchday_lookups::MatchdayLookups,
+    on_capture: &mut F,
+) where
     F: FnMut(StatsState),
 {
     info!("[turn] simulate_matchday: {}", today);
-    simulate_other_matches_with_capture(game, today, None, on_capture);
+    play_scheduled_matches(game, today, None, lookups, on_capture);
     generate_matchday_news(game, today);
 }
 
@@ -709,6 +735,20 @@ pub fn simulate_other_matches_with_capture<F>(
     game: &mut Game,
     today: &str,
     skip_fixture: Option<usize>,
+    on_capture: &mut F,
+) where
+    F: FnMut(StatsState),
+{
+    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
+    play_scheduled_matches(game, today, skip_fixture, &mut lookups, on_capture);
+}
+
+/// The matches scheduled `today` in the competition in the legacy slot, but for `skip_fixture`.
+fn play_scheduled_matches<F>(
+    game: &mut Game,
+    today: &str,
+    skip_fixture: Option<usize>,
+    lookups: &mut matchday_lookups::MatchdayLookups,
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),
@@ -727,11 +767,8 @@ pub fn simulate_other_matches_with_capture<F>(
             .collect()
     });
 
-    // What a match asks of the whole world is asked once for the competition-day; the lookups are
-    // told when a match changed what they hold.
-    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
     for idx in fixture_indices {
-        simulate_single_match_with_capture(game, idx, Some(&mut lookups), on_capture);
+        simulate_single_match_with_capture(game, idx, Some(&mut *lookups), on_capture);
         lookups.after_match_applied(game);
     }
 }
