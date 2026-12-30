@@ -214,6 +214,10 @@ interface EntityRowProps {
 export const FOCUS_PANEL =
   "after:hidden group-focus-visible:after:block group-has-focus-visible:after:block after:pointer-events-none after:content-[attr(data-full)] after:absolute after:left-3 after:right-3 after:top-full after:z-20 after:mt-1 after:rounded-lg after:border after:border-gray-200 dark:after:border-navy-600 after:bg-white dark:after:bg-navy-700 after:px-3 after:py-2 after:text-caption after:text-gray-700 dark:after:text-gray-200 after:shadow-lg";
 
+/** A row's icon button: 24px at least, in px because the smallest interface scale shrinks a rem. */
+const ROW_ACTION =
+  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
 interface EntityRowActionsProps
   extends Pick<
     EntityRowProps,
@@ -272,7 +276,7 @@ export function EntityRowActions({
         <button
           type="button"
           onClick={handleConfirmDelete}
-          className="p-1 rounded-md bg-red-500 text-white hover:bg-red-600 transition-colors"
+          className={`${ROW_ACTION} border border-danger bg-danger-tint text-danger hover:bg-panel`}
           title={t("common.confirmDelete")}
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -281,7 +285,7 @@ export function EntityRowActions({
           type="button"
           ref={cancelButton}
           onClick={handleCancelDelete}
-          className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+          className={`${ROW_ACTION} text-fg-muted hover:text-fg`}
           title={t("common.cancel")}
         >
           <X className="w-3.5 h-3.5" />
@@ -290,14 +294,15 @@ export function EntityRowActions({
     );
   }
   return (
-    <>
+    // The buttons touch: each is wider than its icon, which spaces them.
+    <div className="flex flex-shrink-0 items-center">
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           onEdit();
         }}
-        className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
+        className={`${ROW_ACTION} text-fg-muted hover:text-fg`}
         title={editLabel}
       >
         <Edit2 className="w-4 h-4" />
@@ -309,7 +314,7 @@ export function EntityRowActions({
             e.stopPropagation();
             onDuplicate();
           }}
-          className="text-gray-400 hover:text-primary-500 transition-colors flex-shrink-0"
+          className={`${ROW_ACTION} text-fg-muted hover:text-fg`}
           title={duplicateLabel}
           aria-label={duplicateLabel}
         >
@@ -320,12 +325,12 @@ export function EntityRowActions({
         type="button"
         ref={deleteButton}
         onClick={handleDeleteClick}
-        className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
+        className={`${ROW_ACTION} text-fg-muted hover:text-danger`}
         title={deleteLabel}
       >
         <Trash2 className="w-4 h-4" />
       </button>
-    </>
+    </div>
   );
 }
 

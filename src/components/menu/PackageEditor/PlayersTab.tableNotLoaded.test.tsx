@@ -14,6 +14,10 @@ vi.mock("../../../hooks/usePositionGroups", async () => {
     resetPositionGroupsCache: () => {},
   };
 });
+vi.mock("../../../hooks/useRatingTiers", async () => {
+  const { cannedRatingTiersModule } = await import("../../../test-utils/ratingTiers");
+  return cannedRatingTiersModule();
+});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../hooks/useAssetDataUrl", () => ({
   useAssetDataUrl: () => null,

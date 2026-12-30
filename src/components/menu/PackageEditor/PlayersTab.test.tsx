@@ -25,6 +25,10 @@ vi.mock("../../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 
+vi.mock("../../../hooks/useRatingTiers", async () => {
+  const { cannedRatingTiersModule } = await import("../../../test-utils/ratingTiers");
+  return cannedRatingTiersModule();
+});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../hooks/useAssetDataUrl", () => ({
   useAssetDataUrl: (...args: unknown[]) => useAssetDataUrl(...(args as [])),
@@ -487,7 +491,9 @@ describe("PlayersTab as a table", () => {
 
     const row = rowOf("Ana");
     expect(row).toHaveTextContent("common.age: 26");
-    expect(row).toHaveTextContent("common.ovr: 72");
+    // The rating chip says what it is and its tier, once.
+    expect(row).toHaveTextContent("common.overallRatingTier value=72 tier=common.ratingTier.B");
+    expect(row).not.toHaveTextContent("common.ovr");
     expect(row).toHaveTextContent("common.value: €1.5M");
     expect(within(row).getByRole("img", { name: "Brazil" })).toBeInTheDocument();
   });
@@ -662,6 +668,26 @@ describe("PlayersTab as a table", () => {
     fireEvent.click(screen.getByTitle("common.confirmDelete"));
 
     expect(onDelete).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("PlayersTab's look", () => {
+  /**
+   * Given the smallest interface scale, where a rem is 14px
+   * When a row's buttons are drawn, before and after Delete is pressed
+   * Then each is at least 24px each way, and the column holds the three of them
+   */
+  it("keeps every row button a 24px target at any scale", () => {
+    renderTab({ players: players(1), onDuplicate: () => {} });
+    const rowButtons = () => within(screen.getByRole("listitem")).getAllByRole("button");
+
+    expect(rowButtons()).toHaveLength(3);
+    for (const button of rowButtons()) expect(button).toHaveClass("min-h-[24px]", "min-w-[24px]");
+    expect(screen.getByRole("listitem").firstElementChild?.className).toContain("max(4.5rem,72px)");
+
+    fireEvent.click(screen.getByTitle("worldEditor.deletePlayer"));
+    expect(rowButtons()).toHaveLength(2);
+    for (const button of rowButtons()) expect(button).toHaveClass("min-h-[24px]", "min-w-[24px]");
   });
 });
 

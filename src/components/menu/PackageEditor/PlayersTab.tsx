@@ -2,12 +2,14 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { CountryFlag } from "../../ui/CountryFlag";
+import { RatingChip } from "../../ui/RatingChip";
 import { isValidCountryCode, normaliseNationality } from "../../../lib/countries";
 import PlayerListFilters from "../../players/PlayerListFilters";
 import { RangeInput } from "../../players/RangeInput";
 import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
+import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { displayCurrencySymbol, formatVal, localDateIso } from "../../../lib/valueFormatting";
 import { entityRowKey, repeatedIds } from "./helpers";
 import {
@@ -25,10 +27,10 @@ import { usePositionTable } from "../../../hooks/usePositionGroups";
 
 /**
  * The table's columns: the list column's width decides which are shown. The value column holds the
- * longest way a language writes a figure ("14,3 Mio. €").
+ * longest way a language writes a figure ("14,3 Mio. €"); the last, three 24px buttons at any scale.
  */
 const COLUMNS =
-  "grid gap-x-1 grid-cols-[minmax(0,1fr)_2rem_1.75rem_4.5rem] @min-[26rem]:grid-cols-[minmax(0,1fr)_2rem_1.75rem_1.75rem_1.75rem_4.25rem_4.5rem]";
+  "grid gap-x-1 grid-cols-[minmax(0,1fr)_2rem_1.75rem_max(4.5rem,72px)] @min-[26rem]:grid-cols-[minmax(0,1fr)_2rem_1.75rem_1.75rem_1.75rem_4.25rem_max(4.5rem,72px)]";
 /** A plain table row: two tight lines of text, and no space between rows. */
 const ROW_HEIGHT_REM = 2.25;
 /** A column only the wide list has room for. */
@@ -96,8 +98,10 @@ function PlayerRow({
   onDuplicate,
 }: PlayerRowProps) {
   const { t, i18n } = useTranslation();
+  const tierOf = useRatingTiers();
   const [confirming, setConfirming] = useState(false);
   const name = playerName(player);
+  const overall = authoredOverall(player);
   const posAbbr = t(`common.posAbbr.${player.position as Position}`, {
     defaultValue: player.position.slice(0, 2).toUpperCase(),
   });
@@ -159,14 +163,19 @@ function PlayerRow({
           </span>
         )}
       </span>
-      {labelled(t("common.ovr"), authoredOverall(player), WIDE_ONLY)}
+      {overall === null ? (
+        labelled(t("common.ovr"), null, WIDE_ONLY)
+      ) : (
+        <span className={WIDE_ONLY}>
+          <RatingChip value={overall} tier={tierOf(overall)} />
+        </span>
+      )}
       {labelled(
         t("common.value"),
         player.value === null || player.value === undefined ? null : formatVal(player.value),
         WIDE_ONLY,
       )}
-      {/* 24px targets that do not touch the other lists' rows. */}
-      <div className="flex items-center justify-end [&_button]:rounded-md [&_button]:p-1 [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-focus">
+      <div className="flex justify-end">
         <EntityRowActions
           confirming={confirming}
           onConfirmingChange={setConfirming}
@@ -198,7 +207,7 @@ function PlayerHeader() {
   return (
     <div
       aria-hidden="true"
-      className={`border-l-4 border-l-transparent px-1.5 font-heading text-caption font-bold uppercase tracking-label text-fg-subtle ${COLUMNS}`}
+      className={`border-l-4 border-l-transparent px-1.5 text-caption font-medium text-fg-subtle ${COLUMNS}`}
     >
       <span className="truncate">{t("common.player")}</span>
       <span className="truncate">
