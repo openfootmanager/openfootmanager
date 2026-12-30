@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../utils/backendI18n";
 import { User, Calendar, Shield, Eye, EyeOff, TrendingUp, BarChart3 } from "lucide-react";
-import { ProgressBar, CountryFlag } from "./ui";
+import { MoraleValue, ProgressBar, CountryFlag } from "./ui";
 import { countryName } from "../lib/countries";
 import type { ScoutReportData } from "../store/gameStore";
 
@@ -86,7 +86,7 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
 
       <div className="p-4 space-y-4">
         {/* Basic info row */}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+        <div className="@container/morale flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
           {report.team_name && (
             <span className="flex items-center gap-1">
               <Shield className="w-3 h-3 text-primary-500" /> {report.team_name}
@@ -102,7 +102,8 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
           )}
           {report.morale !== null && (
             <span className="flex items-center gap-1">
-              {t("scouting.morale")}: {report.morale}/100
+              {t("scouting.morale")}:{" "}
+              <MoraleValue value={report.morale} suffix="/100" showWord hasVisibleLabel />
             </span>
           )}
         </div>

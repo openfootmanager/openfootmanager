@@ -1395,54 +1395,71 @@ fn already_injured_players_excluded_from_training_injury() {
     );
 }
 
-#[test]
-fn mood_report_categorizes_morale_levels() {
-    // Test with different average morale levels to exercise all branches
+fn monday_without_a_media_story() -> Game {
     let mut game = make_game();
-
-    // High morale (>= 75) -> "Excellent"
-    for p in &mut game.players {
-        p.morale = 90;
-    }
-    for _ in 0..100 {
-        check_random_events(&mut game);
-        game.clock.advance_days(1);
-    }
-    let mood_msgs: Vec<&InboxMessage> = game
-        .messages
-        .iter()
-        .filter(|m| m.id.starts_with("mood_report_"))
-        .collect();
-    if !mood_msgs.is_empty() {
-        assert_eq!(
-            mood_msgs[0].i18n_params.get("mood").map(|s| s.as_str()),
-            Some("common.moods.excellent")
-        );
-    }
+    game.clock.advance_days(1);
+    // A media story ahead of the report could move a player across a boundary.
+    game.emitted_events.insert("media_2025-06-16".to_string());
+    game
 }
 
+/// Given the entire club at 90, when Monday arrives, then the average is graded veryGood.
 #[test]
-fn mood_report_low_morale() {
-    let mut game = make_game();
-    for p in &mut game.players {
-        p.morale = 30;
+fn monday_report_at_90() {
+    let mut game = monday_without_a_media_story();
+    for player in &mut game.players {
+        player.morale = 90;
     }
-    for _ in 0..100 {
-        check_random_events(&mut game);
-        game.clock.advance_days(1);
-    }
-    let mood_msgs: Vec<&InboxMessage> = game
+    check_random_events(&mut game);
+    let report = game
         .messages
         .iter()
-        .filter(|m| m.id.starts_with("mood_report_"))
-        .collect();
-    if !mood_msgs.is_empty() {
-        assert_eq!(
-            mood_msgs[0].i18n_params.get("mood").map(|s| s.as_str()),
-            Some("common.moods.poor")
-        );
-        assert_eq!(mood_msgs[0].priority, MessagePriority::High);
+        .find(|m| m.id.starts_with("mood_report_"))
+        .expect("Monday report");
+    assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.veryGood");
+    assert_eq!(report.priority, MessagePriority::Low);
+}
+
+/// Given the entire club at 30, when Monday arrives, then the average is graded poor.
+#[test]
+fn monday_report_at_30() {
+    let mut game = monday_without_a_media_story();
+    for player in &mut game.players {
+        player.morale = 30;
     }
+    check_random_events(&mut game);
+    let report = game
+        .messages
+        .iter()
+        .find(|m| m.id.starts_with("mood_report_"))
+        .expect("Monday report");
+    assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.poor");
+    assert_eq!(report.priority, MessagePriority::High);
+}
+
+/// Given players around both group boundaries, when Monday arrives, then the whole club counts.
+#[test]
+fn mood_report_counts_both_bottom_levels_and_only_the_top_level() {
+    let mut game = monday_without_a_media_story();
+    for (p, morale) in game
+        .players
+        .iter_mut()
+        .zip([29, 30, 39, 40, 79, 80, 100, 50, 50, 50, 50])
+    {
+        p.morale = morale;
+    }
+    game.players[0].squad_role = domain::player::SquadRole::Youth;
+    check_random_events(&mut game);
+    let report = game
+        .messages
+        .iter()
+        .find(|m| m.id.starts_with("mood_report_"))
+        .expect("Monday report");
+    assert_eq!(report.i18n_params["lowCount"], "3");
+    assert_eq!(report.i18n_params["highCount"], "2");
+    assert_eq!(report.i18n_params["total"], "11");
+    assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.okay");
+    assert_eq!(report.priority, MessagePriority::High);
 }
 
 #[test]

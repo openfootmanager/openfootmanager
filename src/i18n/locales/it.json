@@ -256,9 +256,6 @@
     "viewAll": "Vedi tutto",
     "noMessages": "Nessun messaggio recente.",
     "unreadMessages": "{{count}} messaggio/i non letto/i",
-    "playerMomentum": "Momento giocatori",
-    "inForm": "In forma",
-    "lowMorale": "Morale basso",
     "winningStreak": "Serie di vittorie!",
     "losingStreak": "Serie negativa",
     "unbeatenRun": "Serie positiva",
@@ -1051,7 +1048,6 @@
     "responsibilities": "Responsabilità",
     "noSpecialRoles": "Nessun ruolo speciale",
     "moraleLevels": {
-      "superb": "Superbo",
       "veryGood": "Molto buono",
       "good": "Buono",
       "okay": "Discreto",
@@ -3691,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "Rapporto spogliatoio — Umore: {{mood}}",
-        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore (80+): {{highCount}}\n• Giocatori con morale basso (<40): {{lowCount}}\n• Totale rosa: {{total}}"
+        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore: {{highCount}}\n• Giocatori con morale basso: {{lowCount}}\n• Totale rosa: {{total}}"
       },
       "boardConfidence": {
         "subject": "Riunione con la dirigenza — risultati sotto esame",
@@ -4959,7 +4955,7 @@
     "roleComingOff": "Esce, quindi il suo ruolo non può cambiare",
     "roleOnComingOn": "Ruolo quando entra: {{role}}",
     "otherLine": "Altro reparto",
-    "moraleColumn": "Umore",
-    "moraleValue": "Umore {{value}}"
+    "moraleColumn": "Morale",
+    "moraleValue": "Morale {{value}}"
   }
 }

@@ -197,8 +197,14 @@ pub fn check_random_events(game: &mut Game) {
             if !team_players.is_empty() {
                 let avg_morale: f64 = team_players.iter().map(|p| p.morale as f64).sum::<f64>()
                     / team_players.len() as f64;
-                let low_morale_count = team_players.iter().filter(|p| p.morale < 40).count();
-                let high_morale_count = team_players.iter().filter(|p| p.morale >= 80).count();
+                let low_morale_count = team_players
+                    .iter()
+                    .filter(|p| crate::morale::morale_status(p.morale).low)
+                    .count();
+                let high_morale_count = team_players
+                    .iter()
+                    .filter(|p| crate::morale::morale_status(p.morale).high)
+                    .count();
 
                 new_messages.push(builders_reports::mood_report_message(
                     &msg_id,

@@ -256,9 +256,6 @@
     "viewAll": "查看全部",
     "noMessages": "暂无近期消息。",
     "unreadMessages": "{{count}} 条未读消息",
-    "playerMomentum": "球员势头",
-    "inForm": "状态火热",
-    "lowMorale": "士气低落",
     "winningStreak": "连胜中！",
     "losingStreak": "连败中",
     "unbeatenRun": "不败纪录",
@@ -1032,7 +1029,6 @@
     "responsibilities": "职责",
     "noSpecialRoles": "没有特殊角色",
     "moraleLevels": {
-      "superb": "极佳",
       "veryGood": "很好",
       "good": "良好",
       "okay": "一般",
@@ -3691,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "更衣室报告——氛围:{{mood}}",
-        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员(80分以上):{{highCount}}\n• 士气低迷的球员(40分以下):{{lowCount}}\n• 阵容总人数:{{total}}"
+        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员:{{highCount}}\n• 士气低迷的球员:{{lowCount}}\n• 阵容总人数:{{total}}"
       },
       "boardConfidence": {
         "subject": "董事会会议——战绩受审视",
