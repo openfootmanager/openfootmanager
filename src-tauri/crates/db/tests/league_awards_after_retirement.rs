@@ -3,7 +3,10 @@ use db::save_manager::SaveManager;
 use domain::{
     league::{Fixture, FixtureStatus, League, MatchResult},
     manager::Manager,
-    player::{Player, PlayerAttributes, PlayerSeasonStats, Position},
+    player::{
+        Player, PlayerAttributes, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats,
+        Position,
+    },
     team::Team,
 };
 use ofm_core::{clock::GameClock, end_of_season::process_end_of_season, game::Game};
@@ -125,13 +128,25 @@ fn spring_career() -> Game {
     game
 }
 
-/// Given a veteran leading a league still being played, retired by the user's rollover
+fn release_veteran(game: &mut Game) {
+    let player = game.players.iter_mut().find(|p| p.id == "veteran").unwrap();
+    let from_team_id = player.team_id.take();
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id,
+            ..PlayerMovementEntry::new("2031-04-29", PlayerMovementKind::Released)
+        })
+        .unwrap();
+}
+
+/// Given a released veteran leading a league still being played, retired by the user's rollover
 /// When the career is saved, loaded by a fresh reader, and the league then finishes
 /// Then the league's top scorer is the veteran, with his club: what its awards need of him is in
 ///      the save, and is gone from it once they are recorded.
 #[test]
 fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
     let mut game = spring_career();
+    release_veteran(&mut game);
     process_end_of_season(&mut game);
     assert!(game.players.iter().all(|player| player.id != "veteran"));
 
@@ -171,6 +186,7 @@ fn top_of_a_tie_after_reloading(roster: [(&str, &str, &str); 2]) -> String {
     game.players = roster
         .map(|(id, club, born)| scorer(id, club, born, 20))
         .into();
+    release_veteran(&mut game);
     process_end_of_season(&mut game);
     assert!(game.players.iter().all(|player| player.id != "veteran"));
 
@@ -219,4 +235,92 @@ fn saved_and_loaded(game: &Game) -> Game {
         .unwrap()
         .load_game(&id)
         .unwrap()
+}
+
+fn career_ready_to_roll() -> Game {
+    let mut game = spring_career();
+    game.competitions[0].fixtures.push(fixture(
+        "eng-first",
+        "eng",
+        ["eng-b", "eng-a"],
+        "2030-08-01",
+        true,
+    ));
+    game.last_season_rollover_on = Some("2030-05-01".into());
+    game.clock.start_date = Utc.with_ymd_and_hms(2030, 4, 1, 12, 0, 0).unwrap();
+    game.sync_legacy_league();
+    game
+}
+
+/// Given an older save with no retirement marker and a foreign match left,
+/// when the first rollover runs after loading, then the veteran plays on and develops once.
+#[test]
+fn an_older_save_keeps_the_veteran_through_his_unfinished_league() {
+    let game = career_ready_to_roll();
+    let saves = tempfile::tempdir().unwrap();
+    let mut writer = SaveManager::init(saves.path()).unwrap();
+    let id = writer.create_save(&game, "Legacy").unwrap();
+    let db =
+        db::game_database::GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
+    assert_eq!(
+        db.conn()
+            .execute(
+                "UPDATE players SET season_stints = '{}' WHERE id = 'veteran'",
+                []
+            )
+            .unwrap(),
+        1
+    );
+    drop(db);
+    let mut loaded = SaveManager::init(saves.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+    let mut expected = loaded
+        .players
+        .iter()
+        .find(|p| p.id == "veteran")
+        .unwrap()
+        .clone();
+    let mut stream = loaded.rng_for("development/veteran", "2031-05-01");
+    ofm_core::development::develop_one_season(&mut expected, 51, loaded.seed, &mut stream);
+    ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
+    let veteran = loaded.players.iter().find(|p| p.id == "veteran").unwrap();
+    assert_eq!(veteran.attributes, expected.attributes);
+    assert_eq!(veteran.team_id.as_deref(), Some("bra-a"));
+}
+
+/// Given a league that still has a postponed fixture at a second rollover,
+/// when the first deferral is saved and read back, then its player cannot wait twice.
+#[test]
+fn a_retirement_deferral_survives_a_mid_season_save() {
+    let mut game = career_ready_to_roll();
+    game.competitions[1].fixtures[1].date = "2032-08-20".into();
+    ofm_core::end_of_season::advance_to_next_season(&mut game).unwrap();
+    let mut loaded = saved_and_loaded(&game);
+    assert!(loaded.players.iter().any(|p| p.id == "veteran"));
+    let league = loaded
+        .competitions
+        .iter_mut()
+        .find(|l| l.id == "eng")
+        .unwrap();
+    for f in &mut league.fixtures {
+        f.status = FixtureStatus::Completed;
+        f.result = Some(MatchResult::default());
+    }
+    loaded.clock.current_date = Utc.with_ymd_and_hms(2032, 5, 1, 12, 0, 0).unwrap();
+    ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
+    let retired = loaded
+        .retired_players
+        .iter()
+        .find(|p| p.id == "veteran")
+        .unwrap();
+    assert_eq!(retired.retired_on, "2032-05-01");
+    let contender = loaded
+        .world_history
+        .departed_contenders
+        .iter()
+        .find(|c| c.player_id == "veteran" && c.competition_id == "bra")
+        .expect("the postponed league must keep its retired scorer");
+    assert_eq!(contender.team_id.as_deref(), Some("bra-a"));
 }

@@ -14,6 +14,8 @@ mod prizes_and_messages;
 mod promotion_notices;
 #[path = "end_of_season_tests/retirees.rs"]
 mod retirees;
+#[path = "end_of_season_tests/retirement.rs"]
+mod retirement;
 #[path = "end_of_season_tests/season_preview.rs"]
 mod season_preview_division;
 #[path = "end_of_season_tests/season_snapshot.rs"]
