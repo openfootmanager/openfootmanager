@@ -291,7 +291,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
         <Card>
           <CardHeader>{t("training.playerFitness")}</CardHeader>
-          <CardBody className="p-0 max-h-64 overflow-y-auto">
+          <CardBody className="p-0 max-h-96 overflow-y-auto">
             <ul className="divide-y divide-gray-100 dark:divide-navy-600">
               {[...roster]
                 .sort((left, right) => left.condition - right.condition)
