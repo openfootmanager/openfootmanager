@@ -64,11 +64,7 @@ pub(crate) fn can_afford_fee(team: &Team, fee: u64, committed: i64, spent: i64) 
 /// unspent envelope count as nothing to spend, so it agrees with [`fee_block`] for every fee
 /// above zero.
 pub(crate) fn transfer_fee_ceiling(team: &Team, committed: i64, spent: i64) -> u64 {
-    (team
-        .transfer_budget
-        .saturating_sub(spent)
-        .saturating_sub(committed)
-        .max(0) as u64)
+    (available_room(team.transfer_budget, spent, committed).max(0) as u64)
         .min(team.finance.max(0) as u64)
 }
 
@@ -228,10 +224,34 @@ pub(super) fn committed_transfer_fees_by_club(
     totals
 }
 
+fn available_room(limit: i64, spent: i64, reserved: i64) -> i64 {
+    limit.saturating_sub(spent).saturating_sub(reserved)
+}
+
 pub fn available_transfer_budget(game: &Game, team: &Team) -> i64 {
-    team.transfer_budget
-        .saturating_sub(settled_transfer_spend(game, &team.id))
-        .saturating_sub(committed_transfer_fees(game, &team.id))
+    available_room(
+        team.transfer_budget,
+        settled_transfer_spend(game, &team.id),
+        committed_transfer_fees(game, &team.id),
+    )
+}
+
+/// The season report needs every club. Read the journal and the outstanding
+/// offers once each, as the transfer market does.
+pub fn available_transfer_budgets_by_club(game: &Game) -> std::collections::HashMap<&str, i64> {
+    let spent = settled_transfer_spend_by_club(game);
+    let reserved = committed_transfer_fees_by_club(game);
+    game.teams
+        .iter()
+        .map(|team| {
+            let room = available_room(
+                team.transfer_budget,
+                spent.get(&team.id).copied().unwrap_or(0),
+                reserved.get(&team.id).copied().unwrap_or(0),
+            );
+            (team.id.as_str(), room)
+        })
+        .collect()
 }
 
 #[cfg(test)]
