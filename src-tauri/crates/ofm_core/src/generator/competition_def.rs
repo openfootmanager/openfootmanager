@@ -456,22 +456,17 @@ fn detect_duplicate_tier_priorities(
     divisions: &BTreeMap<&str, &str>,
     errors: &mut Vec<DefinitionError>,
 ) {
-    // Mirror the ladder's own exclusions, or this rejects configurations the
-    // game supports. Parallel regional groups at one tier feeding a central
-    // league are peers on purpose: they leave the ladder as a set through their
-    // berths, so they never reach the rank check and equal numbers are correct
-    // for them. A berth-fed target is off the ladder for the same reason.
+    // Existing packages may give a position berth's target the source's
+    // priority, even within one division. Keep that authoring exception.
+    // Only external routes can make the sources parallel groups below.
     let is_tier = CompetitionDefinition::is_ladder_table;
-    let mut berth_targets = HashSet::new();
-    for source in &file.competitions {
-        for berth in &source.berths {
-            if matches!(berth.rule, BerthRule::PositionRange { .. })
-                && !same_division(divisions, &source.id, &berth.target)
-            {
-                berth_targets.insert(berth.target.as_str());
-            }
-        }
-    }
+    let berth_targets: HashSet<_> = file
+        .competitions
+        .iter()
+        .flat_map(|source| &source.berths)
+        .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
+        .map(|berth| berth.target.as_str())
+        .collect();
     // Only a berth into a tier makes siblings, because only those leave the
     // runtime ladder. Counting a continental cup here would excuse the very
     // shape `create_game` ships — every first division berths into the same cup
@@ -1683,6 +1678,59 @@ mod tests {
             rule,
             fallback_to: None,
         }
+    }
+
+    fn tied_halves() -> CompetitionDefinitionFile {
+        CompetitionDefinitionFile {
+            format_version: 1,
+            competitions: vec![
+                explicit("opening", &["tr-a", "tr-b"]),
+                explicit("closing", &["tr-b", "tr-a"]),
+            ],
+        }
+    }
+
+    /// Given tied halves linked by a position berth, when the full world resolves,
+    /// then the existing package remains valid even though the route moves no clubs.
+    #[test]
+    fn tied_halves_keep_the_declared_target_exception() {
+        let mut file = tied_halves();
+        file.competitions[0].berths.push(berth(
+            "closing",
+            BerthRule::PositionRange { from: 1, to: 1 },
+        ));
+        let errors = validate_definitions_for_world(&file, &world());
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    /// Given tied halves without berths, when priorities are checked,
+    /// then their shared field alone cannot exempt either table from the ladder check.
+    #[test]
+    fn unlinked_halves_still_need_distinct_priorities() {
+        let errors = validate_definitions_for_world(&tied_halves(), &world());
+        assert_eq!(
+            codes(&errors),
+            ["be.error.competitionDef.duplicateTierPriority"; 2]
+        );
+    }
+
+    /// Given a third league tied with two linked halves, when priorities are checked,
+    /// then the unrelated league and the untargeted half still conflict.
+    #[test]
+    fn an_internal_berth_does_not_excuse_a_third_league() {
+        let mut file = tied_halves();
+        file.competitions[0].berths.push(berth(
+            "closing",
+            BerthRule::PositionRange { from: 1, to: 1 },
+        ));
+        file.competitions.push(explicit("other", &["tr-c", "tr-d"]));
+        let errors = validate_definitions_for_world(&file, &world());
+        assert_eq!(
+            codes(&errors),
+            ["be.error.competitionDef.duplicateTierPriority"; 2]
+        );
+        assert_eq!(errors[0].competition_id, "opening");
+        assert_eq!(errors[1].competition_id, "other");
     }
 
     #[test]

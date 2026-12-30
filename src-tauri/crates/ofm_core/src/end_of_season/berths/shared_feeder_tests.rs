@@ -52,6 +52,26 @@ fn a_legacy_self_target_cannot_double_an_arrival() {
     );
 }
 
+/// Given tied halves with an internal berth and two lower divisions,
+/// when only the second division awards a real place, then both halves take its
+/// winner and the third division has no automatic exchange with the second.
+#[test]
+fn tied_halves_leave_only_declared_exchanges_in_the_country() {
+    let opening = three("opening", 0, ["p", "q", "r"]);
+    let mut closing = three("closing", 0, ["r", "p", "q"]);
+    closing.berths.push(position_berth("opening", 1, 1));
+    let mut second = three("second", 1, ["x", "y", "z"]);
+    second.berths.push(position_berth("opening", 1, 1));
+    let third = three("third", 2, ["a", "b", "c"]);
+
+    let renewed = check(world(vec![opening, closing, second, third]), 3);
+    for half in ["opening", "closing"] {
+        assert_eq!(participants(&renewed, half), ["p", "q", "x"]);
+    }
+    assert_eq!(participants(&renewed, "second"), ["y", "z", "r"]);
+    assert_eq!(participants(&renewed, "third"), ["a", "b", "c"]);
+}
+
 fn assert_one_external_feeder(from: &str, to: &str) {
     let mut opening = three("opening", 0, ["p", "q", "r"]);
     let mut closing = three("closing", 1, ["r", "p", "q"]);
