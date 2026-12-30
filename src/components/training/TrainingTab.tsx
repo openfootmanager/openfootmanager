@@ -304,20 +304,24 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                     <li
                       key={player.id}
                       aria-labelledby={nameId}
-                      className="flex items-center px-4 py-2 gap-3"
+                      className="flex flex-col gap-1 px-4 py-2"
                     >
-                      <span
-                        id={nameId}
-                        className="text-sm font-medium flex-1 truncate text-gray-800 dark:text-gray-200"
-                      >
-                        {player.match_name}
-                        {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
-                      </span>
-                      {status ? (
-                        <span className={`text-caption font-semibold ${TONE_TEXT[status.tone]}`}>
-                          {resolveBackendText(status.label_key, "")}
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span
+                          id={nameId}
+                          className="min-w-0 truncate text-sm font-medium text-gray-800 dark:text-gray-200"
+                        >
+                          {player.match_name}
+                          {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
                         </span>
-                      ) : null}
+                        {status ? (
+                          <span
+                            className={`shrink-0 text-caption font-semibold ${TONE_TEXT[status.tone]}`}
+                          >
+                            {resolveBackendText(status.label_key, "")}
+                          </span>
+                        ) : null}
+                      </div>
                       <ProgressBar
                         value={player.condition}
                         variant={status ? undefined : "muted"}
@@ -325,7 +329,6 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                         size="sm"
                         showLabel
                         label={t("common.condition")}
-                        className="w-24"
                       />
                     </li>
                   );
