@@ -1,11 +1,14 @@
 //! A match in a competition the player does not follow is played like any other (#806). It is only
 //! kept out of the news.
 
-use domain::league::{FixtureStatus, MatchResult, UnplayedReason};
+use chrono::Duration;
+use domain::league::{Fixture, FixtureStatus, MatchResult, UnplayedReason};
 use ofm_core::game::Game;
-use ofm_core::turn;
+use ofm_core::{matchday, turn};
+use serde_json::{Value, json};
 
 use super::live_match_day::game_with_a_second_competition;
+use super::user_matchday::game_before_the_users_match;
 
 const REPORT: &str = "report_fix2";
 const ROUNDUP: &str = "roundup_league2_2025-06-15";
@@ -145,6 +148,133 @@ fn a_followed_clubs_unbeaten_run_makes_mondays_news() {
     turn::process_day(&mut game);
 
     assert_eq!(unbeaten_runs_in_the_news(&game), 1);
+}
+
+const DAYS_COMPARED: i64 = 8;
+
+/// A game on the user's match day, with a second league playing the same day, and a return match of
+/// each fixture five days later.
+fn game_with_two_match_days_in_two_leagues() -> Game {
+    let mut game = game_before_the_users_match();
+    let later = (game.clock.current_date + Duration::days(5))
+        .format("%Y-%m-%d")
+        .to_string();
+    for competition in &mut game.competitions {
+        let returns: Vec<Fixture> = competition
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
+            .map(|fixture| Fixture {
+                id: format!("{}-return", fixture.id),
+                matchday: fixture.matchday + 1,
+                date: later.clone(),
+                home_team_id: fixture.away_team_id.clone(),
+                away_team_id: fixture.home_team_id.clone(),
+                ..fixture.clone()
+            })
+            .collect();
+        competition.fixtures.extend(returns);
+    }
+    game.league = Some(game.competitions[0].clone());
+    game
+}
+
+/// Plays the days of [`DAYS_COMPARED`] following `followed`, the user's own matches through the
+/// live path, and gives the game with the rows its matches handed to the stats.
+fn played_following(followed: &[&str]) -> (Game, Vec<Value>) {
+    let mut game = game_with_two_match_days_in_two_leagues();
+    game.active_competition_ids = followed.iter().map(|id| id.to_string()).collect();
+    let mut rows = Vec::new();
+    let mut live_days = 0;
+    for _ in 0..DAYS_COMPARED {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let mut keep = |stats: domain::stats::StatsState| {
+            rows.push(serde_json::to_value(stats).expect("the rows are written"));
+        };
+        match game.scheduled_user_fixture_on(&today) {
+            Some((competition, fixture)) => {
+                live_days += 1;
+                matchday::play_user_matchday_with_capture(
+                    &mut game,
+                    competition,
+                    fixture,
+                    &mut keep,
+                )
+                .expect("the user's match is played");
+            }
+            None => turn::process_day_with_capture(&mut game, &mut keep),
+        }
+    }
+    assert_eq!(live_days, 2, "both of the user's matches were played live");
+    (game, rows)
+}
+
+/// What the football left behind: every result with its report, every table, and every player and
+/// club as they stand (statistics, condition, injuries, morale, form).
+fn football_of(game: &Game) -> Value {
+    let competitions: Vec<Value> = game
+        .competitions
+        .iter()
+        .map(|competition| {
+            json!({
+                "id": competition.id,
+                "fixtures": competition.fixtures,
+                "standings": competition.standings,
+            })
+        })
+        .collect();
+    json!({
+        "competitions": competitions,
+        "players": game.players,
+        "teams": game.teams,
+    })
+}
+
+/// The first place two values differ, so a failure names it instead of printing two worlds.
+fn first_difference(left: &Value, right: &Value, path: &str) -> Option<String> {
+    match (left, right) {
+        (Value::Object(a), Value::Object(b)) if a.len() == b.len() => {
+            a.iter().find_map(|(k, v)| {
+                first_difference(v, b.get(k).unwrap_or(&Value::Null), &format!("{path}.{k}"))
+            })
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
+            .iter()
+            .zip(b)
+            .enumerate()
+            .find_map(|(i, (x, y))| first_difference(x, y, &format!("{path}[{i}]"))),
+        _ => (left != right).then(|| format!("{path}: {left} against {right}")),
+    }
+}
+
+/// Given one world, and careers that follow both its leagues, only the user's, or only the other
+/// When each plays the same eight days, two of them with a match of the user's own
+/// Then the football is the same to the last value, and only the news differs
+#[test]
+fn following_changes_the_news_and_nothing_of_the_football() {
+    let (both, rows_of_both) = played_following(&["league1", "league2"]);
+    let every_match_has_a_report = both
+        .competitions
+        .iter()
+        .flat_map(|competition| &competition.fixtures)
+        .all(|fixture| {
+            fixture
+                .result
+                .as_ref()
+                .is_some_and(|result| result.report.is_some())
+        });
+    assert!(every_match_has_a_report, "there is football to compare");
+    assert!(has_article(&both, "report_fix1") && has_article(&both, REPORT));
+
+    for (followed, left_out) in [("league1", REPORT), ("league2", "report_fix1")] {
+        let (one, rows) = played_following(&[followed]);
+
+        let football = first_difference(&football_of(&both), &football_of(&one), "game");
+        assert_eq!(football, None, "following only {followed}");
+        let captured = first_difference(&json!(rows_of_both), &json!(rows), "rows");
+        assert_eq!(captured, None, "following only {followed}");
+        assert!(!has_article(&one, left_out), "{left_out} is not news");
+    }
 }
 
 /// Given a match today for a club with no players left, and no free agent to sign
