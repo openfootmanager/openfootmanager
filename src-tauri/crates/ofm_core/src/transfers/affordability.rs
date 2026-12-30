@@ -73,40 +73,19 @@ pub(crate) fn transfer_fee_ceiling(team: &Team, committed: i64, spent: i64) -> u
 /// unless [`Game::last_season_rollover_journal_len`] is set: then posts at that index
 /// and after belong to the new season, including settlements on the rollover day.
 pub fn settled_transfer_spend(game: &Game, team_id: &str) -> i64 {
-    settled_transfer_spend_in(
-        game.cash_journal.iter(),
-        team_id,
-        game.last_season_rollover_on.as_deref(),
-        game.last_season_rollover_journal_len
-            .map(|len| len as usize),
-    )
+    season_transfer_fees(game)
+        .filter(|post| post.club_id == team_id)
+        .fold(0i64, |spent, post| spent.saturating_sub(post.amount))
 }
 
-fn settled_transfer_spend_in<'a>(
-    posts: impl IntoIterator<Item = &'a CashPost>,
-    team_id: &str,
-    last_rollover: Option<&str>,
-    from_index: Option<usize>,
-) -> i64 {
-    posts
-        .into_iter()
-        .enumerate()
-        .skip(from_index.unwrap_or(0))
-        .filter(|(_, post)| post.club_id == team_id)
-        .filter(|(_, post)| {
-            matches!(
-                post.kind,
-                CashKind::TransferFeeOut | CashKind::TransferFeeIn
-            )
-        })
-        .filter(|(index, post)| match from_index {
-            Some(from) => *index >= from,
-            None => match last_rollover {
-                Some(day) => post.date.as_str() > day,
-                None => true,
-            },
-        })
-        .fold(0i64, |spent, (_, post)| spent.saturating_sub(post.amount))
+fn season_transfer_fees(game: &Game) -> impl Iterator<Item = &CashPost> {
+    let prefix = game.last_season_rollover_journal_len.unwrap_or(0) as usize;
+    game.cash_journal.iter().skip(prefix).filter(move |post| {
+        matches!(
+            post.kind,
+            CashKind::TransferFeeOut | CashKind::TransferFeeIn
+        ) && this_seasons_spend_includes_date(game, &post.date)
+    })
 }
 
 /// Whether a transfer-fee post dated `date` belongs to this season's spend.
@@ -127,33 +106,8 @@ pub(super) fn this_seasons_spend_includes_date(game: &Game, date: &str) -> bool 
 pub(super) fn settled_transfer_spend_by_club(
     game: &Game,
 ) -> std::collections::HashMap<String, i64> {
-    let from_index = game
-        .last_season_rollover_journal_len
-        .map(|len| len as usize);
-    let last_rollover = game.last_season_rollover_on.as_deref();
     let mut totals = std::collections::HashMap::new();
-    for (index, post) in game
-        .cash_journal
-        .iter()
-        .enumerate()
-        .skip(from_index.unwrap_or(0))
-    {
-        if !matches!(
-            post.kind,
-            CashKind::TransferFeeOut | CashKind::TransferFeeIn
-        ) {
-            continue;
-        }
-        let in_season = match from_index {
-            Some(from) => index >= from,
-            None => match last_rollover {
-                Some(day) => post.date.as_str() > day,
-                None => true,
-            },
-        };
-        if !in_season {
-            continue;
-        }
+    for post in season_transfer_fees(game) {
         let spent = totals.entry(post.club_id.clone()).or_insert(0i64);
         *spent = spent.saturating_sub(post.amount);
     }
@@ -455,7 +409,8 @@ mod tests {
             fee_post("club", -800, CashKind::TransferFeeOut, "2026-08-01"),
             fee_post("club", 500, CashKind::TransferFeeIn, "2026-08-10"),
         ];
-        assert_eq!(settled_transfer_spend_in(&posts, "club", None, None), 300);
+        let game = game_with_remaining(5_000, posts.into());
+        assert_eq!(settled_transfer_spend(&game, "club"), 300);
     }
 
     /// Given a previous-season fee on the rollover day and a later one, when spent is derived,
@@ -467,9 +422,12 @@ mod tests {
             fee_post("club", -200, CashKind::TransferFeeOut, "2026-08-01"),
             fee_post("other", -1_000, CashKind::TransferFeeOut, "2026-08-01"),
         ];
+        let mut game = game_with_remaining(5_000, posts.into());
+        game.last_season_rollover_on = Some("2026-05-30".into());
+        assert_eq!(settled_transfer_spend(&game, "club"), 200);
         assert_eq!(
-            settled_transfer_spend_in(&posts, "club", Some("2026-05-30"), None),
-            200
+            settled_transfer_spend_by_club(&game).get("club"),
+            Some(&200)
         );
     }
 
