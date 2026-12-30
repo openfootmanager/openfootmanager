@@ -274,25 +274,52 @@ fn an_upgrade_cut_short_does_not_copy_the_half_upgraded_career() {
     assert_holds(&saves.copy("v26.1"), &saves.as_v020_left_it);
 }
 
-/// Given what a copy cut short left, for this career and for another
-/// When this career is loaded
-/// Then its own is cleared away and never taken for the copy, and the other's stays.
+/// Given what a copy cut short left, for this career and for others, and files the player put there
+/// When this career is loaded, and when it is deleted
+/// Then its own are cleared away and never taken for the copy, and every other file stays.
 #[test]
 fn an_unfinished_copy_is_cleared_away() {
+    const ID: &str = "0b0b3a52-3c43-4b9b-9d0e-6f5b1a2c3d4e";
     let saves = Saves::new();
     let folder = saves.dir.path().join("before-upgrade");
     fs::create_dir_all(&folder).unwrap();
-    let unfinished = folder.join(format!("{SAVE_ID}.db.cut-short.copying"));
-    let of_another = folder.join("another.db.cut-short.copying");
-    for file in [&unfinished, &of_another] {
-        fs::write(file, "SQLite").unwrap();
-    }
+    let write_all = |names: &[String]| {
+        for name in names {
+            fs::write(folder.join(name), "SQLite").unwrap();
+        }
+    };
+    let there = |names: &[String]| -> Vec<bool> {
+        names
+            .iter()
+            .map(|name| folder.join(name).exists())
+            .collect()
+    };
+    let unfinished = [
+        format!("{SAVE_ID}.db.{ID}.copying"),
+        format!("{SAVE_ID}.db.{ID}.copying-journal"),
+    ];
+    let others = [
+        format!("another.db.{ID}.copying"),
+        // The other career's file is `<career>.db.db`.
+        format!("{SAVE_ID}.db.db.{ID}.copying"),
+        format!("{SAVE_ID}.db.backup"),
+        format!("{SAVE_ID}.db.mine.copying"),
+        format!("{SAVE_ID}.db.{ID}.copying.backup"),
+    ];
+    write_all(&unfinished);
+    write_all(&others);
 
-    saves.manager().load_game(SAVE_ID).expect("it loads");
+    let mut manager = saves.manager();
+    manager.load_game(SAVE_ID).expect("it loads");
 
-    assert!(!unfinished.exists());
-    assert!(of_another.exists());
+    assert_eq!(there(&unfinished), [false; 2]);
+    assert_eq!(there(&others), [true; 5]);
     assert_holds(&saves.copy("v26.1"), &saves.as_v020_left_it);
+
+    write_all(&unfinished);
+    assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
+    assert_eq!(there(&unfinished), [false; 2]);
+    assert_eq!(there(&others), [true; 5]);
 }
 
 /// Given a player who went back to the copy and played on in v0.2.0

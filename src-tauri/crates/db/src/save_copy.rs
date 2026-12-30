@@ -654,13 +654,29 @@ fn adopt_published(
     }
 }
 
+fn staging_name(db_filename: &str) -> String {
+    format!("{db_filename}.{}.copying", uuid::Uuid::new_v4())
+}
+
+/// Whether `name` is that of a staging file of the save `db_filename`, or of its journal. Every
+/// part has to match: `<save>.backup` is the player's own, and `<save>.db.<id>.copying` belongs to
+/// another save.
+pub(crate) fn is_staging_name(name: &str, db_filename: &str) -> bool {
+    const HYPHENATED_ID: usize = 36;
+    name.strip_prefix(db_filename)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .map(|rest| rest.strip_suffix("-journal").unwrap_or(rest))
+        .and_then(|rest| rest.strip_suffix(".copying"))
+        .is_some_and(|id| id.len() == HYPHENATED_ID && uuid::Uuid::try_parse(id).is_ok())
+}
+
 /// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
 /// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique
 /// and the file is created exclusively, because nothing stops two nightly windows copying the
 /// same save at once: the save manager's lock is per process.
 fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
-    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    let staging = dir.join(staging_name(db_filename));
     let mut target = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -986,7 +1002,7 @@ fn snapshot_into_classified(
         return Err(SnapshotFailure::InUse);
     }
     fs::create_dir_all(dir)?;
-    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    let staging = dir.join(staging_name(db_filename));
     let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| snapshot_failure(&error))?;
     // A copy runs at first launch: wait only long enough for a writer that is finishing a page,

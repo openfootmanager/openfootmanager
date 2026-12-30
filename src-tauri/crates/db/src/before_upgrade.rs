@@ -29,7 +29,8 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::save_copy::{
-    SnapshotFailure, change_counter_of, consistent_copy, discard_staging, is_hot_journal, sidecar,
+    SnapshotFailure, change_counter_of, consistent_copy, discard_staging, is_hot_journal,
+    is_staging_name, sidecar,
 };
 use crate::save_load_error::SaveLoadError;
 
@@ -329,13 +330,12 @@ fn discard_unfinished(folder: &Path, file_name: &str) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
-    let unfinished = format!("{file_name}.");
     for entry in entries.filter_map(Result::ok) {
         if entry.path().is_file()
             && entry
                 .file_name()
                 .to_str()
-                .is_some_and(|name| name.starts_with(&unfinished))
+                .is_some_and(|name| is_staging_name(name, file_name))
         {
             remove(&entry.path());
         }
