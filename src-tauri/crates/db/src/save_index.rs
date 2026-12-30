@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use ofm_core::game::Game;
@@ -110,20 +110,16 @@ impl SaveIndex {
     /// The competing file was just saved. A retry may have selected a file this build
     /// refuses, so carry its verdict through to the same comparison a rebuild makes.
     pub(crate) fn list_latest(&mut self, entry: &SaveEntry, saves_dir: &Path, listed_loads: bool) {
-        let Some(listed) = self.find(&entry.id) else {
+        let (Some(listed), Some(path)) =
+            (self.find(&entry.id), file_in(saves_dir, &entry.db_filename))
+        else {
             return;
         };
         let loadable = HashMap::from([
             (listed.db_filename.clone(), listed_loads),
             (entry.db_filename.clone(), true),
         ]);
-        list_most_recent_copy(
-            self,
-            &loadable,
-            entry,
-            &saves_dir.join(&entry.db_filename),
-            saves_dir,
-        );
+        list_most_recent_copy(self, &loadable, entry, &path, saves_dir);
         self.unread_files.retain(|name| *name != entry.db_filename);
     }
 
@@ -168,6 +164,43 @@ pub fn compute_checksum(path: &Path) -> Result<String, String> {
     }
     let result = hasher.finalize();
     Ok(result.iter().map(|byte| format!("{:02x}", byte)).collect())
+}
+
+/// The path `db_filename` names in `dir`, or `None` when it is no name of a save there: it reaches
+/// outside the folder (a path, `..`), or is not a `.db` name, as a career's own journal and the index
+/// are not. An index is read, never trusted to point anywhere else: joining an absolute path to a
+/// folder drops the folder (#1709).
+pub(crate) fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
+    let name = Path::new(db_filename);
+    let is_a_save_name = name.file_name() == Some(name.as_os_str())
+        && db_filename.ends_with(".db")
+        // On Windows a colon names a stream inside another file.
+        && !(cfg!(windows) && db_filename.contains(':'));
+    is_a_save_name.then(|| dir.join(name))
+}
+
+/// What an index entry's file name stands for in the saves folder.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NamedFile {
+    /// A regular file. Also a folder, or one that cannot be examined just now: opening or deleting
+    /// it fails, and that failure is what the player is told.
+    Save(PathBuf),
+    /// Nothing is there: a save can be written.
+    Free(PathBuf),
+    /// Nothing the game may open, write or delete: a name outside the folder, one no save has, or a
+    /// link, which the game never puts there.
+    NotASave,
+}
+
+pub(crate) fn named_file(dir: &Path, db_filename: &str) -> NamedFile {
+    let Some(path) = file_in(dir, db_filename) else {
+        return NamedFile::NotASave;
+    };
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.is_file() && !metadata.is_dir() => NamedFile::NotASave,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => NamedFile::Free(path),
+        _ => NamedFile::Save(path),
+    }
 }
 
 /// Load save index from a JSON file. Returns None if the file doesn't exist.
@@ -402,7 +435,11 @@ pub(crate) fn check_unread_files_again(
 ) -> bool {
     let mut changed = false;
     for file_name in std::mem::take(&mut index.unread_files) {
-        let path = saves_dir.join(&file_name);
+        let Some(path) = file_in(saves_dir, &file_name) else {
+            log::warn!("[save_index] {file_name} is no file of the saves folder; no longer named");
+            changed = true;
+            continue;
+        };
         match presence(fs::symlink_metadata(&path)) {
             Presence::RegularFile => {}
             Presence::Gone => {
@@ -478,10 +515,13 @@ fn list_beside_the_listed_copy(
     // file but not the index), the file's own time is what the read-again copy is weighed against.
     let mut listed_file_played_at = None;
     if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
-        let listed_path = saves_dir.join(&listed.db_filename);
-        let listed_loads = match presence(fs::symlink_metadata(&listed_path)) {
-            Presence::RegularFile => {
-                match check_without_writing(&listed_path, &listed.db_filename, scratch) {
+        let listed_path = file_in(saves_dir, &listed.db_filename);
+        let stands_there = listed_path
+            .as_ref()
+            .map_or(Presence::Gone, |path| presence(fs::symlink_metadata(path)));
+        let listed_loads = match (stands_there, &listed_path) {
+            (Presence::RegularFile, Some(listed_path)) => {
+                match check_without_writing(listed_path, &listed.db_filename, scratch) {
                     Checked::Listed(as_held, loads) => {
                         listed_file_played_at = Some(as_held.last_played_at);
                         loads
@@ -490,8 +530,8 @@ fn list_beside_the_listed_copy(
                     Checked::Unread(_) => return false,
                 }
             }
-            Presence::Gone => false,
-            Presence::Unknown => return false,
+            (Presence::Unknown, _) => return false,
+            _ => false,
         };
         loadable.insert(listed.db_filename.clone(), listed_loads);
     }
@@ -506,14 +546,18 @@ fn list_beside_the_listed_copy(
     true
 }
 
-/// The manager's and the team's names in the save in the regular file `path`, read from a copy as
+/// The manager's and the team's names in the save `file_name` in `saves_dir`, read from a copy as
 /// a rebuild reads it, so the file is left as it is (#1640). `None` when it cannot be read just
-/// now, or holds no career.
-pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option<(String, String)> {
-    if presence(fs::symlink_metadata(path)) != Presence::RegularFile {
+/// now, holds no career, or is no regular file of that folder.
+pub(crate) fn names_read_without_writing(
+    saves_dir: &Path,
+    file_name: &str,
+) -> Option<(String, String)> {
+    let path = file_in(saves_dir, file_name)?;
+    if presence(fs::symlink_metadata(&path)) != Presence::RegularFile {
         return None;
     }
-    match check_without_writing(path, file_name, tempfile::tempdir) {
+    match check_without_writing(&path, file_name, tempfile::tempdir) {
         Checked::Listed(entry, _) => Some((entry.manager_name, entry.team_name)),
         Checked::NotASave(_) | Checked::Unread(_) => None,
     }
@@ -704,7 +748,14 @@ fn list_most_recent_copy_weighing(
         return;
     };
     let listed = &index.saves[at];
-    let listed_path = saves_dir.join(&listed.db_filename);
+    // A listed name that is no save of the folder has nothing to weigh, and is not looked up.
+    let listed_path = match named_file(saves_dir, &listed.db_filename) {
+        NamedFile::Save(path) | NamedFile::Free(path) => path,
+        NamedFile::NotASave => {
+            index.saves[at] = entry.clone();
+            return;
+        }
+    };
     // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
     // left by a newer build must not hide a playable one (#1492). Between two copies alike in
     // that, the one saved more recently has the player's progress.
