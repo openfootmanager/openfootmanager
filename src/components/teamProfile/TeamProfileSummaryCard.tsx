@@ -47,7 +47,11 @@ export default function TeamProfileSummaryCard({
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("teamProfile.totalWages")}
-              value={formatWeeklyWage(weeklyWageAmount(viewModel.totalWages), "compact")}
+              value={
+                viewModel.totalWages === null
+                  ? "–"
+                  : formatWeeklyWage(weeklyWageAmount(viewModel.totalWages), "compact")
+              }
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}

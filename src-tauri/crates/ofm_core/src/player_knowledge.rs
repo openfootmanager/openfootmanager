@@ -117,18 +117,6 @@ impl KnowledgeView {
         self.club.as_deref() == Some(club_id) || self.known_clubs.contains(club_id)
     }
 
-    fn wage_for(&self, knowledge: &PlayerKnowledge, player: &Player) -> VisibleWage {
-        match knowledge {
-            PlayerKnowledge::Own => VisibleWage::Exact {
-                weekly: player.wage(),
-            },
-            PlayerKnowledge::Scouted { .. } => VisibleWage::Approximate {
-                weekly: two_significant_figures(player.wage()),
-            },
-            PlayerKnowledge::Known | PlayerKnowledge::Unknown => VisibleWage::Hidden,
-        }
-    }
-
     fn condition_for(&self, knowledge: &PlayerKnowledge, player: &Player) -> Option<u8> {
         let meets_today = player
             .team_id
@@ -223,6 +211,18 @@ pub enum VisibleWage {
 }
 
 impl VisibleWage {
+    pub(crate) fn for_knowledge(knowledge: &PlayerKnowledge, player: &Player) -> VisibleWage {
+        match knowledge {
+            PlayerKnowledge::Own => VisibleWage::Exact {
+                weekly: player.wage(),
+            },
+            PlayerKnowledge::Scouted { .. } => VisibleWage::Approximate {
+                weekly: two_significant_figures(player.wage()),
+            },
+            PlayerKnowledge::Known | PlayerKnowledge::Unknown => VisibleWage::Hidden,
+        }
+    }
+
     /// The figure the club may see, exact or rounded; none when the wage is hidden.
     pub fn value(&self) -> Option<u32> {
         match self {
@@ -249,7 +249,7 @@ impl KnowledgeView {
         let knowledge = self.knowledge(player);
         PlayerVisibility {
             ovr: knows_rating(&knowledge).then_some(player.ovr),
-            wage: self.wage_for(&knowledge, player),
+            wage: VisibleWage::for_knowledge(&knowledge, player),
             condition: self.condition_for(&knowledge, player),
             knowledge,
         }
@@ -286,7 +286,7 @@ pub fn compare_visible_ovr(a: Option<u8>, b: Option<u8>, ascending: bool) -> std
 
 pub fn visible_wage(game: &Game, player: &Player) -> VisibleWage {
     let view = KnowledgeView::of(game);
-    view.wage_for(&view.knowledge(player), player)
+    VisibleWage::for_knowledge(&view.knowledge(player), player)
 }
 
 /// The player's condition as the club may see it. Its own player's always; an opponent's on the

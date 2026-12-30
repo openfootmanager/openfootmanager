@@ -76,7 +76,7 @@ export function useContractSheetData({
   const playerId = player.id;
 
   useEffect(() => {
-    if (!asked) return;
+    if (!asked || wage == null) return;
     let cancelled = false;
     setProjection({ about, answer: { status: "loading" } });
     previewRenewalProjection(playerId, wage)
@@ -128,7 +128,7 @@ export function useContractSheetData({
 
   return {
     termination: shown(termination, asked && releasable),
-    projection: shown(projection, asked),
+    projection: shown(projection, asked && wage != null),
     retry,
   };
 }
