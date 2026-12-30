@@ -9,27 +9,28 @@ fn standard_color(value: &str) -> bool {
     })
 }
 
-fn rating_warning(
+// Keep individual names for repairs, but bound the diagnostic list for bulk imports.
+const INDIVIDUAL_LIMIT: usize = 10;
+type RatingGroups = std::collections::BTreeMap<(String, String), (usize, Vec<String>)>;
+
+fn record_rating(
+    groups: &mut RatingGroups,
     package: &WorldPackage,
     kind: &str,
     index: usize,
     id: &str,
     rating: u8,
     field: impl FnOnce() -> String,
-) -> Option<PackageError> {
+) {
     if (RATING_MIN..=RATING_MAX).contains(&rating) {
-        return None;
+        return;
     }
-    Some(
-        PackageError::new(
-            "be.warning.package.ratingOutsideRange",
-            &package.source_at(kind, index),
-        )
-        .with("id", id)
-        .with("field", field())
-        .with("min", RATING_MIN.to_string())
-        .with("max", RATING_MAX.to_string()),
-    )
+    let key = (package.source_at(kind, index), field());
+    let (count, ids) = groups.entry(key).or_default();
+    *count += 1;
+    if *count <= INDIVIDUAL_LIMIT {
+        ids.push(id.to_owned());
+    }
 }
 
 pub(super) fn warnings(package: &WorldPackage) -> Vec<PackageError> {
@@ -60,27 +61,30 @@ pub(super) fn warnings(package: &WorldPackage) -> Vec<PackageError> {
             }
         }
     }
+    let mut groups = RatingGroups::new();
     for (index, player) in package.players.iter().enumerate() {
         if let Some(overall) = player.overall {
-            warnings.extend(rating_warning(
+            record_rating(
+                &mut groups,
                 package,
                 "player",
                 index,
                 &player.id,
                 overall,
                 || "overall".into(),
-            ));
+            );
         }
         if let Some(attributes) = &player.attributes {
             for key in AttributeKey::ALL {
-                warnings.extend(rating_warning(
+                record_rating(
+                    &mut groups,
                     package,
                     "player",
                     index,
                     &player.id,
                     key.value_in(attributes),
                     || format!("attributes.{key:?}").to_ascii_lowercase(),
-                ));
+                );
             }
         }
     }
@@ -92,14 +96,31 @@ pub(super) fn warnings(package: &WorldPackage) -> Vec<PackageError> {
                 ("attributes.judgingPotential", attributes.judging_potential),
                 ("attributes.physiotherapy", attributes.physiotherapy),
             ] {
-                warnings.extend(rating_warning(
+                record_rating(
+                    &mut groups,
                     package,
                     "staff",
                     index,
                     &staff.id,
                     value,
                     || field.into(),
-                ));
+                );
+            }
+        }
+    }
+    for ((file, field), (count, ids)) in groups {
+        let warning = |code| {
+            PackageError::new(code, &file)
+                .with("field", &field)
+                .with("min", RATING_MIN.to_string())
+                .with("max", RATING_MAX.to_string())
+        };
+        if count > INDIVIDUAL_LIMIT {
+            let group = warning("be.warning.package.ratingGroupOutsideRange");
+            warnings.push(group.with("entities", count.to_string()));
+        } else {
+            for id in ids {
+                warnings.push(warning("be.warning.package.ratingOutsideRange").with("id", id));
             }
         }
     }

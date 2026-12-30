@@ -385,6 +385,34 @@ fn every_editor_check_is_a_backend_check() {
     }
 }
 
+/// Given bulk outliers and one small file, when validating, then each large
+/// file and field has its own count and the isolated problems still name the person.
+#[test]
+fn repeated_rating_warnings_are_counted_by_file_and_field() {
+    use serde_json::json;
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    for (file, size) in [("first", 1000), ("second", 11), ("third", 1)] {
+        let items: Vec<_> = (0..size).map(|i| json!({
+            "id": format!("{file}-{i}"), "attributes": {
+                "coaching":0, "judgingAbility":255, "judgingPotential":50, "physiotherapy":50
+            }
+        })).collect();
+        let data = json!({"schema":"staff", "items":items});
+        write(&project, &format!("{file}.json"), &data.to_string());
+    }
+    let output = validate(&project, &[]);
+    let printed = stdout(&output);
+    assert!(output.status.success(), "{printed}");
+    let occurrences = |text: &str| printed.matches(text).count();
+    assert_eq!(occurrences("be.warning.package.ratingGroupOutsideRange"), 4);
+    assert_eq!(occurrences("entities=1000"), 2);
+    assert_eq!(occurrences("entities=11"), 2);
+    assert_eq!(occurrences("id=third-0"), 2);
+    assert_eq!(occurrences("field=attributes.coaching"), 3);
+    assert_eq!(occurrences("field=attributes.judgingAbility"), 3);
+}
+
 /// Given playable values outside the editor's guidance, when validating a packed project,
 /// then the archive still loads and reports the same advisory keys as the editor.
 #[test]

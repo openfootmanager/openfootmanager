@@ -4129,6 +4129,7 @@
         "blankTeamField": "El campo «{{field}}» del club «{{id}}» está vacío.",
         "nonStandardTeamColor": "Usa el formato #RRGGBB en «{{field}}» del club «{{id}}» para que el selector muestre el color.",
         "ratingOutsideRange": "La valoración «{{field}}» de «{{id}}» está fuera del intervalo recomendado de {{min}} a {{max}}.",
+        "ratingGroupOutsideRange": "En {{entities}} registros, la valoración «{{field}}» está fuera del intervalo recomendado de {{min}} a {{max}}.",
         "freeAgentFieldIgnored": "El jugador «{{id}}» no tiene club, así que es agente libre y no tiene contrato: «{{field}}» se ignora. Asígnale un club para usarlo, o quita el campo.",
         "repeatedNamePool": "El grupo de nombres de {{country}} ya se dio en {{first}}; el de este archivo lo sustituye. Deja solo uno, o asígnalos a países distintos.",
         "patchClubRefsUnverified": "Este parche nombra clubes que no define. Solo, no puede distinguir los clubes de su base de datos de los errores, así que no se comprobaron aquí. El juego los comprueba cuando el parche se apila sobre su base.",
