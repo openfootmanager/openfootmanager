@@ -261,7 +261,7 @@ These tools allow agents to play matches interactively instead of delegating the
 
 | Tool | Description |
 |------|-------------|
-| `match_start` | Start a live match (live, spectator, instant). Paired `competition_id` + `fixture_id` select an exact fixture, including a cup, without requiring an index; otherwise `fixture_index` is required and selects the current league mirror. Extra time follows fixture rules; `allows_extra_time` is ignored. |
+| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Use `competition_id` and `fixture_id` together for an exact fixture, including a cup, or `fixture_index` for the current league mirror. Extra time follows fixture rules. `allows_extra_time` is ignored. |
 | `match_step` | Advance the live match by N minutes |
 | `match_command` | Apply a tactical command (substitution, formation change, etc.) for your own side only: a command naming the other side, or given in a match you are not playing in, is refused with `be.error.liveMatch.notYourSide` |
 | `match_snapshot` | Get current match state without advancing time; during a shootout, your own side's kicking order (never the opponent's) |
@@ -534,6 +534,10 @@ src-tauri/src/mcp_server/
 ```
 
 ### Live-match refusal
+
+A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
+If an older build already started one, `match_finish` clears that session and returns
+the same error without recording a result or ending the day. Today's match can still start.
 
 While a live-match session exists, `game_save`, `time_advance`,
 `time_skip_to_match_day`, `season_advance`, and a second `match_start` are refused

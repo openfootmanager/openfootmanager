@@ -1878,7 +1878,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_start
     custom_tool!(
         "match_start",
-        "Start a live match for a fixture",
+        "Start a live match scheduled for today on the game clock",
         match_start_schema(),
         ctx,
         args,
@@ -2417,7 +2417,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         // Live Match
         (
             "match_start",
-            "Start a live match for a fixture",
+            "Start a live match scheduled for today on the game clock",
             "Live Match",
         ),
         (
