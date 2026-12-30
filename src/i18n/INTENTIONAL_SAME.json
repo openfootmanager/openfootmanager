@@ -354,6 +354,8 @@
     "playerProfile.renewalRound",
     "match.max",
     "scouting.morale",
+    "substitutions.moraleColumn",
+    "substitutions.moraleValue",
     "training.groups.groupFocus",
     "worldEditor.playerClub",
     "worldEditor.sectionStaff",
