@@ -63,6 +63,9 @@ use crate::stable_hash::stable_hash;
 use crate::stadium_capacity;
 use chrono::Datelike;
 use division_spread::{DivisionPlace, DivisionSpread};
+#[cfg(test)]
+use generation::names::pick_name_from_def;
+use generation::names::pick_nationality_from_def;
 use generation::*;
 
 const MAX_OPENING_EXPIRING_CONTRACTS: usize = 2;
