@@ -107,6 +107,13 @@ fn press_conference_schema() -> Arc<serde_json::Map<String, serde_json::Value>> 
     param_schema("answers_json", &description)
 }
 
+const INFO_FIXTURES_DESCRIPTION: &str =
+    "Your club's upcoming fixtures and five most recent results \
+    across leagues and cups. Each scheduled match lists the competition_id of the competition \
+    that holds it and the fixture_id of the match itself. Pass both from today's row to match_start.";
+const MATCH_START_DESCRIPTION: &str = "Start a match scheduled for today on the game clock. \
+    For your league match or cup tie, copy competition_id and fixture_id from the same row in info_fixtures.";
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -124,12 +131,12 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
             (
                 "competition_id",
                 "string",
-                "Optional stable competition ID; supply with fixture_id to select a cup",
+                "ID of the competition holding the match. Copy it from info_fixtures along with fixture_id.",
             ),
             (
                 "fixture_id",
                 "string",
-                "Optional stable fixture ID; supply with competition_id",
+                "ID of the match. Copy it from the same info_fixtures row as competition_id.",
             ),
         ],
         &["mode"],
@@ -522,7 +529,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
     real_tool!(
         "info_fixtures",
-        "Upcoming/past fixtures",
+        INFO_FIXTURES_DESCRIPTION,
         tools_impl::info::info_fixtures
     );
     real_tool!(
@@ -1917,7 +1924,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_start
     custom_tool!(
         "match_start",
-        "Start a live match scheduled for today on the game clock",
+        MATCH_START_DESCRIPTION,
         match_start_schema(),
         ctx,
         args,
@@ -2125,11 +2132,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Full league table with goal difference",
             "Information",
         ),
-        (
-            "info_fixtures",
-            "Upcoming fixtures and recent results (the last five) for your team, league and cups",
-            "Information",
-        ),
+        ("info_fixtures", INFO_FIXTURES_DESCRIPTION, "Information"),
         (
             "info_match_preview",
             "Next opponent details, form, and standings comparison",
@@ -2452,11 +2455,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Game Lifecycle",
         ),
         // Live Match
-        (
-            "match_start",
-            "Start a live match scheduled for today on the game clock",
-            "Live Match",
-        ),
+        ("match_start", MATCH_START_DESCRIPTION, "Live Match"),
         (
             "match_step",
             "Advance the live match by N minutes",
@@ -2537,6 +2536,37 @@ mod tests {
             .iter()
             .any(|(name, description, _)| *name == "info_fixtures"
                 && description.contains("recent results")));
+    }
+
+    /// Given either tool in the catalog, when I look up the IDs, then the entry
+    /// tells me how to go from the fixture list to today's match.
+    #[test]
+    fn the_catalog_links_the_fixture_list_to_match_start() {
+        for (tool, other) in [
+            ("info_fixtures", "match_start"),
+            ("match_start", "info_fixtures"),
+        ] {
+            let (_, description, _) = tool_catalog()
+                .into_iter()
+                .find(|(name, _, _)| *name == tool)
+                .expect("catalog entry");
+            for term in [other, "competition_id", "fixture_id", "today"] {
+                assert!(
+                    description.contains(term),
+                    "{tool} lacks {term}: {description}"
+                );
+            }
+        }
+    }
+
+    /// Given the match_start schema, when I read either ID, then it points to info_fixtures.
+    #[test]
+    fn both_match_start_ids_point_to_the_fixture_list() {
+        let schema = match_start_schema();
+        for id in ["competition_id", "fixture_id"] {
+            let description = schema["properties"][id]["description"].as_str().unwrap();
+            assert!(description.contains("info_fixtures"), "{description}");
+        }
     }
 
     /// Given each required-parameter helper
