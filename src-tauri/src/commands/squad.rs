@@ -1009,7 +1009,8 @@ mod tests {
         apply_tactic_preset_internal, get_condition_bands, get_rating_tiers,
         get_squad_fitness_internal, get_tactics_blueprint_status_internal, set_formation_internal,
         set_play_style_internal, set_player_role_internal, set_player_squad_role_internal,
-        set_player_training_focus_internal, set_starting_xi_internal, TacticsPhasePatch,
+        set_player_training_focus_internal, set_starting_xi_internal, set_tactics_phase_internal,
+        TacticsPhasePatch,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
