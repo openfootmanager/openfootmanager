@@ -23,6 +23,7 @@ pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome}
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
+pub use commands::settings::KeptCareer;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use crash::CrashNotice;

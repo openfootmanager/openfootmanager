@@ -2117,6 +2117,7 @@
     "exportedTo": "Şuraya aktarıldı: {{path}}",
     "clearSaves": "Tüm Kayıtları Sil",
     "clearSavesDesc": "Tüm kayıtlı oyunları kalıcı olarak sil",
+    "clearSavesDuringCareerDesc": "Açık olan kariyer hariç tüm kayıtlı oyunları kalıcı olarak sil",
     "clear": "Temizle",
     "savesCleared": "Kayıtlar silindi!",
     "about": "Hakkında",

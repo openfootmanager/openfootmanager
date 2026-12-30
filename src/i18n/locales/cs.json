@@ -2117,6 +2117,7 @@
     "exportedTo": "Exportováno do: {{path}}",
     "clearSaves": "Smazat všechny uložené hry",
     "clearSavesDesc": "Trvale odstranit všechny uložené hry",
+    "clearSavesDuringCareerDesc": "Trvale odstranit všechny uložené hry kromě otevřené kariéry",
     "clear": "Smazat",
     "savesCleared": "Uložené hry byly smazány!",
     "about": "O hře",
