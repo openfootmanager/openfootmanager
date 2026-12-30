@@ -686,6 +686,70 @@ mod tests {
         assert_eq!(game.teams[0].finance, initial_finance - 1_200 + standing);
     }
 
+    /// Given a cup tie today, a club with a bye to the round after it, and that round due in four
+    ///       days
+    /// When the tie is played, before the day's other competitions
+    /// Then the day's lookups know the club plays again soon, so its league match later today
+    ///      picks its side for that
+    #[test]
+    fn a_cup_round_drawn_today_counts_for_the_days_later_competitions() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        use domain::league::{
+            CompetitionFormat, Fixture, FixtureCompetition, KnockoutRoundState, League,
+        };
+        let clubs = ["a", "b", "c"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let mut cup = League::new(
+            "cup".to_string(),
+            "Cup".to_string(),
+            2026,
+            &clubs.map(String::from),
+        );
+        cup.rules.format = CompetitionFormat::Knockout;
+        cup.rules.knockout_round_gap_days = 4;
+        cup.fixtures = vec![Fixture {
+            id: "tie".to_string(),
+            competition_id: "cup".to_string(),
+            date: today.clone(),
+            home_team_id: "a".to_string(),
+            away_team_id: "b".to_string(),
+            competition: FixtureCompetition::Cup,
+            ..Fixture::default()
+        }];
+        cup.knockout_rounds = vec![KnockoutRoundState {
+            id: "cup-round-1".to_string(),
+            fixture_ids: vec!["tie".to_string()],
+            bye_team_ids: vec!["c".to_string()],
+            ..KnockoutRoundState::default()
+        }];
+        game.competitions.push(cup);
+        let mut lookups = super::matchday_lookups::MatchdayLookups::of(&game);
+        assert!(
+            !lookups.is_congested("c"),
+            "the next round is not drawn yet"
+        );
+
+        super::simulate_competition_day_with_capture(
+            &mut game,
+            0,
+            &today,
+            &mut lookups,
+            &mut |_| {},
+        );
+
+        assert_eq!(game.competitions[0].fixtures.len(), 2, "the next round");
+        assert!(lookups.is_congested("c"));
+    }
+
     /// Given a fixture that cannot be played live and no competition in the
     /// legacy slot to settle it in, when the match is simulated, then the day
     /// goes on: the fallback that exists so a day always finishes does not
