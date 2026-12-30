@@ -221,7 +221,7 @@ pub fn squad_auto_set_pieces(ctx: Arc<McpContext>) -> Result<SetPiecesAssigned, 
     crate::commands::squad::set_team_match_roles_internal(
         &ctx.state_manager,
         Career::Active,
-        match_roles.clone(),
+        match_roles,
     )?;
 
     let game = require_game(&ctx.state_manager)?;

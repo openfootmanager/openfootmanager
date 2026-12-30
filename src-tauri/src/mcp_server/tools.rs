@@ -182,6 +182,23 @@ fn require_with<T>(
     read(value).ok_or_else(|| Failure::invalid_parameter(key, problem).into_result())
 }
 
+fn player_focus_request<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+) -> CallToolResult {
+    // The command distinguishes a clear from a non-text choice. Keep the raw value until then.
+    require_string_param(args, "player_id")
+        .and_then(|player_id| {
+            tools_impl::training::training_set_player_focus(
+                ctx,
+                player_id,
+                present_param(args, "focus"),
+            )
+            .map_err(|error| err_result(&error))
+        })
+        .map_or_else(std::convert::identity, success)
+}
+
 fn optional_player_ids(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
 ) -> Result<Option<Vec<String>>, CallToolResult> {
@@ -1029,17 +1046,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ),
         ctx,
         args,
-        {
-            let pid = match require_string_param(args, "player_id") {
-                Ok(v) => v,
-                Err(e) => return Ok(e),
-            };
-            let focus = present_param(args, "focus");
-            match tools_impl::training::training_set_player_focus(ctx, pid, focus) {
-                Ok(value) => Ok(success(value)),
-                Err(e) => Ok(err_result(&e)),
-            }
-        }
+        { Ok(player_focus_request(ctx, args)) }
     );
 
     // transfer_make_bid
@@ -2581,6 +2588,32 @@ mod tests {
             key_of(require_string_param(&empty, "p").unwrap_err()),
             "be.error.mcp.missingParameter"
         );
+    }
+
+    /// Given an agent request with a numeric focus, when routed, then the stored focus survives without an event.
+    #[test]
+    fn a_focus_of_the_wrong_type_reaches_the_command_as_supplied() {
+        use crate::commands::game::testkit::make_bootstrap_test_game;
+        use crate::mcp_server::tools_impl::testkit::McpTestApp;
+        use domain::team::TrainingFocus;
+
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team1".into());
+        game.players[0].training_focus = Some(TrainingFocus::Technical);
+        let app = McpTestApp::with_game(game);
+        let revision = app.game().revision;
+        let input = args(serde_json::json!({"player_id":"team1-player-0", "focus":0}));
+        let result = player_focus_request(app.ctx.clone(), &input);
+        assert_eq!(
+            result.structured_content.unwrap()["error"]["key"],
+            "be.error.unknownTrainingFocus"
+        );
+        assert_eq!(
+            app.game().players[0].training_focus,
+            Some(TrainingFocus::Technical)
+        );
+        assert_eq!(app.game().revision, revision);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     /// Given optional match duties, when any player id is not text, then the assignment cannot be cleared.
