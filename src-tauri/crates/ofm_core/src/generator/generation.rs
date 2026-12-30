@@ -7,7 +7,7 @@ pub(super) mod staff;
 use ability::{PlayerRoll, shaped_ceiling};
 #[cfg(test)]
 pub(super) use attributes::attributes_for_overall;
-use attributes::{attributes_matching_overall, bound_attributes_by_ceiling, roll_attributes};
+use attributes::{authored_attributes, roll_attributes};
 use slots::{
     compute_alternate_position, is_youth_reserved_slot, jersey_number_for_slot, position_for_slot,
 };
@@ -60,6 +60,29 @@ pub(super) fn play_style_from_str(s: &str) -> PlayStyle {
     }
 }
 
+fn roll_birth(
+    index: usize,
+    opening_year: u32,
+    roll: PlayerRoll,
+    rng: &mut impl Rng,
+) -> (u32, String) {
+    // Reserve one slot per position group (GK + back line + midfield + attack) as
+    // youth-aged so scouted youth recruits land at a consistent age across positions
+    // and clubs can open with real academy prospects instead of an empty youth squad.
+    let age = roll.age.unwrap_or_else(|| {
+        if is_youth_reserved_slot(index) {
+            rng.random_range(17..22)
+        } else {
+            rng.random_range(17..36)
+        }
+    });
+    let birth_year = opening_year.saturating_sub(age);
+    let birth_month = rng.random_range(1..13);
+    let birth_day = rng.random_range(1..29);
+    let dob = format!("{:04}-{:02}-{:02}", birth_year, birth_month, birth_day);
+    (age, dob)
+}
+
 /// A generated player for squad slot `index`. `roll` says how he is rolled beyond the slot: his
 /// age (`None` draws it from the slot, 17–21 for a youth-reserved slot and 17–35 otherwise) and
 /// the bell of his ceiling. `PlayerRoll::unscaled(None)` is the opening's bell with the slot's age.
@@ -81,20 +104,7 @@ pub(super) fn generate_random_player_from_def(
     let p_id = seeded_id(rng);
     let nationality = nationality.to_string();
 
-    // Reserve one slot per position group (GK + back line + midfield + attack) as
-    // youth-aged so scouted youth recruits land at a consistent age across positions
-    // and clubs can open with real academy prospects instead of an empty youth squad.
-    let age = roll.age.unwrap_or_else(|| {
-        if is_youth_reserved_slot(index) {
-            rng.random_range(17..22)
-        } else {
-            rng.random_range(17..36)
-        }
-    });
-    let birth_year = opening_year.saturating_sub(age);
-    let birth_month = rng.random_range(1..13);
-    let birth_day = rng.random_range(1..29);
-    let dob = format!("{:04}-{:02}-{:02}", birth_year, birth_month, birth_day);
+    let (age, dob) = roll_birth(index, opening_year, roll, rng);
 
     let group = position.to_group_position();
     let is_gk = matches!(group, Position::Goalkeeper);
@@ -216,6 +226,40 @@ fn resolve_birth(
 /// different floor.
 pub(super) const DEFAULT_AUTHORED_OVERALL: u8 = 65;
 
+fn apply_authored_profile(player: &mut Player, def: &super::package::PlayerDef) {
+    if let Some(ref foot_str) = def.footedness {
+        player.footedness = match foot_str.as_str() {
+            "Left" => domain::player::Footedness::Left,
+            "Both" => domain::player::Footedness::Both,
+            _ => domain::player::Footedness::Right,
+        };
+    }
+    if let Some(weak_foot) = def.weak_foot {
+        player.weak_foot = weak_foot;
+    }
+    if !def.alternate_positions.is_empty() {
+        player.alternate_positions = def.alternate_positions.clone();
+    }
+    // A club the package does not define has no id, so the domain's empty-string
+    // convention for "no team" stands in; the name is what the profile shows.
+    player.career = def
+        .career_history
+        .iter()
+        .map(|entry| domain::player::CareerEntry {
+            season: entry.season,
+            team_id: entry.team_id.clone().unwrap_or_default(),
+            team_name: entry.team_name.clone(),
+            appearances: entry.appearances,
+            goals: entry.goals,
+            assists: entry.assists,
+            ..Default::default()
+        })
+        .collect();
+    if def.youth {
+        player.squad_role = domain::player::SquadRole::Youth;
+    }
+}
+
 /// Convert a hand-authored [`PlayerDef`](super::package::PlayerDef) into a full
 /// player for `team_id`. Ability comes from an explicit `attributes` block or is
 /// generated around `overall`; identity falls back to the name pools when not
@@ -236,20 +280,7 @@ pub(super) fn generate_player_from_def(
     let (birth_year, dob) = resolve_birth(def, opening_year, rng);
     let age = current_year.saturating_sub(birth_year);
 
-    let mut attributes = def.attributes.clone().unwrap_or_else(|| {
-        attributes_matching_overall(
-            def.overall.unwrap_or(DEFAULT_AUTHORED_OVERALL),
-            &def.position,
-            rng,
-        )
-    });
-
-    // Only a spread this function invented, and only when a ceiling was authored.
-    // Bounding it here rather than after `Player::new` keeps market value and
-    // wage sized from the attributes the player actually ends up with.
-    if let (Some(ceiling), None) = (def.potential, def.attributes.as_ref()) {
-        bound_attributes_by_ceiling(&mut attributes, &def.position, ceiling);
-    }
+    let attributes = authored_attributes(def, rng);
 
     let approx_ovr =
         crate::player_rating::ovr_from_attributes(&attributes, &def.position).round() as u32;
@@ -308,37 +339,7 @@ pub(super) fn generate_player_from_def(
     player.stage_contract_end(authored_contract.end.or(generated_contract_end).map(iso));
     player.condition = def.condition.unwrap_or_else(|| rng.random_range(75..100));
     player.morale = def.morale.unwrap_or_else(|| rng.random_range(40..76));
-    if let Some(ref foot_str) = def.footedness {
-        player.footedness = match foot_str.as_str() {
-            "Left" => domain::player::Footedness::Left,
-            "Both" => domain::player::Footedness::Both,
-            _ => domain::player::Footedness::Right,
-        };
-    }
-    if let Some(weak_foot) = def.weak_foot {
-        player.weak_foot = weak_foot;
-    }
-    if !def.alternate_positions.is_empty() {
-        player.alternate_positions = def.alternate_positions.clone();
-    }
-    // A club the package does not define has no id, so the domain's empty-string
-    // convention for "no team" stands in; the name is what the profile shows.
-    player.career = def
-        .career_history
-        .iter()
-        .map(|entry| domain::player::CareerEntry {
-            season: entry.season,
-            team_id: entry.team_id.clone().unwrap_or_default(),
-            team_name: entry.team_name.clone(),
-            appearances: entry.appearances,
-            goals: entry.goals,
-            assists: entry.assists,
-            ..Default::default()
-        })
-        .collect();
-    if def.youth {
-        player.squad_role = domain::player::SquadRole::Youth;
-    }
+    apply_authored_profile(&mut player, def);
 
     let temp_ovr = {
         use crate::player_rating::natural_ovr;

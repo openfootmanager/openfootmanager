@@ -1,3 +1,4 @@
+use super::DEFAULT_AUTHORED_OVERALL;
 use domain::player::{PlayerAttributes, Position};
 use rand::{Rng, RngExt};
 
@@ -63,6 +64,27 @@ pub(super) fn roll_attributes(group: &Position, rng: &mut impl Rng) -> PlayerAtt
     }
 }
 
+pub(super) fn authored_attributes(
+    def: &crate::generator::package::PlayerDef,
+    rng: &mut impl Rng,
+) -> PlayerAttributes {
+    let mut attributes = def.attributes.clone().unwrap_or_else(|| {
+        attributes_matching_overall(
+            def.overall.unwrap_or(DEFAULT_AUTHORED_OVERALL),
+            &def.position,
+            rng,
+        )
+    });
+
+    // Only a spread this function invented, and only when a ceiling was authored.
+    // Bounding it here rather than after `Player::new` keeps market value and
+    // wage sized from the attributes the player actually ends up with.
+    if let (Some(ceiling), None) = (def.potential, def.attributes.as_ref()) {
+        bound_attributes_by_ceiling(&mut attributes, &def.position, ceiling);
+    }
+    attributes
+}
+
 /// `base` plus or minus `spread`, kept within `lo..=hi`. The floor gives way to a base so low
 /// that the spread reaches under it, but never below 1: an attribute of 0 reads as missing.
 fn jitter(base: i32, spread: i32, lo: u8, hi: u8, rng: &mut impl Rng) -> u8 {
@@ -82,7 +104,7 @@ const OVERALL_CORRECTION_STEPS: usize = 8;
 /// moved by the remaining difference, computed with the real rating, until it lands within one
 /// point. The same seed is replayed each time so only the centre moves, and the result is
 /// deterministic for a seeded `rng`.
-pub(super) fn attributes_matching_overall(
+fn attributes_matching_overall(
     overall: u8,
     position: &Position,
     rng: &mut impl Rng,
@@ -201,7 +223,7 @@ pub(in crate::generator) fn attributes_for_overall(
 /// penalty, so subtracting the overshoot from every attribute overshoots
 /// downward at worst. The iteration cap is a belt-and-braces stop, not a
 /// expectation of slow convergence.
-pub(super) fn bound_attributes_by_ceiling(
+fn bound_attributes_by_ceiling(
     attributes: &mut PlayerAttributes,
     position: &Position,
     ceiling: u8,
