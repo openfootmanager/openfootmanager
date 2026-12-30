@@ -53,8 +53,9 @@ pub struct ManagerStanding {
     pub fans: FansMood,
     /// The board's warning on record: none, a warning, or a final warning.
     pub warning: BoardWarning,
-    /// What the board blames for its fall since it was last satisfied, as its warning letters name
-    /// it (#1512). Results when nothing has fallen.
+    /// What the board blames now for its fall since it was last satisfied (#1512), by the rule its
+    /// warning letters use. It moves with the fall, so it may no longer be what the letter named.
+    /// Results when nothing has fallen.
     pub warning_cause: WarningCause,
     /// The board's demands of the season so far, as the board counts them (#1514).
     pub demands: BoardDemands,
@@ -93,8 +94,8 @@ pub fn board_warning(warning_stage: u8) -> BoardWarning {
     }
 }
 
-/// The standing of `manager`, with the board's demands counted and the cause of its warning.
-pub fn manager_standing(
+/// The standing of `manager`, with the board's demands counted and what the board blames now.
+fn manager_standing(
     manager: &Manager,
     demands: BoardDemands,
     warning_cause: WarningCause,
@@ -108,13 +109,12 @@ pub fn manager_standing(
     }
 }
 
-/// The user's standing, with the cause read from the user's open stint as the letters read it.
+/// The user's standing, with what the board blames now read from the user's open stint.
 pub fn users_standing(game: &Game) -> ManagerStanding {
     let team_id = game.manager.team_id.as_deref().unwrap_or_default();
-    let finances = crate::finances::team_finance_snapshot(game, team_id);
     manager_standing(
         &game.manager,
-        board_demands(&game.board_objectives, finances.as_ref()),
+        board_demands(game, team_id),
         crate::firing::users_warning_cause(game, team_id),
     )
 }
@@ -254,37 +254,57 @@ mod tests {
         );
     }
 
-    /// Given the user warned, the user's open stint with a fall of 4 from results and 20 from
-    ///       finances since the board was last satisfied, and no mandate in sight
-    /// When the user's standing is read
-    /// Then it blames the finances, as the letter did: the dashboard names the cause even when
-    ///      there is no target to show
-    #[test]
-    fn the_users_standing_blames_what_the_letters_blame() {
+    /// The user warned once, on an open stint whose board has fallen by `results` and `finance`
+    /// since it was last satisfied, with no mandate in sight.
+    fn a_warned_user_after(results: i32, finance: i32) -> Game {
         let mut game = crate::test_support::game_with_user_at_user(
             vec![crate::test_support::club_in_442("user")],
             Vec::new(),
         );
-        game.manager.warning_stage = crate::firing::STAGE_WARNING;
+        game.manager.warning_stage = STAGE_WARNING;
         let user_id = game.manager.id.clone();
         let stint_id = crate::board_state::open_stint(&mut game, &user_id, "user", "2026-07-01");
-        let stint = game
-            .board
+        game.board
             .stints
             .iter_mut()
             .find(|stint| stint.id == stint_id)
-            .expect("the stint just opened");
-        stint.pressure = domain::board::BoardPressure {
-            results: -4,
-            finance: -20,
+            .expect("the stint just opened")
+            .pressure = domain::board::BoardPressure {
+            results,
+            finance,
             review: 0,
             drift: 0,
         };
+        game
+    }
 
-        let standing = users_standing(&game);
+    /// Given the user warned, with a fall of 4 from results and 20 from finances since the board
+    ///       was last satisfied, and no mandate in sight
+    /// When the user's standing is read
+    /// Then it blames the finances: the dashboard names the cause even when there is no target to
+    ///      show
+    #[test]
+    fn the_users_standing_blames_the_larger_fall() {
+        let standing = users_standing(&a_warned_user_after(-4, -20));
 
         assert_eq!(standing.warning, BoardWarning::Warned);
         assert_eq!(standing.warning_cause, WarningCause::Finances);
+    }
+
+    /// Given a user warned at a fall of 17 from results and 8 from finances, which the letter
+    ///       blamed on results, whose finances have since cost 4 more
+    /// When the user's standing is read before and after
+    /// Then the warning is the same one while the cause has moved from results to both: the cause
+    ///      is what concerns the board now, not what the letter said
+    #[test]
+    fn the_cause_moves_while_the_warning_stands() {
+        let at_the_letter = users_standing(&a_warned_user_after(-17, -8));
+        let now = users_standing(&a_warned_user_after(-17, -12));
+
+        assert_eq!(at_the_letter.warning, BoardWarning::Warned);
+        assert_eq!(at_the_letter.warning_cause, WarningCause::Results);
+        assert_eq!(now.warning, BoardWarning::Warned);
+        assert_eq!(now.warning_cause, WarningCause::Both);
     }
 
     /// Given the board's warning stage as `firing` records it: none, a warning, a final warning
