@@ -319,7 +319,14 @@ pub async fn get_bytes_kept_from_before_upgrades(
     save_id: String,
 ) -> Result<Option<u64>, String> {
     let sm = map_save_manager_lock_error(sm_state.0.lock())?;
-    Ok(sm.bytes_kept_from_before_upgrades(&save_id))
+    get_bytes_kept_from_before_upgrades_internal(&sm, &save_id)
+}
+
+pub(crate) fn get_bytes_kept_from_before_upgrades_internal(
+    sm: &db::save_manager::SaveManager,
+    save_id: &str,
+) -> Result<Option<u64>, String> {
+    sm.bytes_kept_from_before_upgrades(save_id)
 }
 
 #[tauri::command]

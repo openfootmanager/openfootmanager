@@ -344,7 +344,7 @@ fn a_link_among_the_copies_is_never_followed() {
     assert_holds(&copy, &saves.as_v020_left_it);
     assert_eq!(
         manager.bytes_kept_from_before_upgrades(SAVE_ID),
-        Some(fs::metadata(&copy).unwrap().len())
+        Ok(Some(fs::metadata(&copy).unwrap().len()))
     );
     assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
     assert!(!copy.exists());
@@ -528,7 +528,7 @@ fn deleting_a_career_deletes_its_own_copies() {
     fs::copy(&copy, &of_another).unwrap();
     assert_eq!(
         manager.bytes_kept_from_before_upgrades(SAVE_ID),
-        Some(fs::metadata(&copy).unwrap().len())
+        Ok(Some(fs::metadata(&copy).unwrap().len()))
     );
 
     assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
@@ -536,7 +536,7 @@ fn deleting_a_career_deletes_its_own_copies() {
     assert!(!saves.career().exists());
     assert!(!copy.exists());
     assert!(of_another.exists());
-    assert_eq!(manager.bytes_kept_from_before_upgrades(SAVE_ID), None);
+    assert_eq!(manager.bytes_kept_from_before_upgrades(SAVE_ID), Ok(None));
 }
 
 /// Given a career v0.2.0 saved, which upgrades but then does not read
@@ -608,6 +608,33 @@ fn a_damaged_career_that_needed_no_upgrade_is_not_said_to_be_updated() {
         Some("be.error.saveLoad.missingData")
     );
     assert!(saves.formats_kept().is_empty());
+}
+
+/// Given a window that has listed the saves, and another that then copies an older career here
+/// When the first is asked what deleting that career takes
+/// Then it knows of the copy, and says so when the copies cannot be listed.
+#[test]
+fn the_copies_of_a_career_another_window_brought_are_known() {
+    let stable = Saves::new();
+    let nightly = tempfile::tempdir().unwrap();
+    let mut first = SaveManager::init(nightly.path()).unwrap();
+    assert!(first.load_saves().expect("the saves are listed").is_empty());
+    let report = copy_saves_into(
+        &mut SaveManager::init(nightly.path()).unwrap(),
+        CopySource {
+            saves_dir: stable.dir.path(),
+            channel: "stable",
+            name_second_career: |name, _, _| name.to_string(),
+        },
+    );
+    assert_eq!(report.copied.len(), 1, "{:?}", report.failed);
+
+    let kept = first.bytes_kept_from_before_upgrades(SAVE_ID);
+
+    assert_eq!(kept, Ok(Some(stable.as_v020_left_it.len() as u64)));
+    fs::remove_dir_all(nightly.path().join("before-upgrade")).unwrap();
+    fs::write(nightly.path().join("before-upgrade"), "in the way").unwrap();
+    assert!(first.bytes_kept_from_before_upgrades(SAVE_ID).is_err());
 }
 
 /// Given a career that cannot be taken off the list

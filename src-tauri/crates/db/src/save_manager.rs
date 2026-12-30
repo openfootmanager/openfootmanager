@@ -464,10 +464,22 @@ impl SaveManager {
     }
 
     /// How many bytes are kept of a career from before it was upgraded (#1704), or `None` when
-    /// nothing is: deleting the career deletes that too, and says so first.
-    pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Option<u64> {
-        let entry = self.save_index.find(save_id)?;
-        crate::before_upgrade::bytes_kept(&self.file_to_write(entry).ok()?).ok()?
+    /// nothing is: deleting the career deletes that too, and says so first. Looked up in the index
+    /// on disk: another window can have copied the career here. An error when nobody can tell.
+    pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Result<Option<u64>, String> {
+        let saves = self.saves_on_disk()?;
+        // An entry that names no save of the folder has no copies either.
+        let Some(Ok(file)) = saves
+            .iter()
+            .find(|entry| entry.id == save_id)
+            .map(|entry| self.file_to_write(entry))
+        else {
+            return Ok(None);
+        };
+        crate::before_upgrade::bytes_kept(&file).map_err(|error| {
+            log::warn!("[save_manager] the copies of {file:?} could not be listed: {error}");
+            crate::save_load_error::SaveLoadError::Unknown.i18n_key()
+        })
     }
 
     /// List all save entries.
