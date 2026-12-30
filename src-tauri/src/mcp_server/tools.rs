@@ -1055,7 +1055,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ),
         ctx,
         args,
-        { Ok(player_focus_request(ctx, args)) }
+        Ok(player_focus_request(ctx, args))
     );
 
     // transfer_make_bid
