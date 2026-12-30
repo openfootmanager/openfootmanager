@@ -8,7 +8,7 @@
 //! field list, so every spelling a definition accepts, the older `short_name` included, is known
 //! here without being listed again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 use serde_ignored::Path;
@@ -22,6 +22,7 @@ pub(super) const UNKNOWN_FIELD: &str = "be.warning.package.unknownField";
 /// Its own code rather than an optional parameter: a sentence without a suggestion is another
 /// sentence in every language.
 pub(super) const UNKNOWN_FIELD_SUGGESTION: &str = "be.warning.package.unknownFieldSuggestion";
+const OUTSIDE_ITEMS: &str = "be.warning.package.fieldOutsideItems";
 
 /// The key every file names its entity with. It belongs to the file, not to the entity.
 const SCHEMA_KEY: &str = "schema";
@@ -32,7 +33,10 @@ const BERTH_RULE: &str = "berths.rule";
 /// The unknown fields of a package's files, each with the number of entities that carry it: a typo
 /// made in a list of players is made in all of them, and is one thing to fix.
 #[derive(Debug, Default)]
-pub(super) struct UnknownFields(BTreeMap<UnknownField, Occurrences>);
+pub(super) struct UnknownFields {
+    fields: BTreeMap<UnknownField, Occurrences>,
+    outside_items: BTreeSet<(String, String)>,
+}
 
 #[derive(Debug, Default)]
 struct Occurrences {
@@ -71,18 +75,11 @@ impl UnknownFields {
     }
 
     /// Notes the keys beside a file's `items` list that the format does not have.
-    pub(super) fn note_beside_items(
-        &mut self,
-        container: &serde_yaml::Mapping,
-        file: &str,
-        schema: &str,
-    ) {
-        let Some(known) = field_paths_of(schema) else {
-            return;
-        };
+    pub(super) fn note_beside_items(&mut self, container: &serde_yaml::Mapping, file: &str) {
         for key in container.keys().filter_map(Value::as_str) {
-            if key != SCHEMA_KEY && !known.iter().any(|field| field == key) {
-                self.note(file, schema, key.to_string(), false);
+            if key != SCHEMA_KEY {
+                self.outside_items
+                    .insert((file.to_string(), key.to_string()));
             }
         }
     }
@@ -93,15 +90,16 @@ impl UnknownFields {
             schema: schema.to_string(),
             path,
         };
-        let count = self.0.entry(field).or_default();
+        let count = self.fields.entry(field).or_default();
         count.entities += 1;
         count.includes_cup_winner |= cup_winner;
     }
 
     /// Takes over what another package's files carried: stacking does not make a typo right.
     pub(super) fn absorb(&mut self, other: UnknownFields) {
-        for (field, other_count) in other.0 {
-            let count = self.0.entry(field).or_default();
+        self.outside_items.extend(other.outside_items);
+        for (field, other_count) in other.fields {
+            let count = self.fields.entry(field).or_default();
             count.entities += other_count.entities;
             count.includes_cup_winner |= other_count.includes_cup_winner;
         }
@@ -112,7 +110,7 @@ impl UnknownFields {
 pub(super) fn unknown_field_warnings(package: &WorldPackage) -> Vec<PackageError> {
     package
         .unknown_fields
-        .0
+        .fields
         .iter()
         .map(|(field, count)| {
             let suggestion = suggestion_for(&field.schema, &field.path, count.includes_cup_winner);
@@ -128,6 +126,15 @@ pub(super) fn unknown_field_warnings(package: &WorldPackage) -> Vec<PackageError
                 None => warning,
             }
         })
+        .chain(
+            package
+                .unknown_fields
+                .outside_items
+                .iter()
+                .map(|(file, key)| {
+                    PackageError::new(OUTSIDE_ITEMS, file).with("field", key.clone())
+                }),
+        )
         .collect()
 }
 
@@ -254,7 +261,12 @@ mod tests {
         };
         package_warnings(package)
             .iter()
-            .filter(|w| w.code == UNKNOWN_FIELD || w.code == UNKNOWN_FIELD_SUGGESTION)
+            .filter(|w| {
+                matches!(
+                    w.code.as_str(),
+                    UNKNOWN_FIELD | UNKNOWN_FIELD_SUGGESTION | OUTSIDE_ITEMS
+                )
+            })
             .map(|w| {
                 let suggestion = param(w, "suggestion");
                 assert_eq!(suggestion.is_some(), w.code == UNKNOWN_FIELD_SUGGESTION);
@@ -461,6 +473,60 @@ mod tests {
                 ("b.json".to_string(), entities("1"))
             ]
         );
+    }
+
+    /// Given either spelling of a club field, when placed beside items and then inside one,
+    /// then only the misplaced spelling warns and moving it makes the value take effect.
+    #[test]
+    fn club_fields_belong_inside_items_under_either_spelling() {
+        let team = r##""id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}"##;
+        for key in ["shortName", "short_name"] {
+            let misplaced = format!(r#"{{"schema":"team","{key}":"ABC","items":[{{{team}}}]}}"#);
+            let fixed = format!(r#"{{"schema":"team","items":[{{{team},"{key}":"ABC"}}]}}"#);
+            let (before, _) = loaded(&[("t.json", &misplaced)]);
+            let (after, _) = loaded(&[("t.json", &fixed)]);
+            assert!(before.teams[0].short_name.is_empty());
+            assert_eq!(
+                unknown(&before),
+                [("t.json".to_string(), key.to_string(), None)]
+            );
+            assert!(
+                package_warnings(&before)
+                    .iter()
+                    .any(|w| w.code == "be.warning.package.fieldOutsideItems")
+            );
+            assert_eq!(after.teams[0].short_name, "ABC");
+            assert!(unknown(&after).is_empty());
+        }
+    }
+
+    /// Given an empty list, when the wrapper has an extra key, then no entity count is claimed.
+    #[test]
+    fn a_wrapper_warning_has_no_entity_count() {
+        let (package, _) = loaded(&[("c.json", r#"{"schema":"country","anthem":"x","items":[]}"#)]);
+        let warnings = unknown_field_warnings(&package);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(
+            warnings[0].params,
+            [("field".to_string(), "anthem".to_string())]
+        );
+    }
+
+    /// Given the same extra key beside and inside items, when reported, then only the item counts.
+    #[test]
+    fn a_wrapper_key_does_not_inflate_the_item_count() {
+        let (package, _) = loaded(&[(
+            "c.json",
+            r#"{"schema":"country","anthem":"x",
+            "items":[{"id":"ENG","name":"England","anthem":"y"}]}"#,
+        )]);
+        let warnings = unknown_field_warnings(&package);
+        assert_eq!(warnings.len(), 2);
+        let item = warnings
+            .iter()
+            .find(|w| w.code == UNKNOWN_FIELD)
+            .expect("item");
+        assert!(item.params.contains(&("entities".into(), "1".into())));
     }
 
     /// Given a key beside a file's `items` list, where nothing reads it

@@ -184,6 +184,26 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
     );
 }
 
+/// Given a misplaced club field, when validated, then the warning explains where it belongs.
+#[test]
+fn a_misplaced_club_field_gets_a_move_hint() {
+    let package = base_database("outside-items");
+    write(
+        &package,
+        "clubs.json",
+        r#"{"schema":"team","short_name":"ABC","items":[]}"#,
+    );
+    let output = validate(&package, &[]);
+    let printed = stdout(&output);
+    assert_eq!(output.status.code(), Some(0), "{printed}");
+    assert!(
+        printed.contains("fieldOutsideItems (field=short_name)"),
+        "{printed}"
+    );
+    assert!(printed.contains("move it into that entry"), "{printed}");
+    std::fs::remove_dir_all(package).ok();
+}
+
 /// Given a package whose club has a misspelt optional field
 /// When it is validated and packed
 /// Then both succeed, and `validate` prints the file, the field and the one that was meant.

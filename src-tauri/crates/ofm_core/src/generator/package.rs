@@ -740,9 +740,7 @@ fn classify_file(
             // `map` no longer holds `items`: what is left is the file's own pools.
             entities.push(Value::Mapping(map));
         } else {
-            package
-                .unknown_fields
-                .note_beside_items(&map, file, &schema);
+            package.unknown_fields.note_beside_items(&map, file);
         }
         entities
     } else if both_name_halves {
