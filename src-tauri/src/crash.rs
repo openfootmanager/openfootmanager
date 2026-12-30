@@ -44,7 +44,8 @@ pub struct CrashRecord {
 }
 
 impl CrashRecord {
-    /// One line, for the log file and for prefilling a report.
+    /// One line, for the log file. It names the source location, so a report is prefilled from
+    /// [`CrashNotice`] instead.
     pub fn summary(&self) -> String {
         format!(
             "{} (thread `{}` at {}, version {})",
@@ -192,17 +193,22 @@ impl PreviousCrash {
     }
 }
 
+/// How much of a panic message the notice carries, in characters. The message has no limit of its
+/// own (a failed `assert_eq!` prints both of its values), and this is text the player reads and
+/// edits in a form.
+const NOTICE_MESSAGE_MAX_CHARS: usize = 1_000;
+
 /// What the launch prompt needs to say that the last session crashed, and what the report it
 /// opens is prefilled with (#569).
 ///
-/// The panic message comes through the same redactor the report bundle uses, because the prefill
-/// reaches the GitHub form: no home folder, account name or computer name. The prompt itself shows
-/// only the date and the version. No location and no backtrace: the full record still goes into
-/// the report bundle, redacted, if the player chooses to report.
+/// The prompt itself shows only the date and the version. No location and no backtrace: the full
+/// record goes into the report bundle, redacted, if the player chooses to report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CrashNotice {
     pub occurred_at: String,
     pub app_version: String,
+    /// The start of the panic message, through the redactor the report bundle uses, because the
+    /// prefill reaches the GitHub form: no home folder, account name or computer name.
     pub message: String,
 }
 
@@ -230,8 +236,17 @@ pub fn pending_notice(
     previous.0.as_ref().map(|record| CrashNotice {
         occurred_at: record.occurred_at.clone(),
         app_version: record.app_version.clone(),
-        message: redactor.apply(record.message.trim()),
+        // Redacted before it is cut: a name cut in half would no longer be recognised.
+        message: excerpt(redactor.apply(record.message.trim())),
     })
+}
+
+fn excerpt(message: String) -> String {
+    let cut = message.char_indices().nth(NOTICE_MESSAGE_MAX_CHARS);
+    match cut {
+        Some((end, _)) => format!("{}…", &message[..end]),
+        None => message,
+    }
 }
 
 /// Report and clear a crash left by the previous launch.
@@ -492,6 +507,86 @@ mod tests {
                 notice.message
             );
         }
+    }
+
+    fn notice_of(message: &str, redactor: &Redactor) -> CrashNotice {
+        let record = CrashRecord {
+            message: message.to_owned(),
+            ..sample()
+        };
+        pending_notice(
+            &PreviousCrash(Some(record)),
+            &CrashPromptDismissed::default(),
+            redactor,
+        )
+        .expect("a held crash is offered")
+    }
+
+    /// Given a panic message that quotes the account and the computer before a colon, and has the
+    ///       home folder in an `asset://` URL, encoded whole,
+    /// when the notice is built,
+    /// then it names none of them (#1666 review).
+    #[test]
+    fn the_notice_hides_a_quoted_name_and_an_encoded_home_folder() {
+        let notice = notice_of(
+            r#"no profile "alice": "thinkpad-x1": asset://localhost/%2Fhome%2Falice%2Fa.png"#,
+            &Redactor::new(Some("/home/alice"), Some("alice"), Some("thinkpad-x1")),
+        );
+
+        assert_eq!(
+            notice.message,
+            r#"no profile "<redacted>": "<redacted>": asset://localhost/~%2Fa.png"#
+        );
+    }
+
+    /// Given a panic message far longer than anyone reads in a form, in letters of two bytes,
+    /// when the notice is built,
+    /// then it carries the first thousand characters and a sign that there is more, and the
+    ///      bundle still carries the whole message.
+    #[test]
+    fn a_long_panic_message_is_an_excerpt_in_the_notice_and_whole_in_the_bundle() {
+        let message = "é".repeat(5_000);
+        let held = PreviousCrash(Some(CrashRecord {
+            message: message.clone(),
+            ..sample()
+        }));
+
+        let notice = pending_notice(
+            &held,
+            &CrashPromptDismissed::default(),
+            &Redactor::new(None, None, None),
+        )
+        .expect("a held crash is offered");
+
+        assert_eq!(notice.message, format!("{}…", "é".repeat(1_000)));
+        assert!(held.as_json().expect("the record").contains(&message));
+    }
+
+    /// Given a message with nothing past the thousandth character,
+    /// when the notice is built,
+    /// then it is carried whole, with no sign that there is more.
+    #[test]
+    fn a_message_that_just_fits_is_not_cut() {
+        let message = "x".repeat(1_000);
+
+        let notice = notice_of(&message, &Redactor::new(None, None, None));
+
+        assert_eq!(notice.message, message);
+    }
+
+    /// Given a long message with the account name across the place where it is cut,
+    /// when the notice is built,
+    /// then no part of the name is left: it is redacted before the cut.
+    #[test]
+    fn a_name_across_the_cut_leaves_no_part_of_itself() {
+        let before = "x".repeat(997);
+
+        let notice = notice_of(
+            &format!("{before} alice was signed in"),
+            &Redactor::new(None, Some("alice"), None),
+        );
+
+        assert_eq!(notice.message, format!("{before} <r…"));
     }
 
     /// Given a crash record with a location and a backtrace,
