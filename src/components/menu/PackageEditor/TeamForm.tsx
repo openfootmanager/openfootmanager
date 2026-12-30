@@ -48,7 +48,7 @@ export function TeamForm({
   onAssetError,
 }: TeamFormProps) {
   const { t, i18n } = useTranslation();
-  const suggestion = useIdSuggestion("team", editingTeamIndex === null, editingTeam, (id) =>
+  const suggestion = useIdSuggestion(editingTeamIndex === null, editingTeam, (id) =>
     updateField("id", id),
   );
   const {

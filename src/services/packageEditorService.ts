@@ -7,8 +7,8 @@ export function defaultArchiveName(id: string): Promise<string> {
   return invoke<string>("default_archive_name", { id });
 }
 
-export function suggestPackageId(kind: string, name: string): Promise<string> {
-  return invoke<string>("suggest_package_id", { kind, name });
+export function suggestPackageId(name: string): Promise<string> {
+  return invoke<string>("suggest_package_id", { name });
 }
 
 export function getWorldsLibrary(paths: string[]): Promise<WorldsLibrary> {

@@ -68,9 +68,7 @@ export function CompetitionForm({
   onAssetError,
 }: CompetitionFormProps) {
   const { t } = useTranslation();
-  const suggestion = useIdSuggestion("competition", editingIndex === null, editing, (id) =>
-    updateField("id", id),
-  );
+  const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   const {
     dataUrl: logoDataUrl,
     pick: pickLogo,

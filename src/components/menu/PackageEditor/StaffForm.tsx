@@ -40,7 +40,6 @@ export function StaffForm({
   const dobLabelId = useId();
   const [useAttributes, setUseAttributes] = useState(editing.attributes !== null);
   const suggestion = useIdSuggestion(
-    "staff",
     editingIndex === null,
     { id: editing.id, name: `${editing.firstName} ${editing.lastName}`.trim() },
     (id) => updateField("id", id),

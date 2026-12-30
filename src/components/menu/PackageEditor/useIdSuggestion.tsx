@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { suggestPackageId } from "../../../services/packageEditorService";
 
 export function useIdSuggestion(
-  kind: string,
   enabled: boolean,
   { id, name }: { id: string; name: string },
   setId: (id: string) => void,
@@ -23,9 +22,9 @@ export function useIdSuggestion(
     let cancelled = false;
     apply("");
     setFailed(false);
-    setPending(Boolean(name));
-    if (!name) return;
-    suggestPackageId(kind, name)
+    setPending(Boolean(name.trim()));
+    if (!name.trim()) return;
+    suggestPackageId(name)
       .then((value) => {
         if (cancelled) return;
         apply(value);
@@ -40,7 +39,7 @@ export function useIdSuggestion(
     return () => {
       cancelled = true;
     };
-  }, [enabled, kind, manual, name]);
+  }, [enabled, manual, name]);
 
   function edit(value: string) {
     setManual(true);

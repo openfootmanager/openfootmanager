@@ -70,12 +70,7 @@ export function WorldEditorHome({
   const [pendingSample, setPendingSample] = useState<SamplePackage | null>(null);
   const [derivedSlug, setDerivedSlug] = useState("");
   const nameField = useId();
-  const suggestion = useIdSuggestion(
-    "world",
-    true,
-    { id: derivedSlug, name: formName },
-    setDerivedSlug,
-  );
+  const suggestion = useIdSuggestion(true, { id: derivedSlug, name: formName }, setDerivedSlug);
 
   function openNewForm(sample?: SamplePackage) {
     if (sample) {

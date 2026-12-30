@@ -94,7 +94,7 @@ it("creates the world with the current suggested id", async () => {
   fireEvent.change(name, { target: { value: "A.B/C" } });
   expect(create).toBeDisabled();
   await screen.findByText("a-b-c");
-  expect(invoke).toHaveBeenCalledWith("suggest_package_id", { kind: "world", name: "A.B/C" });
+  expect(invoke).toHaveBeenCalledWith("suggest_package_id", { name: "A.B/C" });
   fireEvent.click(create);
   expect(onNewPackage).toHaveBeenCalledWith(expect.objectContaining({ id: "a-b-c" }), null);
 });

@@ -113,16 +113,6 @@ pub fn slugify(name: &str) -> String {
         .join("-")
 }
 
-/// New packages need an install key. Entity templates can suggest a placeholder
-/// for authors to edit when no part of a name survives.
-pub fn suggested_id(name: &str, template: Option<EntityKind>) -> String {
-    let id = slugify(name);
-    match template {
-        Some(kind) if id.is_empty() => format!("my-{}", kind.schema_name()),
-        _ => id,
-    }
-}
-
 /// An editor draft can still have an unusable id. The caller supplies the
 /// fallback stem it would use for a project without a manifest.
 pub fn default_archive_name(id: Option<&str>, fallback: &str) -> String {
@@ -144,7 +134,7 @@ pub fn new_package_meta(
     package_type: &str,
 ) -> WorldMetaDef {
     WorldMetaDef {
-        id: suggested_id(name, None),
+        id: slugify(name),
         name: name.to_string(),
         version: version.to_string(),
         author: author.to_string(),
@@ -205,7 +195,10 @@ fn empty_collection(kind: EntityKind) -> Value {
 /// stay true is the *field set*: every field a definition serializes appears
 /// here, enforced by the parity tests below.
 pub fn entity_template(kind: EntityKind, name: Option<&str>) -> Value {
-    let slug = suggested_id(name.unwrap_or_default(), Some(kind));
+    let slug = name
+        .map(slugify)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("my-{}", kind.schema_name()));
     let display = name.unwrap_or("My Entity");
 
     match kind {

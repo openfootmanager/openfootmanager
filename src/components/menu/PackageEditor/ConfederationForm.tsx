@@ -22,9 +22,7 @@ export function ConfederationForm({
   updateField,
 }: ConfederationFormProps) {
   const { t } = useTranslation();
-  const suggestion = useIdSuggestion("confederation", editingIndex === null, editing, (id) =>
-    updateField("id", id),
-  );
+  const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   return (
     <EntityFormShell
       title={

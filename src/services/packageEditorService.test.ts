@@ -27,16 +27,17 @@ it("propagates an archive name request failure", async () => {
 });
 
 /** Given a display name, when asking for an id, then only the backend transforms it. */
-it("requests an id for the original name and kind", async () => {
+it("requests an id using only the original name", async () => {
   invokeMock.mockResolvedValueOnce("s-o-fc");
-  await expect(suggestPackageId("team", "São.FC")).resolves.toBe("s-o-fc");
-  expect(invokeMock).toHaveBeenCalledWith("suggest_package_id", { kind: "team", name: "São.FC" });
+  await expect(suggestPackageId("São.FC")).resolves.toBe("s-o-fc");
+  expect(invokeMock).toHaveBeenCalledWith("suggest_package_id", { name: "São.FC" });
 });
 
-/** Given a refused suggestion, when the editor asks, then it receives the error key. */
-it("propagates the id suggestion error", async () => {
-  invokeMock.mockRejectedValueOnce("be.error.invalidPath");
-  await expect(suggestPackageId("world", "Club")).rejects.toBe("be.error.invalidPath");
+/** Given a failed request, when the editor asks for an id, then the failure reaches the form. */
+it("propagates an id suggestion request failure", async () => {
+  const failure = new Error("Connection closed");
+  invokeMock.mockRejectedValueOnce(failure);
+  await expect(suggestPackageId("Club")).rejects.toBe(failure);
 });
 
 /** Given recent paths, when the library is requested, then the IPC receives every path. */

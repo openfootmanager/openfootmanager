@@ -45,12 +45,9 @@ it("ignores a suggestion for an earlier name", async () => {
 /** Given a pending id, when the author types one, then the reply cannot overwrite it. */
 it("keeps a manual id after a late suggestion", async () => {
   render(<Host />);
-  vi.mocked(invoke).mockResolvedValueOnce("my-confederation");
-  change("worldEditor.confederationName", "東京");
-  expect(invoke).toHaveBeenCalledWith("suggest_package_id", {
-    kind: "confederation",
-    name: "東京",
-  });
+  vi.mocked(invoke).mockResolvedValueOnce("north");
+  change("worldEditor.confederationName", "North");
+  expect(invoke).toHaveBeenCalledWith("suggest_package_id", { name: "North" });
   change("worldEditor.confederationId", "manual");
   await act(async () => Promise.resolve());
   expect(screen.getByLabelText("worldEditor.confederationId")).toHaveValue("manual");
@@ -85,7 +82,7 @@ it("resumes a pending suggestion when a draft reopens", async () => {
 /** Given a failed lookup, when the author enters an id manually, then the alert clears. */
 it("reports a failed suggestion until the author supplies an id", async () => {
   render(<Host />);
-  vi.mocked(invoke).mockRejectedValueOnce("be.error.invalidPath");
+  vi.mocked(invoke).mockRejectedValueOnce(new Error("Connection closed"));
   change("worldEditor.confederationName", "Example");
   expect(await screen.findByRole("alert")).toHaveTextContent("worldEditor.idSuggestionFailed");
   change("worldEditor.confederationId", "example");

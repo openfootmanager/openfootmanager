@@ -59,9 +59,7 @@ export function PlayerForm({
   const { t } = useTranslation();
   const dobLabelId = useId();
   const [useAttributes, setUseAttributes] = useState(editing.attributes !== null);
-  const suggestion = useIdSuggestion("player", editingIndex === null, editing, (id) =>
-    updateField("id", id),
-  );
+  const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   const {
     dataUrl: photoDataUrl,
     pick: pickPhoto,
