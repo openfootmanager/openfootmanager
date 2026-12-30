@@ -338,6 +338,10 @@ fn every_record_of_an_older_save_is_kept_in_order() {
     drop(GameDatabase::open_save(&path).expect("the older save opens"));
 
     let reader = Connection::open(&path).unwrap();
+    // SQLite would otherwise happen to read each table in the order wanted, asked or not.
+    reader
+        .pragma_update(None, "reverse_unordered_selects", true)
+        .unwrap();
     assert_same(&load_stats_state(&reader).unwrap(), &history);
 }
 
