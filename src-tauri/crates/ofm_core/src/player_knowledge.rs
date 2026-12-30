@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
+use domain::league::Fixture;
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::staff::StaffRole;
 use serde::Serialize;
@@ -115,6 +116,13 @@ impl KnowledgeView {
     /// then; a few scouted players would make a skewed figure that looks authoritative.
     pub fn knows_squad_at(&self, club_id: &str) -> bool {
         self.club.as_deref() == Some(club_id) || self.known_clubs.contains(club_id)
+    }
+
+    /// Whether the club is one of the two sides of `fixture`.
+    pub(crate) fn is_in_match(&self, fixture: &Fixture) -> bool {
+        self.club
+            .as_ref()
+            .is_some_and(|club| *club == fixture.home_team_id || *club == fixture.away_team_id)
     }
 
     fn condition_for(&self, knowledge: &PlayerKnowledge, player: &Player) -> Option<u8> {

@@ -1,5 +1,5 @@
 use crate::game::Game;
-use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
+use domain::league::{CompactMatchReport, Fixture, FixtureCompetition, FixtureStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -61,6 +61,33 @@ pub struct ScheduleSlice {
     pub upcoming_groups: Vec<MatchdayGroup>,
     /// Date of the user's next scheduled match, if any.
     pub next_user_match_date: Option<String>,
+}
+
+/// The report of one match, by the competition it belongs to and its own id. The game a screen holds
+/// carries only the user's own matches' reports (`crate::wire`), so another match's is read here.
+/// `Ok(None)` is a match with none: not played yet, or its score never came from a played match.
+pub fn query_match_report(
+    game: &Game,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<Option<CompactMatchReport>, String> {
+    let competition = game
+        .competition_by_id(competition_id)
+        // A career from before `competitions` holds its one league in the mirror.
+        .or(game
+            .league
+            .as_ref()
+            .filter(|league| league.id == competition_id))
+        .ok_or("be.error.competitionNotFound")?;
+    let fixture = competition
+        .fixtures
+        .iter()
+        .find(|fixture| fixture.id == fixture_id)
+        .ok_or("be.error.liveMatch.fixtureNotFound")?;
+    Ok(fixture
+        .result
+        .as_ref()
+        .and_then(|result| result.report.clone()))
 }
 
 pub fn query_schedule(game: &Game, query: &ScheduleQuery) -> Option<ScheduleSlice> {
@@ -699,5 +726,76 @@ mod tests {
         let fixture = &slice.upcoming_groups[0].fixtures[0];
         assert_eq!(fixture.home_team_name, "User FC");
         assert_eq!(fixture.away_team_name, "Other FC");
+    }
+
+    /// Given a played match with a report, one with a score and no report, and one to come
+    /// When each match's report is asked for
+    /// Then the first is answered with it and the other two with none
+    #[test]
+    fn a_matchs_report_is_read_by_its_competition_and_id() {
+        let mut game = make_game(
+            vec![
+                make_completed_fixture("f1", 1, "2026-08-15", "a", "b", 2, 1),
+                make_completed_fixture("f2", 1, "2026-08-15", "c", "d", 0, 0),
+                make_fixture("f3", 2, "2026-08-22", "b", "a", FixtureStatus::Scheduled),
+            ],
+            "2026-08-15",
+            "user-team",
+        );
+        let report = CompactMatchReport {
+            total_minutes: 94,
+            ..Default::default()
+        };
+        game.competitions[0].fixtures[0]
+            .result
+            .as_mut()
+            .unwrap()
+            .report = Some(report.clone());
+
+        let report_of = |fixture_id| query_match_report(&game, "league-1", fixture_id);
+
+        assert_eq!(report_of("f1"), Ok(Some(report)));
+        assert_eq!(report_of("f2"), Ok(None));
+        assert_eq!(report_of("f3"), Ok(None));
+    }
+
+    /// Given a career with one competition
+    /// When the report of a match in another competition, and of an unknown match, is asked for
+    /// Then each is refused with a key that says which of the two is unknown
+    #[test]
+    fn an_unknown_matchs_report_is_refused() {
+        let game = make_game(vec![], "2026-08-15", "user-team");
+
+        assert_eq!(
+            query_match_report(&game, "cup", "f1"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+        assert_eq!(
+            query_match_report(&game, "league-1", "f1"),
+            Err("be.error.liveMatch.fixtureNotFound".to_string())
+        );
+    }
+
+    /// Given a career that holds its league only in the legacy mirror
+    /// When a match's report is asked for
+    /// Then the mirror answers it
+    #[test]
+    fn a_legacy_careers_match_report_is_read_from_its_one_league() {
+        let mut game = make_game(
+            vec![make_completed_fixture(
+                "f1",
+                1,
+                "2026-08-15",
+                "a",
+                "b",
+                2,
+                1,
+            )],
+            "2026-08-15",
+            "user-team",
+        );
+        game.league = game.competitions.pop();
+
+        assert_eq!(query_match_report(&game, "league-1", "f1"), Ok(None));
     }
 }

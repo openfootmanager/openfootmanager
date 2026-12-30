@@ -473,6 +473,7 @@ hidden_in_competition_mode!(
     competition_omits_and_rejects_game_load_save => "game_load_save",
     competition_omits_and_rejects_info_game_state => "info_game_state",
     competition_omits_and_rejects_dev_full_game_state => "dev_full_game_state",
+    competition_omits_and_rejects_info_match_report => "info_match_report",
 );
 
 /// Given a live game carrying a career token (session identity) and a save that has none

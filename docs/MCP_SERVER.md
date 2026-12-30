@@ -83,6 +83,7 @@ In competition mode, the following tools are **completely omitted** from registr
 - `game_export_world` — agents cannot export the world
 - `info_game_state` — the raw game dump holds every club's players at their exact ratings and every club's finances; a competition agent follows the same knowledge rule as a player (an unscouted player is unknown)
 - `dev_full_game_state` — the dump's test-infrastructure twin (below); never registered in competition mode, and `--dev-full-state` together with `--mcp-mode competition` is a startup error
+- `info_match_report` — reads the match reports the dump leaves out, for any two clubs' match
 
 This ensures all agents start from the same state, cannot manipulate the game setup, and see only what their club knows. `--mcp-disable-tools` can still disable individual tools explicitly.
 
@@ -101,7 +102,7 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-94 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+95 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
 > **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
 
@@ -116,12 +117,13 @@ Assert on the structure or the key, not on the text: wording can change.
 
 The `initialize` result's `serverInfo.version` is the package version plus the sources the binary was built from as semver build metadata (`0.3.0+<revision>`), so a test run can tell a stale binary from a current one (see `crates/mcp-e2e`).
 
-### Information (15 tools)
+### Information (16 tools)
 
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); see `ofm_core::wire`; not available in competition mode |
+| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); other clubs' matches come without their reports (`info_match_report` reads one); see `ofm_core::wire`; not available in competition mode |
+| `info_match_report` | One match's statistics and events, by `competition_id` and `fixture_id` as `info_game_state` names them; `report` is null for a match that has none. Not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
 | `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |

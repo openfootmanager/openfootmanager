@@ -1864,8 +1864,37 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // McpMode::disabled_tools)
     real_tool!(
         "info_game_state",
-        "Full game state as JSON (useful for programmatic access; not available in competition mode)",
+        "Full game state as JSON (useful for programmatic access; other clubs' match reports are left out, see info_match_report; not available in competition mode)",
         tools_impl::info::info_game_state
+    );
+
+    // info_match_report — the reports info_game_state leaves out (hidden in competition mode with it)
+    custom_tool!(
+        "info_match_report",
+        "One match's statistics and events, for the matches info_game_state sends without a report (not available in competition mode)",
+        build_schema(
+            &[
+                ("competition_id", "string", "ID of the competition the match belongs to"),
+                ("fixture_id", "string", "The match's fixture ID")
+            ],
+            &["competition_id", "fixture_id"]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let fixture_id = match require_string_param(args, "fixture_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::info::info_match_report(ctx, competition_id, fixture_id) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
 
     // dev_full_game_state — the same dump for the end-to-end harness: only registered with
@@ -2099,7 +2128,12 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_game_state",
-            "Full game state as JSON (programmatic access); not in competition mode",
+            "Full game state as JSON (programmatic access), without other clubs' match reports; not in competition mode",
+            "Information",
+        ),
+        (
+            "info_match_report",
+            "One match's statistics and events, by competition and fixture ID from info_game_state; not in competition mode",
             "Information",
         ),
         (

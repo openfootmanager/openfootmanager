@@ -2,10 +2,10 @@
 
 use mcp_results::info::{
     Attribute, DetailedFinancialSnapshot, FinanceFigures, FinancialOverview, FixtureRow, Fixtures,
-    GameState, GameStatus, GameSummary, LeagueSnapshot, MatchPreview, NewsItem, NextMatch,
-    PlayerAppearance, PlayerDetail, PlayerMatchHistory, PlayerProfile, PlayerStats, RecentNews,
-    SeasonContext, StandingRow, Standings, TeamFinances, TeamLeagueFigures, TeamMatchHistory,
-    TeamProfile, TeamResult, TeamStats, TransferNegotiation,
+    GameState, GameStatus, GameSummary, LeagueSnapshot, MatchPreview, MatchReport, NewsItem,
+    NextMatch, PlayerAppearance, PlayerDetail, PlayerMatchHistory, PlayerProfile, PlayerStats,
+    RecentNews, SeasonContext, StandingRow, Standings, TeamFinances, TeamLeagueFigures,
+    TeamMatchHistory, TeamProfile, TeamResult, TeamStats, TransferNegotiation,
 };
 
 use crate::mcp_server::backend_text;
@@ -122,6 +122,28 @@ fn reader_game_state(state: &StateManager) -> Result<GameState, String> {
     let game = serde_json::to_value(&game)
         .map_err(|e| format!("Failed to serialize game state: {}", e))?;
     Ok(GameState { game })
+}
+
+/// One match's report. `info_game_state` sends other clubs' matches without theirs, as the screens
+/// receive them, so this is where an agent reads one.
+pub fn info_match_report(
+    ctx: Arc<McpContext>,
+    competition_id: String,
+    fixture_id: String,
+) -> Result<MatchReport, String> {
+    match_report_of(&ctx.state_manager, &competition_id, &fixture_id)
+}
+
+fn match_report_of(
+    state: &StateManager,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<MatchReport, String> {
+    let report =
+        crate::commands::slices::get_match_report_internal(state, competition_id, fixture_id)?;
+    Ok(MatchReport {
+        report: serde_json::to_value(report).map_err(|e| e.to_string())?,
+    })
 }
 
 /// The same dump for the end-to-end harness, which compares live state with the saved database and
@@ -292,6 +314,43 @@ mod potential_boundary_tests {
             })
             .expect("a game");
         assert_eq!((player, prospect), (88, Some(91)));
+    }
+
+    /// Given a match between two clubs that are not the agent's
+    /// When the game dump and then that match's report are asked for
+    /// Then the dump leaves the report out and the report's own tool gives it whole
+    #[test]
+    fn a_report_the_dump_leaves_out_is_read_on_its_own() {
+        use domain::league::{CompactMatchReport, Fixture, League, MatchResult};
+        let mut league = League::new("league".into(), "League".into(), 2033, &[]);
+        league.fixtures = vec![Fixture {
+            id: "f1".into(),
+            home_team_id: "a".into(),
+            away_team_id: "b".into(),
+            result: Some(MatchResult {
+                report: Some(CompactMatchReport {
+                    total_minutes: 94,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        let state = state_with_potentials();
+        state
+            .update_game(|game| game.competitions = vec![league])
+            .unwrap();
+
+        let dump = reader_game_state(&state).expect("a dump").game;
+        let result = &dump["competitions"][0]["fixtures"][0]["result"];
+        assert_eq!(result["report"], serde_json::Value::Null);
+
+        let read = match_report_of(&state, "league", "f1").expect("the report");
+        assert_eq!(read.report["total_minutes"], 94);
+        assert_eq!(
+            match_report_of(&state, "league", "f2").err().as_deref(),
+            Some("be.error.liveMatch.fixtureNotFound")
+        );
     }
 }
 

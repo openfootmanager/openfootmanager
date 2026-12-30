@@ -7,6 +7,7 @@ import type { CupRoundSummary, MatchSnapshot, MatchEvent, RoundSummary } from ".
 import CupRoundSection from "./CupRoundSection";
 import { getEventDisplay, makeTeamFallback } from "./helpers";
 import { QuickStat } from "./PostMatchHelpers";
+import { useMatchReports } from "./useMatchReports";
 import { Badge, Dialog, TeamLogo } from "../ui";
 import { Trophy, TrendingDown, Minus, ChevronRight, ArrowUp, ArrowDown, Flame } from "lucide-react";
 
@@ -21,6 +22,7 @@ interface RoundDigestScreenProps {
   onFinish: () => void;
 }
 interface OtherMatchEntry {
+  competitionId: string;
   fixture: FixtureData;
   homeTeamName: string;
   awayTeamName: string;
@@ -53,9 +55,6 @@ export default function RoundDigestScreen({
     return gameState.players.find((player) => player.id === playerId)?.match_name || playerId;
   };
 
-  const getFixtureReport = (fixture: FixtureData | null | undefined) =>
-    fixture?.result?.report || null;
-
   const formatOtherMatchScorers = (fixture: FixtureData) => {
     if (!fixture.result) return null;
     const scorers = [...fixture.result.home_scorers, ...fixture.result.away_scorers]
@@ -66,7 +65,7 @@ export default function RoundDigestScreen({
   };
 
   const formatOtherMatchStats = (fixture: FixtureData) => {
-    const report = getFixtureReport(fixture);
+    const report = otherMatchReports[fixture.id];
     if (!report) return null;
     const totalYellow = report.home_stats.yellow_cards + report.away_stats.yellow_cards;
     return [
@@ -103,9 +102,17 @@ export default function RoundDigestScreen({
   const leagueRoundEntries: OtherMatchEntry[] = (roundSummary?.completed_results ?? [])
     .filter((r) => r.fixture_id !== currentFixture?.id)
     .flatMap((r) => {
-      const fixture = gameState.league?.fixtures.find((f) => f.id === r.fixture_id);
-      return fixture?.result
-        ? [{ fixture, homeTeamName: r.home_team_name, awayTeamName: r.away_team_name }]
+      const league = gameState.league;
+      const fixture = league?.fixtures.find((f) => f.id === r.fixture_id);
+      return league && fixture?.result
+        ? [
+            {
+              competitionId: league.id,
+              fixture,
+              homeTeamName: r.home_team_name,
+              awayTeamName: r.away_team_name,
+            },
+          ]
         : [];
     });
 
@@ -117,35 +124,39 @@ export default function RoundDigestScreen({
 
   // Otherwise the day's other matches come from the competition that holds this one. The legacy
   // `league` mirror is only the manager's league, so a friendly cup is not in it.
-  const matchCompetitionFixtures =
-    gameState.competitions?.find((c) => c.fixtures.some((f) => f.id === currentFixture?.id))
-      ?.fixtures ??
-    gameState.league?.fixtures ??
-    [];
+  const matchCompetition =
+    gameState.competitions?.find((c) => c.fixtures.some((f) => f.id === currentFixture?.id)) ??
+    gameState.league;
 
-  const competitionEntries: OtherMatchEntry[] = userPlayedInLeagueRound
-    ? []
-    : matchCompetitionFixtures
-        .filter(
-          (f) =>
-            f.id !== currentFixture?.id &&
-            f.status === "Completed" &&
-            f.result &&
-            f.date === currentFixture?.date &&
-            f.competition === currentFixture?.competition,
-        )
-        .map((f) => ({
-          fixture: f,
-          homeTeamName: getTeamNameById(f.home_team_id),
-          awayTeamName: getTeamNameById(f.away_team_id),
-        }));
+  const competitionEntries: OtherMatchEntry[] =
+    userPlayedInLeagueRound || !matchCompetition
+      ? []
+      : matchCompetition.fixtures
+          .filter(
+            (f) =>
+              f.id !== currentFixture?.id &&
+              f.status === "Completed" &&
+              f.result &&
+              f.date === currentFixture?.date &&
+              f.competition === currentFixture?.competition,
+          )
+          .map((f) => ({
+            competitionId: matchCompetition.id,
+            fixture: f,
+            homeTeamName: getTeamNameById(f.home_team_id),
+            awayTeamName: getTeamNameById(f.away_team_id),
+          }));
+
+  const otherEntries = [...leagueRoundEntries, ...competitionEntries];
+  const otherMatchReports = useMatchReports(
+    otherEntries.map(({ competitionId, fixture }) => ({ competitionId, fixtureId: fixture.id })),
+  );
 
   const selectedOtherFixture = selectedOtherFixtureId
-    ? [...leagueRoundEntries, ...competitionEntries].find(
-        (e) => e.fixture.id === selectedOtherFixtureId,
-      )?.fixture || null
+    ? otherEntries.find((e) => e.fixture.id === selectedOtherFixtureId)?.fixture || null
     : null;
-  const selectedOtherFixtureReport = getFixtureReport(selectedOtherFixture);
+  const selectedOtherFixtureReport =
+    selectedOtherFixture && otherMatchReports[selectedOtherFixture.id];
 
   // User result
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -199,7 +210,7 @@ export default function RoundDigestScreen({
                     {entry.homeTeamName} {entry.fixture.result?.home_goals} –{" "}
                     {entry.fixture.result?.away_goals} {entry.awayTeamName}
                   </span>
-                  {entry.fixture.result?.report && (
+                  {otherMatchReports[entry.fixture.id] && (
                     <button
                       type="button"
                       onClick={() => setSelectedOtherFixtureId(entry.fixture.id)}

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use tauri::State;
 
+use domain::league::CompactMatchReport;
 use domain::message::InboxMessage;
 use ofm_core::board_view::{board_expectation, BoardExpectationView};
 use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
@@ -19,7 +20,9 @@ use ofm_core::slices::inbox::{query_messages, MessagesQuery};
 use ofm_core::slices::managers::{query_managers_page, ManagersPage, ManagersStatus};
 use ofm_core::slices::news::{query_news_feed, NewsFeed, NewsFeedQuery};
 use ofm_core::slices::players::{query_page, PlayersPage, PlayersPageQuery};
-use ofm_core::slices::schedule::{query_schedule, ScheduleQuery, ScheduleSlice};
+use ofm_core::slices::schedule::{
+    query_match_report, query_schedule, ScheduleQuery, ScheduleSlice,
+};
 use ofm_core::slices::scouted_report::{query_scouted_report, ScoutedReportView};
 use ofm_core::slices::session::{project_session, SessionState, SessionStateQuery};
 use ofm_core::slices::squad::{query_squad, SquadPlayer};
@@ -104,6 +107,27 @@ fn get_schedule_internal(
         .get_game(|game| {
             query_schedule(game, query).ok_or_else(|| COMPETITION_NOT_FOUND.to_string())
         })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
+}
+
+/// One match's report: its statistics and events. The game sent to the screens carries only the
+/// user's own matches' reports. Null for a match that has none.
+#[tauri::command]
+pub async fn get_match_report(
+    state: State<'_, Arc<StateManager>>,
+    competition_id: String,
+    fixture_id: String,
+) -> Result<Option<CompactMatchReport>, String> {
+    get_match_report_internal(&state, &competition_id, &fixture_id)
+}
+
+pub fn get_match_report_internal(
+    state: &StateManager,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<Option<CompactMatchReport>, String> {
+    state
+        .get_game(|game| query_match_report(game, competition_id, fixture_id))
         .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
@@ -1401,6 +1425,39 @@ mod tests {
         assert_eq!(
             schedule_of(&career_with_a_league(), "league"),
             Ok("league".to_string())
+        );
+    }
+
+    /// Given a career whose league has a played match
+    /// When its report is asked for, and then with no game loaded
+    /// Then the report is answered, and without a game it is refused with the no-session key
+    #[test]
+    fn the_match_report_adapter_answers_the_active_careers_match() {
+        let report = CompactMatchReport {
+            total_minutes: 94,
+            ..Default::default()
+        };
+        let state = career_with_a_league();
+        state
+            .update_game(|game| {
+                game.competitions[0].fixtures = vec![domain::league::Fixture {
+                    id: "f1".into(),
+                    result: Some(domain::league::MatchResult {
+                        report: Some(report.clone()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }];
+            })
+            .unwrap();
+
+        assert_eq!(
+            get_match_report_internal(&state, "league", "f1"),
+            Ok(Some(report))
+        );
+        assert_eq!(
+            get_match_report_internal(&StateManager::new(), "league", "f1"),
+            Err(NO_ACTIVE_GAME.to_string())
         );
     }
 }
