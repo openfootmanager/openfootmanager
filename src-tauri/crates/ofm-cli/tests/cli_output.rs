@@ -70,6 +70,21 @@ fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+/// Given a project as the working directory, when pack defaults to a bare filename,
+/// then it refuses to include its own output and leaves the project untouched.
+#[test]
+fn pack_refuses_to_write_into_the_current_project() {
+    let project = base_database("pack-in-project");
+    let result = Command::new(env!("CARGO_BIN_EXE_ofm-cli"))
+        .current_dir(&project)
+        .args(["pack", "."])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("be.error.package.outputInsideSource"));
+    assert!(!project.join("base.ofm").exists());
+}
+
 fn pack(dir: &Path) -> Output {
     let archive = dir.with_extension("ofm");
     ofm_cli(&[

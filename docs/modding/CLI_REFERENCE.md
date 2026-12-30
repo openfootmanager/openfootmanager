@@ -171,6 +171,8 @@ See the [Error Codes Reference](#error-codes) below for a full list of error cod
 ### `ofm-cli pack <dir>`
 
 Validate a package directory and, if valid, build a `.ofm` archive.
+Choose an output outside the package directory so the archive cannot include itself.
+From inside the project, use `ofm-cli pack . --output ../my-league.ofm`.
 
 ```bash
 ofm-cli pack my-league

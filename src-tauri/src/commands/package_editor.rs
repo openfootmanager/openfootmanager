@@ -2193,16 +2193,6 @@ pub fn build_ofm(dir: String, output: String) -> Result<(), String> {
     let dir_path = Path::new(&dir);
     let out_path = Path::new(&output);
 
-    // Prevent the output archive from being written inside the source directory,
-    // which would cause it to zip itself into the archive.
-    let out_parent = out_path.parent().unwrap_or(out_path);
-    if let (Ok(abs_dir), Ok(abs_out_parent)) = (dir_path.canonicalize(), out_parent.canonicalize())
-    {
-        if abs_out_parent == abs_dir || abs_out_parent.starts_with(&abs_dir) {
-            return Err("be.error.package.outputInsideSource".to_string());
-        }
-    }
-
     let (_pkg, errors) = load_world_package(dir_path);
     if !errors.is_empty() {
         let summary = errors

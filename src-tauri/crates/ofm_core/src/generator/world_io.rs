@@ -486,6 +486,23 @@ pub fn export_directory_to_ofm(dir: &Path, output: &Path) -> Result<(), String> 
     use std::io::Write;
     use zip::write::SimpleFileOptions;
 
+    // Check both the entry and its target before opening anything for writing.
+    // A bare filename has an empty parent, meaning the current directory.
+    let absolute = |path: &Path| {
+        path.canonicalize()
+            .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())
+    };
+    let source = absolute(dir)?;
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if absolute(parent)?.starts_with(&source)
+        || (output.is_symlink() && absolute(output)?.starts_with(&source))
+    {
+        return Err("be.error.package.outputInsideSource".to_string());
+    }
+
     let file =
         std::fs::File::create(output).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?;
     let mut zip = zip::ZipWriter::new(file);
@@ -1428,6 +1445,39 @@ mod tests {
         assert_eq!(
             database.snapshot_date.as_deref(),
             Some("2031-11-20T00:00:00+00:00")
+        );
+    }
+
+    /// Given a previous output in a nested source folder, when packing over it,
+    /// then the exporter rejects the path before opening the file for writing.
+    #[test]
+    fn packing_inside_the_source_preserves_existing_files() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir_all(src.join("nested")).unwrap();
+        let out = src.join("nested/existing.ofm");
+        fs::write(&out, b"previous").unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
+        );
+        assert_eq!(fs::read(out).unwrap(), b"previous");
+    }
+
+    /// Given an external symlink to a source file, when packing to the link,
+    /// then the source file cannot be overwritten through the alias.
+    #[cfg(unix)]
+    #[test]
+    fn packing_rejects_a_link_to_the_source() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        fs::write(src.join("package.json"), b"{}").unwrap();
+        std::os::unix::fs::symlink(src.join("package.json"), &out).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
         );
     }
 

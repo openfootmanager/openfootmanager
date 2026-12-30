@@ -927,12 +927,13 @@ mod tests {
             r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
         )
         .expect("teams written");
-        let out = dir.join("named.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
         assert_eq!(code, 0, "a manifest-less package still packs");
         assert!(out.exists(), "the archive should exist");
+        std::fs::remove_file(out).unwrap();
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -1168,7 +1169,7 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":3, "qualifiersPerGroup":2, "bestThirdQualifiers":1
             }),
         );
-        let out = dir.join("balanced.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
         let (package, errors) = load_world_package_from_ofm(&out);
@@ -1177,6 +1178,7 @@ mod tests {
             "the packed archive must validate: {errors:?}"
         );
         assert_eq!(package.teams.len(), 7);
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1190,9 +1192,10 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":2
             }),
         );
-        let out = dir.join("skipped.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
