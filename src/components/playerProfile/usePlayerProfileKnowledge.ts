@@ -34,6 +34,7 @@ export function usePlayerProfileKnowledge({
 }: UsePlayerProfileKnowledgeArgs) {
   const revision = gameKnowledgeRevision(gameState, {
     playerClubId: player.team_id,
+    movementCount: player.movement_history?.length,
     wage: player.wage,
   });
   const knowledge = usePlayerKnowledge([player.id], revision)(player.id);

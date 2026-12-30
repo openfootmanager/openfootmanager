@@ -449,13 +449,13 @@ pub fn project_transfer_bid_financial_impact(
         .find(|team| team.id == user_team_id)
         .ok_or_else(|| "be.error.managedTeamNotFound".to_string())?;
 
-    // What he would be paid at this club: the contract the transfer would give him, not
-    // the one he is on. Falls back to his current wage only if the terms cannot be worked
-    // out, since the preview is informational.
+    // Even if the contract end cannot be represented, the buyer can estimate his ask.
+    // Using the seller's current wage here would also reveal it through the projected bill.
     let standard_terms = buyers_standard_terms(game, player, &team.id).ok();
-    let incoming_wage = standard_terms
-        .as_ref()
-        .map_or_else(|| i64::from(player.wage()), |(_, wage, _)| i64::from(*wage));
+    let incoming_wage = i64::from(standard_terms.as_ref().map_or_else(
+        || crate::contracts::expected_wage(player, team, game.clock.current_date.date_naive()),
+        |(_, wage, _)| *wage,
+    ));
     let blocked_by_wage_policy = standard_terms.as_ref().is_some_and(|(buyer, wage, _)| {
         !purchase_wage_policy_verdict(game, buyer, player, *wage).permits()
     });
@@ -1301,6 +1301,26 @@ fn incoming_counter_rejection(context: IncomingCounterContext) -> TransferNegoti
 mod acceptance_tests {
     use super::super::tests::{acceptance_game, assert_acceptance_notice, incoming_transfer};
     use super::*;
+
+    /// Given a date too late for a new end date, when the buyer previews a bid,
+    /// then changing only the seller's private wage cannot change any of the figures.
+    #[test]
+    fn an_unrepresentable_contract_end_never_exposes_the_sellers_wage() {
+        let mut game = acceptance_game("team2", false);
+        game.clock.current_date = chrono::DateTime::<chrono::Utc>::MAX_UTC;
+        let preview = |game: &Game| {
+            project_transfer_bid_financial_impact(game, "player-award", 600_000).unwrap()
+        };
+        assert!(buyers_standard_terms(&game, &game.players[0], "team1").is_err());
+
+        let before = preview(&game);
+        game.players[0].stage_wage(73_451);
+        let after = preview(&game);
+
+        assert_eq!(before, after);
+        assert!(after.incoming_player_weekly_wage > 0);
+        assert_ne!(after.incoming_player_weekly_wage, 73_451);
+    }
 
     fn bid(deferred: bool) {
         let mut game = acceptance_game("team2", deferred);
