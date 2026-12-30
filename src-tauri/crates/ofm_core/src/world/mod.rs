@@ -286,6 +286,25 @@ mod tests {
     use super::*;
     use crate::world::test_fixtures::nation_team;
 
+    /// Given an opening near December, when the season is named and scheduled,
+    /// then December always labels the next year even when thirty days still fit.
+    #[test]
+    fn the_preseason_label_and_the_first_match_can_fall_in_different_years() {
+        for (opening, year, first) in [
+            ("2026-11-30", 2026, "2026-12-30"),
+            ("2026-12-01", 2027, "2026-12-31"),
+            ("2026-12-02", 2027, "2027-01-01"),
+        ] {
+            let mut clock = GameClock::new(format!("{opening}T00:00:00Z").parse().unwrap());
+            clock.advance_days(45);
+            assert_eq!(preseason_league_year(&clock), year, "{opening}");
+            assert_eq!(
+                serde_json::to_value(preseason_season_start(&clock)).unwrap(),
+                format!("{first}T00:00:00Z")
+            );
+        }
+    }
+
     /// Given clubs of two nations, when the strongest of one is asked for, then it is that
     /// nation's highest-reputation club, however strong the other nation's are.
     #[test]

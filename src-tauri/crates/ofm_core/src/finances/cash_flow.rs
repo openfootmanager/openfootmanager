@@ -253,4 +253,30 @@ mod tests {
         assert_eq!(snapshot.cash_flow.len(), 2);
         assert_eq!(snapshot.cash_flow, weekly_cash_flow(&game, "alpha"));
     }
+
+    /// Given takings on New Year's Day, Sunday and Monday, when charted,
+    /// then Sunday closes the week that began in December.
+    #[test]
+    fn a_cash_flow_week_can_start_in_the_previous_calendar_year() {
+        let mut game = game();
+        for (date, amount) in [("2021-01-01", 10), ("2021-01-03", 20), ("2021-01-04", 40)] {
+            post(
+                &mut game,
+                "alpha",
+                amount,
+                CashKind::Matchday,
+                date.parse().unwrap(),
+            );
+        }
+        let weeks = weekly_cash_flow(&game, "alpha");
+        assert_eq!(weeks.len(), 2);
+        assert_eq!(
+            (weeks[0].week_start.as_str(), weeks[0].income),
+            ("2020-12-28", 30)
+        );
+        assert_eq!(
+            (weeks[1].week_start.as_str(), weeks[1].income),
+            ("2021-01-04", 40)
+        );
+    }
 }
