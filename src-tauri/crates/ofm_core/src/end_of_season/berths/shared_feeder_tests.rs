@@ -144,6 +144,71 @@ fn a_half_without_berths_shares_every_return_to_its_division() {
     }
 }
 
+fn two_targets(other: [&str; 3]) -> Vec<League> {
+    let [central, north, mut south] = feeders(["x", "a", "b"], ["x", "c", "d"]);
+    south.berths = vec![position_berth("other", 1, 1)];
+    vec![central, north, three("other", 0, other), south]
+}
+
+/// Given partially overlapping groups feeding opposite halves of one division,
+/// when the shared club wins both, then neither half takes it and all places stay unmarked.
+#[test]
+fn both_receiving_halves_refuse_the_same_overlapping_groups() {
+    let mut leagues = two_targets(["r", "p", "q"]);
+    for _ in 0..2 {
+        let renewed = check(world(leagues.clone()), 0);
+        for league in &leagues {
+            assert_eq!(participants(&renewed, &league.id), league.participant_ids);
+        }
+        leagues.reverse();
+    }
+}
+
+/// Given two independent destinations offering the same winner a place,
+/// when the higher ranked one takes it, then the other registration stays untouched.
+#[test]
+fn unrelated_targets_only_take_a_winner_from_the_successful_feeder() {
+    let mut leagues = two_targets(["s", "t", "u"]);
+    for _ in 0..2 {
+        let renewed = check(world(leagues.clone()), 2);
+        assert_eq!(participants(&renewed, "central"), ["p", "q", "x"]);
+        assert_eq!(participants(&renewed, "north"), ["a", "b", "r"]);
+        assert_eq!(participants(&renewed, "other"), ["s", "t", "u"]);
+        assert_eq!(participants(&renewed, "south"), ["x", "c", "d"]);
+        leagues.reverse();
+    }
+}
+
+/// Given disjoint groups naming different halves, when each supplies a winner,
+/// then each named table supplies its own last finisher and both rosters stay aligned.
+#[test]
+fn disjoint_siblings_can_feed_different_halves() {
+    let mut leagues = two_targets(["r", "p", "q"]);
+    let mut south = three("south", 2, ["z", "c", "d"]);
+    south.berths.push(position_berth("other", 1, 1));
+    leagues[3] = south;
+    let renewed = check(world(leagues), 6);
+    for half in ["central", "other"] {
+        assert_eq!(participants(&renewed, half), ["p", "x", "z"]);
+    }
+    assert_eq!(participants(&renewed, "north"), ["a", "b", "r"]);
+    assert_eq!(participants(&renewed, "south"), ["c", "d", "q"]);
+}
+
+/// Given two groups in one country feeding halves abroad, when the ladder runs,
+/// then it cannot exchange clubs between the groups before their declared places settle.
+#[test]
+fn feeders_to_two_foreign_halves_leave_the_automatic_ladder_together() {
+    let mut leagues = two_targets(["r", "p", "q"]);
+    leagues[0].country_id = Some("ARG".into());
+    leagues[2].country_id = Some("ARG".into());
+    leagues[3] = three("south", 2, ["z", "c", "d"]);
+    leagues[3].berths.push(position_berth("other", 1, 1));
+    let renewed = check(world(leagues), 6);
+    assert_eq!(participants(&renewed, "north"), ["a", "b", "r"]);
+    assert_eq!(participants(&renewed, "south"), ["c", "d", "q"]);
+}
+
 /// Given a berth naming one half of the receiving division, when its last club goes down,
 /// then both tables replace that club even though it won the other half.
 #[test]

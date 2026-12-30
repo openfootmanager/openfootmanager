@@ -73,12 +73,15 @@ pub(super) fn plan_domestic_berths(
         return;
     }
 
+    let divisions = receiving_tables(competitions, |id| fields.contains_key(id));
     // Keep even empty ranges: an unfinished feeder still holds the whole merge.
     let mut sources: HashMap<&str, Vec<usize>> = HashMap::new();
     for &(index, source) in ranked {
         for berth in &source.berths {
-            if eligible(source, berth) && fields.contains_key(&berth.target) {
-                let feeders = sources.entry(&berth.target).or_default();
+            if eligible(source, berth)
+                && let Some(&division) = divisions.get(berth.target.as_str())
+            {
+                let feeders = sources.entry(division).or_default();
                 if feeders.last() != Some(&index) {
                     feeders.push(index);
                 }
@@ -87,13 +90,13 @@ pub(super) fn plan_domestic_berths(
     }
 
     for &(target_index, target) in ranked {
-        if !is_ladder_table(target) {
-            continue;
-        }
         let Some(field) = fields.get(&target.id).filter(|field| !field.is_empty()) else {
             continue;
         };
-        let Some(indices) = sources.get(target.id.as_str()) else {
+        let Some(indices) = divisions
+            .get(target.id.as_str())
+            .and_then(|division| sources.get(division))
+        else {
             continue;
         };
         // Old careers can predate the package check. Refuse the whole exchange
@@ -122,6 +125,24 @@ pub(super) fn plan_domestic_berths(
             exchange(competitions, plan, target_index, &tables, entrants, ranked);
         }
     }
+}
+
+pub(super) fn receiving_tables(
+    competitions: &[League],
+    targeted: impl Fn(&str) -> bool,
+) -> BTreeMap<&str, &str> {
+    crate::world::ladder::receiving_divisions(
+        competitions
+            .iter()
+            .filter(|league| is_ladder_table(league) && targeted(&league.id))
+            .map(|league| {
+                (
+                    league.id.as_str(),
+                    league.country_id.as_deref(),
+                    league.participant_ids.as_slice(),
+                )
+            }),
+    )
 }
 
 /// Use the original registrations, before any linked exchange. A half without

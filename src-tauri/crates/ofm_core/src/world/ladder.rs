@@ -165,6 +165,23 @@ impl<'a> From<&'a League> for LadderTable<'a> {
     }
 }
 
+/// A berth names a table, but two domestic tables in the same country can be
+/// halves of one receiving division. Use the lowest id only as a grouping key.
+pub(crate) fn receiving_divisions<'a>(
+    targets: impl Iterator<Item = (&'a str, Option<&'a str>, &'a [String])>,
+) -> BTreeMap<&'a str, &'a str> {
+    let mut targets: Vec<_> = targets.collect();
+    targets.sort_unstable_by_key(|&(id, _, _)| id);
+    let mut divisions = BTreeMap::new();
+    let mut by_table = BTreeMap::new();
+    for (id, country, clubs) in targets {
+        let roster: BTreeSet<_> = clubs.iter().map(String::as_str).collect();
+        let division = *divisions.entry((country, roster)).or_insert(id);
+        by_table.insert(id, division);
+    }
+    by_table
+}
+
 /// Two halves can register the same field in different orders. Distinct fields feeding
 /// one division must be disjoint, even when the shared club earns no place this season.
 /// Return one witness per target, in the caller's stable feeder order.
@@ -191,7 +208,10 @@ pub(crate) fn partial_feeder_overlap<'a>(
 /// The parallel regional groups among `tables`: each set of two or more that send clubs up, by
 /// final position, into the same one of `tables`. A berth into anything else, a continental cup
 /// say, is qualification and makes no group.
-pub(crate) fn parallel_groups<'a>(tables: &[LadderTable<'a>]) -> Vec<Vec<LadderTable<'a>>> {
+pub(crate) fn parallel_groups<'a>(
+    tables: &[LadderTable<'a>],
+    divisions: &BTreeMap<&'a str, &'a str>,
+) -> Vec<Vec<LadderTable<'a>>> {
     let ids: BTreeSet<&str> = tables.iter().map(|table| table.id).collect();
     let mut feeders: BTreeMap<&str, Vec<LadderTable<'a>>> = BTreeMap::new();
     for table in tables {
@@ -201,6 +221,7 @@ pub(crate) fn parallel_groups<'a>(tables: &[LadderTable<'a>]) -> Vec<Vec<LadderT
             .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
             .map(|berth| berth.target.as_str())
             .filter(|target| ids.contains(target))
+            .map(|target| divisions.get(target).copied().unwrap_or(target))
             .collect();
         for target in targets {
             feeders.entry(target).or_default().push(*table);
@@ -220,7 +241,7 @@ pub fn ladder_levels<'a>(tables: &[LadderTable<'a>]) -> BTreeMap<&'a str, u32> {
         .iter()
         .map(|table| (table.id, table.priority))
         .collect();
-    let groups = parallel_groups(tables);
+    let groups = parallel_groups(tables, &BTreeMap::new());
     // Until nothing moves: raising a table raises the other groups it is in.
     loop {
         let before = levels.clone();

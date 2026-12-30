@@ -94,11 +94,8 @@ fn excluded_tiers(competitions: &[League]) -> HashSet<&str> {
     // `plan_domestic_berths` uses to pick its targets, so
     // a league leaves the ladder exactly when the berth pass will move clubs
     // into that target on its behalf.
-    let promotion_destinations: HashSet<&str> = competitions
-        .iter()
-        .filter(|competition| is_ladder_table(competition))
-        .map(|competition| competition.id.as_str())
-        .collect();
+    let promotion_destinations =
+        super::domestic::receiving_tables(competitions, |id| berth_targets.contains(id));
 
     let mut feeders_by_target: HashMap<&str, Vec<&str>> = HashMap::new();
     for competition in competitions {
@@ -106,8 +103,7 @@ fn excluded_tiers(competitions: &[League]) -> HashSet<&str> {
             .berths
             .iter()
             .filter(|berth| super::domestic::eligible(competition, berth))
-            .map(|berth| berth.target.as_str())
-            .filter(|target| promotion_destinations.contains(target))
+            .filter_map(|berth| promotion_destinations.get(berth.target.as_str()).copied())
             .collect();
         for target in targets {
             feeders_by_target
