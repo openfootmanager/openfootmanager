@@ -162,7 +162,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `training_get` | Current training settings and squad fitness overview |
-| `training_set_focus_intensity` | Set focus (`Physical`/`Technical`/`Tactical`/`Defending`/`Attacking`/`Recovery`) and intensity (`Low`/`Medium`/`High`) |
+| `training_set_focus_intensity` | Set team focus (`Physical`/`Technical`/`Tactical`/`Defending`/`Attacking`/`Recovery`) and intensity (`Low`/`Medium`/`High`). On Medium or High, healthy players outside the likely XI with over 85% condition train at High for faster growth and more fatigue, even before one match. Two or more fixtures in the next seven days mean recovery for all. Low keeps sessions light for everyone. Recovery costs no condition. See [Fresh reserves](GAME_SYSTEMS.md#fresh-reserves). |
 | `training_set_schedule` | Weekly schedule: `Intense`, `Balanced`, `Light` |
 | `training_set_groups` | Set training groups (JSON array of TrainingGroup objects) |
 | `training_set_player_focus` | Individual player training focus (omit to clear) |
