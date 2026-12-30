@@ -161,6 +161,62 @@ describe("boardCases", () => {
   });
 
   /**
+   * Given every in-season state
+   * When the harness answers Home
+   * Then the floor and the line are the backend's for what is asked: 57.5 points over 38 matches
+   *      allow a margin of 4.5, 24 over 18 one of 3, and the line is the points expected less
+   *      the part of the margin already played, with the verdict that follows from it
+   */
+  it("gives every in-season state a target and a line the board could set", () => {
+    for (const board of MANDATE_SEASON) {
+      const { expectation } = boardCase(board);
+      if (!expectation) throw new Error(`the ${board} state has no target`);
+      const { requested_points, points_floor, games, pace } = expectation;
+      const margin = requested_points - points_floor;
+
+      expect(margin, board).toBe(games === 38 ? 4.5 : 3);
+      expect(pace.line, board).toBeCloseTo(pace.expected - (margin * pace.judged) / games, 9);
+      expect(pace.on_course, board).toBe(pace.earned >= pace.line);
+    }
+  });
+
+  /**
+   * Given each state with a fall on the board's record
+   * When the harness answers Home and the standing
+   * Then the satisfaction is what the fall leaves of the board's 50, or of the 51 it was still
+   *      satisfied at, the warning is the one it earns, and the mood and the cause agree with it
+   */
+  it("gives every fall the satisfaction, the warning and the cause it earns", () => {
+    const fallen = [
+      { board: "offCourse", from: 50, warning: "warned", mood: "under_threat" },
+      { board: "finalWarning", from: 50, warning: "final_warning", mood: "under_threat" },
+      { board: "inDebt", from: 51, warning: "none", mood: "concerned" },
+    ] as const;
+    for (const { board, from, warning, mood } of fallen) {
+      const { expectation, standing, satisfaction } = boardCase(board);
+      if (!expectation) throw new Error(`the ${board} state has no target`);
+      const { results, finance, review, drift, cause } = expectation.pressure;
+
+      expect(satisfaction, board).toBe(from + results + finance + review + drift);
+      expect(standing, board).toMatchObject({ warning, warning_cause: cause, board: mood });
+    }
+  });
+
+  /**
+   * Given a takeover of a club that had 17 points and 4 wins
+   * When the harness answers the game
+   * Then the saved rows are the season's totals, 38 points and 10 wins, as the backend writes
+   *      them, while the contract asks for 21 points and hopes for 6 wins
+   */
+  it("counts what the club had before a takeover in its saved rows alone", () => {
+    const { expectation, objectives } = boardCase("takeover");
+    const target = (type: string) => objectives?.find((row) => row.objective_type === type)?.target;
+
+    expect([target("LeaguePoints"), target("Wins")]).toEqual([38, 10]);
+    expect([expectation?.points_floor, expectation?.expected_wins]).toEqual([21, 6]);
+  });
+
+  /**
    * Given every in-season state but the one before the first judged match
    * When the harness answers Home
    * Then each is in play with matches judged: the card gives a verdict in each

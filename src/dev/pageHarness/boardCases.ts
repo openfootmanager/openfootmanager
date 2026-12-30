@@ -53,18 +53,21 @@ const NO_PRESSURE: BoardExpectationView["pressure"] = {
   cause: "results",
 };
 
-/** 5th or 52 points over 38 matches, half played: the shape of a whole-edition mandate. */
+/**
+ * 5th or 53 points over 38 matches, half played: the shape of a whole-edition mandate. The floor and
+ * the line are what the backend works out from the 57.5 asked and the points expected so far.
+ */
 const MIDSEASON: BoardExpectationView = {
   ...LEAGUE,
   in_play: true,
   scope: "full_edition",
   position_target: 5,
-  points_floor: 52,
+  points_floor: 53,
   requested_points: 57.5,
   games: 38,
   expected_wins: 15,
   progress: { place: 4, clubs: 20, points: 34, played: 19, remaining: 19 },
-  pace: { judged: 19, earned: 34, expected: 30.2, line: 27.7, on_course: true },
+  pace: { judged: 19, earned: 34, expected: 30.2, line: 27.95, on_course: true },
   basis: BASIS,
   pressure: NO_PRESSURE,
 };
@@ -74,10 +77,10 @@ interface BoardCase {
   standing: ManagerStanding;
   /** The season's objective rows as the mandate sets them; the generated career's when absent. */
   objectives?: BoardObjective[];
-  /** The board's satisfaction, where the generated career's would contradict the warning. */
+  /** The board's satisfaction after the matches and charges so far; the career's when absent. */
   satisfaction?: number;
-  /** The club's balance below zero, its wage bill still within its budget. */
-  inDebt?: boolean;
+  /** What the club's finances are in, where it is not the generated career's health. */
+  finances?: "inDebt" | "overWageBudget";
 }
 
 /** The balance of a club in debt: what the dashboard's finance alert names. */
@@ -99,7 +102,22 @@ function row(
   return { id: `obj_${objective_type}`, description, target, objective_type, met };
 }
 
-const WAGE_BUDGET_ROW = (kept: boolean) => row("FinancialStability", 100, kept);
+/**
+ * The rows a mandate sets: its target, met by its place or its points, its wins and the wage
+ * budget. Their numbers are the season's, so a takeover's add what the club had `banked` before it.
+ */
+function mandateRows(
+  { position_target, points_floor, expected_wins }: BoardExpectationView,
+  wageBudgetKept: boolean,
+  banked = { points: 0, wins: 0 },
+): BoardObjective[] {
+  return [
+    ...(position_target === null ? [] : [row("LeaguePosition", position_target, false)]),
+    row("LeaguePoints", banked.points + points_floor, false),
+    row("Wins", banked.wins + expected_wins, false),
+    row("FinancialStability", 100, wageBudgetKept),
+  ];
+}
 
 /**
  * The board's answers in each state: the numbers the backend would send at that point of a
@@ -115,24 +133,23 @@ export function boardCase(board: HarnessBoard): BoardCase {
         expectation: MIDSEASON,
         standing: {
           ...managerStanding,
+          board: "satisfied",
           warning: "none",
           // Mid-season nothing is met yet: the board judges the target when the league is done.
           demands: { met: 0, total: 1, wage_budget_kept: true },
         },
-        objectives: [
-          row("LeaguePosition", 5, false),
-          row("LeaguePoints", 52, false),
-          row("Wins", 15, false),
-          WAGE_BUDGET_ROW(true),
-        ],
+        satisfaction: 55,
+        objectives: mandateRows(MIDSEASON, true),
       };
     case "offCourse":
+      // From 50: 10.6 points behind what was expected cost 13, and seven weeks over the wage
+      // budget, once a new manager's first 13 are past, 14.
       return {
         expectation: {
           ...MIDSEASON,
-          progress: { place: 11, clubs: 20, points: 22, played: 19, remaining: 19 },
-          pace: { judged: 19, earned: 22, expected: 28.6, line: 26.1, on_course: false },
-          pressure: { results: -14, finance: -9, review: 0, drift: 0, cause: "both" },
+          progress: { place: 16, clubs: 20, points: 18, played: 19, remaining: 19 },
+          pace: { judged: 19, earned: 18, expected: 28.6, line: 26.35, on_course: false },
+          pressure: { results: -13, finance: -14, review: 0, drift: 0, cause: "both" },
         },
         standing: {
           ...managerStanding,
@@ -141,41 +158,43 @@ export function boardCase(board: HarnessBoard): BoardCase {
           warning_cause: "both",
           demands: { met: 0, total: 1, wage_budget_kept: false },
         },
-        satisfaction: 24,
-        objectives: [
-          row("LeaguePosition", 5, false),
-          row("LeaguePoints", 52, false),
-          row("Wins", 15, false),
-          WAGE_BUDGET_ROW(false),
-        ],
+        satisfaction: 23,
+        finances: "overWageBudget",
+        objectives: mandateRows(MIDSEASON, false),
       };
-    case "takeover":
+    case "takeover": {
+      const contract: BoardExpectationView = {
+        ...MIDSEASON,
+        scope: "matches_left",
+        position_target: null,
+        points_floor: 21,
+        requested_points: 24,
+        games: 18,
+        expected_wins: 6,
+        basis: TAKEOVER_BASIS,
+        progress: { place: 17, clubs: 20, points: 8, played: 6, remaining: 12 },
+        pace: { judged: 6, earned: 8, expected: 7.9, line: 6.9, on_course: true },
+      };
       return {
-        expectation: {
-          ...MIDSEASON,
-          scope: "matches_left",
-          position_target: null,
-          points_floor: 21,
-          requested_points: 24,
-          games: 18,
-          expected_wins: 6,
-          basis: TAKEOVER_BASIS,
-          progress: { place: 17, clubs: 20, points: 8, played: 6, remaining: 12 },
-          pace: { judged: 6, earned: 8, expected: 7.9, line: 6.4, on_course: true },
-        },
+        expectation: contract,
         standing: {
           ...managerStanding,
+          board: "satisfied",
           warning: "none",
           demands: { met: 0, total: 1, wage_budget_kept: true },
         },
-        objectives: [row("LeaguePoints", 21, false), row("Wins", 6, false), WAGE_BUDGET_ROW(true)],
+        satisfaction: 50,
+        objectives: mandateRows(contract, true, { points: 17, wins: 4 }),
       };
+    }
     case "finalWarning":
-      // On course on the pitch, on a final warning over the club's finances alone.
+      // On course on the pitch, on a final warning over the club's finances. A second season: the
+      // finances cost 15, the most a season allows, in each; last season's results 12 and its
+      // review 6; the summer gave 10 back; and this season's results have earned 5.
       return {
         expectation: {
           ...MIDSEASON,
-          pressure: { results: 2, finance: -34, review: 0, drift: 0, cause: "finances" },
+          pressure: { results: -7, finance: -30, review: -6, drift: 10, cause: "finances" },
         },
         standing: {
           ...managerStanding,
@@ -185,12 +204,8 @@ export function boardCase(board: HarnessBoard): BoardCase {
           demands: { met: 0, total: 1, wage_budget_kept: false },
         },
         satisfaction: 17,
-        objectives: [
-          row("LeaguePosition", 5, false),
-          row("LeaguePoints", 52, false),
-          row("Wins", 15, false),
-          WAGE_BUDGET_ROW(false),
-        ],
+        finances: "overWageBudget",
+        objectives: mandateRows(MIDSEASON, false),
       };
     case "unjudged":
       // The edition under way, the club's first match still to come: no verdict yet.
@@ -201,6 +216,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
           progress: { place: 7, clubs: 20, points: 0, played: 0, remaining: 38 },
           pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course: true },
         },
+        satisfaction: 50,
       };
     case "olderSave":
       // Objectives set before the mandates: no board view, four demands counted together, the
@@ -224,10 +240,43 @@ export function boardCase(board: HarnessBoard): BoardCase {
       };
     case "inDebt":
       // On course and not warned, in debt but within the wage budget: the board's card reads the
-      // wages alone, and the debt is the dashboard's finance alert's to tell.
-      return { ...boardCase("onCourse"), inDebt: true };
+      // wages alone, and the debt is the dashboard's finance alert's to tell. The finances have
+      // cost the season's 15, from 55: 4 while the board was still satisfied, 11 since.
+      return {
+        ...boardCase("onCourse"),
+        expectation: {
+          ...MIDSEASON,
+          pressure: { results: 0, finance: -11, review: 0, drift: 0, cause: "finances" },
+        },
+        standing: {
+          ...boardCase("onCourse").standing,
+          board: "concerned",
+          warning_cause: "finances",
+        },
+        satisfaction: 40,
+        finances: "inDebt",
+      };
   }
 }
+
+/** The finance snapshot's part of each trouble a club can be in. */
+const FINANCE_TROUBLE: Record<
+  NonNullable<BoardCase["finances"]>,
+  Partial<typeof financeSnapshot>
+> = {
+  inDebt: {
+    currently_in_debt: true,
+    currently_over_budget: false,
+    runway_status: "critical",
+    overall_status: "critical",
+  },
+  overWageBudget: {
+    currently_over_budget: true,
+    wage_budget_usage_percent: 104,
+    wage_budget_status: "warning",
+    overall_status: "warning",
+  },
+};
 
 /** The generated career's clubs with the user's club's balance at `balance`. */
 function teamsWithUserBalance(balance: number): typeof gameState.teams {
@@ -243,6 +292,7 @@ function teamsWithUserBalance(balance: number): typeof gameState.teams {
 export function boardHandlers(board: HarnessBoard): CommandHandlers {
   const answer = boardCase(board);
   const objectives = answer.objectives;
+  const trouble = answer.finances && FINANCE_TROUBLE[answer.finances];
   const manager = {
     ...gameState.manager,
     satisfaction: answer.satisfaction ?? gameState.manager.satisfaction,
@@ -253,17 +303,13 @@ export function boardHandlers(board: HarnessBoard): CommandHandlers {
     get_manager_standing: () => answer.standing,
     ...(game && {
       get_active_game: () =>
-        answer.inDebt ? { ...game, teams: teamsWithUserBalance(DEBT_BALANCE) } : game,
+        answer.finances === "inDebt"
+          ? { ...game, teams: teamsWithUserBalance(DEBT_BALANCE) }
+          : game,
     }),
-    ...(answer.inDebt && {
+    ...(answer.finances && {
       get_finance_snapshot: () => ({
-        snapshot: {
-          ...financeSnapshot,
-          currently_in_debt: true,
-          currently_over_budget: false,
-          runway_status: "critical",
-          overall_status: "critical",
-        },
+        snapshot: { ...financeSnapshot, ...trouble },
         previews: financePreviews,
       }),
     }),
