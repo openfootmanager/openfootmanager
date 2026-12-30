@@ -5,7 +5,7 @@ use crate::generator::{WorldPackage, definitions::default_names_definition, vali
 use crate::seed::rng_from_u64;
 use serde_json::json;
 
-// Package text and the date a contract writes back. Birth dates keep the author's spelling.
+// Package text and the date a contract writes back. A signed year can still fit ten bytes.
 const DATES: &[(&str, Option<&str>)] = &[
     ("2026-07-01", Some("2026-07-01")),
     ("2026-7-1", None),
@@ -22,6 +22,8 @@ const DATES: &[(&str, Option<&str>)] = &[
     ("10000-07-01", None),
     ("+10000-07-01", None),
     ("-0001-07-01", None),
+    ("-001-07-01", Some("-0001-07-01")),
+    (" 2026-7-01", Some("2026-07-01")),
     ("2026-07-01T00:00:00Z", None),
     ("", None),
 ];
@@ -62,7 +64,7 @@ fn check_validation(package: &WorldPackage, field: &str, text: &str, entities: &
 }
 
 /// Given the same birth text on a player and a coach, when validated and generated,
-/// then each keeps an accepted spelling or falls back to their own age on 1 January.
+/// then staff keep every accepted spelling but players also need a readable year prefix.
 #[test]
 fn players_and_staff_keep_only_the_birth_dates_the_package_accepts() {
     let names = default_names_definition();
@@ -97,7 +99,7 @@ fn players_and_staff_keep_only_the_birth_dates_the_package_accepts() {
         );
         assert_eq!(
             player.date_of_birth,
-            if accepted.is_some() {
+            if accepted.is_some() && !matches!(text, "-001-07-01" | " 2026-7-01") {
                 text
             } else {
                 "1995-01-01"
@@ -146,6 +148,7 @@ fn an_invalid_contract_start_discards_even_the_authored_length() {
         let end = match accepted {
             Some("2024-02-29") => Some("2028-06-30"),
             Some("0000-07-01") => Some("0004-06-30"),
+            Some("-0001-07-01") => Some("0003-06-30"),
             Some(_) => Some("2030-06-30"),
             None => rolled.contract_end(),
         };

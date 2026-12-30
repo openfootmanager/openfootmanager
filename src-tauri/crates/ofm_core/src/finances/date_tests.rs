@@ -1,13 +1,19 @@
-use super::preview_sponsor_pitch;
+use super::{CashKind, post, preview_sponsor_pitch};
 use crate::test_support::{club_in_442, game_with_user_at_user};
 
 /// Given the same indebted club, when it pitches on consecutive days,
 /// then the partner draw uses the one-based day of the year including leap day.
 #[test]
 fn march_sponsor_pitches_move_by_one_partner_in_a_leap_year() {
-    let mut club = club_in_442("user");
-    club.finance = -25_000;
-    let mut game = game_with_user_at_user(vec![club], vec![]);
+    let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
+    post(
+        &mut game,
+        "user",
+        -1_025_000,
+        CashKind::PlayerWages,
+        "2024-02-27".parse().unwrap(),
+    )
+    .unwrap();
     for (date, name) in [
         ("2024-02-28", "Summit Capital"),
         ("2024-02-29", "Evergreen Foods"),
