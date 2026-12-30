@@ -1,9 +1,8 @@
-import { MoraleValue } from "../ui/MoraleValue";
 import { useTranslation } from "react-i18next";
 
 import type { PlayerData } from "../../store/gameStore";
 import { naturalPositionOf } from "../../lib/positions";
-import { Badge, Card, CardBody, CardHeader, PlayerAvatar } from "../ui";
+import { MoraleValue, Badge, Card, CardBody, CardHeader, PlayerAvatar } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 
 interface HomePlayerMomentumCardProps {

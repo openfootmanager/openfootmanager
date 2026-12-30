@@ -44,7 +44,8 @@ if (rootElement && worlds) {
       ),
     );
 } else if (rootElement) {
-  void i18nReady.then(() => {
+  void Promise.all([i18nReady, import("./guideFixtures")]).then(([, { installGuideFixtures }]) => {
+    installGuideFixtures();
     ReactDOM.createRoot(rootElement).render(
       <React.StrictMode>
         <ThemeProvider storageKey={STYLE_GUIDE_THEME_KEY}>

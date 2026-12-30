@@ -1,4 +1,3 @@
-import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
@@ -18,7 +17,7 @@ import { ShapeFailure } from "./ShapeFailure";
 import { useShapeChanges } from "./useShapeChanges";
 import { useJerseyNumbers } from "./useJerseyNumbers";
 import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
-import { Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
 import { invokeForCareer } from "../../services/careerInvoke";
 

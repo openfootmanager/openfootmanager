@@ -8,7 +8,6 @@ import { Activity, LogOut } from "lucide-react";
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { MoraleValue } from "../../ui/MoraleValue";
 import { useMoraleFact } from "./useMoraleFact";
 import { usePositionTable } from "../../../hooks/usePositionGroups";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
@@ -19,7 +18,7 @@ import {
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "../../squad/SquadTab.helpers";
-import { Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
+import { MoraleValue, Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
 import { rovingTarget } from "../../ui/roving";
 import { sortByPositionGroup } from "../sortByPositionGroup";
 import type { EnginePlayerData } from "../types";

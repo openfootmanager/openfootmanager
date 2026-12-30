@@ -1,8 +1,7 @@
-import { MoraleValue } from "./ui/MoraleValue";
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../utils/backendI18n";
 import { User, Calendar, Shield, Eye, EyeOff, TrendingUp, BarChart3 } from "lucide-react";
-import { ProgressBar, CountryFlag } from "./ui";
+import { MoraleValue, ProgressBar, CountryFlag } from "./ui";
 import { countryName } from "../lib/countries";
 import type { ScoutReportData } from "../store/gameStore";
 

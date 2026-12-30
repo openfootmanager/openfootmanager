@@ -1,4 +1,3 @@
-import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
@@ -11,7 +10,7 @@ import {
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
-import { Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { QuickStat, renderScorers, PlayerRatingsPanel } from "./PostMatchHelpers";
 import { PossessionDonut } from "./PostMatchCharts";
 import {

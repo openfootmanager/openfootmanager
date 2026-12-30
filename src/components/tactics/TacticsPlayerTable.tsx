@@ -1,4 +1,3 @@
-import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { MoreVertical } from "lucide-react";
 import type { JSX } from "react";
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
@@ -18,6 +17,8 @@ import {
   translatePositionLabel,
 } from "../squad/SquadTab.helpers";
 import {
+  MoraleValue,
+  MoraleBar,
   ConditionMeter,
   DataTable,
   type DataTableColumn,

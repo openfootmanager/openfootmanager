@@ -1,4 +1,3 @@
-import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { useSquadFitness } from "../../hooks/useSquadFitness";
 import { useState, type ReactNode } from "react";
 import {
@@ -27,7 +26,7 @@ import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { useTrainingFocusAttributes } from "../../hooks/useTrainingFocusAttributes";
 import { setTraining, setTrainingSchedule } from "../../services/trainingService";
-import { Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
+import { MoraleValue, MoraleBar, Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import TrainingSettingsPanel from "./TrainingSettingsPanel";
 import { getTrainingStaffAdvice } from "./trainingAdvice";

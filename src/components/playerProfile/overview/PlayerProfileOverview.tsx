@@ -1,4 +1,3 @@
-import { MoraleValue } from "../../ui/MoraleValue";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +7,15 @@ import { formatMatchDate } from "../../../lib/dateFormatting";
 import { getPlayerSquadRole } from "../../../lib/playerSquad";
 import type { PositionRatings } from "../../../store/generated/PositionRatings";
 import type { GamePlayerData, PlayerData } from "../../../store/gameStore";
-import { Badge, ConditionMeter, FormDots, FormResultMark, RatingChip, Select } from "../../ui";
+import {
+  MoraleValue,
+  Badge,
+  ConditionMeter,
+  FormDots,
+  FormResultMark,
+  RatingChip,
+  Select,
+} from "../../ui";
 import { TraitList } from "../../TraitBadge";
 import { formatPlayerMarketValue } from "../PlayerProfile.helpers";
 import type { PlayerRecentMatchEntry } from "../PlayerProfile.helpers";

@@ -1,4 +1,3 @@
-import { MoraleValue } from "../ui/MoraleValue";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 
@@ -14,6 +13,7 @@ import type { PlayerData } from "../../store/gameStore";
 import { traitsForLists } from "../../lib/playerKnowledge";
 import { TraitList } from "../TraitBadge";
 import {
+  MoraleValue,
   Badge,
   ConditionMeter,
   CountryFlag,
