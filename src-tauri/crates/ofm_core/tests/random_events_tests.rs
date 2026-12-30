@@ -1395,11 +1395,18 @@ fn already_injured_players_excluded_from_training_injury() {
     );
 }
 
+fn monday_without_a_media_story() -> Game {
+    let mut game = make_game();
+    game.clock.advance_days(1);
+    // A media story ahead of the report could move a player across a boundary.
+    game.emitted_events.insert("media_2025-06-16".to_string());
+    game
+}
+
 /// Given the entire club at 90, when Monday arrives, then the average is graded veryGood.
 #[test]
 fn monday_report_at_90() {
-    let mut game = make_game();
-    game.clock.advance_days(1);
+    let mut game = monday_without_a_media_story();
     for player in &mut game.players {
         player.morale = 90;
     }
@@ -1416,8 +1423,7 @@ fn monday_report_at_90() {
 /// Given the entire club at 30, when Monday arrives, then the average is graded poor.
 #[test]
 fn monday_report_at_30() {
-    let mut game = make_game();
-    game.clock.advance_days(1);
+    let mut game = monday_without_a_media_story();
     for player in &mut game.players {
         player.morale = 30;
     }
@@ -1434,8 +1440,7 @@ fn monday_report_at_30() {
 /// Given players around both group boundaries, when Monday arrives, then the whole club counts.
 #[test]
 fn mood_report_counts_both_bottom_levels_and_only_the_top_level() {
-    let mut game = make_game();
-    game.clock.advance_days(1);
+    let mut game = monday_without_a_media_story();
     for (p, morale) in game
         .players
         .iter_mut()

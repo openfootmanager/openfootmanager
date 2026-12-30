@@ -10,6 +10,7 @@ import {
   familiarity,
   gameState,
   managerStanding,
+  moraleBands,
   playersPage,
   playersPageQuery,
   positionGroups,
@@ -28,6 +29,13 @@ const handlers = fixtureHandlers(readStyleGuideOptions(""), "en");
 const club = gameState.manager.team_id;
 
 describe("fixture answers", () => {
+  /** Given the generated morale table, when a page asks for it, then the harness passes through every score. */
+  it("answers with the career fixture's complete morale table", () => {
+    expect(handlers.get_morale_bands({})).toBe(moraleBands);
+    expect(moraleBands).toHaveLength(101);
+    expect(moraleBands[50].label_key).toBe("tactics.moraleLevels.okay");
+  });
+
   /**
    * Given a harness URL asking for the cards view (`?view=cards`), and one asking for nothing
    * When a page asks for the settings

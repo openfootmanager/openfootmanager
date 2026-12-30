@@ -179,6 +179,7 @@ export function fixtureHandlers(
     get_available_jobs: () => fixture.availableJobs,
     get_rating_tiers: () => fixture.ratingTiers,
     get_condition_bands: () => fixture.conditionBands,
+    get_morale_bands: () => fixture.moraleBands,
     get_position_groups: () => fixture.positionGroups,
     // The user's club only, as in the Rust command: the grade the Squad and Tactics pages show.
     get_familiarity: () => fixture.familiarity,

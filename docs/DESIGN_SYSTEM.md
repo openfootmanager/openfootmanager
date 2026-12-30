@@ -193,6 +193,13 @@ bands:
 | 25–39 | Exhausted | `low` |
 | under 25 | Critical | `bad` |
 
+Morale uses `ofm_core::morale` for both the weekly report and the table fetched by
+`useMoraleBands`. Use `MoraleValue` for the number, translated word and tone, with
+`MoraleBar` where a bar fits. Compact cells keep the word in the tooltip and accessible name.
+Home and the report count the two bottom levels as low and the top level as high.
+A signed change is separate. The middle word covers a range, while the match effect is neutral
+only at 50. Game rules keep their own thresholds.
+
 ## 5. Layout rules
 
 1. The dashboard workspace owns the scroll and applies `max-w-page` once. A tab listed in
