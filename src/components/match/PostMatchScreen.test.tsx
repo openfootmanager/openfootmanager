@@ -1,9 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { i18nReady } from "../../i18n";
 
-import { invoke } from "@tauri-apps/api/core";
 import { i18nReady } from "../../i18n";
 import PostMatchScreen, { computeGoalSources } from "./PostMatchScreen";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";

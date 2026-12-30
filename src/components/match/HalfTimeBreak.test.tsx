@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { i18nReady } from "../../i18n";
 
 import { i18nReady } from "../../i18n";
 import { ThemeProvider } from "../../context/ThemeContext";
