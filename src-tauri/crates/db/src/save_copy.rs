@@ -560,7 +560,7 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
-    let had_copies = crate::before_upgrade::bytes_kept(&destination).is_some();
+    let had_no_copies = matches!(crate::before_upgrade::bytes_kept(&destination), Ok(None));
     let outcome = adopt_published(
         manager,
         &destination,
@@ -568,10 +568,23 @@ fn copy_one(
         Published::Now,
     );
     // The career did not stay, so neither does the copy its upgrade made: the source has it still.
-    if !had_copies && !destination.exists() {
+    if had_no_copies && !destination.exists() {
         crate::before_upgrade::delete_copies(&destination);
+        return outcome.map_err(with_no_copy_kept);
     }
     outcome
+}
+
+/// `error`, an i18n key, for a career of which nothing stayed here: without the copy that an upgrade
+/// of the player's own career would have kept.
+fn with_no_copy_kept(error: String) -> String {
+    if error == SaveLoadError::DiskFullCopyKept.i18n_key() {
+        SaveLoadError::DiskFull.i18n_key()
+    } else if error == SaveLoadError::UpgradeFailedCopyKept.i18n_key() {
+        COPY_FAILED_ERROR.to_string()
+    } else {
+        error
+    }
 }
 
 /// The play time the source's index gives the copied save, once the copy is checked against
@@ -2491,6 +2504,38 @@ pub(crate) mod tests {
             .map(|entry| entry.name)
             .collect();
         assert_eq!(listed, vec!["Older Build"]);
+    }
+
+    /// Given a career in the other version's folder that this version cannot upgrade
+    /// When it is copied here
+    /// Then the reason does not speak of a copy that was kept: nothing of it stays here, and the
+    ///      career is where it was.
+    #[test]
+    fn a_career_that_cannot_be_upgraded_here_is_said_to_be_only_there() {
+        let (stable, career) = crate::v020_saves::v020_saves();
+        // In the way of a table the upgrade makes.
+        Connection::open(&career)
+            .unwrap()
+            .execute_batch("CREATE INDEX match_stat_ids ON players (id)")
+            .unwrap();
+        let before = fs::read(&career).unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert_eq!(
+            with_no_copy_kept(SaveLoadError::DiskFullCopyKept.i18n_key()),
+            SaveLoadError::DiskFull.i18n_key()
+        );
+        assert!(!nightly.path().join(career.file_name().unwrap()).exists());
+        for folder in fs::read_dir(nightly.path().join("before-upgrade")).unwrap() {
+            let folder = folder.unwrap().path();
+            assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "{folder:?}");
+        }
+        assert!(fs::read(&career).unwrap() == before);
     }
 
     /// Given a stable save removed after the copy was planned (the stable build deleted it),

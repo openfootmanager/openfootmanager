@@ -108,16 +108,18 @@ fn why_not_whole(staged: &Path, written_meanwhile: bool) -> SaveLoadError {
     }
 }
 
-/// How many bytes the copies of the career in the file `save` take, or `None` when it has none.
-pub(crate) fn bytes_kept(save: &Path) -> Option<u64> {
-    let copies = copies_found(save);
-    (!copies.is_empty()).then(|| {
-        copies
-            .iter()
-            .filter_map(|copy| fs::metadata(&copy.path).ok())
-            .map(|metadata| metadata.len())
-            .sum()
-    })
+/// How many bytes the copies of the career in the file `save` take, or `None` when it has none. An
+/// error when nobody can tell.
+pub(crate) fn bytes_kept(save: &Path) -> std::io::Result<Option<u64>> {
+    let copies = copies_of(save)?;
+    if copies.is_empty() {
+        return Ok(None);
+    }
+    let mut bytes = 0;
+    for copy in &copies {
+        bytes += fs::metadata(&copy.path)?.len();
+    }
+    Ok(Some(bytes))
 }
 
 /// Delete the copies of the career in the file `save`, once it is deleted itself. They are matched
@@ -540,7 +542,7 @@ mod tests {
         assert!(copies_of(&save).unwrap().is_empty());
         fs::write(dir.path().join(FOLDER), "in the way").unwrap();
         assert!(copies_of(&save).is_err());
-        assert_eq!(bytes_kept(&save), None);
+        assert!(bytes_kept(&save).is_err());
     }
 
     /// Given two windows that keep the same career at once

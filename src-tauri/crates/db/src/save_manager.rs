@@ -467,7 +467,7 @@ impl SaveManager {
     /// nothing is: deleting the career deletes that too, and says so first.
     pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Option<u64> {
         let entry = self.save_index.find(save_id)?;
-        crate::before_upgrade::bytes_kept(&self.file_to_write(entry).ok()?)
+        crate::before_upgrade::bytes_kept(&self.file_to_write(entry).ok()?).ok()?
     }
 
     /// List all save entries.
