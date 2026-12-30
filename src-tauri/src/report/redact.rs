@@ -341,11 +341,14 @@ fn replace_spellings(
             continue;
         };
         let found = at..at + length;
-        at = found.end;
         if redacts(text, &found) {
             out.push_str(&text[copied..found.start]);
             out.push_str(replacement);
             copied = found.end;
+            at = found.end;
+        } else {
+            // One byte on, not past it: the needle may start again inside what was left alone.
+            at += 1;
         }
     }
     out.push_str(&text[copied..]);
@@ -665,6 +668,22 @@ mod tests {
             redactor.apply("alice_backup alice%5Fbackup alice%20b alice%2Fb"),
             "alice_backup alice%5Fbackup <redacted>%20b <redacted>%2Fb"
         );
+    }
+
+    /// Given an account whose name repeats itself, `alice-alice`
+    /// When a longer word that begins like it runs into the name, in free text and in JSON
+    /// Then the name is replaced: the part left alone does not hide it (#1666 review)
+    #[test]
+    fn a_name_that_starts_inside_a_longer_word_is_still_found() {
+        let redactor = Redactor::new(None, Some("alice-alice"), None);
+
+        for (text, expected) in [
+            ("xalice-alice-alice", "xalice-<redacted>"),
+            ("x%61lice-alice-alice", "x%61lice-<redacted>"),
+        ] {
+            assert_eq!(redactor.apply(text), expected);
+            assert_eq!(redactor.apply_to_json(text), expected);
+        }
     }
 
     /// Given a home folder with letters outside ASCII and a space, `/home/Zoë Müller`
