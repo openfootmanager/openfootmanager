@@ -242,6 +242,90 @@ fn unchanged(divisions: [League; 3]) {
     }
 }
 
+// The ladder also warns about overlap. Capture only the domestic pass on this test thread.
+fn domestic_warnings(action: impl FnOnce()) -> Vec<String> {
+    thread_local! {
+        static MESSAGES: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+    }
+    struct Capture;
+    impl log::Log for Capture {
+        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+            metadata.level() == log::Level::Warn && metadata.target().ends_with("berths::domestic")
+        }
+        fn log(&self, record: &log::Record<'_>) {
+            if self.enabled(record.metadata()) {
+                MESSAGES.with_borrow_mut(|messages| {
+                    if let Some(lines) = messages {
+                        lines.push(record.args().to_string());
+                    }
+                });
+            }
+        }
+        fn flush(&self) {}
+    }
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        log::set_logger(&Capture).unwrap();
+        log::set_max_level(log::LevelFilter::Warn);
+    });
+    MESSAGES.set(Some(Vec::new()));
+    action();
+    MESSAGES.take().unwrap()
+}
+
+/// Given halves that drifted apart in an old save, when two seasons finish,
+/// then each refusal names the leagues and neither roster is repaired.
+#[test]
+fn drifted_halves_warn_at_every_rollover() {
+    let mut leagues = feeders(["a", "b", "q"], ["x", "b", "r"]);
+    leagues[0] = three("central", 0, ["p", "s", "t"]);
+    for (league, name) in
+        leagues
+            .iter_mut()
+            .zip(["National League", "Opening League", "Closing League"])
+    {
+        league.name = name.into();
+    }
+    for _ in 0..2 {
+        let warnings = domestic_warnings(|| super::super::move_clubs(&mut leagues));
+        assert_eq!(warnings.len(), 1);
+        for league in &leagues {
+            assert!(warnings[0].contains(&league.name));
+        }
+        assert_eq!(leagues[0].participant_ids, ["p", "s", "t"]);
+        assert_eq!(leagues[1].participant_ids, ["a", "b", "q"]);
+        assert_eq!(leagues[2].participant_ids, ["x", "b", "r"]);
+        for league in &mut leagues {
+            league.season += 1;
+        }
+    }
+}
+
+/// Given conflicting feeders, when only the live tables are read,
+/// then no end-of-season warning is logged.
+#[test]
+fn a_preview_does_not_log_a_refusal() {
+    let game = world(feeders(["x", "a", "b"], ["x", "c", "d"]).to_vec());
+    assert!(
+        domestic_warnings(|| {
+            read_zones(&game);
+        })
+        .is_empty()
+    );
+}
+
+/// Given a bottom club is already in a feeder, when its return is refused,
+/// then the warning identifies the blocked exchange and its cause.
+#[test]
+fn a_blocked_return_names_the_leagues() {
+    let mut leagues = feeders(["a", "b", "c"], ["d", "r", "f"]);
+    let warnings = domestic_warnings(|| super::super::move_clubs(&mut leagues));
+    assert_eq!(warnings.len(), 1);
+    for detail in ["central", "north", "south", "return"] {
+        assert!(warnings[0].contains(detail));
+    }
+}
+
 /// Given conflicting registrations in an old career, when the shared club wins twice,
 /// then neither sibling releases it and there are no movement marks.
 #[test]

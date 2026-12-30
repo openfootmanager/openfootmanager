@@ -99,6 +99,7 @@ pub(super) fn plan_domestic_berths(
         else {
             continue;
         };
+        let tables = division_tables(competitions, target_index, indices);
         // Old careers can predate the package check. Refuse the whole exchange
         // even if this year's winners happen to be distinct.
         if indices.len() > 1
@@ -109,21 +110,57 @@ pub(super) fn plan_domestic_berths(
             )
             .is_some()
         {
+            warn_refusal(
+                competitions,
+                &tables,
+                timing,
+                "feeder rosters partially overlap",
+            );
             continue;
         }
-        let tables = division_tables(competitions, target_index, indices);
         if timing == Timing::Rollover
             && tables
                 .values()
                 .flatten()
                 .any(|&i| !is_league_season_ended(&competitions[i]))
         {
+            warn_refusal(
+                competitions,
+                &tables,
+                timing,
+                "a league has not finished its season",
+            );
             continue;
         }
         let entrants = accepted_winners(competitions, plan, target_index, indices, field);
-        if !entrants.is_empty() {
-            exchange(competitions, plan, target_index, &tables, entrants, ranked);
+        if !entrants.is_empty()
+            && let Err(reason) =
+                exchange(competitions, plan, target_index, &tables, entrants, ranked)
+        {
+            warn_refusal(competitions, &tables, timing, reason);
         }
+    }
+}
+
+fn warn_refusal(
+    competitions: &[League],
+    tables: &HashMap<usize, Vec<usize>>,
+    timing: Timing,
+    reason: &str,
+) {
+    if timing == Timing::Rollover {
+        let leagues: std::collections::BTreeSet<_> = tables
+            .values()
+            .flatten()
+            .map(|&index| {
+                let league = &competitions[index];
+                format!("{} ({})", league.name, league.id)
+            })
+            .collect();
+        log::warn!(
+            "[end-of-season] no domestic exchange for {}: {reason}",
+            leagues.into_iter().collect::<Vec<_>>().join(", ")
+        );
     }
 }
 
@@ -226,7 +263,7 @@ fn exchange(
     tables: &HashMap<usize, Vec<usize>>,
     entrants: Vec<(usize, String)>,
     ranked: &[(usize, &League)],
-) {
+) -> Result<(), &'static str> {
     let mut eligible = ranked_participants(&plan[target]);
     let dropouts = eligible.split_off(eligible.len().saturating_sub(entrants.len()));
     // Zip before releasing anyone: surplus qualifiers keep their registrations.
@@ -238,10 +275,11 @@ fn exchange(
         for &half in halves {
             let roster = &plan[half].roster;
             let registered: HashSet<_> = roster.iter().collect();
-            if registered.len() != roster.len()
-                || (index != target && !registered.is_disjoint(&returning))
-            {
-                return;
+            if registered.len() != roster.len() {
+                return Err("a league already registers a club twice");
+            }
+            if index != target && !registered.is_disjoint(&returning) {
+                return Err("a returning club is already registered in a feeder");
             }
         }
     }
@@ -253,7 +291,7 @@ fn exchange(
                 .iter()
                 .any(|&i| !plan[i].roster.contains(returning) || plan[i].roster.contains(winner))
         {
-            return;
+            return Err("the linked tables no longer agree on the clubs moving");
         }
     }
     for ((source, winner), returning) in swaps {
@@ -262,6 +300,7 @@ fn exchange(
         replace(plan, &tables[&source], &winner, &returning, outward);
         replace(plan, &tables[&target], &returning, &winner, inward);
     }
+    Ok(())
 }
 
 fn replace(
