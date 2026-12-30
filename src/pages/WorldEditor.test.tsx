@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import WorldEditor from "./WorldEditor";
+import { i18nReady } from "../i18n";
 import { ThemeContext } from "../context/ThemeContext";
 import { emptyMeta, emptyNamesDefinition } from "../components/menu/PackageEditor/helpers";
 
@@ -22,8 +23,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Given an old recent project, when it is validated and reopened, then its findings and check time persist. */
-it("remembers validation findings when an old recent project is reopened", async () => {
+function recentProject(validationError?: string) {
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "list_installed_packages") return [];
@@ -60,18 +60,39 @@ it("remembers validation findings when an old recent project is reopened", async
     }
     if (command === "save_package_project") return { saved: [], filesWritten: 0 };
     if (command === "validate_package_project") {
+      if (validationError) throw validationError;
       return { issues: [diagnostic, diagnostic], warnings: [diagnostic] };
     }
     throw new Error(`Unexpected command: ${command}`);
   });
 
-  const page = () => (
+  return () => (
     <ThemeContext.Provider value={{ theme: "light", isDark: false, toggleTheme: () => {} }}>
       <MemoryRouter>
         <WorldEditor />
       </MemoryRouter>
     </ThemeContext.Provider>
   );
+}
+
+/** Given a project that became unreadable, when validation fails, then the translated hint accompanies the error. */
+it("shows the spelling hint when validation refuses a project", async () => {
+  await i18nReady;
+  const page = recentProject(
+    "be.error.package.invalidEntity?schema=country&detail=missing%20field%20name&file=z.json&field=nmae&suggestion=name&entities=1",
+  );
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.validate/ }));
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("missing field name");
+  expect(error).toHaveTextContent('[z.json] A "country" entry is invalid');
+  expect(error).toHaveTextContent(/nmae.*Did you mean "name"\? Entries affected: 1/);
+});
+
+/** Given an old recent project, when it is validated and reopened, then its findings and check time persist. */
+it("remembers validation findings when an old recent project is reopened", async () => {
+  const page = recentProject();
   const first = render(page());
   // The home's rows come once the library has answered; the row's button is named for its world
   // (the test's `t` returns the key alone).
