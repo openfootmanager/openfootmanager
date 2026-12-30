@@ -126,18 +126,27 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
     // section is exactly where the author fixes one. Refusing on those would
     // lock them out of the screen that repairs them — and would make a newly
     // scaffolded, legitimately empty project impossible to open.
-    let blocking: Vec<ofm_core::generator::PackageError> = errors
+    let warnings = ofm_core::generator::package_warnings(&pkg);
+    let blocking = errors
         .iter()
-        .filter(|error| !ofm_core::generator::is_manifest_metadata_error(error))
+        .find(|error| !ofm_core::generator::is_manifest_metadata_error(error));
+    if let Some(mut error) = blocking
+        .filter(|_| ofm_core::generator::is_unreadable(&pkg))
         .cloned()
-        .collect();
-    if !blocking.is_empty() && ofm_core::generator::is_unreadable(&pkg) {
+    {
+        // A refused project has no issue panel. Keep the hint alongside its parse error.
+        if let Some(hint) = warnings.into_iter().find(|warning| {
+            error.code == "be.error.package.invalidEntity"
+                && warning.file == error.file
+                && warning.code == "be.warning.package.unknownFieldSuggestion"
+        }) {
+            error.params.push(("file".into(), hint.file));
+            error.params.extend(hint.params);
+        }
         // Carries the error's params too, in the `key?param=value` form
         // `resolveBackendError` understands, so the message can name the
         // offending version or schema rather than leaving blanks.
-        return Err(crate::commands::game::first_package_error_message(
-            &blocking,
-        ));
+        return Err(crate::commands::game::first_package_error_message(&[error]));
     }
 
     // Nothing resolved *and* nothing went wrong: the directory is simply not a
@@ -158,7 +167,7 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
             })
             .collect()
     };
-    let warnings = as_issues(ofm_core::generator::package_warnings(&pkg));
+    let warnings = as_issues(warnings);
     let issues = as_issues(errors);
     Ok((pkg, issues, warnings))
 }
@@ -293,6 +302,48 @@ mod tests {
         let project = root.join("world-editor").join(project_name_for(&archive));
         let legacy = root.join("world-editor-temp").join("pkg");
         (archive, project, legacy)
+    }
+
+    /// Given a valid manifest and just one unreadable country, when opening or validating,
+    /// then both refuse the project with the original error and that country's spelling hint.
+    #[test]
+    fn a_refused_project_keeps_the_required_field_hint() {
+        let dir = temp_project(
+            "required-field-hint",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"typo","name":"Typo","version":"1.0.0","license":"CC0-1.0","nmae":"Other"}"#,
+                ),
+                (
+                    "z.json",
+                    r#"{"schema":"country","id":"ENG","nmae":"England"}"#,
+                ),
+            ],
+        );
+        let path = dir.to_string_lossy().to_string();
+        let opened = read_package_project(path.clone())
+            .map(|_| ())
+            .expect_err("refused");
+        let validated = validate_package_project(path)
+            .map(|_| ())
+            .expect_err("refused");
+        std::fs::remove_dir_all(dir).ok();
+        assert_eq!(opened, validated);
+        assert!(
+            opened.starts_with("be.error.package.invalidEntity?"),
+            "{opened}"
+        );
+        for param in [
+            "schema=country",
+            "detail=missing",
+            "file=z.json",
+            "field=nmae",
+            "suggestion=name",
+            "entities=1",
+        ] {
+            assert!(opened.contains(param), "{opened}");
+        }
     }
 
     /// Given a project whose club has a misspelt optional field

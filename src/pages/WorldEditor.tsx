@@ -417,6 +417,12 @@ export default function WorldEditor() {
     setIsBusy(true);
     try {
       await persist();
+    } catch {
+      // persist already showed the save error.
+      setIsBusy(false);
+      return;
+    }
+    try {
       const data = await validatePackageProject(projectDir);
       const validation = {
         errors: data.issues.length,
@@ -428,8 +434,8 @@ export default function WorldEditor() {
       setWarnings(data.warnings ?? []);
       // An explicit Validate shows what it found, warnings included.
       if (findingsToShow(data)) setFormPanel("issues");
-    } catch {
-      // persist already handled the error
+    } catch (err) {
+      flashError(resolveBackendError(err));
     } finally {
       setIsBusy(false);
     }
