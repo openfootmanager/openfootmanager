@@ -43,7 +43,7 @@ pub async fn start_mcp_server(
         rmcp::transport::streamable_http_server::StreamableHttpServerConfig::default()
             .with_sse_keep_alive(Some(std::time::Duration::from_secs(30)))
             .with_sse_retry(Some(std::time::Duration::from_secs(3)))
-            .with_stateful_mode(true)
+            .with_legacy_session_mode(true)
             .with_json_response(false)
             .with_allowed_hosts(allowed_hosts);
 

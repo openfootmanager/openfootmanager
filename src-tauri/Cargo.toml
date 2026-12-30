@@ -182,7 +182,7 @@ mcp = ["dep:rmcp", "dep:axum", "dep:tokio"]
 save-snapshots = ["db/save-snapshots"]
 
 [dependencies.rmcp]
-version = "2.1"
+version = "3.17"
 features = ["server", "transport-streamable-http-server", "macros"]
 optional = true
 
