@@ -171,7 +171,7 @@ A request a screen sends can arrive after another career has been installed (a l
 an agent switching careers). So every screen command that changes the active game carries the
 career token the screen was given, and the check is made **inside the write**:
 
-- `Game::career_token` is stamped by `install_career_locked` (from `StateManager::next_career_token`, never
+- `Game::career_token` is stamped by `install_career` (from `StateManager::next_career_token`, never
   repeated, never 0) and travels to the screen with the game. It is not saved. A live match carries
   its career's token too (`LiveMatchSession::career_token`).
 - `ofm_core::state::Career` is `Active` (an agent or in-process caller acting on whichever career is
