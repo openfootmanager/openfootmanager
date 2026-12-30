@@ -535,6 +535,17 @@ src-tauri/src/mcp_server/
 
 ### Live-match refusal
 
+If Continue would offer your club a match today, `match_start` returns
+`be.error.liveMatch.notYourMatch` for a match between two other clubs. This applies
+by index and by competition and fixture ID in every mode. For example, if your club
+has a cup tie, you cannot start another club's league match. Nothing is simulated,
+the day does not begin and you can retry with your club's match.
+
+Continue looks for a scheduled home or away match for `manager.team_id` on the game
+date in the active competitions, then checks the league mirror using the competition's
+current schedule when available. National team duties do not count. With no club or
+no club match due today, you can still start another club's match.
+
 A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
 `match_finish` checks the date again. If the match is no longer today's, it closes it and
 returns the same error without recording a result or ending the day.
