@@ -93,6 +93,7 @@ const REQUIRED_KEYS = [
   "be.error.unknownTrainingIntensity",
   "be.error.unknownTrainingSchedule",
   "be.error.unknownTacticsValue",
+  "be.error.customTactic.invalidPlayStyle",
   "be.error.competitionNotFound",
   "be.error.finance.boardSupportUnavailable",
   "be.error.finance.boardSupportAlreadyUsed",

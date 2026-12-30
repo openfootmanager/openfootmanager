@@ -119,6 +119,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.unknownTrainingSchedule" => {
             "Unknown training schedule. Use Intense, Balanced or Light.".to_string()
         }
+        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR => {
+            "Unknown play style. Use Balanced, Attacking, Defensive, Possession, Counter or HighPress."
+                .to_string()
+        }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
             "The borrowing club cannot afford this wage share: it would exceed its wage budget."
@@ -298,6 +302,22 @@ mod tests {
             for choice in choices {
                 assert!(message.contains(choice), "{choice} missing from {message}");
             }
+        }
+    }
+
+    /// Given an unknown style, when the refusal is rendered, then it names every play style.
+    #[test]
+    fn the_style_refusal_names_the_known_styles() {
+        let message = translate_error("be.error.customTactic.invalidPlayStyle");
+        for style in [
+            "Balanced",
+            "Attacking",
+            "Defensive",
+            "Possession",
+            "Counter",
+            "HighPress",
+        ] {
+            assert!(message.contains(style), "{style} missing from {message}");
         }
     }
 

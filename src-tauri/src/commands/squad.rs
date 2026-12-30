@@ -103,15 +103,11 @@ fn starter_whose_role_the_slot_refuses(
     (!role_valid_for_position(role, &slot)).then(|| starter.clone())
 }
 
-fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
-    match play_style {
-        "Attacking" => domain::team::PlayStyle::Attacking,
-        "Defensive" => domain::team::PlayStyle::Defensive,
-        "Possession" => domain::team::PlayStyle::Possession,
-        "Counter" => domain::team::PlayStyle::Counter,
-        "HighPress" => domain::team::PlayStyle::HighPress,
-        _ => domain::team::PlayStyle::Balanced,
-    }
+fn parse_play_style(play_style: &str) -> Result<domain::team::PlayStyle, String> {
+    parse_by_name(
+        play_style,
+        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR,
+    )
 }
 
 /// A save that rewrote the team's roles also reaches the match waiting at kick-off. A hand-off the
@@ -146,7 +142,7 @@ pub fn set_formation_internal(
 ///
 /// With `keep_instructions` (the manager answered "Keep mine", or nothing of theirs would be
 /// replaced) the formation and play style are written in the same one mutation and the manager's own
-/// team instructions are left as they are. Nothing is written if the formation is refused.
+/// team instructions are left as they are. A refused style or formation must leave both untouched.
 pub fn apply_tactic_preset_internal(
     state: &StateManager,
     career: Career,
@@ -154,12 +150,12 @@ pub fn apply_tactic_preset_internal(
     play_style: &str,
     keep_instructions: bool,
 ) -> Result<Game, String> {
+    let style = parse_play_style(play_style)?;
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
     let game = mutate_active_game_for(state, career, |game| {
         apply_formation(game, formation)?;
 
-        let style = parse_play_style(play_style);
         let team = user_team_mut(game)?;
         if !keep_instructions {
             team.tactics_phase = ofm_core::ai_tactics::blueprint_for(&style);
@@ -207,14 +203,7 @@ pub fn get_tactics_blueprint_status_internal(
     state: &StateManager,
     play_style: Option<&str>,
 ) -> Result<TacticsBlueprintStatus, String> {
-    let asked_style = play_style
-        .map(|style| {
-            serde_json::from_value::<domain::team::PlayStyle>(serde_json::Value::String(
-                style.to_string(),
-            ))
-            .map_err(|_| ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR.to_string())
-        })
-        .transpose()?;
+    let asked_style = play_style.map(parse_play_style).transpose()?;
     state
         .get_game(|game| {
             let team_id = user_team_id(game)?;
@@ -373,9 +362,10 @@ pub fn set_play_style_internal(
     career: Career,
     play_style: &str,
 ) -> Result<Game, String> {
+    let style = parse_play_style(play_style)?;
     mutate_active_game_for(state, career, |game| {
         let team = user_team_mut(game)?;
-        team.play_style = parse_play_style(play_style);
+        team.play_style = style;
 
         Ok(())
     })
@@ -1264,6 +1254,60 @@ mod tests {
         state
             .get_game(|game| game.teams[0].clone())
             .expect("stored game")
+    }
+
+    fn counter_attacking_club() -> StateManager {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        let club = &mut game.teams[0];
+        club.play_style = PlayStyle::Counter;
+        club.tactics_phase.width = PitchWidth::Wide;
+        club.tactics_phase.tempo = Tempo::Patient;
+        club.slot_positions = ofm_core::player_rating::formation_slots("4-4-2");
+        club.slot_positions[6] = Position::DefensiveMidfielder;
+        state.set_game(game);
+        state
+    }
+
+    fn assert_tactics_unchanged(state: &StateManager, before: &Team) {
+        let club = stored_team(state);
+        assert_eq!(club.formation, before.formation);
+        assert_eq!(club.play_style, before.play_style);
+        assert_eq!(club.tactics_phase, before.tactics_phase);
+        assert_eq!(club.slot_positions, before.slot_positions);
+        assert_eq!(state.get_game(|game| game.revision), Some(0));
+    }
+
+    /// Given a club playing Counter, when the style is unknown, then all its tactics stay put.
+    #[test]
+    fn an_unknown_play_style_leaves_the_tactics_alone() {
+        let state = counter_attacking_club();
+        let before = stored_team(&state);
+        for style in ["Pressing", "balanced", ""] {
+            let result = set_play_style_internal(&state, Career::Active, style);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.customTactic.invalidPlayStyle")
+            );
+            assert_tactics_unchanged(&state, &before);
+        }
+    }
+
+    /// Given Counter and custom dials, when a new shape comes with an unknown style,
+    /// then neither choice about keeping instructions changes the tactics.
+    #[test]
+    fn a_preset_with_an_unknown_style_leaves_the_tactics_alone() {
+        let state = counter_attacking_club();
+        let before = stored_team(&state);
+        for keep in [false, true] {
+            let result =
+                apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Pressing", keep);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.customTactic.invalidPlayStyle")
+            );
+            assert_tactics_unchanged(&state, &before);
+        }
     }
 
     /// Given a manager with custom dials
