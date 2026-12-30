@@ -177,6 +177,9 @@ Pick which attributes your players develop:
 | **Medium** | Normal | Moderate fatigue |
 | **High** | Fast | Heavy fatigue |
 
+On Medium or High, fresh players outside your likely eleven train at High, even the day before a match.
+Choose Low to keep everyone on light sessions.
+
 ### Weekly Schedule
 
 | Schedule | Training Days | Rest Days |
