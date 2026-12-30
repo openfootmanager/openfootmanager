@@ -23,10 +23,15 @@ pub fn time_advance<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     continue_anyway: bool,
 ) -> Result<DayAdvanced, String> {
-    let game = require_game(&ctx.state_manager)?;
-    if !continue_anyway {
-        advance_gate(&game)?;
-    }
+    let revision = ctx
+        .state_manager
+        .get_game(|game| {
+            if !continue_anyway {
+                advance_gate(game)?;
+            }
+            Ok::<_, String>(game.revision)
+        })
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
 
     // Rate limiting: enforce minimum delay between advances
     if ctx.config.min_tick_delay_ms > 0 {
@@ -42,7 +47,13 @@ pub fn time_advance<R: tauri::Runtime>(
         &ctx.state_manager,
         ofm_core::state::Career::Active,
         "delegate",
-    )?;
+    )
+    .inspect_err(|_| {
+        // The day is begun in place, so a match nobody can play still leaves its mail in the inbox.
+        if ctx.state_manager.get_game(|game| game.revision) != Some(revision) {
+            announce_change(&ctx);
+        }
+    })?;
 
     let game = response.game.as_ref();
     let round_summary = response.round_summary.as_ref();
@@ -86,13 +97,15 @@ pub fn time_advance<R: tauri::Runtime>(
             ctx.config.auto_save_interval_days,
         );
 
-    // Notify GUI about state change
-    {
-        use tauri::Emitter;
-        let _ = ctx.app_handle.emit("game-state-changed", ());
-    }
+    announce_change(&ctx);
 
     Ok(DayAdvanced { auto_saved, ..day })
+}
+
+/// Tells the screens to read the game again.
+fn announce_change<R: tauri::Runtime>(ctx: &McpContext<R>) {
+    use tauri::Emitter;
+    let _ = ctx.app_handle.emit("game-state-changed", ());
 }
 
 /// Refuses while a blocker stands, on exactly the list the screen's Continue stops on, and says how

@@ -1427,7 +1427,8 @@ mod tests {
     /// Given a match day of a club with no players, in a world with nobody to sign
     /// When the agent asks to continue anyway
     /// Then it is still refused, with the empty-squad key: that match cannot be played, so the
-    ///      date stays and the match is still to play.
+    ///      date stays and the match is still to play. The mail about the short squad has come, so
+    ///      the screens are told.
     #[cfg(feature = "mcp")]
     #[test]
     fn continuing_anyway_does_not_play_a_match_the_club_has_nobody_for() {
@@ -1437,6 +1438,7 @@ mod tests {
         game.players
             .retain(|player| player.team_id.as_deref() != Some("team1"));
         let match_day = game.clock.current_date;
+        let mail = game.messages.len();
         let app = McpTestApp::with_game(game);
 
         let refused = time_advance(app.ctx.clone(), true);
@@ -1452,7 +1454,8 @@ mod tests {
             game.league.unwrap().fixtures[0].status,
             FixtureStatus::Scheduled
         );
-        assert_eq!(app.changes_announced(), 0);
+        assert!(game.messages.len() > mail, "the short squad brings mail");
+        assert_eq!(app.changes_announced(), 1);
     }
 
     /// Given a live match in progress on that match day
@@ -1476,6 +1479,7 @@ mod tests {
 
         assert_eq!(refused, Err("be.error.liveMatch.inProgress".to_string()));
         assert_eq!(app.game().clock.current_date, match_day);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     /// Given a clean game whose next match is thirty days away, in a world whose dice bring a

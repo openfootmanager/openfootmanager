@@ -271,7 +271,7 @@ fn optional_integer_param(
     }
 }
 
-/// `false` when the key is absent; an error when it is present but not a boolean.
+/// `false` when the key is absent or null; an error when it is anything else but a boolean.
 fn optional_flag_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
