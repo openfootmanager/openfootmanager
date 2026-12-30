@@ -67,7 +67,7 @@ export function ProgressBar({
           : {})}
       >
         <div
-          className={`${tone ? TONE_FILL[tone] : barColors[resolvedVariant]} ${heights[size]} rounded-full transition-all duration-500`}
+          className={`${tone ? TONE_FILL[tone] : barColors[resolvedVariant]} ${heights[size]} rounded-full transition-all duration-500 motion-reduce:transition-none`}
           style={{ width: `${clamped}%` }}
         />
       </div>
