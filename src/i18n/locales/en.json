@@ -3687,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "Dressing Room Report — Mood: {{mood}}",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: {{mood}} (avg morale: {{avgMorale}})\n• Players in high spirits (80+): {{highCount}}\n• Players with low morale (<40): {{lowCount}}\n• Total squad: {{total}}"
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: {{mood}} (avg morale: {{avgMorale}})\n• Players in high spirits: {{highCount}}\n• Players with low morale: {{lowCount}}\n• Total squad: {{total}}"
       },
       "boardConfidence": {
         "subject": "Board Meeting — Results Under Scrutiny",

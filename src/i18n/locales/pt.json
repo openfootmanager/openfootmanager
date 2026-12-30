@@ -3687,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "Relatório do balneário — Avaliação do moral: {{mood}}",
-        "body": "Aqui está o seu relatório semanal do balneário:\n\n• Avaliação geral do moral: {{mood}} (média do moral: {{avgMorale}})\n• Jogadores com moral alto (80+): {{highCount}}\n• Jogadores com moral baixo (<40): {{lowCount}}\n• Plantel total: {{total}}"
+        "body": "Aqui está o seu relatório semanal do balneário:\n\n• Avaliação geral do moral: {{mood}} (média do moral: {{avgMorale}})\n• Jogadores com moral alto: {{highCount}}\n• Jogadores com moral baixo: {{lowCount}}\n• Plantel total: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunião da direção — Resultados sob escrutínio",

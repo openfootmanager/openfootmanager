@@ -3687,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "Zpráva z kabiny — Nálada: {{mood}}",
-        "body": "Zde je vaše týdenní zpráva z kabiny:\n\n• Celková nálada: {{mood}} (prům. morálka: {{avgMorale}})\n• Hráči ve skvělé náladě (80+): {{highCount}}\n• Hráči s nízkou morálkou (<40): {{lowCount}}\n• Kádr celkem: {{total}}"
+        "body": "Zde je vaše týdenní zpráva z kabiny:\n\n• Celková nálada: {{mood}} (prům. morálka: {{avgMorale}})\n• Hráči ve skvělé náladě: {{highCount}}\n• Hráči s nízkou morálkou: {{lowCount}}\n• Kádr celkem: {{total}}"
       },
       "boardConfidence": {
         "subject": "Schůzka představenstva — Výsledky pod lupou",

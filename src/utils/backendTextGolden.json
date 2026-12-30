@@ -265,7 +265,7 @@
       },
       "expected": {
         "subject": "Dressing Room Report — Mood: Excellent",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Excellent (avg morale: 71)\n• Players in high spirits (80+): {{highCount}}\n• Players with low morale (<40): {{lowCount}}\n• Total squad: {{total}}",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Excellent (avg morale: 71)\n• Players in high spirits: {{highCount}}\n• Players with low morale: {{lowCount}}\n• Total squad: {{total}}",
         "sender": "",
         "sender_role": "",
         "actions": []
@@ -288,7 +288,7 @@
       },
       "expected": {
         "subject": "Dressing Room Report — Mood: Good",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Good (avg morale: 71)\n• Players in high spirits (80+): 1\n• Players with low morale (<40): 3\n• Total squad: 12",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Good (avg morale: 71)\n• Players in high spirits: 1\n• Players with low morale: 3\n• Total squad: 12",
         "sender": "",
         "sender_role": "",
         "actions": []

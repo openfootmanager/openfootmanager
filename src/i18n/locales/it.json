@@ -3687,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "Rapporto spogliatoio — Umore: {{mood}}",
-        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore (80+): {{highCount}}\n• Giocatori con morale basso (<40): {{lowCount}}\n• Totale rosa: {{total}}"
+        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore: {{highCount}}\n• Giocatori con morale basso: {{lowCount}}\n• Totale rosa: {{total}}"
       },
       "boardConfidence": {
         "subject": "Riunione con la dirigenza — risultati sotto esame",

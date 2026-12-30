@@ -3687,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "更衣室报告——氛围:{{mood}}",
-        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员(80分以上):{{highCount}}\n• 士气低迷的球员(低于40分):{{lowCount}}\n• 阵容总人数:{{total}}"
+        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员:{{highCount}}\n• 士气低迷的球员:{{lowCount}}\n• 阵容总人数:{{total}}"
       },
       "boardConfidence": {
         "subject": "董事会会议——战绩受审视",

@@ -3687,7 +3687,7 @@
       },
       "moodReport": {
         "subject": "Informe del vestuario — Moral: {{mood}}",
-        "body": "Aquí está su informe semanal del vestuario:\n\n• Moral general: {{mood}} (moral media: {{avgMorale}})\n• Jugadores con alta moral (80+): {{highCount}}\n• Jugadores con baja moral (<40): {{lowCount}}\n• Plantilla total: {{total}}"
+        "body": "Aquí está su informe semanal del vestuario:\n\n• Moral general: {{mood}} (moral media: {{avgMorale}})\n• Jugadores con alta moral: {{highCount}}\n• Jugadores con baja moral: {{lowCount}}\n• Plantilla total: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunión de directiva — Resultados bajo escrutinio",
