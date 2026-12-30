@@ -112,4 +112,27 @@ describe("a club the game cannot name on the player's profile", () => {
 
     expect(words).toContain("Отпущен из Неизвестный клуб");
   });
+
+  /**
+   * Given a player who retired while he was at no club
+   * When the career table words it
+   * Then it only says that he retired, because there was no club to name.
+   */
+  it("names no club for a player who retired without one", () => {
+    const words = moveSummary(
+      {
+        key: "m-1",
+        date: "2026-08-01",
+        movement: "retired",
+        from_club_name: null,
+        to_club_name: null,
+        fee: null,
+        loan_end: null,
+      },
+      "ru",
+      t,
+    );
+
+    expect(words).toMatch(/ · Завершил карьеру$/);
+  });
 });
