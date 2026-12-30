@@ -10,6 +10,8 @@ import { InfoRow } from "./TeamProfile.primitives";
 interface TeamProfileSummaryCardProps {
   team: TeamData;
   availableTransferBudget: number | null;
+  /** The transfer room could not be loaded, so the dash needs a reason. */
+  transferBudgetFailed: boolean;
   isOwnTeam: boolean;
   viewModel: TeamProfileViewModel;
   /** The squad's average rating as the backend gives it; null when the club may not see it. */
@@ -20,6 +22,7 @@ interface TeamProfileSummaryCardProps {
 export default function TeamProfileSummaryCard({
   team,
   availableTransferBudget,
+  transferBudgetFailed,
   isOwnTeam,
   viewModel,
   clubOvr,
@@ -48,6 +51,11 @@ export default function TeamProfileSummaryCard({
                 availableTransferBudget === null ? "–" : formatExactMoney(availableTransferBudget)
               }
             />
+            {transferBudgetFailed ? (
+              <p role="alert" className="text-caption text-danger">
+                {t("finances.snapshotLoadFailed")}
+              </p>
+            ) : null}
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("teamProfile.totalWages")}

@@ -27,7 +27,10 @@ export default function TeamProfile({
 }: TeamProfileProps) {
   const { t, i18n } = useTranslation();
   const { standing: leagueStanding } = useClubLeagueStanding(team.id, gameState.clock.current_date);
-  const { current: budget } = useTransferBudget(isOwnTeam ? team.id : null, gameState);
+  const { current: budget, failed: budgetFailed } = useTransferBudget(
+    isOwnTeam ? team.id : null,
+    gameState,
+  );
   const positions = usePositionTable();
   const viewModel = buildTeamProfileViewModel(team, gameState, leagueStanding, positions);
   const { teamStatsOverview, recentMatches } = useTeamProfileStats(team.id);
@@ -53,6 +56,7 @@ export default function TeamProfile({
         <TeamProfileClubDetailsCard team={team} t={t} />
         <TeamProfileSummaryCard
           availableTransferBudget={budget?.available ?? null}
+          transferBudgetFailed={budgetFailed}
           team={team}
           isOwnTeam={isOwnTeam}
           viewModel={viewModel}

@@ -300,6 +300,20 @@ describe("TeamProfile", () => {
     expect(room()).toHaveTextContent("–");
   });
 
+  /** Given the finance snapshot cannot be loaded, when the club profile opens, then it says so beside the empty budget. */
+  it("says when the transfer budget could not be loaded", async () => {
+    const team = createTeam({ transfer_budget: 300_000 });
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_finance_snapshot") throw new Error("boom");
+      return null;
+    });
+
+    render(<TeamProfile team={team} gameState={createGameState(team)} isOwnTeam />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("finances.snapshotLoadFailed");
+    expect(screen.getByText("Available transfer budget").nextElementSibling).toHaveTextContent("–");
+  });
+
   /**
    * Given a club's profile, shown under the dashboard header that already has a Back
    * When it renders
