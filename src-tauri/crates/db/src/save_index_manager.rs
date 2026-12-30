@@ -666,6 +666,28 @@ mod tests {
         assert_eq!(fresh.load_game(&id).unwrap().manager.first_name, "Bea");
     }
 
+    /// Given a career in play that another window deleted, and a list read again since,
+    /// when its statistics alone are saved, and then the whole game,
+    /// then the first is refused and leaves no file, and the second brings the career back.
+    #[test]
+    fn a_full_save_brings_back_a_career_the_list_no_longer_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, id) = two_windows(dir.path());
+        let (mut game, stats) = second.load_career(&id).unwrap();
+        first.delete_save(&id).unwrap();
+        second.reread_index().unwrap();
+        assert!(second.list_saves().is_empty());
+
+        assert!(second.save_stats_state(&stats, &id).is_err());
+        assert!(!dir.path().join(format!("{id}.db")).exists());
+        game.manager.first_name = "Bea".into();
+        second.save_game_with_stats(&game, &stats, &id).unwrap();
+
+        let mut fresh = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(sorted_names(fresh.list_saves().to_vec()), ["Alpha"]);
+        assert_eq!(fresh.load_game(&id).unwrap().manager.first_name, "Bea");
+    }
+
     /// Given a cached list and an unreadable index, when a window creates a career,
     /// then it reports failure and never replaces the unreadable bytes with its cache.
     #[test]

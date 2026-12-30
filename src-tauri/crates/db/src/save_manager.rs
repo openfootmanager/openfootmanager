@@ -474,6 +474,13 @@ impl SaveManager {
         self.file_of(&self.career_opened(save_id).ok()?).ok()
     }
 
+    /// [`Self::career_opened`], or the file a career in play was opened from when the list no longer
+    /// names it: another window deleted the career, and a full save brings it back.
+    fn career_to_save(&self, save_id: &str) -> Result<SaveEntry, String> {
+        self.career_opened(save_id)
+            .or_else(|not_listed| self.opened.get(save_id).cloned().ok_or(not_listed))
+    }
+
     /// The entry of the career `save_id` as it is played here: the listed one, unless the career
     /// was opened from another file.
     fn career_opened(&self, save_id: &str) -> Result<SaveEntry, String> {
@@ -703,7 +710,7 @@ impl SaveManager {
     pub fn save_game(&mut self, game: &Game, save_id: &str) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.career_opened(save_id)?;
+        let entry = self.career_to_save(save_id)?;
         let db_path = self.file_of(&entry)?;
         let save_name = entry.name.clone();
         let mut persisted_game = game.clone();
@@ -768,7 +775,7 @@ impl SaveManager {
     ) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.career_opened(save_id)?;
+        let entry = self.career_to_save(save_id)?;
         let db_path = self.file_of(&entry)?;
         let total_timer = Instant::now();
 
