@@ -487,3 +487,27 @@ fn a_short_table_cannot_send_the_same_club_both_ways() {
         2,
     );
 }
+
+/// Given a repeated last row, when two winners arrive, then two distinct clubs return to the feeder.
+#[test]
+fn a_repeated_last_place_keeps_every_club_in_the_exchange() {
+    let mut target = table("top", 0, 4);
+    // The fixture stores rows in reverse finishing order.
+    target.standings.push(target.standings[0].clone());
+    let mut feeder = table("lower", 1, 4);
+    feeder.berths.push(position_berth("top", 1, 2));
+    let mut game = world(vec![target, feeder]);
+    let zones = read_zones(&game);
+    renew(&mut game);
+
+    assert_eq!(
+        game.competitions[0].participant_ids,
+        ["top-1", "top-2", "lower-1", "lower-2"]
+    );
+    assert_eq!(
+        game.competitions[1].participant_ids,
+        ["lower-3", "lower-4", "top-3", "top-4"]
+    );
+    assert_eq!(zones[0]["relegation"], json!([3, 4]));
+    assert_eq!(zones[1]["promotion"], json!([1, 2]));
+}

@@ -184,9 +184,7 @@ pub(crate) fn plan_ladder(divisions: &mut [DivisionPlan], indices: &[usize]) {
 /// rebuilds the table from the roster — but they are separate fields, and
 /// promoting from the table while relegating from the roster lets a row that
 /// outlived its registration put a club into a division it never played in.
-/// The berth pass already filters to registered clubs before it moves anyone;
-/// this is the same rule on the other route.
-fn ranked_participants(division: &DivisionPlan) -> Vec<String> {
+pub(crate) fn ranked_participants(division: &DivisionPlan) -> Vec<String> {
     let mut registered: HashSet<&String> = division.roster.iter().collect();
     // Removing the first occurrence prevents duplicate rows earning two arrivals.
     division

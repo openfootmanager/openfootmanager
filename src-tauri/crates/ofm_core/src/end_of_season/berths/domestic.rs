@@ -6,7 +6,7 @@
 
 use super::Timing;
 use super::continental::{BerthFieldOptions, position_range, resolve_berth_fields};
-use crate::promotion::{Direction, DivisionPlan};
+use crate::promotion::{Direction, DivisionPlan, ranked_participants};
 use crate::world::ladder::is_ladder_table;
 use domain::league::{
     Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League,
@@ -175,12 +175,7 @@ fn exchange(
     }
     entrants.sort_by_key(|club| feeder_rank.get(club).copied().unwrap_or(usize::MAX));
 
-    let mut eligible: Vec<_> = target
-        .table
-        .iter()
-        .filter(|club| registered.contains(*club))
-        .cloned()
-        .collect();
+    let mut eligible = ranked_participants(target);
     let dropouts = eligible.split_off(eligible.len().saturating_sub(entrants.len()));
     // Only winners actually taking a released place may leave their feeder.
     entrants.truncate(dropouts.len());
