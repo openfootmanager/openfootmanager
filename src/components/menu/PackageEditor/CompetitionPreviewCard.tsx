@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   type CompetitionField,
   previewParticipantCount,
@@ -29,6 +29,59 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
+function ParticipantCount({
+  field,
+  competition,
+  editingIndex = null,
+}: Omit<CompetitionPreviewCardProps, "logoDataUrl">) {
+  const { t } = useTranslation();
+  const [participantCount, setParticipantCount] = useState<number | null>(null);
+  // Logo saves can replace the project arrays without changing any selector inputs.
+  const fieldKey = useMemo(
+    () =>
+      JSON.stringify([
+        field.teams.map(({ id, country, reputationRange }) => [id, country, reputationRange]),
+        field.countries.map(({ id, confederation }) => [id, confederation]),
+        field.confederations.map(({ id }) => id),
+        field.competitions.map(({ id, participants }, index) =>
+          index === editingIndex ? null : [id, participants],
+        ),
+      ]),
+    [field, editingIndex],
+  );
+  const participants = JSON.stringify(competition.participants);
+  const request = useEffectEvent(() => previewParticipantCount(field, competition, editingIndex));
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const count = await request();
+        if (!cancelled) setParticipantCount(count);
+      } catch {
+        // Incomplete drafts may not deserialize yet.
+        if (!cancelled) setParticipantCount(null);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [fieldKey, participants]);
+
+  return (
+    <output className="text-[11px] text-gray-500 dark:text-gray-400 empty:sr-only">
+      {participantCount !== null && (
+        <>
+          <span className="uppercase tracking-wide">
+            {t("worldEditor.competitionExplicitTeams")}{" "}
+          </span>
+          <span className="text-gray-700 dark:text-gray-200 font-mono">{participantCount}</span>
+        </>
+      )}
+    </output>
+  );
+}
+
 export function CompetitionPreviewCard({
   competition,
   logoDataUrl,
@@ -36,23 +89,6 @@ export function CompetitionPreviewCard({
   editingIndex = null,
 }: CompetitionPreviewCardProps) {
   const { t } = useTranslation();
-
-  const [participantCount, setParticipantCount] = useState<number | null>(null);
-  useEffect(() => {
-    setParticipantCount(null);
-    let cancelled = false;
-    previewParticipantCount(field, competition, editingIndex)
-      .then((count) => {
-        if (!cancelled) setParticipantCount(count);
-      })
-      .catch(() => {
-        // A partially typed draft may not deserialize yet. Never substitute the selector cap.
-        if (!cancelled) setParticipantCount(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [field, competition, editingIndex]);
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">
@@ -105,16 +141,12 @@ export function CompetitionPreviewCard({
         </div>
 
         {/* Participants */}
-        <output className="text-[11px] text-gray-500 dark:text-gray-400 empty:sr-only">
-          {participantCount !== null && (
-            <>
-              <span className="uppercase tracking-wide">
-                {t("worldEditor.competitionExplicitTeams")}{" "}
-              </span>
-              <span className="text-gray-700 dark:text-gray-200 font-mono">{participantCount}</span>
-            </>
-          )}
-        </output>
+        <ParticipantCount
+          key={JSON.stringify([editingIndex, competition.id, field.packageType])}
+          competition={competition}
+          field={field}
+          editingIndex={editingIndex}
+        />
 
         {/* Region / Country */}
         {(competition.regionId || competition.countryId) && (
