@@ -25,6 +25,17 @@ const declarations = new Set(
   Object.keys(rules).map((name) => name.replace(/_/g, "").toLowerCase()),
 );
 
+function choiceLiteral(item: ts.Node) {
+  if (ts.isLiteralTypeNode(item)) return item.literal;
+  if (ts.isObjectLiteralExpression(item)) {
+    for (const property of item.properties) {
+      if (ts.isPropertyAssignment(property) && property.name.getText() === "value")
+        return property.initializer;
+    }
+  }
+  return item;
+}
+
 function copiedRules(source: string, path: string) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const found: string[] = [];
@@ -36,10 +47,13 @@ function copiedRules(source: string, path: string) {
     if (
       ts.isNumericLiteral(node) &&
       Number(node.text) === rules.REPUTATION_MAX &&
-      (ts.isCallExpression(node.parent) || ts.isJsxExpression(node.parent))
+      (ts.isCallExpression(node.parent) ||
+        ts.isJsxExpression(node.parent) ||
+        ts.isVariableDeclaration(node.parent) ||
+        ts.isPropertyAssignment(node.parent))
     )
       report();
-    if (ts.isVariableDeclaration(node) && node.initializer) {
+    if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer) {
       const name = node.name.getText();
       const normal = name.replace(/_/g, "").toLowerCase();
       if (
@@ -54,9 +68,7 @@ function copiedRules(source: string, path: string) {
       if (ts.isPropertyAccessExpression(node.parent) && node.parent.name.text === "includes")
         return;
       const items = ts.isArrayLiteralExpression(node) ? node.elements : node.types;
-      const literals = Array.from(items as readonly ts.Node[], (item) =>
-        ts.isLiteralTypeNode(item) ? item.literal : item,
-      )
+      const literals = Array.from(items as readonly ts.Node[], choiceLiteral)
         .filter(ts.isStringLiteralLike)
         .map((item) => item.text);
       if (choices.some((values) => literals.filter((item) => values.has(item)).length >= 2))
@@ -84,6 +96,10 @@ it.each([
   'type Kind = "patch" | "database"',
   "enum MyRoles { Coach, Scout }",
   "const maxRating = 100",
+  "const MAX_REP = 1000",
+  "const limits = { minRating: 1 }",
+  "const bounds = { reputation: 1000 }",
+  'const options = [{ value: "Scout" }, { value: "Coach" }]',
   "Math.min(99, score)",
   "Math.min(1000, reputation)",
   "export const WIRE_MAX = { u8: 255 }",
