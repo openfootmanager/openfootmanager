@@ -33,6 +33,7 @@ use ofm_core::state::StateManager;
 use ofm_core::tactics_lineup::{tactics_lineup, TacticsLineup};
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
+const COMPETITION_NOT_FOUND: &str = "be.error.competitionNotFound";
 
 #[tauri::command]
 pub async fn get_players_page(
@@ -92,10 +93,18 @@ pub async fn get_schedule(
     state: State<'_, Arc<StateManager>>,
     query: ScheduleQuery,
 ) -> Result<ScheduleSlice, String> {
+    get_schedule_internal(&state, &query)
+}
+
+fn get_schedule_internal(
+    state: &StateManager,
+    query: &ScheduleQuery,
+) -> Result<ScheduleSlice, String> {
     state
-        .get_game(|game| query_schedule(game, &query))
-        .flatten()
-        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+        .get_game(|game| {
+            query_schedule(game, query).ok_or_else(|| COMPETITION_NOT_FOUND.to_string())
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
 #[tauri::command]
@@ -1305,6 +1314,77 @@ mod tests {
         assert_eq!(
             get_familiarity_internal(&state),
             Err("be.error.noTeamAssigned".to_string())
+        );
+    }
+
+    /// The id of the schedule answered for a competition, or the refusal.
+    fn schedule_of(state: &StateManager, competition_id: &str) -> Result<String, String> {
+        let query = ScheduleQuery {
+            competition_id: competition_id.into(),
+        };
+        get_schedule_internal(state, &query).map(|schedule| schedule.competition_id)
+    }
+
+    /// A career whose one competition is `league`.
+    fn career_with_a_league() -> StateManager {
+        use chrono::TimeZone;
+        let mut game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            domain::manager::Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        game.competitions = vec![domain::league::League::new(
+            "league".into(),
+            "League".into(),
+            2026,
+            &[],
+        )];
+        let state = StateManager::new();
+        state.set_game(game);
+        state
+    }
+
+    /// Given no game is loaded
+    /// When the schedule of a competition is asked for
+    /// Then it is refused with the no-session key
+    #[test]
+    fn the_schedule_adapter_without_a_game_says_there_is_no_session() {
+        assert_eq!(
+            schedule_of(&StateManager::new(), "league"),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When the schedule of a competition it does not have is asked for
+    /// Then it is refused with a key of its own, not the no-session one
+    #[test]
+    fn the_schedule_adapter_says_a_competition_is_unknown() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "cup"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When its schedule is asked for
+    /// Then that competition is answered
+    #[test]
+    fn the_schedule_adapter_answers_a_competition_the_career_has() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "league"),
+            Ok("league".to_string())
         );
     }
 }
