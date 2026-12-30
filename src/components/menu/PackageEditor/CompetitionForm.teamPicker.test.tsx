@@ -280,7 +280,8 @@ describe("CompetitionForm: the participants picker's focus, composition and empt
 
     const listbox = screen.getByRole("listbox");
     expect(searchBox().getAttribute("aria-controls")).toBe(listbox.id);
-    expect(screen.getByRole("status")).toHaveTextContent("menu.noResults");
+    // The form's preview has a status of its own.
+    expect(screen.getByText("menu.noResults")).toHaveAttribute("role", "status");
   });
 });
 

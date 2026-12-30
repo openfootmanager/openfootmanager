@@ -1,4 +1,4 @@
-import { KIT_PATTERNS, TEAM_COLOR } from "../../../store/generated/PackageRules";
+import { KIT_PATTERNS, TEAM_COLOR, WIRE_MAX } from "../../../store/generated/PackageRules";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIdSuggestion } from "./useIdSuggestion";
@@ -186,7 +186,7 @@ export function TeamForm({
             onChange={(v) => {
               if (!v) return updateField("foundedYear", null);
               const year = Number(v);
-              if (Number.isInteger(year) && year >= 0 && year <= 0xffffffff) {
+              if (Number.isInteger(year) && year >= 0 && year <= WIRE_MAX.u32) {
                 updateField("foundedYear", year);
               }
             }}
