@@ -27,9 +27,9 @@
 //! the export escapes those cells rather than handing a spreadsheet code.
 //!
 //! The escape is a leading apostrophe, which spreadsheets consume as a
-//! "treat as text" marker. It is applied to **text columns only**: `financeMin`
-//! is an `i64` and a club in debt legitimately exports `-2000000`, which must
-//! stay a number the author can sort and total, not become text.
+//! "treat as text" marker. Only text columns need it. The editor can export a
+//! draft before it passes validation. A negative budget bound is invalid, but
+//! it must stay numeric so the author can sort the column to find mistakes.
 //!
 //! Escaping is defined as a reversible pair so a future importer can undo it
 //! exactly. See [`escape_formula`] for the rule and its inverse.
@@ -777,27 +777,17 @@ mod tests {
         );
     }
 
+    /// Given a draft with invalid negative budget bounds, when exported,
+    /// then only the same text in the name column gets an apostrophe.
     #[test]
     fn negative_numbers_are_left_as_numbers() {
-        // The reason escaping is scoped to text columns: a club in debt exports
-        // a negative financeMin, and prefixing it would make the column text —
-        // unsortable and un-summable in exactly the tool it is exported for.
-        let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("teams.csv");
+        let mut draft = team_def(base_team("-2000000"));
+        draft.finance_range = Some([-2_000_000, -1_000_000]);
+        let cells = exported_team_cells(draft);
 
-        let mut json = base_team("FC Test");
-        json["financeRange"] = serde_json::json!([-2_000_000i64, -1_000_000i64]);
-        export_teams_csv(vec![team_def(json)], path.to_string_lossy().to_string())
-            .expect("export should succeed");
-
-        let mut reader = csv::Reader::from_path(&path).expect("written file should parse");
-        let record = reader
-            .records()
-            .next()
-            .expect("one row")
-            .expect("valid row");
-        assert_eq!(&record[11], "-2000000");
-        assert_eq!(&record[12], "-1000000");
+        assert_eq!(cells["name"], "'-2000000");
+        assert_eq!(cells["financeMin"], "-2000000");
+        assert_eq!(cells["financeMax"], "-1000000");
     }
 
     #[test]
