@@ -1904,7 +1904,6 @@ mod info_news_tests {
 #[cfg(test)]
 mod player_profile_tests {
     use super::{info_player_profile, player_profile_in};
-    use crate::mcp_server::config::McpMode;
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use chrono::{TimeZone, Utc};
     use domain::league::League;
@@ -1913,7 +1912,6 @@ mod player_profile_tests {
     use ofm_core::clock::GameClock;
     use ofm_core::game::{Game, ScoutedPlayer};
     use serde_json::{json, Value};
-    use std::sync::Arc;
 
     const MY_CLUB: &str = "mine";
 
@@ -1995,8 +1993,7 @@ mod player_profile_tests {
     }
 
     fn competition_app(target: Player) -> McpTestApp {
-        let mut app = McpTestApp::with_game(world(Some(MY_CLUB), vec![target]));
-        Arc::get_mut(&mut app.ctx).unwrap().config.mode = McpMode::Competition;
+        let app = McpTestApp::in_competition_mode(world(Some(MY_CLUB), vec![target]));
         let hidden = app.ctx.config.hidden_tools();
         assert!(hidden.iter().any(|name| name == "info_game_state"));
         assert!(!hidden.iter().any(|name| name == "info_player_profile"));

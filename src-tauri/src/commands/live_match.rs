@@ -544,7 +544,6 @@ mod tests {
         use super::{
             game_with_only_a_cup_tie_for_my_club_today, make_game_with_round, FixtureStatus,
         };
-        use crate::mcp_server::config::McpMode;
         use crate::mcp_server::tools_impl::{
             info::info_fixtures, live_match::match_start, testkit::McpTestApp,
         };
@@ -553,8 +552,7 @@ mod tests {
         use std::sync::Arc;
 
         fn competition_app(game: Game) -> McpTestApp {
-            let mut app = McpTestApp::with_game(game);
-            Arc::get_mut(&mut app.ctx).unwrap().config.mode = McpMode::Competition;
+            let app = McpTestApp::in_competition_mode(game);
             let hidden = app.ctx.config.hidden_tools();
             assert!(hidden.iter().any(|name| name == "info_game_state"));
             assert!(!hidden

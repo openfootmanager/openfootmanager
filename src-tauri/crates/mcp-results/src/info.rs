@@ -921,6 +921,27 @@ mod fixture_row_tests {
         );
     }
 
+    /// Given a moved match with IDs, when the fixtures table is rendered, then its row shows the
+    /// old date and each ID under its own name.
+    #[test]
+    fn a_moved_match_keeps_its_date_beside_the_ids_that_start_it() {
+        let table = Fixtures {
+            upcoming: vec![FixtureRow {
+                competition_id: Some("cup".into()),
+                fixture_id: Some("tie".into()),
+                ..row(Some("2033-03-01"))
+            }],
+            recent: vec![],
+        }
+        .to_string();
+        assert!(
+            table.contains(
+                "Ajax vs PSV (moved from 2033-03-01) `competition_id=cup` `fixture_id=tie`"
+            ),
+            "{table}"
+        );
+    }
+
     /// Given a cup match, when the fixtures table is rendered, then its row names the cup.
     #[test]
     fn a_fixture_row_names_its_competition() {
