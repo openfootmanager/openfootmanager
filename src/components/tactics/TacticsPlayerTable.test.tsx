@@ -118,7 +118,7 @@ describe("TacticsPlayerTable", () => {
   /** Given a supplied grade for 70, when the lineup opens, then the numeric cells name that grade. */
   it("names the supplied morale level", () => {
     renderTable();
-    expect(screen.getAllByTitle("70 · Poor")[0]).toHaveClass("text-tone-low");
+    expect(screen.getAllByRole("img", { name: "70 · Poor" })[0]).toHaveClass("text-tone-low");
   });
 
   /**

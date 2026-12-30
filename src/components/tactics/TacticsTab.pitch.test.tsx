@@ -131,7 +131,7 @@ describe("TacticsTab pitch", () => {
 
     await waitFor(() => {
       const row = within(screen.getByTestId("xi-row-gk1"));
-      expect(row.getByTitle("80 · Very Good")).toHaveClass("text-tone-top");
+      expect(row.getByRole("img", { name: "80 · Very Good" })).toHaveClass("text-tone-top");
     });
   });
 

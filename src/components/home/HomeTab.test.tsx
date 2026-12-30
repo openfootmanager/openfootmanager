@@ -375,10 +375,7 @@ describe("HomeTab", (): void => {
     const players = [createPlayer({ morale: 50, full_name: "Test Forward" })];
     squadMocks.getSquad.mockResolvedValueOnce(players);
     render(
-      <HomeTab
-        gameState={createGameState({ players })}
-        visitedOnboardingTabs={new Set<string>()}
-      />,
+      <Home gameState={createGameState({ players })} visitedOnboardingTabs={new Set<string>()} />,
     );
     expect(await screen.findByTitle("common.morale · 50 · Very Good")).toHaveClass("text-tone-top");
   });
