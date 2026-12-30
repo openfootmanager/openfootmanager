@@ -309,7 +309,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                       <div className="flex items-baseline justify-between gap-3">
                         <span
                           id={nameId}
-                          className="min-w-0 truncate text-sm font-medium text-gray-800 dark:text-gray-200"
+                          className="min-w-0 break-words text-sm font-medium text-fg"
                         >
                           {player.match_name}
                           {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
