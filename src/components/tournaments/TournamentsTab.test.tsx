@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FixtureData, GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import TournamentsTab from "./TournamentsTab";
 import { createSeasonContext } from "../../test-utils/factories";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -286,6 +287,19 @@ describe("TournamentsTab", () => {
     fireEvent.click(screen.getAllByText("Beta FC")[0]);
 
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
+  });
+
+  /** Given a league, when tournament standings open, then the clubs appear in finishing order. */
+  it.each(tableOrderCases())("uses $rule in the league table", ({ standings, order }) => {
+    const game = createGameState();
+    assert(game.league);
+    game.league.standings = standings;
+    render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    const clubs = screen.getAllByRole("button", { name: /^(Alpha|Beta) FC$/ });
+    expect(clubs.map((button) => button.textContent)).toEqual(order);
   });
 
   it("offers fixture context menu actions to open a team", () => {
