@@ -44,6 +44,7 @@ pub(super) fn expanded_params(article: &NewsArticle) -> Params {
     let body_key = article.body_key.as_deref().unwrap_or_default();
     let headline_key = article.headline_key.as_deref().unwrap_or_default();
     let mut expanded = original.clone();
+    super::legacy::normalize_weekly_digest(article, &mut expanded);
     for added in [
         season_awards_teams(body_key, original),
         preseason_digest(body_key, original),

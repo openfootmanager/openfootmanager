@@ -198,7 +198,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `inbox_get_messages` | List messages with optional category and read-status filters: subject, body and sender in English, and each message's actions with the action and option ids `inbox_resolve_action` takes |
-| `inbox_get_archived` | Read mail older than 180 days, newest first, a page at a time (`before_date`/`before_id` continue) |
+| `inbox_get_archived` | Read mail older than 180 days, newest first, a page at a time (`before_date`/`before_id` continue); each message keeps its text and any structured `details` (such as a saved delegated-renewals report) |
 | `inbox_mark_read` | Mark a message as read |
 | `inbox_mark_all_read` | Mark all messages as read |
 | `inbox_delete` | Delete a message |

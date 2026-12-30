@@ -125,6 +125,7 @@ fn archived_messages_result(page: ArchivedMessagesPage) -> ArchivedMessages {
                     body: text.body,
                     category: format!("{:?}", m.category),
                     date: m.date,
+                    details: text.details,
                 }
             })
             .collect(),
@@ -482,6 +483,50 @@ mod tests {
             "{:?}",
             result.messages[0].body
         );
+    }
+
+    /// Given an archived legacy delegated-renewals report whose cases the live inbox hands over
+    ///       in details,
+    /// When it is turned into the agent's result,
+    /// Then the archive carries the same report details, not only the summary body (#1388).
+    #[test]
+    fn archived_legacy_delegated_renewals_keeps_its_report_in_details() {
+        let mut message = InboxMessage::new(
+            "delegated_renewals_report_1".into(),
+            "Assistant Report — Contract Renewals".into(),
+            "Boss, I went through our renewal list at Porto. 2 completed, 1 still pending, 1 failed.\nCompleted: Jo agreed to 2 year(s) on €10000/wk.".into(),
+            "Assistant Manager".into(),
+            "2026-01-01".into(),
+        );
+        message.context = domain::message::MessageContext {
+            delegated_renewal_report: Some(domain::message::DelegatedRenewalReportData {
+                success_count: 2,
+                failure_count: 1,
+                stalled_count: 1,
+                cases: vec![domain::message::DelegatedRenewalCaseData {
+                    player_id: "p1".into(),
+                    player_name: "Jo".into(),
+                    status: "Completed".into(),
+                    agreed_wage: None,
+                    agreed_years: None,
+                    note_key: None,
+                    note_params: Default::default(),
+                }],
+            }),
+            ..Default::default()
+        };
+        let archived = archived_messages_result(ArchivedMessagesPage {
+            items: vec![message],
+            next_before: None,
+        });
+
+        assert_eq!(
+            archived.messages[0].body,
+            "Boss, I went through our renewal list at Porto. 2 completed, 1 still pending, 1 failed."
+        );
+        let report = &archived.messages[0].details["delegated_renewal_report"];
+        assert_eq!(report["success_count"], serde_json::json!(2));
+        assert_eq!(report["cases"][0]["player_name"], serde_json::json!("Jo"));
     }
 
     /// Given an archived message and the same message in the live inbox

@@ -1,31 +1,58 @@
 import type { MessageAction, MessageData, NewsArticle } from "../store/gameStore";
+import RULES_JSON from "./backendI18n.legacyRules.json";
 
-const LEGACY_DELEGATED_RENEWALS_PREFIX = "delegated_renewals_";
-const LEGACY_TAKEOVER_CONTRACT_REVIEW_PREFIX = "contract_review_takeover_";
-const LEGACY_TAKEOVER_CONTRACT_REVIEW_SUBJECT = "Assistant Manager - Contract Review";
-const LEGACY_DELEGATED_RENEWALS_SUMMARY_RE =
-  /^Boss, I went through our renewal list at (?<team>.+)\. (?<successes>\d+) completed, (?<stalled>\d+) still pending, (?<failures>\d+) failed\.$/;
-const LEGACY_DELEGATED_RENEWALS_SUCCESS_RE =
-  /^Completed: (?<player>.+) agreed to (?<years>\d+) year\(s\) on €(?<wage>\d+)\/wk\.$/;
-const LEGACY_DELEGATED_RENEWALS_STATUS_RE =
-  /^(?<status>Still difficult|Failed): (?<player>.+) — (?<detail>.+)$/;
-const LEGACY_DELEGATED_RENEWALS_BEYOND_LIMITS_RE =
-  /^Their camp want around €(?<wage>\d+)\/wk for (?<years>\d+) years, which is beyond the delegation limits\.$/;
-const LEGACY_DELEGATED_RENEWALS_PREFERS_MANAGER_RE =
-  /^They would listen, but they still want about €(?<wage>\d+)\/wk for (?<years>\d+) years and prefer to hear from you directly\.$/;
-const LEGACY_DELEGATED_RENEWALS_MANAGER_BLOCKED_RE =
-  /^You told me not to reopen contract talks yet\.$/;
-const LEGACY_DELEGATED_RENEWALS_RELATIONSHIP_BLOCKED_RE =
-  /^They are not willing to commit through me under the current relationship and contract situation\.$/;
-const LEGACY_WEEKLY_DIGEST_WEEK_LABEL_RE = /^Week of (?<weekStart>\d{4}-\d{2}-\d{2})$/;
-const LEGACY_WEEKLY_DIGEST_HEADLINE_RE =
-  /^Weekly Digest — Week of (?<weekStart>\d{4}-\d{2}-\d{2})$/;
-const LEGACY_TAKEOVER_CONTRACT_REVIEW_NONE_URGENT_RE =
-  /^Your assistant has reviewed the squad contracts after your arrival\. (?<totalExpiring>\d+) player\(s\) are due to come up for renewal this season, but none require an immediate decision today\.(?:\r?\n){2}Start mapping out who you want to keep so the situation stays under control\.$/;
-const LEGACY_TAKEOVER_CONTRACT_REVIEW_URGENT_RE =
-  /^Your assistant has reviewed the squad contracts after your arrival\. (?<totalExpiring>\d+) player\(s\) are due to come up for renewal this season, and (?<urgentContracts>\d+) already need attention inside the next six months\.(?:\r?\n){2}You do not need to solve everything at once, but these cases should be near the top of your early workload\.$/;
-const LEGACY_TAKEOVER_CONTRACT_REVIEW_FINAL_MONTH_RE =
-  /^Your assistant has reviewed the squad contracts after your arrival\. (?<totalExpiring>\d+) player\(s\) are due to come up for renewal this season, (?<urgentContracts>\d+) need attention inside the next six months, and (?<finalMonthContracts>\d+) are already in the final month\.(?:\r?\n){2}Stabilize the urgent cases first, then work through the wider renewal list in stages\.$/;
+type CaptureKind = "text" | "digits" | "date";
+type PatternSegment = { text: string } | { capture: string; kind: CaptureKind };
+type PatternRule = {
+  pattern: PatternSegment[];
+  captures: string[];
+  fixed?: Record<string, string>;
+};
+type ResolveRule = PatternRule & { key: string };
+
+type LegacyRules = {
+  delegated_renewals: {
+    id_prefix: string;
+    subject_key: string;
+    body_key: string;
+    sender_key: string;
+    sender_role_key: string;
+    summary: ResolveRule;
+    successful: ResolveRule;
+    stalled: ResolveRule;
+    failed: ResolveRule;
+    notes: ResolveRule[];
+  };
+  takeover_contract_review: {
+    id_prefix: string;
+    subject: string;
+    subject_key: string;
+    sender_key: string;
+    sender_role_key: string;
+    review_action_ids: string[];
+    review_action_route: string;
+    review_action_key: string;
+    ack_action_ids: string[];
+    ack_action_key: string;
+    variants: ResolveRule[];
+  };
+  weekly_digest: {
+    headline_key: string;
+    week_label_param: string;
+    week_start_param: string;
+    week_label: PatternRule;
+    headline: PatternRule;
+  };
+};
+
+/**
+ * Old saved messages and articles the backend wrote before it carried keys (#1388), in one
+ * declarative table shared with the Rust MCP resolver (`backend_text/legacy.rs`): the historical
+ * English patterns and capture names, and the translation keys they resolve to. Changing a
+ * legacy form means changing this file, not two grammars. The wording itself stays in the locale
+ * files.
+ */
+const RULES = RULES_JSON as unknown as LegacyRules;
 
 export type BackendTextResolver = (
   key: string | undefined,
@@ -33,10 +60,74 @@ export type BackendTextResolver = (
   params?: Record<string, string>,
 ) => string;
 
+type Groups = Record<string, string>;
+
+const REGEX_CACHE = new WeakMap<readonly PatternSegment[], RegExp>();
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function segmentRegex(segment: PatternSegment): string {
+  if ("text" in segment) {
+    return escapeRegex(segment.text);
+  }
+  const capture =
+    segment.kind === "text" ? ".+" : segment.kind === "digits" ? "\\d+" : "\\d{4}-\\d{2}-\\d{2}";
+  return `(?<${segment.capture}>${capture})`;
+}
+
+function regexFor(pattern: readonly PatternSegment[]): RegExp {
+  let regex = REGEX_CACHE.get(pattern);
+  if (!regex) {
+    regex = new RegExp(`^${pattern.map(segmentRegex).join("")}$`);
+    REGEX_CACHE.set(pattern, regex);
+  }
+  return regex;
+}
+
+/** The named captures of `rule` (and its fixed params) when `value` matches its pattern. */
+function matchRule(rule: PatternRule, value: string): Groups | undefined {
+  const match = regexFor(rule.pattern).exec(value);
+  if (!match) {
+    return undefined;
+  }
+  const groups: Groups = { ...rule.fixed };
+  for (const name of rule.captures) {
+    const captured = match.groups?.[name];
+    if (captured !== undefined) {
+      groups[name] = captured;
+    }
+  }
+  return groups;
+}
+
+function ruleParams(rule: PatternRule, groups: Groups, overrides?: Record<string, string>): Groups {
+  const params: Groups = { ...rule.fixed };
+  for (const name of rule.captures) {
+    const value = overrides?.[name] ?? groups[name];
+    if (value !== undefined) {
+      params[name] = value;
+    }
+  }
+  return params;
+}
+
+function resolveRule(
+  rule: ResolveRule,
+  fallback: string,
+  resolve: BackendTextResolver,
+  groups: Groups,
+  overrides?: Record<string, string>,
+): string {
+  return resolve(rule.key, fallback, ruleParams(rule, groups, overrides));
+}
+
 export function inferLegacyDelegatedRenewalsParams(
   message: MessageData,
 ): Record<string, string> | undefined {
-  if (!message.id.startsWith(LEGACY_DELEGATED_RENEWALS_PREFIX)) {
+  const rules = RULES.delegated_renewals;
+  if (!message.id.startsWith(rules.id_prefix)) {
     return undefined;
   }
 
@@ -45,91 +136,52 @@ export function inferLegacyDelegatedRenewalsParams(
     .map((line) => line.trim())
     .find((line) => line.length > 0);
 
-  const match = summaryLine?.match(LEGACY_DELEGATED_RENEWALS_SUMMARY_RE);
-  if (!match?.groups) {
+  if (!summaryLine) {
     return undefined;
   }
-
-  return {
-    team: match.groups.team,
-    successes: match.groups.successes,
-    stalled: match.groups.stalled,
-    failures: match.groups.failures,
-  };
+  const groups = matchRule(rules.summary, summaryLine);
+  return groups ? ruleParams(rules.summary, groups) : undefined;
 }
 
 function resolveLegacyDelegatedRenewalsDetail(
   detail: string,
   resolve: BackendTextResolver,
 ): string {
-  const beyondLimits = detail.match(LEGACY_DELEGATED_RENEWALS_BEYOND_LIMITS_RE);
-  if (beyondLimits?.groups) {
-    return resolve("be.msg.delegatedRenewals.notes.beyondLimits", detail, {
-      wage: beyondLimits.groups.wage,
-      years: beyondLimits.groups.years,
-    });
+  for (const rule of RULES.delegated_renewals.notes) {
+    const groups = matchRule(rule, detail);
+    if (groups) {
+      return resolveRule(rule, detail, resolve, groups);
+    }
   }
-
-  const prefersManager = detail.match(LEGACY_DELEGATED_RENEWALS_PREFERS_MANAGER_RE);
-  if (prefersManager?.groups) {
-    return resolve("be.msg.delegatedRenewals.notes.prefersManager", detail, {
-      wage: prefersManager.groups.wage,
-      years: prefersManager.groups.years,
-    });
-  }
-
-  if (LEGACY_DELEGATED_RENEWALS_MANAGER_BLOCKED_RE.test(detail)) {
-    return resolve("be.msg.delegatedRenewals.notes.managerBlocked", detail);
-  }
-
-  if (LEGACY_DELEGATED_RENEWALS_RELATIONSHIP_BLOCKED_RE.test(detail)) {
-    return resolve("be.msg.delegatedRenewals.notes.relationshipBlocked", detail);
-  }
-
   return detail;
 }
 
 function resolveLegacyDelegatedRenewalsBody(body: string, resolve: BackendTextResolver): string {
+  const rules = RULES.delegated_renewals;
   return body
     .split("\n")
     .map((line) => {
       const trimmed = line.trim();
-
       if (trimmed.length === 0) {
         return line;
       }
 
-      const summary = trimmed.match(LEGACY_DELEGATED_RENEWALS_SUMMARY_RE);
-      if (summary?.groups) {
-        return resolve("be.msg.delegatedRenewals.body", trimmed, {
-          team: summary.groups.team,
-          successes: summary.groups.successes,
-          stalled: summary.groups.stalled,
-          failures: summary.groups.failures,
-        });
+      const summary = matchRule(rules.summary, trimmed);
+      if (summary) {
+        return resolveRule(rules.summary, trimmed, resolve, summary);
       }
 
-      const success = trimmed.match(LEGACY_DELEGATED_RENEWALS_SUCCESS_RE);
-      if (success?.groups) {
-        return resolve("be.msg.delegatedRenewals.case.successful", trimmed, {
-          player: success.groups.player,
-          years: success.groups.years,
-          wage: success.groups.wage,
-        });
+      const success = matchRule(rules.successful, trimmed);
+      if (success) {
+        return resolveRule(rules.successful, trimmed, resolve, success);
       }
 
-      const status = trimmed.match(LEGACY_DELEGATED_RENEWALS_STATUS_RE);
-      if (status?.groups) {
-        const detail = resolveLegacyDelegatedRenewalsDetail(status.groups.detail, resolve);
-        const key =
-          status.groups.status === "Still difficult"
-            ? "be.msg.delegatedRenewals.case.stalled"
-            : "be.msg.delegatedRenewals.case.failed";
-
-        return resolve(key, trimmed, {
-          player: status.groups.player,
-          detail,
-        });
+      for (const rule of [rules.stalled, rules.failed]) {
+        const groups = matchRule(rule, trimmed);
+        if (groups) {
+          const detail = resolveLegacyDelegatedRenewalsDetail(groups.detail, resolve);
+          return resolveRule(rule, trimmed, resolve, groups, { detail });
+        }
       }
 
       return line;
@@ -142,7 +194,8 @@ export function resolveLegacyDelegatedRenewalsMessage(
   resolve: BackendTextResolver,
   params?: Record<string, string>,
 ): MessageData {
-  if (!message.id.startsWith(LEGACY_DELEGATED_RENEWALS_PREFIX)) {
+  const rules = RULES.delegated_renewals;
+  if (!message.id.startsWith(rules.id_prefix)) {
     return message;
   }
 
@@ -150,88 +203,59 @@ export function resolveLegacyDelegatedRenewalsMessage(
     return message;
   }
 
+  const sender = resolve(rules.sender_key, message.sender);
+  const senderRole = resolve(rules.sender_role_key, message.sender_role);
   if (message.context?.delegated_renewal_report?.cases?.length) {
     return {
       ...message,
-      subject: resolve("be.msg.delegatedRenewals.subject", message.subject, params),
-      body: resolve("be.msg.delegatedRenewals.body", message.body, params),
-      sender: resolve("be.sender.assistantManager", message.sender),
-      sender_role: resolve("be.role.assistantManager", message.sender_role),
+      subject: resolve(rules.subject_key, message.subject, params),
+      body: resolve(rules.body_key, message.body, params),
+      sender,
+      sender_role: senderRole,
     };
   }
 
   return {
     ...message,
-    subject: resolve("be.msg.delegatedRenewals.subject", message.subject, params),
+    subject: resolve(rules.subject_key, message.subject, params),
     body: resolveLegacyDelegatedRenewalsBody(message.body, resolve),
-    sender: resolve("be.sender.assistantManager", message.sender),
-    sender_role: resolve("be.role.assistantManager", message.sender_role),
+    sender,
+    sender_role: senderRole,
   };
 }
 
 function inferLegacyTakeoverContractReviewVariant(
   message: MessageData,
-): { bodyKey: string; params: Record<string, string> } | undefined {
-  if (
-    !message.id.startsWith(LEGACY_TAKEOVER_CONTRACT_REVIEW_PREFIX) &&
-    message.subject !== LEGACY_TAKEOVER_CONTRACT_REVIEW_SUBJECT
-  ) {
+): { rule: ResolveRule; groups: Groups } | undefined {
+  const rules = RULES.takeover_contract_review;
+  if (!message.id.startsWith(rules.id_prefix) && message.subject !== rules.subject) {
     return undefined;
   }
 
-  const noneUrgent = message.body.match(LEGACY_TAKEOVER_CONTRACT_REVIEW_NONE_URGENT_RE);
-  if (noneUrgent?.groups) {
-    return {
-      bodyKey: "be.msg.takeoverContractReview.bodyNoneUrgent",
-      params: {
-        totalExpiring: noneUrgent.groups.totalExpiring,
-        urgentContracts: "0",
-        finalMonthContracts: "0",
-      },
-    };
+  const body = message.body.replace(/\r\n/g, "\n");
+  for (const rule of rules.variants) {
+    const groups = matchRule(rule, body);
+    if (groups) {
+      return { rule, groups };
+    }
   }
-
-  const urgent = message.body.match(LEGACY_TAKEOVER_CONTRACT_REVIEW_URGENT_RE);
-  if (urgent?.groups) {
-    return {
-      bodyKey: "be.msg.takeoverContractReview.bodyUrgent",
-      params: {
-        totalExpiring: urgent.groups.totalExpiring,
-        urgentContracts: urgent.groups.urgentContracts,
-        finalMonthContracts: "0",
-      },
-    };
-  }
-
-  const finalMonth = message.body.match(LEGACY_TAKEOVER_CONTRACT_REVIEW_FINAL_MONTH_RE);
-  if (finalMonth?.groups) {
-    return {
-      bodyKey: "be.msg.takeoverContractReview.bodyFinalMonth",
-      params: {
-        totalExpiring: finalMonth.groups.totalExpiring,
-        urgentContracts: finalMonth.groups.urgentContracts,
-        finalMonthContracts: finalMonth.groups.finalMonthContracts,
-      },
-    };
-  }
-
   return undefined;
 }
 
 function isLegacyTakeoverReviewAction(action: MessageAction): boolean {
-  if (action.id === "view_squad" || action.id === "review_squad") {
+  const rules = RULES.takeover_contract_review;
+  if (rules.review_action_ids.includes(action.id)) {
     return true;
   }
-
   if (typeof action.action_type !== "object" || !("NavigateTo" in action.action_type)) {
     return false;
   }
-
-  return action.action_type.NavigateTo.route === "/dashboard?tab=Squad";
+  return action.action_type.NavigateTo.route === rules.review_action_route;
 }
 
 function isLegacyTakeoverAcknowledgeAction(action: MessageAction): boolean {
-  return action.id === "ack" || action.action_type === "Acknowledge";
+  const rules = RULES.takeover_contract_review;
+  return rules.ack_action_ids.includes(action.id) || action.action_type === "Acknowledge";
 }
 
 export function resolveLegacyTakeoverContractReviewMessage(
@@ -247,35 +271,30 @@ export function resolveLegacyTakeoverContractReviewMessage(
     return message;
   }
 
+  const rules = RULES.takeover_contract_review;
+  const params = ruleParams(variant.rule, variant.groups);
   return {
     ...message,
-    subject: resolve("be.msg.takeoverContractReview.subject", message.subject, variant.params),
-    body: resolve(variant.bodyKey, message.body, variant.params),
-    sender: resolve("be.sender.assistantManager", message.sender),
-    sender_role: resolve("be.role.assistantManager", message.sender_role),
+    subject: resolve(rules.subject_key, message.subject, params),
+    body: resolve(variant.rule.key, message.body, params),
+    sender: resolve(rules.sender_key, message.sender),
+    sender_role: resolve(rules.sender_role_key, message.sender_role),
     actions: message.actions.map((action) => {
       if (action.label_key) {
         return action;
       }
-
       if (isLegacyTakeoverReviewAction(action)) {
         return {
           ...action,
-          label: resolve(
-            "be.msg.takeoverContractReview.actionReview",
-            action.label,
-            variant.params,
-          ),
+          label: resolve(rules.review_action_key, action.label, params),
         };
       }
-
       if (isLegacyTakeoverAcknowledgeAction(action)) {
         return {
           ...action,
-          label: resolve("be.msg.event.ack", action.label, variant.params),
+          label: resolve(rules.ack_action_key, action.label, params),
         };
       }
-
       return action;
     }),
   };
@@ -283,28 +302,27 @@ export function resolveLegacyTakeoverContractReviewMessage(
 
 export function normalizeNewsParams(article: NewsArticle): Record<string, string> | undefined {
   const params = article.i18n_params ? { ...article.i18n_params } : {};
+  const rules = RULES.weekly_digest;
 
-  if (article.headline_key !== "be.news.weeklyDigest.headline") {
+  if (article.headline_key !== rules.headline_key) {
     return Object.keys(params).length > 0 ? params : article.i18n_params;
   }
 
-  if (!params.weekStart && params.weekLabel) {
-    const weekLabelMatch = params.weekLabel.match(LEGACY_WEEKLY_DIGEST_WEEK_LABEL_RE);
-
-    if (weekLabelMatch?.groups?.weekStart) {
-      params.weekStart = weekLabelMatch.groups.weekStart;
+  if (!params[rules.week_start_param] && params[rules.week_label_param]) {
+    const label = matchRule(rules.week_label, params[rules.week_label_param]);
+    if (label?.[rules.week_start_param]) {
+      params[rules.week_start_param] = label[rules.week_start_param];
     }
   }
 
-  if (!params.weekStart) {
-    const headlineMatch = article.headline.match(LEGACY_WEEKLY_DIGEST_HEADLINE_RE);
-
-    if (headlineMatch?.groups?.weekStart) {
-      params.weekStart = headlineMatch.groups.weekStart;
+  if (!params[rules.week_start_param]) {
+    const headline = matchRule(rules.headline, article.headline);
+    if (headline?.[rules.week_start_param]) {
+      params[rules.week_start_param] = headline[rules.week_start_param];
     }
   }
 
-  delete params.weekLabel;
+  delete params[rules.week_label_param];
 
   return Object.keys(params).length > 0 ? params : undefined;
 }

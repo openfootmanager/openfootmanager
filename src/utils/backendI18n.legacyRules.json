@@ -1,0 +1,177 @@
+{
+  "delegated_renewals": {
+    "id_prefix": "delegated_renewals_",
+    "subject_key": "be.msg.delegatedRenewals.subject",
+    "body_key": "be.msg.delegatedRenewals.body",
+    "sender_key": "be.sender.assistantManager",
+    "sender_role_key": "be.role.assistantManager",
+    "summary": {
+      "key": "be.msg.delegatedRenewals.body",
+      "captures": ["team", "successes", "stalled", "failures"],
+      "pattern": [
+        { "text": "Boss, I went through our renewal list at " },
+        { "capture": "team", "kind": "text" },
+        { "text": ". " },
+        { "capture": "successes", "kind": "digits" },
+        { "text": " completed, " },
+        { "capture": "stalled", "kind": "digits" },
+        { "text": " still pending, " },
+        { "capture": "failures", "kind": "digits" },
+        { "text": " failed." }
+      ]
+    },
+    "successful": {
+      "key": "be.msg.delegatedRenewals.case.successful",
+      "captures": ["player", "years", "wage"],
+      "pattern": [
+        { "text": "Completed: " },
+        { "capture": "player", "kind": "text" },
+        { "text": " agreed to " },
+        { "capture": "years", "kind": "digits" },
+        { "text": " year(s) on €" },
+        { "capture": "wage", "kind": "digits" },
+        { "text": "/wk." }
+      ]
+    },
+    "stalled": {
+      "key": "be.msg.delegatedRenewals.case.stalled",
+      "captures": ["player", "detail"],
+      "pattern": [
+        { "text": "Still difficult: " },
+        { "capture": "player", "kind": "text" },
+        { "text": " — " },
+        { "capture": "detail", "kind": "text" }
+      ]
+    },
+    "failed": {
+      "key": "be.msg.delegatedRenewals.case.failed",
+      "captures": ["player", "detail"],
+      "pattern": [
+        { "text": "Failed: " },
+        { "capture": "player", "kind": "text" },
+        { "text": " — " },
+        { "capture": "detail", "kind": "text" }
+      ]
+    },
+    "notes": [
+      {
+        "key": "be.msg.delegatedRenewals.notes.beyondLimits",
+        "captures": ["wage", "years"],
+        "pattern": [
+          { "text": "Their camp want around €" },
+          { "capture": "wage", "kind": "digits" },
+          { "text": "/wk for " },
+          { "capture": "years", "kind": "digits" },
+          { "text": " years, which is beyond the delegation limits." }
+        ]
+      },
+      {
+        "key": "be.msg.delegatedRenewals.notes.prefersManager",
+        "captures": ["wage", "years"],
+        "pattern": [
+          { "text": "They would listen, but they still want about €" },
+          { "capture": "wage", "kind": "digits" },
+          { "text": "/wk for " },
+          { "capture": "years", "kind": "digits" },
+          { "text": " years and prefer to hear from you directly." }
+        ]
+      },
+      {
+        "key": "be.msg.delegatedRenewals.notes.managerBlocked",
+        "captures": [],
+        "pattern": [{ "text": "You told me not to reopen contract talks yet." }]
+      },
+      {
+        "key": "be.msg.delegatedRenewals.notes.relationshipBlocked",
+        "captures": [],
+        "pattern": [
+          {
+            "text": "They are not willing to commit through me under the current relationship and contract situation."
+          }
+        ]
+      }
+    ]
+  },
+  "takeover_contract_review": {
+    "id_prefix": "contract_review_takeover_",
+    "subject": "Assistant Manager - Contract Review",
+    "subject_key": "be.msg.takeoverContractReview.subject",
+    "sender_key": "be.sender.assistantManager",
+    "sender_role_key": "be.role.assistantManager",
+    "review_action_ids": ["view_squad", "review_squad"],
+    "review_action_route": "/dashboard?tab=Squad",
+    "review_action_key": "be.msg.takeoverContractReview.actionReview",
+    "ack_action_ids": ["ack"],
+    "ack_action_key": "be.msg.event.ack",
+    "variants": [
+      {
+        "key": "be.msg.takeoverContractReview.bodyNoneUrgent",
+        "captures": ["totalExpiring"],
+        "fixed": { "urgentContracts": "0", "finalMonthContracts": "0" },
+        "pattern": [
+          {
+            "text": "Your assistant has reviewed the squad contracts after your arrival. "
+          },
+          { "capture": "totalExpiring", "kind": "digits" },
+          {
+            "text": " player(s) are due to come up for renewal this season, but none require an immediate decision today.\n\nStart mapping out who you want to keep so the situation stays under control."
+          }
+        ]
+      },
+      {
+        "key": "be.msg.takeoverContractReview.bodyUrgent",
+        "captures": ["totalExpiring", "urgentContracts"],
+        "fixed": { "finalMonthContracts": "0" },
+        "pattern": [
+          {
+            "text": "Your assistant has reviewed the squad contracts after your arrival. "
+          },
+          { "capture": "totalExpiring", "kind": "digits" },
+          {
+            "text": " player(s) are due to come up for renewal this season, and "
+          },
+          { "capture": "urgentContracts", "kind": "digits" },
+          {
+            "text": " already need attention inside the next six months.\n\nYou do not need to solve everything at once, but these cases should be near the top of your early workload."
+          }
+        ]
+      },
+      {
+        "key": "be.msg.takeoverContractReview.bodyFinalMonth",
+        "captures": ["totalExpiring", "urgentContracts", "finalMonthContracts"],
+        "fixed": {},
+        "pattern": [
+          {
+            "text": "Your assistant has reviewed the squad contracts after your arrival. "
+          },
+          { "capture": "totalExpiring", "kind": "digits" },
+          {
+            "text": " player(s) are due to come up for renewal this season, "
+          },
+          { "capture": "urgentContracts", "kind": "digits" },
+          { "text": " need attention inside the next six months, and " },
+          { "capture": "finalMonthContracts", "kind": "digits" },
+          {
+            "text": " are already in the final month.\n\nStabilize the urgent cases first, then work through the wider renewal list in stages."
+          }
+        ]
+      }
+    ]
+  },
+  "weekly_digest": {
+    "headline_key": "be.news.weeklyDigest.headline",
+    "week_label_param": "weekLabel",
+    "week_start_param": "weekStart",
+    "week_label": {
+      "captures": ["weekStart"],
+      "pattern": [{ "text": "Week of " }, { "capture": "weekStart", "kind": "date" }]
+    },
+    "headline": {
+      "captures": ["weekStart"],
+      "pattern": [
+        { "text": "Weekly Digest — Week of " },
+        { "capture": "weekStart", "kind": "date" }
+      ]
+    }
+  }
+}
