@@ -1,20 +1,10 @@
+use super::league_awards::{
+    advance_in_may, assert_retired, brazilian_loan, play_out, recorded, released_scorer, spring,
+    top_scorer, veteran,
+};
 use super::*;
-use domain::player::SquadRole;
+use domain::player::{PlayerMovementEntry, PlayerMovementKind, SquadRole};
 use ofm_core::squad_floor::squad_shortfall;
-
-pub(super) fn spring() -> Game {
-    let mut game = game_with_a_league_still_being_played();
-    game.seed = 57;
-    game.competitions[2].season = 2026;
-    game.competitions[2].fixtures[1].date = "2026-08-15".into();
-    game.competitions[2].fixtures[0].date = "2026-02-01".into();
-    game.competitions[2].season_start_month = 2;
-    game.competitions[2].season_start_day = 1;
-    for fixture in &mut game.competitions[2].fixtures {
-        fixture.competition_id = "bra-1".into();
-    }
-    game
-}
 
 fn final_day(game: &mut Game) {
     let last = game
@@ -49,13 +39,6 @@ fn youngster(club: &str) -> Player {
     youth
 }
 
-pub(super) fn following_spring(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
-    play_out(game, "eng-1");
-    play_out(game, "eng-2");
-    advance_to_next_season(game).unwrap();
-}
-
 /// Given a veteran with one match left in Brazil, when England rolls over twice,
 /// then he keeps his deal through the final match and wins the award on retirement.
 #[test]
@@ -80,7 +63,7 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
     final_day(&mut game);
 
     assert_eq!(player(&game, "star").team_id.as_deref(), Some("bra-a"));
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_retired(&game, "star");
     let record = game
         .retired_players
@@ -129,7 +112,7 @@ fn a_veteran_who_plays_on_after_review_can_defer_retirement_again() {
         assert!(player(&game, id).season_stints.retirement_deferred);
     }
 
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     let reviewed = game
         .players
         .iter()
@@ -139,10 +122,7 @@ fn a_veteran_who_plays_on_after_review_can_defer_retirement_again() {
     assert!(!reviewed.season_stints.retirement_deferred);
     let survivor = reviewed.id.clone();
 
-    play_out(&mut game, "eng-1");
-    play_out(&mut game, "eng-2");
-    game.clock.current_date = Utc.with_ymd_and_hms(2028, 5, 20, 12, 0, 0).unwrap();
-    advance_to_next_season(&mut game).unwrap();
+    advance_in_may(&mut game, 2028);
     assert!(player(&game, &survivor).season_stints.retirement_deferred);
 }
 
@@ -286,7 +266,7 @@ fn a_returning_loanee_does_not_lose_a_year_of_development() {
     ofm_core::transfers::process_loan_returns(&mut game);
     assert_eq!(player(&game, "old").team_id.as_deref(), Some("team3"));
     play_out(&mut game, "bra-1");
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     develop_once(&game, &mut expected, 18, "2027-05-20");
     assert_eq!(player(&game, "youth").attributes, expected.attributes);
     assert_retired(&game, "old");
@@ -321,7 +301,7 @@ fn leaves_after_final(destination: Option<&str>) {
     mover.team_id = destination.map(str::to_owned);
     let mut expected = mover.clone();
     develop_once(&game, &mut expected, 18, "2027-05-20");
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_eq!(player(&game, "youth").attributes, expected.attributes);
 }
 
@@ -420,16 +400,13 @@ fn successive_split_seasons_finish_even_with_the_next_opening_under_way() {
     play_out(&mut game, "bra-1");
     // A new veteran has no deferral to fall back on. The completed year alone must count.
     game.players.push(veteran("arrival", "bra-b", "bra-1", 5));
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_retired(&game, "first");
     assert_retired(&game, "arrival");
     game.players.push(veteran("second", "bra-a", "bra-1", 8));
     play_out(&mut game, "opening");
     play_out(&mut game, "bra-1");
-    play_out(&mut game, "eng-1");
-    play_out(&mut game, "eng-2");
-    game.clock.current_date = Utc.with_ymd_and_hms(2028, 5, 20, 12, 0, 0).unwrap();
-    advance_to_next_season(&mut game).unwrap();
+    advance_in_may(&mut game, 2028);
     assert_retired(&game, "second");
 }
 
@@ -477,7 +454,7 @@ fn a_transfer_cannot_defer_retirement_at_two_rollovers_in_a_row() {
     mover.team_id = Some("other-a".into());
     game.players.push(veteran("new", "other-a", "other", 2));
     play_out(&mut game, "bra-1");
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_retired(&game, "mover");
     assert_eq!(player(&game, "new").team_id.as_deref(), Some("other-a"));
 }
@@ -519,7 +496,7 @@ fn a_deferred_retirement_leaves_enough_senior_keepers() {
     game.players.push(reserve);
 
     play_out(&mut game, "bra-1");
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_retired(&game, "old");
     assert_eq!(player(&game, "youth").squad_role, SquadRole::Senior);
     assert!(
@@ -550,7 +527,7 @@ fn a_contract_can_expire_between_the_two_season_ends() {
     assert!(released.contract_end().is_none());
     final_day(&mut game);
     assert!(!player(&game, "released").retired);
-    following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_retired(&game, "released");
     let retired = game
         .retired_players

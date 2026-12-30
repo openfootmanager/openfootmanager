@@ -1,7 +1,5 @@
 use super::*;
 
-#[path = "retirement.rs"]
-mod retirement;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use domain::world_history::HistoricalSeasonAwardsRecord;
 
@@ -22,7 +20,7 @@ fn scorer(id: &str, team_id: &str, competition_id: &str, goals: u32, rating: f32
     player
 }
 
-fn recorded<'a>(
+pub(super) fn recorded<'a>(
     game: &'a Game,
     competition_id: &str,
     season: u32,
@@ -32,7 +30,7 @@ fn recorded<'a>(
         .unwrap_or_else(|| panic!("no awards for {competition_id} in season {season}"))
 }
 
-fn top_scorer(record: &HistoricalSeasonAwardsRecord) -> (&str, f64) {
+pub(super) fn top_scorer(record: &HistoricalSeasonAwardsRecord) -> (&str, f64) {
     let winner = record.golden_boot.as_ref().expect("a top scorer");
     (winner.player_id.as_str(), winner.value)
 }
@@ -150,7 +148,28 @@ fn game_with_a_league_still_being_played() -> Game {
     game
 }
 
-fn play_out(game: &mut Game, competition_id: &str) {
+pub(super) fn spring() -> Game {
+    let mut game = game_with_a_league_still_being_played();
+    game.seed = 57;
+    game.competitions[2].season = 2026;
+    game.competitions[2].fixtures[1].date = "2026-08-15".into();
+    game.competitions[2].fixtures[0].date = "2026-02-01".into();
+    game.competitions[2].season_start_month = 2;
+    game.competitions[2].season_start_day = 1;
+    for fixture in &mut game.competitions[2].fixtures {
+        fixture.competition_id = "bra-1".into();
+    }
+    game
+}
+
+pub(super) fn advance_in_may(game: &mut Game, year: i32) {
+    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
+    play_out(game, "eng-1");
+    play_out(game, "eng-2");
+    advance_to_next_season(game).unwrap();
+}
+
+pub(super) fn play_out(game: &mut Game, competition_id: &str) {
     let league = game
         .competitions
         .iter_mut()
@@ -163,7 +182,7 @@ fn play_out(game: &mut Game, competition_id: &str) {
 }
 
 // A free agent still retires on the global date. His old league needs his figures until it ends.
-fn released_scorer(id: &str, goals: u32) -> Player {
+pub(super) fn released_scorer(id: &str, goals: u32) -> Player {
     let mut released = veteran(id, "bra-a", "bra-1", goals);
     released
         .record_movement(PlayerMovementEntry {
@@ -175,13 +194,13 @@ fn released_scorer(id: &str, goals: u32) -> Player {
     released
 }
 
-fn veteran(id: &str, team_id: &str, competition_id: &str, goals: u32) -> Player {
+pub(super) fn veteran(id: &str, team_id: &str, competition_id: &str, goals: u32) -> Player {
     let mut player = scorer(id, team_id, competition_id, goals, 7.0);
     player.date_of_birth = "1980-01-01".into();
     player
 }
 
-fn assert_retired(game: &Game, id: &str) {
+pub(super) fn assert_retired(game: &Game, id: &str) {
     assert!(game.players.iter().all(|player| player.id != id));
     assert!(game.retired_players.iter().any(|player| player.id == id));
 }
@@ -234,7 +253,7 @@ fn club_name(game: &Game, id: &str) -> String {
     club.expect("the club").name.clone()
 }
 
-fn brazilian_loan(end: &str) -> domain::player::ActiveLoan {
+pub(super) fn brazilian_loan(end: &str) -> domain::player::ActiveLoan {
     domain::player::ActiveLoan {
         parent_team_id: "team3".into(),
         loan_team_id: "bra-a".into(),
@@ -254,7 +273,7 @@ fn brazilian_loan(end: &str) -> domain::player::ActiveLoan {
 /// Then his award names the club that had borrowed him, where he played, not his own.
 #[test]
 fn a_retired_loanees_award_names_the_club_he_played_for() {
-    let mut game = retirement::spring();
+    let mut game = spring();
     let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
     loanee.active_loan = Some(brazilian_loan("2027-12-31"));
     game.players.push(loanee);
@@ -264,7 +283,7 @@ fn a_retired_loanees_award_names_the_club_he_played_for() {
     assert_eq!(playing.team_id.as_deref(), Some("bra-a"));
     assert_eq!(playing.contract_club_id(), Some("team3"));
     play_out(&mut game, "bra-1");
-    retirement::following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     assert_retired(&game, "loanee");
     let winner = recorded(&game, "bra-1", 2026).golden_boot.clone().unwrap();
     assert_eq!(
@@ -277,7 +296,7 @@ fn a_retired_loanees_award_names_the_club_he_played_for() {
 /// still running, then the eventual top scorer award names the borrowing club.
 #[test]
 fn a_loanee_who_retires_before_the_final_wins_for_the_borrowing_club() {
-    let mut game = retirement::spring();
+    let mut game = spring();
     let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
     loanee.season_stints.retirement_deferred = true;
     loanee.active_loan = Some(brazilian_loan("2026-12-31"));
@@ -297,7 +316,7 @@ fn a_loanee_who_retires_before_the_final_wins_for_the_borrowing_club() {
     assert_eq!(contender.team_id.as_deref(), Some("bra-a"));
 
     play_out(&mut game, "bra-1");
-    retirement::following_spring(&mut game);
+    advance_in_may(&mut game, 2027);
     let record = recorded(&game, "bra-1", 2026);
     assert_eq!(top_scorer(record), ("loanee", 30.0));
     let winner = record.golden_boot.as_ref().unwrap();
