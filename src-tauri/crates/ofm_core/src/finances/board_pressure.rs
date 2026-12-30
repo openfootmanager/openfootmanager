@@ -11,7 +11,7 @@
 use super::FinanceHealthLevel;
 use crate::game::Game;
 use chrono::NaiveDate;
-use domain::board::Stint;
+use domain::board::{PressureCause, Stint};
 
 /// A new manager is not judged on the finances he inherits for his first 13 weeks in charge.
 const GRACE_DAYS: i64 = 13 * 7;
@@ -102,18 +102,34 @@ pub(super) fn charge_weekly_finances(
         stint.finance_used += u32::from(due);
         stint.finance_last_applied = Some(today.format("%Y-%m-%d").to_string());
         let stint = stint.clone();
-        if is_users_stint(game, &stint) {
-            game.manager.satisfaction = game.manager.satisfaction.saturating_sub(due);
+        let satisfaction = if is_users_stint(game, &stint) {
             users_charge = Some((status, due));
-        } else if let Some(manager) = game
-            .managers
-            .iter_mut()
-            .find(|manager| manager.id == stint.manager_id)
-        {
-            manager.satisfaction = manager.satisfaction.saturating_sub(due);
+            Some(&mut game.manager.satisfaction)
+        } else {
+            game.managers
+                .iter_mut()
+                .find(|manager| manager.id == stint.manager_id)
+                .map(|manager| &mut manager.satisfaction)
+        };
+        if let Some(satisfaction) = satisfaction {
+            let before = *satisfaction;
+            *satisfaction = before.saturating_sub(due);
+            let after = *satisfaction;
+            record_finance_pressure(game, stint.id, before, after);
         }
     }
     users_charge
+}
+
+/// Records on stint `stint_id` what a finance charge moved its board by, from `before` to `after`.
+fn record_finance_pressure(game: &mut Game, stint_id: u64, before: u8, after: u8) {
+    crate::board_state::record_pressure(
+        game,
+        stint_id,
+        PressureCause::Finance,
+        i32::from(after) - i32::from(before),
+        after,
+    );
 }
 
 /// What board support costs the manager of `club_id` now: its 12 points, inside what is left of
@@ -128,11 +144,20 @@ pub(super) fn board_support_charge(game: &Game, club_id: &str, full_charge: u8) 
         })
 }
 
-/// Records board support's `charge` on the open stint of `club_id`.
-pub(super) fn record_board_support_charge(game: &mut Game, club_id: &str, charge: u8) {
-    if let Some(stint) = open_stint_mut(game, club_id) {
-        stint.finance_used += u32::from(charge);
-    }
+/// Records board support's `charge` on the open stint of `club_id`, whose manager's board it moved
+/// from `before` to `after`.
+pub(super) fn record_board_support_charge(
+    game: &mut Game,
+    club_id: &str,
+    charge: u8,
+    (before, after): (u8, u8),
+) {
+    let Some(stint) = open_stint_mut(game, club_id) else {
+        return;
+    };
+    stint.finance_used += u32::from(charge);
+    let stint_id = stint.id;
+    record_finance_pressure(game, stint_id, before, after);
 }
 
 /// Opens a new season's envelope on every open stint. Run once, at the season rollover.
@@ -163,6 +188,40 @@ mod tests {
             started_on: on.into(),
             finance_used: used,
             ..Stint::default()
+        }
+    }
+
+    /// Given the user at "user" and an AI manager at "b", both boards at 40 and past the grace
+    /// When a Critical week is charged to both clubs
+    /// Then each board loses 4 and each stint's record holds the 4 under finance
+    #[test]
+    fn a_finance_charge_is_recorded_under_finance_for_the_user_and_the_ai() {
+        use crate::test_support::{club_in_442, game_with_user_at_user};
+        let mut game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("b")], vec![]);
+        game.manager.satisfaction = 40;
+        let mut ai = domain::manager::Manager::new(
+            "ai".into(),
+            "Ai".into(),
+            "Manager".into(),
+            "1975-01-01".into(),
+            "England".into(),
+        );
+        ai.hire("b".into());
+        ai.satisfaction = 40;
+        game.managers.push(ai);
+        let user_id = game.manager.id.clone();
+        crate::board_state::open_stint(&mut game, &user_id, "user", "2026-01-01");
+        crate::board_state::open_stint(&mut game, "ai", "b", "2026-01-01");
+        let clubs: std::collections::HashSet<String> =
+            ["user", "b"].into_iter().map(String::from).collect();
+
+        charge_weekly_finances(&mut game, &clubs, day("2027-01-04"), |_, _| {
+            Some(FinanceHealthLevel::Critical)
+        });
+
+        assert_eq!(game.manager.satisfaction, 36);
+        for stint in &game.board.stints {
+            assert_eq!(stint.pressure.finance, -4, "{}", stint.club_id);
         }
     }
 

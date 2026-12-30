@@ -3040,7 +3040,8 @@
         "playerAlreadySubstitutedOff": "Hráč již byl vystřídán",
         "playerNotOnBench": "Hráč není na lavički",
         "playerNotInStartingXi": "Hráč není v základní sestavě",
-        "pressConferenceAlreadyHeld": "Tisková konference dnes už proběhla",
+        "pressConferenceAlreadyHeld": "Tisková konference k tomuto zápasu už proběhla",
+        "pressQuestionAnsweredTwice": "Na každou otázku tiskové konference lze odpovědět jen jednou",
         "noCompletedMatch": "Pro váš tým nebyl nalezen žádný odehraný zápas"
       },
       "teamTalk": {
@@ -3394,6 +3395,10 @@
         "bodyWarning": "Představenstvo má i nadále obavy o finance klubu. Důvěra ve vaše vedení tento týden klesla o {{penalty}} bodů.\n\nMusíte zlepšit situaci ohledně mezd a krátkodobého cash flow, než představenstvu dojde trpělivost.",
         "bodyCritical": "Představenstvo zhodnotilo zhoršující se finanční situaci klubu a důvěra ve vaše vedení tento týden klesla o {{penalty}} bodů.\n\nFinanční rezervy a mzdové závazky jsou nyní v kritickém stavu. Očekávají se okamžitá nápravná opatření."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Hodnocení představenstva — Upravený mzdový rozpočet",
+        "body": "Příjmy klubu za poslední rok odpovídají mzdovému rozpočtu {{incomeSupports}} týdně. Představenstvo proto upravilo mzdový rozpočet klubu z {{previousWageBudget}} na {{wageBudget}} týdně. Bude ho snižovat nejvýše o desetinu za sezónu, dokud nebude mzdový rozpočet odpovídat příjmům klubu."
+      },
       "financeLevers": {
         "subject": "Klubu se otevřely možnosti záchrany",
         "body": "Peněz je málo, a tím se otevírají možnosti nápravy. Ty, které jsou klubu právě dostupné, jsou uvedeny níže; každá vás zavede na kartu Finance.",
@@ -3418,7 +3423,12 @@
           "champion": "Gratulujeme! Tým {{team}} se stává ligovým mistrem! Což je neuvěřitelný úspěch.\n\nPředstavenstvo je s vaším výkonem naprosto nadšené. Sezónu jste zakončili se ziskem {{points}} bodů.\n\nTěšíme se na obhajobu titulu v příští sezóně.",
           "topFour": "Solidní sezóna pro tým {{team}}. Skončili jste na {{position}}. místě se ziskem {{points}} bodů.\n\nPředstavenstvo je s průběhem ročníku spokojeno. V příští sezóně zabojujeme o titul.",
           "midTable": "Tým {{team}} zakončil sezónu na {{position}}. místě se ziskem {{points}} bodů.\n\nUmístění ve středu tabulky. Představenstvo očekává v příští sezóně zlepšení. Musíme být konkurenceschopnější.",
-          "lowerHalf": "Zklamání z průběhu sezóny pro tým {{team}}. Umístění na {{position}}. místě se ziskem pouhých {{points}} bodů je za očekáváním.\n\nPředstavenstvo vyjadřuje obavy. V příští sezóně bude nutné výrazné zlepšení, jinak může dojít k přehodnocení vaší pozice."
+          "lowerHalf": "Zklamání z průběhu sezóny pro tým {{team}}. Umístění na {{position}}. místě se ziskem pouhých {{points}} bodů je za očekáváním.\n\nPředstavenstvo vyjadřuje obavy. V příští sezóně bude nutné výrazné zlepšení, jinak může dojít k přehodnocení vaší pozice.",
+          "met": "Tým {{team}} zakončil sezónu na {{position}}. místě se ziskem {{points}} bodů.\n\nCíl, který představenstvo pro sezónu stanovilo, je splněn. Představenstvo je s vaší prací spokojeno a těší se na příští sezónu.",
+          "metSinceTakeover": "Tým {{team}} zakončil sezónu na {{position}}. místě se ziskem {{points}} bodů.\n\nOd vašeho příchodu tým získal body, které představenstvo požadovalo. Představenstvo je spokojeno a těší se na příští sezónu.",
+          "nearMiss": "Tým {{team}} zakončil sezónu na {{position}}. místě se ziskem {{points}} bodů.\n\nCíl představenstva byl těsně nesplněn. Představenstvo vám to nebude klást za vinu, ale očekává, že cíl v příští sezóně splníte.",
+          "missed": "Zklamání pro tým {{team}}. Umístění na {{position}}. místě se ziskem {{points}} bodů nedosahuje cíle, který představenstvo stanovilo.\n\nPředstavenstvo je znepokojeno. V příští sezóně bude nutné výrazné zlepšení, jinak může být vaše pozice přehodnocena.",
+          "missedSinceTakeover": "Tým {{team}} zakončil sezónu na {{position}}. místě se ziskem {{points}} bodů.\n\nOd vašeho příchodu tým nezískal body, které představenstvo požadovalo. Představenstvo je znepokojeno a v příští sezóně očekává výrazné zlepšení."
         }
       },
       "promotion": {
@@ -3818,11 +3828,15 @@
       },
       "boardWarning": {
         "subject": "Obavy představenstva — Hodnocení výsledků",
-        "body": "Představenstvo vyjadřuje stále větší obavy ohledně posledních výsledků v klubu {{team}}. Pokud v blízké budoucnosti nedojde ke zlepšení, vaše pozice bude vážně přehodnocena."
+        "body": "Představenstvo vyjadřuje stále větší obavy ohledně posledních výsledků v klubu {{team}}. Pokud v blízké budoucnosti nedojde ke zlepšení, vaše pozice bude vážně přehodnocena.",
+        "bodyFinances": "Představenstvo je stále více znepokojeno finanční situací v klubu {{team}}. Pokud se finance klubu v blízké době nezlepší, bude vaše pozice vážně přehodnocena.",
+        "bodyBoth": "Představenstvo je stále více znepokojeno nedávnými výsledky týmu {{team}} i finanční situací klubu. Pokud v blízké době nedojde ke zlepšení, bude vaše pozice vážně přehodnocena."
       },
       "boardFinalWarning": {
         "subject": "Poslední varování — Je vyžadováno okamžité zlepšení",
-        "body": "Tohle je vaše poslední varování. Představenstvo klubu {{team}} ztratilo trpělivost se současnou sérií výsledků. Pokud nedojde k okamžitému a výraznému zlepšení, nebudeme mít jinou možnost než zvážit vaše setrvání ve funkci."
+        "body": "Tohle je vaše poslední varování. Představenstvo klubu {{team}} ztratilo trpělivost se současnou sérií výsledků. Pokud nedojde k okamžitému a výraznému zlepšení, nebudeme mít jinou možnost než zvážit vaše setrvání ve funkci.",
+        "bodyFinances": "Toto je vaše poslední varování. Představenstvo klubu {{team}} ztratilo trpělivost s finanční situací klubu. Pokud se okamžitě a výrazně nezlepší, nezbude nám nic jiného, než vaši pozici přehodnotit.",
+        "bodyBoth": "Toto je vaše poslední varování. Představenstvo klubu {{team}} ztratilo trpělivost se současnou sérií výsledků i s finanční situací klubu. Pokud nedojde k okamžitému a výraznému zlepšení, nezbude nám nic jiného, než vaši pozici přehodnotit."
       },
       "boardFired": {
         "subject": "Oznámení o propuštění — {{team}}",
@@ -4688,6 +4702,8 @@
     "describeTitle": "Nahlásit chybu",
     "describeIntro": "Napište nám, co se pokazilo. Vaše protokoly a údaje o hře se připojí automaticky. Celý seznam uvidíte dřív, než se cokoli uloží.",
     "previewTitle": "Co se odešle",
+    "previewFailed": "Část tohoto náhledu se nepodařilo načíst, takže není úplný. Zkuste to znovu.",
+    "previewReading": "Načítá se, co se odešle…",
     "previewIntro": "Všechno níže, a nic jiného. Nic neopustí tenhle počítač, dokud nevyberete, kam to uložit.",
     "doneTitle": "Hlášení uloženo",
     "doneIntro": "Formulář chyby je otevřený v prohlížeči a vaše odpovědi jsou už vyplněné.",
@@ -4711,6 +4727,10 @@
     "itemSetup": "Váš systém",
     "itemLogs": "Vaše poslední soubory protokolu",
     "itemLogsDesc": "Vaše domovská složka a uživatelské jméno se před uložením odstraní, stejně jako název počítače, pokud ho systém uvádí.",
+    "detailScreen": "Obrazovka",
+    "detailLogFolder": "Složka protokolů",
+    "detailUnreadableRecords": "Záznamy uložené hry, které nešlo přečíst (jen jejich umístění)",
+    "sizeLabel": "Velikost",
     "itemCrash": "Pád z vaší poslední relace",
     "itemCrashDesc": "Přiloženo, protože při vaší minulé hře něco spadlo.",
     "optionalHeading": "Přidejte, pokud chcete — ve výchozím stavu vypnuto",
