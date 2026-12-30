@@ -18,7 +18,7 @@ import {
   FOCUS_PANEL,
 } from "./shared";
 import { buildTeamNameMap } from "./entityList.helpers";
-import { authoredAge, filterPlayerRows } from "./PlayersTab.helpers";
+import { authoredAge, authoredOverall, filterPlayerRows } from "./PlayersTab.helpers";
 import type { PlayerDef, Position, TeamDef } from "./types";
 import { usePositionTable } from "../../../hooks/usePositionGroups";
 
@@ -158,7 +158,7 @@ function PlayerRow({
           </span>
         )}
       </span>
-      {labelled(t("common.ovr"), player.overall, WIDE_ONLY)}
+      {labelled(t("common.ovr"), authoredOverall(player), WIDE_ONLY)}
       {labelled(
         t("common.value"),
         player.value === null || player.value === undefined ? null : formatVal(player.value),

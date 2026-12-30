@@ -1,7 +1,7 @@
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
 import { localDateIso } from "../../../lib/valueFormatting";
-import { ageFromBirth } from "./PlayersTab.helpers";
+import { ageFromBirth, authoredOverall } from "./PlayersTab.helpers";
 import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
@@ -77,12 +77,10 @@ export function PlayerPreviewCard({
   const clubName = club?.name ?? editing.club;
   const clubLogoUrl = useAssetDataUrl(club?.logo, projectDir);
 
+  const overall = authoredOverall(editing);
   const displayAttrs =
     editing.attributes ??
-    (editing.overall !== null
-      ? estimateAttributesFromOvr(editing.overall, editing.position)
-      : null);
-  const isEstimated = !editing.attributes && editing.overall !== null;
+    (overall !== null ? estimateAttributesFromOvr(overall, editing.position) : null);
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">
@@ -121,21 +119,19 @@ export function PlayerPreviewCard({
 
       <div className="p-3 flex flex-col gap-2.5">
         {/* Overall rating badge */}
-        {editing.overall !== null && (
+        {overall !== null && (
           <div className="flex items-baseline gap-1.5">
             <span className="text-[10px] uppercase tracking-wide text-gray-400">
               {t("common.ovr")}
             </span>
             <span
-              className={`text-2xl font-heading font-black leading-none ${ratingTierClass(tierOf(editing.overall), "text")}`}
+              className={`text-2xl font-heading font-black leading-none ${ratingTierClass(tierOf(overall), "text")}`}
             >
-              {editing.overall}
+              {overall}
             </span>
-            {isEstimated && (
-              <span className="text-[10px] text-gray-400 italic">
-                {t("worldEditor.estimatedRating")}
-              </span>
-            )}
+            <span className="text-[10px] text-gray-400 italic">
+              {t("worldEditor.estimatedRating")}
+            </span>
           </div>
         )}
 

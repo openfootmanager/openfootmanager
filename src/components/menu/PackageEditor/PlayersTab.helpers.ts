@@ -47,13 +47,25 @@ function isBroadPosition(position: string, positions: PositionTable): boolean {
   return positions.groupOf(position) === position && positions.membersOf(position).length > 1;
 }
 
+interface Bounds {
+  min: number | null;
+  max: number | null;
+}
+
 /** How a figure stands against a range; "open" is a figure the package leaves to the game. */
 type Fit = "in" | "out" | "open";
 
-function fit(figure: number | null | undefined, min: number | null, max: number | null): Fit {
-  if (min === null && max === null) return "in";
-  if (figure === null || figure === undefined) return "open";
+function fit(figure: number | null, { min, max }: Bounds): Fit {
+  if (figure === null) return "open";
   return (min !== null && figure < min) || (max !== null && figure > max) ? "out" : "in";
+}
+
+/**
+ * The overall the package gives a player. One written beside an attribute block is not his ability:
+ * the generator takes the attributes and never reads it, so for him it counts as not written.
+ */
+export function authoredOverall(player: PlayerDef): number | null {
+  return player.attributes ? null : (player.overall ?? null);
 }
 
 /** The written value in the currency the rows show it in, rounded as they round it. */
@@ -61,6 +73,16 @@ function shownValue(player: PlayerDef): number | null {
   return player.value === null || player.value === undefined
     ? null
     : baseMoneyToDisplay(player.value);
+}
+
+/** The ranges with a bound set, each with the figure it asks about; the others cost nothing. */
+function activeRanges(query: EditorPlayerQuery, today: string) {
+  const ranges: (Bounds & { figureOf: (player: PlayerDef) => number | null })[] = [
+    { figureOf: (player) => authoredAge(player, today), min: query.age_min, max: query.age_max },
+    { figureOf: authoredOverall, min: query.ovr_min, max: query.ovr_max },
+    { figureOf: shownValue, min: query.value_min, max: query.value_max },
+  ];
+  return ranges.filter(({ min, max }) => min !== null || max !== null);
 }
 
 /** A player paired with its index in the unfiltered array. */
@@ -125,26 +147,24 @@ export function filterPlayerRows({
   today,
 }: FilterPlayerRowsParams): FilteredPlayerRows {
   const needle = foldForSearch((query.search ?? "").trim());
+  const ranges = activeRanges(query, today);
   const scoped: IndexedPlayer[] = [];
   const filtered: IndexedPlayer[] = [];
   let leftOut = 0;
   for (let i = 0; i < players.length; i += 1) {
     const player = players[i];
     if (youthOnly !== undefined && Boolean(player.youth) !== youthOnly) continue;
-    scoped.push({ player, i });
+    const row = { player, i };
+    scoped.push(row);
 
     // Position first: one comparison rules a player out where the search needs six.
     if (!matchesPositions(player.position, query.positions, positions)) continue;
     if (broadOnly && !isBroadPosition(player.position, positions)) continue;
     if (needle && !matchesSearch(player, needle, teamNames)) continue;
-    const fits = [
-      fit(authoredAge(player, today), query.age_min, query.age_max),
-      fit(player.overall, query.ovr_min, query.ovr_max),
-      fit(shownValue(player), query.value_min, query.value_max),
-    ];
+    const fits = ranges.map((range) => fit(range.figureOf(player), range));
     if (fits.includes("out")) continue;
     if (fits.includes("open")) leftOut += 1;
-    else filtered.push({ player, i });
+    else filtered.push(row);
   }
   return { scoped, filtered, leftOut };
 }

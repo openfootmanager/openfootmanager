@@ -4,10 +4,11 @@ import { useSettingsStore } from "../../../store/settingsStore";
 import {
   ageFromBirth,
   authoredAge,
+  authoredOverall,
   type EditorPlayerQuery,
   filterPlayerRows,
 } from "./PlayersTab.helpers";
-import { emptyPlayer } from "./helpers";
+import { emptyAttributes, emptyPlayer } from "./helpers";
 import type { PlayerDef, Position } from "./types";
 import { cannedPositionTable } from "../../../test-utils/positionTable";
 
@@ -266,6 +267,44 @@ describe("filterPlayerRows by a figure", () => {
     const players = [player({ id: "a", overall: 40, value: null })];
 
     expect(rows(players, { ovr_min: 60, value_min: 1 }).leftOut).toBe(0);
+  });
+
+  /**
+   * Given a player with an attribute block and an overall beside it, which the generator never reads
+   * When a rating range is asked for that the overall would answer
+   * Then he is counted as left out, not listed by a figure that is not his ability.
+   */
+  it("does not filter by an overall the attributes override", () => {
+    const players = [player({ id: "a", overall: 40, attributes: emptyAttributes() })];
+
+    expect(rows(players, { ovr_max: 50 })).toMatchObject({ filtered: [], leftOut: 1 });
+    expect(authoredOverall(players[0])).toBeNull();
+    expect(authoredOverall(player({ overall: 40 }))).toBe(40);
+  });
+
+  /**
+   * Given a player whose date of birth tells when it is read
+   * When the list is filtered by rating and value, and then by age
+   * Then the date is read only for the age: a package of 17,000 is filtered on every key press.
+   */
+  it("works out ages only for an age range", () => {
+    let reads = 0;
+    const watched = Object.defineProperty(
+      player({ id: "a", overall: 70, value: 1 }),
+      "dateOfBirth",
+      {
+        get: () => {
+          reads += 1;
+          return "2000-01-01";
+        },
+      },
+    );
+
+    rows([watched], { ovr_min: 60, value_min: 1 });
+    expect(reads).toBe(0);
+
+    rows([watched], { age_min: 20 });
+    expect(reads).toBeGreaterThan(0);
   });
 
   /**
