@@ -66,9 +66,12 @@ export default function JobOpportunitiesCard({
     setApplyingTo(job.team_id);
     setFeedback(null);
     let refreshing = false;
+    // Set before the reply: the store can show the new club first. Kept later than that, it
+    // would skip the next day's list.
+    hireFromCard.current = job.team_id;
     try {
       const response = await applyForJob(job.team_id);
-      if (response.result === "hired") hireFromCard.current = job.team_id;
+      if (response.result !== "hired") hireFromCard.current = null;
       onGameUpdate(response.game);
       if (response.result === "hired" || response.result === "rejected") {
         setFeedback(
@@ -92,6 +95,7 @@ export default function JobOpportunitiesCard({
       }
     } catch (err) {
       if (refreshing) console.error("Failed to refresh jobs:", err);
+      else hireFromCard.current = null;
       // A failed refresh must leave the club's answer on screen.
       setFeedback((answer) => answer ?? { type: "error", message: resolveCommandError(err) });
     } finally {

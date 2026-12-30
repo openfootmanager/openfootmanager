@@ -211,6 +211,49 @@ describe("JobOpportunitiesCard", () => {
     }
   });
 
+  /** Given the store shows my new club before the reply, when the next day comes, then the list is new. */
+  it("lists the next day's jobs after a hire the store showed first", async () => {
+    const hiredGame = createGameState();
+    hiredGame.manager.team_id = "team2";
+    const nextDay = createGameState();
+    nextDay.manager.team_id = "team2";
+    nextDay.clock.current_date = "2026-11-02";
+    getAvailableJobsMock
+      .mockResolvedValueOnce([
+        {
+          team_id: "team2",
+          team_name: "New FC",
+          city: "Newville",
+          reputation: 480,
+          last_league_position: 7,
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          team_id: "team3",
+          team_name: "Bigger FC",
+          city: "Bigville",
+          reputation: 700,
+          last_league_position: 2,
+        },
+      ]);
+    let reply = (_: unknown) => {};
+    applyForJobMock.mockReturnValue(new Promise((resolve) => (reply = resolve)));
+    const card = (game: GameStateData) => (
+      <JobOpportunitiesCard gameState={game} onGameUpdate={vi.fn()} />
+    );
+    const { rerender } = render(card(createGameState()));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+
+    rerender(card(hiredGame));
+    reply({ result: "hired", game: hiredGame });
+    expect(await screen.findByText("No positions currently available.")).toBeInTheDocument();
+    rerender(card(nextDay));
+
+    expect(await screen.findByText("Bigger FC")).toBeInTheDocument();
+  });
+
   it("shows a failure message and refreshes jobs when rejected", async () => {
     getAvailableJobsMock
       .mockResolvedValueOnce([
