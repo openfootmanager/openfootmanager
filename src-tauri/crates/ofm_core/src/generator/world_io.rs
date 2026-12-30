@@ -481,32 +481,42 @@ pub fn export_world_package(world: &WorldData, manifest_path: &Path) -> Result<S
     Ok(manifest_path.to_string_lossy().to_string())
 }
 
+// The last component may not exist yet. Follow each output link relative to its own
+// directory and check even intermediate entries before staging anything.
+fn archive_target(dir: &Path, output: &Path) -> Result<PathBuf, String> {
+    let source = dir
+        .canonicalize()
+        .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR)?;
+    let mut path = output.to_owned();
+    // Bound link loops even when a link changes while it is being resolved.
+    for _ in 0..40 {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .canonicalize()
+            .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR)?;
+        let target = parent.join(path.file_name().ok_or(WORLD_SERIALIZE_FAILED_ERROR)?);
+        if target.starts_with(&source) {
+            return Err(OUTPUT_INSIDE_SOURCE.into());
+        }
+        match std::fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_symlink() => {
+                path = parent
+                    .join(std::fs::read_link(target).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR)?);
+            }
+            Ok(_) => return Ok(target),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(target),
+            Err(_) => return Err(WORLD_SERIALIZE_FAILED_ERROR.into()),
+        }
+    }
+    Err(WORLD_SERIALIZE_FAILED_ERROR.into())
+}
+
 /// Pack a directory tree into a `.ofm` zip archive. All files under `dir` are
 /// included; asset files (images, etc.) are carried along with data files.
 pub fn export_directory_to_ofm(dir: &Path, output: &Path) -> Result<(), String> {
-    // Check both the entry and its target before opening anything for writing.
-    // A bare filename has an empty parent, meaning the current directory.
-    let absolute = |path: &Path| {
-        path.canonicalize()
-            .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())
-    };
-    let source = absolute(dir)?;
-    let parent = output
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let parent = absolute(parent)?;
-    if parent.starts_with(&source) {
-        return Err(OUTPUT_INSIDE_SOURCE.into());
-    }
-    let target = if output.is_symlink() {
-        absolute(output)?
-    } else {
-        parent.join(output.file_name().ok_or(WORLD_SERIALIZE_FAILED_ERROR)?)
-    };
-    if target.starts_with(&source) {
-        return Err(OUTPUT_INSIDE_SOURCE.into());
-    }
+    let target = archive_target(dir, output)?;
 
     // Even an external path can be a hard link to an input. Replace the entry
     // only after the archive is complete, without ever truncating that input.
@@ -1492,6 +1502,71 @@ mod tests {
             "be.error.package.outputInsideSource"
         );
         assert_eq!(fs::read(out).unwrap(), b"previous");
+    }
+
+    /// Given a dangling output link, when packing, then its target is created and the link survives.
+    #[cfg(unix)]
+    #[test]
+    fn packing_creates_a_missing_link_target() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        let target = temp.path().join("new.ofm");
+        std::os::unix::fs::symlink(&target, &out).unwrap();
+        export_directory_to_ofm(&src, &out).unwrap();
+        assert!(out.is_symlink());
+        assert!(zip::ZipArchive::new(fs::File::open(target).unwrap()).is_ok());
+    }
+
+    /// Given two relative links, when packing, then each hop uses its own directory.
+    #[cfg(unix)]
+    #[test]
+    fn packing_follows_relative_links_to_a_missing_target() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(temp.path().join("links")).unwrap();
+        let out = temp.path().join("link.ofm");
+        let next = temp.path().join("links/next");
+        std::os::unix::fs::symlink("links/next", &out).unwrap();
+        std::os::unix::fs::symlink("../new.ofm", &next).unwrap();
+        export_directory_to_ofm(&src, &out).unwrap();
+        assert!(out.is_symlink() && next.is_symlink());
+        assert!(temp.path().join("new.ofm").is_file());
+    }
+
+    /// Given a chain back into the source, when its final file is missing, then no file is created.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_chain_cannot_create_output_inside_the_source() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        std::os::unix::fs::symlink("next", &out).unwrap();
+        std::os::unix::fs::symlink("src/new.ofm", temp.path().join("next")).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
+        );
+        assert!(!src.join("new.ofm").exists());
+    }
+
+    /// Given a link loop, when packing, then resolution terminates without replacing the link.
+    #[cfg(unix)]
+    #[test]
+    fn packing_refuses_an_output_link_loop() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        std::os::unix::fs::symlink("link.ofm", &out).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            WORLD_SERIALIZE_FAILED_ERROR
+        );
+        assert!(out.is_symlink());
     }
 
     /// Given an external symlink to a source file, when packing to the link,
