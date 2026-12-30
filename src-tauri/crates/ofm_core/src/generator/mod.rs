@@ -66,6 +66,9 @@ use division_spread::{DivisionPlace, DivisionSpread};
 #[cfg(test)]
 use generation::names::pick_name_from_def;
 use generation::names::pick_nationality_from_def;
+use generation::slots::{
+    MIN_PLAYERS_PER_GROUP, SQUAD_SLOTS, senior_slot, senior_slot_for, youth_slots_for_target,
+};
 use generation::*;
 
 const MAX_OPENING_EXPIRING_CONTRACTS: usize = 2;
