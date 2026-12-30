@@ -1,4 +1,7 @@
 //! Read both payloads before the real rollover, then follow every club into its new edition.
+#[path = "shared_feeder_tests.rs"]
+mod shared_feeders;
+
 use super::test_support::*;
 use crate::end_of_season::regenerate_competitions_for_new_season;
 use crate::game::Game;

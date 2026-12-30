@@ -1,0 +1,275 @@
+use super::*;
+
+fn three(id: &str, priority: u32, [first, second, third]: [&str; 3]) -> League {
+    division(id, priority, "BR", &[(first, 9), (second, 6), (third, 0)])
+}
+
+fn feeders(first: [&str; 3], second: [&str; 3]) -> [League; 3] {
+    let mut north = three("north", 1, first);
+    let mut south = three("south", 2, second);
+    for source in [&mut north, &mut south] {
+        source.berths.push(position_berth("central", 1, 1));
+    }
+    [three("central", 0, ["p", "q", "r"]), north, south]
+}
+
+// The two standings need not rank a departing club in the same place.
+fn expect_exchange(divisions: [League; 3], rosters: [[&str; 3]; 3], places: [&[usize]; 3]) {
+    for order in ORDERS {
+        let mut game = in_order(&divisions, order);
+        for (index, marks) in order.into_iter().zip(read_zones(&game)) {
+            let expected = if index == 0 {
+                json!({"promotion": [], "relegation": places[index]})
+            } else {
+                json!({"promotion": places[index], "relegation": []})
+            };
+            assert_eq!(marks, expected, "{} {order:?}", divisions[index].id);
+        }
+        renew(&mut game);
+        for (division, clubs) in divisions.iter().zip(rosters) {
+            assert_eq!(
+                participants(&game, &division.id),
+                clubs,
+                "{} {order:?}",
+                division.id
+            );
+        }
+    }
+}
+
+/// Given independent regional winners, when both go up, then each group gets one club back.
+#[test]
+fn disjoint_feeders_receive_their_own_relegated_club() {
+    expect_exchange(
+        feeders(["a", "b", "c"], ["d", "e", "f"]),
+        [["p", "a", "d"], ["b", "c", "q"], ["e", "f", "r"]],
+        [&[2, 3], &[1], &[1]],
+    );
+}
+
+/// Given one club wins both halves, when places are settled,
+/// then only that club goes up and both halves take the same last club back.
+#[test]
+fn a_double_champion_does_not_pass_a_place_to_the_runner_up() {
+    expect_exchange(
+        feeders(["x", "a", "b"], ["x", "b", "a"]),
+        [["p", "q", "x"], ["a", "b", "r"], ["b", "a", "r"]],
+        [&[3], &[1], &[1]],
+    );
+}
+
+/// Given different champions, when the year ends, then both clubs leave both halves.
+#[test]
+fn each_champion_is_marked_at_its_own_finish_in_each_half() {
+    expect_exchange(
+        feeders(["x", "a", "b"], ["a", "b", "x"]),
+        [["p", "x", "a"], ["b", "q", "r"], ["b", "q", "r"]],
+        [&[2, 3], &[1, 2], &[1, 3]],
+    );
+}
+
+/// Given only the second half has a place, when its champion goes up,
+/// then it leaves the first half too and the first champion stays.
+#[test]
+fn a_single_declared_place_changes_both_halves() {
+    let mut divisions = feeders(["x", "a", "b"], ["a", "b", "x"]);
+    divisions[1].berths.clear();
+    expect_exchange(
+        divisions,
+        [["p", "q", "a"], ["x", "b", "r"], ["b", "x", "r"]],
+        [&[3], &[2], &[1]],
+    );
+}
+
+/// Given overlapping top-two ranges, when one club qualifies twice,
+/// then the three distinct qualifiers take all three places in division order.
+#[test]
+fn every_distinct_place_getter_leaves_both_rosters() {
+    let mut divisions = feeders(["x", "a", "b"], ["b", "x", "a"]);
+    for source in &mut divisions[1..] {
+        source.berths = vec![position_berth("central", 1, 2)];
+    }
+    expect_exchange(
+        divisions,
+        [["x", "a", "b"], ["p", "q", "r"], ["p", "q", "r"]],
+        [&[1, 2, 3], &[1, 2, 3], &[1, 2, 3]],
+    );
+}
+
+/// Given another feeder ranked between the halves, when the three winners go up,
+/// then each return follows its winner and both halves record the same two replacements.
+#[test]
+fn a_split_division_keeps_its_returns_around_another_feeder() {
+    let [central, north, mut south] = feeders(["x", "a", "b"], ["a", "b", "x"]);
+    south.priority = 3;
+    let mut east = three("east", 2, ["d", "e", "f"]);
+    east.berths.push(position_berth("central", 1, 1));
+    let mut leagues = vec![central, north, east, south];
+    for _ in 0..2 {
+        let renewed = check(world(leagues.clone()), 8);
+        assert_eq!(participants(&renewed, "central"), ["x", "d", "a"]);
+        assert_eq!(participants(&renewed, "north"), ["b", "p", "r"]);
+        assert_eq!(participants(&renewed, "south"), ["b", "p", "r"]);
+        assert_eq!(participants(&renewed, "east"), ["e", "f", "q"]);
+        leagues.reverse();
+    }
+}
+
+/// Given a regional feeder shares both domestic halves' field and only one half awards a place,
+/// when their winners differ, then both winners leave all three tables.
+#[test]
+fn a_half_without_berths_shares_every_return_to_its_division() {
+    let [central, mut regional, closing] = feeders(["x", "a", "b"], ["a", "b", "x"]);
+    regional.scope = CompetitionScope::Regional;
+    let opening = three("opening", 3, ["b", "x", "a"]);
+    let renewed = check(world(vec![opening, regional, closing, central]), 8);
+    assert_eq!(participants(&renewed, "central"), ["p", "x", "a"]);
+    for id in ["opening", "north", "south"] {
+        assert_eq!(participants(&renewed, id), ["b", "q", "r"]);
+    }
+}
+
+/// Given a berth naming one half of the receiving division, when its last club goes down,
+/// then both tables replace that club even though it won the other half.
+#[test]
+fn a_receiving_division_keeps_both_halves_together() {
+    let mut lower = three("lower", 2, ["a", "b", "c"]);
+    lower.berths.push(position_berth("closing", 1, 1));
+    let divisions = [
+        three("opening", 0, ["r", "p", "q"]),
+        three("closing", 1, ["p", "q", "r"]),
+        lower,
+    ];
+    for order in ORDERS {
+        let renewed = check(in_order(&divisions, order), 3);
+        for half in ["opening", "closing"] {
+            assert_eq!(participants(&renewed, half), ["p", "q", "a"]);
+        }
+        assert_eq!(participants(&renewed, "lower"), ["b", "c", "r"]);
+    }
+}
+
+fn unchanged(divisions: [League; 3]) {
+    for order in ORDERS {
+        let renewed = check(in_order(&divisions, order), 0);
+        for division in &divisions {
+            assert_eq!(
+                participants(&renewed, &division.id),
+                division.participant_ids,
+                "{order:?}"
+            );
+        }
+    }
+}
+
+/// Given conflicting registrations in an old career, when the shared club wins twice,
+/// then neither sibling releases it and there are no movement marks.
+#[test]
+fn a_double_winner_cannot_shrink_a_partially_overlapping_feeder() {
+    unchanged(feeders(["x", "a", "b"], ["x", "c", "d"]));
+}
+
+/// Given a shared club wins only one group, when the season ends,
+/// then it cannot also end up in the target.
+#[test]
+fn a_single_win_cannot_promote_a_partially_shared_club() {
+    unchanged(feeders(["x", "a", "b"], ["c", "x", "d"]));
+}
+
+/// Given the shared club misses both places, when the groups finish,
+/// then the invalid exchange is still withheld.
+#[test]
+fn a_non_qualifying_club_still_makes_the_groups_overlap() {
+    unchanged(feeders(["a", "x", "b"], ["c", "x", "d"]));
+}
+
+/// Given the bottom club is already in its receiving group, when both winners qualify,
+/// then neither swap starts and the club has only one row in that group.
+#[test]
+fn a_return_trip_cannot_register_a_club_twice() {
+    unchanged(feeders(["a", "b", "c"], ["d", "r", "f"]));
+}
+
+/// Given the last club also plays in the other group, when it would move to its sibling,
+/// then no exchange creates a partial overlap for next season.
+#[test]
+fn a_return_trip_cannot_put_a_club_in_both_groups() {
+    unchanged(feeders(["a", "r", "b"], ["d", "e", "f"]));
+}
+
+/// Given a legacy roster contains two copies of the winner, when both copies would leave,
+/// then the exchange waits instead of filling two vacancies with one club.
+#[test]
+fn a_doubled_registration_cannot_shrink_the_feeder() {
+    let mut divisions = feeders(["a", "b", "c"], ["d", "e", "f"]);
+    divisions[1].participant_ids.push("a".into());
+    unchanged(divisions);
+}
+
+/// Given a cup played as a table with all the same clubs, when their league promotes,
+/// then only the league registers the returning club.
+#[test]
+fn a_cup_with_the_same_field_is_not_a_second_half() {
+    let mut divisions = feeders(["a", "b", "c"], ["a", "b", "c"]);
+    divisions[2].kind = CompetitionType::Cup;
+    divisions[2].berths.clear();
+    expect_exchange(
+        divisions,
+        [["p", "q", "a"], ["b", "c", "r"], ["a", "b", "c"]],
+        [&[3], &[1], &[]],
+    );
+}
+
+/// Given the phase without berths is still playing, when the other finishes,
+/// then the rollover cannot split their rosters.
+#[test]
+fn a_passive_half_must_also_finish_before_the_exchange() {
+    let mut divisions = feeders(["x", "a", "b"], ["b", "a", "x"]);
+    divisions[2].berths.clear();
+    for row in &mut divisions[2].standings {
+        row.played = 0;
+    }
+    let mut game = world(divisions.to_vec());
+    renew(&mut game);
+    for division in &divisions {
+        assert_eq!(participants(&game, &division.id), division.participant_ids);
+    }
+}
+
+/// Given the generated Argentine and Colombian seasons, when both halves renew,
+/// then all four keep their clubs and only the closing tables offer continental places.
+#[test]
+fn generated_halves_renew_without_domestic_movement() {
+    let mut game = empty_game();
+    game.seed = 1736;
+    game.teams = ["AR", "CO", "ENG"]
+        .into_iter()
+        .flat_map(|country| {
+            (1..=4).map(move |i| filler_club(&format!("{country}-{i}"), country, 900 - i))
+        })
+        .collect();
+    game.competitions = crate::world::foundations::build_foundation_competitions(&game, 4);
+    for league in &mut game.competitions {
+        if crate::world::ladder::is_ladder_table(league) {
+            league.fixtures.clear();
+            for (row, points) in league.standings.iter_mut().zip([9, 6, 3, 0]) {
+                row.played = 3;
+                row.points = points;
+            }
+        }
+    }
+    let renewed = check(game, 0);
+    for country in ["AR", "CO"] {
+        let clubs = [1, 2, 3, 4].map(|i| format!("{country}-{i}"));
+        for phase in ["apertura", "clausura"] {
+            let id = format!("{}-d1-{phase}", country.to_lowercase());
+            let league = renewed.competition_by_id(&id).unwrap();
+            assert_eq!(league.participant_ids, clubs);
+            assert!(league.standings.iter().all(|row| row.played == 0));
+            assert_eq!(league.berths.len(), usize::from(phase == "clausura"));
+            for berth in &league.berths {
+                assert_eq!(berth.target, "continental-champions-cup");
+            }
+        }
+    }
+}

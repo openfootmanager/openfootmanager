@@ -249,11 +249,8 @@ fn tiers_are_ranked_distinctly(competitions: &[League], indices: &[usize]) -> bo
 /// between them puts the promoted club on a table it is already on, and the
 /// regenerated schedule then has it playing itself.
 ///
-/// Such a country keeps the no-promotion behaviour it has always had. Giving it
-/// a working ladder means deciding which half of the season settles the
-/// movement and applying the result to both halves' rosters — a gameplay
-/// decision, not a bug fix, and none of the shipped split-season nations has
-/// more than one division to promote into yet.
+/// Only declared domestic berths can move these clubs. That pass applies each
+/// distinct qualification to both halves without treating them as neighbours.
 fn tiers_share_clubs(competitions: &[League], indices: &[usize]) -> bool {
     let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
     indices.iter().any(|&index| {
