@@ -12,9 +12,8 @@
 //! through their own types (`db::repositories`), and a legacy JSON save is only ever read. Doing it
 //! in the serializer means a new path to the screens cannot leak by forgetting to redact.
 //!
-//! The few answers that carry players or messages outside a `Game` (the squad, an archived player,
-//! the inbox and its archive) build their copies with `without_potential` and
-//! `message_for_readers`. They are the paths to watch: a new one needs the same.
+//! Outside a `Game`, the club's own squad uses `without_potential`, the archive uses
+//! [`ReaderPlayer::archived`], and the inbox and its archive use `message_for_readers`.
 //!
 //! The one reader who needs the truth is the harness that checks a save against the live game
 //! (`truthful_value`).
@@ -27,8 +26,7 @@
 //! and recorded wages only when [`VisibleWage`] gives an exact figure. Game's players
 //! written with no reader set (the derived serializer called directly) are written for no club at
 //! all, so everyone is unknown: never as the truth, and never with a rival's rating.
-//! A `Player` serialized outside `Game` is written as he is: those paths still build their copy
-//! with `without_potential`, as above.
+//! A raw `Player` serializes as he is, so new reader paths must project him too.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -291,6 +289,11 @@ impl ReaderPlayer {
     fn of(player: &Player, knowledge: &PlayerKnowledge) -> Self {
         let wage = VisibleWage::for_knowledge(knowledge, player);
         Self::project(player.clone(), knows_rating(knowledge), wage)
+    }
+
+    /// Retirement makes his final ability public. No club holds his contract any more.
+    pub fn archived(player: Player) -> Self {
+        Self::project(player, true, VisibleWage::Hidden)
     }
 
     fn project(player: Player, knows: bool, visible_wage: VisibleWage) -> Self {

@@ -1,5 +1,5 @@
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
-import type { PlayerData } from "../../store/types";
+import type { GamePlayerData } from "../../store/types";
 import PlayerProfile from "../playerProfile/PlayerProfile";
 import TeamProfile from "../teamProfile";
 import DashboardAlerts from "./DashboardAlerts";
@@ -15,7 +15,7 @@ interface DashboardWorkspaceContentProps {
   gameState: GameStateData;
   profileNavigation: DashboardProfileNavigationState;
   /** The retired player fetched for the open profile (the page fetches him once, for its title too). */
-  retiredPlayer: PlayerData | null;
+  retiredPlayer: GamePlayerData | null;
   dashboardTabContentModel: DashboardTabContentModel;
   onNavigate: (tab: string) => void;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
