@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use rusqlite_migration::Migrations;
 use std::path::{Path, PathBuf};
 
-use crate::before_upgrade;
+use crate::before_upgrade::{self, Format, KeptCopy};
 use crate::migrations::{
     MIGRATION_COUNT, WRITTEN_SINCE_ITS_COPY, all_migrations, all_migrations_unless_written_since,
     data_version_of, expected_layout, first_layout_difference, layout_of, migration_owned_tables,
@@ -91,25 +91,30 @@ fn upgrade_career(conn: &mut Connection, path: &Path) -> Result<(), SaveLoadErro
 fn upgrade_once_kept(
     conn: &mut Connection,
     path: &Path,
-    keep: impl FnOnce(&Path) -> Result<(), SaveLoadError>,
+    keep: impl FnOnce(&Path, Option<Format>) -> Result<KeptCopy, SaveLoadError>,
 ) -> Result<(), SaveLoadError> {
     let unreadable = |e: rusqlite::Error| {
         error!("[game_db] cannot tell the format of {path:?}: {e}");
         SaveLoadError::Corrupted
     };
+    // Both read before anything is decided on them: a write or an upgrade by another window from here
+    // on is noticed.
+    let as_copied = data_version_of(conn).map_err(unreadable)?;
+    let upgrading_from = Format::read(conn).map_err(unreadable)?;
     if !needs_upgrade(conn).map_err(unreadable)? {
         return upgrade(conn).map_err(|e| {
             error!("[game_db] migration failed for {path:?}: {e}");
             upgrade_failure(&e)
         });
     }
-    let as_copied = data_version_of(conn).map_err(unreadable)?;
-    keep(path)?;
+    let kept = keep(path, Some(upgrading_from))?;
     // A career that only its save format makes older has no migration to look inside.
     if data_version_of(conn).map_err(unreadable)? != as_copied {
         return Err(SaveLoadError::InUse);
     }
-    upgrade_as_copied(conn, path, as_copied)
+    upgrade_as_copied(conn, path, as_copied)?;
+    before_upgrade::drop_copies_in_between(path, &kept);
+    Ok(())
 }
 
 /// Upgrade the career once its copy is kept, unless it was written since `as_copied` was read.
@@ -141,7 +146,7 @@ pub(crate) fn has_older_tables(path: &Path) -> bool {
 /// is copied before even that, with its journal.
 fn keep_if_cut_short(path: &Path) -> Result<(), SaveLoadError> {
     if has_older_tables(path) && matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(true)) {
-        before_upgrade::keep(path)?;
+        before_upgrade::keep(path, None)?;
     }
     Ok(())
 }
@@ -763,10 +768,10 @@ mod tests {
     /// Upgrade the save at `path` while another window writes to it once its copy is kept.
     fn upgrade_written_once_kept(path: &Path) -> Result<(), SaveLoadError> {
         let mut conn = Connection::open(path).unwrap();
-        upgrade_once_kept(&mut conn, path, |save| {
-            before_upgrade::keep(save)?;
+        upgrade_once_kept(&mut conn, path, |save, upgrading_from| {
+            let kept = before_upgrade::keep(save, upgrading_from)?;
             write_from_another_window(save);
-            Ok(())
+            Ok(kept)
         })
     }
 
@@ -788,6 +793,31 @@ mod tests {
         assert_eq!(version(&Connection::open(&path).unwrap()), before);
         let save = GameDatabase::open_save(&path).expect("it opens once nobody writes to it");
         assert_eq!(players_with_their_league_goals(&save), 3000);
+    }
+
+    /// Given an older career with two copies of earlier play
+    /// When its upgrade fails after the copy, and then succeeds
+    /// Then the failure drops none of them, and the success the one between the oldest and the newest.
+    #[test]
+    fn copies_are_only_dropped_once_the_upgrade_has_succeeded() {
+        let (_saves, career) = crate::v020_saves::v020_saves();
+        before_upgrade::plant_copy(&career, "v26.1", "2026-01-01T18:00:00+00:00");
+        before_upgrade::plant_copy(&career, "v26.1-2", "2026-01-02T18:00:00+00:00");
+
+        assert_eq!(
+            upgrade_written_once_kept(&career),
+            Err(SaveLoadError::InUse)
+        );
+        assert_eq!(
+            before_upgrade::folders_of_copies(&career),
+            ["v26.1", "v26.1-2", "v26.1-3"]
+        );
+
+        drop(GameDatabase::open_save(&career).expect("nobody writes to it now"));
+        assert_eq!(
+            before_upgrade::folders_of_copies(&career),
+            ["v26.1", "v26.1-3"]
+        );
     }
 
     /// Given a save on the latest tables whose save format is an older one, and another window that

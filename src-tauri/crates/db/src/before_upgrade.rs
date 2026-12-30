@@ -19,7 +19,8 @@
 //! version and in the older ones, so a copy is never taken for a career.
 //!
 //! [`COPIES_KEPT`] of a career are kept: the oldest, from the version the player may want back, and
-//! the one just made. One from a newer format than that stays beside them until a later upgrade.
+//! the one just made. One from a newer format than that stays beside them until a later upgrade, and
+//! an upgrade that fails drops none.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -42,8 +43,12 @@ const FOLDER: &str = "before-upgrade";
 const COPIES_KEPT: usize = 2;
 
 /// Keep the career in the file `save` as it is now, unless a copy of the same play is kept already.
-/// `Ok` only once that copy is whole on disk; `save` itself is only read.
-pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
+/// `Ok` only once that copy is whole on disk; `save` itself is only read. No copy is dropped yet:
+/// [`drop_copies_in_between`] is for once the upgrade has succeeded.
+///
+/// `upgrading_from` is the format the upgrade was decided on. A career in another by now was upgraded
+/// by another window meanwhile, and is not kept.
+pub(crate) fn keep(save: &Path, upgrading_from: Option<Format>) -> Result<KeptCopy, SaveLoadError> {
     let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
         return Err(SaveLoadError::CopyNotKept);
     };
@@ -52,7 +57,11 @@ pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
     let cut_short = matches!(is_hot_journal(&sidecar(save, "-journal")), Ok(true));
     // A file with a write to roll back first cannot be read as it is: only its copy can.
     if !cut_short && let Some(kept) = same_play_kept(save, save)? {
-        return finish(&kept, save);
+        return settled(kept, save);
+    }
+    #[cfg(test)]
+    if let Some(meanwhile) = BEFORE_THE_COPY.take() {
+        meanwhile(save);
     }
     let writes_before = change_counter_of(save);
     let staged =
@@ -61,7 +70,7 @@ pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
     if let Some(spoil) = SPOIL.take() {
         spoil(&staged);
     }
-    let kept = keep_staged(save, &staged, cut_short, writes_before);
+    let kept = keep_staged(save, &staged, cut_short, writes_before, upgrading_from);
     discard_staging(&staged);
     kept
 }
@@ -72,9 +81,10 @@ fn keep_staged(
     staged: &Path,
     cut_short: bool,
     writes_before: Option<u32>,
-) -> Result<(), SaveLoadError> {
+    upgrading_from: Option<Format>,
+) -> Result<KeptCopy, SaveLoadError> {
     if cut_short && let Some(kept) = same_play_kept(save, staged)? {
-        return finish(&kept, save);
+        return settled(kept, save);
     }
     // A career rolled back on the copy has no file to compare it with.
     let whole = if cut_short {
@@ -91,18 +101,21 @@ fn keep_staged(
             written_meanwhile,
         ));
     }
+    if let (Some(from), Ok(now)) = (upgrading_from, Format::of(staged))
+        && now != from
+    {
+        return Err(SaveLoadError::InUse);
+    }
     let kept = publish(staged, save, put_in_place)
         .map_err(|failure| in_use_or(not_kept(&failure, save), staged, false))?;
-    finish(&kept, save)
+    settled(kept, save)
 }
 
-/// Make the names that lead to the copy `kept` last, then drop the copies it leaves without a use.
-/// A copy that was there already goes through this too: the attempt that made it can have stopped
-/// before.
-fn finish(kept: &KeptCopy, save: &Path) -> Result<(), SaveLoadError> {
+/// `kept`, once the names that lead to it last. A copy that was there already goes through this too:
+/// the attempt that made it can have stopped before.
+fn settled(kept: KeptCopy, save: &Path) -> Result<KeptCopy, SaveLoadError> {
     settle(&kept.path).map_err(|error| not_kept(&error.into(), save))?;
-    drop_copies_in_between(save, kept);
-    Ok(())
+    Ok(kept)
 }
 
 /// Another window can write the career while it is copied, or open it too and clear the copy away as
@@ -140,7 +153,7 @@ pub(crate) fn delete_copies(save: &Path) {
     }
 }
 
-struct KeptCopy {
+pub(crate) struct KeptCopy {
     format: Format,
     /// 1 for the first copy of the career in this format, and counting.
     number: u32,
@@ -149,14 +162,20 @@ struct KeptCopy {
 
 /// What a save has to be read with.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Format {
+pub(crate) struct Format {
     schema: i64,
     save_format: i64,
 }
 
 impl Format {
     fn of(save: &Path) -> rusqlite::Result<Self> {
-        let conn = Connection::open_with_flags(save, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Self::read(&Connection::open_with_flags(
+            save,
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?)
+    }
+
+    pub(crate) fn read(conn: &Connection) -> rusqlite::Result<Self> {
         Ok(Self {
             schema: conn.pragma_query_value(None, "user_version", |row| row.get(0))?,
             // The first save format had no column for it.
@@ -340,7 +359,7 @@ fn same_content(save: &Path, copy: &Path) -> std::io::Result<bool> {
 }
 
 /// Put the finished copy under the format that wrote it, beside any copy already there: the player
-/// went back to that one, and has played on since. [`finish`] is still to come.
+/// went back to that one, and has played on since. [`settled`] is still to come.
 ///
 /// `put_in_place` is [`put_in_place`], or what a test does around it.
 fn publish(
@@ -401,7 +420,10 @@ fn settle(_copy: &Path) -> std::io::Result<()> {
 /// Drop the copies between the oldest, which stay up to [`COPIES_KEPT`] with `ours`, and `ours`. One
 /// that comes after `ours` is never dropped: another window can have just made it, and dropped
 /// `ours` in its favour.
-fn drop_copies_in_between(save: &Path, ours: &KeptCopy) {
+///
+/// Only for once the career has been upgraded from what `ours` holds. Until then another window can
+/// have upgraded it from later play, and the copy of that would be one of those in between.
+pub(crate) fn drop_copies_in_between(save: &Path, ours: &KeptCopy) {
     let copies = copies_found(save);
     let in_between = copies
         .iter()
@@ -474,8 +496,35 @@ pub(crate) fn assert_one_copy_holds(save: &Path, as_it_was: &[u8]) {
     );
 }
 
+/// TEST-ONLY: the folders that hold a copy of the career in the file `save`, from the oldest format
+/// to the newest.
+#[cfg(test)]
+pub(crate) fn folders_of_copies(save: &Path) -> Vec<String> {
+    copies_of(save)
+        .unwrap()
+        .iter()
+        .map(|copy| copy.format.folder_name(copy.number))
+        .collect()
+}
+
+/// TEST-ONLY: keep a copy in `folder` of the career in the file `save`, last played at `played_at`.
+#[cfg(test)]
+pub(crate) fn plant_copy(save: &Path, folder: &str, played_at: &str) {
+    let folder = folder_of(save).unwrap().join(folder);
+    fs::create_dir_all(&folder).unwrap();
+    let copy = folder.join(save.file_name().unwrap());
+    fs::copy(save, &copy).unwrap();
+    Connection::open(&copy)
+        .unwrap()
+        .execute("UPDATE game_meta SET last_played_at = ?1", [played_at])
+        .unwrap();
+}
+
 #[cfg(test)]
 thread_local! {
+    /// TEST-ONLY: what another window does to this thread's next career after its kept copies have
+    /// been looked through, and before it is copied.
+    static BEFORE_THE_COPY: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
     /// TEST-ONLY: what this thread's next copy goes through before it is checked.
     static SPOIL: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
 }
@@ -483,6 +532,7 @@ thread_local! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game_database::GameDatabase;
 
     /// A save of `rows` rows, a page and more each.
     fn save_of(dir: &Path, rows: usize) -> PathBuf {
@@ -567,6 +617,31 @@ mod tests {
         assert!(fs::read(&career).unwrap() == before);
         assert_eq!(fs::read_dir(saves.path().join(FOLDER)).unwrap().count(), 0);
         assert!(SPOIL.take().is_none(), "no copy was made");
+    }
+
+    /// Given a career with a copy of earlier play, and another window that upgrades it after this one
+    ///       found no copy of its latest play
+    /// When this window goes on
+    /// Then the career is in use, the upgraded one is not kept, and the other window's copy of the
+    ///      latest play that v0.2.0 reads is still there.
+    #[test]
+    fn a_career_another_window_upgraded_first_keeps_the_copy_of_its_latest_play() {
+        let (_saves, career) = crate::v020_saves::v020_saves();
+        let as_v020_left_it = fs::read(&career).unwrap();
+        plant_copy(&career, "v26.1", "2026-01-01T18:00:00+00:00");
+        fn upgrade_it(save: &Path) {
+            drop(GameDatabase::open_save(save).expect("the other window upgrades it"));
+        }
+        BEFORE_THE_COPY.set(Some(upgrade_it));
+
+        let told = GameDatabase::open_save(&career).err();
+
+        assert_eq!(told, Some(SaveLoadError::InUse));
+        assert_eq!(folders_of_copies(&career), ["v26.1", "v26.1-2"]);
+        let original = career.with_extension("as-it-was");
+        fs::write(&original, as_v020_left_it).unwrap();
+        let latest = &copies_of(&career).unwrap()[1].path;
+        assert!(same_content(&original, latest).unwrap());
     }
 
     /// Given a copy that is not whole
