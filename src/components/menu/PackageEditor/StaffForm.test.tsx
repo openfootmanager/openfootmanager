@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { suggestPackageId } from "../../../services/packageEditorService";
 import { StaffForm } from "./StaffForm";
 import { emptyStaff } from "./helpers";
 import type { StaffDef } from "./types";
 
+vi.mock("../../../services/packageEditorService", () => ({ suggestPackageId: vi.fn() }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     // Echo the key back so a test can name the string it expects without
@@ -32,6 +35,43 @@ function renderForm(staff: Partial<StaffDef> = {}, updateField = vi.fn()) {
 }
 
 describe("StaffForm", () => {
+  /** Given an existing staff record without an id, when editing the project,
+   * then its author can still save work in progress before validation. */
+  it("keeps existing staff drafts editable without an id", () => {
+    renderForm({ firstName: "東京", id: "" });
+    expect(screen.getByRole("button", { name: "worldEditor.saveStaff" })).toBeEnabled();
+  });
+
+  /** Given a new staff member, when the name yields no id,
+   * then Save stays disabled until the author supplies one. */
+  it("requires an id before saving a new staff member", async () => {
+    function Host() {
+      const [editing, setEditing] = useState(emptyStaff);
+      return (
+        <StaffForm
+          editing={editing}
+          editingIndex={null}
+          isBusy={false}
+          onBack={vi.fn()}
+          onSave={vi.fn()}
+          updateField={(key, value) => setEditing((current) => ({ ...current, [key]: value }))}
+        />
+      );
+    }
+    render(<Host />);
+    vi.mocked(suggestPackageId).mockResolvedValueOnce("");
+    fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.staffFirstName" }), {
+      target: { value: "東京" },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("worldEditor.idSuggestionFailed");
+    const save = screen.getByRole("button", { name: "worldEditor.saveStaff" });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.staffId" }), {
+      target: { value: "tokyo-coach" },
+    });
+    expect(save).toBeEnabled();
+  });
+
   it("explains that a club's manager comes from its assistant manager", () => {
     // There is no `manager` schema. A club's manager is built at world start
     // from its `AssistantManager` staff member (ofm_core `ai_hiring.rs`), and

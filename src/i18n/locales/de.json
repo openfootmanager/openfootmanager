@@ -691,7 +691,9 @@
     "lastPage": "Letzte Seite",
     "sortBy": "Sortieren nach",
     "sortAscending": "Aufsteigend",
-    "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich."
+    "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Alter"
   },
   "teamSelection": {
     "title": "Wähle Deinen Verein",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Höchstalter",
     "filterOvrMin": "Min. Stärke",
     "filterOvrMax": "Max. Stärke",
+    "filterValueMin": "Min. Wert",
+    "filterValueMax": "Max. Wert",
+    "hiddenByGame": "Ausgeblendet, weil eine gefilterte Angabe vom Spiel festgelegt wird: {{count}}",
+    "decidedByGame": "Wird vom Spiel festgelegt",
     "allTeams": "Alle Teams",
     "nPlayersFound": "{{count}} Spieler gefunden",
     "noMatch": "Keine Spieler entsprechen deinen Filtern.",
     "showingFirst": "Zeige die ersten {{shown}} von {{total}} Spielern. Verfeinere deine Suche.",
-    "showingRange": "{{from}}–{{to}} von {{total}}"
+    "showingRange": "{{from}}–{{to}} von {{total}}",
+    "filters": "Filter"
   },
   "teams": {
     "searchPlaceholder": "Vereine suchen…",
@@ -3108,6 +3115,7 @@
         "corrupted": "Diese Speicherdatei ist beschädigt und kann nicht geladen werden.",
         "incompatibleVersion": "Dieser Spielstand stammt aus einer neueren Spielversion (Stand v{{saveVersion}}; diese Version unterstützt bis v{{supported}}). Aktualisiere das Spiel, um ihn zu laden.",
         "incompatibleLayout": "Die Daten dieses Spielstands passen nicht zu der Version, die er angibt, und er lässt sich nicht sicher laden. Die Datei wurde nicht verändert.",
+        "diskFull": "Es ist nicht genug Speicherplatz frei, um diesen Spielstand auf diese Spielversion zu aktualisieren. Der Spielstand wurde nicht verändert. Schaffe Platz und lade ihn erneut.",
         "missingData": "Diesem Spielstand fehlen erforderliche Daten und er kann nicht geladen werden.",
         "invalidWorld": "Die Welt- oder Mod-Daten dieses Spielstands sind ungültig und können nicht geladen werden.",
         "unknown": "Dieser Spielstand konnte aufgrund eines unerwarteten Fehlers nicht geladen werden."
@@ -4352,16 +4360,6 @@
       "competition": "Neuer Wettbewerb"
     },
     "estimatedRating": "gesch.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Alle Torhüter",
-      "Defender": "Alle Verteidiger",
-      "Midfielder": "Alle Mittelfeldspieler",
-      "Forward": "Alle Stürmer"
-    },
-    "filterByPosition": "Nach Position filtern",
-    "allPositions": "Alle Positionen",
-    "positionFilterByGroup": "Nach Mannschaftsteil",
-    "positionFilterBySpecific": "Genaue Position",
     "showingEntries": "Zeige {{shown}} von {{total}}",
     "title": "Welt-Editor",
     "home": {
@@ -4621,6 +4619,7 @@
     "worldNamePlaceholder": "z. B. Premier League 2026",
     "worldId": "Welt-ID",
     "worldIdHint": "Aus dem Namen abgeleitet — wird als Ordnername verwendet",
+    "idSuggestionFailed": "Aus diesem Namen konnte keine ID erstellt werden.",
     "worldAuthor": "Autor",
     "worldDesc": "Beschreibung",
     "createWorld": "Welt erstellen",
@@ -4686,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} von {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} von {{scaleMax}} · {{minBand}} bis {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} pro Monat · Transferbudget {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} pro Monat · Transferbudget {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Ohne genaue Position"
   },
   "packageBuild": {
     "title": "Welt aufbauen",

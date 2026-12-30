@@ -691,7 +691,9 @@
     "lastPage": "Última página",
     "sortBy": "Ordenar por",
     "sortAscending": "Crescente",
-    "lineupLoading": "O elenco ainda está carregando, então as alterações na escalação ainda não estão disponíveis."
+    "lineupLoading": "O elenco ainda está carregando, então as alterações na escalação ainda não estão disponíveis.",
+    "nationalityShort": "Nac.",
+    "ageShort": "Idade"
   },
   "teamSelection": {
     "title": "Escolha Seu Clube",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Idade máx.",
     "filterOvrMin": "Overall mín.",
     "filterOvrMax": "Overall máx.",
+    "filterValueMin": "Valor mín.",
+    "filterValueMax": "Valor máx.",
+    "hiddenByGame": "Ocultos porque o jogo decide um dado filtrado: {{count}}",
+    "decidedByGame": "Decidido pelo jogo",
     "allTeams": "Todos os Times",
     "nPlayersFound": "{{count}} jogador(es) encontrado(s)",
     "noMatch": "Nenhum jogador corresponde aos seus filtros.",
     "showingFirst": "Mostrando os primeiros {{shown}} de {{total}} jogadores. Refine sua busca para ver mais.",
-    "showingRange": "{{from}}–{{to}} de {{total}}"
+    "showingRange": "{{from}}–{{to}} de {{total}}",
+    "filters": "Filtros"
   },
   "teams": {
     "searchPlaceholder": "Pesquisar clubes…",
@@ -3108,6 +3115,7 @@
         "corrupted": "Este arquivo de save está corrompido e não pode ser carregado.",
         "incompatibleVersion": "Este save foi criado por uma versão mais recente do jogo (save v{{saveVersion}}; esta versão suporta até a v{{supported}}). Atualize o jogo para carregá-lo.",
         "incompatibleLayout": "Os dados deste save não correspondem à versão que ele declara, então não é possível carregá-lo com segurança. O arquivo não foi alterado.",
+        "diskFull": "Não há espaço suficiente em disco para atualizar este save para esta versão do jogo. O save não foi alterado. Libere espaço e carregue-o novamente.",
         "missingData": "Faltam dados necessários neste save e ele não pode ser carregado.",
         "invalidWorld": "Os dados de mundo ou de mod deste save são inválidos e não podem ser carregados.",
         "unknown": "Não foi possível carregar este save devido a um erro inesperado."
@@ -4352,16 +4360,6 @@
       "competition": "Nova competição"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Todos os goleiros",
-      "Defender": "Todos os defensores",
-      "Midfielder": "Todos os meias",
-      "Forward": "Todos os atacantes"
-    },
-    "filterByPosition": "Filtrar por posição",
-    "allPositions": "Todas as posições",
-    "positionFilterByGroup": "Por setor",
-    "positionFilterBySpecific": "Posição específica",
     "showingEntries": "Mostrando {{shown}} de {{total}}",
     "title": "Editor de Mundo",
     "home": {
@@ -4621,6 +4619,7 @@
     "worldNamePlaceholder": "ex. Premier League 2026",
     "worldId": "ID do mundo",
     "worldIdHint": "Derivado do nome — usado como nome da pasta",
+    "idSuggestionFailed": "Não foi possível gerar um ID com base nesse nome.",
     "worldAuthor": "Autor",
     "worldDesc": "Descrição",
     "createWorld": "Criar mundo",
@@ -4686,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} de {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} de {{scaleMax}} · de {{minBand}} a {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} por mês · verba de transferências {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} por mês · verba de transferências {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Sem posição exata"
   },
   "packageBuild": {
     "title": "Monte seu mundo",

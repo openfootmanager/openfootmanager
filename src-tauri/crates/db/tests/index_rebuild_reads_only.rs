@@ -218,3 +218,72 @@ fn a_rebuild_judges_whether_a_copy_loads_before_migrating_it() {
         .collect();
     assert_eq!(files, vec![format!("{SAVE_ID}.db").as_str()]);
 }
+
+/// The last schema version whose match statistics a migration rewrites and then drops.
+const BEFORE_COMPACT_STATISTICS: usize = 70;
+
+/// The v0.2.0 career in `folder` as another branch's build could leave it: at v70, with a column of
+/// its own, filled in, on a table v71 drops. This build refuses it, and must not lose that column.
+fn save_with_a_column_no_migration_knows(folder: &Path) -> PathBuf {
+    let save = v020_save_in(folder);
+    let mut conn = rusqlite::Connection::open(&save).expect("the copied save opens");
+    db::migrations::all_migrations()
+        .to_version(&mut conn, BEFORE_COMPACT_STATISTICS)
+        .expect("the save is brought to v70");
+    conn.execute_batch(
+        "ALTER TABLE team_match_stats ADD COLUMN expected_goals REAL;
+         UPDATE team_match_stats SET expected_goals = 1.5;",
+    )
+    .expect("another build's column");
+    save
+}
+
+/// Given a v70 save with a filled-in column no migration knows, on a table v71 drops
+/// When the menu lists it, first with no index, then from an index that lacks its team's name
+/// Then it is listed both times, and the file is byte for byte what it was
+#[test]
+fn listing_a_save_with_an_unknown_column_leaves_the_column_alone() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    let save = save_with_a_column_no_migration_knows(&saves);
+    let before = fs::read(&save).expect("the save's bytes");
+    let list = || {
+        SaveManager::init(&saves)
+            .expect("the saves folder opens")
+            .load_saves()
+            .expect("the main menu lists the saves")
+    };
+
+    assert_eq!(list().len(), 1);
+    assert!(fs::read(&save).expect("the save's bytes") == before);
+
+    let index_path = saves.join("save_index.json");
+    let mut index = db::save_index::load_index(&index_path)
+        .expect("the index reads")
+        .expect("the rebuild wrote an index");
+    index.saves[0].team_name.clear();
+    db::save_index::write_index(&index_path, &index).expect("the index is written");
+
+    assert_eq!(list().len(), 1);
+    assert!(fs::read(&save).expect("the save's bytes") == before);
+}
+
+/// Given the same save
+/// When its career is loaded, and when its statistics are read without loading it
+/// Then both are refused as an incompatible layout, and the file is byte for byte what it was: a
+///      read of the statistics alone used to migrate the save unchecked, and drop the column
+#[test]
+fn no_way_into_a_save_with_an_unknown_column_migrates_it() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    let save = save_with_a_column_no_migration_knows(&saves);
+    let before = fs::read(&save).expect("the save's bytes");
+    let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+    let refused = Some("be.error.saveLoad.incompatibleLayout".to_string());
+
+    assert_eq!(manager.load_stats_state(SAVE_ID).err(), refused);
+    assert!(fs::read(&save).expect("the save's bytes") == before);
+
+    assert_eq!(manager.load_game(SAVE_ID).err(), refused);
+    assert!(fs::read(&save).expect("the save's bytes") == before);
+}

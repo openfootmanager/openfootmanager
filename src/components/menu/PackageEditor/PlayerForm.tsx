@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { ImagePlus, X } from "lucide-react";
 import { useAssetPicker } from "./useAssetPicker";
 import { LabeledInput, LabeledSelect, labelClass } from "./primitives";
@@ -14,7 +15,6 @@ import {
   emptyAttributes,
   parseOptionalWhole,
   parseRating,
-  toSlug,
   WIRE_MAX,
   type PlayerAttrKey,
 } from "./helpers";
@@ -59,7 +59,7 @@ export function PlayerForm({
   const { t } = useTranslation();
   const dobLabelId = useId();
   const [useAttributes, setUseAttributes] = useState(editing.attributes !== null);
-  const [idAutoMode, setIdAutoMode] = useState(editingIndex === null && !editing.id);
+  const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   const {
     dataUrl: photoDataUrl,
     pick: pickPhoto,
@@ -92,11 +92,6 @@ export function PlayerForm({
     updateField("attributes", { ...(editing.attributes ?? emptyAttributes()), [key]: value });
   }
 
-  function handleNameChange(v: string) {
-    updateField("name", v);
-    if (idAutoMode) updateField("id", toSlug(v));
-  }
-
   const attrs = editing.attributes ?? emptyAttributes();
   const teamsWithIds = teams?.filter((t) => t.id) ?? [];
   const teamOptions = teamsWithIds.map((team) => ({
@@ -111,8 +106,10 @@ export function PlayerForm({
   ) as Record<string, string>;
 
   return (
-    <div className="flex gap-6 items-start">
-      <div className="flex-1 min-w-0">
+    // The card sits beside the form only where the editor's form column (its container) fits both;
+    // in a narrow one it goes below.
+    <div className="flex flex-col gap-6 @min-[33rem]:flex-row @min-[33rem]:items-start">
+      <div className="w-full min-w-0 @min-[33rem]:w-auto @min-[33rem]:flex-1">
         <EntityFormShell
           title={editingIndex === null ? t("worldEditor.addPlayer") : t("worldEditor.editPlayer")}
           onBack={onBack}
@@ -124,12 +121,10 @@ export function PlayerForm({
           <LabeledInput
             label={t("worldEditor.playerId")}
             value={editing.id}
-            onChange={(v) => {
-              setIdAutoMode(false);
-              updateField("id", v);
-            }}
+            onChange={suggestion.edit}
             placeholder="player-001"
           />
+          {suggestion.error}
           <LabeledInput
             label={t("worldEditor.playerFirstName")}
             value={editing.firstName}
@@ -143,7 +138,7 @@ export function PlayerForm({
           <LabeledInput
             label={t("worldEditor.playerName")}
             value={editing.name}
-            onChange={handleNameChange}
+            onChange={(v) => updateField("name", v)}
             placeholder={t("worldEditor.playerDisplayNamePlaceholder")}
           />
 
@@ -336,7 +331,7 @@ export function PlayerForm({
           />
         </EntityFormShell>
       </div>
-      <div className="w-64 flex-shrink-0 sticky top-0">
+      <div className="w-64 flex-shrink-0 @min-[33rem]:sticky @min-[33rem]:top-0">
         <PlayerPreviewCard
           editing={editing}
           photoDataUrl={photoDataUrl}

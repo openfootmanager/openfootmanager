@@ -710,7 +710,9 @@
     "lastPage": "Ultima pagina",
     "sortBy": "Ordina per",
     "sortAscending": "Crescente",
-    "lineupLoading": "La rosa è ancora in caricamento, quindi le modifiche alla formazione non sono ancora disponibili."
+    "lineupLoading": "La rosa è ancora in caricamento, quindi le modifiche alla formazione non sono ancora disponibili.",
+    "nationalityShort": "Naz.",
+    "ageShort": "Età"
   },
   "teamSelection": {
     "title": "Scegli il tuo club",
@@ -1632,13 +1634,18 @@
     "allPos": "Tutte le pos",
     "filterAgeMin": "Età min.",
     "filterAgeMax": "Età max.",
-    "filterOvrMin": "Valore min.",
-    "filterOvrMax": "Valore max.",
+    "filterOvrMin": "GEN min.",
+    "filterOvrMax": "GEN max.",
+    "filterValueMin": "Valore min.",
+    "filterValueMax": "Valore max.",
+    "hiddenByGame": "Nascosti perché il gioco decide un dato filtrato: {{count}}",
+    "decidedByGame": "Deciso dal gioco",
     "allTeams": "Tutte le squadre",
     "nPlayersFound": "{{count}} giocatore/i trovato/i",
     "noMatch": "Nessun giocatore corrisponde ai filtri.",
     "showingFirst": "Mostrati i primi {{shown}} di {{total}} giocatori. Affina la ricerca per vederne altri.",
-    "showingRange": "{{from}}–{{to}} di {{total}}"
+    "showingRange": "{{from}}–{{to}} di {{total}}",
+    "filters": "Filtri"
   },
   "teams": {
     "searchPlaceholder": "Cerca club…",
@@ -3108,6 +3115,7 @@
         "corrupted": "Questo file di salvataggio è danneggiato e non può essere caricato.",
         "incompatibleVersion": "Questo salvataggio è stato creato con una versione più recente del gioco (salvataggio v{{saveVersion}}; questa versione supporta fino alla v{{supported}}). Aggiorna il gioco per caricarlo.",
         "incompatibleLayout": "I dati di questo salvataggio non corrispondono alla versione dichiarata, quindi non può essere caricato in sicurezza. Il file non è stato modificato.",
+        "diskFull": "Non c'è abbastanza spazio su disco per aggiornare questo salvataggio a questa versione del gioco. Il salvataggio non è stato modificato. Libera spazio e caricalo di nuovo.",
         "missingData": "A questo salvataggio mancano dati necessari e non può essere caricato.",
         "invalidWorld": "I dati del mondo o della mod di questo salvataggio non sono validi e non possono essere caricati.",
         "unknown": "Impossibile caricare questo salvataggio a causa di un errore imprevisto."
@@ -4352,16 +4360,6 @@
       "competition": "Nuova competizione"
     },
     "estimatedRating": "stim.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Tutti i portieri",
-      "Defender": "Tutti i difensori",
-      "Midfielder": "Tutti i centrocampisti",
-      "Forward": "Tutti gli attaccanti"
-    },
-    "filterByPosition": "Filtra per ruolo",
-    "allPositions": "Tutte le posizioni",
-    "positionFilterByGroup": "Per reparto",
-    "positionFilterBySpecific": "Ruolo specifico",
     "showingEntries": "Mostrati {{shown}} di {{total}}",
     "title": "Editor Mondo",
     "home": {
@@ -4621,6 +4619,7 @@
     "worldNamePlaceholder": "es. Premier League 2026",
     "worldId": "ID mondo",
     "worldIdHint": "Derivato dal nome — usato come nome cartella",
+    "idSuggestionFailed": "Impossibile generare un ID da questo nome.",
     "worldAuthor": "Autore",
     "worldDesc": "Descrizione",
     "createWorld": "Crea mondo",
@@ -4686,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} su {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} su {{scaleMax}} · da {{minBand}} a {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} al mese · budget trasferimenti {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} al mese · budget trasferimenti {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Senza ruolo preciso"
   },
   "packageBuild": {
     "title": "Costruisci il tuo mondo",

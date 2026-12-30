@@ -416,6 +416,8 @@ pub fn run() {
             run_single_seeded_match,
             create_package_project,
             create_world_project,
+            suggest_package_id,
+            default_archive_name,
             read_package_project,
             get_worlds_library,
             validate_package_project,

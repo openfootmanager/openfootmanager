@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 
 import WorldEditor from "./WorldEditor";
 import { i18nReady } from "../i18n";
@@ -9,6 +10,7 @@ import { ThemeContext } from "../context/ThemeContext";
 import { emptyMeta, emptyNamesDefinition } from "../components/menu/PackageEditor/helpers";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
@@ -20,13 +22,22 @@ const diagnostic = { code: "test.finding", file: "world.json", params: {} };
 
 afterEach(() => {
   localStorage.clear();
+  vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 
-function recentProject(validationError?: string) {
+function recentProject({
+  id = "",
+  validationError,
+}: {
+  id?: string;
+  validationError?: string;
+} = {}) {
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "list_installed_packages") return [];
+    if (command === "suggest_package_id") return "northshire-mini-league";
+    if (command === "create_world_project") return "/projects/northshire-mini-league";
     // The home lists the recent project from the backend's reading of its folder.
     if (command === "get_worlds_library") {
       return {
@@ -46,7 +57,7 @@ function recentProject(validationError?: string) {
     }
     if (command === "read_package_project") {
       return {
-        meta: { ...emptyMeta(), name: "Old world" },
+        meta: { ...emptyMeta(), id, name: "Old world" },
         confederations: [],
         countries: [],
         teams: [],
@@ -58,6 +69,8 @@ function recentProject(validationError?: string) {
         warnings: [],
       };
     }
+    if (command === "default_archive_name") return "package.ofm";
+    if (command === "export_teams_csv" || command === "export_players_csv") return;
     if (command === "save_package_project") return { saved: [], filesWritten: 0 };
     if (command === "validate_package_project") {
       if (validationError) throw validationError;
@@ -75,12 +88,70 @@ function recentProject(validationError?: string) {
   );
 }
 
+/** Given a sample world, when its collections are saved, then the sample
+ * selection reaches creation and the scaffolded manifest stays untouched. */
+it("keeps the new manifest when copying a sample", async () => {
+  const page = recentProject();
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /Northshire Mini League/ }));
+  await screen.findByDisplayValue("northshire-mini-league");
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.createWorld" }));
+  await screen.findByRole("button", { name: "worldEditor.build" });
+  expect(invoke).toHaveBeenCalledWith("create_world_project", {
+    slug: "northshire-mini-league",
+    meta: expect.objectContaining({ defaultActiveCompetitions: ["northshire-premier"] }),
+  });
+  const saveCall = vi.mocked(invoke).mock.calls.find(([name]) => name === "save_package_project");
+  expect(saveCall?.[1]).toMatchObject({ request: { teams: expect.any(Array) } });
+  expect(saveCall?.[1]).not.toHaveProperty("request.meta");
+});
+
+/** Given an invalid draft id, when building, then the save dialog receives the backend default. */
+it("uses the checked archive name in the build dialog", async () => {
+  const page = recentProject({ id: "../escape" });
+  vi.mocked(save).mockResolvedValueOnce(null);
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.build" }));
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "package.ofm" }));
+  });
+  expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+});
+
+/** Given an unsafe draft id, when exporting either collection, then the
+ * dialog uses the checked archive stem with the collection suffix. */
+it.each([
+  { section: /worldEditor.sectionTeams/, collection: "teams" },
+  { section: /worldEditor.sectionPlayers/, collection: "players" },
+])("uses the checked archive stem for $collection", async ({ section, collection }) => {
+  const page = recentProject({ id: "../escape" });
+  vi.mocked(save).mockResolvedValueOnce("/chosen.csv");
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: section }));
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.exportCsv" }));
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: `package-${collection}.csv` }),
+    );
+  });
+  expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith(`export_${collection}_csv`, {
+      [collection]: [],
+      output: "/chosen.csv",
+    });
+  });
+});
+
 /** Given a project that became unreadable, when validation fails, then the translated hint accompanies the error. */
 it("shows the spelling hint when validation refuses a project", async () => {
   await i18nReady;
-  const page = recentProject(
-    "be.error.package.invalidEntity?schema=country&detail=missing%20field%20name&file=z.json&field=nmae&suggestion=name&entities=1",
-  );
+  const page = recentProject({
+    validationError:
+      "be.error.package.invalidEntity?schema=country&detail=missing%20field%20name&file=z.json&field=nmae&suggestion=name&entities=1",
+  });
   render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.validate/ }));
