@@ -97,6 +97,26 @@ it("uses the checked archive name in the build dialog", async () => {
   expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
 });
 
+/** Given an unsafe draft id, when exporting either collection, then the
+ * dialog uses the checked archive stem with the collection suffix. */
+it.each([
+  { section: /worldEditor.sectionTeams/, collection: "teams" },
+  { section: /worldEditor.sectionPlayers/, collection: "players" },
+])("uses the checked archive stem for $collection", async ({ section, collection }) => {
+  const page = recentProject({ id: "../escape" });
+  vi.mocked(save).mockResolvedValueOnce(null);
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: section }));
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.exportCsv" }));
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: `package-${collection}.csv` }),
+    );
+  });
+  expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+});
+
 /** Given a project that became unreadable, when validation fails, then the translated hint accompanies the error. */
 it("shows the spelling hint when validation refuses a project", async () => {
   await i18nReady;

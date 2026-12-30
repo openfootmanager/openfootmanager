@@ -450,20 +450,23 @@ export default function WorldEditor() {
    * Exports the in-memory list rather than what's on disk, so what the editor
    * currently shows is what lands in the file even with auto-save off.
    */
-  async function exportCsv(command: string, payload: Record<string, unknown>, defaultName: string) {
+  async function exportCsv(collection: "teams" | "players") {
     let outPath: string | null;
     try {
+      const archive = await defaultArchiveName(meta.id);
       outPath = await save({
         filters: [{ name: "CSV", extensions: ["csv"] }],
-        defaultPath: defaultName,
+        defaultPath: archive.replace(/\.ofm$/, `-${collection}.csv`),
       });
-    } catch {
+    } catch (err) {
+      flashError(resolveBackendError(err));
       return;
     }
     if (typeof outPath !== "string") return;
     setIsBusy(true);
     try {
-      await invoke(command, { ...payload, output: outPath });
+      if (collection === "teams") await invoke("export_teams_csv", { teams, output: outPath });
+      else await invoke("export_players_csv", { players, output: outPath });
       flashSuccess(t("worldEditor.exportCsvSuccess"));
     } catch (err) {
       flashError(resolveBackendError(err));
@@ -472,10 +475,8 @@ export default function WorldEditor() {
     }
   }
 
-  const handleExportTeamsCsv = () =>
-    void exportCsv("export_teams_csv", { teams }, `${meta.id || "package"}-teams.csv`);
-  const handleExportPlayersCsv = () =>
-    void exportCsv("export_players_csv", { players }, `${meta.id || "package"}-players.csv`);
+  const handleExportTeamsCsv = () => void exportCsv("teams");
+  const handleExportPlayersCsv = () => void exportCsv("players");
 
   async function handleBuild() {
     let outPath: string | null;
