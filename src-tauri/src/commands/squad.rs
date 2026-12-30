@@ -30,9 +30,6 @@ fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
 
 /// Sets the user's formation and drops roles the new shape no longer admits.
 fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
-    if ofm_core::player_rating::parse_formation(formation).is_none() {
-        return Err(ofm_core::custom_tactics::INVALID_FORMATION_ERROR.to_string());
-    }
     let team_id = user_team_id(game)?;
 
     // Note: `player.position` is intentionally NOT mutated here. A player's
@@ -126,6 +123,7 @@ pub fn set_formation_internal(
     career: Career,
     formation: &str,
 ) -> Result<Game, String> {
+    ofm_core::custom_tactics::formation_lines(formation)?;
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
     let game = mutate_active_game_for(state, career, |game| apply_formation(game, formation))?;
@@ -151,6 +149,7 @@ pub fn apply_tactic_preset_internal(
     keep_instructions: bool,
 ) -> Result<Game, String> {
     let style = parse_play_style(play_style)?;
+    ofm_core::custom_tactics::formation_lines(formation)?;
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
     let game = mutate_active_game_for(state, career, |game| {
@@ -1521,14 +1520,30 @@ mod tests {
     fn set_formation_internal_refuses_a_formation_that_does_not_parse() {
         let state = state_with_custom_dials();
         let before = stored_team(&state).formation;
+        let revision = state.get_game(|game| game.revision);
 
         let result = set_formation_internal(&state, Career::Active, "10-0-0");
+        assert_eq!(state.get_game(|game| game.revision), revision);
 
         assert_eq!(
             result.err(),
             Some("be.error.customTactic.invalidFormation".to_string())
         );
         assert_eq!(stored_team(&state).formation, before);
+    }
+
+    /// Given custom tactics, when the preset has a malformed shape, then no write begins.
+    #[test]
+    fn an_unknown_preset_formation_leaves_the_revision_alone() {
+        let state = counter_attacking_club();
+        let before = stored_team(&state);
+        let result =
+            apply_tactic_preset_internal(&state, Career::Active, "4-x-4-2", "Balanced", false);
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.customTactic.invalidFormation")
+        );
+        assert_tactics_unchanged(&state, &before);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { resolveBackendError } from "../utils/backendI18n";
 import { Spinner } from "../components/ui/Spinner";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -149,7 +150,7 @@ export default function SimLab() {
       setResults(res);
       setActiveTab("Overview");
     } catch (e) {
-      setError(String(e));
+      setError(resolveBackendError(e));
     } finally {
       setRunning(false);
       setSubmittedGames(null);
@@ -320,7 +321,10 @@ export default function SimLab() {
         {/* Results area */}
         <main className="flex-1 overflow-y-auto p-6">
           {error && (
-            <div className="mb-4 p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-300 text-sm">
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-danger bg-danger-tint p-3 text-body text-danger"
+            >
               {error}
             </div>
           )}

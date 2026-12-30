@@ -222,14 +222,14 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
         PlayStyle::from(config.home_style),
         &config.home_formation,
         &mut team_rng,
-    );
+    )?;
     let away = build_team(
         "away",
         config.away_rating,
         PlayStyle::from(config.away_style),
         &config.away_formation,
         &mut team_rng,
-    );
+    )?;
 
     let mut agg = Aggregator::default();
     let start = Instant::now();
@@ -273,14 +273,14 @@ pub fn run_single_seeded_match(
         PlayStyle::from(home_style),
         &home_formation,
         &mut team_rng,
-    );
+    )?;
     let away = build_team(
         "away",
         away_rating,
         PlayStyle::from(away_style),
         &away_formation,
         &mut team_rng,
-    );
+    )?;
 
     let mut rng = StdRng::seed_from_u64(seed);
     let r = simulate_with_rng(&home, &away, &match_config, &mut rng);
@@ -548,8 +548,12 @@ fn build_team(
     play_style: PlayStyle,
     formation: &str,
     rng: &mut StdRng,
-) -> TeamData {
-    let (n_def, n_mid, n_fwd) = parse_formation(formation);
+) -> Result<TeamData, String> {
+    let lines = ofm_core::custom_tactics::formation_lines(formation)?;
+    // The synthetic side groups all lines between defence and attack into one midfield.
+    let n_def = lines[0] as u8;
+    let n_fwd = lines[lines.len() - 1] as u8;
+    let n_mid = 10 - n_def - n_fwd;
     let mut players = Vec::with_capacity(11);
 
     players.push(make_player(id, "GK", 1, Position::Goalkeeper, avg_ovr, rng));
@@ -570,32 +574,14 @@ fn build_team(
         players.push(make_player(id, "FWD", i, Position::Forward, avg_ovr, rng));
     }
 
-    TeamData {
+    Ok(TeamData {
         id: id.to_string(),
         name: format!("{} FC", id),
         formation: formation.to_string(),
         play_style,
         players,
         tactics: engine::TacticsConfig::default(),
-    }
-}
-
-fn parse_formation(formation: &str) -> (u8, u8, u8) {
-    let parts: Vec<u16> = formation
-        .split('-')
-        .filter_map(|s| s.parse::<u16>().ok())
-        .collect();
-    let result = match parts.len() {
-        2 => (parts[0], 0, parts[1]),
-        3 => (parts[0], parts[1], parts[2]),
-        4 => (parts[0], parts[1] + parts[2], parts[3]),
-        _ => (4, 4, 2),
-    };
-    // Ensure exactly 10 outfield players; fall back to 4-4-2 if not
-    if result.0 + result.1 + result.2 != 10 {
-        return (4, 4, 2);
-    }
-    (result.0 as u8, result.1 as u8, result.2 as u8)
+    })
 }
 
 fn make_player(
@@ -695,6 +681,67 @@ mod tests {
 
     fn batch_config(seed: Value) -> serde_json::Result<SimBatchConfig> {
         serde_json::from_value(batch_request(seed))
+    }
+
+    /// Given a malformed home shape, when a batch starts, then it refuses the whole formation.
+    #[test]
+    fn a_batch_refuses_a_malformed_home_formation() {
+        for shape in ["", "4-4-3", "5-5", "4-x-4-2", "4--4-2", "4-0-4-2"] {
+            let mut config = batch_config(json!("1")).unwrap();
+            config.home_formation = shape.into();
+            assert_eq!(
+                run_sim_batch(config).err().as_deref(),
+                Some("be.error.customTactic.invalidFormation"),
+                "{shape}"
+            );
+        }
+    }
+
+    /// Given a line large enough to overflow a sum, when the away side is built, then the batch is refused.
+    #[test]
+    fn a_batch_refuses_an_oversized_away_line() {
+        let mut config = batch_config(json!("1")).unwrap();
+        config.away_formation = format!("{}-4-7", usize::MAX);
+        assert_eq!(
+            run_sim_batch(config).err().as_deref(),
+            Some("be.error.customTactic.invalidFormation")
+        );
+    }
+
+    /// Given a single match, when either team submits a malformed shape, then no result is produced.
+    #[test]
+    fn a_single_match_refuses_a_bad_formation_on_either_side() {
+        for (home, away) in [("3-4", "4-4-2"), ("4-2-3-1", "3-4-3-bad")] {
+            let result = run_single_seeded_match(
+                42,
+                PlayStyleDto::Balanced,
+                PlayStyleDto::Counter,
+                home.into(),
+                away.into(),
+                65,
+                70,
+            );
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.customTactic.invalidFormation")
+            );
+        }
+    }
+
+    /// Given a four-line formation, when building the synthetic side, then both midfield lines play.
+    #[test]
+    fn a_four_line_side_keeps_both_midfield_lines() {
+        let mut rng = StdRng::seed_from_u64(42);
+        let team = build_team("home", 70, PlayStyle::Balanced, "4-2-3-1", &mut rng).unwrap();
+        assert_eq!(team.formation, "4-2-3-1");
+        assert_eq!(team.players.len(), 11);
+        assert_eq!(
+            team.players
+                .iter()
+                .filter(|p| p.position == Position::Midfielder)
+                .count(),
+            5
+        );
     }
 
     fn batch_stats(seed: Value) -> Value {
