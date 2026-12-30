@@ -1,8 +1,53 @@
-//! Envelope rollover: unrenewed clubs keep spent-down available room.
+//! Transfer room across season rollover.
 
 use super::*;
 use domain::finance::{CashJournal, CashKind, CashPost};
 use ofm_core::transfers::available_transfer_budget;
+
+fn renew_after_purchase() -> Game {
+    let mut game = make_completed_season_game();
+    game.teams[0].finance = 2_000_000;
+    game.teams[0].transfer_budget = 500_000;
+    let today = game.clock.current_date.date_naive();
+    ofm_core::finances::post(
+        &mut game,
+        "team1",
+        -400_000,
+        CashKind::TransferFeeOut,
+        today,
+    )
+    .unwrap();
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 100_000);
+    process_end_of_season(&mut game);
+    game
+}
+
+/// Given a club that spent 400k, when its league rolls over,
+/// then its full new limit is available, with no deduction for the old fee.
+#[test]
+fn a_renewed_club_has_its_entire_new_transfer_limit() {
+    let game = renew_after_purchase();
+    let club = &game.teams[0];
+    assert_eq!(club.transfer_budget, club.finance * 15 / 100);
+    assert!(club.transfer_budget > 0);
+    assert_eq!(available_transfer_budget(&game, club), club.transfer_budget);
+}
+
+/// Given a renewed club, when it buys later on rollover day,
+/// then only the later purchase reduces the new season's room.
+#[test]
+fn a_renewed_clubs_same_day_purchase_uses_the_new_budget() {
+    let mut game = renew_after_purchase();
+    let limit = game.teams[0].transfer_budget;
+    let today = game.clock.current_date.date_naive();
+
+    ofm_core::finances::post(&mut game, "team1", -80_000, CashKind::TransferFeeOut, today).unwrap();
+
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        limit - 80_000
+    );
+}
 
 /// Given a finished user league and a foreign league still playing, whose club has spent against its limit
 /// When the user's season rolls over
