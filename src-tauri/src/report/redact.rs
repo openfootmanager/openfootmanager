@@ -149,7 +149,9 @@ impl Redactor {
     /// denied` the account name reads exactly like a field name, and would be kept.
     pub fn apply_to_json(&self, json: &str) -> String {
         self.redact(json, |json, found| {
-            is_whole_word(json, found) && !is_json_key(json, found)
+            is_whole_word(json, found)
+                && !is_json_key(json, found)
+                && !starts_in_an_escape(json, found)
         })
     }
 
@@ -230,11 +232,31 @@ fn is_json_key(json: &str, found: &Range<usize>) -> bool {
             .is_some_and(|rest| rest.trim_start().starts_with(':'))
 }
 
+/// True when the first letter of the match is the `n` of a JSON line break or its like, so that
+/// replacing it would leave a lone backslash and a file that does not parse. After an even number
+/// of backslashes it is a letter: they stand for backslashes of their own, as in a Windows path.
+fn starts_in_an_escape(json: &str, found: &Range<usize>) -> bool {
+    let before = &json.as_bytes()[..found.start];
+    before
+        .iter()
+        .rev()
+        .take_while(|&&byte| byte == b'\\')
+        .count()
+        % 2
+        == 1
+}
+
 /// True when the match is not part of a longer word, which must be left alone.
 fn is_whole_word(text: &str, found: &Range<usize>) -> bool {
     let bytes = text.as_bytes();
-    !ends_inside_a_word(&bytes[..found.start])
-        && !bytes.get(found.end).copied().is_some_and(is_word_byte)
+    !ends_inside_a_word(&bytes[..found.start]) && !starts_inside_a_word(&bytes[found.end..])
+}
+
+/// The next character may be percent-encoded too: `alice%5Fbackup` is the word `alice_backup`.
+fn starts_inside_a_word(text: &[u8]) -> bool {
+    percent_decoded(text)
+        .or(text.first().copied())
+        .is_some_and(is_word_byte)
 }
 
 fn is_word_byte(byte: u8) -> bool {
@@ -614,6 +636,34 @@ mod tests {
         assert_eq!(
             redactor.apply("open /home/alice%2525/save.db as alice%2525"),
             "open ~/save.db as <redacted>"
+        );
+    }
+
+    /// Given an account named `nalice`, and a crash record with `alice` at the start of a line
+    /// When the record is redacted as JSON
+    /// Then its line break stays, so that it still parses, and the name in a Windows path after it
+    ///      is replaced (#1666 review)
+    #[test]
+    fn a_line_break_before_the_rest_of_a_name_stays_in_the_json() {
+        let redactor = Redactor::new(None, Some("nalice"), None);
+
+        assert_eq!(
+            redactor.apply_to_json(r#"{"message":"\nalice \n%61lice C:\\Users\\nalice"}"#),
+            r#"{"message":"\nalice \n%61lice C:\\Users\\<redacted>"}"#
+        );
+    }
+
+    /// Given a longer word that begins with the account name, its underscore percent-encoded
+    /// When it is redacted
+    /// Then it is left alone, as the word is when it is written plainly, and the name before an
+    ///      encoded space or slash is replaced (#1666 review)
+    #[test]
+    fn a_name_before_a_percent_escape_is_a_whole_word_only_if_the_word_ends() {
+        let redactor = Redactor::new(None, Some("alice"), None);
+
+        assert_eq!(
+            redactor.apply("alice_backup alice%5Fbackup alice%20b alice%2Fb"),
+            "alice_backup alice%5Fbackup <redacted>%20b <redacted>%2Fb"
         );
     }
 
