@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from "react";
 import { useTrainingSave } from "./useTrainingSave";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -324,6 +324,29 @@ describe("TrainingGroupsCard", () => {
     } finally {
       act(() => useGameStore.setState(previous));
     }
+  });
+
+  /** Given saves still running, when the manager reopens Training and renames another group, then both edits are kept. */
+  it("keeps a rename made after Training is reopened while earlier saves run", async () => {
+    const reserves: TrainingGroupData = {
+      ...keepers,
+      id: "grp-2",
+      name: "Reserves",
+      player_ids: [],
+    };
+    const editor = editGroup([keepers, reserves]);
+    const finishRename = delayNextSave();
+    await chooseFocusAfterTyping(editor);
+    cleanup();
+    render(<EditableGroups groups={[keepers, reserves]} />);
+    await editor.user.type(screen.getAllByRole("textbox", { name: "Group Name" })[1], " B");
+    await editor.user.tab();
+    await act(async () => finishRename());
+    await waitFor(() => expect(setTrainingGroupsMock).toHaveBeenCalledTimes(3));
+    expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([
+      { ...keepers, name: "Keepers B", focus: "Recovery" },
+      { ...reserves, name: "Reserves B" },
+    ]);
   });
 
   /** Given a slow rename, when the manager selects a focus, then its save keeps the new name and holds the lock until it finishes. */

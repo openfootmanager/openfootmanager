@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useCareerBusy } from "../../hooks/useCareerBusy";
 import { isSnapshotNotOlder } from "../../store/gameSnapshot";
 import { useGameStore, type GameStateData } from "../../store/gameStore";
@@ -13,6 +13,9 @@ interface PendingSave {
   request: Promise<GameStateData | undefined>;
 }
 
+/** Leaving Training unmounts the hook while its saves still run, so the next visit must queue behind them. */
+let pending: PendingSave | null = null;
+
 /** A rename can be submitted while another save is in flight. Its whole-list write
  * needs the last accepted game, including when an intervening change was refused. */
 export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
@@ -20,7 +23,6 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
   const careerEpoch = useGameStore((state) => state.careerEpoch);
   const [refusal, setRefusal] = useState<{ epoch: number; message: string } | null>(null);
   const error = refusal?.epoch === careerEpoch ? refusal.message : null;
-  const pending = useRef<PendingSave | null>(null);
 
   async function save(
     change: TrainingChange,
@@ -29,7 +31,7 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
   ) {
     const { careerEpoch: epoch, gameState } = useGameStore.getState();
     const teamId = gameState?.manager.team_id;
-    const prior = pending.current?.epoch === epoch ? pending.current.request : null;
+    const prior = pending?.epoch === epoch ? pending.request : null;
     function stale() {
       const current = useGameStore.getState();
       return current.careerEpoch !== epoch || current.gameState?.manager.team_id !== teamId;
@@ -61,11 +63,11 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
     }
 
     const request = applyChange();
-    pending.current = { epoch, request };
+    pending = { epoch, request };
     try {
       await request;
     } finally {
-      if (pending.current?.request === request) pending.current = null;
+      if (pending?.request === request) pending = null;
       release?.();
     }
   }
