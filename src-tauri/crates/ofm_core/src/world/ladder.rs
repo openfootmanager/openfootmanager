@@ -13,7 +13,50 @@ use domain::league::{
 };
 
 use crate::game::Game;
-use crate::promotion::Direction;
+
+/// First and last places settle the pair before any middle places. A middle-only
+/// route implies promotion only when the other division offers no way back.
+fn berth_links<'a>(peers: &[(usize, &'a League)]) -> BTreeMap<&'a str, BTreeSet<&'a str>> {
+    let targets: BTreeSet<_> = peers
+        .iter()
+        .filter(|(_, league)| is_ladder_table(league))
+        .map(|&(_, league)| league.id.as_str())
+        .collect();
+    let mut above: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut middle = BTreeSet::new();
+    for &(_, source) in peers
+        .iter()
+        .filter(|(_, league)| league.rules.format == CompetitionFormat::LeagueTable)
+    {
+        let id = source.id.as_str();
+        let last = source.participant_ids.len();
+        for berth in &source.berths {
+            let target = berth.target.as_str();
+            let BerthRule::PositionRange { from, to } = berth.rule else {
+                continue;
+            };
+            if !targets.contains(target) {
+                continue;
+            }
+            if from == 1 {
+                above.entry(id).or_default().insert(target);
+            } else if (from as usize..=to as usize).contains(&last) {
+                above.entry(target).or_default().insert(id);
+            } else if (to as usize) < last {
+                middle.insert((id, target));
+            }
+        }
+    }
+    for &(id, target) in &middle {
+        if middle.contains(&(target, id))
+            || above.get(target).is_some_and(|higher| higher.contains(id))
+        {
+            continue;
+        }
+        above.entry(id).or_default().insert(target);
+    }
+    above
+}
 
 /// A feeder can also be a target, so settle higher divisions first. Within one priority,
 /// follow the links through the whole chain and ignore only mutually reachable claims
@@ -25,30 +68,7 @@ pub(crate) fn division_order(competitions: &[League]) -> Vec<(usize, &League)> {
         if peers.len() < 2 {
             continue;
         }
-        let targets: BTreeSet<_> = peers
-            .iter()
-            .filter(|(_, league)| is_ladder_table(league))
-            .map(|&(_, league)| league.id.as_str())
-            .collect();
-        let mut above: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-        for &(_, source) in peers
-            .iter()
-            .filter(|(_, league)| league.rules.format == CompetitionFormat::LeagueTable)
-        {
-            let id = source.id.as_str();
-            for berth in &source.berths {
-                let target = berth.target.as_str();
-                if !targets.contains(target) {
-                    continue;
-                }
-                let (lower, higher) = match Direction::of_range(source, berth) {
-                    Some(Direction::Up) => (id, target),
-                    Some(Direction::Down) => (target, id),
-                    None => continue,
-                };
-                above.entry(lower).or_default().insert(higher);
-            }
-        }
+        let mut above = berth_links(peers);
         if above.is_empty() {
             continue;
         }

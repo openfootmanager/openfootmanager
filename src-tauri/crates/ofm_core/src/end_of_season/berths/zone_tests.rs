@@ -922,3 +922,107 @@ fn simultaneous_halves_use_the_same_table_for_summary_and_prizes() {
         assert_eq!(club_league_table(&game, "a-1").unwrap().id, "a");
     }
 }
+
+/// Given 18 clubs and a berth for 17th through 20th, when the tied divisions exchange clubs,
+/// then Premier keeps the top tier and its last two finishers go down.
+#[test]
+fn a_range_past_last_place_still_relegates_the_bottom_clubs() {
+    let mut premier = table("premier", 1, 18);
+    premier.berths.push(position_berth("championship", 17, 20));
+    let mut game = world(vec![table("championship", 1, 18), premier]);
+    assert_eq!(crate::end_of_season::ladder_tiers(&game)["premier"], 0);
+    assert_eq!(
+        read_zones(&game)[1],
+        json!({"promotion":[], "relegation":[17,18]})
+    );
+    renew(&mut game);
+    assert_eq!(
+        &participants(&game, "championship")[16..],
+        ["premier-17", "premier-18"]
+    );
+}
+
+/// Given a berth starting after the last club, when the tied divisions are ranked,
+/// then the empty range gives neither division precedence over the other.
+#[test]
+fn a_range_entirely_beyond_the_table_leaves_the_id_tie_break_in_place() {
+    for (id, target) in [("zulu", "alpha"), ("alpha", "zulu")] {
+        let mut source = table(id, 1, 4);
+        source.berths.push(position_berth(target, 5, 6));
+        let game = world(vec![source, table(target, 1, 4)]);
+        assert_eq!(crate::end_of_season::ladder_tiers(&game)["alpha"], 0);
+        check(game, 0);
+    }
+}
+
+/// Given Alpha sends only its runner-up to a tied division with a later id,
+/// when the season ends, then the runner-up joins the top tier.
+#[test]
+fn a_lone_middle_place_ranks_the_destination_above_the_feeder() {
+    let mut alpha = table("alpha", 1, 4);
+    alpha.berths.push(position_berth("zulu", 2, 2));
+    let game = check(world(vec![alpha, table("zulu", 1, 4)]), 2);
+    assert_eq!(crate::end_of_season::ladder_tiers(&game)["zulu"], 0);
+    assert_eq!(
+        participants(&game, "zulu"),
+        ["zulu-1", "zulu-2", "zulu-3", "alpha-2"]
+    );
+}
+
+/// Given tied pairs with first, last, overlong, middle or reciprocal berths,
+/// when either club moves, then the board's notice agrees with the tiers used for prizes.
+#[test]
+fn the_board_announces_the_direction_of_the_move_between_tiers() {
+    use crate::end_of_season::{ladder_tiers, notify_user_division_change, user_division};
+
+    for (from, to, reverse, higher) in [
+        (1, 1, None, "zulu"),
+        (4, 4, None, "alpha"),
+        (4, 6, None, "alpha"),
+        (2, 2, None, "zulu"),
+        (1, 1, Some(4), "zulu"),
+        (2, 2, Some(2), "alpha"),
+        (1, 1, Some(2), "zulu"),
+        (1, 4, None, "zulu"),
+    ] {
+        let mut alpha = table("alpha", 1, 4);
+        alpha.berths.push(position_berth("zulu", from, to));
+        let mut zulu = table("zulu", 1, 4);
+        if let Some(place) = reverse {
+            zulu.berths.push(position_berth("alpha", place, place));
+        }
+        for (old, club) in [
+            ("alpha", format!("alpha-{from}")),
+            ("zulu", "zulu-4".into()),
+        ] {
+            let mut game = world(vec![zulu.clone(), alpha.clone()]);
+            game.manager.hire(club.clone());
+            let tiers = ladder_tiers(&game);
+            let before = tiers[old];
+            assert_eq!(tiers[higher], 0, "{from}-{to}, reverse {reverse:?}");
+            renew(&mut game);
+            let new = user_division(&game).unwrap();
+            assert_ne!(new.id, old, "{club}");
+            let after = ladder_tiers(&game)[new.id.as_str()];
+            let expected = if after < before {
+                "be.msg.promotion.subject"
+            } else {
+                "be.msg.relegation.subject"
+            };
+            notify_user_division_change(&mut game, Some((old.into(), 1)), "2027-07-01");
+            let notices: Vec<_> = game
+                .messages
+                .iter()
+                .filter(|message| {
+                    message.id.starts_with("promotion_") || message.id.starts_with("relegation_")
+                })
+                .map(|message| message.subject_key.as_deref())
+                .collect();
+            assert_eq!(
+                notices,
+                [Some(expected)],
+                "{club}, {from}-{to}, reverse {reverse:?}"
+            );
+        }
+    }
+}
