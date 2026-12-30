@@ -1031,10 +1031,8 @@ fn snapshot_into_classified(
     from.busy_timeout(Duration::ZERO)
         .map_err(|error| snapshot_failure(&error))?;
 
-    let mut begun = false;
     let result = (|| -> Result<bool, rusqlite::Error> {
         let mut copy = Connection::open(&staging)?;
-        begun = true;
         let backup = rusqlite::backup::Backup::new(&from, &mut copy)?;
         let mut budget = BackupBudget::new(Instant::now());
         loop {
@@ -1066,13 +1064,8 @@ fn snapshot_into_classified(
         }
         // A disk that filled up leaves the copy's own journal behind too.
         Err(error) => {
-            let failure = if begun && !staging.exists() {
-                CLEARED_AWAY
-            } else {
-                snapshot_failure(&error)
-            };
             discard_staging(&staging);
-            return Err(failure);
+            return Err(snapshot_failure(&error));
         }
     }
     drop(from);
@@ -1085,17 +1078,15 @@ fn snapshot_into_classified(
         .and_then(|file| file.sync_all())
     {
         Ok(()) => Ok(staging),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(CLEARED_AWAY),
+        // Another window opened the same career, and cleared the copy away as one that a killed game
+        // had left.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(SnapshotFailure::InUse),
         Err(error) => {
             discard_staging(&staging);
             Err(error.into())
         }
     }
 }
-
-/// Why a copy that is suddenly gone was not made: another window opened the same career, and cleared
-/// the copy away as one that a killed game had left.
-const CLEARED_AWAY: SnapshotFailure = SnapshotFailure::InUse;
 
 /// Why a snapshot could not be taken: a source another connection is writing, or a source that is
 /// no longer readable as a database. A busy source is not a corrupt one, and the player is told the
