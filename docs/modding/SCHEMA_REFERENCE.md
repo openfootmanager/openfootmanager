@@ -44,7 +44,7 @@ Each step fails until you do the next:
 - JSON comments are not supported (use YAML for commented data)
 - The loader walks the package directory recursively — directory names do not matter
 - At most **one `world` entity** is allowed per package
-- A field that is not in this document is ignored, and reported as a warning by the World Editor and `ofm-cli validate`
+- The parser ignores fields it does not recognize. The World Editor and `ofm-cli validate` report them as warnings. Supported older spellings such as `short_name` for a team's `shortName` still load without a warning.
 
 **Single entity:**
 ```json
