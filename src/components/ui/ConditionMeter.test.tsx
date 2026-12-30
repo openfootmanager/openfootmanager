@@ -51,6 +51,7 @@ describe("ConditionMeter", () => {
     // No band word at all, not just not "Critical": only the number is drawn as text.
     expect(container.textContent).toBe("30");
     const bar = screen.getByRole("progressbar", { name: "Condition" });
+    expect(bar).toHaveClass("bg-line");
     expect(bar.firstElementChild).toHaveClass("bg-fg-subtle");
     expect(screen.getByText("30")).toBeInTheDocument();
   });
