@@ -1,11 +1,15 @@
 use log::{debug, error, info};
 use rusqlite::Connection;
+use rusqlite_migration::Migrations;
 use std::path::{Path, PathBuf};
 
+use crate::before_upgrade;
 use crate::migrations::{
-    MIGRATION_COUNT, all_migrations, expected_layout, first_layout_difference, layout_of,
-    migration_owned_tables,
+    MIGRATION_COUNT, WRITTEN_SINCE_ITS_COPY, all_migrations, all_migrations_unless_written_since,
+    data_version_of, expected_layout, first_layout_difference, layout_of, migration_owned_tables,
 };
+use crate::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION;
+use crate::save_copy::{header_of, is_hot_journal, sidecar};
 use crate::save_load_error::SaveLoadError;
 
 const GAME_DATABASE_OPEN_FAILED: &str = "be.error.gameDatabase.openFailed";
@@ -33,7 +37,14 @@ pub(crate) fn clear_weak_foot_backfill(conn: &Connection) -> rusqlite::Result<()
 /// Bring a database to this build's format. What a failure leaves is what was there: the
 /// migrations and all that goes with them are one transaction.
 fn upgrade(conn: &mut Connection) -> Result<(), rusqlite_migration::Error> {
-    let upgraded = all_migrations()
+    upgrade_by(&all_migrations(), conn)
+}
+
+fn upgrade_by(
+    migrations: &Migrations<'_>,
+    conn: &mut Connection,
+) -> Result<(), rusqlite_migration::Error> {
+    let upgraded = migrations
         .to_latest(conn)
         .and_then(|()| crate::league_stats_upgrade::backfill(conn).map_err(Into::into));
     if upgraded.is_err() {
@@ -51,6 +62,74 @@ fn put_back_what_was_there(conn: &Connection) {
     }
 }
 
+/// Whether this build brings the save to a newer format: by migrating its tables when it is opened,
+/// or by the repairs `load_game` makes to a career of an older save format, which it then writes back.
+/// Either way the version that wrote the save refuses it afterwards.
+fn needs_upgrade(conn: &Connection) -> rusqlite::Result<bool> {
+    let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version != MIGRATION_COUNT as i64 {
+        return Ok((1..MIGRATION_COUNT as i64).contains(&version));
+    }
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM game_meta WHERE save_format_version < ?1)",
+        [CURRENT_SAVE_FORMAT_VERSION],
+        |row| row.get(0),
+    )
+}
+
+/// Upgrade the player's career at `path`, open in `conn`, once a copy of it as it is has been kept
+/// (#1704).
+///
+/// A write another window makes after the copy is not in it. No lock can keep that window out from
+/// the copy to the upgrade: on Unix, closing any handle to a file drops the locks this process has
+/// on it, and reading the file to copy and compare it opens several. So the upgrade itself looks,
+/// inside its own transaction, and undoes itself when the career was written since.
+fn upgrade_career(conn: &mut Connection, path: &Path) -> Result<(), SaveLoadError> {
+    upgrade_once_kept(conn, path, before_upgrade::keep)
+}
+
+fn upgrade_once_kept(
+    conn: &mut Connection,
+    path: &Path,
+    keep: impl FnOnce(&Path) -> Result<(), SaveLoadError>,
+) -> Result<(), SaveLoadError> {
+    let unreadable = |e: rusqlite::Error| {
+        error!("[game_db] cannot tell the format of {path:?}: {e}");
+        SaveLoadError::Corrupted
+    };
+    if !needs_upgrade(conn).map_err(unreadable)? {
+        return upgrade(conn).map_err(|e| {
+            error!("[game_db] migration failed for {path:?}: {e}");
+            upgrade_failure(&e)
+        });
+    }
+    let as_copied = data_version_of(conn).map_err(unreadable)?;
+    keep(path)?;
+    // A career that only its save format makes older has no migration to look inside.
+    if data_version_of(conn).map_err(unreadable)? != as_copied {
+        return Err(SaveLoadError::InUse);
+    }
+    upgrade_by(&all_migrations_unless_written_since(as_copied), conn).map_err(|e| {
+        error!("[game_db] migration failed for {path:?}, whose copy is kept: {e}");
+        match upgrade_failure(&e) {
+            SaveLoadError::DiskFull => SaveLoadError::DiskFullCopyKept,
+            SaveLoadError::InUse => SaveLoadError::InUse,
+            _ => SaveLoadError::UpgradeFailedCopyKept,
+        }
+    })
+}
+
+/// Opening a save whose last write was cut short rolls that write back in the file. An older career
+/// is copied before even that, with its journal.
+fn keep_if_cut_short(path: &Path) -> Result<(), SaveLoadError> {
+    let older = matches!(header_of(path), Ok(Some(header))
+        if (1..MIGRATION_COUNT as i64).contains(&header.user_version()));
+    if older && matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(true)) {
+        before_upgrade::keep(path)?;
+    }
+    Ok(())
+}
+
 /// Why a save could not be upgraded.
 fn upgrade_failure(error: &rusqlite_migration::Error) -> SaveLoadError {
     match error {
@@ -58,6 +137,9 @@ fn upgrade_failure(error: &rusqlite_migration::Error) -> SaveLoadError {
             if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) =>
         {
             SaveLoadError::DiskFull
+        }
+        rusqlite_migration::Error::Hook(reason) if reason == WRITTEN_SINCE_ITS_COPY => {
+            SaveLoadError::InUse
         }
         _ => SaveLoadError::Corrupted,
     }
@@ -143,7 +225,8 @@ impl GameDatabase {
     /// build cannot migrate safely is refused untouched, as [`GameDatabase::open_save`] refuses it.
     pub fn open(path: &Path) -> Result<Self, String> {
         debug!("[game_db] opening database at {:?}", path);
-        let conn = Connection::open(path).map_err(|e| {
+        keep_if_cut_short(path).map_err(|error| error.i18n_key())?;
+        let mut conn = Connection::open(path).map_err(|e| {
             error!("[game_db] failed to open database at {:?}: {}", path, e);
             GAME_DATABASE_OPEN_FAILED.to_string()
         })?;
@@ -158,27 +241,9 @@ impl GameDatabase {
         {
             verify_layout_matches_version(&conn, older, path).map_err(|error| error.i18n_key())?;
         }
-        Self::upgraded(conn, path)
-    }
-
-    /// Open a throwaway copy of a save and apply all migrations, even when its tables contradict
-    /// its version: a listing still shows a save this build refuses to load. Never for a save the
-    /// player keeps, which this can strip of what no migration knows.
-    pub(crate) fn open_throwaway_copy(copy: &Path) -> Result<Self, String> {
-        let conn = Connection::open(copy).map_err(|e| {
-            error!("[game_db] failed to open the copy at {:?}: {}", copy, e);
-            GAME_DATABASE_OPEN_FAILED.to_string()
-        })?;
-        Self::upgraded(conn, copy)
-    }
-
-    fn upgraded(mut conn: Connection, path: &Path) -> Result<Self, String> {
-        upgrade(&mut conn).map_err(|e| {
-            error!("[game_db] migration failed for {:?}: {}", path, e);
-            match upgrade_failure(&e) {
-                SaveLoadError::DiskFull => SaveLoadError::DiskFull.i18n_key(),
-                _ => GAME_DATABASE_MIGRATION_FAILED.to_string(),
-            }
+        upgrade_career(&mut conn, path).map_err(|error| match error {
+            SaveLoadError::Corrupted => GAME_DATABASE_MIGRATION_FAILED.to_string(),
+            other => other.i18n_key(),
         })?;
         info!("[game_db] database ready at {:?}", path);
         Ok(Self {
@@ -187,16 +252,55 @@ impl GameDatabase {
         })
     }
 
+    /// Open a throwaway copy of a save and apply all migrations, even when its tables contradict
+    /// its version: a listing still shows a save this build refuses to load. Never for a save the
+    /// player keeps, which this can strip of what no migration knows.
+    pub(crate) fn open_throwaway_copy(copy: &Path) -> Result<Self, String> {
+        let mut conn = Connection::open(copy).map_err(|e| {
+            error!("[game_db] failed to open the copy at {:?}: {}", copy, e);
+            GAME_DATABASE_OPEN_FAILED.to_string()
+        })?;
+        upgrade(&mut conn).map_err(|e| {
+            error!(
+                "[game_db] migration failed for the copy at {:?}: {}",
+                copy, e
+            );
+            match upgrade_failure(&e) {
+                SaveLoadError::DiskFull => SaveLoadError::DiskFull.i18n_key(),
+                _ => GAME_DATABASE_MIGRATION_FAILED.to_string(),
+            }
+        })?;
+        Ok(Self {
+            conn,
+            path: Some(copy.to_path_buf()),
+        })
+    }
+
+    /// [`GameDatabase::open_save`] for a throwaway copy: refused and upgraded as the save itself
+    /// would be, with nothing kept of it.
+    pub(crate) fn open_save_throwaway_copy(copy: &Path) -> Result<Self, SaveLoadError> {
+        let mut conn = open_unmigrated_save(copy)?;
+        upgrade(&mut conn).map_err(|e| {
+            error!(
+                "[game_db] migration failed for the copy at {:?}: {}",
+                copy, e
+            );
+            upgrade_failure(&e)
+        })?;
+        Ok(Self {
+            conn,
+            path: Some(copy.to_path_buf()),
+        })
+    }
+
     /// Open an existing save with structured error classification, so the UI
     /// can distinguish a corrupted file from one created by a newer build. Used
     /// by the save-loading path; other callers use [`GameDatabase::open`].
     pub fn open_save(path: &Path) -> Result<Self, SaveLoadError> {
         debug!("[game_db] opening save at {:?}", path);
+        keep_if_cut_short(path)?;
         let mut conn = open_unmigrated_save(path)?;
-        upgrade(&mut conn).map_err(|e| {
-            error!("[game_db] migration failed for save {:?}: {}", path, e);
-            upgrade_failure(&e)
-        })?;
+        upgrade_career(&mut conn, path)?;
         info!("[game_db] save ready at {:?}", path);
         Ok(Self {
             conn,
@@ -598,9 +702,109 @@ mod tests {
 
         assert_eq!(
             GameDatabase::open_save(&path).err(),
-            Some(SaveLoadError::DiskFull)
+            Some(SaveLoadError::DiskFullCopyKept)
         );
 
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+        assert!(before_upgrade::bytes_kept(&path).is_some());
+    }
+
+    /// Given an older save whose tables refuse what the upgrade writes to them
+    /// When it is opened, for a load or for a save
+    /// Then the player is told that it could not be upgraded and that a copy is kept, and the file
+    ///      is byte for byte what it was.
+    #[test]
+    fn a_failed_upgrade_says_that_a_copy_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER refused BEFORE UPDATE ON players
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let told = SaveLoadError::UpgradeFailedCopyKept;
+        assert_eq!(GameDatabase::open_save(&path).err().as_ref(), Some(&told));
+        assert_eq!(GameDatabase::open(&path).err(), Some(told.i18n_key()));
+
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+        assert!(before_upgrade::bytes_kept(&path).is_some());
+    }
+
+    fn write_from_another_window(path: &Path) {
+        Connection::open(path)
+            .unwrap()
+            .execute_batch("CREATE TABLE another_window (x); DROP TABLE another_window;")
+            .unwrap();
+    }
+
+    /// Upgrade the save at `path` while another window writes to it once its copy is kept.
+    fn upgrade_written_once_kept(path: &Path) -> Result<(), SaveLoadError> {
+        let mut conn = Connection::open(path).unwrap();
+        upgrade_once_kept(&mut conn, path, |save| {
+            before_upgrade::keep(save)?;
+            write_from_another_window(save);
+            Ok(())
+        })
+    }
+
+    /// Given an older save, and another window that writes to it once its copy is kept
+    /// When it is upgraded
+    /// Then it is not: the copy lacks that write. The next opening, with nobody writing, upgrades it.
+    #[test]
+    fn a_save_written_since_its_copy_is_not_upgraded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        let version = |conn: &Connection| -> i64 {
+            conn.pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap()
+        };
+        let before = version(&Connection::open(&path).unwrap());
+
+        assert_eq!(upgrade_written_once_kept(&path), Err(SaveLoadError::InUse));
+
+        assert_eq!(version(&Connection::open(&path).unwrap()), before);
+        let save = GameDatabase::open_save(&path).expect("it opens once nobody writes to it");
+        assert_eq!(players_with_their_league_goals(&save), 3000);
+    }
+
+    /// Given a save on the latest tables whose save format is an older one, and another window that
+    ///       writes to it once its copy is kept
+    /// When it is upgraded
+    /// Then it is not either, although no migration would run.
+    #[test]
+    fn a_save_of_an_older_format_written_since_its_copy_is_not_upgraded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(
+            dir.path(),
+            MIGRATION_COUNT,
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date,
+                save_format_version)
+             VALUES ('s', 'S', 'm', '2026-07-01', '2026-07-01', 9)",
+        );
+
+        assert_eq!(upgrade_written_once_kept(&path), Err(SaveLoadError::InUse));
+    }
+
+    /// Given an older save, and a write from another window as late as when its upgrade begins
+    /// When the migrations run
+    /// Then they are undone.
+    #[test]
+    fn a_write_before_the_migrations_begin_undoes_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        let mut conn = Connection::open(&path).unwrap();
+        let as_copied = data_version_of(&conn).unwrap();
+        write_from_another_window(&path);
+        let before = std::fs::read(&path).unwrap();
+
+        let error = upgrade_by(&all_migrations_unless_written_since(as_copied), &mut conn)
+            .expect_err("the copy is out of date");
+
+        assert_eq!(upgrade_failure(&error), SaveLoadError::InUse);
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
     }
 

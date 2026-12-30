@@ -268,6 +268,7 @@ pub fn run() {
             select_team,
             get_saves,
             get_unread_save_files,
+            get_bytes_kept_from_before_upgrades,
             load_game,
             get_active_game,
             get_career_stage,

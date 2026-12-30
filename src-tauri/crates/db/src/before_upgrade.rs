@@ -1,0 +1,425 @@
+//! The copy of a career kept from before this build upgraded it (#1704).
+//!
+//! An upgrade changes a career's file in place, and the version that wrote it then refuses it. So
+//! the file is copied first, as it was, and nothing is upgraded until that copy is known to be
+//! whole. [`GameDatabase`](crate::game_database::GameDatabase) asks for the copy wherever it is about
+//! to upgrade a career, whatever the upgrade is, so a later migration needs nothing added here.
+//!
+//! The copies are in a folder of the saves folder, by the format of the save (its schema version and
+//! its save format), under the career's own file name:
+//!
+//! ```text
+//! saves/<career>.db
+//! saves/before-upgrade/v26.1/<career>.db      as 0.2.0 wrote it
+//! saves/before-upgrade/v26.1-2/<career>.db    another, of later play: no copy replaces another
+//! ```
+//!
+//! A player goes back by copying the file over the one in `saves`. Listing the saves, rebuilding the
+//! index and copying careers to the other version read only the files directly in `saves`, in this
+//! version and in the older ones, so a copy is never taken for a career.
+//!
+//! At most [`COPIES_KEPT`] of a career are kept: the oldest, from the version the player may want
+//! back, and the one just made.
+
+use std::fs;
+use std::io::Read;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OpenFlags};
+
+use crate::save_copy::{
+    SnapshotFailure, change_counter_of, consistent_copy, discard_staging, is_hot_journal, sidecar,
+};
+use crate::save_load_error::SaveLoadError;
+
+const FOLDER: &str = "before-upgrade";
+
+/// How many copies of one career are kept, each as large as the career was: the one just
+/// made, and the oldest ones for the rest.
+const COPIES_KEPT: usize = 2;
+
+/// Keep the career in the file `save` as it is now, unless a copy of the same play is kept already.
+/// `Ok` only once that copy is whole on disk; `save` itself is only read.
+pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
+    let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
+        return Err(SaveLoadError::CopyNotKept);
+    };
+    let file_name = file_name.to_string_lossy();
+    let cut_short = matches!(is_hot_journal(&sidecar(save, "-journal")), Ok(true));
+    // A file with a write to roll back first cannot be read as it is: only its copy can.
+    if !cut_short && same_play_is_kept(save, save) {
+        return Ok(());
+    }
+    discard_unfinished(&folder, &file_name);
+    let writes_before = change_counter_of(save);
+    let staged =
+        consistent_copy(save, &folder, &file_name).map_err(|failure| not_kept(&failure, save))?;
+    if cut_short && same_play_is_kept(save, &staged) {
+        discard_staging(&staged);
+        return Ok(());
+    }
+    // A career rolled back on the copy has no file to compare it with.
+    let whole = if cut_short {
+        reads_whole(&staged)
+    } else {
+        same_content(save, &staged).unwrap_or(false)
+    };
+    if !whole {
+        discard_staging(&staged);
+        log::error!("[before_upgrade] the copy of {save:?} is not what the file holds");
+        return Err(if change_counter_of(save) == writes_before {
+            SaveLoadError::CopyNotKept
+        } else {
+            SaveLoadError::InUse
+        });
+    }
+    let kept = publish(&staged, save).inspect_err(|_| discard_staging(&staged))?;
+    drop_copies_in_between(save, &kept);
+    Ok(())
+}
+
+/// How many bytes the copies of the career in the file `save` take, or `None` when it has none.
+pub(crate) fn bytes_kept(save: &Path) -> Option<u64> {
+    let copies = copies_of(save);
+    (!copies.is_empty()).then(|| {
+        copies
+            .iter()
+            .filter_map(|copy| fs::metadata(&copy.path).ok())
+            .map(|metadata| metadata.len())
+            .sum()
+    })
+}
+
+/// Delete the copies of the career in the file `save`, once it is deleted itself. They are matched
+/// by the file's whole name.
+pub(crate) fn delete_copies(save: &Path) {
+    for copy in copies_of(save) {
+        remove(&copy.path);
+    }
+    if let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) {
+        discard_unfinished(&folder, &file_name.to_string_lossy());
+    }
+}
+
+struct KeptCopy {
+    format: Format,
+    /// 1 for the first copy of the career in this format, and counting.
+    number: u32,
+    path: PathBuf,
+}
+
+/// What a save has to be read with.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Format {
+    schema: i64,
+    save_format: i64,
+}
+
+impl Format {
+    fn of(save: &Path) -> rusqlite::Result<Self> {
+        let conn = Connection::open_with_flags(save, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(Self {
+            schema: conn.pragma_query_value(None, "user_version", |row| row.get(0))?,
+            // The first save format had no column for it.
+            save_format: conn
+                .query_row("SELECT save_format_version FROM game_meta", [], |row| {
+                    row.get(0)
+                })
+                .unwrap_or(1),
+        })
+    }
+
+    fn folder_name(self, number: u32) -> String {
+        let format = format!("v{}.{}", self.schema, self.save_format);
+        if number == 1 {
+            format
+        } else {
+            format!("{format}-{number}")
+        }
+    }
+
+    /// The format and the number a folder of copies is named after.
+    fn named(folder_name: &str) -> Option<(Self, u32)> {
+        let (format, number) = match folder_name.split_once('-') {
+            Some((format, number)) => (format, number.parse().ok()?),
+            None => (folder_name, 1),
+        };
+        let (schema, save_format) = format.strip_prefix('v')?.split_once('.')?;
+        let format = Self {
+            schema: schema.parse().ok()?,
+            save_format: save_format.parse().ok()?,
+        };
+        Some((format, number))
+    }
+}
+
+fn folder_of(save: &Path) -> Option<PathBuf> {
+    save.parent().map(|saves| saves.join(FOLDER))
+}
+
+/// The copies kept of the career in the file `save`, from the oldest format to the newest.
+fn copies_of(save: &Path) -> Vec<KeptCopy> {
+    let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
+        return Vec::new();
+    };
+    let Ok(formats) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<KeptCopy> = formats
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let (format, number) = Format::named(entry.file_name().to_str()?)?;
+            let path = entry.path().join(file_name);
+            path.is_file().then_some(KeptCopy {
+                format,
+                number,
+                path,
+            })
+        })
+        .collect();
+    copies.sort_by_key(|copy| (copy.format, copy.number));
+    copies
+}
+
+/// Whether a copy kept for `save` holds the play that `as_read` does. Every save of the game stamps
+/// the time, and an upgrade does not, so this also knows a career whose upgrade was cut short
+/// between its two steps.
+fn same_play_is_kept(save: &Path, as_read: &Path) -> bool {
+    let Some(play) = last_played_in(as_read) else {
+        return false;
+    };
+    copies_of(save)
+        .iter()
+        .any(|copy| last_played_in(&copy.path).as_ref() == Some(&play))
+}
+
+fn last_played_in(file: &Path) -> Option<(String, String)> {
+    Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|conn| {
+            conn.query_row("SELECT save_id, last_played_at FROM game_meta", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+        })
+        .ok()
+}
+
+fn reads_whole(copy: &Path) -> bool {
+    Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|conn| conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0)))
+        .is_ok_and(|answer| answer == "ok")
+}
+
+/// Compared a piece at a time: a long career's file is hundreds of megabytes.
+const PIECE_BYTES: u64 = 1024 * 1024;
+const SHORTEST_DATABASE_BYTES: u64 = 512;
+/// SQLite's page at this offset holds nothing but its locks, and is not copied.
+const LOCK_PAGE_OFFSET: u64 = 0x4000_0000;
+/// What SQLite's backup writes for itself in the header of a copy: the change counter, the schema
+/// cookie, and the version of SQLite that wrote last.
+const WRITTEN_BY_THE_COPY: [Range<usize>; 3] = [24..28, 40..44, 92..100];
+
+/// Whether `copy` holds, page for page, what `save` does.
+fn same_content(save: &Path, copy: &Path) -> std::io::Result<bool> {
+    let mut saved = fs::File::open(save)?;
+    let mut copied = fs::File::open(copy)?;
+    let copied_bytes = copied.metadata()?.len();
+    if copied_bytes < SHORTEST_DATABASE_BYTES || saved.metadata()?.len() < copied_bytes {
+        return Ok(false);
+    }
+    let mut page_bytes = 0;
+    let mut offset = 0;
+    while offset < copied_bytes {
+        let length = PIECE_BYTES.min(copied_bytes - offset);
+        let mut pieces = [Vec::new(), Vec::new()];
+        for (file, piece) in [&mut saved, &mut copied].into_iter().zip(&mut pieces) {
+            file.take(length).read_to_end(piece)?;
+            if piece.len() as u64 != length {
+                return Ok(false);
+            }
+            if offset == 0 {
+                // The size of a page, where 1 stands for 65,536.
+                page_bytes = match usize::from(u16::from_be_bytes([piece[16], piece[17]])) {
+                    1 => 65_536,
+                    bytes => bytes,
+                };
+                for range in WRITTEN_BY_THE_COPY {
+                    piece[range].fill(0);
+                }
+            }
+            if offset == LOCK_PAGE_OFFSET {
+                let page = piece.len().min(page_bytes);
+                piece[..page].fill(0);
+            }
+        }
+        if pieces[0] != pieces[1] {
+            return Ok(false);
+        }
+        offset += length;
+    }
+    Ok(true)
+}
+
+/// Put the finished copy under the format that wrote it, beside any copy already there: the player
+/// went back to that one, and has played on since. Returns where it is.
+fn publish(staged: &Path, save: &Path) -> Result<PathBuf, SaveLoadError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        log::error!("[before_upgrade] the copy of {save:?} could not be put away: {error}");
+        SaveLoadError::CopyNotKept
+    };
+    let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
+        return Err(SaveLoadError::CopyNotKept);
+    };
+    let format = Format::of(staged).map_err(|error| failed(&error))?;
+    let last_number = copies_of(save)
+        .iter()
+        .filter(|copy| copy.format == format)
+        .map(|copy| copy.number)
+        .max()
+        .unwrap_or(0);
+    let folder = folder.join(format.folder_name(last_number + 1));
+    let kept = folder.join(file_name);
+    fs::create_dir_all(&folder)
+        .and_then(|()| fs::rename(staged, &kept))
+        .and_then(|()| settle(&folder))
+        .map_err(|error| failed(&error))?;
+    Ok(kept)
+}
+
+/// Make the new names in `folder` last through a power cut, before the upgrade that relies on them.
+#[cfg(unix)]
+fn settle(folder: &Path) -> std::io::Result<()> {
+    fs::File::open(folder)?.sync_all()?;
+    match folder.parent() {
+        Some(parent) => fs::File::open(parent)?.sync_all(),
+        None => Ok(()),
+    }
+}
+
+/// A folder cannot be opened for this on Windows, which orders its own metadata.
+#[cfg(not(unix))]
+fn settle(_folder: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// Keep `newest` and the oldest copies, up to [`COPIES_KEPT`] in all.
+fn drop_copies_in_between(save: &Path, newest: &Path) {
+    let others = copies_of(save)
+        .into_iter()
+        .filter(|copy| copy.path != newest);
+    for copy in others.skip(COPIES_KEPT.saturating_sub(1)) {
+        remove(&copy.path);
+    }
+}
+
+/// Remove what a copy cut short left, which can be as large as the career.
+fn discard_unfinished(folder: &Path, file_name: &str) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    let unfinished = format!("{file_name}.");
+    for entry in entries.filter_map(Result::ok) {
+        if entry.path().is_file()
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(&unfinished))
+        {
+            remove(&entry.path());
+        }
+    }
+}
+
+fn remove(path: &Path) {
+    if let Err(error) = fs::remove_file(path) {
+        log::warn!("[before_upgrade] could not remove {path:?}: {error}");
+    }
+}
+
+fn not_kept(failure: &SnapshotFailure, save: &Path) -> SaveLoadError {
+    log::error!("[before_upgrade] no copy of {save:?} before its upgrade: {failure:?}");
+    match failure {
+        SnapshotFailure::DiskFull => SaveLoadError::NoRoomForCopy {
+            // The copy, and a tenth more for the upgrade after it.
+            megabytes: fs::metadata(save)
+                .map(|metadata| (metadata.len() + metadata.len() / 10).div_ceil(1024 * 1024))
+                .unwrap_or_default(),
+        },
+        SnapshotFailure::InUse => SaveLoadError::InUse,
+        SnapshotFailure::HotJournal
+        | SnapshotFailure::NotADatabase
+        | SnapshotFailure::CopyFailed => SaveLoadError::CopyNotKept,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A save of `rows` rows, a page and more each.
+    fn save_of(dir: &Path, rows: usize) -> PathBuf {
+        let save = dir.join("career.db");
+        Connection::open(&save)
+            .unwrap()
+            .execute_batch(&format!(
+                "CREATE TABLE play (x BLOB);
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {rows})
+                 INSERT INTO play SELECT randomblob(5000) FROM n;"
+            ))
+            .unwrap();
+        save
+    }
+
+    fn copy_of(save: &Path, dir: &Path) -> PathBuf {
+        consistent_copy(save, &dir.join("copies"), "career.db").unwrap()
+    }
+
+    /// Given a save larger than one piece, and the copy SQLite makes of it
+    /// When the two are compared
+    /// Then they hold the same.
+    #[test]
+    fn a_whole_copy_holds_what_the_save_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = save_of(dir.path(), 500);
+        assert!(fs::metadata(&save).unwrap().len() > PIECE_BYTES);
+
+        assert!(same_content(&save, &copy_of(&save, dir.path())).unwrap());
+    }
+
+    /// Given a copy with one byte changed near its end, one cut short, and one that is empty
+    /// When each is compared with the save
+    /// Then none passes for a copy of it.
+    #[test]
+    fn a_damaged_copy_is_not_taken_for_the_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = save_of(dir.path(), 500);
+        let copy = copy_of(&save, dir.path());
+        let whole = fs::read(&copy).unwrap();
+        let mut one_byte_off = whole.clone();
+        let near_the_end = whole.len() - 2000;
+        one_byte_off[near_the_end] ^= 1;
+
+        for damaged in [&one_byte_off[..], &whole[..PIECE_BYTES as usize + 100], &[]] {
+            fs::write(&copy, damaged).unwrap();
+            assert!(!same_content(&save, &copy).unwrap_or(false));
+        }
+    }
+
+    /// Given the folders copies are kept in, and others
+    /// When their names are read
+    /// Then each names its format and number, and any other name is no folder of copies.
+    #[test]
+    fn a_folder_of_copies_names_its_format() {
+        let format = Format {
+            schema: 26,
+            save_format: 1,
+        };
+        for number in [1, 2, 10] {
+            assert!(Format::named(&format.folder_name(number)) == Some((format, number)));
+        }
+        assert_eq!(format.folder_name(1), "v26.1");
+        for other in ["v26", "26.1", "v26.1-", "v26.x", "notes"] {
+            assert!(Format::named(other).is_none(), "{other}");
+        }
+    }
+}

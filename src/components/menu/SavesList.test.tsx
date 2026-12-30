@@ -4,6 +4,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 import SavesList from "./SavesList";
 
+vi.mock("../../services/keptSaveCopiesService", () => ({
+  bytesKeptFromBeforeUpgrades: async (saveId: string) =>
+    saveId === "save-with-copy" ? 24 * 1024 * 1024 : null,
+}));
+
 // Uses the real i18n instance rather than a mocked `t`, because two of these
 // tests are about what i18next itself does with the value: resolving a
 // backend-generated key, and escaping player text before it reaches
@@ -123,6 +128,17 @@ describe("SavesList", () => {
 
     expect(screen.getByText(name)).toHaveClass("break-words");
     expect(screen.getByText(name)).not.toHaveClass("truncate");
+  });
+
+  /**
+   * Given a career with a copy kept from before it was upgraded
+   * When the player is asked to confirm its delete
+   * Then the question says that the copy goes too (#1704).
+   */
+  it("says that a career's kept copies are deleted with it", async () => {
+    renderList([save({ id: "save-with-copy" })], "save-with-copy");
+
+    expect(await screen.findByText(/is deleted too \(24 MB\)/)).toBeVisible();
   });
 
   // `menu.deleteConfirm` carries its own <strong> markup, so it is rendered

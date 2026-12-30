@@ -20,6 +20,17 @@ pub enum SaveLoadError {
     IncompatibleLayout { first_difference: String },
     /// The disk is too full to bring the save up to this build's format. The file is as it was.
     DiskFull,
+    /// [`Self::DiskFull`], once a copy of the save as it was had been kept.
+    DiskFullCopyKept,
+    /// The save could not be brought up to this build's format. The file is as it was, and a copy of
+    /// it was kept first (#1704).
+    UpgradeFailedCopyKept,
+    /// There is no room to keep a copy of the save, so it was not upgraded (#1704).
+    NoRoomForCopy { megabytes: u64 },
+    /// No copy of the save could be kept, so it was not upgraded.
+    CopyNotKept,
+    /// Another window or program is writing the save, so it was neither copied nor upgraded.
+    InUse,
     /// The database opens, but required game data is missing or unreadable.
     MissingData,
     /// The save's embedded world / mod definition is invalid.
@@ -44,6 +55,15 @@ impl SaveLoadError {
                 "be.error.saveLoad.incompatibleLayout".to_string()
             }
             SaveLoadError::DiskFull => "be.error.saveLoad.diskFull".to_string(),
+            SaveLoadError::DiskFullCopyKept => "be.error.saveLoad.diskFullCopyKept".to_string(),
+            SaveLoadError::UpgradeFailedCopyKept => {
+                "be.error.saveLoad.upgradeFailedCopyKept".to_string()
+            }
+            SaveLoadError::NoRoomForCopy { megabytes } => {
+                format!("be.error.saveLoad.noRoomForCopy?megabytes={megabytes}")
+            }
+            SaveLoadError::CopyNotKept => "be.error.saveLoad.copyNotKept".to_string(),
+            SaveLoadError::InUse => "be.error.saveLoad.inUse".to_string(),
             SaveLoadError::MissingData => "be.error.saveLoad.missingData".to_string(),
             SaveLoadError::InvalidWorld => "be.error.saveLoad.invalidWorld".to_string(),
             SaveLoadError::Unknown => "be.error.saveLoad.unknown".to_string(),
@@ -82,6 +102,11 @@ mod tests {
             }
             .i18n_key(),
             SaveLoadError::DiskFull.i18n_key(),
+            SaveLoadError::DiskFullCopyKept.i18n_key(),
+            SaveLoadError::UpgradeFailedCopyKept.i18n_key(),
+            SaveLoadError::NoRoomForCopy { megabytes: 566 }.i18n_key(),
+            SaveLoadError::CopyNotKept.i18n_key(),
+            SaveLoadError::InUse.i18n_key(),
             SaveLoadError::MissingData.i18n_key(),
             SaveLoadError::InvalidWorld.i18n_key(),
             SaveLoadError::Unknown.i18n_key(),

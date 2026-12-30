@@ -3,6 +3,7 @@ import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
 import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import { KeptCopiesNotice } from "./KeptCopiesNotice";
 
 interface SaveEntry {
   id: string;
@@ -105,6 +106,7 @@ export default function SavesList({
                       }),
                     }}
                   />
+                  <KeptCopiesNotice saveId={save.id} />
                   <div className="flex gap-2">
                     <button
                       type="button"

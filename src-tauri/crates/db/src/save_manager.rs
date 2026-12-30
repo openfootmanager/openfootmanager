@@ -461,6 +461,13 @@ impl SaveManager {
         self.save_index.unread_files().to_vec()
     }
 
+    /// How many bytes are kept of a career from before it was upgraded (#1704), or `None` when
+    /// nothing is: deleting the career deletes that too, and says so first.
+    pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Option<u64> {
+        let entry = self.save_index.find(save_id)?;
+        crate::before_upgrade::bytes_kept(&self.file_of(entry).ok()?)
+    }
+
     /// List all save entries.
     pub fn list_saves(&self) -> &[SaveEntry] {
         self.save_index.list_saves()
@@ -903,6 +910,8 @@ impl SaveManager {
     }
 
     /// Delete a save (removes DB file and index entry).
+    /// The copies kept of it from before an upgrade go too, which the player is told first
+    /// ([`Self::bytes_kept_from_before_upgrades`]).
     pub fn delete_save(&mut self, save_id: &str) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
 
@@ -912,13 +921,15 @@ impl SaveManager {
         };
 
         // An entry that names a file outside the folder is only forgotten.
-        if let Ok(db_path) = self.file_of(&entry)
-            && db_path.exists()
-        {
-            fs::remove_file(&db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
+        let db_path = self.file_of(&entry).ok();
+        if let Some(db_path) = db_path.as_ref().filter(|path| path.exists()) {
+            fs::remove_file(db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
         }
 
         self.save_index.remove_save(save_id)?;
+        if let Some(db_path) = &db_path {
+            crate::before_upgrade::delete_copies(db_path);
+        }
         self.opened.remove(save_id);
         Ok(true)
     }
@@ -1088,7 +1099,7 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
 /// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
 /// copy listed when two files hold one save (#1492).
 pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
-    match loadability(db_path) {
+    match loadability(db_path, GameDatabase::open_save) {
         Loadability::Loads => Ok(()),
         Loadability::Refused(key) | Loadability::NotRead(key) => Err(key),
     }
@@ -1108,8 +1119,12 @@ pub(crate) enum Loadability {
     NotRead(String),
 }
 
-pub(crate) fn loadability(db_path: &Path) -> Loadability {
-    let db = match GameDatabase::open_save(db_path) {
+/// `open` is `GameDatabase::open_save`, or its like for a throwaway copy.
+pub(crate) fn loadability(
+    db_path: &Path,
+    open: fn(&Path) -> Result<GameDatabase, SaveLoadError>,
+) -> Loadability {
+    let db = match open(db_path) {
         Ok(db) => db,
         Err(
             error @ (SaveLoadError::IncompatibleVersion { .. }

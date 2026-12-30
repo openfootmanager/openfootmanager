@@ -633,11 +633,12 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
     // Before the plain migration below, which would let a save whose tables contradict
     // its version pass for loadable: the save is judged as it is on disk. A refusal is a verdict
     // on the file, listed as before; a failure to read it is not (#1640).
-    let loads_here = match crate::save_manager::loadability(&copy) {
-        crate::save_manager::Loadability::Loads => true,
-        crate::save_manager::Loadability::Refused(_) => false,
-        crate::save_manager::Loadability::NotRead(key) => return not_read(path, &key),
-    };
+    let loads_here =
+        match crate::save_manager::loadability(&copy, GameDatabase::open_save_throwaway_copy) {
+            crate::save_manager::Loadability::Loads => true,
+            crate::save_manager::Loadability::Refused(_) => false,
+            crate::save_manager::Loadability::NotRead(key) => return not_read(path, &key),
+        };
     match GameDatabase::open_throwaway_copy(&copy).and_then(|db| save_entry_in(&db, &copy)) {
         Ok(mut entry) => {
             entry.checksum = checksum;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { KeptCopiesNotice } from "../components/menu/KeptCopiesNotice";
 import { Button, Dialog } from "../components/ui";
 import { formatDate } from "../lib/helpers";
 import { logError } from "../lib/logger";
@@ -144,6 +145,7 @@ function ConfirmDeleteHere({
       <p id={headingId} className="text-body text-fg">
         {t("channelSaveDelete.confirm", { name: saveDisplayName(career.name) })}
       </p>
+      <KeptCopiesNotice saveId={career.save_id} />
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
           {t("common.cancel")}

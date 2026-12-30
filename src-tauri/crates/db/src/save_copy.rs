@@ -547,12 +547,18 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
-    adopt_published(
+    let had_copies = crate::before_upgrade::bytes_kept(&destination).is_some();
+    let outcome = adopt_published(
         manager,
         &destination,
         copied_from.as_deref(),
         Published::Now,
-    )
+    );
+    // The career did not stay, so neither does the copy its upgrade made: the source has it still.
+    if !had_copies && !destination.exists() {
+        crate::before_upgrade::delete_copies(&destination);
+    }
+    outcome
 }
 
 /// The play time the source's index gives the copied save, once the copy is checked against
@@ -706,16 +712,14 @@ fn roll_back_on_a_copy(
         return Err(SnapshotFailure::CopyFailed);
     };
     let before = fingerprint(source);
-    let Ok(staging) = stage_copy(source, dir, db_filename) else {
-        return Err(SnapshotFailure::CopyFailed);
-    };
+    let staging = stage_copy(source, dir, db_filename)?;
     // A write cut short is in the file only in part; its journal holds what that part replaced.
     // Both are copied, the save first: SQLite writes a page's original to the journal before it
     // overwrites the page, so a journal copied after the save holds every page the copied save
     // had overwritten.
-    if fs::copy(journal, sidecar(&staging, "-journal")).is_err() {
+    if let Err(error) = fs::copy(journal, sidecar(&staging, "-journal")) {
         discard_staging(&staging);
-        return Err(SnapshotFailure::CopyFailed);
+        return Err(error.into());
     }
     // The other build may be running. A write that began, ended or went on during the copy
     // leaves pages from before and after it in the copy, which can still read as a save and only
@@ -775,7 +779,7 @@ fn fingerprint(path: &Path) -> Fingerprint {
 }
 
 /// SQLite's file change counter, read from the header bytes; `None` when they cannot be read.
-fn change_counter_of(path: &Path) -> Option<u32> {
+pub(crate) fn change_counter_of(path: &Path) -> Option<u32> {
     let mut header = [0u8; CHANGE_COUNTER_OFFSET + 4];
     fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
     let mut counter = [0u8; 4];
@@ -823,7 +827,7 @@ fn roll_back_cut_short_write(staging: &Path) -> Result<(), rusqlite::Error> {
 }
 
 /// Remove a staged copy and the journal staged beside it.
-fn discard_staging(staging: &Path) {
+pub(crate) fn discard_staging(staging: &Path) {
     remove_leftover(staging);
     remove_leftover(&sidecar(staging, "-journal"));
 }
@@ -910,7 +914,18 @@ pub(crate) enum SnapshotFailure {
     InUse,
     HotJournal,
     NotADatabase,
+    /// No room for the copy.
+    DiskFull,
     CopyFailed,
+}
+
+impl From<std::io::Error> for SnapshotFailure {
+    fn from(error: std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => Self::DiskFull,
+            _ => Self::CopyFailed,
+        }
+    }
 }
 
 impl SnapshotFailure {
@@ -919,6 +934,7 @@ impl SnapshotFailure {
             SnapshotFailure::InUse => SOURCE_IN_USE_ERROR.to_string(),
             SnapshotFailure::HotJournal
             | SnapshotFailure::NotADatabase
+            | SnapshotFailure::DiskFull
             | SnapshotFailure::CopyFailed => COPY_FAILED_ERROR.to_string(),
         }
     }
@@ -932,7 +948,7 @@ fn snapshot_into_classified(
     if uses_write_ahead_log(source) {
         return Err(SnapshotFailure::InUse);
     }
-    fs::create_dir_all(dir).map_err(|_| SnapshotFailure::CopyFailed)?;
+    fs::create_dir_all(dir)?;
     let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
     let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| snapshot_failure(&error))?;
@@ -963,11 +979,12 @@ fn snapshot_into_classified(
     match result {
         Ok(true) => {}
         Ok(false) => {
-            remove_leftover(&staging);
+            discard_staging(&staging);
             return Err(SnapshotFailure::InUse);
         }
+        // A disk that filled up leaves the copy's own journal behind too.
         Err(error) => {
-            remove_leftover(&staging);
+            discard_staging(&staging);
             return Err(snapshot_failure(&error));
         }
     }
@@ -979,9 +996,9 @@ fn snapshot_into_classified(
         .and_then(|file| file.sync_all())
     {
         Ok(()) => Ok(staging),
-        Err(_) => {
-            remove_leftover(&staging);
-            Err(SnapshotFailure::CopyFailed)
+        Err(error) => {
+            discard_staging(&staging);
+            Err(error.into())
         }
     }
 }
@@ -1004,6 +1021,9 @@ fn snapshot_failure(error: &rusqlite::Error) -> SnapshotFailure {
         ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt
     ) {
         return SnapshotFailure::NotADatabase;
+    }
+    if failure.code == ErrorCode::DiskFull {
+        return SnapshotFailure::DiskFull;
     }
     if matches!(
         failure.code,
@@ -1153,6 +1173,10 @@ impl SqliteHeader {
     /// least one, so this is the early development format (#1528).
     fn is_legacy_development_format(&self) -> bool {
         self.user_version == 0 && self.schema_cookie != 0
+    }
+
+    pub(crate) fn user_version(&self) -> i64 {
+        self.user_version
     }
 
     /// Whether the file has any tables: zero is a file SQLite made but nothing was written to.

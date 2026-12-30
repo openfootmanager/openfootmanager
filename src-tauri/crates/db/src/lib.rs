@@ -1,3 +1,4 @@
+mod before_upgrade;
 pub mod game_database;
 pub mod game_persistence;
 pub mod json_column;

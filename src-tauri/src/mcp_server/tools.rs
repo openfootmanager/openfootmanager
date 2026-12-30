@@ -1851,7 +1851,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_delete_save
     id_tool!(
         "game_delete_save",
-        "Permanently delete a saved game",
+        "Permanently delete a saved game and the copies kept from before it was upgraded",
         save_id_schema(),
         save_id,
         tools_impl::game::game_delete_save
@@ -2392,7 +2392,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("game_list_saves", "List all saved games", "Game Lifecycle"),
         (
             "game_delete_save",
-            "Permanently delete a saved game",
+            "Permanently delete a saved game and the copies kept from before it was upgraded",
             "Game Lifecycle",
         ),
         (

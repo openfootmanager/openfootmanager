@@ -311,6 +311,17 @@ pub async fn get_unread_save_files(
     Ok(sm.unread_save_files())
 }
 
+/// How many bytes are kept of a career from before it was upgraded, or null when nothing is: what a
+/// delete takes besides the career, for its confirmation to say (#1704).
+#[tauri::command]
+pub async fn get_bytes_kept_from_before_upgrades(
+    sm_state: State<'_, Arc<SaveManagerState>>,
+    save_id: String,
+) -> Result<Option<u64>, String> {
+    let sm = map_save_manager_lock_error(sm_state.0.lock())?;
+    Ok(sm.bytes_kept_from_before_upgrades(&save_id))
+}
+
 #[tauri::command]
 pub async fn delete_save(
     state: State<'_, Arc<StateManager>>,

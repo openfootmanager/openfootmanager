@@ -40,6 +40,7 @@ function backend({
   let listed = careers;
   invokeMock.mockImplementation(async (command: string) => {
     if (command === "careers_played_on_there") return { there, careers: listed };
+    if (command === "get_bytes_kept_from_before_upgrades") return 24 * 1024 * 1024;
     if (command === "delete_career_played_on_there") {
       if (refusal !== undefined) throw refusal;
       if (outcome === "deleted") listed = [];
@@ -116,6 +117,8 @@ describe("Settings: careers further along in the other build", () => {
     fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
     const confirm = screen.getByRole("dialog");
     expect(confirm).toHaveTextContent("channelSaveDelete.confirm");
+    // With what is kept of the career from before it was upgraded (#1704).
+    await waitFor(() => expect(confirm).toHaveTextContent("menu.deleteKeptToo"));
     fireEvent.click(
       within(confirm).getByRole("button", { name: "channelSaveDelete.confirmDelete" }),
     );
