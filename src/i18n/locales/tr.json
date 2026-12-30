@@ -3085,6 +3085,7 @@
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
+        "fixtureNotToday": "Bu maç bugün oynanacak maçlar arasında değil.",
         "emptySquad": "Takımlardan birinin uygun oyuncusu yok, bu yüzden maç oynanamaz.",
         "maxSubstitutionsReached": "Maksimum oyuncu değişikliği sayısına ulaşıldı",
         "preMatchSwapTooLate": "Maç öncesi değişikliklere yalnızca başlama vuruşundan önce izin verilir",

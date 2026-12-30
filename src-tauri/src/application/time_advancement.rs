@@ -308,6 +308,26 @@ mod tests {
         game
     }
 
+    /// Given a mirror that still shows a postponed match today,
+    /// when the day looks for the user's match,
+    /// then there is none, because the competition has the new date.
+    #[test]
+    fn a_stale_mirror_does_not_bring_a_postponed_match_back() {
+        let mirror = league(
+            "eng-d1",
+            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
+        );
+        let mut current = mirror.clone();
+        current.fixtures[0].date = "2036-05-08".to_string();
+        let game = game_with(vec![current], Some(mirror));
+
+        assert_eq!(game.scheduled_user_fixture_on("2036-05-01"), None);
+        assert_eq!(
+            game.scheduled_user_fixture_on("2036-05-08"),
+            Some((Some(0), 0))
+        );
+    }
+
     fn cup_tie(id: &str, date: &str) -> Fixture {
         Fixture {
             competition_id: "cup".to_string(),
