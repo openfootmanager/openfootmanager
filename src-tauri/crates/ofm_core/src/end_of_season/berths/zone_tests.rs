@@ -842,6 +842,24 @@ fn contradictory_links_fall_back_to_id_inside_the_loop() {
     }
 }
 
+/// Given two divisions that each send their winner to the other, and a third that feeds one of
+/// them and has the lowest id, when the divisions are ordered, then both still rank above it.
+#[test]
+fn a_feeder_ranks_below_a_loop_of_divisions_whatever_its_id() {
+    let mut divisions = [table("a", 1, 4), table("b", 1, 4), table("c", 1, 4)];
+    for (league, target) in divisions.iter_mut().zip(["b", "c", "b"]) {
+        league.berths.push(position_berth(target, 1, 1));
+    }
+    for order in ORDERS {
+        let game = in_order(&divisions, order);
+        let ranked: Vec<&str> = crate::world::ladder::division_order(&game.competitions)
+            .into_iter()
+            .map(|(_, league)| league.id.as_str())
+            .collect();
+        assert_eq!(ranked, ["b", "c", "a"]);
+    }
+}
+
 /// Given an explicit priority that contradicts a first-place link, when any listing rolls over,
 /// then the higher-ranked Championship takes both entrants before sending its remaining pair.
 #[test]
