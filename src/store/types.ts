@@ -259,8 +259,8 @@ export interface ContractRecord {
   /** `null` is an honest unknown (a save from before starts were recorded). */
   start?: string | null;
   end?: string | null;
-  /** Per week. */
-  weekly_wage: number;
+  /** Omitted when the reader cannot see the agreement's pay. */
+  weekly_wage?: number;
   source: ContractSource;
 }
 
@@ -414,7 +414,9 @@ export interface PlayerData {
  * scouted player's are in the scout's report. `PlayerData` is the full player, as the club's own
  * squad (`get_squad`) sends him.
  */
-export interface GamePlayerData extends Omit<PlayerData, "ovr" | "attributes"> {
+export interface GamePlayerData extends Omit<PlayerData, "ovr" | "attributes" | "wage"> {
+  /** Only exact pay travels with the game. The wage request supplies any estimate. */
+  wage: number | null;
   attributes: PlayerData["attributes"] | null;
   ovr?: number | null;
 }

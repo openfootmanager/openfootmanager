@@ -16,6 +16,23 @@ function signing(
 }
 
 describe("buildContractHistory", () => {
+  /** Given a redacted contract, when the history is built, then the contract stays with no wage. */
+  it("keeps a contract with private pay in the history", () => {
+    const rows = buildContractHistory(
+      [
+        {
+          date: "2030-07-01",
+          kind: "renewal",
+          to_team_name: "North FC",
+          contract: { start: "2030-07-01", end: "2033-06-30", source: "renewal" },
+        },
+      ],
+      TODAY,
+    );
+
+    expect(rows).toMatchObject([{ clubName: "North FC", inForce: true, weeklyWage: null }]);
+  });
+
   /**
    * Given a signing and a renewal
    * When the history is built

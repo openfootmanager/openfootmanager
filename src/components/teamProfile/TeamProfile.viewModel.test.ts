@@ -183,6 +183,17 @@ function createGameState(overrides: Partial<GameStateData> = {}): GameStateData 
 }
 
 describe("TeamProfile.viewModel", () => {
+  /** Given a rival with hidden wages, when both clubs are read, then only our bill is available. */
+  it("does not give a rival a zero wage bill or change ours", () => {
+    const game = createGameState();
+    game.players.push({ ...createPlayer({ id: "rival", team_id: "other" }), wage: null });
+    const profile = (id: string) =>
+      buildTeamProfileViewModel(createTeam({ id }), game, null, cannedPositionTable());
+
+    expect(profile("other").totalWages).toBeNull();
+    expect(profile("team-1").totalWages).toBe(36000);
+  });
+
   it("builds a sorted roster and derived team summary", () => {
     const gameState = createGameState();
 
