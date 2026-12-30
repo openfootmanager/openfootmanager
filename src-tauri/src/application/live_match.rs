@@ -253,7 +253,7 @@ pub fn start_live_match_with_identity(
     Ok(snapshot)
 }
 
-pub(super) fn ensure_fixture_due_today(fixture: &Fixture, today: &str) -> Result<(), String> {
+fn ensure_fixture_due_today(fixture: &Fixture, today: &str) -> Result<(), String> {
     if fixture.status != FixtureStatus::Scheduled {
         return Err("be.error.liveMatch.fixtureNotScheduled".to_string());
     }
