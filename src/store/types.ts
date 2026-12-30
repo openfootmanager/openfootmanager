@@ -3,7 +3,6 @@ import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTy
 export type {
   ContractSource,
   PlayerMovementEntry,
-  PlayerMovementKind,
   ReleaseReason,
 } from "./contractTypes";
 
