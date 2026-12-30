@@ -272,6 +272,29 @@
       }
     },
     {
+      "name": "a new weekly report reads its stored morale level",
+      "kind": "message",
+      "input": {
+        "id": "mood_report_2",
+        "subject_key": "be.msg.moodReport.subject",
+        "body_key": "be.msg.moodReport.body",
+        "i18n_params": {
+          "mood": "tactics.moraleLevels.good",
+          "avgMorale": "71",
+          "highCount": "1",
+          "lowCount": "3",
+          "total": "12"
+        }
+      },
+      "expected": {
+        "subject": "Dressing Room Report — Mood: Good",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Good (avg morale: 71)\n• Players in high spirits (80+): 1\n• Players with low morale (<40): 3\n• Total squad: 12",
+        "sender": "",
+        "sender_role": "",
+        "actions": []
+      }
+    },
+    {
       "name": "a missing key falls back to the plain text the message carries",
       "kind": "message",
       "input": {

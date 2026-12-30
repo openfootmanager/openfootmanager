@@ -1129,6 +1129,45 @@ mod tests {
         player
     }
 
+    /// Given a senior and a called-up youth, when their average is 60.5, then Training shows 61.
+    #[test]
+    fn training_rounds_up_with_called_up_youth() {
+        let mut game = training_game("team1");
+        game.players[0].morale = 60;
+        let mut youth = player_at("y", "team1", "2029-06-30");
+        youth.squad_role = domain::player::SquadRole::Youth;
+        youth.morale = 61;
+        game.players.push(youth);
+        assert_eq!(squad_fitness(&game, "team1").average_morale, Some(61));
+    }
+
+    /// Given a full squad, when Training averages morale, then an injured senior counts and uncalled youth do not.
+    #[test]
+    fn training_keeps_injured_seniors_and_leaves_out_the_academy() {
+        let mut game = training_game("team1");
+        for i in 1..=19 {
+            game.players
+                .push(player_at(&format!("p{i}"), "team1", "2029-06-30"));
+        }
+        for player in &mut game.players {
+            player.morale = 0;
+        }
+        injured(&mut game.players[18]);
+        game.players[18].morale = 95;
+        game.players[19].squad_role = domain::player::SquadRole::Youth;
+        game.players[19].morale = 100;
+        assert_eq!(squad_fitness(&game, "team1").average_morale, Some(5));
+    }
+
+    /// Given no players at the club, when Training opens, then it has no average.
+    #[test]
+    fn empty_training_squad_has_no_morale() {
+        assert_eq!(
+            squad_fitness(&training_game("team2"), "team1").average_morale,
+            None
+        );
+    }
+
     fn injured(player: &mut Player) {
         player.injury = Some(Injury {
             name: "test injury".to_string(),
