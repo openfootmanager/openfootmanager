@@ -530,24 +530,40 @@ mod tests {
         );
     }
 
-    /// Given saved contract ends, when counting the days left, then leap day
+    fn assert_days_left(today: &str, end: &str, days: Option<i64>) {
+        assert_eq!(
+            contract_days_remaining(Some(end), today.parse().unwrap()),
+            days,
+            "{today} to {end}"
+        );
+    }
+
+    /// Given contracts ending around February, when counting the days left, then leap day
     /// counts and an expired deal has a negative balance rather than zero.
     #[test]
-    fn days_left_count_calendar_days_across_february_and_read_unpadded_saves() {
+    fn days_left_count_calendar_days_across_february() {
         for (today, end, days) in [
-            ("2024-02-28", "2024-03-01", Some(2)),
-            ("2024-02-29", "2024-03-01", Some(1)),
-            ("2024-02-29", "2024-02-29", Some(0)),
-            ("2024-03-01", "2024-02-28", Some(-2)),
-            ("2025-02-28", "2025-03-01", Some(1)),
-            ("2025-02-28", "2025-02-29", None),
-            ("2026-06-30", "2026-7-1", Some(1)),
+            ("2024-02-28", "2024-03-01", 2),
+            ("2024-02-29", "2024-03-01", 1),
+            ("2024-02-29", "2024-02-29", 0),
+            ("2024-03-01", "2024-02-28", -2),
+            ("2025-02-28", "2025-03-01", 1),
         ] {
-            assert_eq!(
-                contract_days_remaining(Some(end), today.parse().unwrap()),
-                days,
-                "{today} to {end}"
-            );
+            assert_days_left(today, end, Some(days));
         }
+    }
+
+    /// Given a contract end that is not in the calendar, when counting the days left,
+    /// then there is no answer.
+    #[test]
+    fn a_contract_end_on_an_impossible_date_has_no_days_left() {
+        assert_days_left("2025-02-28", "2025-02-29", None);
+    }
+
+    /// Given a contract end saved without padding, when counting the days left,
+    /// then it is read as the same day.
+    #[test]
+    fn an_unpadded_contract_end_from_a_save_is_read_as_a_date() {
+        assert_days_left("2026-06-30", "2026-7-1", Some(1));
     }
 }
