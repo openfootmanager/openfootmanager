@@ -19,6 +19,8 @@
     "importedDescription": "Base de datos de mundo importada",
     "importedPackageDescription": "Paquete de mundo importado",
     "loadGameFailed": "No se pudo cargar la partida: {{error}}",
+    "loadSavesFailed": "No se pudieron mostrar tus partidas guardadas: {{error}}",
+    "unreadSaves": "No se han podido leer estos archivos de guardado en este momento, así que no aparecen en esta lista. No se ha cambiado nada. Cierra cualquier otro programa que los esté usando o libera espacio en el disco, y vuelve a abrir esta lista. Archivos: {{files}}",
     "invalidWorldDb": "Archivo de base de datos de mundo inválido: {{error}}",
     "failedStartGame": "Error al iniciar el juego: {{error}}",
     "openDiscord": "Abrir comunidad de Discord",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Estilo de juego"
   },
   "simLab": {
+    "batchSeed": "Semilla del lote",
+    "invalidSeed": "Introduce un número entero entre 0 y 18446744073709551615 o deja el campo en blanco.",
     "simulatingGames": "Simulando partidos: {{games}}"
   },
   "settings": {
@@ -2980,6 +2984,9 @@
       "seasonNotComplete": "La temporada aún no ha terminado",
       "managedTeamNotFound": "No se encontró el equipo gestionado",
       "unknownFacilityType": "Tipo de instalación desconocido",
+      "unknownTrainingFocus": "Enfoque del entrenamiento desconocido",
+      "unknownTacticsValue": "Ajuste táctico desconocido",
+      "competitionNotFound": "Competición no encontrada",
       "liveMatch": {
         "inProgress": "Hay un partido en curso. Termínalo antes de guardar, avanzar el tiempo o iniciar otro partido.",
         "noLeague": "No hay datos de liga disponibles para este partido.",
@@ -4773,7 +4780,8 @@
     "title": "El juego se cerró inesperadamente",
     "body": "Tu última sesión terminó con un fallo. Informar de ello nos ayuda a arreglarlo: verás todo lo que se enviaría antes de que nada salga de tu ordenador.",
     "report": "Informar",
-    "notNow": "Ahora no"
+    "notNow": "Ahora no",
+    "prefill": "El juego se cerró inesperadamente el {{date}} (versión {{version}}). El error fue: {{message}}"
   },
   "stableSaveCopy": {
     "title": "¿Traer tus carreras desde la versión estable?",

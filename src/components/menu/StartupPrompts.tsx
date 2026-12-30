@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
 
 import { CrashReportPrompt } from "../diagnostics/CrashReportPrompt";
+import type { ReportDraft } from "../diagnostics/ReportBugModal.helpers";
 import { ChannelSaveCopyPrompt } from "./ChannelSaveCopyPrompt";
 import { UpdatePrompt } from "./UpdatePrompt";
 
 interface StartupPromptsProps {
-  onReport: () => void;
+  /** Open the bug report, prefilled with what the crash prompt knows. */
+  onReport: (draft: ReportDraft) => void;
   /** Another dialog is open (the bug report), so nothing new may ask for focus. */
   suspended: boolean;
   /**

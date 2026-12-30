@@ -19,6 +19,8 @@
     "importedDescription": "Base de données de monde importée",
     "importedPackageDescription": "Package de monde importé",
     "loadGameFailed": "Impossible de charger la sauvegarde : {{error}}",
+    "loadSavesFailed": "Impossible d'afficher vos sauvegardes : {{error}}",
+    "unreadSaves": "Ces fichiers de sauvegarde n'ont pas pu être lus pour le moment, ils ne figurent donc pas dans cette liste. Rien n'a été modifié. Fermez tout autre programme qui les utilise, ou libérez de l'espace disque, puis rouvrez cette liste. Fichiers : {{files}}",
     "invalidWorldDb": "Fichier de base de données de monde invalide : {{error}}",
     "failedStartGame": "Échec du démarrage du jeu : {{error}}",
     "openDiscord": "Ouvrir la communauté Discord",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Style de jeu"
   },
   "simLab": {
+    "batchSeed": "Graine du lot",
+    "invalidSeed": "Saisissez un entier de 0 à 18446744073709551615 ou laissez le champ vide.",
     "simulatingGames": "Simulation de matchs : {{games}}"
   },
   "settings": {
@@ -2980,6 +2984,9 @@
       "seasonNotComplete": "La saison n'est pas encore terminée",
       "managedTeamNotFound": "Équipe gérée introuvable",
       "unknownFacilityType": "Type d'installation inconnu",
+      "unknownTrainingFocus": "Focus d'entraînement inconnu",
+      "unknownTacticsValue": "Réglage tactique inconnu",
+      "competitionNotFound": "Compétition introuvable",
       "liveMatch": {
         "inProgress": "Un match est en cours. Terminez-le avant de sauvegarder, d’avancer dans le temps ou de commencer un autre match.",
         "noLeague": "Aucune donnée de ligue n'est disponible pour ce match.",
@@ -4773,7 +4780,8 @@
     "title": "Le jeu s'est fermé de façon inattendue",
     "body": "Votre dernière session s'est terminée par un plantage. Le signaler nous aide à le corriger — vous verrez tout ce qui serait envoyé avant que quoi que ce soit ne quitte votre ordinateur.",
     "report": "Le signaler",
-    "notNow": "Pas maintenant"
+    "notNow": "Pas maintenant",
+    "prefill": "Le jeu s'est fermé de manière inattendue le {{date}} (version {{version}}). L'erreur était : {{message}}"
   },
   "stableSaveCopy": {
     "title": "Récupérer vos carrières de la version stable ?",

@@ -19,6 +19,8 @@
     "importedDescription": "Database dunia yang diimpor",
     "importedPackageDescription": "Paket dunia yang diimpor",
     "loadGameFailed": "Tidak dapat memuat simpanan: {{error}}",
+    "loadSavesFailed": "Tidak dapat menampilkan daftar simpanan: {{error}}",
+    "unreadSaves": "File simpanan ini tidak dapat dibaca saat ini, jadi file ini tidak ada di daftar ini. Tidak ada yang diubah. Tutup program lain yang sedang memakainya, atau kosongkan ruang disk, lalu buka daftar ini lagi. File: {{files}}",
     "invalidWorldDb": "File database dunia tidak valid: {{error}}",
     "failedStartGame": "Gagal memulai permainan: {{error}}",
     "openDiscord": "Buka komunitas Discord",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Gaya Tim"
   },
   "simLab": {
+    "batchSeed": "Nilai awal rangkaian simulasi",
+    "invalidSeed": "Masukkan bilangan bulat dari 0 hingga 18446744073709551615 atau kosongkan kolom ini.",
     "simulatingGames": "Simulasi pertandingan: {{games}}"
   },
   "settings": {
@@ -3015,6 +3019,9 @@
       "seasonNotComplete": "Musim belum selesai",
       "managedTeamNotFound": "Tim yang dikelola tidak ditemukan",
       "unknownFacilityType": "Jenis fasilitas tidak dikenal",
+      "unknownTrainingFocus": "Fokus latihan tidak dikenal",
+      "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
+      "competitionNotFound": "Kompetisi tidak ditemukan",
       "liveMatch": {
         "inProgress": "Pertandingan sedang berlangsung. Selesaikan sebelum menyimpan, memajukan waktu, atau memulai pertandingan lain.",
         "noLeague": "Tidak ada data liga yang tersedia untuk pertandingan ini.",
@@ -4773,7 +4780,8 @@
     "title": "Game tertutup secara tiba-tiba",
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
-    "notNow": "Nanti saja"
+    "notNow": "Nanti saja",
+    "prefill": "Game tertutup secara tak terduga pada {{date}} (versi {{version}}). Kesalahannya: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",

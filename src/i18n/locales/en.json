@@ -19,6 +19,8 @@
     "importedDescription": "Imported world database",
     "importedPackageDescription": "Imported world package",
     "loadGameFailed": "Couldn't load the save: {{error}}",
+    "loadSavesFailed": "Couldn't list your saves: {{error}}",
+    "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
     "invalidWorldDb": "Invalid world database file: {{error}}",
     "failedStartGame": "Failed to start game: {{error}}",
     "openDiscord": "Open Discord community",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Team Style"
   },
   "simLab": {
+    "batchSeed": "Batch seed",
+    "invalidSeed": "Enter a whole number from 0 to 18446744073709551615 or leave the field blank.",
     "simulatingGames": "Simulating games: {{games}}"
   },
   "settings": {
@@ -3015,6 +3019,9 @@
       "seasonNotComplete": "Season is not yet complete",
       "managedTeamNotFound": "Managed team not found",
       "unknownFacilityType": "Unknown facility type",
+      "unknownTrainingFocus": "Unknown training focus",
+      "unknownTacticsValue": "Unknown tactics setting",
+      "competitionNotFound": "Competition not found",
       "liveMatch": {
         "inProgress": "A match is in progress. Finish it before saving, advancing time or starting another match.",
         "noLeague": "No league data is available for this match.",
@@ -4773,7 +4780,8 @@
     "title": "The game closed unexpectedly",
     "body": "Your last session ended in a crash. Reporting it helps us fix it — you will see everything that would be sent before anything leaves your computer.",
     "report": "Report it",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "prefill": "The game closed unexpectedly on {{date}} (version {{version}}). The error was: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bring your careers over from the stable version?",

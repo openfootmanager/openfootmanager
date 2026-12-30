@@ -97,7 +97,7 @@ mod tests {
 
     fn fields() -> ReportFields {
         ReportFields {
-            what_happened: "it died loading /home/srobot/saves/a.db".to_owned(),
+            what_happened: "it died loading /home/jmoran/saves/a.db".to_owned(),
             expected: "to open".to_owned(),
             steps: "load".to_owned(),
             frequency: "always".to_owned(),
@@ -119,7 +119,7 @@ mod tests {
     /// then they are redacted like everything else that leaves the machine.
     #[test]
     fn the_report_part_is_redacted() {
-        let redactor = Redactor::new(Some("/home/srobot"), Some("srobot"), None);
+        let redactor = Redactor::new(Some("/home/jmoran"), Some("jmoran"), None);
 
         let json = parsed(
             &redactor,

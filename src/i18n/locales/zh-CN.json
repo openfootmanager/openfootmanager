@@ -19,6 +19,8 @@
     "importedDescription": "已导入的世界数据库",
     "importedPackageDescription": "已导入的世界包",
     "loadGameFailed": "无法加载存档：{{error}}",
+    "loadSavesFailed": "无法列出你的存档：{{error}}",
+    "unreadSaves": "暂时无法读取这些存档文件，因此它们不在此列表中。没有任何内容被更改。请关闭正在使用这些文件的其他程序，或释放一些磁盘空间，然后重新打开此列表。文件：{{files}}",
     "invalidWorldDb": "无效的世界数据库文件：{{error}}",
     "failedStartGame": "启动游戏失败：{{error}}",
     "openDiscord": "打开 Discord 社区",
@@ -2049,6 +2051,8 @@
     "teamStyle": "球队风格"
   },
   "simLab": {
+    "batchSeed": "批次种子",
+    "invalidSeed": "请输入 0 到 18446744073709551615 之间的整数，或留空。",
     "simulatingGames": "正在模拟比赛：{{games}}"
   },
   "settings": {
@@ -2980,6 +2984,9 @@
       "seasonNotComplete": "赛季尚未结束",
       "managedTeamNotFound": "未找到你执教的球队",
       "unknownFacilityType": "未知的设施类型",
+      "unknownTrainingFocus": "未知的训练重点",
+      "unknownTacticsValue": "未知的战术设置",
+      "competitionNotFound": "未找到赛事",
       "liveMatch": {
         "inProgress": "比赛正在进行。请先结束比赛，再保存、推进时间或开始另一场比赛。",
         "noLeague": "该比赛暂无联赛数据。",
@@ -4773,7 +4780,8 @@
     "title": "游戏意外关闭",
     "body": "你上次游戏时发生了崩溃。报告它能帮助我们修复问题 —— 在任何内容离开你的电脑之前，你都会看到将要发送的全部内容。",
     "report": "报告",
-    "notNow": "以后再说"
+    "notNow": "以后再说",
+    "prefill": "游戏于 {{date}} 意外关闭（版本 {{version}}）。错误信息：{{message}}"
   },
   "stableSaveCopy": {
     "title": "要从稳定版导入你的生涯存档吗？",

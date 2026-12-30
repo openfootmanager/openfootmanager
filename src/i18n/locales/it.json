@@ -19,6 +19,8 @@
     "importedDescription": "Database del mondo importato",
     "importedPackageDescription": "Pacchetto mondo importato",
     "loadGameFailed": "Impossibile caricare il salvataggio: {{error}}",
+    "loadSavesFailed": "Impossibile elencare i tuoi salvataggi: {{error}}",
+    "unreadSaves": "Al momento non è stato possibile leggere questi file di salvataggio, quindi non sono in questo elenco. Nulla è stato modificato. Chiudi qualsiasi altro programma che li stia usando, o libera spazio su disco, poi riapri questo elenco. File: {{files}}",
     "invalidWorldDb": "File di database del mondo non valido: {{error}}",
     "failedStartGame": "Impossibile avviare il gioco: {{error}}",
     "openDiscord": "Apri la comunità Discord",
@@ -2068,6 +2070,8 @@
     "teamStyle": "Stile di gioco"
   },
   "simLab": {
+    "batchSeed": "Seme del lotto",
+    "invalidSeed": "Inserisci un numero intero da 0 a 18446744073709551615 o lascia il campo vuoto.",
     "simulatingGames": "Simulazione partite: {{games}}"
   },
   "settings": {
@@ -2980,6 +2984,9 @@
       "seasonNotComplete": "La stagione non è ancora conclusa",
       "managedTeamNotFound": "Squadra gestita non trovata",
       "unknownFacilityType": "Tipo di struttura sconosciuto",
+      "unknownTrainingFocus": "Focus allenamento sconosciuto",
+      "unknownTacticsValue": "Impostazione tattica sconosciuta",
+      "competitionNotFound": "Competizione non trovata",
       "liveMatch": {
         "inProgress": "È in corso una partita. Terminala prima di salvare, far avanzare il tempo o iniziarne un’altra.",
         "noLeague": "Non ci sono dati di campionato disponibili per questa partita.",
@@ -4773,7 +4780,8 @@
     "title": "Il gioco si è chiuso inaspettatamente",
     "body": "La tua ultima sessione è terminata con un arresto anomalo. Segnalarlo ci aiuta a risolverlo: vedrai tutto ciò che verrebbe inviato prima che qualcosa lasci il tuo computer.",
     "report": "Segnala",
-    "notNow": "Non ora"
+    "notNow": "Non ora",
+    "prefill": "Il gioco si è chiuso in modo imprevisto il {{date}} (versione {{version}}). L'errore era: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Portare qui le tue carriere dalla versione stabile?",

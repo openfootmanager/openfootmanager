@@ -48,8 +48,7 @@ pub(crate) fn careers_played_on_there_internal(
     if !there.is_dir() {
         return Ok(None);
     }
-    // Read, never written: outside the import lock, a write from this window's copy of the
-    // index (a name backfill, a rebuild) could drop what another window wrote since.
+    // Viewing the offer must leave both folders alone, even with a missing index.
     let here = own_saves.saves_on_disk()?;
     Ok(Some(CareersPlayedOnThere {
         there: folders.channel().other(),
@@ -88,8 +87,7 @@ pub(crate) fn delete_career_played_on_there_internal(
     if !still_behind {
         return Ok(DeleteHereOutcome::NotPlayedOnThere);
     }
-    // The delete writes the index, from this window's copy: that copy is brought up to date
-    // first, under the import lock.
+    // Select the file from the current listing before deleting it.
     own_saves.reread_index()?;
     Ok(if delete_save_internal(state, own_saves, save_id)? {
         DeleteHereOutcome::Deleted
@@ -297,6 +295,30 @@ mod tests {
         }
     }
 
+    /// Given a stable build configured with its import lock, when the player accepts the
+    /// delete offer under that lock, then deletion takes its own index lock and succeeds.
+    #[test]
+    fn an_offer_deletes_under_a_separate_index_lock() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        saves.guard_index_writes_with(stable.lock_file());
+        let folder = machine.saves_dir(ReleaseChannel::Stable);
+        let lock = folder.join("save_index.lock");
+        if lock.exists() {
+            std::fs::remove_file(&lock).unwrap();
+        }
+
+        let outcome =
+            delete_career_played_on_there_internal(&stable, &StateManager::new(), &mut saves, &id)
+                .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::Deleted);
+        assert!(indexed_ids(&folder).is_empty());
+        assert!(lock.is_file());
+    }
+
     /// Given a stable career played on in the nightly,
     /// when the player deletes it from the stable build's Settings,
     /// then it is gone here, and the nightly's copy is untouched.
@@ -444,8 +466,7 @@ mod tests {
 
     /// Given a stable career played on in the nightly, whose index here is missing,
     /// when the stable build's Settings lists its careers played on in the other build,
-    /// then no index is written: a rebuild written outside the import lock could land over one
-    /// another window's copy just wrote.
+    /// then the listing leaves the index missing.
     #[test]
     fn listing_writes_no_index_when_there_is_none() {
         let machine = Machine::new();

@@ -19,6 +19,8 @@
     "importedDescription": "Importovaná databáze světa",
     "importedPackageDescription": "Importovaný balíček světa",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
+    "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
+    "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto v tomto seznamu nejsou. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
     "invalidWorldDb": "Neplatný soubor databáze světa: {{error}}",
     "failedStartGame": "Nepodařilo se spustit hru: {{error}}",
     "openDiscord": "Otevřít Discord",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Týmový styl"
   },
   "simLab": {
+    "batchSeed": "Počáteční hodnota dávky",
+    "invalidSeed": "Zadejte celé číslo od 0 do 18446744073709551615 nebo nechte pole prázdné.",
     "simulatingGames": "Simulace zápasů: {{games}}"
   },
   "settings": {
@@ -3015,6 +3019,9 @@
       "seasonNotComplete": "Sezóna ještě není dokončena",
       "managedTeamNotFound": "Spravovaný tým nebyl nalezen",
       "unknownFacilityType": "Neznámý typ zázemí",
+      "unknownTrainingFocus": "Neznámé zaměření tréninku",
+      "unknownTacticsValue": "Neznámé taktické nastavení",
+      "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {
         "inProgress": "Probíhá zápas. Před uložením, posunem času nebo zahájením dalšího zápasu jej dokončete.",
         "noLeague": "Pro tento zápas nejsou k dispozici žádná data o lize.",
@@ -4773,7 +4780,8 @@
     "title": "Hra se neočekávaně ukončila",
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
-    "notNow": "Teď ne"
+    "notNow": "Teď ne",
+    "prefill": "Hra se {{date}} nečekaně ukončila (verze {{version}}). Chyba: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",

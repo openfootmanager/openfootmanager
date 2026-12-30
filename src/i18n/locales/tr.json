@@ -19,6 +19,8 @@
     "importedDescription": "İçe aktarılan dünya veritabanı",
     "importedPackageDescription": "İçe aktarılmış dünya paketi",
     "loadGameFailed": "Kayıt yüklenemedi: {{error}}",
+    "loadSavesFailed": "Kayıtların listelenemedi: {{error}}",
+    "unreadSaves": "Bu kayıt dosyaları şu anda okunamadı, bu yüzden bu listede yer almıyorlar. Hiçbir şey değiştirilmedi. Onları kullanan diğer programları kapat veya diskte yer aç, sonra bu listeyi yeniden aç. Dosyalar: {{files}}",
     "invalidWorldDb": "Geçersiz dünya veritabanı dosyası: {{error}}",
     "failedStartGame": "Oyun başlatılamadı: {{error}}",
     "openDiscord": "Discord topluluğunu aç",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Takım Stili"
   },
   "simLab": {
+    "batchSeed": "Simülasyon grubunun tohum değeri",
+    "invalidSeed": "0 ile 18446744073709551615 arasında bir tam sayı girin veya alanı boş bırakın.",
     "simulatingGames": "Maç simülasyonu: {{games}}"
   },
   "settings": {
@@ -3015,6 +3019,9 @@
       "seasonNotComplete": "Sezon henüz tamamlanmadı",
       "managedTeamNotFound": "Yönetilen takım bulunamadı",
       "unknownFacilityType": "Bilinmeyen tesis türü",
+      "unknownTrainingFocus": "Bilinmeyen antrenman odağı",
+      "unknownTacticsValue": "Bilinmeyen taktik ayarı",
+      "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
         "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",
@@ -4773,7 +4780,8 @@
     "title": "Oyun beklenmedik şekilde kapandı",
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
-    "notNow": "Şimdi değil"
+    "notNow": "Şimdi değil",
+    "prefill": "Oyun {{date}} tarihinde beklenmedik şekilde kapandı (sürüm {{version}}). Hata: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",

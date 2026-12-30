@@ -19,6 +19,8 @@
     "importedDescription": "Banco de dados importado",
     "importedPackageDescription": "Pacote de mundo importado",
     "loadGameFailed": "Não foi possível carregar o save: {{error}}",
+    "loadSavesFailed": "Não foi possível listar seus saves: {{error}}",
+    "unreadSaves": "Não foi possível ler estes arquivos de save agora, então eles não aparecem nesta lista. Nada foi alterado. Feche qualquer outro programa que os esteja usando, ou libere espaço em disco, e abra esta lista de novo. Arquivos: {{files}}",
     "invalidWorldDb": "Arquivo de banco de dados de mundo inválido: {{error}}",
     "failedStartGame": "Falha ao iniciar o jogo: {{error}}",
     "openDiscord": "Abrir comunidade Discord",
@@ -2049,6 +2051,8 @@
     "teamStyle": "Estilo de jogo"
   },
   "simLab": {
+    "batchSeed": "Semente do lote",
+    "invalidSeed": "Digite um número inteiro de 0 a 18446744073709551615 ou deixe o campo em branco.",
     "simulatingGames": "Simulando jogos: {{games}}"
   },
   "settings": {
@@ -2980,6 +2984,9 @@
       "seasonNotComplete": "A temporada ainda não terminou",
       "managedTeamNotFound": "Time comandado não encontrado",
       "unknownFacilityType": "Tipo de instalação desconhecido",
+      "unknownTrainingFocus": "Foco do treino desconhecido",
+      "unknownTacticsValue": "Configuração tática desconhecida",
+      "competitionNotFound": "Competição não encontrada",
       "liveMatch": {
         "inProgress": "Há uma partida em andamento. Termine-a antes de salvar, avançar o tempo ou iniciar outra partida.",
         "noLeague": "Não há dados da liga disponíveis para esta partida.",
@@ -4773,7 +4780,8 @@
     "title": "O jogo fechou inesperadamente",
     "body": "Sua última sessão terminou com uma falha. Relatá-la nos ajuda a corrigi-la — você verá tudo o que seria enviado antes que algo saia do seu computador.",
     "report": "Relatar",
-    "notNow": "Agora não"
+    "notNow": "Agora não",
+    "prefill": "O jogo fechou inesperadamente em {{date}} (versão {{version}}). O erro foi: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Trazer suas carreiras da versão estável?",

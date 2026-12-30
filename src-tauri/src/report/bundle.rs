@@ -130,7 +130,7 @@ pub fn pack_logs(log_dir: &Path, redactor: &Redactor) -> Vec<PackedLog> {
         // Lossy rather than strict. A hard kill can cut a multi-byte character at the end of
         // the file, and the session that crashed is the likeliest to have one — so strict
         // decoding dropped precisely the log worth reading, silently.
-        let text = packed_text(redactor, &String::from_utf8_lossy(&bytes));
+        let text = redactor.apply(&String::from_utf8_lossy(&bytes));
         let name = packed_name(redactor, &candidate.name, &packed);
         packed.push(PackedLog { name, text });
     }
@@ -154,10 +154,10 @@ fn packed_name(redactor: &Redactor, file_name: &str, packed: &[PackedLog]) -> St
     format!("{stem}-{number}.log")
 }
 
-/// A text entry as the bundle writes it, through the redactor. The preview counts these same bytes
+/// A JSON entry as the bundle writes it, through the redactor. The preview counts these same bytes
 /// (`commands::report::preview_of`), so the size it shows is the size that leaves.
-pub fn packed_text(redactor: &Redactor, text: &str) -> String {
-    redactor.apply(text)
+pub fn packed_json(redactor: &Redactor, json: &str) -> String {
+    redactor.apply_to_json(json)
 }
 
 pub struct BundleInputs<'a> {
@@ -217,17 +217,17 @@ fn write_bundle_inner(
     let to_io = |e: zip::result::ZipError| std::io::Error::other(e.to_string());
 
     zip.start_file("report.md", options).map_err(to_io)?;
-    zip.write_all(packed_text(redactor, inputs.report_text).as_bytes())?;
+    zip.write_all(redactor.apply(inputs.report_text).as_bytes())?;
 
     zip.start_file("diagnostics.json", options).map_err(to_io)?;
     // The summary is built from values we chose, but it carries paths, so it goes through the
     // same redaction as everything else rather than being trusted because we wrote it.
-    zip.write_all(packed_text(redactor, inputs.diagnostics_json).as_bytes())?;
+    zip.write_all(packed_json(redactor, inputs.diagnostics_json).as_bytes())?;
 
     let mut included_crash = false;
     if let Some(crash) = inputs.crash_json {
         zip.start_file("last-crash.json", options).map_err(to_io)?;
-        zip.write_all(packed_text(redactor, crash).as_bytes())?;
+        zip.write_all(packed_json(redactor, crash).as_bytes())?;
         included_crash = true;
     }
 
@@ -408,7 +408,7 @@ mod tests {
     }
 
     fn redactor() -> Redactor {
-        Redactor::new(Some("/home/srobot"), Some("srobot"), None)
+        Redactor::new(Some("/home/jmoran"), Some("jmoran"), None)
     }
 
     /// Given two logs, one named after the account and one after the computer
@@ -417,10 +417,10 @@ mod tests {
     #[test]
     fn logs_whose_names_redact_alike_are_numbered() {
         let dir = tempfile::tempdir().expect("temp dir");
-        for name in ["srobot.log", "thinkpad.log"] {
+        for name in ["jmoran.log", "thinkpad.log"] {
             std::fs::write(dir.path().join(name), "a line\n").expect("write log");
         }
-        let redactor = Redactor::new(None, Some("srobot"), Some("thinkpad"));
+        let redactor = Redactor::new(None, Some("jmoran"), Some("thinkpad"));
 
         let packed = pack_logs(dir.path(), &redactor);
 
@@ -467,7 +467,7 @@ mod tests {
             &BundleInputs {
                 logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
-                report_text: "it died opening /home/srobot/saves/a.db",
+                report_text: "it died opening /home/jmoran/saves/a.db",
                 crash_json: None,
                 save_path: None,
             },
@@ -481,7 +481,7 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "report.md")
             .expect("the report entry");
-        assert!(!report.1.contains("srobot"), "{report:?}");
+        assert!(!report.1.contains("jmoran"), "{report:?}");
     }
 
     #[test]
@@ -532,7 +532,7 @@ mod tests {
         std::fs::create_dir_all(&logs).expect("logs dir");
         std::fs::write(
             logs.join("app.log"),
-            "[game_db] opening database at /home/srobot/saves/a.db",
+            "[game_db] opening database at /home/jmoran/saves/a.db",
         )
         .expect("write log");
         let out = dir.path().join("report.zip");
@@ -557,7 +557,7 @@ mod tests {
             .find(|(name, _)| name == "logs/app.log")
             .expect("the log entry");
         assert!(log.1.contains("~/saves/a.db"), "{log:?}");
-        assert!(!log.1.contains("srobot"), "{log:?}");
+        assert!(!log.1.contains("jmoran"), "{log:?}");
     }
 
     #[test]
@@ -674,7 +674,7 @@ mod tests {
                 logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
-                crash_json: Some("{\"message\":\"boom at /home/srobot/x\"}"),
+                crash_json: Some("{\"message\":\"boom at /home/jmoran/x\"}"),
                 save_path: None,
             },
             &out,
@@ -688,7 +688,45 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "last-crash.json")
             .expect("the crash entry");
-        assert!(!crash.1.contains("srobot"), "{crash:?}");
+        assert!(!crash.1.contains("jmoran"), "{crash:?}");
+    }
+
+    /// Given an account named after a field of the crash record, `message`, quoted before a colon
+    ///      in the player's words, in a log and in the panic itself
+    /// When the bundle is written
+    /// Then the words and the log hold no name, and the diagnostics and the crash record still
+    ///      parse, with their field names and without the name in what they say (#1666 review)
+    #[test]
+    fn a_name_like_a_field_leaves_the_prose_and_not_the_json_files() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let logs = dir.path().join("logs");
+        std::fs::create_dir_all(&logs).expect("logs dir");
+        let sentence = r#"no access to "message": denied"#;
+        std::fs::write(logs.join("app.log"), sentence).expect("write log");
+        let redactor = Redactor::new(None, Some("message"), None);
+        let out = dir.path().join("report.zip");
+
+        write_bundle(
+            &BundleInputs {
+                logs: &pack_logs(&logs, &redactor),
+                diagnostics_json: r#"{"message":"0.3.0"}"#,
+                report_text: sentence,
+                crash_json: Some(&serde_json::json!({ "message": sentence }).to_string()),
+                save_path: None,
+            },
+            &out,
+            &redactor,
+        )
+        .expect("write bundle");
+
+        let packed: std::collections::HashMap<_, _> = read_zip(&out).into_iter().collect();
+        let redacted = r#"no access to "<redacted>": denied"#;
+        assert_eq!(packed["report.md"], redacted);
+        assert_eq!(packed["logs/app.log"], redacted);
+        assert_eq!(packed["diagnostics.json"], r#"{"message":"0.3.0"}"#);
+        let crash: serde_json::Value =
+            serde_json::from_str(&packed["last-crash.json"]).expect("the crash record parses");
+        assert_eq!(crash["message"], redacted);
     }
 
     #[test]
