@@ -5,6 +5,7 @@ import { i18nReady } from "../../i18n";
 import type { BoardObjective } from "../../store/gameStore";
 import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
+import { BOARD_CARD_ID } from "./boardCardId";
 import HomeBoardCard from "./HomeBoardCard";
 
 beforeAll(async () => {
@@ -288,6 +289,20 @@ describe("HomeBoardCard", () => {
 
     expect(screen.getByText("Target: 5th or better, or 52 points")).toBeInTheDocument();
     expect(screen.queryByText("Finish in the top 5")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given the dashboard's board alert, which leads to this card by its id
+   * When the card is drawn
+   * Then the card is a named region under that id that can take focus
+   */
+  it("is a named region the board's alert can lead to", () => {
+    draw(expectation());
+
+    const card = screen.getByRole("region", { name: "Board Objectives" });
+    expect(card).toHaveAttribute("id", BOARD_CARD_ID);
+    card.focus();
+    expect(card).toHaveFocus();
   });
 
   /**

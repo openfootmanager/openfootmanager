@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
+import { BOARD_CARD_ID } from "../home/boardCardId";
 import { boardWarningAlert } from "./boardWarningAlert";
 
 beforeAll(async () => {
@@ -14,13 +15,14 @@ describe("boardWarningAlert", () => {
   /**
    * Given the board's first warning on record, blamed on the club's finances
    * When the dashboard builds its alerts
-   * Then one warn-level alert names the finances and opens Home, where the board's card is
+   * Then one warn-level alert names the finances and leads to the board's card on Home
    */
   it("names what a warning blames and opens the board's card", () => {
     expect(boardWarningAlert({ warning: "warned", warning_cause: "finances" }, t)).toEqual({
       id: "board_warning",
       text: "The board has warned you over the club's finances — see what it expects",
       tab: "Home",
+      sectionId: BOARD_CARD_ID,
       severity: "warn",
     });
   });

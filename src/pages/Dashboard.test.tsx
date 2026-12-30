@@ -542,11 +542,18 @@ describe("Dashboard", () => {
   });
 
   /**
-   * Given the backend's standing: the board has warned the manager, blaming finances
+   * Given the backend's standing: the board has warned the manager, blaming finances, in a club
+   *       whose finances are critical too
    * When the dashboard is drawn
-   * Then the board's alert is among the alerts
+   * Then the board's alert comes before the finance alert
    */
   it("leads the alerts with the board's warning from the backend's standing", async () => {
+    backendFinanceSnapshot = {
+      ...backendFinanceSnapshot,
+      runway_status: "critical",
+      cash_runway_weeks: 2,
+      overall_status: "critical",
+    };
     const original = invokeMock.getMockImplementation();
     invokeMock.mockImplementation(async (command: string, ...args: unknown[]) => {
       if (command === "get_manager_standing") {
@@ -563,7 +570,11 @@ describe("Dashboard", () => {
 
     render(<Dashboard />);
 
-    expect(await screen.findByText("board_warning")).toBeInTheDocument();
+    const boardAlert = await screen.findByText("board_warning");
+    const financeAlert = await screen.findByText("finance_crisis");
+    expect(
+      boardAlert.compareDocumentPosition(financeAlert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(invokeMock).toHaveBeenCalledWith("get_manager_standing");
   });
 

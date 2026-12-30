@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import DashboardAlerts from "./DashboardAlerts";
@@ -36,6 +36,40 @@ describe("DashboardAlerts", () => {
 
     const list = screen.getByText("Alert 0").closest("button")?.parentElement;
     expect(list).toHaveClass("max-h-24", "shrink-0", "overflow-y-auto");
+  });
+
+  /**
+   * Given an alert about one section of a tab that is already open
+   * When the player opens the alert
+   * Then that section scrolls into view and takes focus, so the click leads somewhere
+   */
+  it("brings the section an alert is about into view and focus", async () => {
+    const onNavigate = vi.fn();
+    const scrollIntoView = vi.fn();
+    render(
+      <>
+        <DashboardAlerts
+          alerts={[
+            { id: "board", severity: "warn", tab: "Home", text: "Warned", sectionId: "board-card" },
+          ]}
+          onNavigate={onNavigate}
+        />
+        <section
+          id="board-card"
+          tabIndex={-1}
+          aria-label="Board"
+          ref={(section) => {
+            if (section) section.scrollIntoView = scrollIntoView;
+          }}
+        />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Warned" }));
+
+    expect(onNavigate).toHaveBeenCalledWith("Home");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Board" })).toHaveFocus());
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
   it("draws nothing without alerts", () => {

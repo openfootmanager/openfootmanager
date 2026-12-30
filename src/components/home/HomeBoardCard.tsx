@@ -8,6 +8,7 @@ import type { BoardExpectationView } from "../../store/generated/BoardExpectatio
 import type { ExpectationBasis } from "../../store/generated/ExpectationBasis";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
+import { BOARD_CARD_ID } from "./boardCardId";
 
 interface HomeBoardCardProps {
   /** The board's target and the user's progress (`get_board_expectation`); null with no mandate. */
@@ -297,29 +298,36 @@ export default function HomeBoardCard({
     ? objectives.filter((objective) => objective.objective_type === MILESTONE_TYPE)
     : [];
   return (
-    <Card>
-      <CardHeader>{t("home.boardObjectives")}</CardHeader>
-      <CardBody>
-        <div className="flex flex-col gap-3">
-          {expectation && <ExpectationSummary view={expectation} standing={standing} />}
-          {targetRows.length > 0 && <ObjectiveRows objectives={targetRows} />}
-          {milestones.length > 0 && <Milestones milestones={milestones} />}
-        </div>
-        {standing && (
-          <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-2">
-            <p className="text-caption text-fg-subtle">
-              {summarised
-                ? t("home.board.satisfaction", { pct: satisfaction })
-                : t("home.objectivesMet", {
-                    done: standing.demands.met,
-                    total: standing.demands.total,
-                    pct: satisfaction,
-                  })}
-            </p>
-            {wageBudgetKept !== null && <WageBudgetLine kept={wageBudgetKept} />}
+    <section
+      id={BOARD_CARD_ID}
+      tabIndex={-1}
+      aria-label={t("home.boardObjectives")}
+      className="scroll-mt-6 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+    >
+      <Card>
+        <CardHeader>{t("home.boardObjectives")}</CardHeader>
+        <CardBody>
+          <div className="flex flex-col gap-3">
+            {expectation && <ExpectationSummary view={expectation} standing={standing} />}
+            {targetRows.length > 0 && <ObjectiveRows objectives={targetRows} />}
+            {milestones.length > 0 && <Milestones milestones={milestones} />}
           </div>
-        )}
-      </CardBody>
-    </Card>
+          {standing && (
+            <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-2">
+              <p className="text-caption text-fg-subtle">
+                {summarised
+                  ? t("home.board.satisfaction", { pct: satisfaction })
+                  : t("home.objectivesMet", {
+                      done: standing.demands.met,
+                      total: standing.demands.total,
+                      pct: satisfaction,
+                    })}
+              </p>
+              {wageBudgetKept !== null && <WageBudgetLine kept={wageBudgetKept} />}
+            </div>
+          )}
+        </CardBody>
+      </Card>
+    </section>
   );
 }

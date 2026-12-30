@@ -27,6 +27,18 @@ function getAlertButtonClassName(severity: DashboardAlert["severity"]): string {
   return `${ALERT_BASE} bg-info-tint text-info hover:border-info-solid`;
 }
 
+/**
+ * Brings the section an alert is about into view, once its tab is drawn, and moves focus to it, so
+ * the alert leads somewhere even when its tab is already open.
+ */
+function showSection(sectionId: string): void {
+  requestAnimationFrame(() => {
+    const section = document.getElementById(sectionId);
+    section?.scrollIntoView?.({ block: "start" });
+    section?.focus({ preventScroll: true });
+  });
+}
+
 export default function DashboardAlerts({
   alerts,
   onNavigate,
@@ -34,6 +46,13 @@ export default function DashboardAlerts({
 }: DashboardAlertsProps): JSX.Element | null {
   if (alerts.length === 0) {
     return null;
+  }
+
+  function openAlert(alert: DashboardAlert): void {
+    onNavigate(alert.tab);
+    if (alert.sectionId) {
+      showSection(alert.sectionId);
+    }
   }
 
   return (
@@ -44,7 +63,7 @@ export default function DashboardAlerts({
         <button
           type="button"
           key={alert.id}
-          onClick={() => onNavigate(alert.tab)}
+          onClick={() => openAlert(alert)}
           className={getAlertButtonClassName(alert.severity)}
         >
           <AlertCircle className="h-4 w-4 shrink-0" />

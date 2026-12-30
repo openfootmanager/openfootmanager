@@ -1,6 +1,7 @@
 import type { BoardWarning } from "../../store/generated/BoardWarning";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import type { WarningCause } from "../../store/generated/WarningCause";
+import { BOARD_CARD_ID } from "../home/boardCardId";
 import type { DashboardAlert } from "./dashboardHelpers";
 
 type Translate = (key: string) => string;
@@ -21,8 +22,8 @@ const ALERT_KEYS: Record<Exclude<BoardWarning, "none">, Record<WarningCause, str
 
 /**
  * The board's warning on record as a dashboard alert that names what the board blames, as its
- * letter did, and opens Home, where the board's card says what it expects. Null with no warning,
- * or before the standing has answered. The warning and the cause are the backend's.
+ * letter did, and leads to the board's card on Home, which says what it expects. Null with no
+ * warning, or before the standing has answered. The warning and the cause are the backend's.
  */
 export function boardWarningAlert(
   standing: Pick<ManagerStanding, "warning" | "warning_cause"> | null,
@@ -35,6 +36,7 @@ export function boardWarningAlert(
     id: "board_warning",
     text: t(ALERT_KEYS[standing.warning][standing.warning_cause]),
     tab: "Home",
+    sectionId: BOARD_CARD_ID,
     severity: "warn",
   };
 }
