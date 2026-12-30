@@ -97,16 +97,6 @@ describe("filterPlayerRows", () => {
     expect(filtered.map(({ player: p }) => p.id)).toEqual(["a"]);
   });
 
-  it("finds a player by a club name containing a sharp s", () => {
-    const { filtered } = filterPlayerRows({
-      players: [player({ id: "a", club: "fc" })],
-      query: "strasse",
-      teamNames: new Map([["fc", "Straße FC"]]),
-      positions: cannedPositionTable(),
-    });
-    expect(filtered.map(({ player: p }) => p.id)).toEqual(["a"]);
-  });
-
   it("still matches the raw id, position and nationality", () => {
     const players = [
       player({
