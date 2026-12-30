@@ -23,8 +23,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// leave the ladder as a set, so none of them is left swapping with the tier
 /// below by accident of declaration order. A tier below a sibling group
 /// therefore has no automatic promotion path; it needs berths of its own.
-/// A tier that shares its priority with one of those excluded leagues leaves the ladder
-/// too: nothing ranks the two, so the cut would fall wherever the listing order put it.
+/// A shared priority forms a single gap. The order used to settle berths
+/// does not give a tied division an automatic swap with a neighbour.
 /// A league that is the *sole* `PositionRange` feeder into a target keeps its
 /// ladder edge — that is an ordinary two-tier pyramid written as data.
 /// Only a berth into a domestic league table makes siblings at all: a berth
@@ -32,16 +32,21 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// first division carries one, so counting those would empty every ladder.
 /// `CupWinner`, `PlayoffWinner`, and `fallback_to` targets stay
 /// in the ladder (play-offs are Phase C.3b; fallbacks are continental).
-pub(super) fn plan_pyramid(competitions: &[League], plan: &mut [DivisionPlan], timing: Timing) {
+pub(super) fn plan_pyramid(
+    competitions: &[League],
+    plan: &mut [DivisionPlan],
+    timing: Timing,
+    ranked: &[(usize, &League)],
+) {
     let excluded = excluded_tiers(competitions);
-    for run in ladder_runs(competitions, &excluded, timing) {
+    for run in ladder_runs(competitions, &excluded, timing, ranked) {
         // The run waits rather than half-exchanging. Only rollover needs a
         // diagnostic: a live table is expected to have unplayed fixtures.
         let refusal = if timing == Timing::Rollover && !every_tier_has_finished(competitions, &run)
         {
             Some("a tier has not finished its season")
         } else if !tiers_are_ranked_distinctly(competitions, &run) {
-            Some("two tiers share a priority, so their order is arbitrary")
+            Some("automatic exchanges require distinct priorities")
         } else {
             None
         };
@@ -124,12 +129,13 @@ fn ladder_runs(
     competitions: &[League],
     excluded: &HashSet<&str>,
     timing: Timing,
+    ranked: &[(usize, &League)],
 ) -> Vec<Vec<usize>> {
     // Every rung of every country, excluded ones included: a tier that leaves
     // the ladder has to leave a *gap* in it, not be spirited away so that the
     // tiers on either side close up and become neighbours.
     let mut tiers_by_country: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for (index, competition) in competitions.iter().enumerate() {
+    for &(index, competition) in ranked {
         if !is_ladder_table(competition) {
             continue;
         }
@@ -147,8 +153,7 @@ fn ladder_runs(
     // third-division champion into the first.
     tiers_by_country
         .into_values()
-        .flat_map(|mut indices| {
-            indices.sort_by_key(|&index| competitions[index].priority);
+        .flat_map(|indices| {
             // Overlap is a property of the whole country, not of one run. Two
             // repeated phases of a pyramid separated by an excluded rung land
             // in different runs, and a per-run check never compares them: both
@@ -172,8 +177,8 @@ fn ladder_runs(
 /// Cut one country's tiers (ranked, top first) into the runs the linear ladder may swap within.
 ///
 /// An excluded tier is a gap, and so is **its whole priority**: a berth target can share a
-/// priority with an ordinary tier, and the two cannot be told apart by rank, so which of them
-/// sits above the other would decide where the cut falls and so which clubs change division. The
+/// priority with an ordinary tier. Cutting only at the target would let the tie-break decide
+/// which neighbours exchange clubs automatically. The
 /// peer would be promoted into by the feeder's winner, who the berth pass then drops for no longer
 /// being registered with the feeder; or it would swap with the top flight across the berth
 /// tier's rung (#1381). A tier tied with an excluded one therefore has no automatic movement,
@@ -196,7 +201,7 @@ fn cut_into_runs(
             && !excluded.contains(tier.id.as_str())
         {
             log::warn!(
-                "[end-of-season] no promotion or relegation for {}: it shares priority {} with a berth-fed tier, so its place in the ladder is arbitrary",
+                "[end-of-season] no promotion or relegation for {}: it shares priority {} with a berth-fed tier",
                 tier.id,
                 tier.priority
             );
@@ -226,13 +231,9 @@ fn every_tier_has_finished(competitions: &[League], indices: &[usize]) -> bool {
 
 /// True when no two tiers claim the same `priority`.
 ///
-/// `priority` is what says which division is above which, so two leagues
-/// sharing one are peers — parallel regional groups, or a pyramid whose data is
-/// simply wrong — and the sort order between them is arbitrary. Swapping across
-/// that edge exchanges clubs between two leagues at the same level, decided by
-/// declaration order. This is also what keeps the sibling rule's fail-closed
-/// behaviour safe: feeders whose berth target does not exist stay on the
-/// ladder, and staying on it must not mean trading clubs with each other.
+/// Only distinct priorities author an automatic swap. In particular, feeders
+/// whose berth target does not exist stay on the ladder, and staying on it
+/// must not mean trading clubs with each other.
 fn tiers_are_ranked_distinctly(competitions: &[League], indices: &[usize]) -> bool {
     indices
         .windows(2)
@@ -266,7 +267,12 @@ fn tiers_share_clubs(competitions: &[League], indices: &[usize]) -> bool {
 #[cfg(test)]
 pub(super) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
     let mut plan = super::divisions(competitions);
-    plan_pyramid(competitions, &mut plan, Timing::Rollover);
+    plan_pyramid(
+        competitions,
+        &mut plan,
+        Timing::Rollover,
+        &super::division_order(competitions),
+    );
     crate::promotion::apply_plan(competitions, plan);
 }
 

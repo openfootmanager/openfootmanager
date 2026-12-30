@@ -3028,6 +3028,9 @@
       "managedTeamNotFound": "Tim yang dikelola tidak ditemukan",
       "unknownFacilityType": "Jenis fasilitas tidak dikenal",
       "unknownTrainingFocus": "Fokus latihan tidak dikenal",
+      "unknownTrainingIntensity": "Intensitas latihan tidak dikenal",
+      "unknownTrainingSchedule": "Jadwal latihan tidak dikenal",
+      "unknownMatchMode": "Mode pertandingan tidak dikenal",
       "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
       "competitionNotFound": "Kompetisi tidak ditemukan",
       "liveMatch": {
