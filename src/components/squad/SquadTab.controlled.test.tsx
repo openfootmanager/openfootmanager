@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
+import { useSettingsStore } from "../../store/settingsStore";
 import SquadTab from "./SquadTab";
 import {
   DEFAULT_SQUAD_ROSTER_FILTERS,
@@ -264,5 +265,59 @@ describe("SquadTab filters given by an owner", () => {
 
     expect(await screen.findByText("Bench DEF")).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /M1/ })).toBeInTheDocument();
+  });
+});
+
+describe("the squad list's attribute columns", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async () => null);
+    useSettingsStore.setState(useSettingsStore.getInitialState());
+  });
+
+  const renderSquad = () =>
+    render(<SquadTab gameState={makeGameState()} managerId="mgr1" onSelectPlayer={vi.fn()} />);
+  const openColumns = () => fireEvent.click(screen.getByRole("button", { name: "squad.columns" }));
+  const paceHeader = () => screen.queryByRole("columnheader", { name: /common.attributes.pace/ });
+
+  /**
+   * Given the squad list as it opens
+   * When the user asks for the pace column
+   * Then the list has it, and the choice is written with the settings.
+   */
+  it("shows an attribute the user asks for and keeps the choice", async () => {
+    renderSquad();
+    expect(paceHeader()).not.toBeInTheDocument();
+
+    openColumns();
+    fireEvent.click(screen.getByRole("checkbox", { name: "common.attributes.pace" }));
+
+    expect(paceHeader()).toBeInTheDocument();
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("save_settings", {
+        settings: expect.objectContaining({ squad_attribute_columns: ["pace"] }),
+      }),
+    );
+  });
+
+  /**
+   * Given a list sorted by a pace column
+   * When the user takes that column away
+   * Then the list is back in its first order, not in one no header tells of.
+   */
+  it("goes back to its first order when the column it is sorted by goes", () => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, squad_attribute_columns: ["pace"] } });
+    renderSquad();
+    fireEvent.click(screen.getByRole("button", { name: /common.attributes.pace/ }));
+    expect(paceHeader()).toHaveAttribute("aria-sort", "descending");
+
+    openColumns();
+    fireEvent.click(screen.getByRole("checkbox", { name: "common.attributes.pace" }));
+
+    expect(screen.getByRole("columnheader", { name: /squad.pos/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
   });
 });

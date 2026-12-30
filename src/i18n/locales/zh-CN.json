@@ -754,6 +754,9 @@
     "developing": "发展中"
   },
   "squad": {
+    "columns": "列",
+    "columnsTitle": "阵容列表的列",
+    "columnsHint": "选择要显示的属性。点击列标题即可排序：数值相同的球员保持上一次排序的顺序。",
     "title": "{{team}} 阵容",
     "playerCount": "{{count}} 名球员",
     "noPlayers": "你的阵容中未找到球员。",

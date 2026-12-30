@@ -1,4 +1,5 @@
 import { useRatingTiers } from "../../hooks/useRatingTiers";
+import { ATTRIBUTE_GROUPS } from "../../lib/playerAttributes";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { useTranslation } from "react-i18next";
 import type { PlayerData } from "../../store/gameStore";
@@ -10,36 +11,6 @@ import type { PositionTable } from "../../lib/positionTable";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import type { SwapBlockedReason } from "./swapBlockedReason";
 import { usePositionTable } from "../../hooks/usePositionGroups";
-
-const ATTRIBUTE_GROUPS: {
-  labelKey: string;
-  attrs: Array<keyof PlayerData["attributes"]>;
-}[] = [
-  {
-    labelKey: "common.attrGroups.physical",
-    attrs: ["pace", "stamina", "strength", "agility"],
-  },
-  {
-    labelKey: "common.attrGroups.technical",
-    attrs: ["passing", "shooting", "tackling", "dribbling", "defending"],
-  },
-  {
-    labelKey: "common.attrGroups.mental",
-    attrs: [
-      "positioning",
-      "vision",
-      "decisions",
-      "composure",
-      "aggression",
-      "teamwork",
-      "leadership",
-    ],
-  },
-  {
-    labelKey: "common.attrGroups.goalkeeper",
-    attrs: ["handling", "reflexes", "aerial"],
-  },
-];
 
 /** The id of the inspector's heading, which names the dialog the panel is drawn in. */
 export const TACTICS_INSPECTOR_TITLE_ID = "tactics-inspector-title";

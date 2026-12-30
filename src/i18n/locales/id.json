@@ -754,6 +754,9 @@
     "developing": "Berkembang"
   },
   "squad": {
+    "columns": "Kolom",
+    "columnsTitle": "Kolom daftar skuad",
+    "columnsHint": "Pilih atribut yang ingin ditampilkan. Klik judul kolom untuk mengurutkan: pemain dengan nilai sama tetap dalam urutan kolom sebelumnya.",
     "title": "Skuad {{team}}",
     "playerCount": "{{count}} Pemain",
     "noPlayers": "Tidak ada pemain ditemukan dalam skuad.",

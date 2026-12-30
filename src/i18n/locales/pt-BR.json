@@ -754,6 +754,9 @@
     "developing": "Em Desenvolvimento"
   },
   "squad": {
+    "columns": "Colunas",
+    "columnsTitle": "Colunas do elenco",
+    "columnsHint": "Escolha os atributos a mostrar. Clique no cabeçalho de uma coluna para ordenar: jogadores empatados mantêm a ordem da coluna usada antes.",
     "title": "Elenco do {{team}}",
     "playerCount": "{{count}} Jogadores",
     "noPlayers": "Nenhum jogador encontrado no seu elenco.",

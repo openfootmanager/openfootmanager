@@ -754,6 +754,9 @@
     "developing": "En Desarrollo"
   },
   "squad": {
+    "columns": "Columnas",
+    "columnsTitle": "Columnas de la plantilla",
+    "columnsHint": "Elige los atributos que quieres mostrar. Haz clic en el encabezado de una columna para ordenar: los jugadores igualados mantienen el orden de la columna usada antes.",
     "title": "Plantilla del {{team}}",
     "playerCount": "{{count}} Jugadores",
     "noPlayers": "No se encontraron jugadores en tu plantilla.",

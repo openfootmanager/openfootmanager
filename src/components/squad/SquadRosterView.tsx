@@ -50,6 +50,7 @@ import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
   isSquadQueryActive,
+  nextSquadSort,
   SQUAD_FIT_STATUS_OPTIONS,
   type FilterScope,
   type SquadListSortKey,
@@ -57,6 +58,9 @@ import {
   type SquadRosterFilterControl,
   useSquadRosterFilters,
 } from "./SquadRosterView.state";
+import type { PlayerAttribute } from "../../lib/playerAttributes";
+import { SquadColumnsButton } from "./SquadColumnsButton";
+import { useSquadColumns } from "./useSquadColumns";
 import { useListView } from "../../hooks/useListView";
 import { contextMenuPoint } from "../../lib/contextMenuPoint";
 import type { DeployedPosition } from "./SquadCardGrid";
@@ -93,6 +97,7 @@ export default function SquadRosterView({
   const tierOf = useRatingTiers();
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
+  const [attributeColumns, setAttributeColumns] = useSquadColumns();
   const { query, statusFilter, patchQuery, setStatusFilter, clearFilters } =
     useSquadRosterFilters(filterControl);
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
@@ -180,22 +185,15 @@ export default function SquadRosterView({
     setLocalSortState(nextSortState);
   };
 
-  const toggleSort = (key: SquadListSortKey) => {
-    if (sortKey === key) {
-      updateSortState({
-        sortKey,
-        sortDir: sortDir === "asc" ? "desc" : "asc",
-      });
-      return;
-    }
+  const toggleSort = (key: SquadListSortKey) =>
+    updateSortState(nextSquadSort(activeSortState, key));
 
-    // Sensible starting direction per column: OVR, condition, morale default
-    // to desc (higher first); everything else defaults to asc.
-    const descByDefault: SquadListSortKey[] = ["ovr", "condition", "morale"];
-    updateSortState({
-      sortKey: key,
-      sortDir: descByDefault.includes(key) ? "desc" : "asc",
-    });
+  const chooseColumns = (chosen: PlayerAttribute[]) => {
+    setAttributeColumns(chosen);
+    // The list is not left in the order of a column that is no longer there to say so.
+    if (attributeColumns.some((shown) => shown === sortKey && !chosen.includes(shown))) {
+      updateSortState(DEFAULT_SQUAD_LIST_SORT_STATE);
+    }
   };
 
   const isOutOfPosition = (player: PlayerData): boolean => {
@@ -264,19 +262,18 @@ export default function SquadRosterView({
 
     return sortSquadRoster(
       list,
-      { sortKey, sortDir },
+      activeSortState,
       { isStarter: (player) => xiIds.has(player.id), positionRankOf: positionTable.rankOf },
       i18n.language,
     );
   }, [
+    activeSortState,
     formation,
     i18n.language,
     matches.ids,
     positionTable,
     roleCoverage,
     roster,
-    sortDir,
-    sortKey,
     startingXiIds,
     statusFilter,
     t,
@@ -388,6 +385,7 @@ export default function SquadRosterView({
     tierOf,
     riskLevelOf,
     renderPositions: renderPreferredPositionMeta,
+    attributes: attributeColumns,
   });
   const benchHasCover = available.some((candidate) => !xiIds.has(candidate.id));
   const menuContextFor = (player: PlayerData) => ({
@@ -454,7 +452,12 @@ export default function SquadRosterView({
               </p>
             ) : null}
           </div>
-          <ViewSwitch value={view} onChange={setView} />
+          <div className="flex items-center gap-3">
+            {view === "table" ? (
+              <SquadColumnsButton chosen={attributeColumns} onChange={chooseColumns} />
+            ) : null}
+            <ViewSwitch value={view} onChange={setView} />
+          </div>
         </div>
         <div className="px-4 pb-4 flex flex-wrap gap-2">
           <Badge variant="primary" size="sm">
@@ -561,6 +564,7 @@ export default function SquadRosterView({
             riskLevelOf={riskLevelOf}
             menuItemsFor={(player) => squadRowMenuItems(player, menuContextFor(player))}
             onSelectPlayer={onSelectPlayer}
+            attributes={attributeColumns}
             sortKey={sortKey}
             sortDir={sortDir}
             onSort={toggleSort}

@@ -754,6 +754,9 @@
     "developing": "En Développement"
   },
   "squad": {
+    "columns": "Colonnes",
+    "columnsTitle": "Colonnes de l'effectif",
+    "columnsHint": "Choisissez les attributs à afficher. Cliquez sur l'en-tête d'une colonne pour trier : les joueurs à égalité gardent l'ordre de la colonne utilisée avant.",
     "title": "Effectif de {{team}}",
     "playerCount": "{{count}} Joueurs",
     "noPlayers": "Aucun joueur trouvé dans votre effectif.",

@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = {
   auto_update_check: false,
   auto_update_install: false,
   generate_player_portraits: true,
+  squad_attribute_columns: [] as string[],
 } as const;
 
 const SUPPORTED_CURRENCIES = [

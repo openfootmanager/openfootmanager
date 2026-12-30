@@ -754,6 +754,9 @@
     "developing": "Developing"
   },
   "squad": {
+    "columns": "Columns",
+    "columnsTitle": "Squad list columns",
+    "columnsHint": "Choose the attributes to show. Click a column's header to sort by it: players level on it stay in the order of the column you sorted by before.",
     "title": "{{team}} Squad",
     "playerCount": "{{count}} Players",
     "noPlayers": "No players found in your squad.",

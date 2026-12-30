@@ -10,17 +10,10 @@ import { DatePicker } from "../../ui/DatePicker";
 import { Checkbox } from "../../ui/Checkbox";
 import { CountryCombobox } from "../../ui/CountryCombobox";
 import { TeamCombobox } from "../../ui/TeamCombobox";
-import {
-  POSITIONS,
-  PLAYER_ATTR_GROUPS,
-  emptyAttributes,
-  parseOptionalWhole,
-  parseRating,
-  WIRE_MAX,
-  type PlayerAttrKey,
-} from "./helpers";
+import { POSITIONS, emptyAttributes, parseOptionalWhole, parseRating, WIRE_MAX } from "./helpers";
 import type { Footedness, PlayerDef, TeamDef } from "./types";
 
+import { ATTRIBUTE_GROUPS, type PlayerAttribute } from "../../../lib/playerAttributes";
 import { PlayerPreviewCard } from "./PlayerPreviewCard";
 import { PlayerCareerFields } from "./PlayerCareerFields";
 import { PlayerContractFields } from "./PlayerContractFields";
@@ -88,7 +81,7 @@ export function PlayerForm({
     }
   }
 
-  function updateAttr(key: PlayerAttrKey, value: number) {
+  function updateAttr(key: PlayerAttribute, value: number) {
     updateField("attributes", { ...(editing.attributes ?? emptyAttributes()), [key]: value });
   }
 
@@ -289,11 +282,11 @@ export function PlayerForm({
 
           {useAttributes && (
             <div className="flex flex-col gap-3">
-              {PLAYER_ATTR_GROUPS.map(({ groupKey, keys }) => (
-                <div key={groupKey}>
-                  <p className={`${labelClass} mb-1`}>{t(`common.attrGroups.${groupKey}`)}</p>
+              {ATTRIBUTE_GROUPS.map(({ labelKey, attrs: attributes }) => (
+                <div key={labelKey}>
+                  <p className={`${labelClass} mb-1`}>{t(labelKey)}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {keys.map((key) => (
+                    {attributes.map((key) => (
                       <div key={key} className="flex flex-col gap-0.5">
                         <label className="text-[10px] font-heading uppercase tracking-wider text-gray-400 dark:text-gray-500">
                           {t(`common.attributes.${key}`)}
@@ -303,14 +296,12 @@ export function PlayerForm({
                             type="range"
                             min={RATING_MIN}
                             max={RATING_MAX}
-                            value={attrs[key as keyof typeof attrs]}
-                            onChange={(e) =>
-                              updateAttr(key as PlayerAttrKey, parseInt(e.target.value, 10))
-                            }
+                            value={attrs[key]}
+                            onChange={(e) => updateAttr(key, parseInt(e.target.value, 10))}
                             className="flex-1 accent-primary-500"
                           />
                           <span className="text-xs font-mono text-gray-600 dark:text-gray-300 w-5 text-right">
-                            {attrs[key as keyof typeof attrs]}
+                            {attrs[key]}
                           </span>
                         </div>
                       </div>

@@ -773,6 +773,9 @@
     "developing": "In crescita"
   },
   "squad": {
+    "columns": "Colonne",
+    "columnsTitle": "Colonne della rosa",
+    "columnsHint": "Scegli le caratteristiche da mostrare. Clicca sull'intestazione di una colonna per ordinare: chi ha lo stesso valore resta nell'ordine della colonna usata prima.",
     "title": "Rosa di {{team}}",
     "playerCount": "{{count}} giocatori",
     "noPlayers": "Nessun giocatore trovato nella tua rosa.",

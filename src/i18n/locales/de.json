@@ -754,6 +754,9 @@
     "developing": "In Entwicklung"
   },
   "squad": {
+    "columns": "Spalten",
+    "columnsTitle": "Spalten der Kaderliste",
+    "columnsHint": "Wähle die Attribute, die angezeigt werden. Klicke zum Sortieren auf eine Spaltenüberschrift: Spieler mit gleichem Wert bleiben in der Reihenfolge der vorherigen Spalte.",
     "title": "{{team}} Kader",
     "playerCount": "{{count}} Spieler",
     "noPlayers": "Keine Spieler in deinem Kader gefunden.",

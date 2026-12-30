@@ -8,6 +8,8 @@ import {
   getContractRiskBadgeVariant,
 } from "../../lib/contractUtils";
 import { formatDate } from "../../lib/dateFormatting";
+import type { PlayerAttribute } from "../../lib/playerAttributes";
+import { ratingTierClass } from "../../lib/ratingTier";
 import type { RatingTier } from "../../services/squadService";
 import type { PlayerData } from "../../store/gameStore";
 import { traitsForLists } from "../../lib/playerKnowledge";
@@ -31,6 +33,8 @@ interface SquadColumnContext {
   riskLevelOf: (playerId: string) => ContractRiskLevel;
   /** The natural position and alternates, with where a starter is deployed: the roster's own. */
   renderPositions: (player: PlayerData) => ReactNode;
+  /** The attributes the user wants beside the rating. */
+  attributes: readonly PlayerAttribute[];
 }
 
 /** A column the roster sorts by: its key is the sort key, so a header asks for that sort. */
@@ -100,12 +104,29 @@ function ContractCell({ player, context }: { player: PlayerData; context: SquadC
   );
 }
 
+function attributeColumn(
+  attribute: PlayerAttribute,
+  { t, tierOf }: SquadColumnContext,
+): SquadColumn {
+  return {
+    key: attribute,
+    header: t(`common.attributes.${attribute}`),
+    numeric: true,
+    sortable: true,
+    cell: ({ attributes }) => (
+      <span className={ratingTierClass(tierOf(attributes[attribute]), "text")}>
+        {attributes[attribute]}
+      </span>
+    ),
+  };
+}
+
 /**
  * The roster's columns, as table C draws them. Traits, age, morale and the contract fold into a
  * row's details in a narrow window; the number, name, positions, condition and rating stay.
  */
 export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
-  const { t, tierOf, renderPositions } = context;
+  const { t, tierOf, renderPositions, attributes } = context;
   return [
     {
       key: "jersey",
@@ -169,6 +190,7 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
         return <RatingChip value={ovr} tier={tierOf(ovr)} />;
       },
     },
+    ...attributes.map((attribute) => attributeColumn(attribute, context)),
     {
       key: "contract",
       header: t("common.contract"),

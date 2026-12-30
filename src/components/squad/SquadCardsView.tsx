@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { ContractRiskLevel } from "../../lib/contractUtils";
+import type { PlayerAttribute } from "../../lib/playerAttributes";
 import type { PlayerData } from "../../store/gameStore";
 import type { TeamColors } from "../../store/types";
 import type { ContextMenuItem } from "../ContextMenu";
@@ -30,6 +31,8 @@ interface SquadCardsViewProps {
   riskLevelOf: (playerId: string) => ContractRiskLevel;
   menuItemsFor: (player: PlayerData) => ContextMenuItem[];
   onSelectPlayer: (id: string) => void;
+  /** The attributes the table shows as columns, which the cards sort by too. */
+  attributes: readonly PlayerAttribute[];
   sortKey: SquadListSortState["sortKey"];
   sortDir: SquadListSortState["sortDir"];
   /** The table header's toggle: a new field starts in its own direction, the same one flips. */
@@ -42,6 +45,7 @@ interface SquadCardsViewProps {
  */
 export default function SquadCardsView({
   players,
+  attributes,
   sortKey,
   sortDir,
   onSort,
@@ -53,7 +57,10 @@ export default function SquadCardsView({
     <div className="p-4">
       <div className="mb-3 flex justify-end">
         <SortControl
-          options={SQUAD_SORT_OPTIONS.map(({ key, labelKey }) => ({ key, label: t(labelKey) }))}
+          options={[
+            ...SQUAD_SORT_OPTIONS,
+            ...attributes.map((key) => ({ key, labelKey: `common.attributes.${key}` })),
+          ].map(({ key, labelKey }) => ({ key, label: t(labelKey) }))}
           sortKey={sortKey}
           ascending={ascending}
           onChange={(key, nextAscending) => {
