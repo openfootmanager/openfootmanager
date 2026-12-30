@@ -80,7 +80,7 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `license` | string | yes | — | [SPDX license identifier](https://spdx.org/licenses/). Examples: `"CC-BY-4.0"`, `"CC0-1.0"`, `"MIT"`. |
 | `packageType` | string | no | `"database"` | One of: `"database"`, `"patch"`, `"assets"`. Omitting it is fine — it resolves to `"database"`. Only an explicitly empty value (`""`) is rejected. |
 | `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
-| `formatVersion` | integer | no | `1` | Schema format version. Always `1` for the current release. |
+| `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
 | `defaultActiveRegions` | array of strings | no | `[]` | Region ids that are enabled by default when starting a new game with this package. |
 | `defaultActiveCompetitions` | array of strings | no | `[]` | Competition ids that are enabled by default when starting a new game with this package. |
@@ -101,12 +101,18 @@ If you define your own competitions, this object is ignored.
 
 You do not have to write this by hand — the World Editor exposes all three fields in its **Metadata** section (see [Metadata Section](PACKAGE_EDITOR.md#metadata-section)).
 
-**Minimal valid example:**
+**Example using the current package format**
+
+Use the `formatVersion` that `ofm-cli schema world` prints for your build.
+Omitting it gives the same result as writing zero. The game does not upgrade it.
+Change `version` when you publish an update to your own package.
+
 ```json
 {
   "schema": "world",
   "id": "my-league-2026",
   "name": "My League 2026",
+  "formatVersion": 1,
   "version": "1.0.0",
   "license": "CC0-1.0",
   "packageType": "database"
@@ -688,7 +694,7 @@ Provides first and last name lists for random player name generation. Keyed by I
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `version` | integer | no | `1` | Always `1`. |
+| `version` | unsigned integer | no | `0` | Name pool version. New projects write `1`. This field is independent of the package format. Merging keeps the highest pool version. |
 | `description` | string | no | `""` | Optional description of the name pool. |
 | `pools` | object | yes | — | Map of country code → name lists. |
 | `pools.<code>.first_names` | array of strings | yes | — | First name list for this country. |
