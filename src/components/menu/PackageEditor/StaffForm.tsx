@@ -101,7 +101,7 @@ export function StaffForm({
       isBusy={isBusy}
       onBack={onBack}
       onSave={onSave}
-      saveDisabled={suggestion.pending || !editing.id}
+      saveDisabled={suggestion.pending || (editingIndex === null && !editing.id)}
     >
       <LabeledInput
         label={t("worldEditor.staffId")}
