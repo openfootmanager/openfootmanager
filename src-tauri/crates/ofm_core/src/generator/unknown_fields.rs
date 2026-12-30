@@ -19,10 +19,10 @@ use super::package::{PackageError, WorldPackage};
 use super::scaffold::EntityKind;
 use super::schema_fields::{ANY_KEY, NAME_POOLS, schema_field_paths};
 
-pub(super) const UNKNOWN_FIELD: &str = "be.warning.package.unknownField";
+const UNKNOWN_FIELD: &str = "be.warning.package.unknownField";
 /// Its own code rather than an optional parameter: a sentence without a suggestion is another
 /// sentence in every language.
-pub(super) const UNKNOWN_FIELD_SUGGESTION: &str = "be.warning.package.unknownFieldSuggestion";
+const UNKNOWN_FIELD_SUGGESTION: &str = "be.warning.package.unknownFieldSuggestion";
 const OUTSIDE_ITEMS: &str = "be.warning.package.fieldOutsideItems";
 
 /// The key every file names its entity with. It belongs to the file, not to the entity.
@@ -384,7 +384,7 @@ mod tests {
         );
     }
 
-    /// Given a name pool whose optional half is spelt as every other entity spells its fields
+    /// Given a name pool with an extra camelCase spelling beside both required lists
     /// When its warnings are listed
     /// Then the field is named with the country the author gave, and so is the suggestion
     #[test]
