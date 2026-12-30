@@ -138,7 +138,7 @@ describe("SavesList", () => {
   it("says that a career's kept copies are deleted with it", async () => {
     renderList([save({ id: "save-with-copy" })], "save-with-copy");
 
-    expect(await screen.findByText(/is deleted too \(24 MB\)/)).toBeVisible();
+    expect(await screen.findByText(/are deleted too \(24 MB\)/)).toBeVisible();
   });
 
   // `menu.deleteConfirm` carries its own <strong> markup, so it is rendered

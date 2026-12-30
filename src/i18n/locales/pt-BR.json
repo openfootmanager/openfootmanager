@@ -11,7 +11,7 @@
     "noSaves": "Nenhum save encontrado.",
     "loadingSaves": "Carregando saves...",
     "deleteConfirm": "Excluir <strong>{{name}}</strong>?",
-    "deleteKeptToo": "As cópias dele de antes de uma atualização também são excluídas ({{size}}).",
+    "deleteKeptToo": "As cópias feitas antes de uma atualização também são excluídas ({{size}}).",
     "delete": "Excluir",
     "cancel": "Cancelar",
     "manager": "Treinador: {{name}}",
