@@ -18,6 +18,9 @@ interface CrashReportPromptProps {
   suspended?: boolean;
 }
 
+/** A crash record from an older build may lack any of what the prefill's sentence names. */
+const orDash = (value: string) => (value === "" ? "—" : value);
+
 /**
  * The crash record only survives until this session ends, so the main menu asks once. Either answer
  * is final for this launch: the backend clears the crash file at startup.
@@ -58,9 +61,9 @@ export function CrashReportPrompt({
         // The message arrives already redacted; the form redacts what it sends again, as it does
         // for anything the player types, and the player can edit it before then.
         const whatHappened = t("crashPrompt.prefill", {
-          date: formatDate(notice.occurred_at, i18n.language),
-          version: notice.app_version === "" ? "—" : notice.app_version,
-          message: notice.message === "" ? "—" : notice.message,
+          date: orDash(formatDate(notice.occurred_at, i18n.language)),
+          version: orDash(notice.app_version),
+          message: orDash(notice.message),
         });
         onReport({ ...EMPTY_DRAFT, whatHappened });
       }
@@ -114,7 +117,7 @@ function CrashPromptDialog({
           </p>
           <p className="mt-2 text-xs font-mono text-gray-600 dark:text-gray-400">
             <time dateTime={notice.occurred_at}>
-              {formatDate(notice.occurred_at, i18n.language)}
+              {orDash(formatDate(notice.occurred_at, i18n.language))}
             </time>
             {notice.app_version !== "" && ` · v${notice.app_version}`}
           </p>

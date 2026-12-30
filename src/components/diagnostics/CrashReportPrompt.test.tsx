@@ -1,5 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createInstance } from "i18next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import en from "../../i18n/locales/en.json";
+import type { CrashNotice } from "../../store/generated/CrashNotice";
+
+const english = createInstance();
+await english.init({
+  lng: "en",
+  resources: { en: { translation: en } },
+  interpolation: { escapeValue: false },
+});
 
 const crashNotice = vi.fn();
 const dismissCrashNotice = vi.fn();
@@ -14,22 +25,41 @@ vi.mock("../../lib/logger", () => ({
 }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
-  // Interpolations are written out after the key, so a test can see what a sentence was given.
+  // A sentence with values in it is the real English one, so a value under a name the sentence
+  // does not use leaves a hole a test can see. Everything else is its key.
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) =>
-      options === undefined ? key : `${key} ${JSON.stringify(options)}`,
+      options === undefined ? key : english.t(key, options),
     i18n: { language: "en" },
   }),
 }));
 
 import { CrashReportPrompt } from "./CrashReportPrompt";
+import { EMPTY_DRAFT, type ReportDraft } from "./ReportBugModal.helpers";
 
-const NOTICE = {
+const NOTICE: CrashNotice = {
   occurred_at: "2026-10-02T21:14:00+00:00",
   app_version: "0.3.0",
   // As the backend sends it: already through the bundle's redactor.
   message: "index out of bounds reading ~/.local/share/ofm/saves/a.db",
 };
+
+/** Accept the prompt a crash with this notice shows: what the report's first field opens with. */
+async function acceptedPrefill(notice: CrashNotice): Promise<string> {
+  crashNotice.mockResolvedValue(notice);
+  const onReport = vi.fn();
+  render(<CrashReportPrompt onReport={onReport} />);
+  await screen.findByRole("dialog");
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
+  });
+
+  expect(onReport).toHaveBeenCalledTimes(1);
+  const draft = onReport.mock.calls[0]?.[0] as ReportDraft;
+  expect(draft).toEqual({ ...EMPTY_DRAFT, whatHappened: draft.whatHappened });
+  return draft.whatHappened;
+}
 
 describe("CrashReportPrompt", () => {
   beforeEach(() => {
@@ -110,23 +140,33 @@ describe("CrashReportPrompt", () => {
    * said, in the player's language and editable like anything they type (#569).
    */
   it("fills the report with when, which version and what the game said", async () => {
-    const onReport = vi.fn();
-    render(<CrashReportPrompt onReport={onReport} />);
-    await screen.findByRole("dialog");
+    expect(await acceptedPrefill(NOTICE)).toBe(
+      "The game closed unexpectedly on 2 October 2026 (version 0.3.0). " +
+        "The error was: index out of bounds reading ~/.local/share/ofm/saves/a.db",
+    );
+  });
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "crashPrompt.report" }));
-    });
+  /**
+   * Given a crash record from an older build, which holds no date, no version and no message,
+   * when the player reports it,
+   * then the sentence has a dash where each would be, not a hole (#1666 review).
+   */
+  it("puts a dash where an old crash record says nothing", async () => {
+    expect(await acceptedPrefill({ occurred_at: "", app_version: "", message: "" })).toBe(
+      "The game closed unexpectedly on — (version —). The error was: —",
+    );
+  });
 
-    expect(onReport).toHaveBeenCalledTimes(1);
-    const draft = onReport.mock.calls[0]?.[0] as
-      | { whatHappened?: string; expected?: string }
-      | undefined;
-    expect(draft?.whatHappened).toContain("crashPrompt.prefill");
-    expect(draft?.whatHappened).toContain("2 October 2026");
-    expect(draft?.whatHappened).toContain("0.3.0");
-    expect(draft?.whatHappened).toContain(NOTICE.message);
-    expect(draft?.expected).toBe("");
+  /**
+   * Given a crash record with a version and no date,
+   * when the launch prompt shows,
+   * then it has a dash where the date would be.
+   */
+  it("shows a dash on the prompt when the crash has no date", async () => {
+    crashNotice.mockResolvedValue({ ...NOTICE, occurred_at: "" });
+    render(<CrashReportPrompt onReport={vi.fn()} />);
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent("— · v0.3.0");
   });
 
   /**
