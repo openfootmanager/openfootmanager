@@ -9,8 +9,10 @@ import { playersPage, playersPageQuery } from "./fixture.generated";
 import { mountPageHarness } from "./mount";
 import { profileCase } from "./profileCases";
 
-/** A player on the opening page whose profile the harness can answer for. */
-const PLAYER = profileCase("rival").playerId;
+/** A profile the harness can answer for whose player is on the opening page. */
+const PROFILE = (["rival", "injured", "loaned"] as const).find((variant) =>
+  playersPage.items.some(({ id }) => id === profileCase(variant).playerId),
+);
 /** The page's players, the oldest first. */
 const OLDEST_FIRST = [...playersPage.items].sort((a, b) => b.age - a.age);
 
@@ -29,7 +31,7 @@ vi.mock("./fixtureAnswers", async (importOriginal) => {
   return {
     ...original,
     fixtureHandlers: ((options, language) => {
-      const handlers = original.fixtureHandlers(options, language, "rival");
+      const handlers = original.fixtureHandlers(options, language, PROFILE);
       return {
         ...handlers,
         get_players_page: (args) =>
@@ -96,8 +98,9 @@ describe("The Players page's search on the real dashboard", () => {
     const { view, age } = await openPlayersByAge();
     await waitFor(() => expect(listed(view)[0]).toContain(OLDEST_FIRST[0].match_name));
     const before = listed(view);
-    const name = playersPage.items.find(({ id }) => id === PLAYER)?.match_name;
-    if (!name) throw new Error("Expected the harness's player on the opening page");
+    if (!PROFILE) throw new Error("Expected a player with a profile on the opening page");
+    const { playerId } = profileCase(PROFILE);
+    const name = playersPage.items.find(({ id }) => id === playerId)?.match_name ?? "";
 
     fireEvent.click(view.getByText(name));
     await view.findByRole("tab", { name: "Overview" });
